@@ -1422,7 +1422,7 @@ wheels = [
 
 [[package]]
 name = "reporails-cli"
-version = "0.6.9"
+version = "0.6.10"
 source = { editable = "." }
 dependencies = [
     { name = "filelock" },
