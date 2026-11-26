@@ -3,16 +3,17 @@ command and its latest firings, and one per declared hook that did not fire, wit
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import replace
 from pathlib import Path
 
-from reporails_cli.core.platform.config.claude_settings import hooks_turned_off
+from reporails_cli.core.platform.config.claude_settings import hooks_switch
 from reporails_cli.core.platform.contract.json_value import as_str
 from reporails_cli.core.platform.dto.events import EventRecord, HookFiring, is_note_kind
-from reporails_cli.core.platform.dto.hooks import CannotFire
+from reporails_cli.core.platform.dto.hooks import CannotFire, HookConfig
 from reporails_cli.core.platform.dto.xray_build import Frame
 from reporails_cli.core.platform.dto.xray_sources import (
+    ArtifactFile,
     DeclaredHook,
     EarlierFirings,
     HookCommand,
@@ -69,23 +70,33 @@ def _plugin_root(path: Path) -> str | None:
     return next((str(folder) for folder in path.parents if (folder / ".claude-plugin").is_dir()), None)
 
 
-def _declared_hooks(artifacts: Sequence[XrayArtifact], frame: Frame) -> list[DeclaredHook]:
-    """Each hook handler the hook configs declare: the listed hook config files and the settings files, each read
-    once."""
+def _hook_configs(
+    artifacts: Sequence[ArtifactFile], root: Path, settings_files: Sequence[Path]
+) -> Iterator[tuple[str, Path, HookConfig]]:
+    """Each hook config the listed hook files and the settings files name, read once: the path as listed, the
+    resolved file and what it holds."""
     paths = dict.fromkeys(
-        [*(item.path for item in artifacts if item.kind == "hook"), *(str(path) for path in frame.settings_files)]
+        [*(item.path for item in artifacts if item.kind == "hook"), *(str(path) for path in settings_files)]
     )
-    found: list[DeclaredHook] = []
     seen: set[str] = set()
     for path in paths:
-        real = real_path(path, frame.root)
+        real = real_path(path, root)
         config = None if real in seen else read_hook_config(Path(real))
         seen.add(real)
-        if config is None:
-            continue
+        if config is not None:
+            yield path, Path(real), config
+
+
+def _declared_hooks(artifacts: Sequence[XrayArtifact], frame: Frame) -> list[DeclaredHook]:
+    """Each hook handler the hook configs declare: the listed hook config files and the settings files, each read
+    once, and the settings files that can turn hooks off read once for all of them."""
+    found: list[DeclaredHook] = []
+    turned_off: Callable[[Path], Path | None] | None = None
+    for path, real, config in _hook_configs(artifacts, frame.root, frame.settings_files):
+        turned_off = turned_off or hooks_switch(frame.root)
         wire = relative_wire_path(path, frame.root)
-        plugin = _plugin_root(Path(real))
-        off = hooks_turned_off(frame.root, Path(real))
+        plugin = _plugin_root(real)
+        off = turned_off(real)
         off_wire = None if off is None else relative_wire_path(str(off), frame.root)
         for site in hook_sites(config.data):
             command = as_str(site.handler.get("command"))
@@ -93,6 +104,21 @@ def _declared_hooks(artifacts: Sequence[XrayArtifact], frame: Frame) -> list[Dec
                 place = "/".join(str(step) for step in site.path)
                 found.append(DeclaredHook(site.event, site.matcher, command, wire, plugin, place, off_wire))
     return found
+
+
+def hook_script_paths(
+    artifacts: Sequence[ArtifactFile], root: Path, settings_files: Sequence[Path]
+) -> tuple[Path, ...]:
+    """The scripts the declared hooks run and the folders they sit in: what a hook's health reads on disk."""
+    paths: list[Path] = []
+    for _, real, config in _hook_configs(artifacts, root, settings_files):
+        plugin = _plugin_root(real)
+        for site in hook_sites(config.data):
+            command = as_str(site.handler.get("command"))
+            found = hook_script(command, root, Path(plugin) if plugin else None) if command else None
+            if found is not None:
+                paths.extend((found[0], found[0].parent))
+    return tuple(dict.fromkeys(paths))
 
 
 def _commands(ran: Sequence[str], declared: Sequence[DeclaredHook]) -> tuple[HookCommand, ...]:
@@ -108,7 +134,7 @@ def _fits(event: str, matcher: str, command: str, firing: HookFiring) -> bool:
     tool = firing.label.partition(":")[2] if firing.label.startswith(f"{firing.event}:") else None
     return (
         firing.event == event
-        and (tool is None or matcher_selects(matcher, tool))
+        and (tool is None or matcher_selects(matcher, tool, event))
         and (firing.command is None or _holds(command, firing.command))
     )
 
@@ -142,9 +168,10 @@ def _status(
     """The phrase stating a hook's status, its `{time}`, `{when}` and `{session}` left for the page to fill, and the
     moment it last fired (seconds from the session's start; None when it did not fire this session). A hook that did
     not fire this session says when it last fired in another one, or that the other sessions are still being read."""
-    moments = [run.t for run in fired if run.t is not None]
-    if moments:
-        return HOOK_STATUS_TEXT["fired"].format(count=len(fired), time="{time}"), max(moments)
+    if fired:
+        moments = [run.t for run in fired if run.t is not None]
+        text = HOOK_STATUS_TEXT["fired" if moments else "fired_untimed"]
+        return text.format(count=len(fired), time="{time}"), max(moments, default=None)
     if earlier is not None:
         key = "earlier"
     elif checking:

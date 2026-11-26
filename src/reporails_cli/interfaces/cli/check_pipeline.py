@@ -20,6 +20,7 @@ from reporails_cli.core.lint.rule_runner import run_content_quality_checks, run_
 from reporails_cli.core.mapper.skills import skill_membership
 from reporails_cli.core.pipeline.assemble import assemble_result, lint_request_local, with_exclusions
 from reporails_cli.core.pipeline.mapping import agent_file_pairs, map_instruction_files
+from reporails_cli.core.pipeline.named_targets import shown_paths
 from reporails_cli.core.platform.adapters.api_client import AilsClient, offline_reply
 from reporails_cli.core.platform.adapters.daemon_socket import UnixDaemonSocket
 from reporails_cli.core.platform.adapters.notices_seen import visible_notices
@@ -205,10 +206,15 @@ def _flow_assemble(state: CheckState) -> None:
     if state.targets.single_file is not None:
         state.render.capability_paths = {state.targets.single_file}
     if state.render.capability_paths:
-        shown_paths = state.render.capability_paths | set(state.scope.imported)
-        state.render.display_result = filter_result_to_paths(state.render.result, shown_paths, state.targets.target)
+        visible = shown_paths(
+            state.targets.target,
+            state.render.capability_paths,
+            state.scope.imported,
+            state.scope.file_type_by_path,
+        )
+        state.render.display_result = filter_result_to_paths(state.render.result, visible, state.targets.target)
         state.render.display_map = filter_ruleset_map_to_paths(
-            state.pipeline.ruleset_map, shown_paths, state.targets.target
+            state.pipeline.ruleset_map, visible, state.targets.target
         )
     else:
         state.render.display_result = state.render.result

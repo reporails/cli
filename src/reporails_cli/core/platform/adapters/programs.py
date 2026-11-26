@@ -16,11 +16,19 @@ type ProgramRun = subprocess.CompletedProcess[str]
 
 
 def run_program(
-    cmd: list[str], *, timeout: float, env: dict[str, str] | None = None, cwd: Path | None = None
+    cmd: list[str],
+    *,
+    timeout: float,
+    env: dict[str, str] | None = None,
+    cwd: Path | None = None,
+    stdin_text: str | None = None,
 ) -> ProgramRun | None:
-    """Run a program and capture its text output; None when it cannot start or runs out of time."""
+    """Run a program, feeding it `stdin_text` when given, and capture its text output; None when it cannot
+    start or runs out of time."""
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False, env=env, cwd=cwd)
+        return subprocess.run(
+            cmd, capture_output=True, text=True, timeout=timeout, check=False, env=env, cwd=cwd, input=stdin_text
+        )
     except (OSError, subprocess.TimeoutExpired) as exc:
         logger.warning("%s failed: %s", cmd[0], exc)
         return None

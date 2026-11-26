@@ -187,3 +187,29 @@ def test_record_of_a_run_naming_a_file_is_the_exclusion_sets_own(tmp_path: Path)
     assert state.render.excluded == (("vendor",), ())
     single = _state(project, [str(rule)], dirs=["rules"])
     assert single.render.excluded == ((), ())
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_a_named_run_with_generic_scanning_discovers_the_scope_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+
+    from typer.testing import CliRunner
+
+    from reporails_cli.interfaces.cli.main import app
+
+    project = _project(tmp_path, "generic_scanning: true\n")
+    walks: list[object] = []
+    real = check_flow.discover_scope
+
+    def spy(*args, **kwargs):
+        walks.append(args[1])
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(check_flow, "discover_scope", spy)
+    monkeypatch.chdir(project)
+    result = CliRunner().invoke(app, ["check", "CLAUDE.md", "-f", "json", "--offline"])
+    assert "CLAUDE.md" in json.loads(result.stdout)["files"], result.output
+    assert len(walks) == 1, walks

@@ -821,7 +821,9 @@ def test_apply_generic_scan_warns_when_the_fold_fails(monkeypatch, caplog):
 
     monkeypatch.setattr(mapping, "load_file_types", boom)
     with caplog.at_level(logging.WARNING, logger=mapping.__name__):
-        assert mapping.apply_generic_scan(RunContext(), Path("/proj"), [], "claude", generic_scanning=True) == ([], {})
+        assert mapping.apply_generic_scan(
+            RunContext(), Path("/proj"), [], "claude", generic_scanning=True, targeted=False
+        ) == ([], {})
     assert any("Generic scanning skipped" in r.getMessage() and "disk gone" in r.getMessage() for r in caplog.records)
 
 

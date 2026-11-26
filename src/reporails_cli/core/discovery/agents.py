@@ -194,8 +194,11 @@ def detect_single_agent(
     run: RunContext,
     target: Path,
     agent_id: str,
+    *,
+    config_only: bool = False,
 ) -> DetectedAgent | None:
-    """Detect a single agent by ID, bypassing disambiguation."""
+    """Detect a single agent by ID, bypassing disambiguation. `config_only` also finds an agent by its settings
+    files alone, for a run that names a file (the user-level `~/.claude` holding only `settings.json`)."""
     agent_type = get_known_agents().get(agent_id)
     if not agent_type:
         return None
@@ -212,7 +215,7 @@ def detect_single_agent(
         return None
     instruction_files, rule_files, config_files = config_result
 
-    if not (instruction_files or rule_files):
+    if not (instruction_files or rule_files or (config_only and config_files)):
         return None
     return DetectedAgent(
         agent_type=agent_type,
@@ -220,6 +223,25 @@ def detect_single_agent(
         config_files=config_files,
         rule_files=rule_files,
     )
+
+
+def agent_for_named_file(run: RunContext, target: Path, file: Path, agent: str) -> str:
+    """The agent a run on the one named `file` under `target` reads it as: `agent` when one is set, else, where
+    no agent is detected at `target`, the one agent whose files hold `file` (Claude's user-level settings with no
+    `CLAUDE.md` beside them), else `agent` unchanged."""
+
+    if agent or detect_agents(run, target):
+        return agent
+    wanted = file.resolve()
+    exclusions = load_run_exclusions(run, target)
+    held = set()
+    for agent_id in get_known_agents():
+        found = discover_from_config(
+            run, target, agent_id, exclusions, project_config=run.project_config(target), repo_scoped=True
+        )
+        if found is not None and wanted in {f.resolve() for files in found for f in files}:
+            held.add(agent_id)
+    return next(iter(held)) if len(held) == 1 else agent
 
 
 def _disambiguate_codex_generic(

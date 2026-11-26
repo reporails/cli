@@ -7,7 +7,7 @@ from collections.abc import Iterable
 from reporails_cli.core.lint.regex.not_evaluated import rule_id_of
 from reporails_cli.core.platform.contract.rule_pattern import compile_rule_pattern
 from reporails_cli.core.platform.dto.diagnostics import FindingSeverity
-from reporails_cli.core.platform.dto.lint import CompiledCheck, CompiledRuleSet
+from reporails_cli.core.platform.dto.lint import CompiledCheck, CompiledRuleSet, parent_rule_id
 from reporails_cli.core.platform.dto.models import Check, Rule, Severity
 
 
@@ -54,16 +54,33 @@ def compile_check(check: Check) -> CompiledCheck:
     )
 
 
-def compile_rules(rules: Iterable[Rule]) -> CompiledRuleSet:
-    """Compile each rule's own deterministic checks into a CompiledRuleSet.
+def is_own_check(rule_id: str, check_id: str) -> bool:
+    """Whether `check_id` is a check of rule `rule_id`: its first three dotted parts name the rule."""
+    return rule_id_of(check_id) == rule_id
 
-    A check whose id names another rule is skipped; that rule compiles it.
+
+def checks_run(rule_id: str, checks: Iterable[Check], parent_id: str) -> list[Check]:
+    """The checks rule `rule_id` runs among `checks`, the ones it carries.
+
+    A check runs under the rule its id names and no other. A mechanical or content_query check also
+    runs under a rule whose parent (`parent_id`, the rule it supersedes or inherits) its id names: the
+    rule carries it from that parent. A deterministic check of the parent never runs under the child.
     """
+    return [
+        check
+        for check in checks
+        if is_own_check(rule_id, check.id)
+        or (check.type != "deterministic" and parent_id != "" and is_own_check(parent_id, check.id))
+    ]
+
+
+def compile_rules(rules: Iterable[Rule]) -> CompiledRuleSet:
+    """Compile each rule's deterministic checks into a CompiledRuleSet."""
     return CompiledRuleSet(
         checks=[
             compile_check(check)
             for rule in rules
-            for check in rule.checks
-            if check.type == "deterministic" and rule_id_of(check.id) == rule.id
+            for check in checks_run(rule.id, rule.checks, parent_rule_id(rule))
+            if check.type == "deterministic"
         ]
     )

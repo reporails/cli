@@ -15,11 +15,12 @@ from reporails_cli.core.lint.regex.expect import (
     emit_expect_findings,
     file_matches_path_filter,
 )
-from reporails_cli.core.lint.regex.not_evaluated import PatternTimeoutError
+from reporails_cli.core.lint.regex.not_evaluated import PatternTimeoutError, rule_id_of
 from reporails_cli.core.mapper.imports import expand_imports_with_origins
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_int, as_list, as_object, as_str
 from reporails_cli.core.platform.dto.lint import CompiledCheck, CompiledRuleSet
-from reporails_cli.core.platform.dto.models import LocalFinding, Rule
+from reporails_cli.core.platform.dto.models import FileMatch, LocalFinding, Rule
+from reporails_cli.core.platform.dto.ports import GitIgnored
 from reporails_cli.core.platform.utils.file_read import read_file_head, read_file_text
 
 logger = logging.getLogger(__name__)
@@ -264,15 +265,14 @@ def scan_ruleset(
     target: Path,
     instruction_files: list[Path],
 ) -> JsonObject:
-    """Run a compiled ruleset over `instruction_files`, returns SARIF-shaped dict."""
+    """Run a compiled ruleset over `instruction_files`, returns SARIF-shaped dict. `target` is the project folder."""
     if not ruleset.checks:
         return {"runs": []}
     scan_targets = _resolve_scan_targets(instruction_files)
     if not scan_targets:
         return {"runs": []}
-    scan_root = target if target.is_dir() else target.parent
     universal, by_pattern = _partition_checks(ruleset.checks)
-    return _scan_all_targets(scan_targets, scan_root, universal, by_pattern)
+    return _scan_all_targets(scan_targets, target, universal, by_pattern)
 
 
 def _first_location(result: JsonObject) -> tuple[str, int, str]:
@@ -320,17 +320,44 @@ def _collect_not_evaluated(sarif: JsonObject) -> set[tuple[str, str]]:
 
 
 def _resolve_scanned_files(target: Path, instruction_files: list[Path]) -> list[str]:
-    """Build list of relative file paths that were scanned."""
-    scan_root = target if target.is_dir() else target.parent
+    """The scanned files, relative to the project folder `target`."""
     scanned: list[str] = []
     for fp in _resolve_scan_targets(instruction_files):
         if not fp.is_file():
             continue
         try:
-            scanned.append(fp.relative_to(scan_root).as_posix())
+            scanned.append(fp.relative_to(target).as_posix())
         except ValueError:
             scanned.append(fp.as_posix())
     return scanned
+
+
+def _committed_only(match: FileMatch | None) -> bool:
+    """Whether a rule's `match` selects committed files and nothing else."""
+    return match is not None and match.vcs in ("committed", ["committed"])
+
+
+def _drop_ignored_sources(
+    matched_pairs: set[tuple[str, str]],
+    match_details: dict[tuple[str, str], list[tuple[int, str, str]]],
+    committed_rules: frozenset[str],
+    target: Path,
+    git_ignored: GitIgnored | None,
+) -> None:
+    """Remove the matches of a committed-only rule found in a file git ignores.
+
+    A check that follows imports reports an imported file's lines under that file, so the file the match
+    is written in, not the file scanned, is the one git's verdict applies to.
+    """
+    if git_ignored is None:
+        return
+    held = [pair for pair in matched_pairs if rule_id_of(pair[0]) in committed_rules]
+    sources = {pair[1]: target / pair[1] for pair in held}
+    ignored = git_ignored.ignored(target, list(sources.values())) if sources else frozenset()
+    for pair in held:
+        if sources[pair[1]] in ignored:
+            matched_pairs.discard(pair)
+            match_details.pop(pair, None)
 
 
 def run_checks(
@@ -341,11 +368,15 @@ def run_checks(
     min_lines_overrides: dict[str, int] | None = None,
     fix_by_rule: dict[str, str] | None = None,
     skill_entries: set[Path] | None = None,
+    git_ignored: GitIgnored | None,
 ) -> list[LocalFinding]:
     """Execute regex validation of the rules' deterministic checks and return LocalFinding list.
 
     `skill_entries` holds the resolved skill entry files of the run (None when it records no
     skills); an `entry_only` check reports on those alone.
+
+    A rule whose `match` selects `vcs: committed` reports nothing found in a file `git_ignored` lists, an
+    imported file included.
 
     `min_lines_overrides` maps full rule IDs (e.g. `CORE:S:0013`) to
     integer minimum line counts; values override defaults declared in the
@@ -361,13 +392,15 @@ def run_checks(
     checks = apply_min_lines_overrides(ruleset.checks, min_lines_overrides) if min_lines_overrides else ruleset.checks
     sarif = scan_ruleset(ruleset, target, instruction_files)
     matched_pairs, match_details = _collect_sarif_matches(sarif)
+    committed_rules = frozenset(rule.id for rule in rules if _committed_only(rule.match))
+    _drop_ignored_sources(matched_pairs, match_details, committed_rules, target, git_ignored)
     scanned_files = _resolve_scanned_files(target, instruction_files)
     return emit_expect_findings(
         checks,
         matched_pairs,
         match_details,
         scanned_files,
-        scan_root=target if target.is_dir() else target.parent,
+        scan_root=target,
         fix_by_rule=fix_by_rule,
         skill_entries=skill_entries,
         not_evaluated=_collect_not_evaluated(sarif),

@@ -244,7 +244,13 @@ def step_no_create_hint(context):
 @then('the json not_evaluated lists "{name}" with the reason "{reason}"')
 def step_not_evaluated_target(context, name, reason):
     items = document(context.result)["not_evaluated"]
-    assert {"file": name, "reason": reason} in items, items
+    assert {"kind": "file", "file": name, "reason": reason} in items, items
+
+
+@then('the json not_evaluated lists the capability "{name}" with the reason "{reason}"')
+def step_not_evaluated_capability(context, name, reason):
+    items = document(context.result)["not_evaluated"]
+    assert {"kind": "capability", "capability": name, "reason": reason} in items, items
 
 
 @then('the output names "{name}" as not checked and does not ask to create a CLAUDE.md')
@@ -348,7 +354,9 @@ def step_run_config_file(context, fmt):
 def step_config_not_evaluated(context, reason):
     doc = document(context.result)
     assert doc["files"] == {}, sorted(doc["files"])
-    assert doc["not_evaluated"] == [{"file": context.config_file, "reason": reason}], doc["not_evaluated"]
+    assert doc["not_evaluated"] == [{"kind": "file", "file": context.config_file, "reason": reason}], doc[
+        "not_evaluated"
+    ]
 
 
 @then("the output says to run ails check in that project's folder")
@@ -563,4 +571,5 @@ def step_not_unloaded(context, name):
 @then('the output reports "{name}" not evaluated because Copilot loads it')
 def step_other_agent_row(context, name):
     data = document(context.result)
-    assert {"file": name, "reason": "other_agent", "agent": "copilot"} in data["not_evaluated"], data["not_evaluated"]
+    row = {"kind": "file", "file": name, "reason": "other_agent", "agent": "copilot"}
+    assert row in data["not_evaluated"], data["not_evaluated"]

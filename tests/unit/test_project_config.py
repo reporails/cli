@@ -464,25 +464,6 @@ class TestLoadRulesRulePackages:
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
-    def test_scan_root_packages_resolve_against_scan_root(self, tmp_path: Path) -> None:
-        from reporails_cli.core.platform.rules.registry import load_rules
-
-        rules_dir = self._framework(tmp_path)
-        project = self._project(tmp_path, "disabled_rules: []\n")
-        scan = tmp_path / "scan"
-        (scan / ".ails").mkdir(parents=True)
-        (scan / ".ails" / "config.yml").write_text("packages:\n  - scanpack\n")
-        _create_rule(scan / ".ails" / "packages" / "scanpack", "CORE:S:0904", "Scan Rule")
-
-        rules = load_rules(
-            rules_paths=[rules_dir],
-            project=RunContext().configured_root(project),
-            scan=RunContext().configured_root(scan),
-        )
-        assert rules["CORE:S:0904"].title == "Scan Rule"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
     def test_missing_package_raises_naming_it_and_both_folders(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -565,13 +546,7 @@ class TestPackageRuleBehaviour:
                 "---\n\n#", "depends_on: [CORE:C:0037]\n---\n\n#", 1
             )
         )
-        deps = rule_dependencies(
-            load_rules(
-                project=RunContext().configured_root(project),
-                scan=RunContext().configured_root(project),
-                agent="claude",
-            )
-        )
+        deps = rule_dependencies(load_rules(project=RunContext().configured_root(project), agent="claude"))
         assert deps["CORE:S:0952"] == frozenset({"CORE:C:0037"})
 
         from reporails_cli.core.platform.dto.models import LocalFinding

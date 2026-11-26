@@ -6,20 +6,31 @@ import json
 import os
 import shutil
 import time
+from collections import Counter
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+from reporails_cli.core.discovery.agent_discovery import claude_project_dir
+from reporails_cli.core.eventbus.adapters.claude_transcript import ClaudeTranscriptAdapter
+from reporails_cli.core.eventbus.transcript import read_transcript
+from reporails_cli.core.platform.config import claude_settings
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_list
-from reporails_cli.core.platform.dto.events import InstructionLoad
-from reporails_cli.core.platform.dto.xray import XrayCheck, XrayView
-from reporails_cli.core.platform.dto.xray_sources import ArtifactFile, FindingTally
+from reporails_cli.core.platform.dto.events import EventRecord, InstructionLoad, TranscriptCursor
+from reporails_cli.core.platform.dto.xray import SessionPick, XrayCheck, XrayView
+from reporails_cli.core.platform.dto.xray_build import Frame
+from reporails_cli.core.platform.dto.xray_sources import ArtifactFile, FindingTally, HookDetail
 from reporails_cli.core.platform.utils.utils import relative_wire_path
+from reporails_cli.core.xray import session as xray_session
 from reporails_cli.core.xray.artifacts import PEEK_LIMIT, agent_file_sizes, artifact_files, build_artifacts
 from reporails_cli.core.xray.derive import BYTES_PER_TOKEN
-from reporails_cli.core.xray.session import XraySession
+from reporails_cli.core.xray.graph.build import build_graph
+from reporails_cli.core.xray.graph.hook_sources import hook_sources
+from reporails_cli.core.xray.session import LIVE_WINDOW_S, XraySession
 from tests.unit.xray.test_xray_graph import rec
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
@@ -570,3 +581,267 @@ def test_two_views_with_nothing_changed_walk_the_project_once_and_a_config_edit_
     (root / ".ails" / "config.yml").write_text("exclude_dirs:\n  - sub\n  - other\n", encoding="utf-8")
     _view(session)
     assert len(walks) == 3
+
+
+# --- the view is rebuilt only when an input of it changed -------------------------------------------------------
+
+
+@pytest.fixture
+def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A home of its own, so no setting or session of the machine's user reaches the view."""
+    folder = tmp_path / "home"
+    (folder / ".claude").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(folder))
+    return folder
+
+
+def _count_builds(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """One entry for each time the view builds its graph."""
+    builds: list[int] = []
+
+    def counting(*args: object, **kwargs: object) -> object:
+        builds.append(1)
+        return build_graph(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr("reporails_cli.core.xray.session.build_graph", counting)
+    return builds
+
+
+def _poll(
+    session: XraySession,
+    findings: dict[str, FindingTally] | None = None,
+    check: XrayCheck = RUNNING,
+    picked: SessionPick = "newest",
+) -> XrayView:
+    session.refresh()
+    return session.view(RunContext(), findings or {}, check, picked)
+
+
+def test_a_poll_with_nothing_changed_gives_the_view_built_last_without_building_again(
+    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    builds = _count_builds(monkeypatch)
+    session = _session(tmp_path, "2.1.301", _project(tmp_path))
+    first = _poll(session)
+    second = _poll(session)
+    third = _poll(session)
+    assert len(builds) == 1 and second is first and third is first and first.version == 1
+
+
+def _grow(root: Path, tmp_path: Path) -> dict[str, object]:
+    _append_turn(tmp_path, "2.1.301")
+    return {}
+
+
+def _new_findings(root: Path, tmp_path: Path) -> dict[str, object]:
+    return {"findings": {"CLAUDE.md": _tally(2)}}
+
+
+def _new_check(root: Path, tmp_path: Path) -> dict[str, object]:
+    return {"check": XrayCheck("done", None)}
+
+
+def _new_pick(root: Path, tmp_path: Path) -> dict[str, object]:
+    return {"picked": "named"}
+
+
+def _edit_a_listed_file(root: Path, tmp_path: Path) -> dict[str, object]:
+    (root / "sub" / "CLAUDE.md").write_text("# Sub\n\nKeep `sub/` small, and say so twice over.\n")
+    return {}
+
+
+def _edit_the_settings(root: Path, tmp_path: Path) -> dict[str, object]:
+    hooks = {"hooks": {"PreToolUse": [{"matcher": "Edit", "hooks": [{"type": "command", "command": "false"}]}]}}
+    (root / ".claude" / "settings.json").write_text(json.dumps(hooks))
+    return {}
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        pytest.param(_grow, id="a-record-arrived"),
+        pytest.param(_new_findings, id="findings"),
+        pytest.param(_new_check, id="launch-check"),
+        pytest.param(_new_pick, id="pick"),
+        pytest.param(_edit_a_listed_file, id="a-listed-file-edited"),
+        pytest.param(_edit_the_settings, id="a-settings-file-edited"),
+    ],
+)
+def test_each_input_of_the_view_that_changes_gives_a_view_built_again(
+    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch, change: Callable[[Path, Path], dict[str, object]]
+) -> None:
+    builds = _count_builds(monkeypatch)
+    root = _project(tmp_path)
+    session = _session(tmp_path, "2.1.301", root)
+    first = _poll(session)
+    second = _poll(session, **change(root, tmp_path))  # type: ignore[arg-type]
+    assert len(builds) == 2 and second is not first and second.version == first.version + 1
+
+
+def test_a_hook_script_made_executable_between_two_polls_shows_on_the_second(
+    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    builds = _count_builds(monkeypatch)
+    root = _project(tmp_path)
+    script = root / ".claude" / "hooks" / "guard.sh"
+    script.parent.mkdir()
+    script.write_text("#!/bin/sh\nexit 0\n")
+    script.chmod(0o644)
+    handler = {"type": "command", "command": '"$CLAUDE_PROJECT_DIR"/.claude/hooks/guard.sh'}
+    (root / ".claude" / "settings.json").write_text(json.dumps({"hooks": {"Stop": [{"hooks": [handler]}]}}))
+    session = _session(tmp_path, "2.1.301", root)
+
+    def reasons(view: XrayView) -> list[str | None]:
+        return [s.detail.health.cannot_fire for s in view.sources if isinstance(s.detail, HookDetail)]
+
+    assert reasons(_poll(session)) == ["not_executable"]
+    assert reasons(_poll(session)) == ["not_executable"] and len(builds) == 1
+    script.chmod(0o755)
+    assert reasons(_poll(session)) == [None] and len(builds) == 2
+
+
+def test_a_session_that_stops_being_live_by_the_clock_alone_is_built_again(
+    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    builds = _count_builds(monkeypatch)
+    session = _session(tmp_path, "2.1.301", _project(tmp_path))
+    now = time.time()
+    written = tmp_path / "2.1.301" / "session.jsonl"
+    os.utime(written, (now, now))
+    clock = SimpleNamespace(time=lambda: now + 10, monotonic=time.monotonic)
+    monkeypatch.setattr(xray_session, "time", clock)
+    _poll(session)
+    _poll(session)
+    assert len(builds) == 1
+    clock.time = lambda: now + LIVE_WINDOW_S + 60
+    _poll(session)
+    assert len(builds) == 2
+
+
+def test_a_session_read_in_the_background_after_a_view_gives_the_next_view_built_again(
+    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    builds = _count_builds(monkeypatch)
+    jobs: list[Callable[[], None]] = []
+    monkeypatch.setattr(xray_session, "_in_background", jobs.append)
+    root = _project(tmp_path)
+    session = _session(tmp_path, "2.1.301", root)
+    _earlier_session(root, "previous", _hook_row("PreToolUse:Read", "true", "h1"))
+    _poll(session)
+    _poll(session)
+    assert len(jobs) == 1 and len(builds) == 1
+    jobs[0]()
+    after = _poll(session)
+    assert len(builds) == 2 and after.version == 2
+
+
+# --- the settings and the other sessions are read lightly -------------------------------------------------------
+
+
+def _hook_row(label: str, command: str, uuid: str, event: str = "PreToolUse") -> str:
+    attachment = {
+        "type": "hook_success",
+        "hookName": label,
+        "hookEvent": event,
+        "exitCode": 0,
+        "durationMs": 3,
+        "stdout": "",
+        "stderr": "",
+        "content": "",
+        "command": command,
+    }
+    row = {"type": "attachment", "timestamp": "2026-10-17T16:54:55.000Z", "sessionId": "s", "uuid": uuid}
+    return json.dumps({**row, "attachment": attachment}) + "\n"
+
+
+def _earlier_session(root: Path, name: str, *rows: str) -> Path:
+    folder = claude_project_dir(root)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{name}.jsonl"
+    path.write_text("".join(rows), encoding="utf-8")
+    return path
+
+
+def _other_rows() -> list[str]:
+    """The rows of a real transcript shape that carry no hook: the fixture's."""
+    return [line + "\n" for line in (FIXTURES / "2.1.301" / "session.jsonl").read_text("utf-8").splitlines()]
+
+
+def test_the_settings_files_are_read_once_for_a_view_however_many_hook_configs_it_has(
+    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "proj"
+    (root / ".claude").mkdir(parents=True)
+    hooks = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "true"}]}]}}
+    configs = (
+        root / ".claude" / "settings.json",
+        root / ".claude" / "settings.local.json",
+        home / ".claude" / "settings.json",
+    )
+    for config in configs:
+        config.write_text(json.dumps(hooks))
+    frame = Frame(0.0, root, {}, {}, {}, False, settings_files=configs)
+    reads: Counter[Path] = Counter()
+    real_read = claude_settings._read_json
+
+    def counting(path: Path, *, strict: bool = False) -> JsonObject:
+        reads[path] += 1
+        return real_read(path, strict=strict)
+
+    monkeypatch.setattr(claude_settings, "_read_json", counting)
+    declared = [e for e in hook_sources([], [], frame) if isinstance(e.detail, HookDetail)]
+    assert len(declared) == 3
+    assert reads and max(reads.values()) == 1
+
+
+def test_an_earlier_session_is_read_for_its_hook_rows_only(
+    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _project(tmp_path)
+    others = _other_rows() * 25
+    path = _earlier_session(root, "previous", *others, _hook_row("PreToolUse:Read", "true", "h1"), *others)
+    resolved: list[object] = []
+    real_resolve = ClaudeTranscriptAdapter.resolve_row
+
+    def counting(self: ClaudeTranscriptAdapter, row: JsonObject, *args: object) -> list[EventRecord]:
+        resolved.append(row)
+        return real_resolve(self, row, *args)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(ClaudeTranscriptAdapter, "resolve_row", counting)
+    found = xray_session._latest_firings(path)
+    assert [item.firing.command for item in found] == ["true"]
+    assert len(resolved) == 1
+
+
+def test_an_earlier_sessions_only_firing_in_its_first_bytes_is_found_however_long_the_session_is(
+    tmp_path: Path, home: Path
+) -> None:
+    root = _project(tmp_path)
+    filler = json.dumps({"type": "user", "uuid": "f", "message": {"role": "user", "content": "x" * 1000}}) + "\n"
+    path = _earlier_session(root, "previous", _hook_row("SessionStart:startup", "echo hi", "h1", "SessionStart"))
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(filler * 12_000)
+    assert path.stat().st_size > 9 * 1024 * 1024
+    found = xray_session._latest_firings(path)
+    assert [item.firing.command for item in found] == ["echo hi"]
+
+
+def test_only_the_newest_other_sessions_are_read_up_to_the_cap(
+    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _project(tmp_path)
+    now = time.time()
+    for age, name in enumerate(("fresh", "recent", "old", "older")):
+        path = _earlier_session(root, name, _hook_row("PreToolUse:Read", name, name))
+        os.utime(path, (now - age * 100, now - age * 100))
+    monkeypatch.setattr(xray_session, "EARLIER_SESSIONS", 2)
+    earlier = xray_session._EarlierSessions(root, tmp_path / "own.jsonl")
+    earlier._read_gained()
+    assert {item.session for item in earlier.found().firings} == {"fresh", "recent"}
+
+
+def test_a_hook_only_read_finds_what_a_full_read_finds_of_every_fixture_session() -> None:
+    for session_file in sorted(FIXTURES.glob("*/session.jsonl")):
+        everything, _ = read_transcript("claude", session_file, TranscriptCursor())
+        hooks, _ = read_transcript("claude", session_file, TranscriptCursor(), hooks_only=True)
+        assert [r.hook for r in hooks] == [r.hook for r in everything if r.hook is not None], session_file

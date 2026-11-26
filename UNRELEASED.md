@@ -7,11 +7,25 @@
 - A markdown file you name that no agent loads is now checked and scored on its own, without cross-file findings, and no longer gets the broken-link check. A named file that an `@path` line in a Claude Code instruction file reaches is checked as Imported. Antigravity, Cursor, Codex and Copilot do not load a file through an `@path` line, so a file only such a line names is checked on its own. `ails check` says in one line which named files no agent loads, and the report lists them under Standalone.
 - With `--agent` or a configured `default_agent`, a file you name that another agent loads is not checked under the chosen agent: `ails check` and MCP `validate` list it as not evaluated, naming an agent your project uses that loads it. In `-f json` the row carries `"reason": "other_agent"` and an `"agent"` field.
 - An agent `config.yml` whose `at_path_imports` value is not the quoted text `"yes"` or `"no"` now stops the run with a message naming the file and the allowed values.
+- JSON output change: `-f json` and MCP `validate` `not_evaluated` items now share one shape, and `format_version` is `2`. Each item has a `kind` and a `reason`: a `check` item `{kind, rule, file, reason: "timeout"}`, a `file` item `{kind, file, reason}` (with `agent` for `other_agent`), and a `capability` item `{kind, capability, reason}`, so a capability word such as `@skils` is no longer written under `file`. Read `kind` to tell the three apart.
+- The MCP `validate` text view no longer ends its status line with `format_version`; the JSON still carries it.
+- `ails test` fails, naming the rule and the fixture, when a rule's `match` selects none of its pass fixtures, instead of passing with no findings. On a fail fixture the `match` selects nothing in, the check is shown as not passed with the same reason.
+- `ails check --heal` that fixes nothing now says why: no finding has an automatic fix, a fix was put back, or a place below needs a decision.
+- The x-ray page stays responsive on long sessions: a refresh with nothing new comes back at once, and the page opens faster on a project with many earlier sessions.
 
 ### Fixed
 
+- `CORE:G:0011` and `CORE:G:0013` no longer report a file git ignores in your project, including a file reached through an `@path` line or through an ignored symlinked folder. Outside a git repository every file in the project still counts as committed.
+- `CORE:G:0015` checks a single very long line (70 KB and more) within its time limit instead of reporting it as not evaluated, and still flags a long `curl -H "Authorization: Bearer …" … @.env` line.
+- `ails test` runs the same checks for a rule that `ails check` runs. A pattern check a rule carries from the rule it replaces runs under neither command. A custom check whose id does not start with its rule's id runs under neither command, and `ails test --lint` names it.
+- The x-ray page no longer shows "never fired" for a hook that did fire when its recorded firings carry no time.
+- The x-ray page matches a `FileChanged` or `StopFailure` hook's matcher against the values those events report, not against tool names.
+- A run in which no file gets a score shows `n/a` for Quality, never `10.0 / 10`.
+- `ails check CLAUDE.md` and MCP `validate` with `targets: ["CLAUDE.md"]` show the findings of the files `CLAUDE.md` imports, and with `generic_scanning` on the files it links to, as `ails check .` does.
+- MCP `validate` gives the same answer as `ails check` on named targets: a project with no instruction file is listed as not evaluated (`no_markdown`), a folder or file outside the project is checked or listed the same way, and `skills` in a project with several agents and no `default_agent` is refused.
+- `ails check ~/.claude/settings.json` checks the file as Claude Code's settings when `~/.claude` holds no `CLAUDE.md`.
 - MCP `validate` on a `CLAUDE.md` that is a link to another file checks it as the main instruction file, with the same findings as `ails check`.
-- A symlinked instruction file inside your project gets its broken-link and other path findings once, under the file it links to, instead of a second time under the link's name.
+- A symlinked instruction file inside your project gets its broken-link and other path findings once, instead of a second time under its other name.
 - MCP `validate` with files among its `targets` gives the same findings `ails check` gives for those targets.
 
 ### Removed

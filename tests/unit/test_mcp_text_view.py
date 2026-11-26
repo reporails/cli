@@ -361,13 +361,23 @@ def test_location_detail_does_not_count_toward_the_table_budget() -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_server
+def test_the_text_view_names_an_unknown_capability_by_its_word() -> None:
+    payload = {
+        **_paid_payload(),
+        "not_evaluated": [{"kind": "capability", "capability": "@skils", "reason": "unknown_capability"}],
+    }
+    assert "@skils not checked: the agent has no such capability" in render_text_view(payload)
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_server
 def test_not_evaluated_is_named_per_file() -> None:
     payload = {
         "workflow": {},
         "not_evaluated": [
-            {"rule": "CORE:C:0037", "file": "docs/big.md"},
-            {"rule": "CORE:C:0038", "file": "docs/big.md"},
-            {"rule": "CORE:C:0037", "file": "a.md"},
+            {"kind": "check", "rule": "CORE:C:0037", "file": "docs/big.md", "reason": "timeout"},
+            {"kind": "check", "rule": "CORE:C:0038", "file": "docs/big.md", "reason": "timeout"},
+            {"kind": "check", "rule": "CORE:C:0037", "file": "a.md", "reason": "timeout"},
         ],
     }
     lines = render_text_view(payload).splitlines()
@@ -430,15 +440,15 @@ def test_the_grouped_listing_carries_each_rules_files_only_when_it_has_them() ->
 
 @pytest.mark.unit
 @pytest.mark.subsys_server
-def test_the_text_view_header_carries_the_format_version() -> None:
-    payload = {**_paid_payload(), "format_version": 1}
-    assert "format_version 1" in render_text_view(payload).splitlines()[0]
+def test_the_text_view_leaves_the_format_version_to_the_json() -> None:
+    payload = {**_paid_payload(), "format_version": 2}
+    assert "format_version" not in render_text_view(payload)
 
 
 @pytest.mark.unit
 @pytest.mark.subsys_server
 def test_the_text_view_lists_an_unchecked_target_with_its_reason() -> None:
-    payload = {**_paid_payload(), "not_evaluated": [{"file": "prompts", "reason": "excluded"}]}
+    payload = {**_paid_payload(), "not_evaluated": [{"kind": "file", "file": "prompts", "reason": "excluded"}]}
     assert "prompts not checked: its markdown files are left out by exclude_dirs or exclude_files" in render_text_view(
         payload
     )

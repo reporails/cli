@@ -56,7 +56,7 @@ def test_check_default_project_scope_runs_under_scoped_run(tmp_path: Path) -> No
         type=RuleType.MECHANICAL,
         severity=Severity.CRITICAL,
         match=FileMatch(),
-        checks=[Check(id="CORE:S:0001:check:0001", type="mechanical", check="file_exists")],
+        checks=[Check(id="CORE.S.0001.check", type="mechanical", check="file_exists")],
     )
     # Missing CLAUDE.md -> file_exists fails -> one violation, but only if the
     # check is not skipped as project-scoped under the scoped run.

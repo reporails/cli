@@ -238,7 +238,7 @@ def _run_rules(inp: AssembleInputs) -> dict[str, Rule]:
     rules: dict[str, Rule] = {}
     root = ConfiguredRoot(inp.scan_root, inp.project_config)
     for agent in _rule_agents(inp):
-        rules.update(load_rules(project=root, scan=root, agent=agent))
+        rules.update(load_rules(project=root, agent=agent))
     return rules
 
 

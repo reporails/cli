@@ -36,6 +36,7 @@ from reporails_cli.core.platform.config.bootstrap import (
 from reporails_cli.core.platform.config.claude_settings import (
     claude_settings_files,
     leaving_out_unreadable_cache,
+    mcp_config_files,
     mcp_declarations,
     mcp_turned_off,
 )
@@ -82,7 +83,7 @@ from reporails_cli.core.xray.facts import build_facts
 from reporails_cli.core.xray.funnel import build_funnel
 from reporails_cli.core.xray.graph.agents import MAIN_ID, main_records
 from reporails_cli.core.xray.graph.build import build_graph, context_at
-from reporails_cli.core.xray.graph.hook_sources import with_earlier_firings
+from reporails_cli.core.xray.graph.hook_sources import hook_script_paths, with_earlier_firings
 from reporails_cli.core.xray.graph.sources import build_sources, ran_sources
 from reporails_cli.core.xray.vocabulary import vocabulary_for
 
@@ -106,18 +107,21 @@ HOOK_OUTPUT_CHARS = 20_000
 # The project's session list is looked at again for sessions to read after this many seconds.
 EARLIER_MAX_AGE_S = 30.0
 
+# The most other sessions (the newest) whose hook firings are read; each is read whole, for its hook rows only.
+EARLIER_SESSIONS = 10
 
-def _stat_of(path: Path) -> tuple[int, int] | None:
-    """The change time and size of `path`; None when it does not exist or cannot be read (a best-effort stamp: a
-    missing file is the stamp's own reading, and an unreadable one reads the same until it changes)."""
+
+def _stat_of(path: Path) -> tuple[int, int, int] | None:
+    """The mode, change time and size of `path`; None when it does not exist or cannot be read (a best-effort
+    stamp: a missing file is the stamp's own reading, and an unreadable one reads the same until it changes)."""
     try:
         found = path.stat()
     except OSError:
         return None
-    return found.st_mtime_ns, found.st_size
+    return found.st_mode, found.st_ctime_ns, found.st_size
 
 
-def _listing_stamp(root: Path) -> tuple[tuple[int, int] | None, ...]:
+def _listing_stamp(root: Path) -> tuple[tuple[int, int, int] | None, ...]:
     """What the listing reads, cheaply: the change time of the three config files, the settings files, the plugin
     record, the project folder and each `.claude` folder's own listing folders, in the project and in the home."""
     claude = (root / ".claude", Path.home() / ".claude")
@@ -170,8 +174,8 @@ def _in_background(job: Callable[[], None]) -> None:
 
 def _latest_firings(session_file: Path) -> tuple[EarlierFiring, ...]:
     """The latest firing of each hook name and command a session's transcript records, read with the one transcript
-    reader."""
-    records, _ = read_transcript(AGENT, session_file, TranscriptCursor())
+    reader for its hook rows only, whole."""
+    records, _ = read_transcript(AGENT, session_file, TranscriptCursor(), hooks_only=True)
     latest: dict[tuple[str, str, str | None], EarlierFiring] = {}
     for record in records:
         moment = epoch(record.time)
@@ -186,9 +190,9 @@ def _latest_firings(session_file: Path) -> tuple[EarlierFiring, ...]:
 
 class _EarlierSessions:
     """The hook firings of the project's other recent sessions, the ones the session switcher lists. Reading them is
-    slow, so a view only asks for what has been read so far: the first request starts one background read of every
-    other session, a later request after `EARLIER_MAX_AGE_S` looks at the session list again and reads the sessions it
-    gained, and a session already read is not read again."""
+    slow, so a view only asks for what has been read so far: the first request starts one background read of the
+    newest `EARLIER_SESSIONS` other sessions, a later request after `EARLIER_MAX_AGE_S` looks at the session list
+    again and reads the sessions it gained, and a session already read is not read again."""
 
     def __init__(self, project_root: Path, session_file: Path) -> None:
         self._root = project_root
@@ -221,7 +225,7 @@ class _EarlierSessions:
         """Read each listed session not read yet and forget the ones the list lost; a session folder that cannot be
         read leaves what was read."""
         try:
-            listed = [path for path in recent_sessions(self._root) if path.stem != self._own]
+            listed = [path for path in recent_sessions(self._root) if path.stem != self._own][:EARLIER_SESSIONS]
             names = {path.stem for path in listed}
             fresh = [path for path in listed if path.stem not in self._read]
             if fresh:
@@ -247,9 +251,10 @@ class XraySession:
         self._transcript: list[EventRecord] = []
         self._reads = _FileReads(project_root, session_file)
         self._content: XrayView | None = None
+        self._built: tuple[tuple[object, ...], XrayView] | None = None
         self._shown: dict[str, ArtifactFile] | None = None
         self._walked: (
-            tuple[tuple[tuple[int, int] | None, ...], float, tuple[ArtifactFile, ...], tuple[str, ...]] | None
+            tuple[tuple[tuple[int, int, int] | None, ...], float, tuple[ArtifactFile, ...], tuple[str, ...]] | None
         ) = None
         self._settings: tuple[Path, ...] = ()
         self._plugins: list[tuple[str, Path]] = []
@@ -429,13 +434,61 @@ class XraySession:
     ) -> XrayView:
         """The view of the records read so far, listing the files under the config `run` read; `findings` maps a
         file path to its finding tally and `check` is the state of the launch check; `picked` is how the session
-        was chosen. The version rises whenever the view built differs from the one built before it."""
+        was chosen. The version rises whenever the view built differs from the one built before it. When nothing the
+        view reads changed since the last one was built (`_inputs`), that view is returned as it was."""
         self._findings = dict(findings)
         self._check = check
         self._shown = None
+        self._reads.earlier.request()
+        earlier = self._reads.earlier.found()
         files = self._listing(run)
+        written = last_write(self._file)
+        live = written is not None and time.time() - written <= LIVE_WINDOW_S
+        inputs = self._inputs(files, picked, earlier, written, live)
+        if self._built is not None and self._built[0] == inputs:
+            return self._built[1]
+        built = self._build(run, files, picked, earlier, live)
+        self._built = (inputs, built)
+        return built
+
+    def _inputs(
+        self,
+        files: tuple[ArtifactFile, ...],
+        picked: SessionPick,
+        earlier: EarlierFirings,
+        written: float | None,
+        live: bool,
+    ) -> tuple[object, ...]:
+        """Everything `view` reads, so that equal inputs build an equal view: the records read (their count, and the
+        time any transcript, subagent or workflow file was last written), whether the session is still live (it
+        stops being by the clock alone), the findings, the launch check, how the session was picked, the other
+        sessions' firings, the listing (walked again when a config file, a settings file or a listing folder changed,
+        or after `LISTING_MAX_AGE_S`), the change time and size of each listed file and settings file, the MCP
+        files, and the mode of each hook script and its folder."""
+        mcp = mcp_config_files(self._root, self._plugins)
+        scripts = hook_script_paths(files, self._root, self._settings)
+        return (
+            len(self._transcript),
+            written,
+            live,
+            self._findings,
+            self._check,
+            picked,
+            earlier,
+            None if self._walked is None else self._walked[1],
+            tuple(_stat_of(Path(item.path)) for item in files),
+            tuple(_stat_of(path) for path in (*self._settings, *mcp)),
+            mcp,
+            scripts,
+            tuple(_stat_of(path) for path in scripts),
+        )
+
+    def _build(
+        self, run: RunContext, files: tuple[ArtifactFile, ...], picked: SessionPick, earlier: EarlierFirings, live: bool
+    ) -> XrayView:
+        """The view of the records read so far."""
         records = [record for record in self._transcript if record.event != "refusal"]
-        frame = self._frame(files, records)
+        frame = self._frame(files, records, live)
         vocabulary = vocabulary_for(AGENT, [item.label for item in files if item.kind == "agent"])
         table = build_sources(
             run,
@@ -443,8 +496,7 @@ class XraySession:
             records,
             frame,
         )
-        self._reads.earlier.request()
-        table = replace(table, entries=with_earlier_firings(table.entries, self._reads.earlier.found()))
+        table = replace(table, entries=with_earlier_firings(table.entries, earlier))
         prices = load_price_list()
         workflows = WorkflowReading(self.workflows())
         graph = build_graph(records, frame, table, vocabulary, prices, workflows=workflows)
@@ -480,11 +532,10 @@ class XraySession:
         self._content = content
         return replace(content, version=self.version)
 
-    def _frame(self, files: tuple[ArtifactFile, ...], records: list[EventRecord]) -> Frame:
-        """The clock zero, project root, finding tallies and runnable paths the derivations read."""
+    def _frame(self, files: tuple[ArtifactFile, ...], records: list[EventRecord], live: bool) -> Frame:
+        """The clock zero, project root, finding tallies and runnable paths the derivations read; `live` is whether
+        the session was written to within `LIVE_WINDOW_S`."""
         timed = _timed(records)
-        written = last_write(self._file)
-        live = written is not None and time.time() - written <= LIVE_WINDOW_S
         return Frame(
             timed[0][0] if timed else 0.0,
             self._root,

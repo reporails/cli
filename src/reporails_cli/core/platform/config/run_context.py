@@ -13,6 +13,7 @@ from reporails_cli.core.platform.config.config import get_global_config, get_pro
 from reporails_cli.core.platform.config.credentials import env_tier
 from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.discovery import DetectedAgent
+from reporails_cli.core.platform.dto.ports import GitIgnored
 from reporails_cli.core.platform.dto.results import ConfiguredRoot, GlobalConfig, ProjectConfig
 
 
@@ -22,10 +23,12 @@ class RunContext:
     `tier()` reads `AILS_TIER` on every call; it is not memoized. `global_config()` reads
     the global file once. `project_config(root)` reads that root's project, local and global files
     once per root. `config_documents(root)` reads the same three files once per root, separately.
-    A new instance reads the files as they are now. Building one does no I/O.
+    A new instance reads the files as they are now. Building one does no I/O. `git_ignored`, when the entry point
+    gives one, tells which project files git ignores; without it no file is read as ignored.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, git_ignored: GitIgnored | None = None) -> None:
+        self.git_ignored = git_ignored
         self._global: GlobalConfig | None = None
         self._projects: dict[Path, ProjectConfig] = {}
         self.agents: dict[Path, list[DetectedAgent]] = {}

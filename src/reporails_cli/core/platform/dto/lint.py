@@ -9,7 +9,7 @@ import regex as re
 from pydantic import BaseModel
 
 from reporails_cli.core.platform.dto.diagnostics import FindingSeverity
-from reporails_cli.core.platform.dto.models import Check, FieldProblem
+from reporails_cli.core.platform.dto.models import Check, FieldProblem, Rule
 
 
 @dataclass(frozen=True)
@@ -155,3 +155,8 @@ class ScanOutcome:
     fix_by_rule: dict[str, str] = field(default_factory=dict)
     skill_entries: set[Path] | None = None
     not_evaluated: set[tuple[str, str]] = field(default_factory=set)
+
+
+def parent_rule_id(rule: Rule | RuleInfo) -> str:
+    """The id of the rule `rule` supersedes or inherits; empty when it has no parent."""
+    return rule.supersedes or rule.inherited or ""

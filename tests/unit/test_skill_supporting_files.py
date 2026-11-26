@@ -80,7 +80,7 @@ def test_frontmatter_checks_of_a_skill_skip_its_supporting_files(project: Path) 
     skill = project / ".claude" / "skills" / "api"
     files = [skill / "SKILL.md", skill / "reference.md", skill / "examples" / "a.md"]
 
-    findings = run_checks(rules_from_checks(ymls), project, instruction_files=files)
+    findings = run_checks(rules_from_checks(ymls), project, instruction_files=files, git_ignored=None)
 
     # SKILL.md carries both fields; reference.md and a.md carry no frontmatter and must not be asked for it.
     assert findings == []
@@ -100,6 +100,7 @@ def test_a_check_without_path_filters_reports_every_scanned_file(tmp_path: Path)
         rules_from_checks([yml]),
         tmp_path,
         instruction_files=[tmp_path / "a.md", tmp_path / "b.md"],
+        git_ignored=None,
     )
 
     assert sorted(f.file for f in findings) == ["a.md", "b.md"]

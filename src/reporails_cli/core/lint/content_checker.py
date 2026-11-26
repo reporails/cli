@@ -14,8 +14,9 @@ from __future__ import annotations
 import logging
 
 from reporails_cli.core.lint.content_queries import QUERY_REGISTRY
-from reporails_cli.core.lint.regex.compiler import display_severity
+from reporails_cli.core.lint.regex.compiler import checks_run, display_severity
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_str
+from reporails_cli.core.platform.dto.lint import parent_rule_id
 from reporails_cli.core.platform.dto.models import Check, ClassifiedFile, FileMatch, LocalFinding, Rule
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
 from reporails_cli.core.platform.policy.matching import file_matches, is_wildcard_match
@@ -117,7 +118,7 @@ def run_content_checks(
     findings: list[LocalFinding] = []
 
     for rule in rules.values():
-        for check in rule.checks:
+        for check in checks_run(rule.id, rule.checks, parent_rule_id(rule)):
             if check.type != "content_query" or not check.query:
                 continue
             findings.extend(_evaluate_check(ruleset_map, check, rule, classified))

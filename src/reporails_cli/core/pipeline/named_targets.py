@@ -37,6 +37,30 @@ from reporails_cli.core.platform.dto.targets import (
 )
 
 
+def shown_paths(
+    scan_root: Path, targets: Iterable[Path], imported: Iterable[Path], file_type_by_path: Iterable[str]
+) -> set[Path]:
+    """The files a targeted run shows findings for: the named `targets`, the `@`-imported files, and every file
+    the run reached by link (`file_type_by_path` holds their paths relative to `scan_root`). A run whose targets
+    name no file shows none."""
+    named = set(targets)
+    if not named:
+        return set()
+    return {*named, *imported, *(scan_root / key for key in file_type_by_path)}
+
+
+def multiple_agents_message(agents: Iterable[str], capability_word: str, *, agent_flag: bool) -> str:
+    """The refusal for a capability target on a project of several agents with none chosen: it needs one agent.
+    `agent_flag` says whether the caller can pass an agent (`ails check --agent`); a caller that cannot is told
+    only the `default_agent` setting."""
+    names = sorted(agents)
+    setting = f"set `default_agent: {names[0]}` in .ails/config.yml"
+    head = f"multiple agents detected ({', '.join(names)}); a capability target needs one agent. "
+    if not agent_flag:
+        return f"{head}To pick one, {setting}."
+    return f"{head}Re-run with --agent <name> (e.g. `ails check {capability_word} --agent {names[0]}`), or {setting}."
+
+
 def target_clash_notice(token: str, agent: str) -> Notice:
     """The notice that a bare word naming both a capability of `agent` and a folder was read as the capability."""
     return Notice(

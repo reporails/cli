@@ -108,7 +108,6 @@ def _status_lines(payload: JsonObject) -> list[str]:
         f"{findings} findings" if findings is not None else "",
         f"level {payload['level']}" if payload.get("level") else "",
         f"{file_count} files" if file_count else "",
-        f"format_version {payload['format_version']}" if payload.get("format_version") is not None else "",
     )
     line = _dot(*parts)
     return [f"validate: {line}"] if line else []
@@ -422,14 +421,17 @@ def _feedback_lines(payload: JsonObject, rules: JsonObject) -> list[str]:
 
 def _not_evaluated_lines(payload: JsonObject) -> list[str]:
     items = [e for e in as_list(payload.get("not_evaluated")) if isinstance(e, dict)]
-    pairs = [(str(e.get("rule", "")), str(e.get("file", ""))) for e in items if "rule" in e]
+    pairs = [(str(e.get("rule", "")), str(e.get("file", ""))) for e in items if e.get("kind") == "check"]
+    # A `file` item names its path under `file`, a `capability` item its word under `capability`.
     targets = [
-        (str(e.get("file", "")), target_reason(str(e.get("reason", ""))), str(e.get("agent", "")))
+        (str(e.get(str(e.get("kind")), "")), target_reason(str(e.get("reason", ""))), str(e.get("agent", "")))
         for e in items
-        if "reason" in e
+        if e.get("kind") != "check"
     ]
     return [not_evaluated_sentence(file, rules) for file, rules in group_not_evaluated(pairs)] + [
-        unevaluated_target_sentence(file, reason, agent) for file, reason, agent in targets if reason is not None
+        unevaluated_target_sentence(name, reason, agent)
+        for name, reason, agent in targets
+        if name and reason is not None
     ]
 
 

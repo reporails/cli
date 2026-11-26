@@ -45,7 +45,7 @@ def test_the_row_names_the_agent_of_the_project_that_loads_the_file(project: Pat
     result = runner.invoke(app, ["check", "AGENTS.md", "--agent", "claude", "-f", "json", "--offline"])
 
     assert json.loads(result.stdout)["not_evaluated"] == [
-        {"file": "AGENTS.md", "reason": "other_agent", "agent": "codex"}
+        {"kind": "file", "file": "AGENTS.md", "reason": "other_agent", "agent": "codex"}
     ]
 
 

@@ -14,7 +14,6 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import Category, Execution, Rule, RuleType
 from reporails_cli.core.platform.rules import registry as reg
 
@@ -251,44 +250,3 @@ def test_inline_checks_win_over_checks_yml(tmp_path):
     result = reg.load_rules_from_path(tmp_path)
     rule = result["CORE:S:0097"]
     assert [c.id for c in rule.checks] == ["CORE.S.0097.inline"]
-
-
-# --- L195/L197: scan_root disabled-rule merge ---
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_scan_root_disabled_rules_are_merged(tmp_path, monkeypatch):
-    """A rule disabled only via scan_root's config must be removed.
-
-    Normal `scan_root and scan_root != project_root` enters and merges the
-    scan config's disabled set. Kills L195 `!= -> ==` (would skip the merge)
-    and L197 `or -> and` (would drop the disabled ids to []).
-    """
-    rules_root = tmp_path / "rules"
-    _write_rule_md(rules_root, "core/myrule", "CORE:S:0096")
-    project_root = tmp_path / "proj"
-    scan_root = tmp_path / "scan"
-    project_root.mkdir()
-    (scan_root / ".ails").mkdir(parents=True)
-    (scan_root / ".ails" / "config.yml").write_text('disabled_rules:\n  - "CORE:S:0096"\n')
-
-    run = RunContext()
-    loaded = reg.load_rules(
-        rules_paths=[rules_root],
-        project=run.configured_root(project_root),
-        scan=run.configured_root(scan_root),
-    )
-    assert "CORE:S:0096" not in loaded
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_rule_present_without_scan_disable(tmp_path, monkeypatch):
-    """Control: with no scan disable, the rule loads (guards the above)."""
-    rules_root = tmp_path / "rules"
-    _write_rule_md(rules_root, "core/myrule", "CORE:S:0095")
-    project_root = tmp_path / "p"
-    project_root.mkdir()
-    loaded = reg.load_rules(rules_paths=[rules_root], project=RunContext().configured_root(project_root))
-    assert "CORE:S:0095" in loaded

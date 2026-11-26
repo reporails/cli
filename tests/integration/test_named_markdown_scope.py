@@ -122,7 +122,7 @@ def test_another_agents_named_file_is_reported_not_checked_under_an_explicit_age
     # An agent loads the file, so it is no standalone file and `--agent claude` does not score it: it is
     # named in `not_evaluated` with the agent that loads it. A prompt no agent loads is checked on its own.
     assert other["not_evaluated"] == [
-        {"file": ".github/copilot-instructions.md", "reason": "other_agent", "agent": "copilot"}
+        {"kind": "file", "file": ".github/copilot-instructions.md", "reason": "other_agent", "agent": "copilot"}
     ], other
     assert other.get("capability_paths", []) == [] and other["files"] == {}, other
     assert prompt["capability_paths"] == ["prompts/review.md"], prompt

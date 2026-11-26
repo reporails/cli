@@ -13,9 +13,11 @@ from pathlib import Path
 from reporails_cli.core.discovery.walk import is_under, shared_dir_listings
 from reporails_cli.core.lint.mechanical.checks import get_target_files
 from reporails_cli.core.lint.mechanical.registry import MECHANICAL_CHECKS
+from reporails_cli.core.lint.regex.compiler import checks_run
 from reporails_cli.core.platform.contract.json_value import JsonValue
 from reporails_cli.core.platform.dto.checks import CheckResult
 from reporails_cli.core.platform.dto.discovery import RunExclusions
+from reporails_cli.core.platform.dto.lint import parent_rule_id
 from reporails_cli.core.platform.dto.models import Check, ClassifiedFile, Rule, Violation
 from reporails_cli.core.platform.policy.matching import match_files
 from reporails_cli.core.platform.utils.utils import home_relative
@@ -189,7 +191,7 @@ def _run_mechanical_checks(
         # `check_import_targets_exist` later in the same rule reads it via
         # the extra_args injection in `dispatch_single_check`.
         accumulated_args: dict[str, JsonValue] = {}
-        for check in rule.checks:
+        for check in checks_run(rule.id, rule.checks, parent_rule_id(rule)):
             if check.type != "mechanical":
                 continue
             if scoped and check.project_scope == "aggregate":

@@ -77,7 +77,7 @@ def test_generic_scan_passes_scanning_true(monkeypatch: pytest.MonkeyPatch) -> N
 
     monkeypatch.setattr("reporails_cli.core.pipeline.mapping.classify_files", fake_classify)
     monkeypatch.setattr("reporails_cli.core.pipeline.mapping.load_file_types", lambda agent, config: [])
-    apply_generic_scan(RunContext(), Path("/proj"), [], "claude", generic_scanning=True)
+    apply_generic_scan(RunContext(), Path("/proj"), [], "claude", generic_scanning=True, targeted=False)
     assert captured["generic_scanning"] is True
 
 
@@ -99,7 +99,7 @@ def test_generic_scan_import_extra_filters(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setattr("reporails_cli.core.pipeline.mapping.load_file_types", lambda agent, config: [])
 
     import_extra, _ft_by_path = apply_generic_scan(
-        RunContext(), target, instruction_files, "claude", generic_scanning=True
+        RunContext(), target, instruction_files, "claude", generic_scanning=True, targeted=False
     )
 
     assert (target / "B.md") in import_extra

@@ -24,6 +24,7 @@ def _lines(rule_dir: str, rule: str, root: Path, rel: str) -> list[int]:
         rules_from_checks([_RULES / rule_dir / "checks.yml"]),
         root,
         instruction_files=[root / rel],
+        git_ignored=None,
     )
     return sorted(f.line for f in findings if f.rule == rule)
 

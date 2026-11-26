@@ -24,12 +24,13 @@ from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 
 from reporails_cli.core.classify.link_walker import walk_markdown_links
-from reporails_cli.core.classify.vcs import with_default_vcs
+from reporails_cli.core.classify.vcs import ignored_paths, with_default_vcs
 from reporails_cli.core.discovery.agent_discovery import MEMORY_SURFACES
 from reporails_cli.core.discovery.walk import is_markdown_file, safe_resolve
 from reporails_cli.core.platform.dto.classify import LinkEdge
 from reporails_cli.core.platform.dto.discovery import RunExclusions
 from reporails_cli.core.platform.dto.models import ClassifiedFile
+from reporails_cli.core.platform.dto.ports import GitIgnored
 
 GENERIC_TYPE_NAME = "generic"
 REFERENCED_TYPE_NAME = "referenced"
@@ -45,6 +46,7 @@ def make_generic_classified(
     path: Path,
     edges: list[LinkEdge],
     project_root: Path,
+    ignored: frozenset[Path],
 ) -> ClassifiedFile:
     """Build a `ClassifiedFile` for `path` with `link_*` properties aggregated from `edges`.
 
@@ -86,7 +88,7 @@ def make_generic_classified(
     return ClassifiedFile(
         path=path,
         file_type=file_type,
-        properties=with_default_vcs(properties, path, project_root),
+        properties=with_default_vcs(properties, path, project_root, ignored),
     )
 
 
@@ -98,7 +100,7 @@ def _rel_or_str(source: Path, project_root: Path) -> str:
         return source.as_posix()
 
 
-def make_standalone_classified(path: Path, project_root: Path) -> ClassifiedFile:
+def make_standalone_classified(path: Path, project_root: Path, ignored: frozenset[Path]) -> ClassifiedFile:
     """The `ClassifiedFile` of a named file no agent loads and no `@` import reaches."""
     properties: dict[str, str | list[str]] = {
         "scope": "global",
@@ -109,7 +111,7 @@ def make_standalone_classified(path: Path, project_root: Path) -> ClassifiedFile
     return ClassifiedFile(
         path=path,
         file_type=STANDALONE_TYPE_NAME,
-        properties=with_default_vcs(properties, path, project_root),
+        properties=with_default_vcs(properties, path, project_root, ignored),
     )
 
 
@@ -121,6 +123,7 @@ def classify_named_unlisted(
     listed: Callable[[Path], bool],
     listing: frozenset[Path],
     exclusions: RunExclusions,
+    git_ignored: GitIgnored | None = None,
 ) -> tuple[ClassifiedFile, ...]:
     """The class of each named markdown file no agent lists, each at its resolved path.
 
@@ -128,12 +131,13 @@ def classify_named_unlisted(
     `generic` when a chain of `@` imports from the project's `loaded` files (each with its file type) reaches it,
     else `standalone`: a markdown link does not load a file, so an import in a file only a link reaches loads
     nothing. A file a capability target lists (`listing`, resolved) is `referenced` instead of `standalone`.
-    `loaded` is read only when there is such a file.
+    `loaded` is read only when there is such a file. A file `git_ignored` lists reads `vcs: gitignored`.
     """
     unlisted = sorted({safe_resolve(path) for path in named if is_markdown_file(path) and not listed(path)})
     if not unlisted:
         return ()
     held = set(unlisted)
+    ignored = ignored_paths(git_ignored, project_root, unlisted)
     seeds = {path: file_type for path, file_type in loaded().items() if safe_resolve(path) not in held}
     edges = walk_markdown_links(seeds, project_root, set(seeds), exclusions=exclusions)
     loading = _loading_imports(edges, {safe_resolve(path) for path in seeds})
@@ -142,11 +146,11 @@ def classify_named_unlisted(
         if edge.verb != "imported":
             links.setdefault(edge.target, []).append(edge)
     return tuple(
-        make_generic_classified(path, loading[path], project_root)
+        make_generic_classified(path, loading[path], project_root, ignored)
         if path in loading
-        else make_generic_classified(path, links.get(path, []), project_root)
+        else make_generic_classified(path, links.get(path, []), project_root, ignored)
         if path in listing
-        else make_standalone_classified(path, project_root)
+        else make_standalone_classified(path, project_root, ignored)
         for path in unlisted
     )
 

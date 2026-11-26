@@ -264,7 +264,7 @@ class TestMechanicalChecks:
             rule_dir=rule_dir,
         )
 
-        result = run_rule(info, _fts_claude(), fixture_mapper(no_models()))
+        result = run_rule(info, _fts_claude(), fixture_mapper(no_models()), frozenset())
         assert result.status == HarnessStatus.PASSED
 
     @pytest.mark.unit
@@ -287,7 +287,7 @@ class TestMechanicalChecks:
             rule_dir=rule_dir,
         )
 
-        result = run_rule(info, [], fixture_mapper(no_models()))
+        result = run_rule(info, [], fixture_mapper(no_models()), frozenset())
         assert result.status == HarnessStatus.NOT_IMPLEMENTED
 
     @pytest.mark.unit
@@ -312,7 +312,7 @@ class TestMechanicalChecks:
             rule_dir=rule_dir,
         )
 
-        result = run_rule(info, [], fixture_mapper(no_models()))
+        result = run_rule(info, [], fixture_mapper(no_models()), frozenset())
         assert result.status == HarnessStatus.NO_FIXTURES
 
 
@@ -368,7 +368,7 @@ class TestDeterministicChecks:
             rule_dir=rule_dir,
         )
 
-        result = run_rule(info, _fts_claude(), fixture_mapper(no_models()))
+        result = run_rule(info, _fts_claude(), fixture_mapper(no_models()), frozenset())
         assert result.status == HarnessStatus.PASSED
 
     @pytest.mark.unit
@@ -418,7 +418,7 @@ class TestDeterministicChecks:
             rule_dir=rule_dir,
         )
 
-        result = run_rule(info, _fts_claude(), fixture_mapper(no_models()))
+        result = run_rule(info, _fts_claude(), fixture_mapper(no_models()), frozenset())
         assert result.status == HarnessStatus.PASSED
 
 
@@ -536,7 +536,7 @@ class TestFixtureDiscovery:
         )
 
         file_types = [*_fts_claude(), _ft("config", (".claude/settings.json",))]
-        result = run_rule(info, file_types, fixture_mapper(no_models()))
+        result = run_rule(info, file_types, fixture_mapper(no_models()), frozenset())
         assert result.status == HarnessStatus.PASSED
 
 
@@ -931,7 +931,7 @@ class TestFailScaffoldIntegration:
             rule_dir=rule_dir,
         )
 
-        result = run_rule(info, _fts_claude(), fixture_mapper(no_models()))
+        result = run_rule(info, _fts_claude(), fixture_mapper(no_models()), frozenset())
         assert result.status == HarnessStatus.PASSED
 
     @pytest.mark.unit
@@ -973,7 +973,7 @@ class TestFailScaffoldIntegration:
             rule_dir=rule_dir,
         )
 
-        result = run_rule(info, [], fixture_mapper(no_models()))
+        result = run_rule(info, [], fixture_mapper(no_models()), frozenset())
         assert result.status == HarnessStatus.PASSED
 
 
@@ -1363,3 +1363,43 @@ class TestLoadFailureLint:
 
         child = next(r for r in rules if r.rule_id == "CORE:S:0002")
         assert [c.id for c in child.checks] == ["CORE.S.0001.a"]
+
+
+# ── The checks a rule runs ───────────────────────────────────────────
+
+
+def _copy_rules(tmp_path: Path, *slug_dirs: str) -> Path:
+    """A rules root with the bundled agent configs and the named bundled rule dirs (`core/<slug>`, `claude/<slug>`)."""
+    import shutil
+
+    from reporails_cli.core.platform.rules.registry import get_rules_dir
+
+    bundled = get_rules_dir()
+    root = tmp_path / "rules"
+    for agent in ("core", "claude"):
+        (root / agent).mkdir(parents=True)
+        shutil.copy(bundled / agent / "config.yml", root / agent / "config.yml")
+    for slug_dir in slug_dirs:
+        shutil.copytree(bundled / slug_dir, root / slug_dir)
+    return root
+
+
+class TestChecksARuleRuns:
+    """`ails test` runs the checks `ails check` runs for a rule: one decider."""
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    def test_a_superseding_rule_runs_under_ails_test_what_ails_check_runs(self, tmp_path: Path) -> None:
+        from reporails_cli.core.lint.harness import run_harness
+        from reporails_cli.core.lint.regex.compiler import compile_rules
+        from reporails_cli.core.platform.rules.registry import load_rules
+
+        root = _copy_rules(tmp_path, "core/hook-valid-event-types", "claude/hook-valid-event-types")
+        child_id = "CLAUDE:S:0005"
+        ails_check = {c.id for c in compile_rules([load_rules([root], agent="claude")[child_id]]).checks}
+
+        results = run_harness(root, models=no_models())
+
+        child = next(r for r in results if r.rule_id == child_id)
+        ails_test = {run.check_id for run in child.check_runs if run.check_type == "deterministic"}
+        assert ails_test == ails_check

@@ -13,7 +13,7 @@ from pathlib import Path
 from reporails_cli.core.classify.content_format import detect_content_format
 from reporails_cli.core.classify.generic_type import STANDALONE_TYPE_NAME, make_generic_classified, named_classes
 from reporails_cli.core.classify.link_walker import walk_markdown_links
-from reporails_cli.core.classify.vcs import with_default_vcs
+from reporails_cli.core.classify.vcs import ignored_paths, with_default_vcs
 from reporails_cli.core.discovery.agent_config import (
     extract_patterns,
     extract_properties,
@@ -28,6 +28,7 @@ from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.classify import LinkEdge
 from reporails_cli.core.platform.dto.discovery import RunExclusions
 from reporails_cli.core.platform.dto.models import ClassifiedFile, FileTypeDeclaration
+from reporails_cli.core.platform.dto.ports import GitIgnored
 from reporails_cli.core.platform.dto.results import ProjectConfig
 from reporails_cli.core.platform.utils.file_read import read_file_text
 from reporails_cli.core.platform.utils.utils import is_loose_leaf_pattern
@@ -193,6 +194,7 @@ def _classify_one(
     file_types: list[FileTypeDeclaration],
     ancestor_chain: set[Path],
     skills: Mapping[str, str] | None,
+    ignored: frozenset[Path],
 ) -> ClassifiedFile | None:
     """The first file type `file_path` matches as a ClassifiedFile, None when it matches none."""
     try:
@@ -234,7 +236,7 @@ def _classify_one(
             except OSError:
                 pass
         return ClassifiedFile(
-            path=file_path, file_type=ft.name, properties=with_default_vcs(props, file_path, scan_root)
+            path=file_path, file_type=ft.name, properties=with_default_vcs(props, file_path, scan_root, ignored)
         )  # first valid match wins
     return None
 
@@ -247,6 +249,7 @@ def classify_files(
     generic_scanning: bool = False,
     skills: Mapping[str, str] | None = None,
     exclusions: RunExclusions | None = None,
+    git_ignored: GitIgnored | None = None,
 ) -> list[ClassifiedFile]:
     """Classify files against type declarations. First pattern match wins.
 
@@ -275,6 +278,8 @@ def classify_files(
         exclusions: The run's exclusions; the link walk skips any target they leave out. A named
             file they hold the class of (`unlisted`) takes that class; the walk does not re-type it,
             and a `standalone` one is not walked from.
+        git_ignored: Tells which of the files git ignores; such a file reads `vcs: gitignored` unless its file
+            type declares a `vcs`. None leaves every file under `scan_root` `committed`.
 
     Returns:
         List of ClassifiedFile for matched files
@@ -288,11 +293,12 @@ def classify_files(
     ancestor_chain = _compute_ancestor_chain(scan_root)
 
     named = named_classes(files, exclusions)
+    ignored = ignored_paths(git_ignored, scan_root, files)
     classified: list[ClassifiedFile] = []
     for file_path in files:
         if file_path in named:
             continue
-        cf = _classify_one(file_path, scan_root, file_types, ancestor_chain, skills)
+        cf = _classify_one(file_path, scan_root, file_types, ancestor_chain, skills, ignored)
         if cf is not None:
             classified.append(cf)
 
@@ -300,7 +306,7 @@ def classify_files(
     loaded = classified + [cf for cf in named.values() if cf.file_type != STANDALONE_TYPE_NAME]
     if generic_scanning:
         held = {cf.path for cf in standalone}
-        return [*loaded, *_classify_generic_via_links(scan_root, loaded, held, exclusions), *standalone]
+        return [*loaded, *_classify_generic_via_links(scan_root, loaded, held, exclusions, git_ignored), *standalone]
     return [*loaded, *standalone]
 
 
@@ -309,6 +315,7 @@ def _classify_generic_via_links(
     classified: list[ClassifiedFile],
     held: set[Path],
     exclusions: RunExclusions | None,
+    git_ignored: GitIgnored | None,
 ) -> list[ClassifiedFile]:
     """BFS Markdown links + `@<path>` imports from classified files; a `held` file is never a target.
 
@@ -324,6 +331,8 @@ def _classify_generic_via_links(
     for edge in edges:
         by_target.setdefault(edge.target, []).append(edge)
 
+    ignored = ignored_paths(git_ignored, scan_root, list(by_target))
     return [
-        make_generic_classified(target, target_edges, scan_root) for target, target_edges in sorted(by_target.items())
+        make_generic_classified(target, target_edges, scan_root, ignored)
+        for target, target_edges in sorted(by_target.items())
     ]

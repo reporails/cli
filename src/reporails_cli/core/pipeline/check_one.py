@@ -13,7 +13,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from reporails_cli.core.classify.generic_type import standalone_files
-from reporails_cli.core.discovery.agents import get_known_agents
+from reporails_cli.core.discovery.agents import agent_for_named_file, get_known_agents
 from reporails_cli.core.discovery.project_root import user_level_agent_dir
 from reporails_cli.core.discovery.walk import file_under_target, own_name_spellings, safe_resolve
 from reporails_cli.core.lint.client_checks import run_client_checks
@@ -94,8 +94,21 @@ def resolve_scan_target(target: Path, project_root: Path) -> tuple[Path, Path | 
     return (project_root if target != project_root and target.is_relative_to(project_root) else target), None
 
 
+def is_targeted_run(scan_root: Path, project_root: Path, *, single_file: Path | None, narrowed: bool) -> bool:
+    """True when a run covers named paths rather than the whole project: it roots away from `project_root`, checks
+    a single file, or is narrowed to named files or folders. A targeted run skips the project-aggregate checks
+    (a total-bytes or file-count bound)."""
+
+    return scan_root != project_root or single_file is not None or narrowed
+
+
 def discover_files(
-    run: RunContext, target: Path, single_file: Path | None = None, named: NamedPaths = NO_NAMED_PATHS
+    run: RunContext,
+    target: Path,
+    single_file: Path | None = None,
+    named: NamedPaths = NO_NAMED_PATHS,
+    *,
+    follow_links: bool = True,
 ) -> Discovered | Refusal:
     """Detect agents and discover instruction files.
 
@@ -110,7 +123,8 @@ def discover_files(
     join the discovered set. When `single_file` is given, in the spelling `listed_spelling` decided, the
     validated set is that one file, kept whatever is excluded, while agents resolve against `target`, and
     `named` is ignored. Otherwise `named` holds
-    files the caller named, which stay in the set whatever is excluded.
+    files the caller named, which stay in the set whatever is excluded. `follow_links=False` leaves the link walk
+    to the caller, which reads it over the files it narrows the set to.
     """
 
     config = run.project_config(target)
@@ -122,10 +136,15 @@ def discover_files(
     # the whole-project scan can legitimately come up with nothing to lint. The whole-project
     # scan includes each agent's config surfaces (hooks, permissions, MCP declarations, plugin
     # manifests) alongside its instruction and rule files, matching `ails check`'s own scope.
+    agent = (
+        config.default_agent
+        if single_file is None
+        else agent_for_named_file(run, target, single_file, config.default_agent)
+    )
     found = discover_scope(
         run,
         target,
-        config.default_agent,
+        agent,
         None,
         None,
         scan_files=single_file is None,
@@ -142,7 +161,8 @@ def discover_files(
         target,
         instruction_files,
         found.effective_agent,
-        generic_scanning=config.generic_scanning,
+        generic_scanning=config.generic_scanning and follow_links,
+        targeted=single_file is not None,
         exclusions=found.exclusions,
     )
     if import_extra:
@@ -243,14 +263,21 @@ def model_refusal(fetch: HttpGet) -> Refusal | None:
 
 
 def scope_for_path(
-    path: str, project_root: Path, named: NamedPaths = NO_NAMED_PATHS, *, run: RunContext, fetch: HttpGet
+    path: str,
+    project_root: Path,
+    named: NamedPaths = NO_NAMED_PATHS,
+    narrow: frozenset[Path] = frozenset(),
+    *,
+    run: RunContext,
+    fetch: HttpGet,
 ) -> Scope | Refusal:
     """The files a check at `path` covers, or why there is nothing to check.
 
     A `path` inside `project_root` is checked in that folder's
     project, a directory narrowing it to the files under it. A `path` outside it roots at itself (a
     directory) or at its own folder (a file). For a directory `path`, `named` holds files the caller named,
-    which are checked whatever is excluded; for a file `path` it is ignored. The refusal is `rules_missing`,
+    which are checked whatever is excluded; for a file `path` it is ignored. `narrow` holds the named files and
+    folders a directory run covers alone, as `ails check <paths>` covers only them. The refusal is `rules_missing`,
     `path_not_found`, `unknown_agent`, `empty_project` or a model set that is not ready.
     """
     if not is_initialized():
@@ -262,27 +289,46 @@ def scope_for_path(
     scan_root, single_file = resolve_scan_target(target, project_root)
     if single_file is not None:
         single_file = listed_spelling(run, single_file, scan_root)
-    discovery = discover_files(run, scan_root, single_file=single_file, named=named)
+    in_folder = single_file is None and target != scan_root and target.is_relative_to(scan_root)
+    narrows = in_folder or (single_file is None and bool(narrow))
+    discovery = discover_files(run, scan_root, single_file=single_file, named=named, follow_links=not narrows)
     if isinstance(discovery, Refusal):
         return discovery
     model_error = model_refusal(fetch)
     if model_error is not None:
         return model_error
-    if single_file is None and target != scan_root and target.is_relative_to(scan_root):
-        inside = [f for f in discovery.instruction_files if file_under_target(f, target)]
+    if narrows:
+        inside = [
+            f
+            for f in discovery.instruction_files
+            if (target == scan_root or file_under_target(f, target))
+            and (not narrow or any(file_under_target(f, n) for n in narrow))
+        ]
         if not inside:
             return Refusal(
                 "empty_project", f"No instruction files found in {target}", target, discovery.left_out.record
             )
+        import_extra, file_type_by_path = apply_generic_scan(
+            run,
+            scan_root,
+            inside,
+            discovery.effective_agent,
+            generic_scanning=discovery.config.generic_scanning,
+            targeted=True,
+            exclusions=discovery.left_out.exclusions,
+        )
+        inside = inside + [f for f in import_extra if f not in inside]
         discovery = Discovered(
             discovery.filter_agents,
             discovery.effective_agent,
             inside,
-            discovery.file_type_by_path,
+            file_type_by_path,
             discovery.left_out,
             discovery.config,
         )
-    return Scope(scan_root, single_file, *discovery, targeted=single_file is None and bool(named.files))
+    narrowed = single_file is None and (in_folder or bool(narrow) or bool(named.files))
+    targeted = is_targeted_run(scan_root, project_root, single_file=single_file, narrowed=narrowed)
+    return Scope(scan_root, single_file, *discovery, targeted=targeted)
 
 
 def display_score(result: CombinedResult, target: Path | None = None, scan_root: Path | None = None) -> float | None:
@@ -334,9 +380,8 @@ def _checks_over_pairs(
     """Run M-probes + content/client checks over the `(agent, its files)` pairs, returning
     `(m_findings, content_findings, client_findings)`.
 
-    `scoped` mirrors the CLI's `state.scope.is_targeted`: True for a single-file target, so
-    project-aggregate mechanical checks (e.g. total-bytes / file-count bounds) are skipped exactly like
-    `ails check <file>` skips them.
+    `scoped` is `Scope.targeted`, decided by `is_targeted_run`: True for a run that covers named paths, so
+    project-aggregate mechanical checks (e.g. total-bytes / file-count bounds) are skipped.
 
     The pairs come from the SAME `agent_file_pairs` split the CLI check flow uses: a native file runs its
     owner's rules, an unowned file runs the core rules only, so a check reports identical
@@ -429,12 +474,11 @@ def check_and_assemble(
         scope.filter_agents,
         scope.left_out,
     )
-    scoped = scope.single_file is not None or scope.targeted
     pairs = _agent_file_pairs(
         scan_root, scope.instruction_files, filter_agents, effective_agent, bool(scope.config.default_agent)
     )
     with not_evaluated_scope() as unfinished:
-        local = _checks_over_pairs(scan_root, pairs, ruleset_map, scoped, left_out.exclusions, run=run)
+        local = _checks_over_pairs(scan_root, pairs, ruleset_map, scope.targeted, left_out.exclusions, run=run)
 
     inputs = _assemble_inputs(
         scan_root,
@@ -456,9 +500,8 @@ def check_scope(run: RunContext, scope: Scope, lint: LintService, daemon: Daemon
     Regime and surface health key against `scope.scan_root` (the checked path), not the server cwd.
     Level determination, merge, and post-merge suppression/mutation run through the shared
     `core/pipeline/assemble` spine, so every caller picks up the capability-level coverage the CLI check
-    flow has. A single file (`scope.single_file`) scopes the mechanical M-probes the same way
-    `ails check <file>` does (project-aggregate checks skipped), and so does a run whose caller named files
-    (`scope.targeted`); `file_score` is computed for a single file only.
+    flow has. A targeted run (`scope.targeted`: a single file, named files or folders) scopes the mechanical
+    M-probes with the project-aggregate checks skipped; `file_score` is computed for a single file only.
     A server funnel rejection rides on `funnel_error`; a mapper failure (`ruleset_map` `None`) names its
     cause in `mapper_error`.
     """
@@ -479,6 +522,7 @@ def check_path(
     path: str,
     project_root: Path,
     named: NamedPaths = NO_NAMED_PATHS,
+    narrow: frozenset[Path] = frozenset(),
     *,
     lint: LintService,
     run: RunContext,
@@ -488,11 +532,11 @@ def check_path(
 ) -> CheckRun | Refusal:
     """Check `path` (directory or file): the `CheckRun`, or the `Refusal` saying why nothing was checked.
 
-    A file `path` narrows the checked set to that single file. `named` is read as in `scope_for_path`. A
+    A file `path` narrows the checked set to that single file. `named` and `narrow` are read as in `scope_for_path`. A
     missing file, a bad value or a runtime failure while checking is a `failed` refusal carrying its text.
     """
     try:
-        scope = scope_for_path(path, project_root, named, run=run, fetch=fetch)
+        scope = scope_for_path(path, project_root, named, narrow, run=run, fetch=fetch)
         if isinstance(scope, Refusal):
             return scope
         return check_scope(run, scope, lint, daemon, models)

@@ -547,6 +547,7 @@ class TestEntryOnlyRegexCheck:
             root,
             instruction_files=[cf.path for cf in classified],
             skill_entries=skill_entry_paths(classified),
+            git_ignored=None,
         )
         return {f.file for f in findings if f.rule == "CORE:S:0018"}
 

@@ -14,6 +14,10 @@ NotEvaluatedReason = Literal[
 ]
 
 
+# The reasons that name a capability word (`@skills`) rather than a file or folder.
+CAPABILITY_REASONS: frozenset[NotEvaluatedReason] = frozenset({"unknown_capability", "no_files"})
+
+
 @dataclass(frozen=True)
 class UnevaluatedTarget:
     """A target named on the command line that no file of the run came from."""
@@ -21,6 +25,11 @@ class UnevaluatedTarget:
     target: str
     reason: NotEvaluatedReason
     agent: str = ""  # the id of the agent that loads the file, for `other_agent`
+
+    @property
+    def kind(self) -> Literal["file", "capability"]:
+        """`capability` when `target` is a capability word, `file` when it is a file or folder path."""
+        return "capability" if self.reason in CAPABILITY_REASONS else "file"
 
 
 @dataclass(frozen=True)

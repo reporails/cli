@@ -44,7 +44,7 @@ def _project(tmp_path: Path, text: str) -> tuple[Path, Path]:
 
 
 def _run(yml: Path, root: Path) -> list[object]:
-    return runner.run_checks(rules_from_checks([yml]), root, instruction_files=[root / "CLAUDE.md"])
+    return runner.run_checks(rules_from_checks([yml]), root, instruction_files=[root / "CLAUDE.md"], git_ignored=None)
 
 
 @pytest.mark.unit
@@ -122,7 +122,9 @@ def test_json_envelope_lists_not_evaluated(tmp_path: Path) -> None:
     assert empty["not_evaluated"] == []
     result = CombinedResult(omissions=Omissions(not_evaluated=(("CORE:C:0037", "docs/big.md"),)))
     data = json_formatter.format_combined_result(result, project_root=tmp_path)
-    assert data["not_evaluated"] == [{"rule": "CORE:C:0037", "file": "docs/big.md"}]
+    assert data["not_evaluated"] == [
+        {"kind": "check", "rule": "CORE:C:0037", "file": "docs/big.md", "reason": "timeout"}
+    ]
 
 
 @pytest.mark.unit
@@ -200,6 +202,7 @@ def test_timeout_is_recorded_only_for_a_file_the_check_applies_to(
             rules_from_checks([yml]),
             tmp_path,
             instruction_files=[tmp_path / "small.md", tmp_path / "big.md"],
+            git_ignored=None,
         )
     assert unfinished == [("CORE:X:0004", "big.md")]
 
@@ -222,5 +225,6 @@ def test_timeout_on_a_non_entry_file_is_not_recorded(tmp_path: Path, monkeypatch
             tmp_path,
             instruction_files=[tmp_path / "SKILL.md", tmp_path / "other.md"],
             skill_entries={(tmp_path / "SKILL.md").resolve()},
+            git_ignored=None,
         )
     assert unfinished == [("CORE:X:0005", "SKILL.md")]

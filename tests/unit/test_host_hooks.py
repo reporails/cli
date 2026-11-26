@@ -352,23 +352,32 @@ def test_the_agent_config_is_read_once_per_agent_for_many_hooks(
 @pytest.mark.unit
 @pytest.mark.subsys_gates
 @pytest.mark.parametrize(
-    ("matcher", "tool", "selected"),
+    ("event", "matcher", "tool", "selected"),
     [
-        ("", "Bash", True),
-        ("*", "mcp__memory__store", True),
-        ("Bash", "Bash", True),
-        ("Bash", "BashOutput", False),
-        ("Edit|Write", "Write", True),
-        ("Edit, Write", "Edit", True),
-        ("Edit,Write", "Write", True),
-        ("code-reviewer", "code-reviewer", True),
-        ("mcp__memory", "mcp__memory__store", False),
-        ("mcp__memory__.*", "mcp__memory__store", True),
-        ("^Notebook", "NotebookEdit", True),
-        ("Edit.*", "NotebookEdit", True),
-        ("^Edit$", "NotebookEdit", False),
-        ("Re(", "Re(", False),
+        ("PreToolUse", "", "Bash", True),
+        ("PreToolUse", "*", "mcp__memory__store", True),
+        ("PreToolUse", "Bash", "Bash", True),
+        ("PreToolUse", "Bash", "BashOutput", False),
+        ("PreToolUse", "Edit|Write", "Write", True),
+        ("PreToolUse", "Edit, Write", "Edit", True),
+        ("PreToolUse", "Edit,Write", "Write", True),
+        ("PreToolUse", "code-reviewer", "code-reviewer", True),
+        ("PreToolUse", "mcp__memory", "mcp__memory__store", False),
+        ("PreToolUse", "mcp__memory__.*", "mcp__memory__store", True),
+        ("PreToolUse", "^Notebook", "NotebookEdit", True),
+        ("PreToolUse", "Edit.*", "NotebookEdit", True),
+        ("PreToolUse", "^Edit$", "NotebookEdit", False),
+        ("PreToolUse", "Re(", "Re(", False),
+        ("StopFailure", "rate_limit|unknown", "unknown", True),
+        ("StopFailure", "rate_limit, unknown", "unknown", False),
+        ("StopFailure", "rate_limit,unknown", "unknown", False),
+        ("FileChanged", ".envrc|.env", ".env", True),
+        ("FileChanged", "env-file", "env-files", True),
+        ("FileChanged", "env-file", "other", False),
+        ("FileChanged", "", "anything", True),
     ],
 )
-def test_matcher_selects_follows_the_claude_code_matcher_rules(matcher: str, tool: str, selected: bool) -> None:
-    assert matcher_selects(matcher, tool) is selected
+def test_matcher_selects_follows_the_claude_code_matcher_rules(
+    event: str, matcher: str, tool: str, selected: bool
+) -> None:
+    assert matcher_selects(matcher, tool, event) is selected

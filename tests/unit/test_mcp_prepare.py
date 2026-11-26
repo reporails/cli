@@ -122,3 +122,17 @@ def test_prepare_maps_a_file_added_since_the_last_call(project, monkeypatch):
     prepare_for_path(str(project), None, project, no_models())
     assert "style.md" not in mapped[0]
     assert "style.md" in mapped[1]
+
+
+def test_prepare_maps_only_the_files_the_targets_name_as_validate_checks_them(project, monkeypatch):
+    (project / "prompts").mkdir()
+    (project / "prompts" / "review.md").write_text("# Review\n\nAlways run the linter.\n", encoding="utf-8")
+    mapped: list[list[str]] = []
+
+    def record(_target, files, **_k):
+        mapped.append(sorted(f.name for f in files))
+        return _map(len(files))
+
+    monkeypatch.setattr(check_one, "map_instruction_files", record)
+    prepare_for_path(str(project), ["prompts/review.md"], project, no_models())
+    assert mapped == [["review.md"]]

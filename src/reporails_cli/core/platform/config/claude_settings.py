@@ -255,14 +255,18 @@ def _cleanup_days_value(data: JsonObject) -> int | None:
     return value
 
 
-def _precedence_files(scopes: dict[str, list[str]], project_root: Path | None) -> list[Path]:
-    """Claude Code's settings files from lowest to highest precedence: user, project, local, managed."""
+def _unmanaged_files(scopes: dict[str, list[str]], project_root: Path | None) -> list[Path]:
+    """Claude Code's settings files below managed settings, lowest precedence first: user, project, local."""
     return (
         _expand(scopes.get("user", []), None)
         + _expand(scopes.get("project", []), project_root)
         + _local_settings(scopes, project_root)
-        + _managed_files(scopes)
     )
+
+
+def _precedence_files(scopes: dict[str, list[str]], project_root: Path | None) -> list[Path]:
+    """Claude Code's settings files from lowest to highest precedence: user, project, local, managed."""
+    return _unmanaged_files(scopes, project_root) + _managed_files(scopes)
 
 
 def claude_settings_files(project_root: Path) -> tuple[Path, ...]:
@@ -272,31 +276,39 @@ def claude_settings_files(project_root: Path) -> tuple[Path, ...]:
     return tuple(_precedence_files(_settings_patterns(), project_root))
 
 
-def _turning_off(files: list[Path]) -> Path | None:
+def _turning_off(files: list[Path], values: dict[Path, JsonValue]) -> Path | None:
     """The file whose `disableAllHooks: true` is the value in effect over `files` (lowest precedence first): the last
-    file that sets the key, when it sets it true."""
+    file that sets the key, when it sets it true. `values` holds each file's `disableAllHooks` as written."""
     found: Path | None = None
     for path in files:
-        value = _read_json(path).get("disableAllHooks")
+        value = values[path]
         if isinstance(value, bool):
             found = path if value else None
     return found
 
 
-def hooks_turned_off(project_root: Path, declared_in: Path) -> Path | None:
-    """The settings file whose `disableAllHooks: true` turns off the hooks declared in `declared_in`, for a session in
-    `project_root`; None when none does. Claude Code reads the value that remains after settings precedence (user,
-    project, local, then managed, the last to set it winning), except that `disableAllHooks` in any other file cannot
-    turn off a hook managed settings declare: only a managed file can.
-    https://code.claude.com/docs/en/hooks. An unreadable server-managed cache is left out, as the file listing leaves
-    it out."""
+def hooks_switch(project_root: Path) -> Callable[[Path], Path | None]:
+    """For a session in `project_root`, a function from the file a hook is declared in to the settings file whose
+    `disableAllHooks: true` turns that hook off, None when none does. Each settings file is read once, when this is
+    called, however many hook files the function is asked about.
+
+    Claude Code reads the value that remains after settings precedence (user, project, local, then managed, the last
+    to set it winning), except that `disableAllHooks` in any other file cannot turn off a hook managed settings
+    declare: only a managed file can. https://code.claude.com/docs/en/hooks. An unreadable server-managed cache is
+    left out, as the file listing leaves it out."""
     scopes = _settings_patterns()
     with leaving_out_unreadable_cache():
         managed = _managed_files(scopes)
-    if os.path.realpath(declared_in) in {os.path.realpath(path) for path in managed}:
-        return _turning_off(managed)
-    with leaving_out_unreadable_cache():
-        return _turning_off(_precedence_files(scopes, project_root))
+    everything = [*_unmanaged_files(scopes, project_root), *managed]
+    values = {path: _read_json(path).get("disableAllHooks") for path in dict.fromkeys(everything)}
+    managed_off = _turning_off(managed, values)
+    any_off = _turning_off(everything, values)
+    managed_real = {os.path.realpath(path) for path in managed}
+
+    def turned_off(declared_in: Path) -> Path | None:
+        return managed_off if os.path.realpath(declared_in) in managed_real else any_off
+
+    return turned_off
 
 
 def enabled_plugins(project_root: Path | None = None) -> dict[str, bool]:
@@ -353,15 +365,19 @@ def _declared_in(data: JsonObject, *, wrapped: bool) -> list[str]:
     return [name for name, spec in as_object(servers).items() if isinstance(spec, dict)]
 
 
+def _plugin_mcp_paths(plugin_root: Path) -> tuple[Path, Path]:
+    """A plugin's `.mcp.json` and its manifest: the two files it can declare servers in."""
+    return plugin_root / ".mcp.json", plugin_root / ".claude-plugin" / "plugin.json"
+
+
 def _plugin_mcp_files(plugin_root: Path) -> list[tuple[Path, JsonObject, bool]]:
     """The files a plugin declares servers in: its `.mcp.json` and, when it carries an inline `mcpServers` map, its
     manifest. A `.mcp.json` is read with or without an `mcpServers` wrapper."""
     files: list[tuple[Path, JsonObject, bool]] = []
-    mcp_file = plugin_root / ".mcp.json"
+    mcp_file, manifest = _plugin_mcp_paths(plugin_root)
     if _is_readable_file(mcp_file):
         data = _read_json(mcp_file)
         files.append((mcp_file, data, isinstance(data.get("mcpServers"), dict)))
-    manifest = plugin_root / ".claude-plugin" / "plugin.json"
     if _is_readable_file(manifest):
         data = _read_json(manifest)
         if isinstance(data.get("mcpServers"), dict):
@@ -406,6 +422,20 @@ def mcp_declarations(project_root: Path, plugins: Sequence[tuple[str, Path]]) ->
             for name in _declared_in(data, wrapped=wrapped)
         )
     return tuple(found)
+
+
+def mcp_config_files(project_root: Path, plugins: Sequence[tuple[str, Path]]) -> tuple[Path, ...]:
+    """The files `mcp_declarations` and `mcp_turned_off` read for a session in `project_root`, whether they exist
+    or not: the managed, user and project files and each of `plugins`' `.mcp.json` and manifest."""
+    scopes = _scope_patterns("mcp")
+    files = [
+        *_managed_files(scopes),
+        *_expand(scopes.get("user", []), None),
+        *_expand(scopes.get("project", []), project_root),
+    ]
+    for _, plugin_root in plugins:
+        files.extend(_plugin_mcp_paths(plugin_root))
+    return tuple(dict.fromkeys(files))
 
 
 def mcp_turned_off(project_root: Path) -> frozenset[str]:

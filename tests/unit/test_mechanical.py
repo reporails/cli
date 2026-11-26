@@ -338,7 +338,7 @@ class TestRunMechanicalChecks:
             match=FileMatch(),
             checks=[
                 Check(
-                    id=f"{rule_id}:check:0001",
+                    id=f"{rule_id.replace(':', '.')}.check",
                     type="mechanical",
                     check=check_name,
                     args=args,
@@ -368,7 +368,7 @@ class TestRunMechanicalChecks:
         assert len(violations) == 1
         assert violations[0].rule_id == "CORE:S:0001"
         assert violations[0].severity == Severity.CRITICAL
-        assert violations[0].check_id == "CORE:S:0001:check:0001"
+        assert violations[0].check_id == "CORE.S.0001.check"
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -532,7 +532,7 @@ class TestScopedProjectChecks:
             match=FileMatch(),
             checks=[
                 Check(
-                    id=f"{rule_id}:check:0001",
+                    id=f"{rule_id.replace(':', '.')}.check",
                     type="mechanical",
                     check=check_name,
                     args=args,

@@ -39,6 +39,7 @@ from reporails_cli.core.mapper.models import Models
 from reporails_cli.core.pipeline.check_one import check_path, file_findings
 from reporails_cli.core.pipeline.server_gate import server_gate
 from reporails_cli.core.platform.adapters.daemon_socket import UnixDaemonSocket
+from reporails_cli.core.platform.adapters.git_ignore import GitCheckIgnore
 from reporails_cli.core.platform.adapters.http_get import http_get
 from reporails_cli.core.platform.adapters.key_check import handshake
 from reporails_cli.core.platform.adapters.programs import open_in_browser
@@ -49,7 +50,7 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.errors import ConfigUnreadableError
 from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.pipeline import CheckRun, Refusal
-from reporails_cli.core.platform.dto.xray import PickedSession, SessionPick, XrayCheck
+from reporails_cli.core.platform.dto.xray import PickedSession, SessionPick, XrayCheck, XrayView
 from reporails_cli.core.platform.dto.xray_sources import FindingTally, XrayPeek
 from reporails_cli.core.platform.utils.utils import home_folder
 from reporails_cli.core.xray.pages import HOST, code_change_watch, forget_page, register_page
@@ -113,6 +114,7 @@ class XrayServer:
         self._models = models
         self._opened = PickedSession(root, session_file, picked)
         self._sessions: dict[str, XraySession] = {}
+        self._payloads: dict[str, tuple[XrayView, JsonObject]] = {}
         self._identity = _Launch(token, launch, f"http://{HOST}:{port}")
         self._findings: dict[str, FindingTally] = {}
         self._launch = XrayCheck("running", None)
@@ -179,18 +181,30 @@ class XrayServer:
         if isinstance(chosen, JSONResponse):
             return chosen
         session_id, session, picked = chosen
-        payload, version = await run_in_threadpool(self._build_view, session, picked)
-        etag = f'"{session_id}:{version}"'
+        view = await run_in_threadpool(self._build_view, session, picked)
+        etag = f'"{session_id}:{view.version}"'
         answered = None if self._first_view_answered.is_set() else BackgroundTask(self._first_view_answered.set)
         if request.headers.get("if-none-match") == etag:
             return Response(status_code=304, headers={"ETag": etag}, background=answered)
+        payload = await run_in_threadpool(self._payload, session_id, view)
         return JSONResponse(payload, headers={"ETag": etag, **NO_STORE}, background=answered)
 
-    def _build_view(self, session: XraySession, picked: SessionPick) -> tuple[JsonObject, int]:
+    def _build_view(self, session: XraySession, picked: SessionPick) -> XrayView:
+        """The session's view of what it has read; the session hands back the view it built last while nothing it reads
+        changed, so a poll that finds nothing new holds the lock for the time of that check only."""
         with self._view_lock:
             session.refresh()
-            view = session.view(RunContext(), self._findings, self._launch, picked)
-            return view.to_json(), view.version
+            return session.view(RunContext(), self._findings, self._launch, picked)
+
+    def _payload(self, session_id: str, view: XrayView) -> JsonObject:
+        """The JSON of `view`, kept with the view it was made from, so a view handed out again is not turned to JSON
+        again."""
+        held = self._payloads.get(session_id)
+        if held is not None and held[0] is view:
+            return held[1]
+        payload = view.to_json()
+        self._payloads[session_id] = (view, payload)
+        return payload
 
     async def _session_of(self, request: Request) -> tuple[str, XraySession, SessionPick] | JSONResponse:
         """The session a request names with `?session=` (the launch session without it), and how it was chosen:
@@ -417,7 +431,7 @@ class XrayServer:
 
     def _check(self, target: Path) -> JSONResponse:
         with self._work_lock:
-            run = RunContext()
+            run = RunContext(GitCheckIgnore())
             checked = self._check_path(str(target), run)
             if isinstance(checked, Refusal):
                 return _refused(400, checked.text)
@@ -455,7 +469,7 @@ class XrayServer:
         if home is not None and home.is_relative_to(self._root):
             return XrayCheck("refused", HOME_SKIPPED), {}
         try:
-            run = RunContext()
+            run = RunContext(GitCheckIgnore())
             refusal = server_gate("xray", partial(handshake, tier=run.tier(), fetch=http_get))
             if refusal is not None:
                 return XrayCheck("refused", refusal.text), {}
@@ -476,7 +490,7 @@ class XrayServer:
 
     def _heal(self, target: Path) -> JSONResponse:
         with self._work_lock:
-            run = RunContext()
+            run = RunContext(GitCheckIgnore())
             outcome = heal_one(
                 str(target),
                 self._root,

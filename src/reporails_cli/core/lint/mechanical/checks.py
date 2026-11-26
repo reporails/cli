@@ -6,6 +6,7 @@ from collections.abc import Iterator, Mapping
 from pathlib import Path
 
 from reporails_cli.core.discovery.exclusions import leaves_out
+from reporails_cli.core.discovery.file_aliases import dedupe_with_aliases
 from reporails_cli.core.discovery.walk import inside_git_repository, path_glob, safe_resolve, walk_glob_matches
 from reporails_cli.core.mapper.skills import skill_entry_paths
 from reporails_cli.core.platform.contract.json_value import JsonValue, str_list
@@ -102,6 +103,12 @@ def _keep_skill_entries(targets: list[Path], classified_files: list[ClassifiedFi
     return [p for p in targets if safe_resolve(p) in entries]
 
 
+def run_names(classified_files: list[ClassifiedFile]) -> dict[Path, Path]:
+    """The name the run gives each classified file, by resolved path."""
+    representatives, _ = dedupe_with_aliases(cf.path for cf in classified_files)
+    return {safe_resolve(rep): rep for rep in representatives}
+
+
 def _select_targets(
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -124,9 +131,9 @@ def _select_targets(
         glob_targets = _resolve_glob_targets(str(path_pattern), root, run_exclusions(args))
         if not classified_files:
             return glob_targets
-        # One entry per resolved file, under the classified file's own path: a symlink
-        # (or a second glob name) resolving to a classified file never adds its own name.
-        by_resolved = {safe_resolve(cf.path): cf.path for cf in classified_files}
+        # One entry per resolved file, under the name the run gives that file everywhere else:
+        # a symlink or second name never adds its own.
+        by_resolved = run_names(classified_files)
         narrowed: dict[Path, Path] = {}
         for p in glob_targets:
             resolved = safe_resolve(p)

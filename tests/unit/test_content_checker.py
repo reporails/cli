@@ -33,7 +33,7 @@ def _italic_rule() -> Rule:
         match=FileMatch(),
         checks=[
             Check(
-                id="c",
+                id="CORE.E.0006.c",
                 type="content_query",
                 query="has_non_italic_constraints",
                 expect="absent",
@@ -116,7 +116,7 @@ def _heading_rule() -> Rule:
         match=FileMatch(),
         checks=[
             Check(
-                id="h",
+                id="CORE.S.0039.h",
                 type="content_query",
                 query="has_charged_headings",
                 expect="absent",

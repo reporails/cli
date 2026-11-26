@@ -110,6 +110,7 @@ def _scan(project: Path, *files: str) -> list[tuple[str, int]]:
         rules_from_checks([_CHECKS]),
         project,
         instruction_files=[project / f for f in files],
+        git_ignored=None,
     )
     return sorted((f.file, f.line) for f in findings if f.rule == "CORE:G:0002")
 

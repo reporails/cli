@@ -303,3 +303,44 @@ class TestSymlinkedInstructionFile:
         result = extract_markdown_links(tmp_path, args, [cf])
         ann = (result.annotations or {}).get("discovered_markdown_links", [])
         assert [a.split("::")[0] for a in ann] == [".github/copilot-instructions.md"]
+
+
+class TestTwoClassifiedNamesOneFile:
+    """Two classified names for one resolved file select the name the run uses elsewhere."""
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    @pytest.mark.skipif(sys.platform == "win32", reason="symlinks require admin on Windows")
+    @pytest.mark.parametrize("order", [(0, 1), (1, 0)])
+    def test_selected_name_is_the_run_name(self, tmp_path: Path, order: tuple[int, int]) -> None:
+        real = tmp_path / ".claude" / "rules" / "style.md"
+        real.parent.mkdir(parents=True)
+        real.write_text("---\napplyTo: '**/*.py'\n---\n# Style\n")
+        alias = tmp_path / ".github" / "instructions" / "style.instructions.md"
+        alias.parent.mkdir(parents=True)
+        alias.symlink_to(Path("../..") / ".claude" / "rules" / "style.md")
+        names = [real, alias]
+        files = [ClassifiedFile(path=names[i], file_type="scoped_rule", properties={}) for i in order]
+        args = with_run_exclusions(tmp_path, {"path": "**/*.md"})
+        assert get_target_files(args, files, tmp_path) == [real]
+
+
+class TestGlobFindingUnderRunName:
+    """An unresolved frontmatter glob is reported under the run's name for the file, once."""
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    @pytest.mark.skipif(sys.platform == "win32", reason="symlinks require admin on Windows")
+    def test_unresolved_glob_located_under_classified_name(self, tmp_path: Path) -> None:
+        from reporails_cli.core.lint.mechanical.checks_advanced import frontmatter_valid_glob
+
+        real = tmp_path / ".claude" / "rules" / "style.md"
+        real.parent.mkdir(parents=True)
+        real.write_text("---\napplyTo: 'zz/**/*.go'\n---\n# Style\n")
+        alias = tmp_path / ".github" / "instructions" / "style.instructions.md"
+        alias.parent.mkdir(parents=True)
+        alias.symlink_to(Path("../..") / ".claude" / "rules" / "style.md")
+        cf = ClassifiedFile(path=real, file_type="scoped_rule", properties={})
+        args = with_run_exclusions(tmp_path, {"path": ".github/instructions", "require_matches": True, "lenient": True})
+        result = frontmatter_valid_glob(tmp_path, args, [cf])
+        assert [loc.split(":")[0] for loc, _ in result.occurrences or []] == [".claude/rules/style.md"]

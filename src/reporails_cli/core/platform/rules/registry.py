@@ -254,21 +254,11 @@ def _load_packages(
     return loaded
 
 
-def _load_all_packages(roots: list[tuple[Path, list[str]]], bundled_ids: set[str]) -> dict[str, Rule]:
-    """The rules of every root's listed packages, checked against the bundled IDs and each other."""
-    owners: dict[str, str] = {}
-    loaded: dict[str, Rule] = {}
-    for root, packages in roots:
-        loaded.update(_load_packages(root, packages, bundled_ids, owners))
-    return loaded
-
-
 def load_rules(
     rules_paths: list[Path] | None = None,
     agent: str = "",
     *,
     project: ConfiguredRoot | None = None,
-    scan: ConfiguredRoot | None = None,
 ) -> dict[str, Rule]:
     """Load rules from directories, filtered by agent and project config."""
     if not rules_paths:
@@ -281,7 +271,6 @@ def load_rules(
         return {}
 
     rules: dict[str, Rule] = {}
-    scan_extra = scan if scan is not None and (project is None or scan.root != project.root) else None
 
     # 1. Load framework rules from primary path (core + selected agent)
     rules.update(load_rules_from_path(primary / "core"))
@@ -297,10 +286,7 @@ def load_rules(
     # 2b. Load the project's rule packages after the framework rules: a package rule
     # reusing a bundled rule's ID (or another package's) stops the run.
     if project is not None:
-        roots = [(project.root, project.config.packages)]
-        if scan_extra is not None:
-            roots.append((scan_extra.root, scan_extra.config.packages))
-        rules.update(_load_all_packages(roots, set(rules)))
+        rules.update(_load_packages(project.root, project.config.packages, set(rules), {}))
 
     on_disk_ids = set(rules)
 
@@ -321,10 +307,8 @@ def load_rules(
     # is absent without a warning; only an id no loaded rule file defines warns.
     _validate_depends_on(rules, superseded_by, on_disk_ids)
 
-    # 5. Remove disabled rules (merge from project_root + scan_root configs)
-    disabled: set[str] = set(project.config.disabled_rules if project else ()) | set(
-        scan_extra.config.disabled_rules if scan_extra else ()
-    )
+    # 5. Remove the project's disabled rules
+    disabled = set(project.config.disabled_rules) if project else set()
     if disabled:
         rules = {k: v for k, v in rules.items() if k not in disabled}
 

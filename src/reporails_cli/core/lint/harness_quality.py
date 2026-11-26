@@ -13,6 +13,7 @@ from pathlib import Path
 
 from reporails_cli.core.lint.harness_discovery import discover_agent_rules
 from reporails_cli.core.lint.harness_models import has_cases, has_fail_fixture, has_pass_fixture
+from reporails_cli.core.lint.regex.compiler import is_own_check
 from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.lint import BaselineEntry, CoverageGap, LintError, RuleInfo
 from reporails_cli.core.platform.dto.models import CATEGORY_CODES, Category
@@ -59,7 +60,7 @@ def _check_prefix_errors(rule: RuleInfo) -> list[LintError]:
             message=f"Check '{check.id}' does not start with '{expected_prefix}.'",
         )
         for check in rule.checks
-        if check.id and not check.id.startswith(expected_prefix + ".")
+        if check.id and not is_own_check(rule.rule_id, check.id)
     ]
 
 

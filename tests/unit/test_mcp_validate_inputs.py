@@ -472,7 +472,7 @@ def test_still_reaching_reply_is_not_cached_and_never_trips_the_breaker(
 def test_a_validate_target_no_file_was_checked_for_is_reported_with_its_reason(tmp_path: Path) -> None:
     """A folder of images, a folder a setting excludes and a non-markdown file each name their reason."""
     from reporails_cli.core.platform.config.run_context import RunContext
-    from reporails_cli.interfaces.mcp.validate_targets import validate_target_report
+    from reporails_cli.interfaces.mcp.validate_targets import read_target_context, validate_target_report
 
     (tmp_path / "CLAUDE.md").write_text("# P\n", encoding="utf-8")
     (tmp_path / "assets").mkdir()
@@ -481,8 +481,9 @@ def test_a_validate_target_no_file_was_checked_for_is_reported_with_its_reason(t
     (tmp_path / "prompts" / "review.md").write_text("# R\n", encoding="utf-8")
     (tmp_path / ".ails").mkdir()
     (tmp_path / ".ails" / "config.yml").write_text("exclude_dirs: [prompts]\n", encoding="utf-8")
+    tokens = ("assets", "prompts", "assets/logo.png")
     report = validate_target_report(
-        RunContext(), ("assets", "prompts", "assets/logo.png"), tmp_path, [tmp_path / "CLAUDE.md"]
+        RunContext(), tmp_path, [tmp_path / "CLAUDE.md"], read_target_context(RunContext(), tokens, tmp_path)
     )
     assert {(t.target, t.reason) for t in report.unevaluated} == {
         ("assets", "no_markdown"),
@@ -496,7 +497,7 @@ def test_a_validate_target_no_file_was_checked_for_is_reported_with_its_reason(t
 def test_a_validate_target_of_another_project_is_listed_as_that_projects_file(tmp_path: Path) -> None:
     """A settings file of a project outside the scan root is `other_project`; an image there stays `not_markdown`."""
     from reporails_cli.core.platform.config.run_context import RunContext
-    from reporails_cli.interfaces.mcp.validate_targets import validate_target_report
+    from reporails_cli.interfaces.mcp.validate_targets import read_target_context, validate_target_report
 
     here = tmp_path / "here"
     here.mkdir()
@@ -507,7 +508,10 @@ def test_a_validate_target_of_another_project_is_listed_as_that_projects_file(tm
     settings.write_text("{}\n", encoding="utf-8")
     image = other / "logo.png"
     image.write_bytes(b"\x89PNG")
-    report = validate_target_report(RunContext(), (str(settings), str(image)), here, [here / "CLAUDE.md"])
+    tokens = (str(settings), str(image))
+    report = validate_target_report(
+        RunContext(), here, [here / "CLAUDE.md"], read_target_context(RunContext(), tokens, here)
+    )
     assert {(t.target, t.reason) for t in report.unevaluated} == {
         (str(settings), "other_project"),
         (str(image), "not_markdown"),
@@ -591,7 +595,9 @@ def test_validate_lists_a_capability_the_agent_lacks_instead_of_failing(project:
     reply = _validate(project, ["@nosuchthing"])
     assert "error" not in reply, reply
     assert reply["format_version"]
-    assert {"file": "@nosuchthing", "reason": "unknown_capability"} in reply["not_evaluated"]
+    assert {"kind": "capability", "capability": "@nosuchthing", "reason": "unknown_capability"} in reply[
+        "not_evaluated"
+    ]
 
 
 @pytest.mark.unit
@@ -625,3 +631,94 @@ def test_validate_with_a_path_target_gives_the_findings_ails_check_gives(
     mcp_rules = sorted(f["rule"] for f in reply["files"]["CLAUDE.md"]["findings"])
     assert "CORE:S:0010" not in mcp_rules, mcp_rules
     assert mcp_rules == cli_rules
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_server
+def test_validate_lists_a_target_when_the_run_has_no_instruction_file(project: Path) -> None:
+    """A project of images and plain markdown: `validate(targets=["assets"])` lists `assets` as `ails check` does."""
+    (project / "CLAUDE.md").unlink()
+    shutil.rmtree(project / ".claude")
+    (project / "assets").mkdir()
+    (project / "assets" / "logo.png").write_bytes(b"\x89PNG")
+    reply = _validate(project, ["assets"])
+    assert {"kind": "file", "file": "assets", "reason": "no_markdown"} in reply["not_evaluated"], reply
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_server
+def test_validate_lists_a_target_a_setting_excludes_when_nothing_else_is_left(project: Path) -> None:
+    """`exclude_files: ["*.md"]` leaves no instruction file: the named folder is still listed with its reason."""
+    shutil.rmtree(project / ".claude")
+    (project / ".ails").mkdir()
+    (project / ".ails" / "config.yml").write_text('exclude_files: ["*.md"]\n', encoding="utf-8")
+    (project / "notes").mkdir()
+    (project / "notes" / "a.md").write_text("# A\n", encoding="utf-8")
+    reply = _validate(project, ["notes"])
+    assert {"kind": "file", "file": "notes", "reason": "excluded"} in reply["not_evaluated"], reply
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_server
+def test_validate_of_a_capability_on_a_two_agent_project_names_the_agents_as_ails_check_does(project: Path) -> None:
+    """Claude and Codex with no default agent: `skills` is ambiguous, so `validate` refuses as `ails check skills`
+    exits 2, naming the agents and how to pick one."""
+    (project / ".codex").mkdir()
+    (project / ".codex" / "config.toml").write_text('model = "x"\n', encoding="utf-8")
+    (project / "AGENTS.md").write_text("# Agents\n\nRun the tests with pytest.\n", encoding="utf-8")
+    for root, name in ((".claude/skills", "deploy"), (".agents/skills", "release")):
+        skill = project / root / name / "SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text(f"---\nname: {name}\ndescription: Does {name}.\n---\n\nDo {name}.\n", encoding="utf-8")
+    reply = _validate(project, ["skills"])
+    assert reply.get("error") == "multiple_agents", reply
+    assert "claude" in reply["message"] and "codex" in reply["message"]
+    # `validate` takes no agent argument: the only way to pick one is the project's `default_agent`.
+    assert "default_agent" in reply["message"] and "--agent" not in reply["message"]
+    assert "files" not in reply
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_server
+def test_validate_reads_the_targets_and_the_agents_once(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """One `validate` call reads its targets and detects the agents for them once, not once per use."""
+    from reporails_cli.interfaces.mcp import validate_targets
+
+    (project / "docs").mkdir()
+    (project / "docs" / "guide.md").write_text("# Guide\n\nRun the tests.\n", encoding="utf-8")
+    reads: list[int] = []
+    detections: list[int] = []
+    real_read, real_detect = validate_targets.read_targets, validate_targets.detect_agents
+    monkeypatch.setattr(validate_targets, "read_targets", lambda *a, **k: (reads.append(1), real_read(*a, **k))[1])
+    monkeypatch.setattr(
+        validate_targets, "detect_agents", lambda *a, **k: (detections.append(1), real_detect(*a, **k))[1]
+    )
+    _validate(project, ["docs"])
+    assert (len(reads), len(detections)) == (1, 1)
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_server
+def test_validate_of_a_file_target_scores_and_maps_only_that_file(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`validate(targets=["prompts/review.md"])` covers that file alone, as `ails check prompts/review.md` does:
+    the project's `CLAUDE.md` is neither mapped nor scored beside it."""
+    (project / "prompts").mkdir()
+    (project / "prompts" / "review.md").write_text("# Review\n\nAlways run the linter.\n", encoding="utf-8")
+    loadings = _recorded_map(monkeypatch)
+    _validate(project, ["prompts/review.md"])
+    assert set(loadings) == {"review.md"}, loadings
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_server
+def test_validate_of_two_targets_maps_only_those_files(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`validate(targets=["docs", "prompts/review.md"])` covers the folder's files and that file only."""
+    (project / "docs").mkdir()
+    (project / "docs" / "guide.md").write_text("# Guide\n\nRun the tests.\n", encoding="utf-8")
+    (project / "prompts").mkdir()
+    (project / "prompts" / "review.md").write_text("# Review\n\nAlways run the linter.\n", encoding="utf-8")
+    loadings = _recorded_map(monkeypatch)
+    _validate(project, ["docs", "prompts/review.md"])
+    assert set(loadings) == {"guide.md", "review.md"}, loadings

@@ -254,7 +254,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
   Scenario: A capability the agent does not have is reported by name
     Given a git copilot project with a "prompts" folder
     When I run "ails check" with agent "copilot" on the named target "@nosuchthing" as json
-    Then the json not_evaluated lists "@nosuchthing" with the reason "unknown_capability"
+    Then the json not_evaluated lists the capability "@nosuchthing" with the reason "unknown_capability"
     When I run "ails check" with agent "copilot" on the named target "@nosuchthing" as text
     Then the output names "@nosuchthing" as not checked and does not ask to create a CLAUDE.md
 
@@ -262,7 +262,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
   Scenario: The JSON output carries its format version
     Given a git project with a "prompts/review.md" that no agent loads
     When I run "ails check" with no target as json
-    Then the json format_version is 1
+    Then the json format_version is 2
 
   @e2e @regression
   Scenario: A folder target skips the folder the config names and checks the one a flag would name

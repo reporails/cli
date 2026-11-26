@@ -107,7 +107,12 @@ class TestExcludeFilesDropsLinkWalked:
         exclusions = parse_run_exclusions(tmp_path, (), ("VENDORED.md",))
 
         classified = _classify_agent_files(
-            tmp_path, [tmp_path / "CLAUDE.md"], "claude", ProjectConfig(generic_scanning=True), exclusions=exclusions
+            tmp_path,
+            [tmp_path / "CLAUDE.md"],
+            "claude",
+            ProjectConfig(generic_scanning=True),
+            exclusions=exclusions,
+            git_ignored=None,
         )
         names = {cf.path.name for cf in classified}
         assert names == {"CLAUDE.md", "other.md"}

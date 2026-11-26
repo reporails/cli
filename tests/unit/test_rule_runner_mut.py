@@ -90,7 +90,7 @@ def test_has_deterministic_true() -> None:
     """
     assert (
         _has_deterministic_checks(
-            _rule(checks=[Check.model_validate({"id": "c", "type": "deterministic", "pattern-regex": "x"})])
+            _rule(checks=[Check.model_validate({"id": "CORE.X.0001.c", "type": "deterministic", "pattern-regex": "x"})])
         )
         is True
     )
@@ -176,9 +176,18 @@ def test_mechanical_check_runs_in_a_local_rule_of_any_type(tmp_path: Path, monke
     """
     main = tmp_path / "CLAUDE.md"
     main.write_text("one\ntwo\nthree\n", encoding="utf-8")
-    one_line = Check(id="c", type="mechanical", check="line_count", args={"max": 1})
     rules = {
-        rule_id: _rule(id=rule_id, type=rule_type, execution=execution, match=FileMatch(type="main"), checks=[one_line])
+        rule_id: _rule(
+            id=rule_id,
+            type=rule_type,
+            execution=execution,
+            match=FileMatch(type="main"),
+            checks=[
+                Check(
+                    id=f"{rule_id.replace(':', '.')}.one_line", type="mechanical", check="line_count", args={"max": 1}
+                )
+            ],
+        )
         for rule_id, rule_type, execution in (
             ("CORE:X:0001", RuleType.DETERMINISTIC, Execution.LOCAL),
             ("CORE:X:0002", RuleType.MECHANICAL, Execution.LOCAL),
@@ -246,6 +255,7 @@ def test_deterministic_type_rule_with_mechanical_checks_still_runs(
         [tmp_path / "a.md"],
         [],
         thresholds={},
+        git_ignored=None,
     )
     assert sentinel in out
 

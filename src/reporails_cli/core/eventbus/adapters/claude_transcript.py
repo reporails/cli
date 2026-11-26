@@ -126,6 +126,7 @@ from reporails_cli.core.eventbus.adapters.claude_calls import (
 from reporails_cli.core.eventbus.adapters.claude_harness import ClaudeContextReader, harness_parts
 from reporails_cli.core.eventbus.adapters.claude_hooks import (
     HOOK_NOTE_ATTACHMENTS,
+    STOP_HOOK_SUMMARY,
     hook_firing,
     hook_note,
     hook_output,
@@ -220,7 +221,7 @@ class ClaudeTranscriptAdapter:
             return [self._record(row, "turn_end", subagent_id)]
         if subtype == "compact_boundary":
             return [self._compaction(row, subagent_id)]
-        if subtype == "stop_hook_summary":
+        if subtype == STOP_HOOK_SUMMARY:
             return [
                 replace(self._record(row, "hook_firing", subagent_id), item=firing)
                 for firing in stop_summary_firings(row)

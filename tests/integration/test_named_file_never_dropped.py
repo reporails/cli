@@ -97,7 +97,7 @@ def test_each_named_path_is_checked_or_reported_with_a_reason(project: Path) -> 
     assert [name for name in named if not _accounted(payload, name)] == []
     assert _outcome(payload, COPILOT) == OTHER_AGENT
     assert PROMPT in payload["capability_paths"]
-    assert {"file": "notes.txt", "reason": "not_markdown"} in payload["not_evaluated"]
+    assert {"kind": "file", "file": "notes.txt", "reason": "not_markdown"} in payload["not_evaluated"]
 
 
 @pytest.mark.e2e

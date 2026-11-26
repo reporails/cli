@@ -131,6 +131,7 @@ def _with_named_classes(
         listed=lambda path: is_listed_file(run, path, target),
         listing=frozenset(safe_resolve(p) for p in named.listing),
         exclusions=exclusions,
+        git_ignored=run.git_ignored,
     )
     return dataclasses.replace(exclusions, unlisted=unlisted) if unlisted else exclusions
 
@@ -181,7 +182,9 @@ def resolve_agent_filters(
     if explicit:
         filtered = filter_agents_by_id(all_detected, effective)
         if not filtered:
-            filtered = [d for d in (detect_single_agent(run, target, effective),) if d is not None]
+            named_run = exclusions is not None and bool(exclusions.named)
+            found = detect_single_agent(run, target, effective, config_only=named_run)
+            filtered = [found] if found is not None else []
     else:
         filtered = list(all_detected)
     exclusions = exclusions or no_exclusions(target)
@@ -276,14 +279,19 @@ def apply_generic_scan(
     agent: str,
     *,
     generic_scanning: bool,
+    targeted: bool,
     exclusions: RunExclusions | None = None,
 ) -> tuple[list[Path], dict[str, str]]:
     """Fold ``@``-import-reached (generic) files into the scored set; classify all generic-scanned files.
 
+    A ``targeted`` run (it covers named files) classifies the ``@``-imported files whether or not generic scanning
+    is on, so the run shows them as ``ails check .`` does; with scanning off they are not added to the scored
+    set (the importing file's map reads them, as in ``check .``) and the markdown-linked files stay out.
+
     The link walk never reaches a file ``exclusions`` leaves out. Returns
     ``(import_extra, file_type_by_path)``:
 
-    - ``import_extra`` -- ``@``-import-reached files (``file_type == "generic"``, eagerly
+    - ``import_extra`` -- (generic scanning on) ``@``-import-reached files (``file_type == "generic"``, eagerly
       auto-loaded) to ADD to the mapped + server-scored set so they earn an Imported quality
       score. Markdown-``referenced`` files are deliberately excluded: the harness never loads
       them, so folding them into the score would be a false signal -- they stay lint-only.
@@ -291,13 +299,13 @@ def apply_generic_scan(
       (generic + referenced), so the display routes them to the Imported surface / Referenced
       panel.
 
-    No-op (``([], {})``) when generic scanning is off.
+    No-op (``([], {})``) when generic scanning is off and the run is not targeted.
     """
     named = {
         normalize_finding_path(str(f), target): cf.file_type
         for f, cf in named_classes(instruction_files, exclusions).items()
     }
-    if not generic_scanning:
+    if not generic_scanning and not targeted:
         return [], named
 
     try:
@@ -310,12 +318,20 @@ def apply_generic_scan(
         logger.warning("Generic scanning skipped: %s", err)
         return [], named
 
-    ft_by_path = {normalize_finding_path(str(cf.path), target): cf.file_type for cf in classified}
+    ft_by_path = {
+        normalize_finding_path(str(cf.path), target): cf.file_type
+        for cf in classified
+        if generic_scanning or cf.file_type == GENERIC_TYPE_NAME
+    }
+    if not generic_scanning:
+        ft_by_path = {**named, **ft_by_path}
     seen = {normalize_finding_path(str(p), target) for p in instruction_files}
     import_extra = [
         cf.path
         for cf in classified
-        if cf.file_type == GENERIC_TYPE_NAME and normalize_finding_path(str(cf.path), target) not in seen
+        if generic_scanning
+        and cf.file_type == GENERIC_TYPE_NAME
+        and normalize_finding_path(str(cf.path), target) not in seen
     ]
     return import_extra, ft_by_path
 

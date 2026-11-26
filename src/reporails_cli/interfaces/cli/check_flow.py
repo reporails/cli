@@ -20,15 +20,23 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import typer
+from rich.markup import escape
 
 from reporails_cli.core.classify.generic_type import standalone_files
+from reporails_cli.core.discovery.agents import agent_for_named_file
 from reporails_cli.core.discovery.exclusions import no_exclusions
 from reporails_cli.core.discovery.file_aliases import get_file_aliases
 from reporails_cli.core.discovery.walk import file_under_target, is_markdown_file, safe_resolve
 from reporails_cli.core.heal.apply import heal_scope_files, heal_scope_outside
 from reporails_cli.core.pipeline.agent_listing import is_listed_file, listed_spelling, single_file_set
+from reporails_cli.core.pipeline.check_one import is_targeted_run
 from reporails_cli.core.pipeline.mapping import apply_generic_scan, discover_scope
-from reporails_cli.core.pipeline.named_targets import read_targets, unchecked_capability, unchecked_paths
+from reporails_cli.core.pipeline.named_targets import (
+    multiple_agents_message,
+    read_targets,
+    unchecked_capability,
+    unchecked_paths,
+)
 from reporails_cli.core.pipeline.server_gate import server_gate
 from reporails_cli.core.platform.adapters.http_get import http_get
 from reporails_cli.core.platform.adapters.key_check import handshake
@@ -251,6 +259,8 @@ def _resolve_scope_at_target(state: CheckState, capability_paths: frozenset[Path
     agent_arg = state.inputs.agent or config.default_agent
     if agent_arg:
         _validate_agent(agent_arg, console)
+    if state.targets.single_file is not None:
+        agent_arg = agent_for_named_file(state.run, state.targets.target, state.targets.single_file, agent_arg)
     # A single file is checked whatever is excluded, so its pass lists nothing and records nothing.
     flags, (named, narrowed) = (
         (state.inputs.exclude_dirs, state.inputs.exclude_files),
@@ -337,12 +347,9 @@ def _narrow_upfront(state: CheckState) -> bool:
     """Build the capability/path upfront filter and narrow instruction_files. False = no matches."""
     cap_paths: set[Path] = set()
     if state.targets.capability_specs and state.scope.mixed and not state.inputs.agent:
-        names = sorted({d.agent_type.id for d in state.scope.filtered})
-        console.print(
-            f"[red]Error:[/red] multiple agents detected ({', '.join(names)}); a capability "
-            f"target needs one agent. Re-run with [bold]--agent <name>[/bold] "
-            f"(e.g. `ails check {state.targets.capability_specs[0][0]} --agent {names[0]}`)."
-        )
+        names = {d.agent_type.id for d in state.scope.filtered}
+        message = multiple_agents_message(names, state.targets.capability_specs[0][0], agent_flag=True)
+        console.print(f"[red]Error:[/red] {escape(message)}")
         raise typer.Exit(2)
     if state.targets.capability_specs:
         unresolved_skills: list[UnresolvedSkill] = []
@@ -390,10 +397,11 @@ def _apply_generic_scan(state: CheckState) -> bool:
     if state.scope.imported:
         state.scope.instruction_files = list(state.scope.instruction_files) + state.scope.imported
     _announce_unlisted(state)
-    state.scope.is_targeted = (
-        state.targets.target != state.inputs.project_root
-        or bool(state.scope.upfront_paths)
-        or state.targets.single_file is not None
+    state.scope.is_targeted = is_targeted_run(
+        state.targets.target,
+        state.inputs.project_root,
+        single_file=state.targets.single_file,
+        narrowed=bool(state.scope.upfront_paths),
     )
     return True
 
@@ -406,6 +414,7 @@ def _classify_generic(state: CheckState) -> tuple[list[Path], dict[str, str]]:
         state.scope.instruction_files,
         state.scope.effective_agent,
         generic_scanning=bool(state.run.project_config(state.targets.target).generic_scanning),
+        targeted=bool(state.scope.upfront_paths) or state.targets.single_file is not None,
         exclusions=state.scope.exclusions,
     )
 

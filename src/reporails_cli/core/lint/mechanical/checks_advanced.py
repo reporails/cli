@@ -21,6 +21,7 @@ from reporails_cli.core.lint.mechanical.checks import (
     arg_value,
     get_target_files,
     run_exclusions,
+    run_names,
     target_texts,
 )
 from reporails_cli.core.mapper.imports import MARKDOWN_RULE_SUFFIXES, import_refs, import_refs_with_lines
@@ -387,11 +388,17 @@ def frontmatter_valid_glob(
         for f in walk_files(target, exclusions, lambda f: f.suffix in MARKDOWN_RULE_SUFFIXES)
         if not leaves_out(exclusions, f)
     ]
+    names: dict[Path, Path] = {}
     if classified_files:
-        checked = {safe_resolve(cf.path) for cf in classified_files}
-        subjects = [f for f in subjects if safe_resolve(f) in checked]
+        names = run_names(classified_files)
+        subjects = [f for f in subjects if safe_resolve(f) in names]
+    seen: set[Path] = set()
     for f in sorted(subjects):
-        result = _validate_file_globs(f, root, require_matches, lenient, unresolved)
+        resolved = safe_resolve(f)
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        result = _validate_file_globs(f, names.get(resolved, f), root, require_matches, lenient, unresolved)
         if result is not None:
             return result
     if unresolved:
@@ -409,6 +416,7 @@ _PATH_KEYS = ("globs", "paths", "applyTo")
 
 def _validate_file_globs(
     f: Path,
+    shown: Path,
     root: Path,
     require_matches: bool,
     lenient: bool,
@@ -416,6 +424,7 @@ def _validate_file_globs(
 ) -> CheckResult | None:
     """Validate glob entries in a single file's frontmatter. Returns CheckResult on error, None to continue.
 
+    ``f`` is read; findings are located under ``shown``, the name the run gives the file.
     Each glob that matches no project file is added to ``unresolved`` as ``(file:line, glob)``, on the
     line that holds it. Globs match from the project root (a leading ``/`` is dropped) against source files
     that exist, so only the built-in default folders are skipped; only the folder a glob names is walked,
@@ -434,7 +443,7 @@ def _validate_file_globs(
         if p.count("[") != p.count("]"):
             return CheckResult(passed=False, message=f"{f.name}: unbalanced brackets: {p}")
         if require_matches and next(walk_glob_matches(root, p, defaults), None) is None:
-            unresolved.append((f"{f.relative_to(root).as_posix()}:{_frontmatter_line(read.block, p)}", p))
+            unresolved.append((f"{shown.relative_to(root).as_posix()}:{_frontmatter_line(read.block, p)}", p))
     return None
 
 

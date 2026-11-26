@@ -36,7 +36,7 @@ def test_guard_mechanical_run_sees_files_created_between_runs(tmp_path: Path, mo
         return None, None
 
     monkeypatch.setattr(runner, "dispatch_single_check", spy)
-    check = Check(id="c", type="mechanical", check="file_exists")
+    check = Check(id="CORE.S.9999.c", type="mechanical", check="file_exists")
     rule = Rule(id="CORE:S:9999", title="t", category="structure", type="mechanical", checks=[check])
 
     run_mechanical_checks({rule.id: rule}, tmp_path, [], exclusions=load_run_exclusions(RunContext(), tmp_path))

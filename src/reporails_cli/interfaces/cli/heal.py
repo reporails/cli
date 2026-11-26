@@ -150,9 +150,14 @@ def _classify_for_suggestions(
     root = run.configured_root(target)
     file_types = load_file_types(agent or "generic")
     classified = classify_files(
-        target, instruction_files, file_types, generic_scanning=root.config.generic_scanning, exclusions=exclusions
+        target,
+        instruction_files,
+        file_types,
+        generic_scanning=root.config.generic_scanning,
+        exclusions=exclusions,
+        git_ignored=run.git_ignored,
     )
-    rules = load_rules(project=root, scan=root, agent=agent)
+    rules = load_rules(project=root, agent=agent)
     return classified, rules
 
 
@@ -220,6 +225,20 @@ def _print_decisions(decisions: list[JsonObject], put_back: list[JsonObject], co
         console.print(f"  {d['file']}:{d['line']}  {d['op']}  {rule_title(rule) or rule}")
 
 
+def _no_fix_reason(suggested: list[dict[str, str]], decisions: list[JsonObject], put_back: list[JsonObject]) -> str:
+    """Why a run that found things to report wrote nothing, from what the run holds."""
+    if decisions:
+        places = (
+            "1 place below needs a decision"
+            if len(decisions) == 1
+            else f"{len(decisions)} places below need a decision"
+        )
+        return f"No finding has an automatic fix; {places}."
+    if put_back:
+        return "Every fix tried was put back, as listed below."
+    return f"No finding has an automatic fix; the {len(suggested)} section(s) below are yours to add."
+
+
 def _print_text_result(
     fixes: list[JsonObject],
     suggested: list[dict[str, str]],
@@ -255,9 +274,9 @@ def _print_text_result(
             + ("(dry run)" if dry_run else "applied")
             + f" in {elapsed_ms:.0f}ms"
         )
-    elif suggested:
+    elif suggested or decisions or put_back:
         console.print("[green]No fixes applied.[/green]")
-        console.print(f"[dim]{elapsed_ms:.0f}ms[/dim]")
+        console.print(f"[dim]{_no_fix_reason(suggested, decisions or [], put_back or [])} {elapsed_ms:.0f}ms[/dim]")
     else:
         console.print("[green]No fixable issues found.[/green]")
         console.print(f"[dim]{elapsed_ms:.0f}ms[/dim]")

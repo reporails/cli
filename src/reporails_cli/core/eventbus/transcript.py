@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import contextlib
 import json
+import re
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from reporails_cli.core.discovery.agent_discovery import claude_project_dir, claude_projects_dir
 from reporails_cli.core.eventbus.adapters.claude_calls import HANDBACK_TOOL
+from reporails_cli.core.eventbus.adapters.claude_hooks import HOOK_NOTE_ATTACHMENTS, STOP_HOOK_SUMMARY
 from reporails_cli.core.eventbus.adapters.claude_transcript import ClaudeTranscriptAdapter
 from reporails_cli.core.eventbus.port import (
     PayloadRefused,
@@ -40,6 +42,8 @@ RECENT_SESSIONS = 20
 # How many characters of a call's input and of its result a call lookup returns.
 CALL_INPUT_CHARS = 4000
 CALL_RESULT_CHARS = 4000
+# A line of the transcript that can carry a hook firing names one of these row types; a hook-only read parses no other.
+_HOOK_LINE = re.compile("|".join([*map(re.escape, HOOK_NOTE_ATTACHMENTS), STOP_HOOK_SUMMARY]).encode())
 
 register_transcript(ClaudeTranscriptAdapter())
 
@@ -169,12 +173,14 @@ def opens_with_clear(agent: str, session_file: Path) -> bool:
 
 
 def read_transcript(
-    agent: str, session_file: Path, offsets: TranscriptCursor
+    agent: str, session_file: Path, offsets: TranscriptCursor, *, hooks_only: bool = False
 ) -> tuple[list[EventRecord], TranscriptCursor]:
     """The records the transcript and its subagent files hold past `offsets`, and the cursor to pass next.
 
     Each file is read through `read_appended_lines`, so a torn last line waits. An undecodable line is
-    skipped; a row the adapter refuses becomes one `refusal` record."""
+    skipped; a row the adapter refuses becomes one `refusal` record. With `hooks_only`, only the hook firings are
+    returned: each file is scanned whole, line by line, and a line that names no hook row is not parsed, so the read
+    costs the bytes it scans and the hook rows it resolves."""
     session_id = session_file.stem
     adapter = get_transcript_adapter(agent)
     if adapter is None:
@@ -183,7 +189,7 @@ def read_transcript(
     cursor = offsets
     for subagent_id, path in _files(session_file):
         before = cursor.of(subagent_id) or FileCursor(subagent_id)
-        fresh, after = _read_file(adapter, agent, session_id, path, before=before)
+        fresh, after = _read_file(adapter, agent, session_id, path, before=before, hooks_only=hooks_only)
         records.extend(fresh)
         cursor = cursor.with_file(after)
     return records, cursor
@@ -456,22 +462,47 @@ def _json_object(path: Path) -> JsonObject | None:
         raise PayloadRefused(f"{path.name} is not readable JSON: {err}") from err
 
 
+def _hook_lines(path: Path, offset: int) -> tuple[list[bytes], int]:
+    """The complete lines from byte `offset` on that can carry a hook firing, read a line at a time so a transcript of
+    hundreds of megabytes is never held whole, and the offset just past the last complete line."""
+    lines: list[bytes] = []
+    try:
+        with path.open("rb") as handle:
+            handle.seek(offset)
+            for line in handle:
+                if not line.endswith(b"\n"):
+                    break
+                offset += len(line)
+                if _HOOK_LINE.search(line):
+                    lines.append(line.rstrip(b"\n"))
+    except OSError:
+        return [], offset
+    return lines, offset
+
+
 def _read_file(
-    adapter: TranscriptAdapter, agent: str, session_id: str, path: Path, *, before: FileCursor
+    adapter: TranscriptAdapter,
+    agent: str,
+    session_id: str,
+    path: Path,
+    *,
+    before: FileCursor,
+    hooks_only: bool = False,
 ) -> tuple[list[EventRecord], FileCursor]:
-    """The records one file holds past `before`, a reply already recorded dropped, and where the read stopped."""
-    lines, offset = read_appended_lines(path, before.offset)
+    """The records one file holds past `before`, a reply already recorded dropped, and where the read stopped; with
+    `hooks_only`, the hook firings of the whole file."""
+    lines, offset = _hook_lines(path, before.offset) if hooks_only else read_appended_lines(path, before.offset)
     rows = _rows(lines)
     records: list[EventRecord] = []
     run = (
         None
-        if before.run_settled or before.subagent_id is None
+        if hooks_only or before.run_settled or before.subagent_id is None
         else _run_record(adapter, agent, session_id, path, before=before, rows=rows)
     )
     if run is not None:
         records.append(run)
     resolved_records, last_id, blocked = _resolve_rows(adapter, agent, session_id, path, before=before, rows=rows)
-    records.extend(resolved_records)
+    records.extend([r for r in resolved_records if r.hook is not None] if hooks_only else resolved_records)
     return records, FileCursor(
         before.subagent_id,
         offset,

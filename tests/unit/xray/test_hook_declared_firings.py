@@ -77,6 +77,43 @@ def test_a_tool_firing_marks_the_handlers_whose_matcher_selects_the_tool(tmp_pat
     assert [label.endswith("edit.sh") for label in unfired] == [True]
 
 
+def test_a_stop_failure_matcher_with_a_comma_is_not_a_name_list(tmp_path: Path) -> None:
+    frame = _declare(
+        tmp_path, {"StopFailure": [_group("rate_limit|unknown", "./a.sh"), _group("rate_limit, unknown", "./b.sh")]}
+    )
+    unfired = _unfired([_record(_firing("StopFailure:unknown", "StopFailure", None))], frame)
+    assert [label.endswith("b.sh") for label in unfired] == [True]
+
+
+def test_firings_without_a_time_never_read_as_never_fired(tmp_path: Path) -> None:
+    row = {
+        "type": "attachment",
+        "timestamp": "now",
+        "sessionId": "s",
+        "uuid": "u1",
+        "attachment": {
+            "type": "hook_success",
+            "hookName": "PreToolUse:Bash",
+            "hookEvent": "PreToolUse",
+            "exitCode": 0,
+            "durationMs": 3,
+            "stdout": "",
+            "stderr": "",
+            "content": "",
+            "command": "./bash.sh",
+        },
+    }
+    session = tmp_path / "s.jsonl"
+    session.write_text(json.dumps(row) + "\n")
+    records, _ = read_transcript("claude", session, TranscriptCursor())
+    assert [r.hook.command for r in records if r.hook] == ["./bash.sh"]
+    frame = _declare(tmp_path / "p", {"PreToolUse": [_group("Bash", "./bash.sh")]})
+    details = [e.detail for e in hook_sources(records, [], frame) if isinstance(e.detail, HookDetail)]
+    assert [d.firing_count for d in details] == [1]
+    assert all("never" not in d.status for d in details)
+    assert all("1\u00d7" in d.status for d in details)
+
+
 def test_an_earlier_session_firing_naming_no_command_settles_every_handler_it_selects(tmp_path: Path) -> None:
     frame = _declare(tmp_path, {"PreToolUse": [_group("Bash", "./bash.sh"), _group("Edit", "./edit.sh")]})
     entries = hook_sources([], [], frame)

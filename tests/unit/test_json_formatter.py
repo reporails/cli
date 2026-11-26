@@ -54,17 +54,29 @@ class TestFormatVersion:
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
-    def test_format_version_is_pinned_at_one(self) -> None:
-        assert format_combined_result(_result())["format_version"] == 1
+    def test_format_version_is_pinned_at_two(self) -> None:
+        assert format_combined_result(_result())["format_version"] == 2
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
-    def test_targets_nothing_was_checked_for_join_the_pattern_timeouts(self) -> None:
+    def test_every_not_evaluated_item_has_one_typed_shape(self) -> None:
         omitted = _result(omissions=Omissions(not_evaluated=(("CORE:C:0001", "a.md"),)))
-        data = format_combined_result(omitted, targets=TargetReport((UnevaluatedTarget("assets", "no_markdown"),)))
+        report = TargetReport(
+            (
+                UnevaluatedTarget("assets", "no_markdown"),
+                UnevaluatedTarget("@skils", "unknown_capability"),
+                UnevaluatedTarget("skills", "no_files"),
+                UnevaluatedTarget("AGENTS.md", "other_agent", "codex"),
+            )
+        )
+        data = format_combined_result(omitted, targets=report)
+        assert data["format_version"] == 2
         assert data["not_evaluated"] == [
-            {"rule": "CORE:C:0001", "file": "a.md"},
-            {"file": "assets", "reason": "no_markdown"},
+            {"kind": "check", "rule": "CORE:C:0001", "file": "a.md", "reason": "timeout"},
+            {"kind": "file", "file": "assets", "reason": "no_markdown"},
+            {"kind": "capability", "capability": "@skils", "reason": "unknown_capability"},
+            {"kind": "capability", "capability": "skills", "reason": "no_files"},
+            {"kind": "file", "file": "AGENTS.md", "reason": "other_agent", "agent": "codex"},
         ]
 
 
@@ -686,4 +698,4 @@ def test_github_annotates_a_target_nothing_was_checked_for() -> None:
     out = format_combined_annotations(_result(), targets=TargetReport((UnevaluatedTarget("assets", "no_files"),)))
     lines = out.splitlines()
     assert lines[0].startswith("::warning title=reporails::assets not checked")
-    assert '"not_evaluated": [{"file": "assets", "reason": "no_files"}]' in lines[-1]
+    assert '"not_evaluated": [{"kind": "capability", "capability": "assets", "reason": "no_files"}]' in lines[-1]

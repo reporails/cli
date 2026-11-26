@@ -36,7 +36,7 @@ NO_TARGET_REPORT = TargetReport()
 
 # The version of the JSON this module writes for `ails check` and the MCP `validate` reply.
 # It rises when a key is renamed, retyped or removed; a key added beside the others leaves it as is.
-OUTPUT_FORMAT_VERSION = 1
+OUTPUT_FORMAT_VERSION = 2
 
 
 def _category_for_rule(rule_id: str) -> str:
@@ -314,10 +314,17 @@ def _surface_health(
 def _not_evaluated_items(
     timeouts: tuple[tuple[str, str], ...], unevaluated: tuple[UnevaluatedTarget, ...]
 ) -> list[JsonValue]:
-    """The `not_evaluated` list: a `{rule, file}` item per timed-out check, then a `{file, reason}` item per target
-    (with the `agent` id that loads it when the reason is `other_agent`)."""
-    items: list[JsonValue] = [{"rule": rule, "file": file} for rule, file in timeouts]
-    items.extend({"file": t.target, "reason": t.reason, **({"agent": t.agent} if t.agent else {})} for t in unevaluated)
+    """The `not_evaluated` list, every item carrying `kind` and `reason`: a `check` item per timed-out check
+    (`rule`, `file`, reason `timeout`), a `file` item per unchecked file or folder (`file`, plus the `agent` id
+    that loads it when the reason is `other_agent`) and a `capability` item per unchecked capability word
+    (`capability`)."""
+    items: list[JsonValue] = [{"kind": "check", "rule": r, "file": f, "reason": "timeout"} for r, f in timeouts]
+    for t in unevaluated:
+        if t.kind == "capability":
+            items.append({"kind": "capability", "capability": t.target, "reason": t.reason})
+        else:
+            agent = {"agent": t.agent} if t.agent else {}
+            items.append({"kind": "file", "file": t.target, "reason": t.reason, **agent})
     return items
 
 

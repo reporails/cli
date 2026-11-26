@@ -14,6 +14,8 @@ HOOK_NOTE_ATTACHMENTS = (
     "hook_non_blocking_error",
     "hook_system_message",
 )
+# The `subtype` of the system row that lists the Stop hooks that ran.
+STOP_HOOK_SUMMARY = "stop_hook_summary"
 # The hook events whose plain-text stdout Claude Code adds to the context.
 HOOK_STDOUT_CONTEXT_EVENTS = ("UserPromptSubmit", "UserPromptExpansion", "SessionStart", "PostModelSwitch")
 
@@ -110,7 +112,7 @@ def stop_summary_firings(row: JsonObject) -> list[HookFiring]:
     duration the entry holds."""
     infos = row.get("hookInfos")
     if not isinstance(infos, list):
-        raise PayloadRefused("stop_hook_summary hookInfos is not a list")
+        raise PayloadRefused(f"{STOP_HOOK_SUMMARY} hookInfos is not a list")
     firings: list[HookFiring] = []
     for info in infos:
         entry = as_object(info)

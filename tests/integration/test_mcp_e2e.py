@@ -387,7 +387,11 @@ class TestValidateTargets:
         monkeypatch.setattr(
             server,
             "run_pipeline_for_path",
-            lambda path, full=False, named=frozenset(), **_k: (self._PAYLOAD, None, None),
+            lambda path, full=False, named=frozenset(), narrow=frozenset(), keep_shown=None, **_k: (
+                keep_shown(self._PAYLOAD, set(narrow)) if keep_shown is not None else self._PAYLOAD,
+                None,
+                None,
+            ),
         )
         return _skills_project(tmp_path)
 

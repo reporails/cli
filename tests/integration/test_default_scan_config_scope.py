@@ -97,7 +97,7 @@ def test_absolute_config_file_target_from_another_cwd_is_not_checked_there(
     result = runner.invoke(app, ["check", settings_abs, "-f", "json"])
     data = json.loads(result.output[result.output.index("{") : result.output.rindex("}") + 1])
     assert data["files"] == {}
-    assert data["not_evaluated"] == [{"file": settings_abs, "reason": "other_project"}]
+    assert data["not_evaluated"] == [{"kind": "file", "file": settings_abs, "reason": "other_project"}]
 
     text = runner.invoke(app, ["check", settings_abs, "--offline"])
     assert "run ails check in that project's folder" in " ".join(text.output.split())

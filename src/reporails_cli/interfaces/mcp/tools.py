@@ -19,7 +19,7 @@ from reporails_cli.core.pipeline.check_one import (
     resolve_scan_target,
     rules_missing_message,
 )
-from reporails_cli.core.pipeline.named_targets import unchecked_paths
+from reporails_cli.core.pipeline.named_targets import shown_paths, unchecked_paths
 from reporails_cli.core.pipeline.server_gate import server_gate
 from reporails_cli.core.platform.adapters.daemon_socket import UnixDaemonSocket
 from reporails_cli.core.platform.adapters.http_get import http_get
@@ -32,7 +32,7 @@ from reporails_cli.core.platform.dto.diagnostics import FunnelError, tiers_unpai
 from reporails_cli.core.platform.dto.pipeline import NO_NAMED_PATHS, CheckRun, NamedPaths, Refusal
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
-from reporails_cli.core.platform.dto.targets import TargetReport
+from reporails_cli.core.platform.dto.targets import TargetReport, UnevaluatedTarget
 from reporails_cli.formatters import json as json_formatter
 from reporails_cli.formatters import mcp as mcp_formatter
 from reporails_cli.formatters.host_hooks import host_hooks_field
@@ -192,6 +192,26 @@ def format_run(run: CheckRun, *, full: bool, targets: TargetReport = json_format
     return payload if full else mcp_formatter.bound_validate_payload(payload)
 
 
+def _left_out_targets(
+    run: RunContext, given: Path, project_root: Path, report: Callable[[list[Path]], TargetReport] | None
+) -> tuple[UnevaluatedTarget, ...]:
+    """The named targets a run that checked no file lists: a file `path` no agent loads, and each target of the
+    call with its reason, as `ails check` lists them."""
+    rows: list[UnevaluatedTarget] = []
+    if given.is_file():
+        rows += unchecked_paths(
+            run,
+            {given},
+            (),
+            exclusions=no_exclusions(project_root),
+            project_root=project_root,
+            scan_target=project_root,
+        )
+    if report is not None:
+        rows += report([]).unevaluated
+    return tuple(dict.fromkeys(rows))
+
+
 def run_pipeline_for_path(
     path: str,
     full: bool = False,
@@ -201,14 +221,19 @@ def run_pipeline_for_path(
     run: RunContext,
     models: Models,
     report: Callable[[list[Path]], TargetReport] | None = None,
+    narrow: frozenset[Path] = frozenset(),
+    keep_shown: Callable[[JsonObject, set[Path]], JsonObject] | None = None,
 ) -> tuple[JsonObject, RulesetMap | None, float | None]:
     """Check `path` (directory or file); returns `(payload, ruleset_map, file_score)`. `ruleset_map` and
     `file_score` are `None` on a structured error/needs-install payload — the caller checks `"error"` /
     `"needs_install"` in the payload. A file `path` narrows the validated set to that single file, unless
     `named` holds other files, when the project is checked and the reply keeps the named ones;
     `file_score` is that single file's own display score (`None` for a directory or an unscored file).
-    `project_root` roots the check, `named` holds files the caller named for a directory `path`, and `run` is
-    this tool call's own. `report` reads the named targets from the files the check covered.
+    `project_root` roots the check, `named` holds files the caller named for a directory `path`, `narrow` the
+    named files and folders the run covers alone, and `run` is this tool call's own. `report` reads the named
+    targets from the files the check covered; a run that covered none still lists each of them with its reason.
+    `keep_shown` narrows the reply to the files a targeted run shows: the `narrow` files and those the run
+    reached by link (`shown_paths`; no `@`-imported list is passed, the link reach holds them).
     """
     given = Path(path)
     if given.is_file() and named.files - {given.resolve()}:
@@ -218,6 +243,7 @@ def run_pipeline_for_path(
         path,
         project_root,
         named,
+        narrow,
         lint=ServerLint(run.tier()),
         run=run,
         fetch=http_get,
@@ -225,16 +251,12 @@ def run_pipeline_for_path(
         models=models,
     )
     if isinstance(checked, Refusal):
-        if checked.kind == "empty_project" and given.is_file():
-            left_out = unchecked_paths(
-                run,
-                {given},
-                (),
-                exclusions=no_exclusions(project_root),
-                project_root=project_root,
-                scan_target=project_root,
-            )
-            checked = checked._replace(unevaluated=tuple(left_out))
+        if checked.kind == "empty_project":
+            checked = checked._replace(unevaluated=_left_out_targets(run, given, project_root, report))
         return refusal_payload(checked), None, None
     targets = report(checked.scope.instruction_files) if report is not None else TargetReport()
-    return format_run(checked, full=full, targets=targets), checked.ruleset_map, checked.file_score
+    payload = format_run(checked, full=full, targets=targets)
+    if keep_shown is not None and "files" in payload:
+        scope = checked.scope
+        payload = keep_shown(payload, shown_paths(scope.scan_root, narrow, (), scope.file_type_by_path))
+    return payload, checked.ruleset_map, checked.file_score

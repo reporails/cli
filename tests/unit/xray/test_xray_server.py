@@ -30,7 +30,9 @@ from reporails_cli.core.platform.dto.heal import HealOutcome, KeyedResult
 from reporails_cli.core.platform.dto.pipeline import MapStamp, Refusal
 from reporails_cli.core.platform.dto.ports import DaemonTransport, LintService
 from reporails_cli.core.platform.dto.results import MapperConfig
+from reporails_cli.core.platform.dto.xray import XrayView
 from reporails_cli.core.platform.rules.rules_query import rule_category, rule_title
+from reporails_cli.core.xray import session as xray_session
 from reporails_cli.formatters.mcp_view import render_heal_receipt
 from reporails_cli.formatters.text.rule_meta import rule_docs_url
 from reporails_cli.interfaces.cli import xray_launch, xray_server
@@ -596,6 +598,49 @@ def test_view_carries_the_contract_keys_and_answers_the_same_version_with_304(cl
     assert again.status_code == 304
 
 
+def test_a_poll_that_finds_nothing_new_builds_the_view_and_its_json_once_and_a_growing_session_builds_again(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    builds: list[int] = []
+    dumps: list[int] = []
+    build_graph = xray_session.build_graph
+    to_json = XrayView.to_json
+
+    def counting_build(*args: Any, **kwargs: Any) -> Any:
+        builds.append(1)
+        return build_graph(*args, **kwargs)
+
+    def counting_json(self: XrayView) -> Any:
+        dumps.append(1)
+        return to_json(self)
+
+    monkeypatch.setattr(xray_session, "build_graph", counting_build)
+    monkeypatch.setattr(XrayView, "to_json", counting_json)
+    token = {"X-Xray-Token": TOKEN}
+    first = client.get("/view", headers=token)
+    unchanged = client.get("/view", headers={**token, "If-None-Match": first.headers["ETag"]})
+    again = client.get("/view", headers=token)
+    assert (first.status_code, unchanged.status_code, again.status_code) == (200, 304, 200)
+    assert again.json() == first.json() and again.headers["ETag"] == first.headers["ETag"]
+    assert len(builds) == 1 and len(dumps) == 1
+    with (tmp_path / "session" / "session.jsonl").open("a") as handle:
+        handle.write(
+            json.dumps(
+                {
+                    "type": "system",
+                    "timestamp": "2026-10-17T16:54:50.000Z",
+                    "sessionId": "s",
+                    "subtype": "turn_duration",
+                    "durationMs": 10,
+                }
+            )
+            + "\n"
+        )
+    grown = client.get("/view", headers={**token, "If-None-Match": first.headers["ETag"]})
+    assert grown.status_code == 200 and grown.headers["ETag"] != first.headers["ETag"]
+    assert len(builds) == 2 and len(dumps) == 2
+
+
 def test_view_lists_no_plugin_file_and_shows_the_refusal_when_the_install_record_is_malformed(
     client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -854,7 +899,7 @@ def test_a_launch_check_that_fails_unexpectedly_lands_as_refused_with_the_error_
         server.launch_check()
     launch = server._session_for("session")
     assert launch is not None
-    check = server._build_view(launch, "newest")[0]["check"]
+    check = server._build_view(launch, "newest").to_json()["check"]
     assert check == {"state": "refused", "message": "no read access"}
     assert any("no read access" in record.getMessage() for record in caplog.records)
 

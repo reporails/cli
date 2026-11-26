@@ -38,8 +38,12 @@ def compute_score(result: CombinedResult, has_quality: bool) -> float | None:
     Returns `None` when the project has quality data but no scorable content (the
     reported `display_score` is itself `None` — no file had any charged atoms), so the
     caller renders "n/a (no scorable content)" rather than raising or fabricating 0.0.
+    Also `None` when the run holds per-file rows and none of them carries a score: a reported
+    project score then covers no scored file, so it is not shown.
     """
     if has_quality and result.quality is not None:
+        if result.per_file_analysis and all(fa.display_score is None for fa in result.per_file_analysis):
+            return None
         score = result.quality.display_score
         return float(score) if score is not None else None
     return 0.0

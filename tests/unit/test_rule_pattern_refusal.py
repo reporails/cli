@@ -382,7 +382,7 @@ def test_ails_test_reports_a_rule_that_does_not_load_as_a_load_failure_not_a_reg
         rule_dir=md.parent,
     )
 
-    result = run_rule(info, [], fixture_mapper(no_models()))
+    result = run_rule(info, [], fixture_mapper(no_models()), frozenset())
 
     (run,) = result.check_runs
     assert run.message.startswith("could not load rule CORE:S:0001: ")

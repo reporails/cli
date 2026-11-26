@@ -202,3 +202,26 @@ def test_output_heal_results_json_carries_notices() -> None:
     assert data["notices"] == [
         {"id": "pay", "level": "warn", "text": "Payment failed", "url": "https://example.test/pay", "kind": "notice"}
     ]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_heal
+def test_no_fixes_applied_says_why_when_only_decisions_remain() -> None:
+    from reporails_cli.core.platform.dto.heal import KeyedResult
+
+    decisions = [{"file": "CLAUDE.md", "line": 5, "op": "elaborate", "rule": "CORE:E:0004"}]
+    console = _Console()
+
+    _output_heal_results(
+        [],
+        [],
+        dry_run=False,
+        elapsed_ms=5.0,
+        output_format="text",
+        console=console,
+        keyed=KeyedResult(decisions=decisions),
+    )
+
+    joined = " ".join(" ".join(console.lines).split())
+    assert "No fixes applied." in joined
+    assert "No finding has an automatic fix; 1 place below needs a decision." in joined

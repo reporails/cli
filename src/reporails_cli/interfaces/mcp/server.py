@@ -17,6 +17,7 @@ from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from reporails_cli.core.mapper.model_manifest import ModelFetchError
 from reporails_cli.core.mapper.models import Models
 from reporails_cli.core.pipeline.check_one import resolve_scan_target
+from reporails_cli.core.platform.adapters.git_ignore import GitCheckIgnore
 from reporails_cli.core.platform.adapters.http_get import http_get
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.errors import ConfigUnreadableError
@@ -58,8 +59,10 @@ from reporails_cli.interfaces.mcp.validate_state import (
     validate_states,
 )
 from reporails_cli.interfaces.mcp.validate_targets import (
+    TargetContext,
     keep_target_locations,
     named_files,
+    read_target_context,
     resolve_validate_targets,
     target_tokens,
     validate_target_report,
@@ -184,8 +187,10 @@ async def _fresh_validate_payload(
     narrow `workflow.locations` to them (`keep_target_locations`) and memoize the map/score on
     `state`. Returns `(payload, ruleset_map, score)`, or the target-resolution error payload."""
     selection: TargetSelection | None = None
+    context: TargetContext | None = None
     if tokens:
-        resolved = await asyncio.to_thread(resolve_validate_targets, run, tokens, scan_root)
+        context = await asyncio.to_thread(read_target_context, run, tokens, scan_root)
+        resolved = await asyncio.to_thread(resolve_validate_targets, run, tokens, scan_root, context)
         if isinstance(resolved, dict):
             return resolved
         selection = resolved
@@ -198,10 +203,12 @@ async def _fresh_validate_payload(
         project_root=scan_root,
         run=run,
         models=models,
-        report=partial(validate_target_report, run, tokens, scan_root) if tokens else None,
+        report=partial(validate_target_report, run, scan_root, context=context) if context is not None else None,
+        narrow=selection.files | selection.dirs if selection is not None else frozenset(),
+        keep_shown=partial(keep_target_locations, dirs=selection.dirs, scan_root=scan_root, tokens=tokens)
+        if selection is not None
+        else None,
     )
-    if selection is not None and "files" in payload:
-        payload = keep_target_locations(payload, selection.files, selection.dirs, scan_root, tokens)
     if "files" in payload:
         state.full_payload = payload
         state.unpaid_reply = unpaid_signed_in_reply(payload)
@@ -259,7 +266,7 @@ async def _run_validate(
     """The `validate` payload; an unreadable config file answers `config_unreadable` naming the file and line."""
     try:
         # A refusal or a model not ready yet is not a validate attempt: answer before the counters move.
-        run = RunContext()  # this call's one read of the project, shared by every step below
+        run = RunContext(GitCheckIgnore())  # this call's one read of the project, shared by every step below
         model_error = await asyncio.to_thread(unserved_or_model_not_ready_error, run)
         if model_error is not None:
             return model_error

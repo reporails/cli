@@ -64,7 +64,7 @@ def test_run_pipeline_for_path_scopes_a_single_file_target(monkeypatch, tmp_path
 
     monkeypatch.setattr(
         "reporails_cli.core.pipeline.check_one.discover_files",
-        lambda _run, _target, single_file=None, named=frozenset(): Discovered(
+        lambda _run, _target, single_file=None, named=frozenset(), **_k: Discovered(
             [], "claude", [single_file], {}, LeftOut(((), ()), no_exclusions(Path("/proj"))), ProjectConfig()
         ),
     )
@@ -97,7 +97,7 @@ def test_run_pipeline_for_path_does_not_scope_a_directory_target(monkeypatch, tm
 
     monkeypatch.setattr(
         "reporails_cli.core.pipeline.check_one.discover_files",
-        lambda _run, _target, single_file=None, named=frozenset(): Discovered(
+        lambda _run, _target, single_file=None, named=frozenset(), **_k: Discovered(
             [], "claude", [claude_md], {}, LeftOut(((), ()), no_exclusions(Path("/proj"))), ProjectConfig()
         ),
     )
