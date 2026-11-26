@@ -15,14 +15,14 @@ from pathlib import Path
 from reporails_cli.core.classify.generic_type import standalone_files
 from reporails_cli.core.discovery.agents import agent_for_named_file, get_known_agents
 from reporails_cli.core.discovery.project_root import user_level_agent_dir
-from reporails_cli.core.discovery.walk import file_under_target, own_name_spellings, safe_resolve
+from reporails_cli.core.discovery.walk import file_under_target, is_markdown_file, own_name_spellings, safe_resolve
 from reporails_cli.core.lint.client_checks import run_client_checks
 from reporails_cli.core.lint.regex.not_evaluated import not_evaluated_scope
 from reporails_cli.core.lint.rule_runner import run_content_quality_checks, run_m_probes_over_pairs
 from reporails_cli.core.mapper.model_manifest import ModelFetchError, get_models_path, models_present
 from reporails_cli.core.mapper.models import Models
 from reporails_cli.core.mapper.skills import skill_membership
-from reporails_cli.core.pipeline.agent_listing import listed_spelling, single_file_set
+from reporails_cli.core.pipeline.agent_listing import is_listed_file, listed_spelling, single_file_set
 from reporails_cli.core.pipeline.assemble import assemble_result, lint_request_local, with_exclusions
 from reporails_cli.core.pipeline.mapping import (
     agent_file_pairs,
@@ -94,12 +94,27 @@ def resolve_scan_target(target: Path, project_root: Path) -> tuple[Path, Path | 
     return (project_root if target != project_root and target.is_relative_to(project_root) else target), None
 
 
+def is_folder_in_project(target: Path, project_root: Path) -> bool:
+    """True when `target` names an existing folder inside `project_root` other than the project itself: a run on
+    it stays in the project and covers the folder alone."""
+
+    scan_root, single_file = resolve_scan_target(target, project_root)
+    return target.is_dir() and single_file is None and target != scan_root and target.is_relative_to(scan_root)
+
+
 def is_targeted_run(scan_root: Path, project_root: Path, *, single_file: Path | None, narrowed: bool) -> bool:
     """True when a run covers named paths rather than the whole project: it roots away from `project_root`, checks
     a single file, or is narrowed to named files or folders. A targeted run skips the project-aggregate checks
     (a total-bytes or file-count bound)."""
 
     return scan_root != project_root or single_file is not None or narrowed
+
+
+def is_checked_single_file(run: RunContext, single_file: Path, target: Path) -> bool:
+    """True when a run on the one named `single_file` checks it: a markdown file, or a file an agent loads under
+    `target`. A named file that is neither is listed as not checked."""
+
+    return is_markdown_file(single_file) or is_listed_file(run, single_file, target)
 
 
 def discover_files(
@@ -151,7 +166,11 @@ def discover_files(
         named=NamedPaths(frozenset({single_file})) if single_file is not None else named,
     )
     instruction_files = (
-        found.files if single_file is None else single_file_set(run, single_file, single_file, found.filtered, target)
+        found.files
+        if single_file is None
+        else single_file_set(run, single_file, single_file, found.filtered, target)
+        if is_checked_single_file(run, single_file, target)
+        else []
     )
     if not instruction_files:
         return Refusal("empty_project", f"No instruction files found in {target}", target, found.excluded)
@@ -289,7 +308,7 @@ def scope_for_path(
     scan_root, single_file = resolve_scan_target(target, project_root)
     if single_file is not None:
         single_file = listed_spelling(run, single_file, scan_root)
-    in_folder = single_file is None and target != scan_root and target.is_relative_to(scan_root)
+    in_folder = is_folder_in_project(target, project_root)
     narrows = in_folder or (single_file is None and bool(narrow))
     discovery = discover_files(run, scan_root, single_file=single_file, named=named, follow_links=not narrows)
     if isinstance(discovery, Refusal):

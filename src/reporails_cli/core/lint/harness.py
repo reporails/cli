@@ -117,7 +117,7 @@ def _run_deterministic_check(
     if not targets:
         return False, 0, _nothing_selected(platform_rule)
 
-    compiled = compile_check(check)
+    compiled = compile_check(check, platform_rule.id)
 
     try:
         findings = _count_findings(compiled, fixture_root, targets)
@@ -515,22 +515,27 @@ def run_harness(
     agent_cache = _build_agent_cache(rules_root, agent, prefix_map)
     default_file_types, default_excludes = agent_cache[agent]
 
-    # Discover rules across ALL agents (agent=None)
-    rules = discover_rules(
-        rules_root,
-        filter_path=filter_path,
-        filter_rule=filter_rule,
-        package_roots=package_roots,
-        excludes=default_excludes,
-        agent=None,
-    )
+    # Discover rules across ALL agents (agent=None). A filter selects the rules to run, never the
+    # rules they replace: the whole set is discovered so a selected rule still carries its parent's checks.
+    rules = discover_rules(rules_root, package_roots=package_roots, excludes=default_excludes, agent=None)
+    selected = None
+    if filter_path or filter_rule:
+        chosen = discover_rules(
+            rules_root,
+            filter_path=filter_path,
+            filter_rule=filter_rule,
+            package_roots=package_roots,
+            excludes=default_excludes,
+            agent=None,
+        )
+        selected = {rule.rule_dir for rule in chosen}
     # Runner-only: merge inherited (`supersedes:`/`inherited:`) checks into
     # each successor rule so its fixtures exercise the same check set `ails
     # check` runs at runtime. `lint_rules` discovers rules separately and
     # never sees this merge (see `apply_check_inheritance`'s docstring).
     apply_check_inheritance(rules)
 
-    return _run_rules(rules, prefix_map, agent_cache, default_file_types, models)
+    return _run_rules(rules, prefix_map, agent_cache, default_file_types, models, selected=selected)
 
 
 def _run_rules(
@@ -539,12 +544,19 @@ def _run_rules(
     agent_cache: dict[str, tuple[list[FileTypeDeclaration], list[str]]],
     default_file_types: list[FileTypeDeclaration],
     models: Models,
+    *,
+    selected: set[Path] | None,
 ) -> list[HarnessResult]:
-    """Run each rule with its agent's file types, skipping the rules its agent config excludes."""
+    """Run each selected rule (all when `selected`, a set of rule folders, is None) with its agent's file types.
+
+    A rule its agent config excludes is skipped; `ancestors` are worked out over every rule, selected or not.
+    """
     results: list[HarnessResult] = []
     map_fixture = fixture_mapper(models)
     ancestors = ancestor_ids(rules)
     for rule in rules:
+        if selected is not None and rule.rule_dir not in selected:
+            continue
         rule_agent = _get_rule_agent(rule.rule_id, prefix_map)
         if rule_agent and rule_agent in agent_cache:
             rule_file_types, rule_excludes = agent_cache[rule_agent]

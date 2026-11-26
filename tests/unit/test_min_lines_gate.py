@@ -12,7 +12,8 @@ from reporails_cli.core.lint.regex.expect import (
     emit_expect_findings,
     file_below_min_lines,
 )
-from reporails_cli.core.platform.dto.lint import CompiledCheck
+from reporails_cli.core.lint.regex.not_evaluated import rule_id_of
+from reporails_cli.core.platform.dto.lint import CheckKey, CompiledCheck
 from tests.conftest import rules_from_checks
 
 
@@ -25,6 +26,7 @@ def _check(check_id: str, *, message: str = "", min_lines: int = 0, every_match:
     """A compiled check carrying only what the expect findings read."""
     return CompiledCheck(
         id=check_id,
+        rule_id=rule_id_of(check_id),
         message=message,
         severity="warning",
         patterns=(),
@@ -110,7 +112,7 @@ def test_emit_expect_findings_skips_short_files_when_present_missing(tmp_path: P
     (tmp_path / "tiny.md").write_text("# tiny\n", encoding="utf-8")
     (tmp_path / "long.md").write_text("\n".join(f"L{i}" for i in range(50)), encoding="utf-8")
 
-    matched_pairs: set[tuple[str, str]] = set()  # neither file matched the pattern
+    matched_pairs: set[tuple[CheckKey, str]] = set()  # neither file matched the pattern
     findings = emit_expect_findings(
         [_check("CORE.S.0013.pattern_check", message="missing scope", min_lines=30)],
         matched_pairs=matched_pairs,
@@ -143,8 +145,8 @@ def test_a_pattern_finding_names_the_check_that_found_it() -> None:
     check = "CLAUDE.S.0012.uses_globs_key"
     findings = emit_expect_findings(
         [_check(check, message="uses globs", every_match=True)],
-        matched_pairs={(check, "a.md")},
-        match_details={(check, "a.md"): [(2, "globs:", "")]},
+        matched_pairs={(CheckKey("CLAUDE:S:0012", check), "a.md")},
+        match_details={(CheckKey("CLAUDE:S:0012", check), "a.md"): [(2, "globs:", "")]},
         scanned_files=["a.md"],
     )
     assert [(f.rule, f.line, f.check_id) for f in findings] == [("CLAUDE:S:0012", 2, check)]

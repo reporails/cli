@@ -18,6 +18,7 @@ from reporails_cli.core.discovery.agents import detect_agents
 from reporails_cli.core.discovery.exclusions import load_run_exclusions
 from reporails_cli.core.discovery.walk import safe_resolve
 from reporails_cli.core.lint.suppression import renumbered_json
+from reporails_cli.core.pipeline.check_one import is_folder_in_project
 from reporails_cli.core.pipeline.mapping import resolve_agent_filters
 from reporails_cli.core.pipeline.named_targets import (
     markdown_under_folders,
@@ -36,6 +37,12 @@ from reporails_cli.interfaces.mcp.remedy_brief import resolve_from_root
 def target_tokens(targets: list[str] | None) -> tuple[str, ...]:
     """The distinct non-empty target tokens, sorted — one spelling per set of targets."""
     return tuple(sorted({t.strip() for t in targets or () if t and t.strip()}))
+
+
+def folder_tokens(target: Path, project_root: Path, tokens: tuple[str, ...]) -> tuple[str, ...]:
+    """The tokens a `validate` call reads: its `tokens`, or the folder itself when `target` is a folder inside the
+    project and no token is given, so the folder is read as `ails check <folder>` reads it."""
+    return tokens or ((str(target),) if is_folder_in_project(target, project_root) else ())
 
 
 def named_files(selection: TargetSelection | None) -> NamedPaths:

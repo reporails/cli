@@ -25,7 +25,7 @@ from reporails_cli.core.discovery.exclusions import load_run_exclusions
 from reporails_cli.core.discovery.walk import file_under_target, shown_path
 from reporails_cli.core.heal.apply import suppressed_by_path
 from reporails_cli.core.pipeline.agent_listing import listed_spelling
-from reporails_cli.core.pipeline.check_one import resolve_scan_target
+from reporails_cli.core.pipeline.check_one import is_folder_in_project, resolve_scan_target
 from reporails_cli.core.pipeline.named_targets import markdown_folders, markdown_under_folders
 from reporails_cli.core.platform.adapters.notices_seen import due_notices
 from reporails_cli.core.platform.config.run_context import RunContext
@@ -155,7 +155,7 @@ def scan_scope(single_path: Path | None, project_root: Path) -> tuple[Path | Non
     (None for a file or the whole project)."""
     target = project_root if single_path is None else single_path
     scan_root, single_file = resolve_scan_target(target, project_root)
-    narrower = target.is_dir() and target != scan_root and target.is_relative_to(scan_root)
+    narrower = is_folder_in_project(target, project_root)
     return (target if narrower else None), scan_root, single_file
 
 

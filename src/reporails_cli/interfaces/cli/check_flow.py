@@ -26,10 +26,10 @@ from reporails_cli.core.classify.generic_type import standalone_files
 from reporails_cli.core.discovery.agents import agent_for_named_file
 from reporails_cli.core.discovery.exclusions import no_exclusions
 from reporails_cli.core.discovery.file_aliases import get_file_aliases
-from reporails_cli.core.discovery.walk import file_under_target, is_markdown_file, safe_resolve
+from reporails_cli.core.discovery.walk import file_under_target, safe_resolve
 from reporails_cli.core.heal.apply import heal_scope_files, heal_scope_outside
-from reporails_cli.core.pipeline.agent_listing import is_listed_file, listed_spelling, single_file_set
-from reporails_cli.core.pipeline.check_one import is_targeted_run
+from reporails_cli.core.pipeline.agent_listing import listed_spelling, single_file_set
+from reporails_cli.core.pipeline.check_one import is_checked_single_file, is_targeted_run
 from reporails_cli.core.pipeline.mapping import apply_generic_scan, discover_scope
 from reporails_cli.core.pipeline.named_targets import (
     multiple_agents_message,
@@ -325,11 +325,7 @@ def _flow_scope(state: CheckState) -> bool:
 def _list_unchecked_paths(state: CheckState) -> None:
     """List each named file or folder no file is checked for, and say a named file no agent loads is checked anyway."""
     single = state.targets.single_file
-    if (
-        single is not None
-        and not is_markdown_file(single)
-        and not is_listed_file(state.run, single, state.targets.target)
-    ):
+    if single is not None and not is_checked_single_file(state.run, single, state.targets.target):
         state.scope.instruction_files = []
     state.targets.unevaluated.extend(
         unchecked_paths(

@@ -60,6 +60,7 @@ from reporails_cli.interfaces.mcp.validate_state import (
 )
 from reporails_cli.interfaces.mcp.validate_targets import (
     TargetContext,
+    folder_tokens,
     keep_target_locations,
     named_files,
     read_target_context,
@@ -188,6 +189,7 @@ async def _fresh_validate_payload(
     `state`. Returns `(payload, ruleset_map, score)`, or the target-resolution error payload."""
     selection: TargetSelection | None = None
     context: TargetContext | None = None
+    tokens = folder_tokens(Path(path), scan_root, tokens)
     if tokens:
         context = await asyncio.to_thread(read_target_context, run, tokens, scan_root)
         resolved = await asyncio.to_thread(resolve_validate_targets, run, tokens, scan_root, context)

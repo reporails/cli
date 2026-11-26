@@ -16,8 +16,8 @@
 ### Fixed
 
 - `CORE:G:0011` and `CORE:G:0013` no longer report a file git ignores in your project, including a file reached through an `@path` line or through an ignored symlinked folder. Outside a git repository every file in the project still counts as committed.
-- `CORE:G:0015` checks a single very long line (70 KB and more) within its time limit instead of reporting it as not evaluated, and still flags a long `curl -H "Authorization: Bearer …" … @.env` line.
-- `ails test` runs the same checks for a rule that `ails check` runs. A pattern check a rule carries from the rule it replaces runs under neither command. A custom check whose id does not start with its rule's id runs under neither command, and `ails test --lint` names it.
+- `CORE:G:0015` checks a single very long line (70 KB and more), a long `nc` command included, within its time limit instead of reporting it as not evaluated, and still flags a long `curl -H "Authorization: Bearer …" … @.env` line and `nc host 9 < .env`, also with a flag that takes a number (`nc -w 3 host 9 < .env`).
+- `ails check` and `ails test` run the same checks for a rule, including the pattern checks a rule carries from the rule it replaces: each agent's hook rule now reports a hook settings file with no `"hooks"` key, and `ails test -r <rule>` runs those carried checks against the rule's fixtures. A custom check whose id does not start with its rule's id runs under neither command, and `ails test --lint` names it.
 - The x-ray page no longer shows "never fired" for a hook that did fire when its recorded firings carry no time.
 - The x-ray page matches a `FileChanged` or `StopFailure` hook's matcher against the values those events report, not against tool names.
 - A run in which no file gets a score shows `n/a` for Quality, never `10.0 / 10`.
@@ -27,6 +27,10 @@
 - MCP `validate` on a `CLAUDE.md` that is a link to another file checks it as the main instruction file, with the same findings as `ails check`.
 - A symlinked instruction file inside your project gets its broken-link and other path findings once, instead of a second time under its other name.
 - MCP `validate` with files among its `targets` gives the same findings `ails check` gives for those targets.
+- MCP `validate` on a folder inside the project reports the same files and findings as `ails check <folder>`, read under the project's own `.ails/config.yml`.
+- MCP `validate` on a file that is not markdown and that no agent loads (a linked `.toml` file, say) lists it as not evaluated (`not_markdown`), as `ails check` does, instead of reporting a "No matching files found" finding.
+- A rule that expects text to be present now counts that text when it sits in a file the instruction file imports. For a rule that checks committed files only, an imported file git ignores does not count.
+- With `generic_scanning` on, `ails check` and MCP `validate` no longer report a "No matching files found" (`CORE:S:0039`) entry for the project when imported files are checked on their own.
 
 ### Removed
 

@@ -25,8 +25,8 @@ def display_severity(raw: str) -> FindingSeverity:
     return "warning"
 
 
-def compile_check(check: Check) -> CompiledCheck:
-    """Compile a deterministic check into a CompiledCheck, with its reporting flags.
+def compile_check(check: Check, rule_id: str) -> CompiledCheck:
+    """Compile a deterministic check into a CompiledCheck that runs under the rule `rule_id`, with its reporting flags.
 
     A check that forbids something (`expect: absent`) reports every match; `follow_imports: true`
     makes a check read imported text as well; `min_lines` gates it to files of at least that length;
@@ -41,6 +41,7 @@ def compile_check(check: Check) -> CompiledCheck:
         negative = [item.pattern_not_regex for item in check.patterns if item.pattern_not_regex is not None]
     return CompiledCheck(
         id=check.id,
+        rule_id=rule_id,
         message=check.message,
         severity=display_severity(check.severity.value if check.severity else "warning"),
         patterns=tuple(compile_rule_pattern(text) for text in positive),
@@ -62,15 +63,14 @@ def is_own_check(rule_id: str, check_id: str) -> bool:
 def checks_run(rule_id: str, checks: Iterable[Check], parent_id: str) -> list[Check]:
     """The checks rule `rule_id` runs among `checks`, the ones it carries.
 
-    A check runs under the rule its id names and no other. A mechanical or content_query check also
-    runs under a rule whose parent (`parent_id`, the rule it supersedes or inherits) its id names: the
-    rule carries it from that parent. A deterministic check of the parent never runs under the child.
+    A check runs under the rule its id names, and under a rule whose parent (`parent_id`, the rule it
+    supersedes or inherits) its id names: the rule carries it from that parent, whatever its type. This
+    is the one place that decides which of a rule's checks run.
     """
     return [
         check
         for check in checks
-        if is_own_check(rule_id, check.id)
-        or (check.type != "deterministic" and parent_id != "" and is_own_check(parent_id, check.id))
+        if is_own_check(rule_id, check.id) or (parent_id != "" and is_own_check(parent_id, check.id))
     ]
 
 
@@ -78,7 +78,7 @@ def compile_rules(rules: Iterable[Rule]) -> CompiledRuleSet:
     """Compile each rule's deterministic checks into a CompiledRuleSet."""
     return CompiledRuleSet(
         checks=[
-            compile_check(check)
+            compile_check(check, rule.id)
             for rule in rules
             for check in checks_run(rule.id, rule.checks, parent_rule_id(rule))
             if check.type == "deterministic"

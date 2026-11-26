@@ -353,16 +353,26 @@ def agent_file_pairs(
     currently-distinctive agent natively owns runs that agent's own rules; a file no
     distinctive agent natively owns (a shared cross-agent standard, a nested ``AGENTS.md``
     no agent's own namespace claims) runs the core rule set (``agent=""``), exactly as a
-    plain single-agent project's own unclaimed files would.
+    plain single-agent project's own unclaimed files would. An ``@``-import-reached file no agent lists joins
+    the first agent's pair (the core pair when no agent holds a file).
     """
     if explicit:
         return [(effective_agent, list(instruction_files))]
 
     owner_by_path = partition_by_native_owner(filter_agents, target)
+    held = set(_by_resolved_path(filter_agents))
     pairs: dict[str, list[Path]] = {}
+    reached: list[Path] = []
     for f in instruction_files:
+        if safe_resolve(f) not in held:
+            reached.append(f)
+            continue
         owner = owner_by_path.get(f.as_posix(), "generic")
         pairs.setdefault("" if owner == "generic" else owner, []).append(f)
+    if reached:
+        # A file no agent lists is checked in the first agent's pass, never in a pass of its own.
+        host = next((agent for agent in pairs if agent), next(iter(pairs), ""))
+        pairs.setdefault(host, []).extend(reached)
     return list(pairs.items())
 
 

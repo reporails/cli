@@ -6,27 +6,27 @@ from dataclasses import replace
 from pathlib import Path
 
 from reporails_cli.core.discovery.walk import safe_resolve
-from reporails_cli.core.lint.regex.not_evaluated import record_not_evaluated, rule_id_of
+from reporails_cli.core.lint.regex.not_evaluated import record_not_evaluated
 from reporails_cli.core.platform.contract.glob_pattern import glob_matches
-from reporails_cli.core.platform.dto.lint import CompiledCheck, ScanOutcome
+from reporails_cli.core.platform.dto.lint import CheckKey, CompiledCheck, ScanOutcome
 from reporails_cli.core.platform.dto.models import LocalFinding
 from reporails_cli.core.platform.utils.file_read import read_file_text
 
 
 def emit_expect_findings(
     checks: list[CompiledCheck],
-    matched_pairs: set[tuple[str, str]],
-    match_details: dict[tuple[str, str], list[tuple[int, str, str]]],
+    matched_pairs: set[tuple[CheckKey, str]],
+    match_details: dict[tuple[CheckKey, str], list[tuple[int, str, str]]],
     scanned_files: list[str],
     *,
     scan_root: Path | None = None,
     fix_by_rule: dict[str, str] | None = None,
     skill_entries: set[Path] | None = None,
-    not_evaluated: set[tuple[str, str]] | None = None,
+    not_evaluated: set[tuple[CheckKey, str]] | None = None,
 ) -> list[LocalFinding]:
     """Convert expect/match results to LocalFinding list.
 
-    `not_evaluated` holds the `(check id, file)` pairs whose search ran out of time; such a
+    `not_evaluated` holds the `(check, file)` pairs whose search ran out of time; such a
     check says nothing about that file, whether it expects the pattern present or absent.
 
     A check with `entry_only` reports on a skill's entry file alone when `skill_entries` (the
@@ -56,17 +56,17 @@ def emit_expect_findings(
 
 def _check_findings(check: CompiledCheck, outcome: ScanOutcome) -> list[LocalFinding]:
     """The findings of one check: every forbidden match, or every scanned file lacking the expected pattern."""
-    rule_id = rule_id_of(check.id)
+    rule_id = check.rule_id
     fix_text = outcome.fix_by_rule.get(rule_id, "")
     applicable = [f for f in outcome.scanned_files if _entry_ok(check, f, outcome.scan_root, outcome.skill_entries)]
     for f in applicable:
-        if (check.id, f) in outcome.not_evaluated and _applies_to(check, f, outcome.scan_root):
+        if (check.key, f) in outcome.not_evaluated and _applies_to(check, f, outcome.scan_root):
             record_not_evaluated(rule_id, f)
-    scanned = [f for f in applicable if (check.id, f) not in outcome.not_evaluated]
+    scanned = [f for f in applicable if (check.key, f) not in outcome.not_evaluated]
     if check.every_match:
         # A match can sit in a file the scan did not list: the text an `@path` import splices in.
         imported = sorted(
-            fp for cid, fp in outcome.matched_pairs if cid == check.id and fp not in outcome.scanned_files
+            fp for key, fp in outcome.matched_pairs if key == check.key and fp not in outcome.scanned_files
         )
         return _forbidden_findings(check, rule_id, fix_text, [*scanned, *imported], outcome)
     return _missing_findings(check, rule_id, fix_text, scanned, outcome)
@@ -89,7 +89,7 @@ def _forbidden_findings(
             signature=snippet,
         )
         for file_path in files
-        for line, match_msg, snippet in outcome.match_details.get((check.id, file_path), ())
+        for line, match_msg, snippet in outcome.match_details.get((check.key, file_path), ())
     ]
 
 
@@ -109,7 +109,7 @@ def _missing_findings(
             check_id=check.id,
         )
         for file_path in files
-        if (check.id, file_path) not in outcome.matched_pairs
+        if (check.key, file_path) not in outcome.matched_pairs
         and file_matches_path_filter(file_path, check.path_includes)
         and not file_below_min_lines(file_path, check.min_lines, outcome.scan_root)
     ]
@@ -154,11 +154,9 @@ def file_below_min_lines(rel_path: str, min_lines: int, scan_root: Path | None) 
 def apply_min_lines_overrides(checks: list[CompiledCheck], overrides: dict[str, int]) -> list[CompiledCheck]:
     """Merge `rule_thresholds[rule_id].min_lines` over per-check defaults.
 
-    The override key is the rule id (e.g. `CORE:S:0013`); the check
-    id (e.g. `CORE.S.0013.pattern_check`) extends it.
+    The override key is the id of the rule the check runs under (e.g. `CORE:S:0013`).
     """
-    out: list[CompiledCheck] = []
-    for check in checks:
-        rule_id = rule_id_of(check.id)
-        out.append(replace(check, min_lines=int(overrides[rule_id])) if rule_id in overrides else check)
-    return out
+    return [
+        replace(check, min_lines=int(overrides[check.rule_id])) if check.rule_id in overrides else check
+        for check in checks
+    ]
