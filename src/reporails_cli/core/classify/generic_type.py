@@ -1,6 +1,6 @@
-"""Synthesizer for the `generic` and `referenced` file classes (link-reached files).
+"""Synthesizer for the `generic`, `referenced` and `standalone` file classes.
 
-The two classes describe different harness loading models:
+`generic` and `referenced` are link-reached files, with different harness loading models:
 
 - `generic` — reached via `@<path>` import in a Claude/Antigravity surface. The
   harness auto-loads the imported content alongside its parent, so the
@@ -13,19 +13,28 @@ The two classes describe different harness loading models:
 A file reached via BOTH import and link is classified `generic` — the
 import path's auto-load guarantee dominates the link-only path's
 discoverability.
+
+`standalone` is a markdown file the user names that no agent loads and no `@` import from the
+project's loaded files reaches: it is checked and scored on its own.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 
+from reporails_cli.core.classify.link_walker import walk_markdown_links
 from reporails_cli.core.classify.vcs import with_default_vcs
 from reporails_cli.core.discovery.agent_discovery import MEMORY_SURFACES
+from reporails_cli.core.discovery.walk import is_markdown_file, safe_resolve
 from reporails_cli.core.platform.dto.classify import LinkEdge
+from reporails_cli.core.platform.dto.discovery import RunExclusions
 from reporails_cli.core.platform.dto.models import ClassifiedFile
 
 GENERIC_TYPE_NAME = "generic"
 REFERENCED_TYPE_NAME = "referenced"
+# The class, and the loading, of a named file no agent loads.
+STANDALONE_TYPE_NAME = "standalone"
 
 # Source surfaces whose files load eagerly when in context. A generic
 # file pointed at by any of these inherits `loading: session_start`.
@@ -87,3 +96,90 @@ def _rel_or_str(source: Path, project_root: Path) -> str:
         return source.relative_to(project_root.resolve()).as_posix()
     except ValueError:
         return source.as_posix()
+
+
+def make_standalone_classified(path: Path, project_root: Path) -> ClassifiedFile:
+    """The `ClassifiedFile` of a named file no agent loads and no `@` import reaches."""
+    properties: dict[str, str | list[str]] = {
+        "scope": "global",
+        "loading": STANDALONE_TYPE_NAME,
+        "lifecycle": "static",
+        "maintainer": "human",
+    }
+    return ClassifiedFile(
+        path=path,
+        file_type=STANDALONE_TYPE_NAME,
+        properties=with_default_vcs(properties, path, project_root),
+    )
+
+
+def classify_named_unlisted(
+    named: Iterable[Path],
+    loaded: Callable[[], Mapping[Path, str]],
+    project_root: Path,
+    *,
+    listed: Callable[[Path], bool],
+    listing: frozenset[Path],
+    exclusions: RunExclusions,
+) -> tuple[ClassifiedFile, ...]:
+    """The class of each named markdown file no agent lists, each at its resolved path.
+
+    A file `listed` holds (under every spelling it reads, as given and resolved) is not one of them. Each other file is
+    `generic` when a chain of `@` imports from the project's `loaded` files (each with its file type) reaches it,
+    else `standalone`: a markdown link does not load a file, so an import in a file only a link reaches loads
+    nothing. A file a capability target lists (`listing`, resolved) is `referenced` instead of `standalone`.
+    `loaded` is read only when there is such a file.
+    """
+    unlisted = sorted({safe_resolve(path) for path in named if is_markdown_file(path) and not listed(path)})
+    if not unlisted:
+        return ()
+    held = set(unlisted)
+    seeds = {path: file_type for path, file_type in loaded().items() if safe_resolve(path) not in held}
+    edges = walk_markdown_links(seeds, project_root, set(seeds), exclusions=exclusions)
+    loading = _loading_imports(edges, {safe_resolve(path) for path in seeds})
+    links: dict[Path, list[LinkEdge]] = {}
+    for edge in edges:
+        if edge.verb != "imported":
+            links.setdefault(edge.target, []).append(edge)
+    return tuple(
+        make_generic_classified(path, loading[path], project_root)
+        if path in loading
+        else make_generic_classified(path, links.get(path, []), project_root)
+        if path in listing
+        else make_standalone_classified(path, project_root)
+        for path in unlisted
+    )
+
+
+def _loading_imports(edges: list[LinkEdge], seeds: set[Path]) -> dict[Path, list[LinkEdge]]:
+    """The `@` import edges into each file a chain of imports from `seeds` reaches, keyed by that file.
+
+    An import in a file no such chain reaches loads nothing, so its edge is left out.
+    """
+    imports: dict[Path, list[LinkEdge]] = {}
+    for edge in edges:
+        if edge.verb == "imported":
+            imports.setdefault(edge.source, []).append(edge)
+    loaded = set(seeds)
+    frontier = list(seeds)
+    loading: dict[Path, list[LinkEdge]] = {}
+    while frontier:
+        for edge in imports.get(frontier.pop(), []):
+            loading.setdefault(edge.target, []).append(edge)
+            if edge.target not in loaded:
+                loaded.add(edge.target)
+                frontier.append(edge.target)
+    return loading
+
+
+def named_classes(files: Iterable[Path], exclusions: RunExclusions | None) -> dict[Path, ClassifiedFile]:
+    """The class `exclusions` holds for each of `files` the user named and no agent lists, at the path in `files`."""
+    if exclusions is None or not exclusions.unlisted:
+        return {}
+    by_path = exclusions.unlisted_by_path
+    return {f: by_path[real].model_copy(update={"path": f}) for f in files if (real := safe_resolve(f)) in by_path}
+
+
+def standalone_files(exclusions: RunExclusions) -> frozenset[Path]:
+    """The resolved named files `exclusions` holds as `standalone`."""
+    return frozenset(cf.path for cf in exclusions.unlisted if cf.file_type == STANDALONE_TYPE_NAME)

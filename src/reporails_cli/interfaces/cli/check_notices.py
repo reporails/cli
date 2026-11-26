@@ -15,9 +15,11 @@ from typing import TYPE_CHECKING
 
 from rich.markup import escape as escape_markup
 
-from reporails_cli.core.discovery.walk import own_name_spellings
+from reporails_cli.core.discovery.walk import own_name_spellings, shown_path
 from reporails_cli.core.heal.apply import heal_withheld_for_run
 from reporails_cli.core.pipeline.assemble import with_exclusions
+from reporails_cli.core.platform.config.bootstrap import offline_requested
+from reporails_cli.core.platform.config.config import bundled_agent_config
 from reporails_cli.core.platform.dto.pipeline import Refusal
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.targets import TargetReport
@@ -64,19 +66,28 @@ def _emit_heal_withheld(output_format: str, *, funnel_error: object, tier: str |
     console.print(f"[yellow]{message}[/yellow]")
 
 
-def _emit_unlisted_file(file: Path, root: Path, run_folder: Path, output_format: str, agent: str) -> None:
-    """Say that a named file is checked outside any project listing, in the active output format.
+def _emit_unlisted_files(files: list[Path], root: Path, run_folder: Path, output_format: str, agent: str) -> None:
+    """Say, in one line, that the named files no agent loads are checked on their own, in the active output format.
 
-    A file whose project is the folder the command runs in is told which agent does not load it and
-    that it is checked as a referenced file; a file
-    of another project is told to run the check in that project's folder.
+    Files whose project is the folder the command runs in are told which agent does not load them and
+    that each is checked on its own, and scored unless the run is offline; files
+    of another project are told to run the check in that project's folder. One file is named, several are counted.
     Under json/github the diagnosis owns stdout, so the notice goes to stderr."""
-    if root == run_folder:
-        inside = [p for p in (file, *own_name_spellings(file)) if p.is_relative_to(root)]
-        shown = inside[0].relative_to(root).as_posix() if inside else str(file)
-        message = f"{shown} is not loaded by {agent or 'any agent'}; checked as a referenced file."
+    loader = (bundled_agent_config(agent).name or agent) if agent else "any agent in this project"
+    checked = "checked" if offline_requested() else "checked and scored"
+    if root == run_folder and len(files) == 1:
+        spelling = next((p for p in own_name_spellings(files[0]) if p.is_relative_to(root)), files[0])
+        shown = shown_path(spelling, root)
+        message = f"{shown} is not loaded by {loader}; {checked} on its own, without cross-file findings."
+    elif root == run_folder:
+        message = (
+            f"{len(files)} named files are not loaded by {loader}; "
+            f"each is {checked} on its own, without cross-file findings."
+        )
+    elif len(files) == 1:
+        message = f"{files[0]} is not an instruction file in the project at {root}; {RUN_IN_ITS_PROJECT}."
     else:
-        message = f"{file} is not an instruction file in the project at {root}; {RUN_IN_ITS_PROJECT}."
+        message = f"{len(files)} named files are not instruction files in the project at {root}; {RUN_IN_ITS_PROJECT}."
     if output_format in MACHINE_READABLE_CHECK_FORMATS:
         print(message, file=sys.stderr)
         return

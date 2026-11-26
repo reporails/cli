@@ -14,6 +14,7 @@ from reporails_cli.core.pipeline.mapping import map_instruction_files
 from reporails_cli.core.platform.adapters.payload import project_payload
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import ClassifiedFile
+from reporails_cli.core.platform.dto.pipeline import MapStamp
 from reporails_cli.core.platform.dto.results import MapperConfig
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
 from reporails_cli.core.platform.policy import preflight
@@ -111,7 +112,9 @@ def test_the_heal_pass_receives_the_run_exclusions(monkeypatch: pytest.MonkeyPat
             result=SimpleNamespace(reply=SimpleNamespace(notices=(), workflow=None)),
         ),
         run=RunContext(),
-        scope=SimpleNamespace(instruction_files=[path], effective_agent="claude", exclusions=exclusions),
+        scope=SimpleNamespace(
+            instruction_files=[path], effective_agent="claude", exclusions=exclusions, file_type_by_path={}
+        ),
         targets=SimpleNamespace(single_path=None, target=tmp_path, output_format="text"),
     )
     check_flow._flow_heal(state)
@@ -130,6 +133,7 @@ def test_a_run_maps_only_the_files_it_is_given(tmp_path: Path) -> None:
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
+        stamp=MapStamp(),
     )
     files = {Path(a.file_path).name for a in m.atoms}
     assert files == {"CLAUDE.md"}
@@ -145,6 +149,7 @@ def _route_fixture(tmp_path: Path) -> tuple[Path, int, int]:
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
+        stamp=MapStamp(),
     )
     alone = map_instruction_files(
         project,
@@ -153,6 +158,7 @@ def _route_fixture(tmp_path: Path) -> tuple[Path, int, int]:
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
+        stamp=MapStamp(),
     )
     return project, len(project_payload(with_ext, project)["atoms"]), len(project_payload(alone, project)["atoms"])
 
@@ -173,6 +179,7 @@ def test_route_names_the_folder_whose_exclusion_brings_the_next_run_under_the_ca
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
+        stamp=MapStamp(),
     )
     err = preflight.preflight_oversized(project_payload(both, project), has_api_key=False)
     assert err is not None
@@ -185,6 +192,7 @@ def test_route_names_the_folder_whose_exclusion_brings_the_next_run_under_the_ca
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
+        stamp=MapStamp(),
     )
     assert preflight.preflight_oversized(project_payload(next_run, project), has_api_key=False) is None
 
@@ -202,6 +210,7 @@ def test_spliced_bulk_alone_over_the_cap_names_no_folder(tmp_path: Path, monkeyp
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
+        stamp=MapStamp(),
     )
     err = preflight.preflight_oversized(project_payload(alone, project), has_api_key=False)
     assert err is not None

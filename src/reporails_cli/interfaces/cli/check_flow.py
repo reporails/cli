@@ -21,15 +21,13 @@ from typing import TYPE_CHECKING
 
 import typer
 
+from reporails_cli.core.classify.generic_type import standalone_files
 from reporails_cli.core.discovery.exclusions import no_exclusions
 from reporails_cli.core.discovery.file_aliases import get_file_aliases
 from reporails_cli.core.discovery.walk import file_under_target, is_markdown_file, safe_resolve
 from reporails_cli.core.heal.apply import heal_scope_files, heal_scope_outside
-from reporails_cli.core.pipeline.mapping import (
-    apply_generic_scan,
-    discover_scope,
-    is_listed_file,
-)
+from reporails_cli.core.pipeline.agent_listing import is_listed_file, listed_spelling, single_file_set
+from reporails_cli.core.pipeline.mapping import apply_generic_scan, discover_scope
 from reporails_cli.core.pipeline.named_targets import read_targets, unchecked_capability, unchecked_paths
 from reporails_cli.core.pipeline.server_gate import server_gate
 from reporails_cli.core.platform.adapters.http_get import http_get
@@ -37,17 +35,18 @@ from reporails_cli.core.platform.adapters.key_check import handshake
 from reporails_cli.core.platform.config.bootstrap import running_in_ci
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.heal import HealRegression
+from reporails_cli.core.platform.dto.pipeline import NamedPaths
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.targets import TargetReport, UnevaluatedTarget
 from reporails_cli.core.platform.observability.stage_timer import Stopwatch, get_stage_timer
-from reporails_cli.core.platform.runtime.merger import normalize_finding_path
 from reporails_cli.interfaces.cli.check_notices import (
+    _agent_is_pinned,
     _emit_empty_run,
     _emit_heal_scope_refusal,
     _emit_heal_withheld,
     _emit_server_refusal,
     _emit_target_report,
-    _emit_unlisted_file,
+    _emit_unlisted_files,
     _notify_heal_scope_skips,
 )
 from reporails_cli.interfaces.cli.check_orchestration import (
@@ -56,12 +55,12 @@ from reporails_cli.interfaces.cli.check_orchestration import (
     _dispatch_output,
     _emit_stage_timing,
     _named_paths,
+    _named_spellings,
     _narrow_to_path_targets,
     _quiet_mapper_logs,
     _resolve_capability_paths,
     _run_heal_pass,
     _should_exit_strict,
-    project_files,
     scan_scope,
 )
 from reporails_cli.interfaces.cli.check_pipeline import _flow_assemble, _flow_pipeline
@@ -145,8 +144,6 @@ class CheckScope:
     upfront_paths: set[Path] = field(default_factory=set)
     is_targeted: bool = False
     file_type_by_path: dict[str, str] = field(default_factory=dict)
-    # The named markdown files no agent loads: checked through their `referenced` class, never mapped.
-    unloaded: list[Path] = field(default_factory=list)
     # The files an `@` import in the files in scope brings into the run: shown beside the named files.
     imported: list[Path] = field(default_factory=list)
 
@@ -261,7 +258,13 @@ def _resolve_scope_at_target(state: CheckState, capability_paths: frozenset[Path
     )
     scan = not state.targets.single_file
     found = discover_scope(
-        state.run, state.targets.target, agent_arg, *flags, scan_files=scan, named=named, narrowed=narrowed
+        state.run,
+        state.targets.target,
+        agent_arg,
+        *flags,
+        scan_files=scan,
+        named=NamedPaths(named, capability_paths),
+        narrowed=narrowed,
     )
     state.render.excluded, state.scope.exclusions = found.excluded, found.exclusions
     state.scope.detected, state.scope.filtered = found.detected, found.filtered
@@ -272,7 +275,16 @@ def _resolve_scope_at_target(state: CheckState, capability_paths: frozenset[Path
     )
     state.scope.instruction_files = found.files
     if state.targets.single_file is not None:
-        state.scope.instruction_files = [state.targets.single_file]
+        typed = state.targets.single_file
+        state.scope.instruction_files = single_file_set(
+            state.run,
+            typed,
+            listed_spelling(state.run, typed, state.targets.target),
+            found.filtered,
+            state.targets.target,
+        )
+        if state.scope.instruction_files:
+            state.targets.single_file = state.scope.instruction_files[0]
     elif state.targets.target != state.inputs.project_root:
         state.scope.instruction_files = [
             f for f in state.scope.instruction_files if file_under_target(f, state.targets.target)
@@ -352,6 +364,9 @@ def _narrow_upfront(state: CheckState) -> bool:
     if cap_paths:
         _resolve_scope_at_target(state, frozenset(cap_paths))
     if state.targets.path_targets:
+        state.scope.instruction_files = _named_spellings(
+            state.run, state.scope.instruction_files, state.targets.path_targets, state.targets.target
+        )
         state.scope.upfront_paths |= set(
             _narrow_to_path_targets(state.scope.instruction_files, state.targets.path_targets)
         )
@@ -374,12 +389,6 @@ def _apply_generic_scan(state: CheckState) -> bool:
     state.scope.imported, state.scope.file_type_by_path = _classify_generic(state)
     if state.scope.imported:
         state.scope.instruction_files = list(state.scope.instruction_files) + state.scope.imported
-    for path in state.scope.instruction_files:
-        if safe_resolve(path) in state.scope.exclusions.named and is_markdown_file(path):
-            key = normalize_finding_path(str(path), state.targets.target)
-            if key not in state.scope.file_type_by_path and not is_listed_file(state.run, path, state.targets.target):
-                state.scope.file_type_by_path[key] = "referenced"
-                state.scope.unloaded.append(path)
     _announce_unlisted(state)
     state.scope.is_targeted = (
         state.targets.target != state.inputs.project_root
@@ -390,47 +399,29 @@ def _apply_generic_scan(state: CheckState) -> bool:
 
 
 def _classify_generic(state: CheckState) -> tuple[list[Path], dict[str, str]]:
-    """The `(import_extra, file_type_by_path)` of the files in scope.
-
-    A run that names files is classified from the whole project's files, so a named file an `@` import
-    reaches keeps the class and loading its importer gives it. The files the named files import join
-    the run; only those and the named files keep their class.
-    """
-    files = state.scope.instruction_files
-    generic_scanning = bool(state.run.project_config(state.targets.target).generic_scanning)
-    import_extra, file_types = _generic_scan(state, files, generic_scanning=generic_scanning)
-    if not (generic_scanning and state.scope.exclusions.named):
-        return import_extra, file_types
-    held = set(files)
-    _, file_types = _generic_scan(
-        state, [*files, *(f for f in project_files(state) if f not in held)], generic_scanning=True
-    )
-    keep = {normalize_finding_path(str(f), state.targets.target) for f in (*files, *import_extra)}
-    return import_extra, {key: kind for key, kind in file_types.items() if key in keep}
-
-
-def _generic_scan(state: CheckState, seeds: list[Path], *, generic_scanning: bool) -> tuple[list[Path], dict[str, str]]:
-    """`apply_generic_scan` over `seeds` in the run's target, agent and exclusions."""
+    """The `(import_extra, file_type_by_path)` of the files in scope."""
     return apply_generic_scan(
         state.run,
         state.targets.target,
-        seeds,
+        state.scope.instruction_files,
         state.scope.effective_agent,
-        generic_scanning=generic_scanning,
+        generic_scanning=bool(state.run.project_config(state.targets.target).generic_scanning),
         exclusions=state.scope.exclusions,
     )
 
 
 def _announce_unlisted(state: CheckState) -> None:
-    """Say a named markdown file no agent lists is checked anyway, unless an import brings it in as a loaded file."""
-    file = state.targets.single_file
-    if file is None or not is_markdown_file(file) or is_listed_file(state.run, file, state.targets.target):
+    """Say, in one line, that the named markdown files no agent loads are each checked on their own."""
+    standalone = standalone_files(state.scope.exclusions)
+    files = [f for f in state.scope.instruction_files if safe_resolve(f) in standalone]
+    if not files:
         return
-    key = normalize_finding_path(str(file), state.targets.target)
-    if state.scope.file_type_by_path.get(key) == "generic":
-        return
-    _emit_unlisted_file(
-        file, state.targets.target, state.inputs.project_root, state.targets.output_format, state.scope.effective_agent
+    _emit_unlisted_files(
+        files,
+        state.targets.target,
+        state.inputs.project_root,
+        state.targets.output_format,
+        state.scope.effective_agent if _agent_is_pinned(state) else "",
     )
 
 

@@ -19,6 +19,7 @@ from urllib.request import url2pathname
 import anyio
 from mcp.server.mcpserver import Context
 
+from reporails_cli.core.discovery.walk import own_name_spellings
 from reporails_cli.core.platform.config.bootstrap import env_text
 from reporails_cli.core.platform.contract.json_value import JsonObject
 
@@ -87,6 +88,11 @@ async def _agent_folder(ctx: ToolContext | None, target: Path | None) -> Path | 
     return from_env.resolve() if from_env.is_absolute() else None
 
 
+def _target_path(path: Path) -> Path:
+    """`path` resolved; a linked file keeps its own name, in its resolved folder."""
+    return own_name_spellings(path)[-1] if path.is_symlink() and path.is_file() else path.resolve()
+
+
 async def resolve_project_folder(path: str, ctx: ToolContext | None) -> ProjectFolder | JsonObject:
     """The target and project folder for a tool call, or the `no_project` refusal.
 
@@ -97,7 +103,7 @@ async def resolve_project_folder(path: str, ctx: ToolContext | None) -> ProjectF
     to be the project."""
     given = path.strip()
     requested = Path(given) if given and given != "." else None
-    absolute = requested.resolve() if requested is not None and requested.is_absolute() else None
+    absolute = _target_path(requested) if requested is not None and requested.is_absolute() else None
     agent_folder = await _agent_folder(ctx, absolute)
     if absolute is not None:
         if agent_folder is not None:
@@ -105,5 +111,5 @@ async def resolve_project_folder(path: str, ctx: ToolContext | None) -> ProjectF
         return ProjectFolder(absolute, absolute) if absolute.is_dir() else dict(NO_PROJECT)
     if agent_folder is None:
         return dict(NO_PROJECT)
-    target = (agent_folder / requested).resolve() if requested is not None else agent_folder
+    target = _target_path(agent_folder / requested) if requested is not None else agent_folder
     return ProjectFolder(target, agent_folder)

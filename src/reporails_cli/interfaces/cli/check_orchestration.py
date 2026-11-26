@@ -20,12 +20,13 @@ import typer
 
 from reporails_cli.core.classify.capability_paths import TargetError
 from reporails_cli.core.classify.focus_expansion import resolve_capability_spec
+from reporails_cli.core.classify.generic_type import standalone_files
 from reporails_cli.core.discovery.exclusions import load_run_exclusions
-from reporails_cli.core.discovery.walk import file_under_target
+from reporails_cli.core.discovery.walk import file_under_target, shown_path
 from reporails_cli.core.heal.apply import suppressed_by_path
+from reporails_cli.core.pipeline.agent_listing import listed_spelling
 from reporails_cli.core.pipeline.check_one import resolve_scan_target
-from reporails_cli.core.pipeline.mapping import discover_scope
-from reporails_cli.core.pipeline.named_targets import markdown_folders, markdown_under_folders, shown_path
+from reporails_cli.core.pipeline.named_targets import markdown_folders, markdown_under_folders
 from reporails_cli.core.platform.adapters.notices_seen import due_notices
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.classify import UnresolvedSkill
@@ -148,15 +149,6 @@ def _folder_markdown(state: CheckState) -> set[Path]:
     return markdown_under_folders(folders, exclusions)
 
 
-def project_files(state: CheckState) -> list[Path]:
-    """The files a whole-project scan of the run's scan root covers, listed as a run without a named file lists them."""
-    config = state.run.project_config(state.targets.target)
-    agent = state.inputs.agent or config.default_agent
-    return discover_scope(
-        state.run, state.targets.target, agent, state.inputs.exclude_dirs, state.inputs.exclude_files
-    ).files
-
-
 def scan_scope(single_path: Path | None, project_root: Path) -> tuple[Path | None, Path, Path | None]:
     """The `(subtree, scan_root, single_file)` of a lone path target, read as `.` when there is no target:
     the scan root and file the shared target rule picks, and the folder target narrower than the root
@@ -165,6 +157,19 @@ def scan_scope(single_path: Path | None, project_root: Path) -> tuple[Path | Non
     scan_root, single_file = resolve_scan_target(target, project_root)
     narrower = target.is_dir() and target != scan_root and target.is_relative_to(scan_root)
     return (target if narrower else None), scan_root, single_file
+
+
+def _named_spellings(
+    run: RunContext, instruction_files: list[Path], path_targets: set[Path], target: Path
+) -> list[Path]:
+    """`instruction_files`, each file a named file reaches under another name spelled as a run naming only that
+    file reports it (`listed_spelling`); a file some named file spells as itself keeps its spelling."""
+    named = sorted(t for t in path_targets if t.is_file())
+    spelled: list[Path] = []
+    for f in instruction_files:
+        spellings = [listed_spelling(run, t, target) for t in named if file_under_target(f, t)]
+        spelled.append(f if not spellings or f in spellings else spellings[0])
+    return list(dict.fromkeys(spelled))
 
 
 def _narrow_to_path_targets(instruction_files: list[Path], path_targets: set[Path]) -> list[Path]:
@@ -321,6 +326,7 @@ def _run_heal_pass(
             allowed_files=scope.instruction_files,
             suppressed=suppressed,
             models=scope.models,
+            standalone=standalone_files(scope.exclusions),
         )
         suggested = _collect_section_suggestions(
             run,

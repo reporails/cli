@@ -17,7 +17,12 @@ from collections.abc import Callable
 from pathlib import Path
 
 from reporails_cli.core.classify import classify_files, load_file_types
-from reporails_cli.core.discovery.agent_config import categorize_file_type
+from reporails_cli.core.classify.generic_type import (
+    GENERIC_TYPE_NAME,
+    STANDALONE_TYPE_NAME,
+    classify_named_unlisted,
+    named_classes,
+)
 from reporails_cli.core.discovery.agents import (
     detect_agents,
     detect_single_agent,
@@ -46,14 +51,17 @@ from reporails_cli.core.mapper.daemon_client import (
     serves_this_code,
 )
 from reporails_cli.core.mapper.full_map_cache import FullMapCache, compute_identity
+from reporails_cli.core.mapper.inspect import activation_code
 from reporails_cli.core.mapper.models import Models
 from reporails_cli.core.mapper.reach import record_reach
 from reporails_cli.core.mapper.skills import record_skills
+from reporails_cli.core.pipeline.agent_listing import claimed_by_other, is_listed_file, kind_of
 from reporails_cli.core.platform.config.bootstrap import get_global_cache_dir
+from reporails_cli.core.platform.config.config import bundled_agent_config
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.http_get import HttpGet
 from reporails_cli.core.platform.dto.discovery import DetectedAgent, RunExclusions
-from reporails_cli.core.platform.dto.pipeline import ScopeDiscovery
+from reporails_cli.core.platform.dto.pipeline import NO_NAMED_PATHS, MapStamp, NamedPaths, ScopeDiscovery
 from reporails_cli.core.platform.dto.ports import DaemonTransport
 from reporails_cli.core.platform.dto.results import MapperConfig
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
@@ -71,7 +79,7 @@ def discover_scope(
     exclude_files: list[str] | None = None,
     *,
     scan_files: bool = True,
-    named: frozenset[Path] = frozenset(),
+    named: NamedPaths = NO_NAMED_PATHS,
     narrowed: bool = False,
 ) -> ScopeDiscovery:
     """Detect the agents at ``target``, resolve the effective agent and its agent set after the
@@ -79,13 +87,18 @@ def discover_scope(
 
     The directory listing is shared across the many file-name walks of the pass. ``exclude_dirs`` and
     ``exclude_files`` are the command-line patterns; the project's config joins them. ``named`` holds
-    paths the user named, which stay in the run whatever is excluded. With ``narrowed`` (the run covers
+    paths the user named, which stay in the run whatever is excluded; the exclusions carry the class of
+    each named markdown file no agent lists. The named paths a capability target lists are never
+    `standalone`. With ``narrowed`` (the run covers
     only the named paths) the Excluded record drops every pattern a named path matches; otherwise it
     keeps every pattern the user set. A pass that lists no files records nothing.
     """
 
-    exclusions = with_named(load_run_exclusions(run, target, exclude_dirs, exclude_files), named)
+    exclusions = with_named(load_run_exclusions(run, target, exclude_dirs, exclude_files), named.files)
     detected, resolved, files = _scan(run, target, agent, exclusions, scan_files)
+    exclusions = _with_named_classes(
+        run, target, exclusions, named, lambda: _loaded_types(run, target, files, resolved[3])
+    )
     excluded = record_patterns(exclusions, narrowed=narrowed) if scan_files else ((), ())
     return ScopeDiscovery(detected, *resolved, files, excluded, exclusions)
 
@@ -100,6 +113,46 @@ def _scan(
         resolved = resolve_agent_filters(run, agent, detected, target, exclusions)
         files = get_all_scannable_files(run, target, agents=resolved[3]) if scan_files else []
     return detected, resolved, files
+
+
+def _with_named_classes(
+    run: RunContext,
+    target: Path,
+    exclusions: RunExclusions,
+    named: NamedPaths,
+    loaded: Callable[[], dict[Path, str]],
+) -> RunExclusions:
+    """`exclusions` holding the class of each of the `named` markdown files no known agent lists."""
+
+    unlisted = classify_named_unlisted(
+        named.files,
+        loaded,
+        target,
+        listed=lambda path: is_listed_file(run, path, target),
+        listing=frozenset(safe_resolve(p) for p in named.listing),
+        exclusions=exclusions,
+    )
+    return dataclasses.replace(exclusions, unlisted=unlisted) if unlisted else exclusions
+
+
+def _loaded_types(run: RunContext, target: Path, files: list[Path], agents: list[DetectedAgent]) -> dict[Path, str]:
+    """The markdown files an `@path` import can start from: the files a whole-project scan lists (`files`, else a
+    scan of `agents`) that a run agent whose config honours `@path` imports lists, each with the file type that
+    agent's file types give it."""
+
+    importing = [
+        a.agent_type.id for a in agents if bundled_agent_config(a.agent_type.id).at_path_imports.value == "yes"
+    ]
+    if not importing:
+        return {}
+    with shared_dir_listings():
+        scanned = [f for f in files or get_all_scannable_files(run, target, agents=agents) if is_markdown_file(f)]
+        types: dict[Path, str] = {}
+        for agent in importing:
+            typed = classify_files(target, scanned, load_file_types(agent, config=run.project_config(target)))
+            for cf in typed:
+                types.setdefault(cf.path, cf.file_type)
+    return types
 
 
 def resolve_agent_filters(
@@ -175,8 +228,8 @@ def _place_named(
     for path in wanted:
         found = listed.get(path)
         if found is None:
-            kind = _kind_of(run, path, effective_agent, target)
-            if kind is None and explicit and _claimed_by_other(run, path, effective_agent, target):
+            kind = kind_of(run, path, effective_agent, target)
+            if kind is None and explicit and claimed_by_other(run, path, effective_agent, target):
                 continue
             found = (effective_agent, kind or "instruction_files", path)
         owner, kind, listed_path = found
@@ -216,58 +269,6 @@ def _by_resolved_path(agents: list[DetectedAgent]) -> dict[Path, tuple[str, str,
 _KINDS = ("instruction_files", "rule_files", "config_files")
 
 
-def _claimed_by_other(run: RunContext, path: Path, agent: str, target: Path) -> bool:
-    """True when the file types of a known agent other than `agent` classify `path`."""
-
-    return any(_claims(run, path, other, target) for other in get_known_agents() if other != agent)
-
-
-def is_listed_file(run: RunContext, path: Path, target: Path) -> bool:
-    """True when some known agent's file types classify `path` as an instruction, rule or config file under `target`."""
-
-    return any(_claims(run, path, agent, target) for agent in get_known_agents())
-
-
-def _claims(run: RunContext, path: Path, agent: str, target: Path) -> bool:
-    """True when the file types of `agent` classify `path`; False when they cannot be read."""
-
-    try:
-        return _classified_kind(run, path, agent, target) is not None
-    except (OSError, ValueError):
-        return False
-
-
-def _kind_of(run: RunContext, path: Path, agent: str, target: Path) -> str | None:
-    """The file list (``instruction_files``, ``rule_files`` or ``config_files``) `path`'s type maps to.
-
-    ``None`` when the agent's file types do not classify `path`; ``instruction_files`` when they
-    cannot be read.
-    """
-
-    try:
-        return _classified_kind(run, path, agent, target)
-    except (OSError, ValueError):
-        return "instruction_files"
-
-
-def _classified_kind(run: RunContext, path: Path, agent: str, target: Path) -> str | None:
-    """Like `_kind_of`, but raises OSError or ValueError when the agent's file types cannot be read."""
-
-    declarations = load_file_types(agent, config=run.project_config(target))
-    classified = classify_files(target, [path], declarations)
-    if not classified:
-        return None
-    declaration = next((d for d in declarations if d.name == classified[0].file_type), None)
-    if declaration is None:
-        return None
-    bucket = categorize_file_type(list(declaration.patterns), dict(classified[0].properties))
-    if bucket == "rule":
-        return "rule_files"
-    if bucket == "config":
-        return "config_files"
-    return "instruction_files"
-
-
 def apply_generic_scan(
     run: RunContext,
     target: Path,
@@ -292,8 +293,12 @@ def apply_generic_scan(
 
     No-op (``([], {})``) when generic scanning is off.
     """
+    named = {
+        normalize_finding_path(str(f), target): cf.file_type
+        for f, cf in named_classes(instruction_files, exclusions).items()
+    }
     if not generic_scanning:
-        return [], {}
+        return [], named
 
     try:
         file_types = load_file_types(agent, config=run.project_config(target))
@@ -303,14 +308,14 @@ def apply_generic_scan(
             )
     except (OSError, ValueError) as err:
         logger.warning("Generic scanning skipped: %s", err)
-        return [], {}
+        return [], named
 
     ft_by_path = {normalize_finding_path(str(cf.path), target): cf.file_type for cf in classified}
     seen = {normalize_finding_path(str(p), target) for p in instruction_files}
     import_extra = [
         cf.path
         for cf in classified
-        if cf.file_type == "generic" and normalize_finding_path(str(cf.path), target) not in seen
+        if cf.file_type == GENERIC_TYPE_NAME and normalize_finding_path(str(cf.path), target) not in seen
     ]
     return import_extra, ft_by_path
 
@@ -369,13 +374,20 @@ def stamp_file_agents(ruleset_map: RulesetMap, detected_agents: list[DetectedAge
             record.agent = owner
 
 
-def _apply_run_context(ruleset_map: RulesetMap, filtered_agents: list[DetectedAgent] | None, target: Path) -> None:
-    """Record skill membership for the run's agents, then stamp each file's owning agent."""
+def _apply_run_context(ruleset_map: RulesetMap, stamp: MapStamp, target: Path) -> None:
+    """Record skill membership for the run's agents, stamp each file's owning agent, and give each
+    `standalone` file the loading of a file nothing loads."""
 
-    agents = [a.agent_type.id for a in filtered_agents or () if a.agent_type.id != "generic"]
+    agents = [a.agent_type.id for a in stamp.agents or () if a.agent_type.id != "generic"]
     record_skills(ruleset_map, agents, target)
     record_reach(ruleset_map, target)
-    stamp_file_agents(ruleset_map, filtered_agents, target)
+    stamp_file_agents(ruleset_map, stamp.agents, target)
+    for record in ruleset_map.files:
+        if safe_resolve(target / record.path) not in stamp.standalone:
+            continue
+        record.loading = STANDALONE_TYPE_NAME
+        record.scope = "global"
+        record.activation = activation_code(record.loading, record.scope, record.globs, record.type)
 
 
 # One map at a time in this process; a caller that waited reads the map the first one cached.
@@ -388,7 +400,7 @@ def map_instruction_files(
     *,
     progress: Callable[[str], None] | None = None,
     spawn_daemon: bool = True,
-    filtered_agents: list[DetectedAgent] | None = None,
+    stamp: MapStamp,
     mapper: MapperConfig,
     daemon: DaemonTransport,
     models: Models,
@@ -410,11 +422,11 @@ def map_instruction_files(
     answers a ping, else maps in-process directly -- it never calls ``ensure_daemon`` /
     ``start_daemon``.
 
-    ``filtered_agents`` is discovery's resolved per-agent file ownership (the same ``filtered``
+    ``stamp.agents`` is discovery's resolved per-agent file ownership (the same ``filtered``
     list ``resolve_agent_filters`` returns) -- when given, every returned file record's
     ``agent`` is corrected to match it (see ``stamp_file_agents``), regardless of whether the
     map came from cache, the daemon, or in-process, so cold, warm, daemon and this surface
-    agree on attribution.
+    agree on attribution. Each record of a ``stamp.standalone`` file carries the ``standalone`` loading.
     """
 
     with _MAP_LOCK:
@@ -424,7 +436,7 @@ def map_instruction_files(
         identity = compute_identity(list(instruction_files), root=target, segmentation=mapper.segmentation)
         cached = full_cache.get(identity)
         if cached is not None:
-            _apply_run_context(cached, filtered_agents, target)
+            _apply_run_context(cached, stamp, target)
             return cached
 
         daemon_status = _resolve_daemon(daemon, emit, models.fetch, spawn_daemon=spawn_daemon)
@@ -434,7 +446,7 @@ def map_instruction_files(
         )
         if ruleset_map is not None:
             full_cache.put(identity, ruleset_map)  # the map as mapped; a later run with other agents decides again
-            _apply_run_context(ruleset_map, filtered_agents, target)
+            _apply_run_context(ruleset_map, stamp, target)
         return ruleset_map
 
 

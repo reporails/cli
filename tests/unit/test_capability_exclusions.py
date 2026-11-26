@@ -238,10 +238,10 @@ def test_mcp_validate_targets_follow_the_same_rules(project: Path) -> None:
     root = project.resolve()
     named = validate_targets.resolve_validate_targets(RunContext(), ("skills:backlog",), root)
     assert not isinstance(named, dict)
-    assert {p.parent.name for p in named[0]} == {"backlog"}
+    assert {p.parent.name for p in named.files} == {"backlog"}
     listed = validate_targets.resolve_validate_targets(RunContext(), ("skills",), root)
     assert not isinstance(listed, dict)
-    assert {p.parent.name for p in listed[0]} == {"other"}
+    assert {p.parent.name for p in listed.files} == {"other"}
 
 
 @pytest.mark.unit
@@ -288,7 +288,7 @@ def test_mcp_and_cli_name_the_same_files_under_the_same_tokens(project: Path) ->
         assert state is not None
         mcp = validate_targets.resolve_validate_targets(RunContext(), (token,), root)
         assert not isinstance(mcp, dict)
-        assert {p.parent.name for p in mcp[0]} == expected == _names(state)
+        assert {p.parent.name for p in mcp.files} == expected == _names(state)
 
 
 @pytest.mark.unit

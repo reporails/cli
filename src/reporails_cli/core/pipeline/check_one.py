@@ -12,6 +12,7 @@ import logging
 from dataclasses import replace
 from pathlib import Path
 
+from reporails_cli.core.classify.generic_type import standalone_files
 from reporails_cli.core.discovery.agents import get_known_agents
 from reporails_cli.core.discovery.project_root import user_level_agent_dir
 from reporails_cli.core.discovery.walk import file_under_target, own_name_spellings, safe_resolve
@@ -21,6 +22,7 @@ from reporails_cli.core.lint.rule_runner import run_content_quality_checks, run_
 from reporails_cli.core.mapper.model_manifest import ModelFetchError, get_models_path, models_present
 from reporails_cli.core.mapper.models import Models
 from reporails_cli.core.mapper.skills import skill_membership
+from reporails_cli.core.pipeline.agent_listing import listed_spelling, single_file_set
 from reporails_cli.core.pipeline.assemble import assemble_result, lint_request_local, with_exclusions
 from reporails_cli.core.pipeline.mapping import (
     agent_file_pairs,
@@ -34,7 +36,17 @@ from reporails_cli.core.platform.contract.http_get import HttpGet
 from reporails_cli.core.platform.dto.diagnostics import FindingItem, FunnelError, LintResponse, LintResult, Notice
 from reporails_cli.core.platform.dto.discovery import DetectedAgent, RunExclusions
 from reporails_cli.core.platform.dto.models import LocalFinding
-from reporails_cli.core.platform.dto.pipeline import AssembleInputs, CheckRun, Discovered, LeftOut, Refusal, Scope
+from reporails_cli.core.platform.dto.pipeline import (
+    NO_NAMED_PATHS,
+    AssembleInputs,
+    CheckRun,
+    Discovered,
+    LeftOut,
+    MapStamp,
+    NamedPaths,
+    Refusal,
+    Scope,
+)
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.ports import DaemonTransport, LintService
 from reporails_cli.core.platform.dto.results import MapperConfig, ProjectConfig
@@ -83,7 +95,7 @@ def resolve_scan_target(target: Path, project_root: Path) -> tuple[Path, Path | 
 
 
 def discover_files(
-    run: RunContext, target: Path, single_file: Path | None = None, named: frozenset[Path] = frozenset()
+    run: RunContext, target: Path, single_file: Path | None = None, named: NamedPaths = NO_NAMED_PATHS
 ) -> Discovered | Refusal:
     """Detect agents and discover instruction files.
 
@@ -95,8 +107,9 @@ def discover_files(
 
     `target` is the discovery root (a directory). Discovery narrows against the resolved agent set after
     the exclusions, not the raw detected list. When `generic_scanning` is on, the `@`-import-reached files
-    join the discovered set. When `single_file` is given the validated set is that one file, kept whatever
-    is excluded, while agents resolve against `target`, and `named` is ignored. Otherwise `named` holds
+    join the discovered set. When `single_file` is given, in the spelling `listed_spelling` decided, the
+    validated set is that one file, kept whatever is excluded, while agents resolve against `target`, and
+    `named` is ignored. Otherwise `named` holds
     files the caller named, which stay in the set whatever is excluded.
     """
 
@@ -116,9 +129,11 @@ def discover_files(
         None,
         None,
         scan_files=single_file is None,
-        named=frozenset({single_file}) if single_file is not None else named,
+        named=NamedPaths(frozenset({single_file})) if single_file is not None else named,
     )
-    instruction_files = [safe_resolve(single_file)] if single_file is not None else found.files
+    instruction_files = (
+        found.files if single_file is None else single_file_set(run, single_file, single_file, found.filtered, target)
+    )
     if not instruction_files:
         return Refusal("empty_project", f"No instruction files found in {target}", target, found.excluded)
 
@@ -150,6 +165,7 @@ def build_map(
     *,
     daemon: DaemonTransport,
     models: Models,
+    standalone: frozenset[Path],
 ) -> tuple[RulesetMap | None, str | None]:
     """Build the ruleset map via the shared warm path, so a long-lived process reuses a warm model
     instead of loading one on every call.
@@ -172,7 +188,7 @@ def build_map(
                 target,
                 list(instruction_files),
                 spawn_daemon=False,
-                filtered_agents=filter_agents,
+                stamp=MapStamp(filter_agents, standalone),
                 mapper=mapper,
                 daemon=daemon,
                 models=models,
@@ -182,6 +198,20 @@ def build_map(
     except (ImportError, RuntimeError) as exc:
         logger.warning("Mapper unavailable: %s", exc)
         return None, f"{type(exc).__name__}: {exc}"
+
+
+def build_scope_map(scope: Scope, daemon: DaemonTransport, models: Models) -> tuple[RulesetMap | None, str | None]:
+    """`build_map` over a scope's files."""
+
+    return build_map(
+        scope.scan_root,
+        scope.instruction_files,
+        scope.config.mapper,
+        scope.filter_agents,
+        daemon=daemon,
+        models=models,
+        standalone=standalone_files(scope.left_out.exclusions),
+    )
 
 
 def model_refusal(fetch: HttpGet) -> Refusal | None:
@@ -213,7 +243,7 @@ def model_refusal(fetch: HttpGet) -> Refusal | None:
 
 
 def scope_for_path(
-    path: str, project_root: Path, named: frozenset[Path] = frozenset(), *, run: RunContext, fetch: HttpGet
+    path: str, project_root: Path, named: NamedPaths = NO_NAMED_PATHS, *, run: RunContext, fetch: HttpGet
 ) -> Scope | Refusal:
     """The files a check at `path` covers, or why there is nothing to check.
 
@@ -230,6 +260,8 @@ def scope_for_path(
     if not target.exists():
         return Refusal("path_not_found", f"Path not found: {target}")
     scan_root, single_file = resolve_scan_target(target, project_root)
+    if single_file is not None:
+        single_file = listed_spelling(run, single_file, scan_root)
     discovery = discover_files(run, scan_root, single_file=single_file, named=named)
     if isinstance(discovery, Refusal):
         return discovery
@@ -250,7 +282,7 @@ def scope_for_path(
             discovery.left_out,
             discovery.config,
         )
-    return Scope(scan_root, single_file, *discovery)
+    return Scope(scan_root, single_file, *discovery, targeted=single_file is None and bool(named.files))
 
 
 def display_score(result: CombinedResult, target: Path | None = None, scan_root: Path | None = None) -> float | None:
@@ -397,7 +429,7 @@ def check_and_assemble(
         scope.filter_agents,
         scope.left_out,
     )
-    scoped = scope.single_file is not None
+    scoped = scope.single_file is not None or scope.targeted
     pairs = _agent_file_pairs(
         scan_root, scope.instruction_files, filter_agents, effective_agent, bool(scope.config.default_agent)
     )
@@ -425,14 +457,13 @@ def check_scope(run: RunContext, scope: Scope, lint: LintService, daemon: Daemon
     Level determination, merge, and post-merge suppression/mutation run through the shared
     `core/pipeline/assemble` spine, so every caller picks up the capability-level coverage the CLI check
     flow has. A single file (`scope.single_file`) scopes the mechanical M-probes the same way
-    `ails check <file>` does (project-aggregate checks skipped) and is also when `file_score` is computed.
+    `ails check <file>` does (project-aggregate checks skipped), and so does a run whose caller named files
+    (`scope.targeted`); `file_score` is computed for a single file only.
     A server funnel rejection rides on `funnel_error`; a mapper failure (`ruleset_map` `None`) names its
     cause in `mapper_error`.
     """
 
-    ruleset_map, mapper_error = build_map(
-        scope.scan_root, scope.instruction_files, scope.config.mapper, scope.filter_agents, daemon=daemon, models=models
-    )
+    ruleset_map, mapper_error = build_scope_map(scope, daemon, models)
     result, funnel_error = check_and_assemble(run, scope, ruleset_map, lint=lint)
     file_score = display_score(result, scope.single_file, scope.scan_root) if scope.single_file is not None else None
     return CheckRun(result, funnel_error, ruleset_map, mapper_error, file_score, scope)
@@ -447,7 +478,7 @@ def file_findings(run: CheckRun, file: Path) -> tuple[FindingItem, ...]:
 def check_path(
     path: str,
     project_root: Path,
-    named: frozenset[Path] = frozenset(),
+    named: NamedPaths = NO_NAMED_PATHS,
     *,
     lint: LintService,
     run: RunContext,

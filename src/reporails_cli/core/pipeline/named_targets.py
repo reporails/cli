@@ -21,9 +21,9 @@ from reporails_cli.core.classify.capability_paths import (
 from reporails_cli.core.classify.focus_expansion import resolve_capability_spec
 from reporails_cli.core.discovery.exclusions import leaves_out, markdown_folder_reason
 from reporails_cli.core.discovery.project_root import outermost_agent_dir
-from reporails_cli.core.discovery.walk import file_under_target, is_markdown_file, safe_resolve, walk_files
+from reporails_cli.core.discovery.walk import file_under_target, is_markdown_file, safe_resolve, shown_path, walk_files
+from reporails_cli.core.pipeline.agent_listing import is_listed_file, loading_agent
 from reporails_cli.core.pipeline.check_one import resolve_scan_target
-from reporails_cli.core.pipeline.mapping import is_listed_file
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.classify import UnresolvedSkill
 from reporails_cli.core.platform.dto.diagnostics import Notice
@@ -47,11 +47,6 @@ def target_clash_notice(token: str, agent: str) -> Notice:
             f"Use `file:{token}` to check the folder."
         ),
     )
-
-
-def shown_path(path: Path, project_root: Path) -> str:
-    """`path` relative to the project when it sits inside, else as given."""
-    return path.relative_to(project_root).as_posix() if path.is_relative_to(project_root) else str(path)
 
 
 def _existing_target_root(token: str, project_root: Path, base: Path | None) -> Path | None:
@@ -183,12 +178,14 @@ def unchecked_paths(
     project_root: Path,
     scan_target: Path,
 ) -> list[UnevaluatedTarget]:
-    """Each named folder none of the `checked` files sits under, and each non-markdown file no agent loads
-    here: `other_project` when it is an agent's file of a project outside `project_root`.
+    """Each named folder none of the `checked` files sits under, each non-markdown file no agent loads
+    here (`other_project` when it is an agent's file of a project outside `project_root`), and each named
+    file an agent loads that the run left out (`other_agent`, naming that agent).
 
     `project_root` and `scan_target` are the projects the run checks, so naming either lists nothing.
     """
     files = list(checked)
+    held = {safe_resolve(f) for f in files}
     out: list[UnevaluatedTarget] = []
     for path in sorted(set(path_targets) - {project_root, scan_target}):
         if path.is_dir():
@@ -199,6 +196,10 @@ def unchecked_paths(
                 out.append(UnevaluatedTarget(shown_path(path, project_root), reason))
         elif path.is_file() and not is_markdown_file(path) and not is_listed_file(run, path, scan_target):
             out.append(UnevaluatedTarget(shown_path(path, project_root), _file_reason(run, path, project_root)))
+        elif path.is_file() and safe_resolve(path) not in held:
+            agent = loading_agent(run, path, scan_target)
+            if agent is not None:
+                out.append(UnevaluatedTarget(shown_path(path, project_root), "other_agent", agent))
     return out
 
 

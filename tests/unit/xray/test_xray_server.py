@@ -18,6 +18,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from reporails_cli.core.discovery.agent_discovery import claude_project_dir
+from reporails_cli.core.discovery.exclusions import no_exclusions
 from reporails_cli.core.mapper.models import Models
 from reporails_cli.core.pipeline.mapping import map_instruction_files
 from reporails_cli.core.platform.adapters.workflow_wire import deserialize_workflow
@@ -26,7 +27,7 @@ from reporails_cli.core.platform.contract.environment import EnvironmentFor
 from reporails_cli.core.platform.contract.http_get import HttpGet
 from reporails_cli.core.platform.dto.diagnostics import FindingItem
 from reporails_cli.core.platform.dto.heal import HealOutcome, KeyedResult
-from reporails_cli.core.platform.dto.pipeline import Refusal
+from reporails_cli.core.platform.dto.pipeline import MapStamp, Refusal
 from reporails_cli.core.platform.dto.ports import DaemonTransport, LintService
 from reporails_cli.core.platform.dto.results import MapperConfig
 from reporails_cli.core.platform.rules.rules_query import rule_category, rule_title
@@ -528,12 +529,23 @@ def _real_heal(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path = project / "CLAUDE.md"
     path.write_text(DOC)
     m = map_instruction_files(
-        project, [path], spawn_daemon=False, mapper=MapperConfig(), daemon=FakeDaemonTransport(), models=no_models()
+        project,
+        [path],
+        spawn_daemon=False,
+        mapper=MapperConfig(),
+        daemon=FakeDaemonTransport(),
+        models=no_models(),
+        stamp=MapStamp(),
     )
     wire = _wire(m, ((3, "unbold", "bold"), (7, "code", "format")))
     reply = SimpleNamespace(workflow=deserialize_workflow({"workflow": wire}), tier="pro")
     result = SimpleNamespace(reply=reply, offline=False)
-    run = SimpleNamespace(ruleset_map=m, result=result, funnel_error=None, scope=SimpleNamespace(scan_root=project))
+    run = SimpleNamespace(
+        ruleset_map=m,
+        result=result,
+        funnel_error=None,
+        scope=SimpleNamespace(scan_root=project, left_out=SimpleNamespace(exclusions=no_exclusions(project))),
+    )
     monkeypatch.setattr(
         "reporails_cli.core.heal.apply.check_path",
         lambda _path, _root, *, lint, run, fetch, daemon, models, fixture=run: fixture,

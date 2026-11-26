@@ -300,6 +300,9 @@ excludes:
 intercept_events:
   preToolUse: [Read, Edit, Write]
 
+# Whether the harness loads the file an `@path` line in a loaded instruction file names.
+at_path_imports: {value: "no", source: "https://docs.github.com/en/copilot/how-tos/configure-custom-instructions/add-repository-instructions"}
+
 # How this agent's hooks reach a sub-agent it starts, from the agent's own docs.
 subagent_hooks:
   fire_in_subagents: {value: "yes", source: "https://docs.github.com/en/copilot/reference/hooks-configuration"}

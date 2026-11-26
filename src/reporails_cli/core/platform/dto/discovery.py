@@ -12,6 +12,7 @@ from typing import Literal, NamedTuple
 
 from reporails_cli.core.platform.dto.exclusion import FolderValue
 from reporails_cli.core.platform.dto.hooks import HookConfig
+from reporails_cli.core.platform.dto.models import ClassifiedFile
 from reporails_cli.core.platform.dto.results import ProjectConfig
 
 DEFAULT_EXCLUDE_DIRS: frozenset[str] = frozenset(
@@ -94,6 +95,7 @@ class RunExclusions:
     `dirs` and `files` are the user's folders and file globs (command line plus config).
     `prunes` is what directory walks ask: it adds the built-in defaults to the user's folders.
     `named` holds the resolved files the user named; they are never left out.
+    `unlisted` holds the class of each named markdown file no agent lists, at its resolved path.
     `roots` is the root as given and, when different, resolved.
     """
 
@@ -102,6 +104,12 @@ class RunExclusions:
     dirs: tuple[FolderValue, ...] = ()
     files: tuple[str, ...] = ()
     named: frozenset[Path] = frozenset()
+    unlisted: tuple[ClassifiedFile, ...] = field(default=(), hash=False)
+
+    @cached_property
+    def unlisted_by_path(self) -> dict[Path, ClassifiedFile]:
+        """`unlisted`, keyed by resolved path."""
+        return {cf.path: cf for cf in self.unlisted}
 
     @cached_property
     def prefixes(self) -> tuple[str, ...]:

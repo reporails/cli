@@ -8,10 +8,11 @@ from __future__ import annotations
 
 import shutil
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
+from reporails_cli.core.classify.generic_type import STANDALONE_TYPE_NAME
 from reporails_cli.core.discovery.agent_discovery import MEMORY_INDEX_FILENAME, MEMORY_SURFACES
 from reporails_cli.core.discovery.file_tags import classify_file
 from reporails_cli.core.lint.suppression import SHORT_TOKEN
@@ -127,9 +128,21 @@ HINT_TYPE_LABELS = {
 # ── File classification lookup tables ─────────────────────────────────
 
 # Order of the per-tag counts in a file-count summary.
-TAG_COUNT_ORDER = ("main", "nested", "rules", "skills", "agents", "config", "memory", "file")
+TAG_COUNT_ORDER = ("main", "nested", "rules", "skills", "agents", "config", "memory", STANDALONE_TYPE_NAME, "file")
 # Order of the file-panel groups, including the groups that carry no surface bar.
-FILE_PANEL_ORDER = ("main", "nested", "agents", "skills", "rules", "config", "memory", "imported", "referenced", "file")
+FILE_PANEL_ORDER = (
+    "main",
+    "nested",
+    "agents",
+    "skills",
+    "rules",
+    "config",
+    "memory",
+    "imported",
+    "referenced",
+    STANDALONE_TYPE_NAME,
+    "file",
+)
 PARTNERS_NAMED = 3
 # Cells in a surface or item health bar: the smallest width that tells 6.9 from 7.2 under
 # integer rounding (at width 10, scores 6.5-7.4 all fill 7 cells).
@@ -147,6 +160,7 @@ _TYPE_LABELS = {
     "agents": ("agent", "agents"),
     "config": ("config", "configs"),
     "memory": ("memory", "memory"),
+    STANDALONE_TYPE_NAME: ("standalone", "standalone"),
     "file": ("file", "files"),
 }
 
@@ -371,8 +385,9 @@ def path_tag(filepath: str, skill_of: dict[str, str] | None, norm: str | None = 
     return "file" if tag.split(":")[0] == "skills" else tag
 
 
-def file_type_summary(filepaths: set[str], skill_of: dict[str, str] | None = None) -> str:
-    """Build a compact type breakdown like '1 main, 8 rules, 3 skills'; a skill folder counts once."""
+def file_type_summary(filepaths: set[str], skill_of: dict[str, str] | None, file_types: Mapping[str, str]) -> str:
+    """Build a compact type breakdown like '1 main, 8 rules, 3 skills'; a skill folder counts once, and a
+    file `file_types` types `standalone` counts as one."""
     type_counts: Counter[str] = Counter()
     seen: set[str] = set()
     for fp in filepaths:
@@ -380,7 +395,8 @@ def file_type_summary(filepaths: set[str], skill_of: dict[str, str] | None = Non
         if key in seen:
             continue
         seen.add(key)
-        type_counts[path_tag(fp, skill_of).split(":")[0]] += 1
+        standalone = file_types.get(fp) == STANDALONE_TYPE_NAME
+        type_counts[STANDALONE_TYPE_NAME if standalone else path_tag(fp, skill_of).split(":")[0]] += 1
 
     parts = []
     for t in TAG_COUNT_ORDER:

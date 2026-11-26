@@ -6,6 +6,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
+from reporails_cli.core.classify.generic_type import GENERIC_TYPE_NAME, REFERENCED_TYPE_NAME, STANDALONE_TYPE_NAME
 from reporails_cli.core.discovery.file_aliases import compute_same_dir_content_aliases
 from reporails_cli.core.platform.dto.diagnostics import SEVERITY_RANK, FindingItem, Hint
 from reporails_cli.core.platform.dto.platform import CombinedResult
@@ -16,15 +17,17 @@ from reporails_cli.formatters.triage import Regime, classify_regime
 
 def group_key(filepath: str, ft: dict[str, str], root: Path, skill_of: dict[str, str] | None) -> str:
     """File-group key for a path: `skills` for a file inside a skill folder first, then `imported` /
-    `referenced` by classifier type, else the path-based tag (a `SKILL.md` outside every skill
+    `referenced` / `standalone` by classifier type, else the path-based tag (a `SKILL.md` outside every skill
     folder is a plain file whenever a skill lookup exists)."""
 
     norm = normalize_finding_path(filepath, root)
     if skill_of is not None and norm in skill_of:
         return "skills"
     file_type = ft.get(norm, "")
-    if file_type in ("generic", "referenced"):
-        return "imported" if file_type == "generic" else "referenced"
+    if file_type == GENERIC_TYPE_NAME:
+        return "imported"
+    if file_type in (REFERENCED_TYPE_NAME, STANDALONE_TYPE_NAME):
+        return file_type
     return path_tag(filepath, skill_of, norm).split(":")[0]
 
 

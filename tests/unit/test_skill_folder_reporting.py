@@ -262,7 +262,7 @@ class TestSkillFolderCounting:
         assert skill_of == {}
         assert _surface_key(rel, {}, skill_of) != "skills"
         assert file_groups.group_key(rel, {}, tmp_path, skill_of) != "skills"
-        assert "skill" not in file_type_summary({rel}, skill_of)
+        assert "skill" not in file_type_summary({rel}, skill_of, {})
         assert _display_name_for_path(rel, skill_of) == rel
         surfaces = compute_surface_scores(
             CombinedResult(quality=QualityResult()), ruleset_map=rmap, project_root=tmp_path
@@ -281,7 +281,7 @@ class TestSkillFolderCounting:
         assert skill_lookup(None, tmp_path) is None
         assert _surface_key(rel, {}, None) == "skills"
         assert file_groups.group_key(rel, {}, tmp_path, None) == "skills"
-        assert file_type_summary({rel}, None) == "1 skill"
+        assert file_type_summary({rel}, None, {}) == "1 skill"
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
@@ -293,7 +293,7 @@ class TestSkillFolderCounting:
         assert skill_of == {}
         assert all(s.name != "Skills" for s in compute_surface_scores(result, ruleset_map=rmap, project_root=tmp_path))
         assert list(file_groups.build_file_groups(result, {}, tmp_path, skill_of)) != ["skills"]
-        assert "skill" not in file_type_summary({rel}, skill_of)
+        assert "skill" not in file_type_summary({rel}, skill_of, {})
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
@@ -321,7 +321,7 @@ class TestSkillFolderCounting:
         assert list(file_groups.build_file_groups(result, ft, tmp_path, skill_of)) == ["skills"]
         surfaces = compute_surface_scores(result, ruleset_map=rmap, project_root=tmp_path, file_type_by_path=ft)
         assert [(s.name, s.item_count, s.finding_count) for s in surfaces] == [("Skills", 1, 1)]
-        assert file_type_summary({rel, ".claude/skills/foo/SKILL.md"}, skill_of) == "1 skill"
+        assert file_type_summary({rel, ".claude/skills/foo/SKILL.md"}, skill_of, {}) == "1 skill"
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
@@ -407,7 +407,7 @@ class TestSkillFolderCounting:
     def test_file_type_summary_counts_a_skill_once(self, tmp_path: Path) -> None:
         rmap = _map(tmp_path, *_skill(tmp_path, ".claude/skills/foo", "a.md", "b.md"))
         skill_of = skill_lookup(rmap, tmp_path)
-        assert file_type_summary(set(skill_of), skill_of) == "1 skill"
+        assert file_type_summary(set(skill_of), skill_of, {}) == "1 skill"
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux

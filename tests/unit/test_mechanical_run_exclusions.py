@@ -11,6 +11,7 @@ from reporails_cli.core.lint.mechanical.checks_absent import file_absent
 from reporails_cli.core.lint.rule_runner import run_m_probes
 from reporails_cli.core.pipeline.mapping import discover_scope
 from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.dto.pipeline import NamedPaths
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_lint]
 
@@ -29,7 +30,9 @@ def _project(tmp_path: Path, config: str = "") -> tuple[Path, Path]:
 
 def test_named_skill_in_left_out_folder_is_not_reported_missing(tmp_path: Path) -> None:
     project, skill = _project(tmp_path, "exclude_dirs: [skills]\n")
-    scope = discover_scope(RunContext(), project, "claude", None, None, scan_files=False, named=frozenset({skill}))
+    scope = discover_scope(
+        RunContext(), project, "claude", None, None, scan_files=False, named=NamedPaths(frozenset({skill}))
+    )
     findings = run_m_probes(RunContext(), project, [skill], agent="claude", scoped=True, exclusions=scope.exclusions)
     assert not [f for f in findings if "No matching files found" in f.message]
 

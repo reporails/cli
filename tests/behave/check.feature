@@ -127,26 +127,104 @@ Feature: `ails check` scores and validates instruction files end-to-end
   Scenario: A file in the folder the command runs in is not told to move
     Given a git project with a "docs/guide.md" that is not an instruction file
     When I run "ails check docs/guide.md"
-    Then the notice says "docs/guide.md" is not loaded by an agent and is checked as a referenced file, with no advice to move
+    Then the notice says "docs/guide.md" is not loaded by an agent and is checked on its own, with no advice to move
 
   @e2e @regression
-  Scenario: A named file no agent loads is checked as a referenced file
+  Scenario: A named file no agent loads is checked and scored on its own
     Given a git project with a "prompts/review.md" that no agent loads
     When I run "ails check" on the named target "prompts/review.md" as json
     Then the check exits 0
     And the json files map contains "prompts/review.md"
-    And the text run of "prompts/review.md" shows it in the Referenced panel
+    And the text run of "prompts/review.md" shows it in the Standalone panel
 
   @e2e @regression
-  Scenario: A named file gets the findings and panel of the same file reached only by a link
+  Scenario: A named file carries no format-matched rule and a file reached only by a link keeps the Referenced panel
     Given a git project with a "prompts/review.md" that no agent loads
     When I run "ails check" on the named target "prompts/review.md" as json
     Then no path-scoped rule file rule is reported for "prompts/review.md"
-    When I keep the finding set of "prompts/review.md"
     Given a git project whose CLAUDE.md links "prompts/review.md" under generic_scanning
     When I run "ails check" with no target as json
-    Then the finding set of "prompts/review.md" equals the kept one
+    Then no path-scoped rule file rule is reported for "prompts/review.md"
     And "prompts/review.md" is in the Referenced panel with no score of its own
+
+  @e2e @regression
+  Scenario Outline: A named file an @ import reaches is not called standalone
+    Given <project>
+    When I run "ails check" as text on the named targets "CLAUDE.md" and "docs/extra.md"
+    Then "docs/extra.md" is not called standalone in the text run
+
+    Examples:
+      | project                                                                      |
+      | a git project whose CLAUDE.md imports "docs/extra.md" and sets no generic_scanning |
+      | a git project whose CLAUDE.md imports "docs/extra.md" under generic_scanning       |
+
+  @e2e @regression
+  Scenario Outline: A named file reached only by a link is standalone
+    Given <project>
+    When I run "ails check" as text on the named targets "CLAUDE.md" and "prompts/linked.md"
+    Then "prompts/linked.md" is called standalone in the text run
+
+    Examples:
+      | project                                                                                  |
+      | a git project whose CLAUDE.md links "prompts/linked.md" and sets no generic_scanning |
+      | a git project whose CLAUDE.md links "prompts/linked.md" and sets generic_scanning    |
+
+  @e2e @regression @api
+  Scenario: A named file no agent loads is scored on its own, alone and in a batch
+    Given a git project with CLAUDE.md and prompts "review.md", "plan.md" and "fix.md" that no agent loads
+    When I run "ails check" against the local api on the named target "prompts/review.md" as json
+    Then "prompts/review.md" is scored and carries "CORE:C:0043" and not "CORE:S:0056"
+    When I keep the score of "prompts/review.md"
+    And I run "ails check" against the local api on the named targets "CLAUDE.md" "prompts/review.md" "prompts/plan.md" "prompts/fix.md" as json
+    Then every prompts file is scored and the score of "prompts/review.md" equals the kept one
+
+  @e2e @regression
+  Scenario: A named CLAUDE.md that is a link keeps its findings in validate, as in check
+    Given a git project whose CLAUDE.md is a link to "docs/main.md"
+    When I run "ails check" on the named target "CLAUDE.md" as json
+    And MCP validate checks the path "CLAUDE.md"
+    Then the validate reply has the findings of the check and a Main surface
+
+  @e2e @regression
+  Scenario: A named file an @ import reaches is not standalone, alone or in targets
+    Given a git project whose CLAUDE.md imports "docs/extra.md" and sets no generic_scanning
+    When I run "ails check" on the named target "docs/extra.md" as text
+    Then "docs/extra.md" is not called standalone in the text run
+    When MCP validate checks the path "docs/extra.md"
+    Then the validate reply shows an Imported surface
+    When MCP validate checks the project with targets "docs/extra.md"
+    Then the validate reply shows an Imported surface
+
+  @e2e @regression
+  Scenario: A named file reached only by a link gets no broken-link check
+    Given a git project whose CLAUDE.md links "prompts/linked.md" and sets generic_scanning
+    When I run "ails check" on the named targets "CLAUDE.md" and "prompts/linked.md" as json
+    Then "prompts/linked.md" carries no "CORE:S:0056"
+
+  @e2e @regression
+  Scenario: A named file no agent loads in an agents folder is not counted as an agent
+    Given a git project with CLAUDE.md and an unlisted "docs/agents/reviewer.md"
+    When I run "ails check" as text on the named targets "CLAUDE.md" and "docs/agents/reviewer.md"
+    Then the text run shows no Agents surface and counts no agent
+
+  @e2e @regression
+  Scenario: A file the referenced listing reaches stays Referenced
+    Given a git project whose CLAUDE.md links "prompts/review.md" under generic_scanning
+    When I run "ails check" on the named target "referenced" as text
+    Then the text run shows "prompts/review.md" in the Referenced panel
+
+  @e2e @regression
+  Scenario: Several named files no agent loads get one notice with their count
+    Given a git project with four prompts no agent loads
+    When I run "ails check" on the named target "prompts/" as text
+    Then one notice says 4 named files are not loaded by any agent in this project
+
+  @e2e @regression
+  Scenario: A named file another agent loads is not standalone under an explicit agent
+    Given a git project with CLAUDE.md and a ".github/copilot-instructions.md"
+    When I run "ails check" with agent "claude" on the named target ".github/copilot-instructions.md" as json
+    Then the output does not say ".github/copilot-instructions.md" is not loaded
+    And the output reports ".github/copilot-instructions.md" not evaluated because Copilot loads it
 
   @e2e @regression
   Scenario: A named folder checks the markdown files under it

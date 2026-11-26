@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import shutil
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -517,23 +518,42 @@ def _validate(project: Path, targets: list[str]) -> dict[str, Any]:
     return asyncio.run(server._run_validate(str(project), True, targets, project, no_models()))
 
 
+def _recorded_map(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    """Spy on the map `validate` builds: the loading of each mapped file's record, by file name."""
+    from reporails_cli.core.pipeline import check_one
+
+    loadings: dict[str, str] = {}
+    real = check_one.build_scope_map
+
+    def spy(scope: Any, daemon: Any, models: Any) -> Any:
+        mapped, error = real(scope, daemon, models)
+        if mapped is not None:
+            loadings.update({Path(record.path).name: record.loading for record in mapped.files})
+        return mapped, error
+
+    monkeypatch.setattr(check_one, "build_scope_map", spy)
+    return loadings
+
+
 @pytest.mark.unit
 @pytest.mark.subsys_server
-def test_validate_of_a_file_path_still_checks_a_named_folder(project: Path) -> None:
+def test_validate_of_a_file_path_still_checks_a_named_folder(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """`validate(path=<file>, targets=[folder])` checks the folder's markdown, as `ails check <file> <folder>` does."""
     (project / "docs").mkdir()
-    # A link to a missing file: a finding the folder's markdown gets, so the reply lists the file.
     (project / "docs" / "guide.md").write_text(
         "# Guide\n\nAlways review the code carefully.\nSee [notes](notes.md).\n", encoding="utf-8"
     )
+    loadings = _recorded_map(monkeypatch)
     reply = asyncio.run(server._run_validate(str(project / "CLAUDE.md"), True, ["docs/"], project, no_models()))
-    assert any(key.endswith("guide.md") for key in reply["files"]), reply
+    assert loadings.get("guide.md") == "standalone", loadings
     assert reply["not_evaluated"] == []
 
 
 @pytest.mark.unit
 @pytest.mark.subsys_server
-def test_validate_checks_a_linked_folder_outside_the_project_as_check_does(project: Path, tmp_path: Path) -> None:
+def test_validate_checks_a_linked_folder_outside_the_project_as_check_does(
+    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A folder linked to a folder outside the project is checked for its markdown, not reported as holding none."""
     outside = tmp_path / "outside" / "ext"
     outside.mkdir(parents=True)
@@ -541,8 +561,9 @@ def test_validate_checks_a_linked_folder_outside_the_project_as_check_does(proje
         "# Notes\n\nAlways review the code carefully.\nSee [more](more.md).\n", encoding="utf-8"
     )
     (project / "linked").symlink_to(outside, target_is_directory=True)
+    loadings = _recorded_map(monkeypatch)
     reply = _validate(project, ["linked"])
-    assert any(key.endswith("notes.md") for key in reply["files"]), reply
+    assert loadings.get("notes.md") == "standalone", loadings
     assert [item for item in reply["not_evaluated"] if item.get("file") == "linked"] == []
 
 
@@ -571,3 +592,36 @@ def test_validate_lists_a_capability_the_agent_lacks_instead_of_failing(project:
     assert "error" not in reply, reply
     assert reply["format_version"]
     assert {"file": "@nosuchthing", "reason": "unknown_capability"} in reply["not_evaluated"]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_server
+def test_validate_with_a_path_target_gives_the_findings_ails_check_gives(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`validate(targets=["main", <file>])` and `ails check main <file>` report the same rules for the same file:
+    naming a file narrows the run, so a project-wide count bound (`file_count`) is not judged on the narrowed set."""
+    from typer.testing import CliRunner
+
+    from reporails_cli.interfaces.cli.main import app
+
+    shutil.rmtree(project / ".claude")
+    (project / ".ails").mkdir()
+    (project / ".ails" / "config.yml").write_text("generic_scanning: true\n", encoding="utf-8")
+    (project / "CLAUDE.md").write_text(
+        "# Project\n\nUse `uv run pytest tests/` for every test run in this repository.\n\n"
+        "Read [the review prompt](prompts/review.md) before each review.\n",
+        encoding="utf-8",
+    )
+    (project / "prompts").mkdir()
+    (project / "prompts" / "review.md").write_text(
+        "# Review\n\nAlways run the linter before you comment on a change.\n", encoding="utf-8"
+    )
+    monkeypatch.chdir(project)
+    cli = CliRunner().invoke(app, ["check", "main", "prompts/review.md", "-f", "json", "--offline"])
+    assert cli.exit_code in (0, 1), cli.output
+    cli_rules = sorted(f["rule"] for f in json.loads(cli.stdout)["files"]["CLAUDE.md"]["findings"])
+    reply = _validate(project, ["main", "prompts/review.md"])
+    mcp_rules = sorted(f["rule"] for f in reply["files"]["CLAUDE.md"]["findings"])
+    assert "CORE:S:0010" not in mcp_rules, mcp_rules
+    assert mcp_rules == cli_rules

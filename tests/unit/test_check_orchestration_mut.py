@@ -292,7 +292,7 @@ def _run_heal_capture(monkeypatch, *, isatty, output_format):
     captured = {}
     import reporails_cli.core.lint.suppression as supp
 
-    def _fake_mech(ruleset_map, target, workflow, *, dry_run, allowed_files, suppressed, models):
+    def _fake_mech(ruleset_map, target, workflow, *, dry_run, allowed_files, suppressed, models, standalone):
         return SimpleNamespace(fixes=[], decisions=[], put_back=[])
 
     monkeypatch.setattr(supp, "suppressed_lines", lambda *a, **k: {})

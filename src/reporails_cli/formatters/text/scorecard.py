@@ -13,6 +13,7 @@ from pathlib import Path
 
 from rich.text import Text
 
+from reporails_cli.core.classify.generic_type import GENERIC_TYPE_NAME, STANDALONE_TYPE_NAME
 from reporails_cli.core.discovery.agent_surfaces import agent_main_literal_paths, agent_rule_surface_markers
 from reporails_cli.core.platform.config.api_key import has_api_key
 from reporails_cli.core.platform.dto.diagnostics import FileAnalysis, FindingItem, FindingSeverity
@@ -88,7 +89,8 @@ def _surface_key(rel: str, ft_by_path: dict[str, str], skill_of: dict[str, str] 
     A file inside a skill folder is on the Skills surface first, whatever else marks it. With a
     skill lookup (a ruleset map is present) membership alone decides Skills, so a `SKILL.md`
     outside every skill folder is a plain file; without one the path-based tag decides.
-    `@`-import-reached files (`file_type == "generic"`, eager) map to the Imported surface; every
+    `@`-import-reached files (`file_type == "generic"`, eager) map to the Imported surface and a named
+    file no agent loads (`standalone`) to a surface of its own, which carries no bar; every
     other path takes the `path_tag` tag, corrected for two shapes a path-only, Claude-shaped
     classifier cannot see on its own: an agent whose main file sits one fixed directory deep
     (Copilot) reads as `nested`, and a path-scoped rule surface named or extended differently
@@ -98,8 +100,11 @@ def _surface_key(rel: str, ft_by_path: dict[str, str], skill_of: dict[str, str] 
     """
     if skill_of is not None and rel in skill_of:
         return "skills"
-    if ft_by_path.get(rel, "") == "generic":
+    file_type = ft_by_path.get(rel, "")
+    if file_type == GENERIC_TYPE_NAME:
         return "imported"
+    if file_type == STANDALONE_TYPE_NAME:
+        return file_type
     tag = path_tag(rel, skill_of).split(":")[0]
     if tag in RECLASSIFIABLE_PATH_TAGS and rel.lstrip("/") in agent_main_literal_paths():
         return "main"

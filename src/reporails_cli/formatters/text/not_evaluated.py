@@ -7,6 +7,7 @@ from collections.abc import Iterable
 from rich.console import Console
 from rich.markup import escape
 
+from reporails_cli.core.platform.config.config import bundled_agent_config
 from reporails_cli.core.platform.dto.targets import NotEvaluatedReason, UnevaluatedTarget
 
 RUN_IN_ITS_PROJECT = "run ails check in that project's folder"
@@ -15,6 +16,7 @@ _REASON_TEXT: dict[NotEvaluatedReason, str] = {
     "no_markdown": "the folder holds no markdown file",
     "not_markdown": "it is not a markdown file",
     "other_project": f"it is a file of another project; {RUN_IN_ITS_PROJECT}",
+    "other_agent": "another agent loads it; name that agent with --agent to check it",
     "unknown_capability": "the agent has no such capability",
     "excluded": "its markdown files are left out by exclude_dirs or exclude_files",
     "no_files": "the project has no files for it",
@@ -53,8 +55,11 @@ def print_not_evaluated(console: Console, pairs: Iterable[tuple[str, str]]) -> N
             console.print(f"  {line}", soft_wrap=True)
 
 
-def unevaluated_target_sentence(target: str, reason: NotEvaluatedReason) -> str:
-    """`<target> not checked: <reason>`, plain text."""
+def unevaluated_target_sentence(target: str, reason: NotEvaluatedReason, agent: str = "") -> str:
+    """`<target> not checked: <reason>`, plain text; an `other_agent` reason names the `agent` (an id) that loads it."""
+    if reason == "other_agent" and agent:
+        name = bundled_agent_config(agent).name or agent
+        return f"{target} not checked: loaded by {name}; check it with --agent {agent}"
     return f"{target} not checked: {_REASON_TEXT[reason]}"
 
 
@@ -65,4 +70,4 @@ def target_reason(value: str) -> NotEvaluatedReason | None:
 
 def unevaluated_target_lines(targets: Iterable[UnevaluatedTarget]) -> list[str]:
     """One plain line per target the run did not check."""
-    return [unevaluated_target_sentence(t.target, t.reason) for t in targets]
+    return [unevaluated_target_sentence(t.target, t.reason, t.agent) for t in targets]

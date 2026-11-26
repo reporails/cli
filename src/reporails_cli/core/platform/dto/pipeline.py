@@ -12,6 +12,7 @@ from reporails_cli.core.platform.dto.models import LocalFinding
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.results import ProjectConfig
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
+from reporails_cli.core.platform.dto.targets import UnevaluatedTarget
 
 # The `(folders, file globs)` a run left out because the user set them.
 Excluded = tuple[tuple[str, ...], tuple[str, ...]]
@@ -69,6 +70,7 @@ class Refusal(NamedTuple):
     target: Path | None = None
     excluded: Excluded = ((), ())
     agent: str = ""
+    unevaluated: tuple[UnevaluatedTarget, ...] = ()
 
     @property
     def text(self) -> str:
@@ -105,6 +107,7 @@ class Scope(NamedTuple):
     file_type_by_path: dict[str, str]
     left_out: LeftOut
     config: ProjectConfig
+    targeted: bool = False  # the caller named files, so the run is judged on them, as `ails check <file>` is
 
 
 @dataclass(frozen=True)
@@ -118,6 +121,24 @@ class CheckRun:
     mapper_error: str | None
     file_score: float | None
     scope: Scope
+
+
+class NamedPaths(NamedTuple):
+    """The paths a run names: every named file (`files`) and the ones of them a capability target lists (`listing`)."""
+
+    files: frozenset[Path] = frozenset()
+    listing: frozenset[Path] = frozenset()
+
+
+NO_NAMED_PATHS = NamedPaths()
+
+
+class MapStamp(NamedTuple):
+    """What a run stamps on each mapped file record: the agents that own the files (`agents`) and the resolved
+    files no agent loads (`standalone`)."""
+
+    agents: list[DetectedAgent] | None = None
+    standalone: frozenset[Path] = frozenset()
 
 
 class ScopeDiscovery(NamedTuple):

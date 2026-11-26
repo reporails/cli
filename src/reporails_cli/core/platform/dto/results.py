@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Literal
 
 from reporails_cli.core.platform.contract.json_value import JsonValue
 
@@ -88,6 +89,17 @@ class SubagentHooks:
     extension_opt_out: HookFact = field(default_factory=HookFact)
 
 
+AtPathImportsValue = Literal["yes", "no"]
+
+
+@dataclass(frozen=True)
+class AtPathImports:
+    """Whether an agent's harness loads the file an `@path` line in a loaded instruction file names."""
+
+    value: AtPathImportsValue = "no"
+    source: str = ""
+
+
 @dataclass(frozen=True)
 class AgentConfig:
     """Agent configuration from framework (agents/{agent}/config.yml)."""
@@ -97,6 +109,7 @@ class AgentConfig:
     excludes: list[str] = field(default_factory=list)
     overrides: dict[str, dict[str, JsonValue]] = field(default_factory=dict)
     subagent_hooks: SubagentHooks = field(default_factory=SubagentHooks)
+    at_path_imports: AtPathImports = field(default_factory=AtPathImports)
     # Hook events that run before a file tool and can block it, each with the tools of Read/Edit/Write it gates.
     intercept_events: dict[str, tuple[str, ...]] = field(default_factory=dict)
 

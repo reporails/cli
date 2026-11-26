@@ -12,6 +12,7 @@ from contextlib import nullcontext
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from reporails_cli.core.classify.generic_type import standalone_files
 from reporails_cli.core.heal.record import heal_regressions
 from reporails_cli.core.lint.client_checks import run_client_checks
 from reporails_cli.core.lint.regex.not_evaluated import not_evaluated_scope
@@ -22,7 +23,7 @@ from reporails_cli.core.pipeline.mapping import agent_file_pairs, map_instructio
 from reporails_cli.core.platform.adapters.api_client import AilsClient, offline_reply
 from reporails_cli.core.platform.adapters.daemon_socket import UnixDaemonSocket
 from reporails_cli.core.platform.adapters.notices_seen import visible_notices
-from reporails_cli.core.platform.dto.pipeline import AssembleInputs
+from reporails_cli.core.platform.dto.pipeline import AssembleInputs, MapStamp
 from reporails_cli.core.platform.observability.stage_timer import Stopwatch, get_stage_timer
 from reporails_cli.formatters.text.path_filter import filter_result_to_paths, filter_ruleset_map_to_paths
 from reporails_cli.interfaces.cli.check_notices import _agent_is_pinned
@@ -82,9 +83,9 @@ def _flow_pipeline(state: CheckState) -> None:
             progress("Mapping instruction files...")
             state.pipeline.ruleset_map = map_instruction_files(
                 state.targets.target,
-                [f for f in state.scope.instruction_files if f not in state.scope.unloaded],
+                state.scope.instruction_files,
                 progress=map_progress,
-                filtered_agents=state.scope.filtered,
+                stamp=MapStamp(state.scope.filtered, standalone_files(state.scope.exclusions)),
                 mapper=state.run.project_config(state.targets.target).mapper,
                 daemon=UnixDaemonSocket(),
                 models=state.models,

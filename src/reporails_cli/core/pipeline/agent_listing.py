@@ -1,0 +1,125 @@
+"""Which known agent lists a file: classifies it as one of its instruction, rule or config files."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from pathlib import Path
+
+from reporails_cli.core.classify import classify_files, load_file_types
+from reporails_cli.core.discovery.agent_config import categorize_file_type
+from reporails_cli.core.discovery.agents import detect_agents, get_known_agents
+from reporails_cli.core.discovery.walk import own_name_spellings, safe_resolve
+from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.dto.discovery import DetectedAgent
+
+
+def claimed_by_other(run: RunContext, path: Path, agent: str, target: Path) -> bool:
+    """True when the file types of a known agent other than `agent` classify `path`."""
+
+    return is_listed_by(run, path, (other for other in get_known_agents() if other != agent), target)
+
+
+def single_file_set(
+    run: RunContext, path: Path, listed: Path, filtered: Iterable[DetectedAgent], target: Path
+) -> list[Path]:
+    """The files a run on the one named file `path` covers: nothing when another agent loads it, else `path`.
+    `listed` is the spelling `listed_spelling` decided for `path`, reported when an agent of the run carries it.
+
+    The run (`filtered`) leaves `path` out when none of its agents carries it and a known agent lists it, under
+    either spelling. A link no agent lists under its own name is covered as the file it links to, which an
+    agent lists."""
+
+    if any(_holds(agent, path) for agent in filtered):
+        return [listed]
+    return [] if listing_agent(run, path, get_known_agents(), target) is not None else [path]
+
+
+def loading_agent(run: RunContext, path: Path, target: Path) -> str | None:
+    """The agent that loads `path` under `target`: the first agent found there whose files hold it, else the first
+    known agent whose file types classify it, else None."""
+
+    found = next((d.agent_type.id for d in detect_agents(run, target) if _holds(d, path)), None)
+    return found if found is not None else listing_agent(run, path, get_known_agents(), target)
+
+
+def _holds(agent: DetectedAgent, path: Path) -> bool:
+    """True when `path`, or the file it links to, is an instruction, rule or config file `agent` was found with."""
+
+    files = (*agent.instruction_files, *agent.rule_files, *agent.config_files)
+    return safe_resolve(path) in {safe_resolve(f) for f in files}
+
+
+def listed_spelling(run: RunContext, path: Path, target: Path) -> Path:
+    """`path`, or the file it links to when only that file is listed by an agent."""
+
+    known = get_known_agents()
+    return path if _listing_of(run, path, known, target) is not None else safe_resolve(path)
+
+
+def is_listed_file(run: RunContext, path: Path, target: Path) -> bool:
+    """True when some known agent's file types classify `path` as an instruction, rule or config file under `target`."""
+
+    return is_listed_by(run, path, get_known_agents(), target)
+
+
+def is_listed_by(run: RunContext, path: Path, agents: Iterable[str], target: Path) -> bool:
+    """True when the file types of one of the `agents` (ids) classify `path` under `target`."""
+
+    return listing_agent(run, path, agents, target) is not None
+
+
+def listing_agent(run: RunContext, path: Path, agents: Iterable[str], target: Path) -> str | None:
+    """The first of the `agents` (ids) whose file types classify `path`, under either of its spellings, else None."""
+
+    ids = tuple(agents)
+    for spelling in own_name_spellings(path, with_target=True):
+        agent = _listing_of(run, spelling, ids, target)
+        if agent is not None:
+            return agent
+    return None
+
+
+def _listing_of(run: RunContext, spelling: Path, agents: Iterable[str], target: Path) -> str | None:
+    """The first of the `agents` (ids) whose file types classify the one `spelling` under `target`."""
+
+    return next((agent for agent in agents if _claims(run, spelling, agent, target)), None)
+
+
+def _claims(run: RunContext, path: Path, agent: str, target: Path) -> bool:
+    """True when the file types of `agent` classify `path`; False when they cannot be read."""
+
+    try:
+        return _classified_kind(run, path, agent, target) is not None
+    except (OSError, ValueError):
+        return False
+
+
+def kind_of(run: RunContext, path: Path, agent: str, target: Path) -> str | None:
+    """The file list (``instruction_files``, ``rule_files`` or ``config_files``) `path`'s type maps to.
+
+    ``None`` when the agent's file types do not classify `path`; ``instruction_files`` when they
+    cannot be read.
+    """
+
+    try:
+        return _classified_kind(run, path, agent, target)
+    except (OSError, ValueError):
+        return "instruction_files"
+
+
+def _classified_kind(run: RunContext, path: Path, agent: str, target: Path) -> str | None:
+    """Like `kind_of`, but raises OSError or ValueError when the agent's file types cannot be read."""
+
+    declarations = load_file_types(agent, config=run.project_config(target))
+    classified = classify_files(target, [path], declarations)
+    if not classified:
+        return None
+    declaration = next((d for d in declarations if d.name == classified[0].file_type), None)
+    if declaration is None:
+        return None
+    bucket = categorize_file_type(list(declaration.patterns), dict(classified[0].properties))
+    if bucket == "rule":
+        return "rule_files"
+    if bucket == "config":
+        return "config_files"
+    return "instruction_files"

@@ -12,7 +12,7 @@ from reporails_cli.core.discovery.walk import safe_resolve
 from reporails_cli.core.pipeline import check_one
 from reporails_cli.core.pipeline.mapping import agent_file_pairs, discover_scope
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.pipeline import Discovered
+from reporails_cli.core.platform.dto.pipeline import Discovered, NamedPaths
 from reporails_cli.interfaces.cli import check_flow
 from reporails_cli.interfaces.cli.check_flow import CheckInputs, CheckState
 from tests.fake_models import no_models
@@ -136,7 +136,7 @@ def test_symlinked_folder_left_out_by_its_real_name_is_not_discovered(tmp_path: 
     assert safe_resolve(skill) in _listed(discover_scope(RunContext(), project, "", None, None))
     found = discover_scope(RunContext(), project, "", [".agents"], None)
     assert safe_resolve(skill) not in _listed(found)
-    kept = discover_scope(RunContext(), project, "", [".agents"], None, named=frozenset({skill}))
+    kept = discover_scope(RunContext(), project, "", [".agents"], None, named=NamedPaths(frozenset({skill})))
     assert safe_resolve(skill) in _listed(kept)
 
 

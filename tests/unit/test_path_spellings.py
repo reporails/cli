@@ -14,7 +14,7 @@ from reporails_cli.core.pipeline.check_one import resolve_scan_target
 from reporails_cli.core.platform.runtime.merger import normalize_finding_path
 from reporails_cli.core.platform.utils.utils import config_pattern_matches, expand_home_pattern, home_relative
 from reporails_cli.formatters.text.display_constants import short_path
-from reporails_cli.interfaces.cli.check_notices import _emit_unlisted_file
+from reporails_cli.interfaces.cli.check_notices import _emit_unlisted_files
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_classify]
 
@@ -100,11 +100,11 @@ def test_a_file_in_the_run_folder_is_named_relative_to_it_with_slashes(
     capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     guide = tmp_path / "docs" / "guide.md"
-    _emit_unlisted_file(guide, tmp_path, tmp_path, "json", "claude")
-    assert capsys.readouterr().err.strip() == "docs/guide.md is not loaded by claude; checked as a referenced file."
+    _emit_unlisted_files([guide], tmp_path, tmp_path, "json", "claude")
+    assert capsys.readouterr().err.startswith("docs/guide.md is not loaded by Claude Code; ")
 
 
 def test_a_file_of_another_project_is_named_by_its_path(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
     rule = tmp_path / "proj" / ".claude" / "rules" / "x.md"
-    _emit_unlisted_file(rule, tmp_path / "proj", tmp_path / "cwd", "json", "claude")
+    _emit_unlisted_files([rule], tmp_path / "proj", tmp_path / "cwd", "json", "claude")
     assert capsys.readouterr().err.startswith(f"{rule} is not an instruction file in the project at ")

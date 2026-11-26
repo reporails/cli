@@ -176,6 +176,14 @@ fields:
       type: string
       pattern: "^[A-Z_]+:[SCDEGM*]:[0-9]{4}$|^[A-Z_]+:\\*$"
 
+  at_path_imports:
+    required: false
+    type: object
+    description: "Whether the agent loads the file an @path line in a loaded instruction file names; absent means no"
+    properties:
+      value: { type: enum, values: ["yes", "no"], description: "Quoted text; an unquoted yes or no reads as true/false and is refused" }
+      source: { type: string, description: "Documentation URL for the value" }
+
   # NOTE: there is no project-level severity override; a rule's severity comes from its rule.md.
   # The agent schema no longer defines overrides — agent config.yml should
   # use excludes for rules that don't apply to the agent.

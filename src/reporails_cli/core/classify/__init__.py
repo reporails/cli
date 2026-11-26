@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from reporails_cli.core.classify.content_format import detect_content_format
-from reporails_cli.core.classify.generic_type import make_generic_classified
+from reporails_cli.core.classify.generic_type import STANDALONE_TYPE_NAME, make_generic_classified, named_classes
 from reporails_cli.core.classify.link_walker import walk_markdown_links
 from reporails_cli.core.classify.vcs import with_default_vcs
 from reporails_cli.core.discovery.agent_config import (
@@ -24,7 +24,6 @@ from reporails_cli.core.discovery.agent_discovery import is_memory_recall_entry
 from reporails_cli.core.discovery.plugin_roots import config_pattern_hits
 from reporails_cli.core.discovery.project_root import resolve_project_root
 from reporails_cli.core.discovery.surface_config import surface_include_patterns
-from reporails_cli.core.discovery.walk import is_markdown_file, safe_resolve
 from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.classify import LinkEdge
 from reporails_cli.core.platform.dto.discovery import RunExclusions
@@ -273,7 +272,9 @@ def classify_files(
         skills: Skill folder of each file that sits in a skill, keyed by file path.
             When given, a file is typed `skills` only if it is a key, and carries its
             folder as the `skill` property. None leaves the `skills` type to the pattern.
-        exclusions: The run's exclusions; the link walk skips any target they leave out.
+        exclusions: The run's exclusions; the link walk skips any target they leave out. A named
+            file they hold the class of (`unlisted`) takes that class; the walk does not re-type it,
+            and a `standalone` one is not walked from.
 
     Returns:
         List of ClassifiedFile for matched files
@@ -286,43 +287,30 @@ def classify_files(
 
     ancestor_chain = _compute_ancestor_chain(scan_root)
 
+    named = named_classes(files, exclusions)
     classified: list[ClassifiedFile] = []
     for file_path in files:
+        if file_path in named:
+            continue
         cf = _classify_one(file_path, scan_root, file_types, ancestor_chain, skills)
         if cf is not None:
             classified.append(cf)
 
+    standalone = [cf for cf in named.values() if cf.file_type == STANDALONE_TYPE_NAME]
+    loaded = classified + [cf for cf in named.values() if cf.file_type != STANDALONE_TYPE_NAME]
     if generic_scanning:
-        classified.extend(_classify_generic_via_links(scan_root, classified, exclusions))
-
-    if exclusions is not None and exclusions.named:
-        classified.extend(_classify_named_unloaded(scan_root, files, classified, exclusions))
-
-    return classified
-
-
-def _classify_named_unloaded(
-    scan_root: Path, files: list[Path], classified: list[ClassifiedFile], exclusions: RunExclusions
-) -> list[ClassifiedFile]:
-    """The named markdown files nothing above classified, as `referenced` files no link reaches.
-
-    A file the user names is checked whether or not an agent loads it: it is discoverable, never
-    loaded, so it carries what the link walk gives a file reached only by a link.
-    """
-    held = {safe_resolve(cf.path) for cf in classified}
-    return [
-        make_generic_classified(f, [], scan_root)
-        for f in files
-        if is_markdown_file(f) and safe_resolve(f) in exclusions.named and safe_resolve(f) not in held
-    ]
+        held = {cf.path for cf in standalone}
+        return [*loaded, *_classify_generic_via_links(scan_root, loaded, held, exclusions), *standalone]
+    return [*loaded, *standalone]
 
 
 def _classify_generic_via_links(
     scan_root: Path,
     classified: list[ClassifiedFile],
-    exclusions: RunExclusions | None = None,
+    held: set[Path],
+    exclusions: RunExclusions | None,
 ) -> list[ClassifiedFile]:
-    """BFS Markdown links + `@<path>` imports from classified files.
+    """BFS Markdown links + `@<path>` imports from classified files; a `held` file is never a target.
 
     Reachable `.md` files are classified as `file_type: generic` with
     edge-attribution properties — `link_source_type`, `link_source_path`,
@@ -330,8 +318,7 @@ def _classify_generic_via_links(
 
     """
     seed_map: dict[Path, str] = {cf.path: cf.file_type for cf in classified}
-    classified_paths = set(seed_map.keys())
-    edges = walk_markdown_links(seed_map, scan_root, classified_paths, exclusions=exclusions)
+    edges = walk_markdown_links(seed_map, scan_root, set(seed_map) | held, exclusions=exclusions)
 
     by_target: dict[Path, list[LinkEdge]] = {}
     for edge in edges:

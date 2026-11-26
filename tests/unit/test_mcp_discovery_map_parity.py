@@ -36,7 +36,12 @@ def test_build_map_routes_through_shared_warm_path(monkeypatch):
     monkeypatch.setattr("reporails_cli.core.pipeline.check_one.map_instruction_files", fake_map)
 
     ruleset_map, mapper_error = check_one.build_map(
-        Path("/proj"), [Path("/proj/CLAUDE.md")], MapperConfig(), daemon=FakeDaemonTransport(), models=no_models()
+        Path("/proj"),
+        [Path("/proj/CLAUDE.md")],
+        MapperConfig(),
+        daemon=FakeDaemonTransport(),
+        models=no_models(),
+        standalone=frozenset(),
     )
 
     assert ruleset_map == "SENTINEL_MAP", "MCP must map via the shared warm path, not a cold map_ruleset"
@@ -59,7 +64,12 @@ def test_build_map_keeps_the_swallowed_exception_text_for_its_caller(monkeypatch
     monkeypatch.setattr("reporails_cli.core.pipeline.check_one.map_instruction_files", raising_map)
 
     ruleset_map, mapper_error = check_one.build_map(
-        Path("/proj"), [Path("/proj/CLAUDE.md")], MapperConfig(), daemon=FakeDaemonTransport(), models=no_models()
+        Path("/proj"),
+        [Path("/proj/CLAUDE.md")],
+        MapperConfig(),
+        daemon=FakeDaemonTransport(),
+        models=no_models(),
+        standalone=frozenset(),
     )
 
     assert ruleset_map is None

@@ -50,8 +50,11 @@ def _apply_keyed_fixes(
     allowed_files: list[Path] | None = None,
     suppressed: dict[Path, set[int]] | None = None,
     models: Models,
+    standalone: frozenset[Path],
 ) -> KeyedResult:
-    """Fix each finding at the place it names; list the places that need a decision (`apply_keyed_heal`)."""
+    """Fix each finding at the place it names; list the places that need a decision (`apply_keyed_heal`).
+
+    A re-mapped `standalone` file (resolved path) is mapped as the check mapped it."""
     return apply_keyed_heal(
         ruleset_map,
         root,
@@ -60,7 +63,7 @@ def _apply_keyed_fixes(
         allowed_files=allowed_files,
         suppressed=suppressed,
         environment_for=LocalProjectEnvironment,
-        remap=heal_remap(root, UnixDaemonSocket(), models),
+        remap=heal_remap(root, UnixDaemonSocket(), models, standalone),
     )
 
 

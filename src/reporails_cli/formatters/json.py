@@ -201,7 +201,9 @@ def format_server_error(server_error: FunnelError | None) -> JsonObject | None:
 
 
 def empty_result_payload(
-    project_root: Path | None = None, excluded: tuple[tuple[str, ...], tuple[str, ...]] = ((), ())
+    project_root: Path | None = None,
+    excluded: tuple[tuple[str, ...], tuple[str, ...]] = ((), ()),
+    targets: TargetReport = NO_TARGET_REPORT,
 ) -> JsonObject:
     """The standard envelope for a run that found nothing to check.
 
@@ -210,12 +212,13 @@ def empty_result_payload(
     top-level keys, `files: {}`, zeroed `stats`, `quality: null`, `level: "L0"`.
     Emitting a smaller, differently-shaped payload instead made every machine
     consumer branch on two incompatible envelopes for the same command. `excluded` is the
-    `(folders, file globs)` the run left out, so a run they emptied still names them.
+    `(folders, file globs)` the run left out, so a run they emptied still names them; `targets` names the
+    targets nothing was checked for.
     """
 
     dirs, files = excluded
     left_out = CombinedResult(omissions=Omissions(excluded_dirs=dirs, excluded_files=files))
-    return format_combined_result(left_out, project_root=project_root)
+    return format_combined_result(left_out, project_root=project_root, targets=targets)
 
 
 # `format_combined_result`'s `ruleset_map` when the caller says nothing about mapping;
@@ -311,9 +314,10 @@ def _surface_health(
 def _not_evaluated_items(
     timeouts: tuple[tuple[str, str], ...], unevaluated: tuple[UnevaluatedTarget, ...]
 ) -> list[JsonValue]:
-    """The `not_evaluated` list: a `{rule, file}` item per timed-out check, then a `{file, reason}` item per target."""
+    """The `not_evaluated` list: a `{rule, file}` item per timed-out check, then a `{file, reason}` item per target
+    (with the `agent` id that loads it when the reason is `other_agent`)."""
     items: list[JsonValue] = [{"rule": rule, "file": file} for rule, file in timeouts]
-    items.extend({"file": t.target, "reason": t.reason} for t in unevaluated)
+    items.extend({"file": t.target, "reason": t.reason, **({"agent": t.agent} if t.agent else {})} for t in unevaluated)
     return items
 
 

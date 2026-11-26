@@ -342,6 +342,10 @@ intercept_events:
   preToolUse: [Read, Edit, Write]
   beforeReadFile: [Read]
 
+# Whether the harness loads the file an `@path` line in a loaded instruction file names.
+# The rules page: "The file's contents are not inlined into the prompt"; Agent reads a mentioned file with its tools.
+at_path_imports: {value: "no", source: "https://cursor.com/docs/rules"}
+
 # How this agent's hooks reach a sub-agent it starts, from the agent's own docs.
 # Re-verified 2026-10-28 against https://cursor.com/docs/hooks: the page documents only
 # subagentStart (parent_conversation_id, subagent_id) and subagentStop

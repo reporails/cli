@@ -10,7 +10,7 @@ import pytest
 
 from reporails_cli.core.pipeline import check_one
 from reporails_cli.core.platform.dto.pipeline import Refusal
-from reporails_cli.core.platform.dto.ruleset import RulesetMap
+from reporails_cli.core.platform.dto.ruleset import FileRecord, RulesetMap
 from reporails_cli.interfaces.mcp import server, tools
 from reporails_cli.interfaces.mcp.prepare import prepare_for_path
 from tests.fake_models import no_models
@@ -20,7 +20,11 @@ pytestmark = [pytest.mark.unit, pytest.mark.subsys_server]
 
 def _map(n_files: int = 0) -> RulesetMap:
     return RulesetMap.model_construct(
-        schema_version="1", embedding_model="m", generated_at="t", files=tuple(range(n_files)), atoms=()
+        schema_version="1",
+        embedding_model="m",
+        generated_at="t",
+        files=tuple(FileRecord(path=f"f{i}.md", content_hash="sha256:0") for i in range(n_files)),
+        atoms=(),
     )
 
 

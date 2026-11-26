@@ -230,7 +230,7 @@ class FileRecord(BaseModel):  # type: ignore[explicit-any]  # pydantic: BaseMode
 
     path: str
     content_hash: str  # sha256:hex
-    loading: str = "session_start"  # session_start | on_demand | on_invocation
+    loading: str = "session_start"  # session_start | on_demand | on_invocation | discoverable | standalone
     scope: str = "global"  # global | path_scoped | task_scoped
     globs: tuple[str, ...] = ()  # activation patterns (on_demand/on_invocation)
     agent: str = "generic"  # owning agent (claude, codex, copilot, etc.)

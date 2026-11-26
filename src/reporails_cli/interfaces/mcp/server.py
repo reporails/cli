@@ -22,6 +22,7 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.errors import ConfigUnreadableError
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_list, as_str
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
+from reporails_cli.core.platform.dto.targets import TargetSelection
 from reporails_cli.core.platform.observability.log_levels import configure_logging
 from reporails_cli.core.platform.observability.stage_timer import get_stage_timer
 from reporails_cli.core.platform.utils.utils import compact_json
@@ -182,7 +183,7 @@ async def _fresh_validate_payload(
     """Run the pipeline fresh (never served from `state.full_payload`): resolve `tokens` first,
     narrow `workflow.locations` to them (`keep_target_locations`) and memoize the map/score on
     `state`. Returns `(payload, ruleset_map, score)`, or the target-resolution error payload."""
-    selection: tuple[set[Path], set[Path]] | None = None
+    selection: TargetSelection | None = None
     if tokens:
         resolved = await asyncio.to_thread(resolve_validate_targets, run, tokens, scan_root)
         if isinstance(resolved, dict):
@@ -200,7 +201,7 @@ async def _fresh_validate_payload(
         report=partial(validate_target_report, run, tokens, scan_root) if tokens else None,
     )
     if selection is not None and "files" in payload:
-        payload = keep_target_locations(payload, *selection, scan_root, tokens)
+        payload = keep_target_locations(payload, selection.files, selection.dirs, scan_root, tokens)
     if "files" in payload:
         state.full_payload = payload
         state.unpaid_reply = unpaid_signed_in_reply(payload)

@@ -423,9 +423,13 @@ def _feedback_lines(payload: JsonObject, rules: JsonObject) -> list[str]:
 def _not_evaluated_lines(payload: JsonObject) -> list[str]:
     items = [e for e in as_list(payload.get("not_evaluated")) if isinstance(e, dict)]
     pairs = [(str(e.get("rule", "")), str(e.get("file", ""))) for e in items if "rule" in e]
-    targets = [(str(e.get("file", "")), target_reason(str(e.get("reason", "")))) for e in items if "reason" in e]
+    targets = [
+        (str(e.get("file", "")), target_reason(str(e.get("reason", ""))), str(e.get("agent", "")))
+        for e in items
+        if "reason" in e
+    ]
     return [not_evaluated_sentence(file, rules) for file, rules in group_not_evaluated(pairs)] + [
-        unevaluated_target_sentence(file, reason) for file, reason in targets if reason is not None
+        unevaluated_target_sentence(file, reason, agent) for file, reason, agent in targets if reason is not None
     ]
 
 

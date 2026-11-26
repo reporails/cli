@@ -14,6 +14,7 @@ from typing import NamedTuple
 
 from rich.console import Console
 
+from reporails_cli.core.classify.generic_type import STANDALONE_TYPE_NAME
 from reporails_cli.core.platform.config.api_key import has_api_key
 from reporails_cli.core.platform.dto.diagnostics import (
     KNOWN_ERRORS,
@@ -80,6 +81,7 @@ _GROUP_LABELS = {
     "memory": "Memory",
     "imported": "Imported",
     "referenced": "Referenced",
+    STANDALONE_TYPE_NAME: "Standalone",
     "file": "Files",
 }
 
@@ -346,7 +348,7 @@ def print_text_result(
     has_quality = result.quality is not None
     tier = _detect_tier(result, has_quality)
     skill_of = skill_lookup(ruleset_map, root)
-    scope.type_str = file_type_summary(all_files, skill_of) if all_files else "0 files"
+    scope.type_str = file_type_summary(all_files, skill_of, extras.file_type_by_path or {}) if all_files else "0 files"
 
     _print_header(tier)
     if not result.findings:

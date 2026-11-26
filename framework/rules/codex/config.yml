@@ -324,6 +324,9 @@ excludes:
 intercept_events:
   PreToolUse: [Read, Edit, Write]
 
+# Whether the harness loads the file an `@path` line in a loaded instruction file names.
+at_path_imports: {value: "no", source: "https://learn.chatgpt.com/docs/agent-configuration/agents-md"}
+
 # How this agent's hooks reach a sub-agent it starts, from the agent's own docs.
 subagent_hooks:
   fire_in_subagents: {value: "yes", source: "https://learn.chatgpt.com/docs/hooks"}

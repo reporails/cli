@@ -24,8 +24,9 @@ from types import SimpleNamespace
 import pytest
 
 from reporails_cli.core.discovery.exclusions import parse_run_exclusions, with_named
-from reporails_cli.core.pipeline import mapping
+from reporails_cli.core.pipeline import agent_listing, mapping
 from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.dto.pipeline import MapStamp
 from reporails_cli.core.platform.dto.results import MapperConfig
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
 from tests.fake_daemon import FakeDaemonTransport
@@ -87,6 +88,7 @@ def test_cache_hit_short_circuits_before_daemon_resolution(monkeypatch):
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
+        stamp=MapStamp(),
     )
 
     assert result is CACHED_MAP
@@ -110,6 +112,7 @@ def test_mcp_path_never_spawns_a_daemon_when_none_is_running(monkeypatch):
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
+        stamp=MapStamp(),
     )
 
     assert result is IN_PROCESS_MAP
@@ -134,6 +137,7 @@ def test_mcp_path_attaches_to_an_already_running_daemon(monkeypatch):
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
+        stamp=MapStamp(),
     )
 
     assert result is DAEMON_MAP
@@ -166,6 +170,7 @@ def test_mcp_path_maps_in_process_beside_a_daemon_running_other_code(monkeypatch
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
+        stamp=MapStamp(),
     )
 
     assert result is IN_PROCESS_MAP
@@ -318,6 +323,7 @@ def test_daemon_round_trip_failure_falls_back_to_in_process(monkeypatch):
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
+        stamp=MapStamp(),
     )
 
     assert result is FALLBACK_MAP
@@ -342,6 +348,7 @@ def test_daemon_starting_routes_to_daemon(monkeypatch):
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
+        stamp=MapStamp(),
     )
 
     assert result is DAEMON_MAP
@@ -367,6 +374,7 @@ def test_daemon_unavailable_maps_in_process(monkeypatch, status_name):
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
+        stamp=MapStamp(),
     )
 
     assert result is IN_PROCESS_MAP
@@ -466,6 +474,7 @@ def test_in_process_fallback_maps_against_the_project_root(monkeypatch):
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
+        stamp=MapStamp(),
     )
 
     assert result is IN_PROCESS_MAP
@@ -498,7 +507,13 @@ def test_daemon_and_in_process_arms_receive_the_same_root(monkeypatch):
     monkeypatch.setattr("reporails_cli.core.pipeline.mapping.map_ruleset_via_daemon", _via_daemon)
     assert (
         mapping.map_instruction_files(
-            target, files, spawn_daemon=False, mapper=MapperConfig(), daemon=FakeDaemonTransport(), models=no_models()
+            target,
+            files,
+            spawn_daemon=False,
+            mapper=MapperConfig(),
+            daemon=FakeDaemonTransport(),
+            models=no_models(),
+            stamp=MapStamp(),
         )
         is DAEMON_MAP
     )
@@ -508,7 +523,13 @@ def test_daemon_and_in_process_arms_receive_the_same_root(monkeypatch):
     _capture_in_process_map(monkeypatch, seen)
     assert (
         mapping.map_instruction_files(
-            target, files, spawn_daemon=False, mapper=MapperConfig(), daemon=FakeDaemonTransport(), models=no_models()
+            target,
+            files,
+            spawn_daemon=False,
+            mapper=MapperConfig(),
+            daemon=FakeDaemonTransport(),
+            models=no_models(),
+            stamp=MapStamp(),
         )
         is IN_PROCESS_MAP
     )
@@ -783,6 +804,7 @@ def test_the_cache_holds_the_map_as_mapped_before_membership_is_applied(monkeypa
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
+        stamp=MapStamp(),
     )
 
     assert seen == [("skills", "")]  # cached as mapped
@@ -852,6 +874,7 @@ def test_two_threads_mapping_the_same_files_map_once(monkeypatch, tmp_path):
                 mapper=MapperConfig(),
                 daemon=FakeDaemonTransport(),
                 models=no_models(),
+                stamp=MapStamp(),
             )
         )
 
@@ -948,12 +971,12 @@ def test_an_agent_whose_file_types_cannot_be_read_claims_no_file(monkeypatch, tm
             raise OSError("unreadable")
         return real(agent, *args, **kwargs)
 
-    monkeypatch.setattr(mapping, "load_file_types", load)
+    monkeypatch.setattr(agent_listing, "load_file_types", load)
     monkeypatch.setattr(mapping, "get_known_agents", lambda: {unreadable: object()})
     path = tmp_path / "notes.md"
     path.write_text("x\n", encoding="utf-8")
-    assert mapping._claimed_by_other(RunContext(), path, "claude", tmp_path) is False
-    assert mapping._kind_of(RunContext(), path, unreadable, tmp_path) == "instruction_files"
+    assert agent_listing.claimed_by_other(RunContext(), path, "claude", tmp_path) is False
+    assert agent_listing.kind_of(RunContext(), path, unreadable, tmp_path) == "instruction_files"
 
 
 @pytest.mark.unit
@@ -971,6 +994,7 @@ def test_a_single_call_still_maps_once(monkeypatch, tmp_path):
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
+        stamp=MapStamp(),
     )
 
     assert result is not None and calls == [1]

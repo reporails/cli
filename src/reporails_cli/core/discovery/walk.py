@@ -41,8 +41,14 @@ def safe_resolve(path: Path) -> Path:
         return path
 
 
-def own_name_spellings(path: Path) -> tuple[Path, ...]:
+def shown_path(path: Path, project_root: Path) -> str:
+    """`path` relative to the project when it sits inside, else as given."""
+    return path.relative_to(project_root).as_posix() if path.is_relative_to(project_root) else str(path)
+
+
+def own_name_spellings(path: Path, *, with_target: bool = False) -> tuple[Path, ...]:
     """The absolute paths of `path` that keep its own last name: as written, then with its folder resolved.
+    With `with_target`, the file it links to follows.
 
     The written spelling keeps a folder reached through a link (a `.claude` linked to a dotfiles folder);
     the folder-resolved one shares its spelling of every folder with a resolved path, whatever alias the
@@ -50,7 +56,9 @@ def own_name_spellings(path: Path) -> tuple[Path, ...]:
     """
     written = Path(os.path.abspath(path))
     folder_resolved = safe_resolve(written.parent) / written.name
-    return (written,) if folder_resolved == written else (written, folder_resolved)
+    names = (written,) if folder_resolved == written else (written, folder_resolved)
+    target = safe_resolve(written)
+    return (*names, target) if with_target and target not in names else names
 
 
 def inside_git_repository(target: Path) -> bool:
@@ -66,14 +74,14 @@ def file_under_target(f: Path, tgt: Path) -> bool:
     """True when instruction file `f` is the target or sits beneath it.
 
     Tests the file's own-name spellings alongside its symlink-resolved path, so a folder target keeps
-    in-tree symlinked files whose real location is elsewhere.
+    in-tree symlinked files whose real location is elsewhere; a file target is its own name or the file it links to.
     """
     candidates = list(own_name_spellings(f))
     # A symlink loop resolves nowhere; its own-name spellings stand alone.
     with contextlib.suppress(OSError, RuntimeError):
         candidates.append(safe_resolve(f))
     if tgt.is_file():
-        return any(p == tgt for p in candidates)
+        return any(p in own_name_spellings(tgt, with_target=True) for p in candidates)
     if tgt.is_dir():
         return any(p == tgt or p.is_relative_to(tgt) for p in candidates)
     return False

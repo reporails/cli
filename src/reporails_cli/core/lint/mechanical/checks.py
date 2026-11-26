@@ -124,15 +124,15 @@ def _select_targets(
         glob_targets = _resolve_glob_targets(str(path_pattern), root, run_exclusions(args))
         if not classified_files:
             return glob_targets
-        allowed: set[Path] = set()
-        for cf in classified_files:
-            allowed.add(safe_resolve(cf.path))
-        narrowed: list[Path] = []
+        # One entry per resolved file, under the classified file's own path: a symlink
+        # (or a second glob name) resolving to a classified file never adds its own name.
+        by_resolved = {safe_resolve(cf.path): cf.path for cf in classified_files}
+        narrowed: dict[Path, Path] = {}
         for p in glob_targets:
             resolved = safe_resolve(p)
-            if resolved in allowed:
-                narrowed.append(p)
-        return narrowed
+            if resolved in by_resolved:
+                narrowed.setdefault(resolved, by_resolved[resolved])
+        return list(narrowed.values())
 
     match_type = match_type_arg(args)
     if match_type and classified_files:

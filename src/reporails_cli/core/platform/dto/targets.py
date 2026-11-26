@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from reporails_cli.core.platform.dto.diagnostics import Notice
 
 NotEvaluatedReason = Literal[
-    "no_markdown", "not_markdown", "other_project", "unknown_capability", "excluded", "no_files"
+    "no_markdown", "not_markdown", "other_project", "other_agent", "unknown_capability", "excluded", "no_files"
 ]
 
 
@@ -20,6 +20,7 @@ class UnevaluatedTarget:
 
     target: str
     reason: NotEvaluatedReason
+    agent: str = ""  # the id of the agent that loads the file, for `other_agent`
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,15 @@ class TargetReport:
 
     unevaluated: tuple[UnevaluatedTarget, ...] = ()
     notices: tuple[Notice, ...] = ()
+
+
+@dataclass(frozen=True)
+class TargetSelection:
+    """The resolved files and folders a set of targets names, and the files of them a capability target lists."""
+
+    files: frozenset[Path] = frozenset()
+    dirs: frozenset[Path] = frozenset()
+    listing: frozenset[Path] = frozenset()
 
 
 @dataclass(frozen=True)

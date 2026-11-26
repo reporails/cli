@@ -144,6 +144,7 @@ def test_heal_leaves_files_in_heal_exclude_unchanged(tmp_path: object) -> None:
         allowed_files=[kept, archived],
         suppressed={},
         models=no_models(),
+        standalone=frozenset(),
     ).fixes
 
     assert archived.read_bytes() == archived_before
@@ -235,6 +236,7 @@ def test_single_file_heal_writes_only_the_named_file_not_what_it_imports(tmp_pat
         environment_for=LocalProjectEnvironment,
         daemon=FakeDaemonTransport(),
         models=no_models(),
+        standalone=frozenset(),
     ).fixes
 
     assert imported.read_bytes() == imported_before

@@ -11,8 +11,15 @@ from functools import partial
 from pathlib import Path
 
 from reporails_cli.core.discovery.agents import get_known_agents
+from reporails_cli.core.discovery.exclusions import no_exclusions
 from reporails_cli.core.mapper.models import Models
-from reporails_cli.core.pipeline.check_one import check_path, model_refusal, resolve_scan_target, rules_missing_message
+from reporails_cli.core.pipeline.check_one import (
+    check_path,
+    model_refusal,
+    resolve_scan_target,
+    rules_missing_message,
+)
+from reporails_cli.core.pipeline.named_targets import unchecked_paths
 from reporails_cli.core.pipeline.server_gate import server_gate
 from reporails_cli.core.platform.adapters.daemon_socket import UnixDaemonSocket
 from reporails_cli.core.platform.adapters.http_get import http_get
@@ -22,7 +29,7 @@ from reporails_cli.core.platform.config.api_key import has_api_key
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.diagnostics import FunnelError, tiers_unpaid
-from reporails_cli.core.platform.dto.pipeline import CheckRun, Refusal
+from reporails_cli.core.platform.dto.pipeline import NO_NAMED_PATHS, CheckRun, NamedPaths, Refusal
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
 from reporails_cli.core.platform.dto.targets import TargetReport
@@ -60,7 +67,9 @@ def refusal_payload(refusal: Refusal) -> JsonObject:
         case "unknown_agent":
             return _unknown_agent_error(refusal.agent)
         case "empty_project":
-            return json_formatter.empty_result_payload(refusal.target, refusal.excluded)
+            return json_formatter.empty_result_payload(
+                refusal.target, refusal.excluded, TargetReport(refusal.unevaluated)
+            )
         case "model_downloading":
             return {"error": refusal.kind, "message": _MODEL_DOWNLOADING}
         case "model_unavailable" | "server_refused" | "server_unreachable":
@@ -186,7 +195,7 @@ def format_run(run: CheckRun, *, full: bool, targets: TargetReport = json_format
 def run_pipeline_for_path(
     path: str,
     full: bool = False,
-    named: frozenset[Path] = frozenset(),
+    named: NamedPaths = NO_NAMED_PATHS,
     *,
     project_root: Path,
     run: RunContext,
@@ -202,7 +211,7 @@ def run_pipeline_for_path(
     this tool call's own. `report` reads the named targets from the files the check covered.
     """
     given = Path(path)
-    if given.is_file() and named - {given.resolve()}:
+    if given.is_file() and named.files - {given.resolve()}:
         # A file `path` with other named files: the check covers the project, so each one is checked.
         path = str(resolve_scan_target(given.resolve(), project_root)[0])
     checked = check_path(
@@ -216,6 +225,16 @@ def run_pipeline_for_path(
         models=models,
     )
     if isinstance(checked, Refusal):
+        if checked.kind == "empty_project" and given.is_file():
+            left_out = unchecked_paths(
+                run,
+                {given},
+                (),
+                exclusions=no_exclusions(project_root),
+                project_root=project_root,
+                scan_target=project_root,
+            )
+            checked = checked._replace(unevaluated=tuple(left_out))
         return refusal_payload(checked), None, None
     targets = report(checked.scope.instruction_files) if report is not None else TargetReport()
     return format_run(checked, full=full, targets=targets), checked.ruleset_map, checked.file_score

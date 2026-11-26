@@ -8,6 +8,7 @@ locations, files, and cross-file entries that hold one of them.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from collections.abc import Set as AbstractSet
 from pathlib import Path
 
 from reporails_cli.core.classify.capability_paths import TargetError
@@ -21,7 +22,8 @@ from reporails_cli.core.pipeline.named_targets import markdown_under_folders, re
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue, as_list, as_object, as_str, str_list
 from reporails_cli.core.platform.dto.discovery import RunExclusions
-from reporails_cli.core.platform.dto.targets import TargetReading, TargetReport
+from reporails_cli.core.platform.dto.pipeline import NO_NAMED_PATHS, NamedPaths
+from reporails_cli.core.platform.dto.targets import TargetReading, TargetReport, TargetSelection
 from reporails_cli.interfaces.mcp.remedy_brief import resolve_from_root
 
 
@@ -30,9 +32,10 @@ def target_tokens(targets: list[str] | None) -> tuple[str, ...]:
     return tuple(sorted({t.strip() for t in targets or () if t and t.strip()}))
 
 
-def named_files(selection: tuple[set[Path], set[Path]] | None) -> frozenset[Path]:
-    """The files a resolved target selection names directly (none for no selection)."""
-    return frozenset(selection[0]) if selection is not None else frozenset()
+def named_files(selection: TargetSelection | None) -> NamedPaths:
+    """The files a resolved target selection names directly, and those of them a capability target lists (none for
+    no selection)."""
+    return NamedPaths(selection.files, selection.listing) if selection is not None else NO_NAMED_PATHS
 
 
 def _target_context(run: RunContext, scan_root: Path) -> tuple[RunExclusions, str]:
@@ -92,15 +95,13 @@ def _capability_files(
     return files, dirs
 
 
-def resolve_validate_targets(
-    run: RunContext, tokens: tuple[str, ...], scan_root: Path
-) -> tuple[set[Path], set[Path]] | JsonObject:
+def resolve_validate_targets(run: RunContext, tokens: tuple[str, ...], scan_root: Path) -> TargetSelection | JsonObject:
     """The files and directories `tokens` name under `scan_root`, read the way `ails check` reads
     its targets (`skills`, `skills:<name>`, `agents:<name>`, `@main`, a path; a typed word such
     as `skill` reads as its config key). A relative path is read against `scan_root`. The markdown
     under a named folder is named too, as `ails check` checks it. A capability the agent lacks
-    names nothing (the report lists it). Returns `(files, dirs)` — every path resolved — or a
-    `target_not_found` error payload."""
+    names nothing (the report lists it). Returns the files, the folders and the files a capability
+    lists, every path resolved, or a `target_not_found` error payload."""
 
     exclusions, effective_agent = _target_context(run, scan_root)
     reading = read_validate_targets(run, tokens, scan_root)
@@ -110,6 +111,7 @@ def resolve_validate_targets(
     if isinstance(named, dict):
         return named
     files, dirs = named
+    listing = frozenset(files)
     folders = [p for p in reading.path_targets if p.is_dir() and p != scan_root]
     for path in reading.path_targets:
         if path.is_dir():
@@ -117,11 +119,11 @@ def resolve_validate_targets(
         else:
             files.add(safe_resolve(path))
     files |= {safe_resolve(f) for f in markdown_under_folders(folders, exclusions)}
-    return files, dirs
+    return TargetSelection(frozenset(files), frozenset(dirs), listing)
 
 
 def keep_target_locations(
-    payload: JsonObject, files: set[Path], dirs: set[Path], scan_root: Path, tokens: tuple[str, ...]
+    payload: JsonObject, files: AbstractSet[Path], dirs: AbstractSet[Path], scan_root: Path, tokens: tuple[str, ...]
 ) -> JsonObject:
     """`payload` narrowed to a targeted file (a file in `files`, or under one of `dirs`):
     `files` keeps only the entries keyed by a targeted path, and `cross_file` and

@@ -335,6 +335,8 @@ When on, the discovery walker follows links out of classified files (bounded dep
 
 Structural and formatting rules still fire on both kinds; main-shape rules (tech stack, MCP docs) do not. Default is off so anonymous tryouts against third-party repos stay quiet.
 
+A markdown file you name on the command line is classed the same way with the setting on or off: one an `@` import reaches is `Imported`, and one no agent loads and no `@` import reaches is checked and scored on its own, under a `Standalone` panel, without cross-file findings or the broken-link check, even when a markdown link reaches it.
+
 ## Strict mode and minimum score
 
 By default, `ails check` always exits 0 (so it doesn't break workflows). To make it exit non-zero on any finding:

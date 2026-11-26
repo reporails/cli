@@ -16,6 +16,7 @@ Covers:
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -265,3 +266,40 @@ def test_glob_targets_skip_the_built_in_excludes_and_local_config_excludes(tmp_p
         for p in _resolve_glob_targets("**/*.md", tmp_path, load_run_exclusions(RunContext(), tmp_path))
     }
     assert found == {"docs/note.md"}
+
+
+# ── symlinked instruction file ────────────────────────────────────────
+
+
+def _atk_shape(root: Path) -> Path:
+    real = root / ".github" / "copilot-instructions.md"
+    real.parent.mkdir(parents=True)
+    real.write_text("# Copilot\n\nSee [guide](../docs/missing-guide.md).\n")
+    link = root / "docs" / "copy.md"
+    link.parent.mkdir()
+    link.symlink_to(Path("..") / ".github" / "copilot-instructions.md")
+    return real
+
+
+class TestSymlinkedInstructionFile:
+    """A symlink to a classified file adds no target and no link annotation of its own."""
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    @pytest.mark.skipif(sys.platform == "win32", reason="symlinks require admin on Windows")
+    def test_one_target_per_resolved_file_under_classified_name(self, tmp_path: Path) -> None:
+        real = _atk_shape(tmp_path)
+        cf = ClassifiedFile(path=real, file_type="main", properties={})
+        args = with_run_exclusions(tmp_path, {"path": "**/*.md"})
+        assert get_target_files(args, [cf], tmp_path) == [real]
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    @pytest.mark.skipif(sys.platform == "win32", reason="symlinks require admin on Windows")
+    def test_link_annotated_once_under_classified_file(self, tmp_path: Path) -> None:
+        real = _atk_shape(tmp_path)
+        cf = ClassifiedFile(path=real, file_type="main", properties={})
+        args = with_run_exclusions(tmp_path, {"path": "**/*.md"})
+        result = extract_markdown_links(tmp_path, args, [cf])
+        ann = (result.annotations or {}).get("discovered_markdown_links", [])
+        assert [a.split("::")[0] for a in ann] == [".github/copilot-instructions.md"]

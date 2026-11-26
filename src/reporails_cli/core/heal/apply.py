@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 
+from reporails_cli.core.classify.generic_type import standalone_files
 from reporails_cli.core.discovery.walk import safe_resolve
 from reporails_cli.core.heal.keyed import keyed_heal
 from reporails_cli.core.lint.suppression import suppressed_lines
@@ -17,7 +18,7 @@ from reporails_cli.core.platform.contract.environment import EnvironmentFor
 from reporails_cli.core.platform.contract.http_get import HttpGet
 from reporails_cli.core.platform.dto.diagnostics import AUTH_REJECTED_ERRORS, RemediationWorkflow, tiers_unpaid
 from reporails_cli.core.platform.dto.heal import HealOutcome, KeyedResult
-from reporails_cli.core.platform.dto.pipeline import Refusal
+from reporails_cli.core.platform.dto.pipeline import MapStamp, Refusal
 from reporails_cli.core.platform.dto.ports import DaemonTransport, LintService
 from reporails_cli.core.platform.dto.results import ConfiguredRoot
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
@@ -124,13 +125,20 @@ def suppressed_by_path(files: Iterable[Path], target: Path) -> dict[Path, set[in
 
 
 def heal_remap(
-    root: ConfiguredRoot, daemon: DaemonTransport, models: Models
+    root: ConfiguredRoot, daemon: DaemonTransport, models: Models, standalone: frozenset[Path]
 ) -> Callable[[list[Path]], RulesetMap | None]:
-    """The re-map a heal run checks each written file with: the files mapped under `root`'s mapper config."""
+    """The re-map a heal run checks each written file with: the files mapped under `root`'s mapper config,
+    the `standalone` ones (resolved paths) as the check mapped them."""
 
     def remap(files: list[Path]) -> RulesetMap | None:
         return map_instruction_files(
-            root.root, files, spawn_daemon=False, mapper=root.config.mapper, daemon=daemon, models=models
+            root.root,
+            files,
+            spawn_daemon=False,
+            mapper=root.config.mapper,
+            daemon=daemon,
+            models=models,
+            stamp=MapStamp(standalone=standalone),
         )
 
     return remap
@@ -177,6 +185,7 @@ def heal_workflow_within(
     environment_for: EnvironmentFor,
     daemon: DaemonTransport,
     models: Models,
+    standalone: frozenset[Path],
 ) -> KeyedResult:
     """Write the workflow's keyed fixes to the mapped files inside `target`'s scope (`heal_scope_files`).
 
@@ -193,7 +202,7 @@ def heal_workflow_within(
         allowed_files=files,
         suppressed=suppressed_by_path(files, root.root),
         environment_for=environment_for,
-        remap=heal_remap(root, daemon, models),
+        remap=heal_remap(root, daemon, models, standalone),
     )
 
 
@@ -238,5 +247,6 @@ def heal_one(
         environment_for=environment_for,
         daemon=daemon,
         models=models,
+        standalone=standalone_files(checked.scope.left_out.exclusions),
     )
     return HealOutcome(written, "", checked.scope.scan_root)
