@@ -41,3 +41,4 @@
 ### Internal
 
 - Structural lint limits hold again on the 0.6.10 code.
+- The release gate test follows the PyPI publish action pin, which bundles the same twine.

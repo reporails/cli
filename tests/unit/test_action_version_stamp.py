@@ -68,7 +68,7 @@ def test_rehearsal_twine_matches_the_pinned_publish_action() -> None:
     """Bumping the PyPI publish action or the rehearsal's twine alone must fail here."""
     release = yaml.safe_load(RELEASE.read_text(encoding="utf-8"))
     uses = [s.get("uses", "") for s in release["jobs"]["publish"]["steps"]]
-    assert "pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33" in uses, (
+    assert "pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086" in uses, (
         "the publish action pin changed: update the twine version in release-wheel.yml to the one it bundles"
     )
     wheel = yaml.safe_load((ROOT / ".github" / "workflows" / "release-wheel.yml").read_text(encoding="utf-8"))
