@@ -516,7 +516,7 @@ def get_all_instruction_files(run: RunContext, target: Path, agents: list[Detect
     for detected in agents if agents is not None else detect_agents(run, target):
         raw.extend(detected.instruction_files)
         raw.extend(detected.rule_files)
-    canonical, aliases = dedupe_with_aliases(raw)
+    canonical, aliases = dedupe_with_aliases(raw, target)
     store_alias_cache(run, target, aliases)
     return canonical
 
@@ -528,6 +528,6 @@ def get_all_scannable_files(run: RunContext, target: Path, agents: list[Detected
         raw.extend(detected.instruction_files)
         raw.extend(detected.rule_files)
         raw.extend(detected.config_files)
-    canonical, aliases = dedupe_with_aliases(raw)
+    canonical, aliases = dedupe_with_aliases(raw, target)
     store_alias_cache(run, target, aliases)
     return canonical

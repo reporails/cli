@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.discovery.agents import get_all_instruction_files
+from reporails_cli.core.discovery.agents import get_all_instruction_files, get_all_scannable_files
 from reporails_cli.core.discovery.file_aliases import (
     compute_same_dir_content_aliases,
     dedupe_with_aliases,
@@ -44,7 +44,7 @@ class TestDedupeWithAliases:
         claude_dir.mkdir()
         os.symlink(str(real.parent), str(claude_dir / "skills"))
 
-        canonical, aliases = dedupe_with_aliases([skill, claude_dir / "skills" / "x" / "SKILL.md"])
+        canonical, aliases = dedupe_with_aliases([skill, claude_dir / "skills" / "x" / "SKILL.md"], tmp_path)
 
         assert canonical == [skill]
         assert aliases == {skill: [claude_dir / "skills" / "x" / "SKILL.md"]}
@@ -59,10 +59,26 @@ class TestDedupeWithAliases:
         link = tmp_path / "api-copy.md"
         link.symlink_to("api.md")
 
-        canonical, aliases = dedupe_with_aliases([link, real])
+        canonical, aliases = dedupe_with_aliases([link, real], tmp_path)
 
         assert canonical == [real]
         assert aliases == {real: [link]}
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    @pytest.mark.skipif(sys.platform == "win32", reason="symlinks require admin on Windows")
+    def test_a_root_link_is_kept_over_the_deeper_real_file(self, tmp_path: Path) -> None:
+        """`CLAUDE.md -> docs/CLAUDE.md`: fewer path parts win before fewer links, so the link keeps the name."""
+        (tmp_path / "docs").mkdir()
+        real = tmp_path / "docs" / "CLAUDE.md"
+        real.write_text("# Project\n")
+        link = tmp_path / "CLAUDE.md"
+        link.symlink_to("docs/CLAUDE.md")
+
+        canonical, aliases = dedupe_with_aliases([real, link], tmp_path)
+
+        assert canonical == [link]
+        assert aliases == {link: [real]}
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -71,7 +87,7 @@ class TestDedupeWithAliases:
         f = tmp_path / "AGENTS.md"
         f.write_text("# x\n")
 
-        canonical, aliases = dedupe_with_aliases([f, f, f])
+        canonical, aliases = dedupe_with_aliases([f, f, f], tmp_path)
 
         assert canonical == [f]
         assert aliases == {}
@@ -86,7 +102,7 @@ class TestDedupeWithAliases:
         (tmp_path / "AGENTS.md").write_text(body)
         (tmp_path / "CLAUDE.md").write_text(body)
 
-        canonical, aliases = dedupe_with_aliases([tmp_path / "AGENTS.md", tmp_path / "CLAUDE.md"])
+        canonical, aliases = dedupe_with_aliases([tmp_path / "AGENTS.md", tmp_path / "CLAUDE.md"], tmp_path)
 
         assert canonical == sorted([tmp_path / "AGENTS.md", tmp_path / "CLAUDE.md"])
         assert aliases == {}
@@ -157,3 +173,18 @@ class TestGetAllInstructionFilesIntegration:
         canonical = skill_paths[0]
         assert canonical in aliases
         assert any("claude" in str(a) for a in aliases[canonical])
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    @pytest.mark.skipif(sys.platform == "win32", reason="symlinks require admin on Windows")
+    def test_discovery_keeps_the_root_link_not_the_deeper_real_file(self, tmp_path: Path) -> None:
+        """A root `CLAUDE.md` link to `docs/CLAUDE.md` is the discovered file, not the deeper real file."""
+        (tmp_path / "docs").mkdir()
+        (tmp_path / "docs" / "CLAUDE.md").write_text("# Project\n\nRun `uv run pytest` before every commit.\n")
+        (tmp_path / "CLAUDE.md").symlink_to("docs/CLAUDE.md")
+
+        run = RunContext()
+        files = get_all_scannable_files(run, tmp_path)
+
+        assert tmp_path / "CLAUDE.md" in files
+        assert tmp_path / "docs" / "CLAUDE.md" not in files

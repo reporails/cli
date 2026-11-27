@@ -390,7 +390,7 @@ def frontmatter_valid_glob(
     ]
     names: dict[Path, Path] = {}
     if classified_files:
-        names = run_names(classified_files)
+        names = run_names(classified_files, root)
         subjects = [f for f in subjects if safe_resolve(f) in names]
     seen: set[Path] = set()
     for f in sorted(subjects):

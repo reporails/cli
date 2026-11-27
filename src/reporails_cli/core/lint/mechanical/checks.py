@@ -103,9 +103,9 @@ def _keep_skill_entries(targets: list[Path], classified_files: list[ClassifiedFi
     return [p for p in targets if safe_resolve(p) in entries]
 
 
-def run_names(classified_files: list[ClassifiedFile]) -> dict[Path, Path]:
-    """The name the run gives each classified file, by resolved path."""
-    representatives, _ = dedupe_with_aliases(cf.path for cf in classified_files)
+def run_names(classified_files: list[ClassifiedFile], root: Path) -> dict[Path, Path]:
+    """The name the run gives each classified file under `root`, by resolved path."""
+    representatives, _ = dedupe_with_aliases((cf.path for cf in classified_files), root)
     return {safe_resolve(rep): rep for rep in representatives}
 
 
@@ -133,7 +133,7 @@ def _select_targets(
             return glob_targets
         # One entry per resolved file, under the name the run gives that file everywhere else:
         # a symlink or second name never adds its own.
-        by_resolved = run_names(classified_files)
+        by_resolved = run_names(classified_files, root)
         narrowed: dict[Path, Path] = {}
         for p in glob_targets:
             resolved = safe_resolve(p)
