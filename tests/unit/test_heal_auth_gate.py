@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FunnelError
 
 
@@ -20,7 +21,7 @@ class TestHealAuthGate:
     def test_no_key_is_not_authed(self, monkeypatch: pytest.MonkeyPatch) -> None:
         from reporails_cli.interfaces.cli.check_support import _heal_authed
 
-        assert _heal_authed(None) is False
+        assert _heal_authed(RunContext(), None) is False
 
     @pytest.mark.unit
     @pytest.mark.subsys_heal
@@ -28,7 +29,7 @@ class TestHealAuthGate:
         from reporails_cli.interfaces.cli.check_support import _heal_authed
 
         monkeypatch.setenv("AILS_API_KEY", "k")
-        assert _heal_authed(None) is True
+        assert _heal_authed(RunContext(), None) is True
 
     @pytest.mark.unit
     @pytest.mark.subsys_heal
@@ -37,7 +38,7 @@ class TestHealAuthGate:
 
         monkeypatch.setenv("AILS_API_KEY", "k")
         rejected = FunnelError(error="invalid_api_key", status=401)
-        assert _heal_authed(rejected) is False
+        assert _heal_authed(RunContext(), rejected) is False
 
     @pytest.mark.unit
     @pytest.mark.subsys_heal
@@ -46,7 +47,7 @@ class TestHealAuthGate:
 
         monkeypatch.setenv("AILS_API_KEY", "k")
         rejected = FunnelError(error="missing_or_invalid_api_key", status=401)
-        assert _heal_authed(rejected) is False
+        assert _heal_authed(RunContext(), rejected) is False
 
     @pytest.mark.unit
     @pytest.mark.subsys_heal
@@ -57,7 +58,7 @@ class TestHealAuthGate:
 
         monkeypatch.setenv("AILS_API_KEY", "k")
         rate_limited = FunnelError(error="rate_limit_exceeded", status=429)
-        assert _heal_authed(rate_limited) is True
+        assert _heal_authed(RunContext(), rate_limited) is True
 
 
 @pytest.mark.unit

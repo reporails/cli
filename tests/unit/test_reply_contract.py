@@ -11,6 +11,7 @@ import pytest
 
 from reporails_cli.core.platform.adapters.api_client import _deserialize_lint_result
 from reporails_cli.core.platform.adapters.payload import project_payload
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FindingItem, RulesetReport
 from reporails_cli.core.platform.dto.models import LocalEntry
 from reporails_cli.core.platform.dto.platform import CombinedResult
@@ -134,6 +135,7 @@ def _stripped(reply: dict[str, Any]) -> dict[str, Any]:
 def _combined(reply: dict[str, Any]) -> CombinedResult:
     lint = _deserialize_lint_result(reply)
     return merge_results(
+        RunContext(),
         [],
         [],
         lint.report,
@@ -146,7 +148,7 @@ def _combined(reply: dict[str, Any]) -> CombinedResult:
 
 def _text(result: CombinedResult, root: Path) -> str:
     with display.console.capture() as cap:
-        display.print_text_result(result, elapsed_ms=0, ascii_mode=True, verbose=True, project_root=root)
+        display.print_text_result(RunContext(), result, elapsed_ms=0, ascii_mode=True, verbose=True, project_root=root)
     return cap.get()
 
 
@@ -156,7 +158,7 @@ def _json(result: CombinedResult, root: Path) -> str:
 
 def _mcp(result: CombinedResult, root: Path) -> str:
     payload = json_formatter.format_combined_result(result, project_root=root)
-    return json.dumps(mcp_formatter.bound_validate_payload(payload), sort_keys=True)
+    return json.dumps(mcp_formatter.bound_validate_payload(RunContext(), payload), sort_keys=True)
 
 
 @pytest.mark.unit
@@ -200,7 +202,7 @@ def test_quality_presence_reads_the_same_in_every_state(tmp_path: Path) -> None:
     normal = _combined(reply({"display_score": 6.4}))
     unscorable = _combined(reply({"display_score": None}))
     missing_report = _combined({"tier": ""})
-    offline = merge_results([], [], None, project_root=Path("/proj"))
+    offline = merge_results(RunContext(), [], [], None, project_root=Path("/proj"))
 
     # With no tier named, a present quality block reads as an entitled run and an absent one does not.
     assert normal.quality is not None and unscorable.quality is not None

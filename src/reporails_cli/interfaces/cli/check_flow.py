@@ -433,7 +433,9 @@ def _announce_unlisted(state: CheckState) -> None:
 def _flow_render(state: CheckState) -> None:
     """Dispatch the diagnosis output (unless an authed JSON heal replaces it) + timing + hint."""
     if state.inputs.heal:
-        state.render.heal_authed = _heal_authed(state.pipeline.funnel_error) and _heal_workflow(state) is not None
+        state.render.heal_authed = (
+            _heal_authed(state.run, state.pipeline.funnel_error) and _heal_workflow(state) is not None
+        )
 
     if not (state.render.heal_authed and state.targets.output_format == "json"):
         _dispatch_output(
@@ -443,6 +445,7 @@ def _flow_render(state: CheckState) -> None:
             state.render.elapsed_ms,
             funnel_error=state.pipeline.funnel_error,
             context=RenderContext(
+                run=state.run,
                 project_root=state.targets.target,
                 capability_paths=state.render.capability_paths,
                 file_type_by_path=state.scope.file_type_by_path,
@@ -477,6 +480,7 @@ def _flow_heal(state: CheckState) -> None:
         if getattr(state.pipeline.funnel_error, "still_reaching", False):
             return
         _emit_heal_withheld(
+            state.run,
             state.targets.output_format,
             funnel_error=state.pipeline.funnel_error,
             tier=getattr(state.render.result.reply, "tier", None),
@@ -519,7 +523,9 @@ def run_check_flow(state: CheckState) -> None:
     a refusal ends the run with exit 1.
     """
     _flow_targets(state)
-    refusal = server_gate("ci" if running_in_ci() else "cli", partial(handshake, tier=state.run.tier(), fetch=http_get))
+    refusal = server_gate(
+        state.run, "ci" if running_in_ci() else "cli", partial(handshake, tier=state.run.tier(), fetch=http_get)
+    )
     if refusal is not None:
         _emit_server_refusal(state.targets.output_format, refusal)
         raise typer.Exit(1)

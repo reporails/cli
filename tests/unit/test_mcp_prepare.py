@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.pipeline import check_one
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.pipeline import Refusal
 from reporails_cli.core.platform.dto.ruleset import FileRecord, RulesetMap
 from reporails_cli.interfaces.mcp import server, tools
@@ -33,7 +34,7 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     root = tmp_path / "proj"
     root.mkdir()
     (root / "CLAUDE.md").write_text("# Project\n\nAlways run the tests.\n", encoding="utf-8")
-    monkeypatch.setattr(check_one, "is_initialized", lambda: True)
+    monkeypatch.setattr(RunContext, "is_initialized", lambda _self: True)
     monkeypatch.setattr(check_one, "model_refusal", lambda _fetch: None)
     return root
 
@@ -87,7 +88,7 @@ def test_prepare_answers_config_unreadable_as_validate_does(project):
 def test_prepare_on_a_project_with_nothing_to_map_answers_zero(tmp_path, monkeypatch):
     empty = tmp_path / "empty"
     empty.mkdir()
-    monkeypatch.setattr(check_one, "is_initialized", lambda: True)
+    monkeypatch.setattr(RunContext, "is_initialized", lambda _self: True)
     monkeypatch.setattr(check_one, "model_refusal", lambda _fetch: None)
     assert prepare_for_path(str(empty), None, empty, no_models()) == {"files": 0}
 
@@ -110,7 +111,7 @@ def test_prepare_answers_mapper_unavailable_when_no_map_comes_back(project, monk
 def test_prepare_maps_a_file_added_since_the_last_call(project, monkeypatch):
     mapped: list[list[str]] = []
 
-    def record(_target, files, **_k):
+    def record(_run, _target, files, **_k):
         mapped.append(sorted(Path(f).name for f in files))
         return _map(len(files))
 
@@ -129,7 +130,7 @@ def test_prepare_maps_only_the_files_the_targets_name_as_validate_checks_them(pr
     (project / "prompts" / "review.md").write_text("# Review\n\nAlways run the linter.\n", encoding="utf-8")
     mapped: list[list[str]] = []
 
-    def record(_target, files, **_k):
+    def record(_run, _target, files, **_k):
         mapped.append(sorted(f.name for f in files))
         return _map(len(files))
 

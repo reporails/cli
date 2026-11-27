@@ -47,8 +47,9 @@ def _require_known_capabilities(capabilities: list[str] | None, agent: str | Non
         canonicalize_capability,
     )
 
-    agents = [agent] if agent else list_known_agents()
-    unknown = [c for c in capabilities if not any(canonicalize_capability(c, a, None) for a in agents)]
+    run = RunContext()
+    agents = [agent] if agent else list_known_agents(run)
+    unknown = [c for c in capabilities if not any(canonicalize_capability(run, c, a, None) for a in agents)]
     if not unknown:
         return
     known = set(load_capability_vocabulary().virtual)
@@ -97,7 +98,7 @@ def rules_agents(
 ) -> None:
     """List known agents."""
     _require_format(output_format, RULES_PLAIN_FORMATS)
-    agents = list_known_agents()
+    agents = list_known_agents(RunContext())
     if output_format == "json":
         sys.stdout.write(_json.dumps({"agents": agents}, indent=2) + "\n")
         return

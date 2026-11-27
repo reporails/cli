@@ -8,6 +8,7 @@ import typer
 
 from reporails_cli.core.install.self_update import detect_install_method, npm_update_hint
 from reporails_cli.core.platform.adapters.programs import run_uv_tool
+from reporails_cli.core.platform.config.bootstrap import consume_npm_launch
 from reporails_cli.core.platform.utils.version import installed_version
 from reporails_cli.interfaces.cli.helpers import console
 from reporails_cli.interfaces.cli.typer_app import app
@@ -37,12 +38,12 @@ def _root(
 def show_version() -> None:
     """Show the version and install method."""
     console.print(f"CLI:     {installed_version()}")
-    console.print(f"Install: {detect_install_method().value}")
+    console.print(f"Install: {detect_install_method(npm_launched=consume_npm_launch()).value}")
 
 
 def _update_engine() -> bool:
     """Upgrade the engine with the tool that installed it; True when it is current or was installed."""
-    hint = npm_update_hint(detect_install_method())
+    hint = npm_update_hint(detect_install_method(npm_launched=consume_npm_launch()))
     if hint:
         console.print(hint)
         return True

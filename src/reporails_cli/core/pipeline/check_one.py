@@ -30,7 +30,6 @@ from reporails_cli.core.pipeline.mapping import (
     discover_scope,
     map_instruction_files,
 )
-from reporails_cli.core.platform.config.config import get_rules_path, is_initialized
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.http_get import HttpGet
 from reporails_cli.core.platform.dto.diagnostics import FindingItem, FunnelError, LintResponse, LintResult, Notice
@@ -59,11 +58,11 @@ logger = logging.getLogger(__name__)
 LocalFindings = tuple[list[LocalFinding], list[LocalFinding], list[LocalFinding]]
 
 
-def rules_missing_message() -> str:
+def rules_missing_message(run: RunContext) -> str:
     """The sentence for a rules folder with no `core` rules: a broken install or a `framework_path` setting
     that points at a folder without them."""
     return (
-        f"The rules folder {get_rules_path()} has no `core` rules. The rules ship with the "
+        f"The rules folder {run.rules_root()} has no `core` rules. The rules ship with the "
         "package: reinstall reporails-cli, or, if the config sets `framework_path`, point it "
         "at a folder that holds them or remove the setting."
     )
@@ -197,6 +196,7 @@ def discover_files(
 
 
 def build_map(
+    run: RunContext,
     target: Path,
     instruction_files: list[Path],
     mapper: MapperConfig,
@@ -224,6 +224,7 @@ def build_map(
     try:
         return (
             map_instruction_files(
+                run,
                 target,
                 list(instruction_files),
                 spawn_daemon=False,
@@ -239,10 +240,13 @@ def build_map(
         return None, f"{type(exc).__name__}: {exc}"
 
 
-def build_scope_map(scope: Scope, daemon: DaemonTransport, models: Models) -> tuple[RulesetMap | None, str | None]:
+def build_scope_map(
+    run: RunContext, scope: Scope, daemon: DaemonTransport, models: Models
+) -> tuple[RulesetMap | None, str | None]:
     """`build_map` over a scope's files."""
 
     return build_map(
+        run,
         scope.scan_root,
         scope.instruction_files,
         scope.config.mapper,
@@ -331,8 +335,8 @@ def scope_for_path(
     and folders a directory run covers alone, as `ails check <paths>` covers only them. The refusal is `rules_missing`,
     `path_not_found`, `unknown_agent`, `empty_project` or a model set that is not ready.
     """
-    if not is_initialized():
-        return Refusal("rules_missing", rules_missing_message())
+    if not run.is_initialized():
+        return Refusal("rules_missing", rules_missing_message(run))
     given = Path(path)
     target = given if given.is_file() and given.is_symlink() else given.resolve()
     if not target.exists():
@@ -428,7 +432,7 @@ def _checks_over_pairs(
     return m_findings, content_findings, client_findings
 
 
-def _server_lint(inputs: AssembleInputs, lint: LintService) -> LintResponse | None:
+def _server_lint(run: RunContext, inputs: AssembleInputs, lint: LintService) -> LintResponse | None:
     """Send the reported local findings to the server and return the `LintResponse`.
 
     `.result` is None when offline. Returning the whole response (not just `.result`) lets the caller also
@@ -438,16 +442,16 @@ def _server_lint(inputs: AssembleInputs, lint: LintService) -> LintResponse | No
 
     if not inputs.ruleset_map:
         return None
-    local, structural_required = lint_request_local(inputs)
+    local, structural_required = lint_request_local(run, inputs)
     return lint.lint(inputs.ruleset_map, local, structural_required, root=inputs.scan_root)
 
 
 def _server_lint_result(
-    inputs: AssembleInputs, lint: LintService
+    run: RunContext, inputs: AssembleInputs, lint: LintService
 ) -> tuple[LintResult | None, FunnelError | None, tuple[Notice, ...]]:
     """Run `_server_lint` and split its response into `(lint_result, funnel_error, notices)`: `(None,
     None, ())` when nothing was mapped (offline / no ruleset)."""
-    response = _server_lint(inputs, lint)
+    response = _server_lint(run, inputs, lint)
     if response is None:
         return None, None, ()
     return response.result, response.funnel_error, lint.visible_notices(response.notices)
@@ -485,7 +489,7 @@ def _assemble(
     run: RunContext, inputs: AssembleInputs, exclusions: RunExclusions, lint: LintService
 ) -> tuple[CombinedResult, FunnelError | None]:
     """Server-lint the local findings, then run the shared assemble spine. Returns `(result, funnel_error)`."""
-    lint_result, funnel_error, notices = _server_lint_result(inputs, lint)
+    lint_result, funnel_error, notices = _server_lint_result(run, inputs, lint)
     return assemble_result(run, replace(inputs, lint_result=lint_result, notices=notices), exclusions), funnel_error
 
 
@@ -532,7 +536,7 @@ def check_scope(run: RunContext, scope: Scope, lint: LintService, daemon: Daemon
     cause in `mapper_error`.
     """
 
-    ruleset_map, mapper_error = build_scope_map(scope, daemon, models)
+    ruleset_map, mapper_error = build_scope_map(run, scope, daemon, models)
     result, funnel_error = check_and_assemble(run, scope, ruleset_map, lint=lint)
     file_score = display_score(result, scope.single_file, scope.scan_root) if scope.single_file is not None else None
     return CheckRun(result, funnel_error, ruleset_map, mapper_error, file_score, scope)

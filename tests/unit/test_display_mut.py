@@ -13,6 +13,7 @@ from types import SimpleNamespace
 import pytest
 
 from reporails_cli.core.mapper.skills import record_skills
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import (
     CrossFileFinding,
     FileAnalysis,
@@ -195,7 +196,7 @@ class TestFilterQuality:
             offline=False,
         )
         with scorecard_console.capture() as cap:
-            print_scorecard(combined, has_quality=True, scope=ScopeInfo(type_str="2 files"))
+            print_scorecard(RunContext(), combined, has_quality=True, scope=ScopeInfo(type_str="2 files"))
         assert "n/a" in cap.get()
 
 
@@ -235,7 +236,7 @@ class TestRenderOneGroupCap:
             (f"file{i}.md", [FindingItem(file=f"file{i}.md", line=1, severity="warning", rule="R", message="m")])
             for i in range(4)
         ]
-        ctx = CardContext(sev_icons=get_sev_icons(True), verbose=False, project_root=tmp_path)
+        ctx = CardContext(sev_icons=get_sev_icons(True), verbose=False, project_root=tmp_path, run=RunContext())
         with display.console.capture() as cap:
             _render_one_group("file", group_files, ctx)
         out = cap.get()
@@ -249,7 +250,7 @@ class TestRenderOneGroupCap:
             (f"file{i}.md", [FindingItem(file=f"file{i}.md", line=1, severity="warning", rule="R", message="m")])
             for i in range(3)
         ]
-        ctx = CardContext(sev_icons=get_sev_icons(True), verbose=False, project_root=tmp_path)
+        ctx = CardContext(sev_icons=get_sev_icons(True), verbose=False, project_root=tmp_path, run=RunContext())
         with display.console.capture() as cap:
             _render_one_group("file", group_files, ctx)
         assert "more" not in cap.get()
@@ -492,7 +493,7 @@ class TestPrintTextResultHasQuality:
         # `and -> or` would evaluate None.display_score and raise AttributeError.
         result = CombinedResult(findings=(), quality=None)
         with display.console.capture() as cap:
-            display.print_text_result(result, elapsed_ms=0, ascii_mode=True, verbose=False)
+            display.print_text_result(RunContext(), result, elapsed_ms=0, ascii_mode=True, verbose=False)
         assert "No findings" in cap.get()  # kills L363 `and -> or`
 
     @pytest.mark.unit
@@ -506,7 +507,9 @@ class TestPrintTextResultHasQuality:
         )
         result = CombinedResult(findings=(finding,), quality=None)
         with display.console.capture() as cap:
-            display.print_text_result(result, elapsed_ms=0, ascii_mode=True, verbose=False, project_root=tmp_path)
+            display.print_text_result(
+                RunContext(), result, elapsed_ms=0, ascii_mode=True, verbose=False, project_root=tmp_path
+            )
         out = cap.get()
         # The file-group block renders only after _render_findings_and_scorecard passes the
         # L401 has_quality guard; `and -> or` there evaluates bool(None.compliance_band) and
@@ -528,7 +531,13 @@ class TestPrintTextResultHasQuality:
         error = None if retryable is None else FunnelError(error="timeout" if retryable else "invalid_api_key")
         with display.console.capture() as cap:
             display.print_text_result(
-                result, elapsed_ms=0, ascii_mode=True, verbose=False, project_root=tmp_path, funnel_error=error
+                RunContext(),
+                result,
+                elapsed_ms=0,
+                ascii_mode=True,
+                verbose=False,
+                project_root=tmp_path,
+                funnel_error=error,
             )
         lines = cap.get().rstrip("\n").split("\n")
         at = lines.index("  Zed notice text")
@@ -551,6 +560,7 @@ class TestPrintTextResultHasQuality:
         result = CombinedResult(findings=(finding,), quality=None)
         with display.console.capture() as cap:
             display.print_text_result(
+                RunContext(),
                 result,
                 elapsed_ms=0,
                 ascii_mode=True,
@@ -592,6 +602,7 @@ class TestItemHealthGating:
 
         with item_scorecard.console.capture() as cap:
             display._render_findings_and_scorecard(
+                RunContext(),
                 result,
                 rmap,
                 ascii_mode=True,
@@ -619,7 +630,9 @@ class TestElementNamerBuiltOnce:
         )
         result = CombinedResult(findings=findings, quality=None)
         with display.console.capture():
-            display.print_text_result(result, elapsed_ms=0, ascii_mode=True, verbose=True, project_root=tmp_path)
+            display.print_text_result(
+                RunContext(), result, elapsed_ms=0, ascii_mode=True, verbose=True, project_root=tmp_path
+            )
         assert len(calls) == 1
 
     @pytest.mark.unit
@@ -630,6 +643,7 @@ class TestElementNamerBuiltOnce:
         finding = FindingItem(file=str(tmp_path / "A.md"), line=3, severity="warning", rule="R", message="m")
         with display.console.capture():
             display.print_text_result(
+                RunContext(),
                 CombinedResult(findings=(finding,), quality=None),
                 elapsed_ms=0,
                 ascii_mode=True,
@@ -661,7 +675,9 @@ class TestAliasFilesRenderOneCard:
             ),
             quality=None,
         )
-        display.print_text_result(result, elapsed_ms=0, ascii_mode=True, verbose=False, project_root=tmp_path)
+        display.print_text_result(
+            RunContext(), result, elapsed_ms=0, ascii_mode=True, verbose=False, project_root=tmp_path
+        )
         out = capsys.readouterr().out
         assert "AGENTS.md (+CLAUDE.md)" in out
         # One card: the alias has no card of its own, and its footer counts the findings rendered.
@@ -697,7 +713,7 @@ class TestGroupHeaderStatesScannedCount:
             findings=(_finding(".claude/rules/a.md"), _finding("CLAUDE.md")), quality=QualityResult()
         )
         display.print_text_result(
-            result, elapsed_ms=0, ascii_mode=True, verbose=False, ruleset_map=rmap, project_root=tmp_path
+            RunContext(), result, elapsed_ms=0, ascii_mode=True, verbose=False, ruleset_map=rmap, project_root=tmp_path
         )
         out = capsys.readouterr().out
         assert "Rules (3):" in out  # the Summary surface row

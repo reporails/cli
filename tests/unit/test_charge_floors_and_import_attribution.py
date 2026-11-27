@@ -22,6 +22,7 @@ from reporails_cli.core.mapper import bio_pipeline
 from reporails_cli.core.mapper.annotate import check_specificity
 from reporails_cli.core.mapper.parse import tokenize
 from reporails_cli.core.mapper.pipeline import _tokenize_and_cache
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import Diagnostic, FileAnalysis, RulesetReport
 from reporails_cli.core.platform.dto.mapping import AtomTuple, Span
 from reporails_cli.core.platform.dto.ruleset import (
@@ -366,7 +367,9 @@ def test_a_finding_on_an_imported_instruction_names_its_file_and_line(tmp_path: 
             ),
         )
     )
-    messages = [d.message for d in name_imported_instructions(report, rmap, tmp_path).per_file[0].diagnostics]
+    messages = [
+        d.message for d in name_imported_instructions(RunContext(), report, rmap, tmp_path).per_file[0].diagnostics
+    ]
     assert messages == [
         brief,
         f'{brief} (from docs/style.md:3: "Use `pnpm` for installs.")',

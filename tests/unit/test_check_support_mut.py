@@ -46,9 +46,9 @@ def test_resolve_rule_token_maps_slug_to_id(monkeypatch: pytest.MonkeyPatch) -> 
     fake_rule = SimpleNamespace(slug="my-slug", id="CORE:0001")
     monkeypatch.setattr(
         "reporails_cli.interfaces.cli.explain_support.load_all_rules",
-        lambda: [fake_rule],
+        lambda _run: [fake_rule],
     )
-    assert _resolve_rule_token("my-slug") == "CORE:0001"
+    assert _resolve_rule_token(RunContext(), "my-slug") == "CORE:0001"
 
 
 @pytest.mark.unit
@@ -58,9 +58,9 @@ def test_resolve_rule_token_unknown_slug_returns_token(monkeypatch: pytest.Monke
     fake_rule = SimpleNamespace(slug="my-slug", id="CORE:0001")
     monkeypatch.setattr(
         "reporails_cli.interfaces.cli.explain_support.load_all_rules",
-        lambda: [fake_rule],
+        lambda _run: [fake_rule],
     )
-    assert _resolve_rule_token("other-slug") == "other-slug"
+    assert _resolve_rule_token(RunContext(), "other-slug") == "other-slug"
 
 
 @pytest.mark.unit

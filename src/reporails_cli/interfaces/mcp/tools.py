@@ -17,7 +17,6 @@ from reporails_cli.core.pipeline.check_one import (
     check_path,
     model_refusal,
     resolve_scan_target,
-    rules_missing_message,
 )
 from reporails_cli.core.pipeline.named_targets import shown_paths, unchecked_paths
 from reporails_cli.core.pipeline.server_gate import server_gate
@@ -53,17 +52,17 @@ def _unknown_agent_error(agent: str) -> JsonObject:
     return {"error": f"Unknown agent: {agent}", "known_agents": [*sorted(get_known_agents())]}
 
 
-def _rules_missing_payload() -> JsonObject:
-    """The reply when the rules folder is missing or has no `core` rules."""
+def _rules_missing_payload(message: str) -> JsonObject:
+    """The reply when the rules folder is missing or has no `core` rules; `message` says why."""
 
-    return {"needs_install": True, "message": rules_missing_message()}
+    return {"needs_install": True, "message": message}
 
 
 def refusal_payload(refusal: Refusal) -> JsonObject:
     """The structured reply for a path that was not checked."""
     match refusal.kind:
         case "rules_missing":
-            return _rules_missing_payload()
+            return _rules_missing_payload(refusal.text)
         case "unknown_agent":
             return _unknown_agent_error(refusal.agent)
         case "empty_project":
@@ -98,7 +97,7 @@ def _server_refusal(run: RunContext) -> Refusal | None:
     passed_at = _gate_passed.get("at")
     if passed_at is not None and time.monotonic() - passed_at < HANDSHAKE_REUSE_S:
         return None
-    refusal = server_gate("mcp", partial(handshake, tier=run.tier(), fetch=http_get))
+    refusal = server_gate(run, "mcp", partial(handshake, tier=run.tier(), fetch=http_get))
     if refusal is None:
         _gate_passed["at"] = time.monotonic()
     else:
@@ -172,7 +171,9 @@ def unpaid_signed_in_reply(payload: JsonObject) -> bool:
     return tiers_unpaid(tier if isinstance(tier, str) else None, funnel_tier if isinstance(funnel_tier, str) else None)
 
 
-def format_run(run: CheckRun, *, full: bool, targets: TargetReport = json_formatter.NO_TARGET_REPORT) -> JsonObject:
+def format_run(
+    run: RunContext, checked: CheckRun, *, full: bool, targets: TargetReport = json_formatter.NO_TARGET_REPORT
+) -> JsonObject:
     """The `validate` payload of a finished check. Unless `full` is set it is bounded to a
     top-N-per-file envelope (aggregate stats + surface_health stay whole), so a large repo stays under
     the harness per-tool-result token cap. A server funnel rejection is carried as a top-level `funnel`
@@ -180,16 +181,16 @@ def format_run(run: CheckRun, *, full: bool, targets: TargetReport = json_format
     `brief_unavailable`) can name the real cause instead of a bare "produced no map".
     `targets` lists the named targets nothing was checked for, each with its reason."""
     payload = json_formatter.format_combined_result(
-        run.result,
-        ruleset_map=run.ruleset_map,
-        project_root=run.scope.scan_root,
-        file_type_by_path=run.scope.file_type_by_path,
+        checked.result,
+        ruleset_map=checked.ruleset_map,
+        project_root=checked.scope.scan_root,
+        file_type_by_path=checked.scope.file_type_by_path,
         targets=targets,
     )
-    payload = with_host_hooks(_attach_funnel(payload, run.funnel_error), run.result)
-    if run.mapper_error is not None:
-        payload["mapper_error"] = run.mapper_error
-    return payload if full else mcp_formatter.bound_validate_payload(payload)
+    payload = with_host_hooks(_attach_funnel(payload, checked.funnel_error), checked.result)
+    if checked.mapper_error is not None:
+        payload["mapper_error"] = checked.mapper_error
+    return payload if full else mcp_formatter.bound_validate_payload(run, payload)
 
 
 def _left_out_targets(
@@ -253,7 +254,7 @@ def run_pipeline_for_path(
             checked = checked._replace(unevaluated=_left_out_targets(run, given, project_root, report))
         return refusal_payload(checked), None, None
     targets = report(checked.scope.instruction_files) if report is not None else TargetReport()
-    payload = format_run(checked, full=full, targets=targets)
+    payload = format_run(run, checked, full=full, targets=targets)
     if keep_shown is not None and "files" in payload:
         scope = checked.scope
         payload = keep_shown(payload, shown_paths(scope.scan_root, named.narrow, (), scope.file_type_by_path))

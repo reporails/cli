@@ -16,13 +16,14 @@ from reporails_cli.core.mapper.model_manifest import ModelFetchError
 from reporails_cli.core.mapper.model_store import ensure_models_available
 from reporails_cli.core.platform.adapters.http_get import http_get
 from reporails_cli.core.platform.config.bootstrap import env_int
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FunnelError
 from reporails_cli.interfaces.cli.helpers import console
 
 logger = logging.getLogger(__name__)
 
 
-def _heal_authed(funnel_error: object) -> bool:
+def _heal_authed(run: RunContext, funnel_error: object) -> bool:
     """True when `--heal` may write fixes this run.
 
     A key string being present is not enough on its own: when the server rejected
@@ -32,7 +33,7 @@ def _heal_authed(funnel_error: object) -> bool:
     present key authed, exactly as before.
     """
 
-    return heal_signed_in(funnel_error.error if isinstance(funnel_error, FunnelError) else None)
+    return heal_signed_in(run, funnel_error.error if isinstance(funnel_error, FunnelError) else None)
 
 
 def _ensure_model_or_exit() -> bool:

@@ -16,6 +16,7 @@ from reporails_cli.core.discovery.agents import (
     get_known_agents,
 )
 from reporails_cli.core.platform.config.config import agent_config_at
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.discovery import DetectedAgent
 from reporails_cli.core.platform.dto.models import Category, Check, Rule, RuleType, Severity
 from reporails_cli.core.platform.dto.results import AgentConfig
@@ -239,7 +240,7 @@ class TestLoadRulesExcludes:
 
         use_agent_configs({"test": {"excludes": ["CORE:S:0001"]}})
         with patch("reporails_cli.core.platform.rules.registry._agent_prefixes", return_value=frozenset({"OTHER"})):
-            rules = load_rules([tmp_path], agent="test")
+            rules = load_rules(RunContext(), [tmp_path], agent="test")
 
         assert "CORE:S:0001" not in rules
         assert "CORE:S:0002" in rules
@@ -258,7 +259,7 @@ class TestLoadRulesExcludes:
 
         use_agent_configs({"test": {"excludes": ["NONEXISTENT"]}})
         with patch("reporails_cli.core.platform.rules.registry._agent_prefixes", return_value=frozenset({"OTHER"})):
-            rules = load_rules([tmp_path], agent="test")
+            rules = load_rules(RunContext(), [tmp_path], agent="test")
 
         assert "CORE:S:0001" in rules
 
@@ -274,7 +275,7 @@ class TestLoadRulesExcludes:
             "targets: '{{instruction_files}}'\nbacked_by:\n  - anthropic-docs\n---\n"
         )
 
-        rules = load_rules([tmp_path], agent="")
+        rules = load_rules(RunContext(), [tmp_path], agent="")
 
         assert "CORE:S:0001" in rules
 
@@ -299,7 +300,7 @@ class TestLoadRulesExcludes:
 
         use_agent_configs({"copilot": {"prefix": "COPILOT", "excludes": ["CLAUDE:*", "CODEX:*"]}})
         with patch("reporails_cli.core.platform.rules.registry._agent_prefixes", return_value=frozenset({"OTHER"})):
-            rules = load_rules([tmp_path], agent="copilot")
+            rules = load_rules(RunContext(), [tmp_path], agent="copilot")
 
         assert "CORE:S:0001" in rules
         assert "CLAUDE:S:0004" not in rules
@@ -326,7 +327,7 @@ class TestLoadRulesExcludes:
 
         use_agent_configs({"test": {"excludes": ["CORE:S:0001", "CLAUDE:*"]}})
         with patch("reporails_cli.core.platform.rules.registry._agent_prefixes", return_value=frozenset({"OTHER"})):
-            rules = load_rules([tmp_path], agent="test")
+            rules = load_rules(RunContext(), [tmp_path], agent="test")
 
         assert "CORE:S:0001" not in rules  # exact exclude
         assert "CORE:S:0002" in rules  # not excluded
@@ -378,7 +379,7 @@ class TestPrefixNamespaceFiltering:
         # Agent name is "myagent" but prefix is "MYPREFIX" — prefix should win
         use_agent_configs({"myagent": {"prefix": "MYPREFIX"}})
         with patch("reporails_cli.core.platform.rules.registry._agent_prefixes", return_value=frozenset({"OTHER"})):
-            rules = load_rules([tmp_path], agent="myagent")
+            rules = load_rules(RunContext(), [tmp_path], agent="myagent")
 
         assert "CORE:S:0001" in rules
         assert "MYPREFIX:S:0001" in rules
@@ -405,7 +406,7 @@ class TestPrefixNamespaceFiltering:
         # No prefix — agent.upper() = "CLAUDE" used for filtering
         use_agent_configs({"claude": {"excludes": []}})
         with patch("reporails_cli.core.platform.rules.registry._agent_prefixes", return_value=frozenset({"OTHER"})):
-            rules = load_rules([tmp_path], agent="claude")
+            rules = load_rules(RunContext(), [tmp_path], agent="claude")
 
         assert "CORE:S:0001" in rules
         assert "CLAUDE:S:0004" in rules

@@ -12,6 +12,7 @@ from reporails_cli.core.lint.suppression import (
     build_index,
     finding_surface,
 )
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import LocalFinding
 from reporails_cli.core.platform.rules.registry import load_rules
 from reporails_cli.core.platform.runtime.merger import merge_results
@@ -71,7 +72,7 @@ def _result(project: Path):
         LocalFinding("CLAUDE.md", 2, "warning", "CORE:C:0049", "ambiguous", source="client_check"),
         LocalFinding("CLAUDE.md", 4, "warning", "CORE:C:0049", "ambiguous", source="client_check"),
     ]
-    return merge_results([], findings, None, project_root=project)
+    return merge_results(RunContext(), [], findings, None, project_root=project)
 
 
 class TestApplySuppressions:
@@ -81,7 +82,7 @@ class TestApplySuppressions:
         result = _result(project)
         assert len(result.findings) == 2
 
-        out = apply_suppressions(result, project_root=project)
+        out = apply_suppressions(RunContext(), result, project_root=project)
 
         # Both directions: the annotated line is gone, the un-annotated sibling stays.
         lines = sorted(f.line for f in out.findings)
@@ -96,8 +97,8 @@ class TestApplySuppressions:
         findings = [
             LocalFinding("CLAUDE.md", 2, "warning", "CORE:C:0046", "conflict", source="client_check"),
         ]
-        result = merge_results([], findings, None, project_root=project)
-        out = apply_suppressions(result, project_root=project)
+        result = merge_results(RunContext(), [], findings, None, project_root=project)
+        out = apply_suppressions(RunContext(), result, project_root=project)
         assert len(out.findings) == 1
 
     @pytest.mark.unit
@@ -108,8 +109,8 @@ class TestApplySuppressions:
             "constraint first  <!-- ails-disable-line CORE:E:0003 -->\n", encoding="utf-8"
         )
         findings = [LocalFinding("CLAUDE.md", 1, "warning", "CORE:E:0003", "bold on term", source="client_check")]
-        result = merge_results([], findings, None, project_root=tmp_path)
-        out = apply_suppressions(result, project_root=tmp_path)
+        result = merge_results(RunContext(), [], findings, None, project_root=tmp_path)
+        out = apply_suppressions(RunContext(), result, project_root=tmp_path)
         assert out.findings == ()
 
     @pytest.mark.unit
@@ -119,8 +120,8 @@ class TestApplySuppressions:
         directive = "constraint first  <!-- ails-disable-line format bold -->\n"
         (tmp_path / "CLAUDE.md").write_text(directive, encoding="utf-8")
         findings = [LocalFinding("CLAUDE.md", 1, "warning", "CORE:E:0003", "bold on term", source="client_check")]
-        result = merge_results([], findings, None, project_root=tmp_path)
-        assert apply_suppressions(result, project_root=tmp_path).findings == result.findings
+        result = merge_results(RunContext(), [], findings, None, project_root=tmp_path)
+        assert apply_suppressions(RunContext(), result, project_root=tmp_path).findings == result.findings
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -130,8 +131,8 @@ class TestApplySuppressions:
             f"## Never commit secrets  <!-- ails-disable-line {token} -->\n", encoding="utf-8"
         )
         findings = [LocalFinding("CLAUDE.md", 1, "warning", "CORE:S:0039", "heading", source="content_query")]
-        result = merge_results([], findings, None, project_root=tmp_path)
-        out = apply_suppressions(result, project_root=tmp_path)
+        result = merge_results(RunContext(), [], findings, None, project_root=tmp_path)
+        out = apply_suppressions(RunContext(), result, project_root=tmp_path)
         assert out.findings == ()
 
     @pytest.mark.unit
@@ -139,8 +140,8 @@ class TestApplySuppressions:
     def test_no_directive_file_unchanged(self, tmp_path: Path) -> None:
         (tmp_path / "CLAUDE.md").write_text("plain prose\n", encoding="utf-8")
         findings = [LocalFinding("CLAUDE.md", 1, "warning", "CORE:C:0049", "x", source="client_check")]
-        result = merge_results([], findings, None, project_root=tmp_path)
-        out = apply_suppressions(result, project_root=tmp_path)
+        result = merge_results(RunContext(), [], findings, None, project_root=tmp_path)
+        out = apply_suppressions(RunContext(), result, project_root=tmp_path)
         assert out is result
 
     @pytest.mark.unit
@@ -148,7 +149,7 @@ class TestApplySuppressions:
     def test_default_alias_is_exact_rule_token(self, project: Path) -> None:
         # Only the rule id, its slug or its short token match.
         result = _result(project)
-        out = apply_suppressions(result, project_root=project)
+        out = apply_suppressions(RunContext(), result, project_root=project)
         assert sorted(f.line for f in out.findings) == [4]
 
 
@@ -202,8 +203,8 @@ class TestBuildIndex:
         main.write_text("@frag.md\nDo the thing.  <!-- ails-disable-line CORE:C:0049 -->\n", encoding="utf-8")
 
         findings = [LocalFinding("CLAUDE.md", 2, "warning", "CORE:C:0049", "ambiguous", source="client_check")]
-        result = merge_results([], findings, None, project_root=tmp_path)
-        out = apply_suppressions(result, project_root=tmp_path)
+        result = merge_results(RunContext(), [], findings, None, project_root=tmp_path)
+        out = apply_suppressions(RunContext(), result, project_root=tmp_path)
         assert out.findings == ()
 
 
@@ -322,9 +323,9 @@ class TestSurfaceMutations:
     def test_skill_under_memory_dir_finding_not_suppressed(self, tmp_path: Path) -> None:
         # The end-to-end consequence of the precedence fix: a surface-mutated rule's finding on
         # a skill file under `memory/` survives (it is a skill surface, not memory).
-        rules = load_rules()
+        rules = load_rules(RunContext())
         findings = [LocalFinding("skills/memory/SKILL.md", 1, "warning", "CORE:D:0003", "order", source="server")]
-        result = merge_results([], findings, None, project_root=tmp_path)
+        result = merge_results(RunContext(), [], findings, None, project_root=tmp_path)
         out = apply_surface_mutations(result, rules)
         assert len(out.findings) == 1
 
@@ -332,12 +333,12 @@ class TestSurfaceMutations:
     @pytest.mark.subsys_lint
     def test_memory_finding_dropped_offsurface_kept(self, tmp_path: Path) -> None:
         # CORE:D:0003 (instruction-ordering) carries surface_mutations {memory: applies false}.
-        rules = load_rules()
+        rules = load_rules(RunContext())
         findings = [
             LocalFinding("memory/MEMORY.md", 1, "warning", "CORE:D:0003", "order", source="server"),
             LocalFinding("CLAUDE.md", 1, "warning", "CORE:D:0003", "order", source="server"),
         ]
-        result = merge_results([], findings, None, project_root=tmp_path)
+        result = merge_results(RunContext(), [], findings, None, project_root=tmp_path)
         out = apply_surface_mutations(result, rules)
         surviving = {f.file for f in out.findings}
         assert not any(finding_surface(f.file) == "memory" for f in out.findings)
@@ -347,10 +348,10 @@ class TestSurfaceMutations:
     @pytest.mark.subsys_lint
     def test_client_check_reaches_mutated_rule(self, tmp_path: Path) -> None:
         # The client-side bold check reports under CORE:E:0003; the mutation must reach it.
-        rules = load_rules()
+        rules = load_rules(RunContext())
         finding = LocalFinding("memory/MEMORY.md", 1, "warning", "CORE:E:0003", "bold on term", source="client_check")
         findings = [finding]
-        result = merge_results([], findings, None, project_root=tmp_path)
+        result = merge_results(RunContext(), [], findings, None, project_root=tmp_path)
         out = apply_surface_mutations(result, rules)
         assert out.findings == ()
 
@@ -360,8 +361,8 @@ class TestSurfaceMutations:
         # "memory_frontmatter" (a client-check theory label, no shipped rule covers it)
         # declares no surface_mutations — it must stay armed on the memory surface, so the
         # filter cannot blanket-suppress the memory index.
-        rules = load_rules()
+        rules = load_rules(RunContext())
         findings = [LocalFinding("memory/MEMORY.md", 1, "warning", "memory_frontmatter", "fm", source="client_check")]
-        result = merge_results([], findings, None, project_root=tmp_path)
+        result = merge_results(RunContext(), [], findings, None, project_root=tmp_path)
         out = apply_surface_mutations(result, rules)
         assert len(out.findings) == 1

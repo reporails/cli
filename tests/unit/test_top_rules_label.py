@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.formatters.text import scorecard
 from reporails_cli.formatters.text.rule_meta import rule_label
 
@@ -26,7 +27,7 @@ def _render(result: object, width: int, monkeypatch: pytest.MonkeyPatch) -> str:
     monkeypatch.setattr(scorecard, "get_term_width", lambda: width)
     monkeypatch.setattr(scorecard.console, "width", width)
     with scorecard.console.capture() as cap:
-        scorecard._render_top_rules(result)
+        scorecard._render_top_rules(RunContext(), result)
     return cap.get()
 
 
@@ -36,7 +37,7 @@ def _render(result: object, width: int, monkeypatch: pytest.MonkeyPatch) -> str:
 def test_a_rule_row_carries_the_rule_title_not_a_fragment_of_one_message(
     width: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    title = (rule_label("CORE:E:0003") or {}).get("title", "")
+    title = (rule_label(RunContext(), "CORE:E:0003") or {}).get("title", "")
     assert title, "the registry has no title for the rule used by this test"
     findings = tuple(
         _Finding("CORE:E:0003", "Instruction 'authentication.py handler' is vague. Name the file.") for _ in range(3)

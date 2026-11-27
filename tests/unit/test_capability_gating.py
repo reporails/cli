@@ -13,6 +13,7 @@ from reporails_cli.core.platform.config.capabilities import (
     agent_capabilities,
     load_capability_matrix,
 )
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import Category, FileMatch, Rule, RuleType
 from reporails_cli.core.platform.policy.applicability import filter_by_capability
 from reporails_cli.core.platform.rules.registry import load_rules
@@ -113,18 +114,18 @@ class TestLoadRulesGating:
     @pytest.mark.subsys_lint
     @pytest.mark.parametrize("agent", ["claude", "codex", "cursor"])
     def test_memory_capable_agent_keeps_rule(self, agent: str) -> None:
-        rules = load_rules(agent=agent)
+        rules = load_rules(RunContext(), agent=agent)
         assert self.MEMORY_RULE in rules
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     @pytest.mark.parametrize("agent", ["aider", "warp"])
     def test_memory_lacking_agent_drops_rule(self, agent: str) -> None:
-        rules = load_rules(agent=agent)
+        rules = load_rules(RunContext(), agent=agent)
         assert self.MEMORY_RULE not in rules
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_agent_agnostic_scan_keeps_rule(self) -> None:
-        rules = load_rules(agent="")
+        rules = load_rules(RunContext(), agent="")
         assert self.MEMORY_RULE in rules

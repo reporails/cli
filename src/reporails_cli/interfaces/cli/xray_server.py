@@ -436,7 +436,7 @@ class XrayServer:
                 {
                     "path": str(target),
                     "findings": len(found),
-                    "lines": [finding_fields(f) for f in found],
+                    "lines": [finding_fields(run, f) for f in found],
                     "fix_command": f"ails check {shlex.quote(key)} --heal",
                 }
             )
@@ -463,7 +463,7 @@ class XrayServer:
             return XrayCheck("refused", HOME_SKIPPED), {}
         try:
             run = RunContext(git_check_ignore())
-            refusal = server_gate("xray", partial(handshake, tier=run.tier(), fetch=http_get))
+            refusal = server_gate(run, "xray", partial(handshake, tier=run.tier(), fetch=http_get))
             if refusal is not None:
                 return XrayCheck("refused", refusal.text), {}
             checked = self._check_path(str(self._root), run)

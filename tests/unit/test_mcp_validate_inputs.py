@@ -529,8 +529,8 @@ def _recorded_map(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
     loadings: dict[str, str] = {}
     real = check_one.build_scope_map
 
-    def spy(scope: Any, daemon: Any, models: Any) -> Any:
-        mapped, error = real(scope, daemon, models)
+    def spy(run: Any, scope: Any, daemon: Any, models: Any) -> Any:
+        mapped, error = real(run, scope, daemon, models)
         if mapped is not None:
             loadings.update({Path(record.path).name: record.loading for record in mapped.files})
         return mapped, error

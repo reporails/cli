@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FindingItem
 from reporails_cli.formatters.text import triage_view
 from reporails_cli.formatters.text.display_constants import element_namer
@@ -54,7 +55,7 @@ def _render(monkeypatch: pytest.MonkeyPatch, findings: list[FindingItem], regime
     monkeypatch.setattr(triage_view.console, "print", lambda *a, **k: lines.append(" ".join(str(x) for x in a)))
     sev_icons = {"error": "X", "warning": "!", "info": "i"}
     triage_view.print_file_card(
-        "CLAUDE.md", findings, triage_view.CardContext(sev_icons=sev_icons, verbose=verbose), regime
+        "CLAUDE.md", findings, triage_view.CardContext(sev_icons=sev_icons, verbose=verbose, run=RunContext()), regime
     )
     return "\n".join(lines)
 
@@ -203,10 +204,13 @@ class TestClientCheckRuleIds:
     def test_rule_docs_url_maps_agent_and_slug(self) -> None:
         from reporails_cli.formatters.text.rule_meta import rule_docs_url
 
-        assert rule_docs_url("CORE:E:0003") == "https://reporails.com/rules/core/formatting-regime"
-        assert rule_docs_url("CODEX:E:0001") == "https://reporails.com/rules/codex/agents-md-within-size-limit"
+        assert rule_docs_url(RunContext(), "CORE:E:0003") == "https://reporails.com/rules/core/formatting-regime"
+        assert (
+            rule_docs_url(RunContext(), "CODEX:E:0001")
+            == "https://reporails.com/rules/codex/agents-md-within-size-limit"
+        )
         # Bare labels / non-canonical tokens do not resolve to a docs page.
-        assert rule_docs_url("general") is None
+        assert rule_docs_url(RunContext(), "general") is None
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
@@ -452,6 +456,7 @@ class TestFileLevelOverlap:
                 verbose=True,
                 project_root=tmp_path,
                 element_of=element_namer(rmap, tmp_path),
+                run=RunContext(),
             ),
             classify_regime({}),
         )
@@ -508,6 +513,7 @@ class TestFileLevelOverlap:
                 verbose=True,
                 project_root=tmp_path,
                 element_of=element_namer(rmap, tmp_path),
+                run=RunContext(),
             ),
             classify_regime({}),
         )
@@ -547,6 +553,7 @@ class TestFileLevelOverlap:
                 verbose=True,
                 project_root=tmp_path,
                 element_of=element_namer(rmap, tmp_path),
+                run=RunContext(),
             ),
             classify_regime({}),
         )
@@ -566,6 +573,7 @@ class TestFileLevelOverlap:
                 verbose=verbose,
                 project_root=tmp_path,
                 element_of=element_namer(rmap, tmp_path) if rmap is not None else None,
+                run=RunContext(),
             ),
             classify_regime({"triage_tier": "partial"}),
         )
@@ -686,6 +694,7 @@ class TestFileLevelOverlap:
                 project_root=tmp_path,
                 element_of=element_namer(rmap, tmp_path),
                 partners_of=partner_lookup(cross, tmp_path),
+                run=RunContext(),
             ),
             classify_regime({}),
         )
@@ -722,6 +731,7 @@ class TestFileLevelOverlap:
                 verbose=True,
                 project_root=tmp_path,
                 element_of=element_namer(rmap, tmp_path),
+                run=RunContext(),
             ),
             classify_regime({}),
         )

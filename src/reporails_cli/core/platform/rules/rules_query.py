@@ -6,12 +6,15 @@ authoring-workflow order.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from fnmatch import fnmatch
 from functools import lru_cache
+from pathlib import Path
+from types import MappingProxyType
 
-from reporails_cli.core.platform.config.config import bundled_agent_config
-from reporails_cli.core.platform.config.vocabulary import load_capability_vocabulary
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import SEVERITY_ORDER, Category, Rule, Severity
-from reporails_cli.core.platform.rules.registry import apply_agent_excludes, get_rules_dir, load_rules_from_path
+from reporails_cli.core.platform.rules.registry import apply_agent_excludes, bundled_rules, load_rules_from_path
 
 _CATEGORY_ORDER: dict[Category, int] = {
     Category.STRUCTURE: 0,
@@ -23,31 +26,31 @@ _CATEGORY_ORDER: dict[Category, int] = {
 }
 
 
-def list_known_agents() -> list[str]:
+def list_known_agents(run: RunContext) -> list[str]:
     """Agent IDs declared under `framework/rules/<agent>/`, excluding `core`."""
-    root = get_rules_dir()
+    root = run.rules_root()
     if not root.exists():
         return []
     return sorted(p.name for p in root.iterdir() if p.is_dir() and p.name != "core" and not p.name.startswith("_"))
 
 
-def load_all_rules(agents: list[str] | None = None) -> list[Rule]:
+def load_all_rules(run: RunContext, agents: list[str] | None = None) -> list[Rule]:
     """Load CORE + every requested agent's rules; apply per-agent excludes."""
-    root = get_rules_dir()
+    root = run.rules_root()
     if not root.exists():
         return []
-    agent_ids = agents if agents is not None else list_known_agents()
+    agent_ids = agents if agents is not None else list_known_agents(run)
     by_id: dict[str, Rule] = {}
-    by_id.update(load_rules_from_path(root / "core"))
+    by_id.update(load_rules_from_path(run, root / "core"))
     for agent in agent_ids:
-        by_id.update(apply_agent_excludes(load_rules_from_path(root / agent), bundled_agent_config(agent)))
+        by_id.update(apply_agent_excludes(load_rules_from_path(run, root / agent), run.agent_config(agent)))
     return sorted(by_id.values(), key=lambda r: r.id)
 
 
-def capability_file_types(capability: str | list[str]) -> set[str]:
+def capability_file_types(run: RunContext, capability: str | list[str]) -> set[str]:
     """The config file types a capability word names: a config key itself, a word a user may
     type for one (`skill`, `agent`), or a display alias folding several (`memories`)."""
-    vocab = load_capability_vocabulary()
+    vocab = run.capability_vocabulary()
     caps = [capability] if isinstance(capability, str) else list(capability)
     targets: set[str] = set()
     for cap in caps:
@@ -56,9 +59,9 @@ def capability_file_types(capability: str | list[str]) -> set[str]:
     return targets
 
 
-def filter_rules_by_capability(rules: list[Rule], capability: str | list[str]) -> list[Rule]:
+def filter_rules_by_capability(run: RunContext, rules: list[Rule], capability: str | list[str]) -> list[Rule]:
     """Keep rules whose `match.type` includes any of the capabilities (or are universal)."""
-    targets = capability_file_types(capability)
+    targets = capability_file_types(run, capability)
     out: list[Rule] = []
     for rule in rules:
         if rule.match is None or rule.match.type is None:
@@ -88,42 +91,53 @@ def sort_rules_for_authoring(rules: list[Rule]) -> list[Rule]:
     )
 
 
-def rules_for_capability(capability: str, agents: list[str] | None = None) -> list[Rule]:
+def rules_for_capability(run: RunContext, capability: str, agents: list[str] | None = None) -> list[Rule]:
     """Composite: load + filter by capability + sort."""
-    return sort_rules_for_authoring(filter_rules_by_capability(load_all_rules(agents=agents), capability))
+    return sort_rules_for_authoring(filter_rules_by_capability(run, load_all_rules(run, agents=agents), capability))
 
 
-def find_rule_by_id(rule_id: str) -> Rule | None:
+@lru_cache(maxsize=4)
+def _rule_index(rules_root: str, excludes: tuple[tuple[str, tuple[str, ...]], ...]) -> Mapping[str, Rule]:
+    """Every bundled rule of a rules root by id: `core` plus each agent folder, minus the agent's `excludes` globs.
+
+    Cached per rules root and per set of excludes, so an edit to either reads fresh."""
+    by_id: dict[str, Rule] = {}
+    if not Path(rules_root).exists():
+        return MappingProxyType(by_id)
+    by_id.update(bundled_rules(rules_root, "core"))
+    for agent, patterns in excludes:
+        by_id.update(
+            {k: v for k, v in bundled_rules(rules_root, agent).items() if not any(fnmatch(k, pat) for pat in patterns)}
+        )
+    return MappingProxyType(by_id)
+
+
+def find_rule_by_id(run: RunContext, rule_id: str) -> Rule | None:
     """Return the rule with `rule_id`, or None."""
-    for rule in load_all_rules():
-        if rule.id == rule_id:
-            return rule
-    return None
+    root = run.rules_root()
+    excludes = tuple((agent, tuple(run.agent_config(agent).excludes)) for agent in list_known_agents(run))
+    return _rule_index(str(root), excludes).get(rule_id)
 
 
-@lru_cache(maxsize=256)
-def rule_title(rule_id: str) -> str:
+def rule_title(run: RunContext, rule_id: str) -> str:
     """The title of a bundled rule, or an empty string when none is known."""
-    rule = find_rule_by_id(rule_id)
+    rule = find_rule_by_id(run, rule_id)
     return (rule.title or "") if rule else ""
 
 
-@lru_cache(maxsize=256)
-def rule_category(rule_id: str) -> str:
+def rule_category(run: RunContext, rule_id: str) -> str:
     """The category (`structure` .. `governance`) of a bundled rule, or an empty string when none is known."""
-    rule = find_rule_by_id(rule_id)
+    rule = find_rule_by_id(run, rule_id)
     return rule.category.value if rule else ""
 
 
-@lru_cache(maxsize=256)
-def rule_severity(rule_id: str) -> str:
+def rule_severity(run: RunContext, rule_id: str) -> str:
     """The severity (`critical` .. `low`) of a bundled rule, or an empty string when none is known."""
-    rule = find_rule_by_id(rule_id)
+    rule = find_rule_by_id(run, rule_id)
     return rule.severity.value if rule else ""
 
 
-@lru_cache(maxsize=256)
-def rule_slug(rule_id: str) -> str:
+def rule_slug(run: RunContext, rule_id: str) -> str:
     """The slug of a bundled rule, or an empty string when none is known."""
-    rule = find_rule_by_id(rule_id)
+    rule = find_rule_by_id(run, rule_id)
     return (rule.slug or "") if rule else ""

@@ -14,6 +14,7 @@ import json
 
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.formatters.listed_reasons import listed_reason_text
 from reporails_cli.formatters.mcp import bound_validate_payload, with_rule_labels
 
@@ -43,7 +44,7 @@ def test_envelope_caps_findings_and_files_and_shrinks_payload():
     payload = _big_payload(n_files=60, per_file=40)
     full_size = len(json.dumps(payload))
 
-    bounded = bound_validate_payload(payload, per_file_limit=5, max_files=25)
+    bounded = bound_validate_payload(RunContext(), payload, per_file_limit=5, max_files=25)
 
     assert len(bounded["files"]) == 25, "file count must be capped"
     assert all(len(e["findings"]) <= 5 for e in bounded["files"].values()), "per-file findings must be capped"
@@ -56,7 +57,7 @@ def test_envelope_preserves_aggregate_and_true_counts_and_marks_truncated():
     """Aggregate fields stay whole; per-file `count` stays true; a `truncated` block is added."""
     payload = _big_payload(n_files=60, per_file=40)
 
-    bounded = bound_validate_payload(payload, per_file_limit=5, max_files=25)
+    bounded = bound_validate_payload(RunContext(), payload, per_file_limit=5, max_files=25)
 
     assert bounded["stats"] == payload["stats"]
     assert bounded["surface_health"] == payload["surface_health"]
@@ -72,11 +73,11 @@ def test_envelope_preserves_aggregate_and_true_counts_and_marks_truncated():
 def test_envelope_passes_through_small_and_error_payloads():
     """A small payload is returned unchanged; an error payload (no `files`) passes through."""
     small = _big_payload(n_files=2, per_file=2)
-    assert bound_validate_payload(small) == small
-    assert "truncated" not in bound_validate_payload(small)
+    assert bound_validate_payload(RunContext(), small) == small
+    assert "truncated" not in bound_validate_payload(RunContext(), small)
 
     err = {"error": "path_not_found"}
-    assert bound_validate_payload(err) == err
+    assert bound_validate_payload(RunContext(), err) == err
 
 
 def _workflow_payload(n_locations: int) -> dict:
@@ -122,7 +123,7 @@ def test_the_envelope_carries_the_workflow_as_a_location_index_without_findings(
     head's finding count."""
     payload = _workflow_payload(n_locations=30)
 
-    index = bound_validate_payload(payload)["workflow"]
+    index = bound_validate_payload(RunContext(), payload)["workflow"]
 
     assert all(set(loc) == _INDEX_KEYS for loc in index["locations"])
     assert index["locations"][0]["finding_count"] == 1
@@ -152,7 +153,7 @@ def test_the_index_stays_small_whatever_the_head_s_findings():
         }
         for i in range(1, 13)
     ]
-    assert len(json.dumps(bound_validate_payload(payload)["workflow"])) < 4_000
+    assert len(json.dumps(bound_validate_payload(RunContext(), payload)["workflow"])) < 4_000
 
 
 @pytest.mark.unit
@@ -165,7 +166,7 @@ def test_paid_envelope_is_workflow_first_and_withholds_the_finding_enumeration()
     payload = _workflow_payload(n_locations=3)
     payload["files"] = _big_payload(n_files=30, per_file=20)["files"]
 
-    bounded = bound_validate_payload(payload)
+    bounded = bound_validate_payload(RunContext(), payload)
 
     assert len(bounded["files"]) == 25, "the file-row cap applies in workflow mode too"
     assert bounded["truncated"]["files_total"] == 30
@@ -183,7 +184,7 @@ def test_paid_envelope_is_workflow_first_and_withholds_the_finding_enumeration()
 def test_anonymous_envelope_without_workflow_keeps_the_bounded_findings():
     """No workflow (anonymous) → the diagnosis + one-remedy-per-type findings stay the surface."""
     payload = _big_payload(n_files=60, per_file=40)
-    bounded = bound_validate_payload(payload, per_file_limit=5, max_files=25)
+    bounded = bound_validate_payload(RunContext(), payload, per_file_limit=5, max_files=25)
     assert all(len(e["findings"]) == 5 for e in bounded["files"].values())
 
 
@@ -194,7 +195,7 @@ def test_paid_envelope_keeps_the_file_row_cap() -> None:
     # directory) would otherwise grow the paid reply linearly with file count.
     payload = _workflow_payload(n_locations=2)
     payload["files"] = {f"memory/topic-{i:04d}.md": {"findings": [], "count": 3} for i in range(400)}
-    bounded = bound_validate_payload(payload)
+    bounded = bound_validate_payload(RunContext(), payload)
     assert len(bounded["files"]) == 25
     assert bounded["truncated"]["files_shown"] == 25
     assert bounded["truncated"]["files_total"] == 400
@@ -223,7 +224,7 @@ def test_paid_envelope_withholds_the_cross_file_rows_behind_full():
     payload["cross_file"] = _cross_file_rows(1200)
     payload["stats"] = {"cross_file_overlaps": 7, "cross_file_repetitions": 0}
 
-    bounded = bound_validate_payload(payload)
+    bounded = bound_validate_payload(RunContext(), payload)
 
     assert "cross_file" not in bounded
     assert bounded["stats"] == payload["stats"], "the pair counts stay whole"
@@ -237,7 +238,7 @@ def test_envelope_without_workflow_keeps_a_top_slice_of_cross_file_rows():
     payload = _big_payload(n_files=2, per_file=2)
     payload["cross_file"] = _cross_file_rows(300)
 
-    bounded = bound_validate_payload(payload, cross_file_limit=25)
+    bounded = bound_validate_payload(RunContext(), payload, cross_file_limit=25)
 
     assert bounded["cross_file"] == payload["cross_file"][:25]
     assert (bounded["truncated"]["cross_file_shown"], bounded["truncated"]["cross_file_total"]) == (25, 300)
@@ -250,7 +251,7 @@ def test_cross_file_rows_are_bounded_when_no_file_lists_a_finding():
     # Every finding silenced or filtered, while the server still returns the line-pair rows.
     payload = {"files": {}, "stats": {"total_findings": 0}, "cross_file": _cross_file_rows(300)}
 
-    bounded = bound_validate_payload(payload, cross_file_limit=25)
+    bounded = bound_validate_payload(RunContext(), payload, cross_file_limit=25)
 
     assert len(bounded["cross_file"]) == 25
     assert bounded["truncated"]["cross_file_total"] == 300
@@ -261,7 +262,7 @@ def test_cross_file_rows_are_bounded_when_no_file_lists_a_finding():
 def test_envelope_keeps_cross_file_rows_under_the_cap_untouched():
     payload = _big_payload(n_files=2, per_file=2)
     payload["cross_file"] = _cross_file_rows(4)
-    assert bound_validate_payload(payload) == payload
+    assert bound_validate_payload(RunContext(), payload) == payload
 
 
 def _cross_file_coordinate_rows(n: int) -> list[dict]:
@@ -281,7 +282,7 @@ def test_envelope_caps_cross_file_coordinates_like_cross_file():
     payload = _big_payload(n_files=2, per_file=2)
     payload["cross_file_coordinates"] = _cross_file_coordinate_rows(300)
 
-    bounded = bound_validate_payload(payload, cross_file_coord_limit=25)
+    bounded = bound_validate_payload(RunContext(), payload, cross_file_coord_limit=25)
 
     assert bounded["cross_file_coordinates"] == payload["cross_file_coordinates"][:25]
     assert bounded["truncated"]["cross_file_coordinates_shown"] == 25
@@ -294,7 +295,7 @@ def test_envelope_caps_cross_file_coordinates_like_cross_file():
 def test_cross_file_coordinates_are_bounded_when_no_file_lists_a_finding():
     payload = {"files": {}, "stats": {"total_findings": 0}, "cross_file_coordinates": _cross_file_coordinate_rows(46)}
 
-    bounded = bound_validate_payload(payload, cross_file_coord_limit=10)
+    bounded = bound_validate_payload(RunContext(), payload, cross_file_coord_limit=10)
 
     assert len(bounded["cross_file_coordinates"]) == 10
     assert bounded["truncated"]["cross_file_coordinates_total"] == 46
@@ -305,7 +306,7 @@ def test_cross_file_coordinates_are_bounded_when_no_file_lists_a_finding():
 def test_envelope_keeps_cross_file_coordinates_under_the_cap_untouched():
     payload = _big_payload(n_files=2, per_file=2)
     payload["cross_file_coordinates"] = _cross_file_coordinate_rows(4)
-    assert bound_validate_payload(payload) == payload
+    assert bound_validate_payload(RunContext(), payload) == payload
 
 
 @pytest.mark.unit
@@ -317,7 +318,7 @@ def test_paid_envelope_withholds_cross_file_coordinates_behind_full():
     payload = _workflow_payload(n_locations=3)
     payload["cross_file_coordinates"] = _cross_file_coordinate_rows(300)
 
-    bounded = bound_validate_payload(payload)
+    bounded = bound_validate_payload(RunContext(), payload)
 
     assert "cross_file_coordinates" not in bounded
     assert (
@@ -345,7 +346,7 @@ def test_unpaid_default_envelope_stays_under_the_16k_size_bar_on_a_large_project
     payload["cross_file_coordinates"] = _cross_file_coordinate_rows(46)
     payload["tier"] = "free"
 
-    bounded = bound_validate_payload(payload)
+    bounded = bound_validate_payload(RunContext(), payload)
     size_without_rules = len(json.dumps({k: v for k, v in bounded.items() if k != "rules"}))
 
     assert size_without_rules <= 16_000, f"bounded free-tier reply is {size_without_rules} chars"
@@ -367,7 +368,7 @@ def test_envelope_groups_listed_rules_sharing_one_reason_code():
         {"rule": "CORE:S:0002", "reason": "unbacked", "count": 2},
     ]
 
-    listed = bound_validate_payload(payload)["workflow"]["listed"]
+    listed = bound_validate_payload(RunContext(), payload)["workflow"]["listed"]
 
     assert listed == [
         {
@@ -391,7 +392,7 @@ def test_envelope_groups_listed_when_no_location_is_left():
         {"rule": "CORE:C:0005", "reason": "no-gain", "count": 1},
     ]
 
-    listed = bound_validate_payload(payload)["workflow"]["listed"]
+    listed = bound_validate_payload(RunContext(), payload)["workflow"]["listed"]
 
     assert listed == [
         {
@@ -408,7 +409,7 @@ def test_envelope_gives_an_unknown_reason_code_the_neutral_sentence():
     payload = _workflow_payload(n_locations=3)
     payload["workflow"]["listed"] = [{"rule": "CORE:E:0004", "reason": "brand-new-code", "count": 4}]
 
-    listed = bound_validate_payload(payload)["workflow"]["listed"]
+    listed = bound_validate_payload(RunContext(), payload)["workflow"]["listed"]
 
     assert listed == [
         {
@@ -432,7 +433,7 @@ def test_envelope_groups_listed_in_first_seen_reason_order():
         {"rule": "CORE:S:0003", "reason": "unbacked", "count": 1},
     ]
 
-    listed = bound_validate_payload(payload)["workflow"]["listed"]
+    listed = bound_validate_payload(RunContext(), payload)["workflow"]["listed"]
 
     assert [group["code"] for group in listed] == ["unbacked", "convention"]
     assert [group["reason"] for group in listed] == [listed_reason_text("unbacked"), listed_reason_text("convention")]
@@ -450,7 +451,7 @@ def test_envelope_grouped_listed_every_rule_still_resolves_in_the_rules_map():
         {"rule": "CORE:E:0003", "reason": "doc", "count": 1},
     ]
 
-    bounded = bound_validate_payload(payload)
+    bounded = bound_validate_payload(RunContext(), payload)
 
     assert {"CORE:E:0004", "CORE:E:0003"} <= set(bounded["rules"])
 
@@ -459,7 +460,7 @@ def test_envelope_grouped_listed_every_rule_still_resolves_in_the_rules_map():
 @pytest.mark.subsys_server
 def test_full_true_keeps_listed_ungrouped():
     """`full=true` never routes through `bound_validate_payload` (`server._run_validate`
-    calls `with_rule_labels(payload)` directly for it) — `listed` stays the server's own
+    calls `with_rule_labels(RunContext(), payload)` directly for it) — `listed` stays the server's own
     per-rule rows (`rule`, `reason`, `count`), same shape as `-f json`."""
     payload = _workflow_payload(n_locations=3)
     payload["workflow"]["listed"] = [
@@ -467,7 +468,7 @@ def test_full_true_keeps_listed_ungrouped():
         {"rule": "CORE:C:0005", "reason": "doc", "count": 1},
     ]
 
-    full = with_rule_labels(payload)
+    full = with_rule_labels(RunContext(), payload)
 
     assert full["workflow"]["listed"] == payload["workflow"]["listed"]
 
@@ -482,7 +483,7 @@ def test_a_targeted_workflow_keeps_each_kept_location_s_findings_and_relations()
     payload = _workflow_payload(n_locations=3)
     payload["workflow"]["targets"] = {"tokens": ["skills:skill-1"], "locations": [1], "of": 3}
 
-    bounded = bound_validate_payload(payload)["workflow"]
+    bounded = bound_validate_payload(RunContext(), payload)["workflow"]
 
     assert bounded["targets"] == {"tokens": ["skills:skill-1"], "locations": [1], "of": 3}
     for loc in bounded["locations"]:
@@ -500,7 +501,7 @@ def test_an_untargeted_workflow_still_drops_findings_and_relations():
     behaviour: no `findings` / `relations` key survives on any location."""
     payload = _workflow_payload(n_locations=3)
 
-    bounded = bound_validate_payload(payload)["workflow"]
+    bounded = bound_validate_payload(RunContext(), payload)["workflow"]
 
     assert "targets" not in bounded
     for loc in bounded["locations"]:
@@ -515,7 +516,7 @@ def test_a_targeted_view_of_one_location_keeps_detail():
     payload = _workflow_payload(n_locations=1)
     payload["workflow"]["targets"] = {"tokens": ["skills:skill-1"], "locations": [1], "of": 1}
 
-    bounded = bound_validate_payload(payload)["workflow"]
+    bounded = bound_validate_payload(RunContext(), payload)["workflow"]
 
     for loc in bounded["locations"]:
         assert "findings" in loc
@@ -567,7 +568,7 @@ def test_a_targeted_reply_over_the_size_bar_is_index_only_and_points_at_remedy_b
     and the `truncated.hint` names the call that serves the findings."""
     payload = _large_targeted_payload()
 
-    bounded = bound_validate_payload(payload)
+    bounded = bound_validate_payload(RunContext(), payload)
 
     assert _reply_size(bounded) <= 16_000
     assert all("findings" not in loc and "relations" not in loc for loc in bounded["workflow"]["locations"])
@@ -583,12 +584,12 @@ def test_a_targeted_reply_inlines_detail_only_while_it_fits():
     small = _workflow_payload(n_locations=6)
     small["workflow"]["targets"] = {"tokens": ["skills:*"], "locations": [1, 2, 3, 4, 5, 6], "of": 6}
 
-    kept = bound_validate_payload(small)["workflow"]["locations"]
+    kept = bound_validate_payload(RunContext(), small)["workflow"]["locations"]
 
     assert all("findings" in loc and "relations" in loc for loc in kept)
-    assert "remedy_brief(path, location, targets)" not in bound_validate_payload(small).get("truncated", {}).get(
-        "hint", ""
-    )
+    assert "remedy_brief(path, location, targets)" not in bound_validate_payload(RunContext(), small).get(
+        "truncated", {}
+    ).get("hint", "")
 
 
 @pytest.mark.unit
@@ -599,7 +600,7 @@ def test_a_targeted_view_with_no_files_or_cross_file_drops_detail_past_the_size_
     payload = _large_targeted_payload()
     payload["files"] = {}
 
-    bounded = bound_validate_payload(payload)
+    bounded = bound_validate_payload(RunContext(), payload)
 
     assert _reply_size(bounded) <= 16_000
     assert all("findings" not in loc for loc in bounded["workflow"]["locations"])
@@ -621,7 +622,7 @@ def test_an_oversize_targeted_reply_without_a_cut_list_still_names_remedy_brief(
         "relations": [],
     }
     reply = bound_validate_payload(
-        {"files": {}, "workflow": {"targets": {"tokens": ["@main"]}, "locations": [location]}}
+        RunContext(), {"files": {}, "workflow": {"targets": {"tokens": ["@main"]}, "locations": [location]}}
     )
     assert "findings" not in reply["workflow"]["locations"][0]
     assert "remedy_brief" in reply["truncated"]["hint"]
@@ -637,7 +638,7 @@ def test_envelope_keeps_the_format_version_and_the_unchecked_targets():
         "not_evaluated": [{"kind": "file", "file": "assets", "reason": "no_markdown"}],
     }
 
-    bounded = bound_validate_payload(payload)
+    bounded = bound_validate_payload(RunContext(), payload)
 
     assert bounded["format_version"] == 2
     assert bounded["not_evaluated"] == [{"kind": "file", "file": "assets", "reason": "no_markdown"}]

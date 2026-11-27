@@ -10,6 +10,7 @@ import pytest
 
 from reporails_cli.core.lint.suppression import apply_suppressions
 from reporails_cli.core.platform.adapters.workflow_wire import deserialize_workflow
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import (
     LocationFinding,
     RemediationWorkflow,
@@ -145,7 +146,7 @@ def _project(tmp_path: Path, silenced: tuple[str, ...]) -> Path:
 def _suppressed(tmp_path: Path, *silenced: str, workflow: RemediationWorkflow | None = None) -> RemediationWorkflow:
     root = _project(tmp_path, silenced)
     result = CombinedResult(findings=(), reply=ServerReply(workflow=workflow or _packed_workflow()))
-    out = apply_suppressions(result, project_root=root)
+    out = apply_suppressions(RunContext(), result, project_root=root)
     assert out.reply.workflow is not None
     return out.reply.workflow
 
@@ -301,5 +302,5 @@ def test_the_contract_rides_the_full_payload_but_not_the_bounded_view() -> None:
         "files": {"CLAUDE.md": {"count": 0, "findings": []}},
         "workflow": {"summary": "s", "preservation_contract": "stand-in contract", "locations": [_loc_wire([])]},
     }
-    assert "stand-in contract" not in str(bound_validate_payload(full))
+    assert "stand-in contract" not in str(bound_validate_payload(RunContext(), full))
     assert full["workflow"]["preservation_contract"] == "stand-in contract"

@@ -92,7 +92,7 @@ def assemble_result(run: RunContext, inp: AssembleInputs, exclusions: RunExclusi
     all_client_findings = inp.content_findings + inp.client_findings + memory_findings
     report = lint_result.report if lint_result else None
     if report is not None and inp.ruleset_map is not None:
-        report = name_imported_instructions(report, inp.ruleset_map, inp.scan_root)
+        report = name_imported_instructions(run, report, inp.ruleset_map, inp.scan_root)
 
     def _attach(merged: CombinedResult) -> CombinedResult:
         merged = replace(
@@ -107,6 +107,7 @@ def assemble_result(run: RunContext, inp: AssembleInputs, exclusions: RunExclusi
         )
 
     merged = merge_results(
+        run,
         inp.m_findings,
         all_client_findings,
         report,
@@ -119,8 +120,8 @@ def assemble_result(run: RunContext, inp: AssembleInputs, exclusions: RunExclusi
     # The workflow goes on first, so the rule set and the suppressions the author wrote apply to what it lists too.
     if lint_result is not None and lint_result.workflow is not None:
         merged = replace(merged, reply=replace(merged.reply, workflow=lint_result.workflow))
-    rules = _run_rules(inp)
-    result = stamp_served_tiers(_reported(inp, rules, merged, _attach), inp.scan_root)
+    rules = _run_rules(run, inp)
+    result = stamp_served_tiers(_reported(run, inp, rules, merged, _attach), inp.scan_root)
     # After the served tiers, so a config file's findings keep the tier their row carried.
     result = apply_config_listing(result, inp.scan_root, inp.project_config.heal_exclude)
     result = stamp_local_tiers(result, report.local_tiers if report is not None else (), inp.scan_root)
@@ -189,7 +190,9 @@ def imported_places(ruleset_map: RulesetMap, scan_root: Path) -> dict[tuple[str,
     return {key: (a.imported_from, a.imported_line) for key, a in _imported_atoms(ruleset_map, scan_root).items()}
 
 
-def name_imported_instructions(report: RulesetReport, ruleset_map: RulesetMap, scan_root: Path) -> RulesetReport:
+def name_imported_instructions(
+    run: RunContext, report: RulesetReport, ruleset_map: RulesetMap, scan_root: Path
+) -> RulesetReport:
     """A finding on an instruction an `@path` import brings in names where it is written.
 
     Such an instruction has no line of its own in the importing file, so the finding
@@ -207,14 +210,14 @@ def name_imported_instructions(report: RulesetReport, ruleset_map: RulesetMap, s
         return (
             d
             if atom is None
-            else replace(d, message=(d.message or rule_title(d.rule)) + _imported_note(atom, scan_root))
+            else replace(d, message=(d.message or rule_title(run, d.rule)) + _imported_note(atom, scan_root))
         )
 
     per_file = tuple(replace(fa, diagnostics=tuple(_named(d) for d in fa.diagnostics)) for fa in report.per_file)
     return replace(report, per_file=per_file)
 
 
-def reported_local_findings(inp: AssembleInputs) -> tuple[FindingItem, ...]:
+def reported_local_findings(run: RunContext, inp: AssembleInputs) -> tuple[FindingItem, ...]:
     """The local findings as they will be reported, before any server lint.
 
     Memory-index validation is folded in, and the same rule-set filter, inline suppressions,
@@ -225,24 +228,26 @@ def reported_local_findings(inp: AssembleInputs) -> tuple[FindingItem, ...]:
     if inp.ruleset_map is not None:
         memory_findings = validate_memory_files(inp.ruleset_map.files)
     merged = merge_results(
+        run,
         inp.m_findings,
         inp.content_findings + inp.client_findings + memory_findings,
         None,
         project_root=inp.scan_root,
     )
-    return tuple(_reported(inp, _run_rules(inp), merged).findings)
+    return tuple(_reported(run, inp, _run_rules(run, inp), merged).findings)
 
 
-def _run_rules(inp: AssembleInputs) -> dict[str, Rule]:
+def _run_rules(run: RunContext, inp: AssembleInputs) -> dict[str, Rule]:
     """The rules the run resolves across its agents, rule packages included."""
     rules: dict[str, Rule] = {}
     root = ConfiguredRoot(inp.scan_root, inp.project_config)
     for agent in _rule_agents(inp):
-        rules.update(load_rules(project=root, agent=agent))
+        rules.update(load_rules(run, project=root, agent=agent))
     return rules
 
 
 def _reported(
+    run: RunContext,
     inp: AssembleInputs,
     rules: dict[str, Rule],
     merged: CombinedResult,
@@ -257,11 +262,11 @@ def _reported(
     so ignoring either credential rule on a line keeps the other's finding.
     """
 
-    known = frozenset(r.id for r in load_all_rules())
+    known = frozenset(r.id for r in load_all_rules(run))
     result = apply_rule_set(merged, rules.keys(), known, project_root=inp.scan_root)
     result = attach(_drop_dependent(result, rules))
     imported = imported_places(inp.ruleset_map, inp.scan_root) if inp.ruleset_map is not None else None
-    result = apply_suppressions(result, project_root=inp.scan_root, imported=imported)
+    result = apply_suppressions(run, result, project_root=inp.scan_root, imported=imported)
     if rules:
         result = apply_surface_mutations(result, rules, project_root=inp.scan_root)
     return collapse_same_secret(result)
@@ -305,13 +310,13 @@ def _drop_dependent(result: CombinedResult, rules: dict[str, Rule]) -> CombinedR
     return drop_findings(result, kept)
 
 
-def _structural_ids(inp: AssembleInputs) -> frozenset[str]:
+def _structural_ids(run: RunContext, inp: AssembleInputs) -> frozenset[str]:
     """The bundled structural rule ids across the agents whose rules ran (bundled rules only)."""
 
-    return frozenset().union(*(structural_rule_ids(a) for a in _rule_agents(inp)))
+    return frozenset().union(*(structural_rule_ids(run, a) for a in _rule_agents(inp)))
 
 
-def lint_request_local(inp: AssembleInputs) -> tuple[list[LocalEntry], int]:
+def lint_request_local(run: RunContext, inp: AssembleInputs) -> tuple[list[LocalEntry], int]:
     """The local findings the diagnostics request carries, and the structural-rule total.
 
     One entry per reported local finding (see `reported_local_findings`). The rule-id sets are
@@ -321,7 +326,7 @@ def lint_request_local(inp: AssembleInputs) -> tuple[list[LocalEntry], int]:
     """
 
     agents = _rule_agents(inp)
-    structural_ids = _structural_ids(inp)
+    structural_ids = _structural_ids(run, inp)
     registry = load_registry()
 
     def _absolute(rel: str) -> str:
@@ -329,9 +334,9 @@ def lint_request_local(inp: AssembleInputs) -> tuple[list[LocalEntry], int]:
         return path.as_posix() if path is not None else rel
 
     entries = local_entries(
-        reported_local_findings(inp),
-        frozenset().union(*(file_level_check_ids(a) for a in agents)),
-        frozenset().union(*(registry_rule_ids(a) for a in agents)),
+        reported_local_findings(run, inp),
+        frozenset().union(*(file_level_check_ids(run, a) for a in agents)),
+        frozenset().union(*(registry_rule_ids(run, a) for a in agents)),
         _absolute,
         _local_finding_type_resolver(inp, registry),
     )

@@ -6,6 +6,7 @@ import pytest
 
 from reporails_cli.core.lint.content_checker import run_content_checks
 from reporails_cli.core.mapper.negative_headings import read_negative_headings
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import Category, Check, FileMatch, Rule, RuleType, Severity
 from reporails_cli.core.platform.dto.ruleset import Atom, FileRecord, RulesetMap, RulesetSummary
 
@@ -159,7 +160,7 @@ def test_shipped_heading_rule_reports_a_mapped_file_no_file_type_claims() -> Non
     from reporails_cli.core.platform.policy.matching import is_wildcard_match
     from reporails_cli.core.platform.rules.registry import load_rules
 
-    rules = load_rules(rules_paths=[Path(__file__).parents[2] / "framework" / "rules"])
+    rules = load_rules(RunContext(), rules_paths=[Path(__file__).parents[2] / "framework" / "rules"])
     rule = rules["CORE:S:0039"]
     assert rule.match is None or is_wildcard_match(rule.match)
 

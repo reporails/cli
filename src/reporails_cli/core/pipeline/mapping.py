@@ -56,8 +56,6 @@ from reporails_cli.core.mapper.models import Models
 from reporails_cli.core.mapper.reach import record_reach
 from reporails_cli.core.mapper.skills import record_skills
 from reporails_cli.core.pipeline.agent_listing import claimed_by_other, is_listed_file, kind_of
-from reporails_cli.core.platform.config.bootstrap import get_global_cache_dir
-from reporails_cli.core.platform.config.config import bundled_agent_config
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.http_get import HttpGet
 from reporails_cli.core.platform.dto.discovery import DetectedAgent, RunExclusions
@@ -141,9 +139,7 @@ def _loaded_types(run: RunContext, target: Path, files: list[Path], agents: list
     scan of `agents`) that a run agent whose config honours `@path` imports lists, each with the file type that
     agent's file types give it."""
 
-    importing = [
-        a.agent_type.id for a in agents if bundled_agent_config(a.agent_type.id).at_path_imports.value == "yes"
-    ]
+    importing = [a.agent_type.id for a in agents if run.agent_config(a.agent_type.id).at_path_imports.value == "yes"]
     if not importing:
         return {}
     with shared_dir_listings():
@@ -421,6 +417,7 @@ _MAP_LOCK = threading.Lock()
 
 
 def map_instruction_files(
+    run: RunContext,
     target: Path,
     instruction_files: list[Path],
     *,
@@ -458,17 +455,17 @@ def map_instruction_files(
     with _MAP_LOCK:
         emit = progress if progress is not None else (lambda _msg: None)
 
-        full_cache = FullMapCache(get_global_cache_dir())
+        full_cache = FullMapCache(run.home().cache_dir)
         identity = compute_identity(list(instruction_files), root=target, segmentation=mapper.segmentation)
         cached = full_cache.get(identity)
         if cached is not None:
             _apply_run_context(cached, stamp, target)
             return cached
 
-        daemon_status = _resolve_daemon(daemon, emit, models.fetch, spawn_daemon=spawn_daemon)
+        daemon_status = _resolve_daemon(run, daemon, emit, models.fetch, spawn_daemon=spawn_daemon)
 
         ruleset_map = _map_via_daemon_or_process(
-            daemon, daemon_status, list(instruction_files), target, models, mapper_cfg=mapper, emit=emit
+            run, daemon, daemon_status, list(instruction_files), target, models, mapper_cfg=mapper, emit=emit
         )
         if ruleset_map is not None:
             full_cache.put(identity, ruleset_map)  # the map as mapped; a later run with other agents decides again
@@ -477,7 +474,12 @@ def map_instruction_files(
 
 
 def _resolve_daemon(
-    transport: DaemonTransport, emit: Callable[[str], None], fetch: HttpGet, *, spawn_daemon: bool = True
+    run: RunContext,
+    transport: DaemonTransport,
+    emit: Callable[[str], None],
+    fetch: HttpGet,
+    *,
+    spawn_daemon: bool = True,
 ) -> DaemonStatus:
     """Attach to (or, when allowed, start) the global mapper daemon; return its status.
 
@@ -501,7 +503,7 @@ def _resolve_daemon(
         return DaemonStatus.ATTACHED
 
     try:
-        status = ensure_daemon(transport, fetch, emit=emit)
+        status = ensure_daemon(transport, fetch, run, emit=emit)
     except (ImportError, OSError):
         return DaemonStatus.UNAVAILABLE
 
@@ -515,6 +517,7 @@ def _resolve_daemon(
 
 
 def _map_via_daemon_or_process(
+    run: RunContext,
     transport: DaemonTransport,
     daemon_status: DaemonStatus,
     files: list[Path],
@@ -541,10 +544,11 @@ def _map_via_daemon_or_process(
         emit("Restarting Reporails...")
 
     emit("Loading tools...")
-    return _map_in_process(files, target, mapper_cfg.segmentation, models, progress=emit)
+    return _map_in_process(run.home().cache_dir, files, target, mapper_cfg.segmentation, models, progress=emit)
 
 
 def _map_in_process(
+    cache_dir: Path,
     instruction_files: list[Path],
     root: Path,
     segmentation: str,
@@ -578,7 +582,7 @@ def _map_in_process(
             return map_ruleset(
                 list(instruction_files),
                 root=root,
-                cache_dir=get_global_cache_dir(),
+                cache_dir=cache_dir,
                 segmentation=segmentation,
                 models=models,
                 progress=progress,

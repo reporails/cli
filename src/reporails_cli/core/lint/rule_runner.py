@@ -194,7 +194,7 @@ def run_m_probes(
     skill folder; when given, only those files are typed `skills`.
     """
     project = run.configured_root(project_dir)
-    rules = load_rules(project=project, agent=agent)
+    rules = load_rules(run, project=project, agent=agent)
     generic_scanning = project.config.generic_scanning
     classified = _classify_agent_files(
         project_dir,
@@ -230,12 +230,12 @@ def run_m_probes(
 
 
 def _replaced_core_rules(
-    project: ConfiguredRoot, agent_ids: list[str], core_rules: dict[str, Rule]
+    run: RunContext, project: ConfiguredRoot, agent_ids: list[str], core_rules: dict[str, Rule]
 ) -> dict[str, set[str]]:
     """For each core rule an agent's own rule supersedes, the agents whose rule replaces it."""
     replaced_by: dict[str, set[str]] = {}
     for agent_id in agent_ids:
-        for rule in load_rules(project=project, agent=agent_id).values():
+        for rule in load_rules(run, project=project, agent=agent_id).values():
             if rule.supersedes in core_rules:
                 replaced_by.setdefault(rule.supersedes, set()).add(agent_id)
     return replaced_by
@@ -281,9 +281,9 @@ def _project_wide_findings(
     agent's pass already reports them under the agent's rule.
     """
     project = run.configured_root(project_dir)
-    rules = load_rules(project=project, agent="")
+    rules = load_rules(run, project=project, agent="")
     seen = _files_by_first_agent(run, project_dir, project.config, pairs, skills=skills, exclusions=exclusions)
-    replaced_by = _replaced_core_rules(project, [agent_id for agent_id, _ in pairs if agent_id], rules)
+    replaced_by = _replaced_core_rules(run, project, [agent_id for agent_id, _ in pairs if agent_id], rules)
     groups: dict[frozenset[str], dict[str, Rule]] = {}
     for rule_id, rule in rules.items():
         groups.setdefault(frozenset(replaced_by.get(rule_id, ())), {})[rule_id] = rule
@@ -358,7 +358,7 @@ def run_content_quality_checks(
         return []
 
     project = run.configured_root(project_dir)
-    rules = load_rules(project=project, agent=agent)
+    rules = load_rules(run, project=project, agent=agent)
 
     # Classify files so content_checker can respect rule.match targeting
     classified: list[ClassifiedFile] = []

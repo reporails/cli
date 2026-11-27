@@ -16,6 +16,7 @@ from rich.text import Text
 from reporails_cli.core.classify.generic_type import GENERIC_TYPE_NAME, STANDALONE_TYPE_NAME
 from reporails_cli.core.discovery.agent_surfaces import agent_main_literal_paths, agent_rule_surface_markers
 from reporails_cli.core.platform.config.api_key import has_api_key
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FileAnalysis, FindingItem, FindingSeverity
 from reporails_cli.core.platform.dto.models import CATEGORY_CODES
 from reporails_cli.core.platform.dto.platform import CombinedResult
@@ -405,24 +406,26 @@ def _fit(text: str, width: int) -> str:
     return cut.rstrip() + "…"
 
 
-def _rule_label(rule: str, message: str) -> str:
+def _rule_label(run: RunContext, rule: str, message: str) -> str:
     """What a Top-rules row says about a rule: its title, else the message's first sentence."""
-    return rule_title(rule) or _first_sentence(message)
+    return rule_title(run, rule) or _first_sentence(message)
 
 
-def _top_rule_row(rule: str, count: int, severity: str, message: str, widths: tuple[int, int, int]) -> str:
+def _top_rule_row(
+    run: RunContext, rule: str, count: int, severity: str, message: str, widths: tuple[int, int, int]
+) -> str:
     """One Top-rules row; `widths` is (rule column, count column, snippet) in characters."""
     rule_w, count_w, snippet_w = widths
     label = _RULE_SEVERITY_LABEL.get(severity, severity)
-    snippet = _fit(_rule_label(rule, message), snippet_w)
+    snippet = _fit(_rule_label(run, rule, message), snippet_w)
     # Hyperlink the ID but pad by its visible length — the link markup is zero-width.
-    url = rule_docs_url(rule)
+    url = rule_docs_url(run, rule)
     rule_cell = f"[link={url}]{rule}[/link]" if url else rule
     pad = " " * max(0, rule_w - len(rule))
     return f"    {rule_cell}{pad} x{count:<{count_w}} {label}  {snippet}"
 
 
-def _render_top_rules(result: CombinedResult, verbose: bool = True) -> None:
+def _render_top_rules(run: RunContext, result: CombinedResult, verbose: bool = True) -> None:
     """Render the Top-rules block in the whole-repo scorecard.
 
     Outside verbose output the documentation conventions are left out, as they are in the file cards.
@@ -443,7 +446,7 @@ def _render_top_rules(result: CombinedResult, verbose: bool = True) -> None:
     fixed = 4 + rule_w + 1 + count_w + 1 + 6 + 2
     snippet_w = max(20, tw - fixed - 2)
     for rule, count, severity, message in rows:
-        console.print(_top_rule_row(rule, count, severity, message, (rule_w, count_w, snippet_w)))
+        console.print(_top_rule_row(run, rule, count, severity, message, (rule_w, count_w, snippet_w)))
 
 
 def _render_results_summary(
@@ -542,6 +545,7 @@ def _render_tier_footer(result: CombinedResult, tier: str) -> None:
 
 
 def print_scorecard(
+    run: RunContext,
     result: CombinedResult,
     has_quality: bool,
     *,
@@ -563,11 +567,11 @@ def print_scorecard(
 
     console.print(f"  [dim]\u2500\u2500 Summary {HRULE}[/dim]\n")
 
-    _render_verdict_block(result, has_quality, elapsed_ms, hint_errors=hint_errors, verbose=verbose)
+    _render_verdict_block(run, result, has_quality, elapsed_ms, hint_errors=hint_errors, verbose=verbose)
     _render_agent_and_level(result, agent)
     _render_health_bars(has_quality, scope, detail)
 
-    _render_top_rules(result, verbose)
+    _render_top_rules(run, result, verbose)
 
     _render_results_summary(result, hint_errors, hint_warnings, detail.project_root, detail.element_of)
 

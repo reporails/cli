@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.lint.harness import fixture_mapper
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.lint import LintError
 from reporails_cli.core.platform.dto.models import Check, FileTypeDeclaration
 from tests.fake_models import no_models
@@ -1372,9 +1373,7 @@ def _copy_rules(tmp_path: Path, *slug_dirs: str) -> Path:
     """A rules root with the bundled agent configs and the named bundled rule dirs (`core/<slug>`, `claude/<slug>`)."""
     import shutil
 
-    from reporails_cli.core.platform.rules.registry import get_rules_dir
-
-    bundled = get_rules_dir()
+    bundled = RunContext().rules_root()
     root = tmp_path / "rules"
     for agent in ("core", "claude"):
         (root / agent).mkdir(parents=True)
@@ -1396,7 +1395,7 @@ class TestChecksARuleRuns:
 
         root = _copy_rules(tmp_path, "core/hook-valid-event-types", "claude/hook-valid-event-types")
         child_id = "CLAUDE:S:0005"
-        ails_check = {c.id for c in compile_rules([load_rules([root], agent="claude")[child_id]]).checks}
+        ails_check = {c.id for c in compile_rules([load_rules(RunContext(), [root], agent="claude")[child_id]]).checks}
 
         results = run_harness(root, models=no_models())
 

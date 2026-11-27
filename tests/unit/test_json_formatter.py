@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import (
     CrossFileCoordinate,
     FindingItem,
@@ -657,7 +658,7 @@ class TestExcludedBlock:
         from reporails_cli.formatters.mcp import bound_validate_payload
 
         data = format_combined_result(_result(omissions=Omissions(excluded_dirs=("agents",))))
-        assert bound_validate_payload(data)["excluded"] == {
+        assert bound_validate_payload(RunContext(), data)["excluded"] == {
             "dirs": ["agents"],
             "files": [],
             "imported_text_counted": False,

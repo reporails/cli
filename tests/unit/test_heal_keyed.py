@@ -60,6 +60,7 @@ def _run(
     if not path.exists():
         path.write_bytes(text.encode())
     m = map_instruction_files(
+        RunContext(),
         tmp_path,
         [path],
         spawn_daemon=False,
@@ -95,6 +96,7 @@ def test_bold_on_a_directive_becomes_italic_and_is_not_reported_again(tmp_path: 
     assert "Always run the *linter* before" in path.read_text()
     assert {f["rule_id"] for f in res.fixes} == {"bold", "format"}
     m = map_instruction_files(
+        RunContext(),
         tmp_path,
         [path],
         spawn_daemon=False,
@@ -134,6 +136,7 @@ def test_no_workflow_writes_nothing(tmp_path: Path) -> None:
     path = tmp_path / "CLAUDE.md"
     path.write_text(DOC)
     m = map_instruction_files(
+        RunContext(),
         tmp_path,
         [path],
         spawn_daemon=False,
@@ -277,7 +280,7 @@ def test_output_lists_decisions_and_put_back() -> None:
     res = KeyedResult(decisions=decisions, put_back=put_back)
     out = _Console()
     _output_heal_results(
-        [], [], dry_run=False, elapsed_ms=1.0, output_format="text", console=out, notices=(), keyed=res
+        RunContext(), [], [], dry_run=False, elapsed_ms=1.0, output_format="text", console=out, notices=(), keyed=res
     )
     text = "\n".join(out.lines)
     assert "place needs a decision" in text and "CLAUDE.md:5  category  " in text
@@ -285,7 +288,15 @@ def test_output_lists_decisions_and_put_back() -> None:
     buf = io.StringIO()
     with redirect_stdout(buf):
         _output_heal_results(
-            [], [], dry_run=False, elapsed_ms=1.0, output_format="json", console=out, notices=(), keyed=res
+            RunContext(),
+            [],
+            [],
+            dry_run=False,
+            elapsed_ms=1.0,
+            output_format="json",
+            console=out,
+            notices=(),
+            keyed=res,
         )
     data = json.loads(buf.getvalue())
     assert data["decisions"] == decisions and data["summary"]["decisions_count"] == 1
@@ -345,6 +356,7 @@ def test_heal_for_a_free_tier_reply_prints_the_pro_line(
 
     monkeypatch.setenv("AILS_API_KEY", "k")
     state = SimpleNamespace(
+        run=RunContext(),
         inputs=SimpleNamespace(heal=True),
         pipeline=SimpleNamespace(lint_result=SimpleNamespace(workflow=None), funnel_error=None),
         render=SimpleNamespace(heal_authed=False, result=SimpleNamespace(reply=SimpleNamespace(tier="free"))),
@@ -416,6 +428,7 @@ def test_a_file_whose_imports_expand_is_fixed_on_its_own_lines_only(tmp_path: Pa
     imported.write_text("Open settings.json and edit it.\nKeep notes short.\n")
     before = imported.read_bytes()
     m = map_instruction_files(
+        RunContext(),
         tmp_path,
         [main],
         spawn_daemon=False,
@@ -499,6 +512,7 @@ def test_a_repeated_line_is_removed_and_the_file_is_not_put_back(tmp_path: Path)
     )
     b.write_text("# Other\n\nUse `ruff` for linting.\n\nWrite tests first.\n")
     m = map_instruction_files(
+        RunContext(),
         tmp_path,
         [a, b],
         spawn_daemon=False,
@@ -535,6 +549,7 @@ def test_a_fix_on_one_instruction_is_not_judged_by_another_on_its_line(tmp_path:
         "# Demo\n\nRun build.sh before every commit.\n\nTry to keep functions short. Prefer small modules.\n"
     )
     m = map_instruction_files(
+        RunContext(),
         tmp_path,
         [path],
         spawn_daemon=False,
@@ -573,6 +588,7 @@ def test_two_fixes_on_one_line_are_both_applied(tmp_path: Path) -> None:
     path = tmp_path / "CLAUDE.md"
     path.write_text("# Demo\n\nAlways run the **linter** with build.sh before you commit.\n")
     m = map_instruction_files(
+        RunContext(),
         tmp_path,
         [path],
         spawn_daemon=False,
@@ -616,6 +632,7 @@ def test_a_rewrite_that_drops_an_import_line_fails_the_rewrite_check(tmp_path: P
         str(main),
         before,
         map_instruction_files(
+            RunContext(),
             tmp_path,
             [main],
             spawn_daemon=False,
@@ -629,6 +646,7 @@ def test_a_rewrite_that_drops_an_import_line_fails_the_rewrite_check(tmp_path: P
     after = "# Doc\n\nRun `pytest` before you commit.\n"
     main.write_text(after)
     fresh = map_instruction_files(
+        RunContext(),
         tmp_path,
         [main],
         spawn_daemon=False,
@@ -658,6 +676,7 @@ def test_a_repeated_line_is_not_removed_when_its_only_other_copy_is_an_import_of
     rules.write_text("# Rules\n\nKeep functions short.\n\nUse `ruff` for linting.\n")
     main.write_text("@AGENTS.md\n")
     m = map_instruction_files(
+        RunContext(),
         tmp_path,
         [rules, main],
         spawn_daemon=False,
@@ -690,6 +709,7 @@ def test_ops_folded_on_one_line_apply_in_any_order(tmp_path: Path, ops: tuple[st
     path = tmp_path / "CLAUDE.md"
     path.write_text("# Demo\n\nTry to run the **linter** with build.sh before you commit.\n")
     m = map_instruction_files(
+        RunContext(),
         tmp_path,
         [path],
         spawn_daemon=False,

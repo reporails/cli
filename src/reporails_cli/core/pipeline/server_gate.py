@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from reporails_cli.core.platform.config.bootstrap import env_flag, offline_requested
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FunnelError
 from reporails_cli.core.platform.dto.pipeline import Refusal
 from reporails_cli.core.platform.dto.ports import Handshaker
@@ -26,14 +26,15 @@ _REJECTED_MESSAGE = (
 )
 
 
-def server_gate(surface: Surface, handshake: Handshaker) -> Refusal | None:
+def server_gate(run: RunContext, surface: Surface, handshake: Handshaker) -> Refusal | None:
     """The `Refusal` when the server will not serve this caller, else `None`.
 
-    `handshake` asks the server. Nothing is asked when local checks only were requested or the run talks to a
-    local server (`AILS_DEV_MODE`). A reply that holds no verdict, or a key rejected moments after sign-in, lets
+    `handshake` asks the server. Nothing is asked when `run` requests local checks only or talks to a
+    local server (dev mode). A reply that holds no verdict, or a key rejected moments after sign-in, lets
     the run go on.
     """
-    if offline_requested() or env_flag("AILS_DEV_MODE"):
+    environment = run.environment()
+    if environment.offline or environment.dev_mode:
         return None
     answer = handshake(surface)
     match answer.status:

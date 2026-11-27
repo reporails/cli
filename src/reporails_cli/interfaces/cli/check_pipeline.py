@@ -61,7 +61,7 @@ def _flow_pipeline(state: CheckState) -> None:
     state.pipeline.stopwatch = Stopwatch()
 
     state.pipeline.stage_timer = get_stage_timer()
-    state.pipeline.stage_timer.reset()
+    state.pipeline.stage_timer.reset(enabled=state.run.environment().stage_timing)
 
     show_progress = sys.stdout.isatty() and state.targets.output_format not in MACHINE_READABLE_CHECK_FORMATS
     progress: Callable[[str], None] = (
@@ -83,6 +83,7 @@ def _flow_pipeline(state: CheckState) -> None:
                 spinner.update("[bold]Mapping...[/bold]")
             progress("Mapping instruction files...")
             state.pipeline.ruleset_map = map_instruction_files(
+                state.run,
                 state.targets.target,
                 state.scope.instruction_files,
                 progress=map_progress,
@@ -156,7 +157,7 @@ def _flow_server_lint(state: CheckState, spinner: Status | None) -> None:
     if state.pipeline.ruleset_map is None:
         response = offline_reply()
     else:
-        local, structural_required = lint_request_local(_assemble_inputs(state))
+        local, structural_required = lint_request_local(state.run, _assemble_inputs(state))
         response = AilsClient(state.run.tier()).lint(
             state.pipeline.ruleset_map, local, structural_required, root=state.targets.target
         )
@@ -220,4 +221,4 @@ def _flow_assemble(state: CheckState) -> None:
         state.render.display_result = state.render.result
         state.render.display_map = state.pipeline.ruleset_map
     shown = state.render.display_result
-    state.render.heal_regressions = heal_regressions(shown, state.targets.target)
+    state.render.heal_regressions = heal_regressions(shown, state.targets.target, state.run)

@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.formatters.mcp import bound_validate_payload
 from reporails_cli.formatters.mcp_view import (
     LOCATIONS_BUDGET,
@@ -248,7 +249,7 @@ def test_compression_counts_tiers_over_findings_and_cross_file() -> None:
         "cross_file": [{"file_1": "A.md", "impact_tier": "cosmetic"}],
         "workflow": {"locations": [_location(1), _location(2)]},
     }
-    assert bound_validate_payload(payload)["compression"] == {
+    assert bound_validate_payload(RunContext(), payload)["compression"] == {
         "findings": 5,
         "locations": 2,
         "moves_score": 2,
@@ -263,7 +264,7 @@ def test_compression_reads_the_leverage_a_real_payload_carries_per_file() -> Non
         "files": {"A.md": {"count": 2, "findings": [{"leverage": "gate_mover"}, {"leverage": "cosmetic"}]}},
         "workflow": {"locations": [_location(1)]},
     }
-    assert bound_validate_payload(payload)["compression"] == {
+    assert bound_validate_payload(RunContext(), payload)["compression"] == {
         "findings": 2,
         "locations": 1,
         "moves_score": 1,
@@ -280,7 +281,7 @@ def test_compression_counts_a_finding_in_a_file_and_a_location_once() -> None:
         "files": {"A.md": {"count": 1, "findings": [shared]}},
         "workflow": {"locations": [location]},
     }
-    assert bound_validate_payload(payload)["compression"] == {
+    assert bound_validate_payload(RunContext(), payload)["compression"] == {
         "findings": 1,
         "locations": 1,
         "moves_score": 1,
@@ -291,7 +292,9 @@ def test_compression_counts_a_finding_in_a_file_and_a_location_once() -> None:
 @pytest.mark.unit
 @pytest.mark.subsys_server
 def test_compression_absent_without_workflow() -> None:
-    assert "compression" not in bound_validate_payload({"files": {"A.md": {"count": 1, "findings": [{"rule": "x"}]}}})
+    assert "compression" not in bound_validate_payload(
+        RunContext(), {"files": {"A.md": {"count": 1, "findings": [{"rule": "x"}]}}}
+    )
 
 
 @pytest.mark.unit

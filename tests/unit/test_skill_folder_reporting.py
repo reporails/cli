@@ -270,7 +270,7 @@ class TestSkillFolderCounting:
         assert all(s.name != "Skills" for s in surfaces)
         with triage_view.console.capture() as cap:
             triage_view.print_file_card(
-                rel, [], triage_view.CardContext({}, False, project_root=tmp_path, skill_of=skill_of)
+                rel, [], triage_view.CardContext({}, False, project_root=tmp_path, skill_of=skill_of, run=RunContext())
             )
         assert rel in cap.get().splitlines()[0]  # named by its project-relative path, as a skill would be by "child"
 
@@ -369,14 +369,18 @@ class TestSkillFolderCounting:
         ):
             with triage_view.console.capture() as cap:
                 triage_view.print_file_card(
-                    rel, [], triage_view.CardContext({}, False, project_root=tmp_path, skill_of=skill_of)
+                    rel,
+                    [],
+                    triage_view.CardContext({}, False, project_root=tmp_path, skill_of=skill_of, run=RunContext()),
                 )
             assert expected in cap.get().splitlines()[0]
             assert "ails/ails" not in cap.get()
         with triage_view.console.capture() as cap:  # a raw, absolute finding path names the file the same way
             absolute = (tmp_path / "plugins/reporails/skills/ails/workflows/heal.md").as_posix()
             triage_view.print_file_card(
-                absolute, [], triage_view.CardContext({}, False, project_root=tmp_path, skill_of=skill_of)
+                absolute,
+                [],
+                triage_view.CardContext({}, False, project_root=tmp_path, skill_of=skill_of, run=RunContext()),
             )
         assert "ails/workflows/heal.md" in cap.get().splitlines()[0]
 
@@ -396,7 +400,9 @@ class TestSkillFolderCounting:
         for rel in (".claude/skills/tool/SKILL.md", ".claude/skills/tool/inner/SKILL.md"):
             with triage_view.console.capture() as cap:
                 triage_view.print_file_card(
-                    rel, [], triage_view.CardContext({}, False, project_root=tmp_path, skill_of=skill_of)
+                    rel,
+                    [],
+                    triage_view.CardContext({}, False, project_root=tmp_path, skill_of=skill_of, run=RunContext()),
                 )
             heads[rel] = cap.get().splitlines()[0]
         assert "tool/inner/SKILL.md" in heads[".claude/skills/tool/inner/SKILL.md"]
@@ -419,6 +425,7 @@ class TestSkillFolderCounting:
             result = CombinedResult(per_file_analysis=analyses, quality=QualityResult(display_score=7.0))
             with item_scorecard.console.capture() as cap:
                 display._render_findings_and_scorecard(
+                    RunContext(),
                     result,
                     rmap,
                     ascii_mode=True,

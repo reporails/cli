@@ -34,15 +34,19 @@ def _run_hook(args: list[str]) -> None:
         from reporails_cli.core.eventbus.port import subscribe
 
         # pylint: disable-next=import-outside-toplevel  # startup: the hook path must not load the CLI
+        from reporails_cli.core.platform.config.bootstrap import env_flag
+
+        # pylint: disable-next=import-outside-toplevel  # startup: the hook path must not load the CLI
         from reporails_cli.core.platform.observability.log_levels import configure_logging
 
         # pylint: disable-next=import-outside-toplevel  # startup: the hook path must not load the CLI
         from reporails_cli.core.platform.observability.stage_timer import get_stage_timer, mark_event
 
-        configure_logging(stage_timing_only=True)
+        stage_timing = env_flag("AILS_STAGE_TIMING")
+        configure_logging(stage_timing=stage_timing, stage_timing_only=True)
         agent = _hook_agent(args)
         subscribe(mark_event)
-        with get_stage_timer().run(f"hook {agent}"):
+        with get_stage_timer().run(f"hook {agent}", enabled=stage_timing):
             record_payload(agent, sys.stdin.buffer.read())
     except BaseException:  # pylint: disable=broad-exception-caught  # the hook must never fail or print into the agent's session
         pass

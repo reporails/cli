@@ -7,6 +7,7 @@ from collections.abc import Callable
 
 from reporails_cli.core.eventbus.port import PayloadRefused
 from reporails_cli.core.mapper.structure import top_level_sections
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.diagnostics import FindingItem
 from reporails_cli.core.platform.dto.xray_own import OWN_KEYS
@@ -95,15 +96,15 @@ def call_fields(session: XraySession, key: str) -> JsonObject | None:
     }
 
 
-def finding_fields(finding: FindingItem) -> JsonObject:
+def finding_fields(run: RunContext, finding: FindingItem) -> JsonObject:
     """One finding as the page shows it."""
     return {
         "line": finding.line,
         "rule": finding.rule,
         "message": finding.message,
         "severity": finding.severity,
-        "title": rule_title(finding.rule),
-        "category": rule_category(finding.rule),
-        "file_level": finding.check_id in file_level_check_ids() or finding.line == 0,
-        "docs_url": rule_docs_url(finding.rule),
+        "title": rule_title(run, finding.rule),
+        "category": rule_category(run, finding.rule),
+        "file_level": finding.check_id in file_level_check_ids(run) or finding.line == 0,
+        "docs_url": rule_docs_url(run, finding.rule),
     }

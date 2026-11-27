@@ -87,7 +87,7 @@ def resolve_capability_spec(
     instance resolves whatever is excluded, and a named subagent brings the skills it preloads
     that the exclusions keep. Raises `TargetError` when the spec names no file."""
     config = run.project_config(project_root)
-    if not capability_declared(capability, agent, config):
+    if not capability_declared(run, capability, agent, config):
         raise TargetError(
             "undeclared",
             capability,

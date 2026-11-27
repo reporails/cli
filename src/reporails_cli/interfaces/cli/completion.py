@@ -35,7 +35,7 @@ def complete_rule_token(incomplete: str) -> list[str]:
 
     needle = incomplete.lower()
     out: set[str] = set()
-    for rule in load_all_rules():
+    for rule in load_all_rules(RunContext()):
         if rule.id.lower().startswith(needle):
             out.add(rule.id)
         if rule.slug and rule.slug.startswith(needle):
@@ -63,7 +63,7 @@ def complete_capability(incomplete: str) -> list[str]:
 def complete_agent(incomplete: str) -> list[str]:
     """Complete an agent name (`claude`, `codex`, `copilot`, ...)."""
 
-    return sorted(a for a in list_known_agents() if a.startswith(incomplete))
+    return sorted(a for a in list_known_agents(RunContext()) if a.startswith(incomplete))
 
 
 @_no_candidates_when_config_unreadable

@@ -14,6 +14,7 @@ from collections.abc import Iterable
 import typer
 
 from reporails_cli.core.lint.rule_pages import load_rule_examples, rule_page_summary
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.config.vocabulary import load_capability_vocabulary
 from reporails_cli.core.platform.dto.models import CATEGORY_DISPLAY_ORDER, Rule, Severity
 from reporails_cli.core.platform.rules.rules_query import (
@@ -38,13 +39,14 @@ def list_checks(
 
     Each capability is reported as the config file type it names (`skill` reads as `skills`).
     """
+    run = RunContext()
     if capabilities:
         input_forms = load_capability_vocabulary().input_forms
         capabilities = [input_forms.get(c, c) for c in capabilities]
     agents = [agent] if agent else None
-    rules = load_all_rules(agents=agents)
+    rules = load_all_rules(run, agents=agents)
     if capabilities:
-        rules = filter_rules_by_capability(rules, capabilities)
+        rules = filter_rules_by_capability(run, rules, capabilities)
     if severity:
         rules = filter_rules_by_severity(rules, _parse_severity(severity))
     rules = sort_rules_for_authoring(rules)
@@ -78,7 +80,7 @@ def _print_text(rules: list[Rule], *, capabilities: list[str] | None, agent: str
     if not rules:
         console.print(f"[yellow]No checks match.[/yellow] capabilities={capabilities} agent={agent}")
         return
-    agent_tag = f" ({agent})" if agent else f" ({', '.join(list_known_agents())})"
+    agent_tag = f" ({agent})" if agent else f" ({', '.join(list_known_agents(RunContext()))})"
     console.print(f"[bold]Checks for {_scope_label(capabilities)}{agent_tag} — {len(rules)} applicable[/bold]")
     console.print()
     by_cat: dict[str, list[Rule]] = {}
@@ -145,7 +147,7 @@ def _payload(rules: list[Rule], *, capabilities: list[str] | None, agent: str | 
         "capability": capability_singular,
         "capabilities": list(capabilities) if capabilities else None,
         "agent": agent,
-        "agents_loaded": list_known_agents(),
+        "agents_loaded": list_known_agents(RunContext()),
         "count": len(rules),
         "checks": [rule_page_summary(r) for r in rules],
     }

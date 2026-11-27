@@ -11,13 +11,7 @@ from types import MappingProxyType
 
 import yaml
 
-from reporails_cli.core.platform.config.bootstrap import get_package_paths
-from reporails_cli.core.platform.config.capabilities import agent_capabilities
-from reporails_cli.core.platform.config.config import (
-    bundled_agent_config,
-    get_rules_path,
-    iter_agent_configs,
-)
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.errors import ConfigUnreadableError
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_str
 from reporails_cli.core.platform.dto.models import Check, Execution, FieldProblem, Rule, RuleRead, RuleType, Severity
@@ -34,8 +28,7 @@ from reporails_cli.core.platform.utils.utils import (
 logger = logging.getLogger(__name__)
 
 
-@lru_cache(maxsize=8)
-def structural_rule_ids(agent: str = "") -> frozenset[str]:
+def structural_rule_ids(run: RunContext, agent: str = "") -> frozenset[str]:
     """Bundled rule ids of the structural family — mechanical rules that run locally (bundled rules only).
 
     These check section / config / file presence and hygiene. Sourced from the registry
@@ -46,47 +39,40 @@ def structural_rule_ids(agent: str = "") -> frozenset[str]:
     `CORE:E:0001`) replaces it under the agent's id, so the no-agent (core-only) set
     would miss it and the finding under the agent's id would not be counted as structural.
     """
-    rules = load_rules(agent=agent)
+    rules = load_rules(run, agent=agent)
     return frozenset(
         rid for rid, rule in rules.items() if rule.type == RuleType.MECHANICAL and rule.execution == Execution.LOCAL
     )
 
 
-@lru_cache(maxsize=8)
-def registry_rule_ids(agent: str = "") -> frozenset[str]:
+def registry_rule_ids(run: RunContext, agent: str = "") -> frozenset[str]:
     """Every bundled rule id the registry defines under `agent` (bundled rules only; package rules are not in it)."""
-    return frozenset(load_rules(agent=agent))
+    return frozenset(load_rules(run, agent=agent))
 
 
-@lru_cache(maxsize=8)
-def file_level_check_ids(agent: str = "") -> frozenset[str]:
+def file_level_check_ids(run: RunContext, agent: str = "") -> frozenset[str]:
     """Ids of the bundled content checks that require something in a file (bundled rules only).
 
     A finding from one of these concerns the whole file: there is no line to point at.
     """
-    return file_level_ids(load_rules(agent=agent))
+    return file_level_ids(load_rules(run, agent=agent))
 
 
-def get_rules_dir() -> Path:
-    """Get rules directory (~/.reporails/rules/)."""
-    return get_rules_path()
-
-
-def load_rules_from_path(path: Path) -> dict[str, Rule]:
+def load_rules_from_path(run: RunContext, path: Path) -> dict[str, Rule]:
     """Load the rules of a single directory, returning {id: Rule}.
 
     A folder of the bundled rules is read once per process; any other directory is scanned on each call.
     """
     if not path.exists():
         return {}
-    rules_root = get_rules_path()
+    rules_root = run.rules_root()
     if path.parent == rules_root:
-        return dict(_bundled_rules(str(rules_root), path.name))
+        return dict(bundled_rules(str(rules_root), path.name))
     return _scan_rules(path)
 
 
 @lru_cache(maxsize=32)
-def _bundled_rules(rules_root: str, folder: str) -> Mapping[str, Rule]:
+def bundled_rules(rules_root: str, folder: str) -> Mapping[str, Rule]:
     """Every rule of one folder of a rules root, cached per rules root and folder (the bundle's identity)."""
     return MappingProxyType(_scan_rules(Path(rules_root) / folder))
 
@@ -224,6 +210,7 @@ def _scan_rules(path: Path) -> dict[str, Rule]:
 
 
 def _load_packages(
+    run: RunContext,
     root: Path,
     packages: list[str],
     bundled_ids: set[str],
@@ -235,7 +222,7 @@ def _load_packages(
     Raises ConfigUnreadableError naming the package and the ID on a collision.
     """
     loaded: dict[str, Rule] = {}
-    for pkg_path in get_package_paths(root, packages):
+    for pkg_path in run.package_paths(root, packages):
         name = pkg_path.name
         for rule_id, rule in _scan_rules(pkg_path).items():
             if rule_id in bundled_ids:
@@ -255,6 +242,7 @@ def _load_packages(
 
 
 def load_rules(
+    run: RunContext,
     rules_paths: list[Path] | None = None,
     agent: str = "",
     *,
@@ -262,7 +250,7 @@ def load_rules(
 ) -> dict[str, Rule]:
     """Load rules from directories, filtered by agent and project config."""
     if not rules_paths:
-        rules_paths = [get_rules_dir()]
+        rules_paths = [run.rules_root()]
 
     primary = rules_paths[0]
     extra_paths = rules_paths[1:]
@@ -273,25 +261,25 @@ def load_rules(
     rules: dict[str, Rule] = {}
 
     # 1. Load framework rules from primary path (core + selected agent)
-    rules.update(load_rules_from_path(primary / "core"))
+    rules.update(load_rules_from_path(run, primary / "core"))
 
     if agent:
-        rules.update(load_rules_from_path(primary / agent))
+        rules.update(load_rules_from_path(run, primary / agent))
 
     # 2. Load additional rule sources
     for extra in extra_paths:
         if extra.exists():
-            rules.update(load_rules_from_path(extra))
+            rules.update(load_rules_from_path(run, extra))
 
     # 2b. Load the project's rule packages after the framework rules: a package rule
     # reusing a bundled rule's ID (or another package's) stops the run.
     if project is not None:
-        rules.update(_load_packages(project.root, project.config.packages, set(rules), {}))
+        rules.update(_load_packages(run, project.root, project.config.packages, set(rules), {}))
 
     on_disk_ids = set(rules)
 
     # 3-4b2. Apply agent excludes, overrides, namespace filter, and capability gating.
-    rules = _filter_by_agent(rules, agent)
+    rules = _filter_by_agent(run, rules, agent)
 
     # 4c. Handle supersession: agent rules that supersede CORE rules
     # inherit the CORE checks and replace the CORE rule in the set.
@@ -322,7 +310,7 @@ def apply_agent_excludes(rules: dict[str, Rule], agent_config: AgentConfig) -> d
     return {k: v for k, v in rules.items() if not any(fnmatch(k, pat) for pat in agent_config.excludes)}
 
 
-def _filter_by_agent(rules: dict[str, Rule], agent: str) -> dict[str, Rule]:
+def _filter_by_agent(run: RunContext, rules: dict[str, Rule], agent: str) -> dict[str, Rule]:
     """Apply agent excludes, overrides, namespace filter, and capability gating.
 
     Excludes/overrides come from the agent's config; the namespace filter drops
@@ -330,16 +318,16 @@ def _filter_by_agent(rules: dict[str, Rule], agent: str) -> dict[str, Rule]:
     agent lacks per framework/capabilities_matrix.yml (no-op for an unknown or
     empty agent — see filter_by_capability).
     """
-    agent_config = bundled_agent_config(agent) if agent else AgentConfig()
+    agent_config = run.agent_config(agent) if agent else AgentConfig()
     rules = apply_agent_excludes(rules, agent_config)
     if agent_config.overrides:
         rules = _apply_agent_overrides(rules, agent_config.overrides)
 
     if agent:
         agent_prefix = agent_config.prefix or agent.upper()
-        known = _agent_prefixes()
+        known = _agent_prefixes(run)
         rules = {k: v for k, v in rules.items() if not _is_other_agent_rule(k, agent_prefix, known)}
-        rules = filter_by_capability(rules, agent_capabilities(agent))
+        rules = filter_by_capability(rules, run.agent_capabilities(agent))
 
     return rules
 
@@ -359,9 +347,9 @@ def infer_agent_from_rule_id(rule_id: str) -> str:
     return prefix.lower()
 
 
-def _agent_prefixes() -> frozenset[str]:
+def _agent_prefixes(run: RunContext) -> frozenset[str]:
     """The rule-id prefixes the bundled agent configs declare."""
-    return frozenset(p for _, data in iter_agent_configs(get_rules_dir()) if (p := as_str(data.get("prefix"))))
+    return frozenset(p for _, data in run.agent_configs() if (p := as_str(data.get("prefix"))))
 
 
 def _is_other_agent_rule(rule_id: str, agent_prefix: str, known_prefixes: frozenset[str]) -> bool:

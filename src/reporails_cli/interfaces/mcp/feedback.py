@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue, as_list, as_object
 from reporails_cli.core.platform.dto.diagnostics import walk_findings
 from reporails_cli.core.platform.rules.rules_query import rule_title
@@ -65,7 +66,7 @@ def _shaped(f: JsonObject) -> JsonObject:
     entry: JsonObject = {
         "rule": f.get("rule", ""),
         "line": f.get("line"),
-        "message": f.get("message") or rule_title(str(f.get("rule") or "")),
+        "message": f.get("message") or rule_title(RunContext(), str(f.get("rule") or "")),
         "impact_tier": f.get("impact_tier", ""),
     }
     if f.get("op"):

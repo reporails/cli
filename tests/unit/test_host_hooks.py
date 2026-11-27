@@ -249,9 +249,9 @@ def test_bundled_agent_config_without_the_key_reads_unconfirmed() -> None:
 def test_bounded_validate_reply_keeps_host_hooks() -> None:
     hooks = [{"agent": "claude", "event": "PreToolUse", "matcher": "Read", "tools": ["Read"]}]
     files = {f"f{i}.md": {"count": 1, "findings": [{"rule": "r", "line": 1}]} for i in range(40)}
-    bounded = bound_validate_payload({"files": files, "level": "L2", "host_hooks": hooks})
+    bounded = bound_validate_payload(RunContext(), {"files": files, "level": "L2", "host_hooks": hooks})
     assert bounded["host_hooks"] == hooks
-    assert bound_validate_payload({"files": {}, "host_hooks": hooks})["host_hooks"] == hooks
+    assert bound_validate_payload(RunContext(), {"files": {}, "host_hooks": hooks})["host_hooks"] == hooks
 
 
 @pytest.mark.unit

@@ -21,6 +21,7 @@ from reporails_cli.core.mapper.models import Models
 from reporails_cli.core.mapper.pipeline import map_ruleset
 from reporails_cli.core.mapper.serialize import ruleset_map_json
 from reporails_cli.core.platform.config.bootstrap import get_global_cache_dir, parse_idle_timeout_env
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.http_get import HttpGet
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_str, str_list
 from reporails_cli.core.platform.dto.ports import DaemonTransport
@@ -43,9 +44,9 @@ def _parse_idle_timeout() -> int | None:
 _IDLE_TIMEOUT_S: int | None = _parse_idle_timeout()
 
 
-def _init_daemon_process() -> None:
+def _init_daemon_process(run: RunContext) -> None:
     """Initialize daemon process: logging, PID file, ML noise suppression."""
-    configure_logging()
+    configure_logging(stage_timing=run.environment().stage_timing)
     # Drop any wall-clock backstop inherited from the forking `ails check` parent:
     # fork() clears the interval timer but the SIGALRM disposition carries over.
     if sys.platform != "win32":  # no SIGALRM/setitimer on Windows
@@ -73,7 +74,7 @@ def _start_model_warmup(fetch: HttpGet) -> tuple[Models, threading.Event]:
     return models, warmup_done
 
 
-def run_daemon(transport: DaemonTransport, fetch: HttpGet) -> None:
+def run_daemon(transport: DaemonTransport, fetch: HttpGet, run: RunContext) -> None:
     """Main daemon loop: warm models in the background, serve requests on `transport`.
 
     The socket is bound as soon as the warmup thread has started, so requests are accepted
@@ -88,7 +89,7 @@ def run_daemon(transport: DaemonTransport, fetch: HttpGet) -> None:
     if sys.platform == "win32":
         return
 
-    _init_daemon_process()
+    _init_daemon_process(run)
     models, warmup_done = _start_model_warmup(fetch)
 
     def _handle(request: JsonObject, send: Callable[[JsonObject], None]) -> JsonObject:
@@ -96,7 +97,7 @@ def run_daemon(transport: DaemonTransport, fetch: HttpGet) -> None:
         def _send_progress(msg: str) -> None:
             send({"type": "progress", "msg": msg})
 
-        with get_stage_timer().run(f"daemon {as_str(request.get('cmd', ''))}"):
+        with get_stage_timer().run(f"daemon {as_str(request.get('cmd', ''))}", enabled=run.environment().stage_timing):
             return _dispatch(request, models, warmup_done, _send_progress)
 
     remove_socket()

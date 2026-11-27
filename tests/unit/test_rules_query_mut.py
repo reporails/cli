@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import Category, Rule, RuleType, Severity
 from reporails_cli.core.platform.rules import rules_query
 from reporails_cli.core.platform.rules.rules_query import load_all_rules
@@ -35,10 +36,10 @@ def test_load_all_rules_applies_agent_excludes(
     """
     agent_rules = {"AGT:S:0001": _make_rule("AGT:S:0001"), "AGT:S:0002": _make_rule("AGT:S:0002")}
 
-    def fake_load(path: Path) -> dict[str, Rule]:
+    def fake_load(_run: object, path: Path) -> dict[str, Rule]:
         return {} if path.name == "core" else dict(agent_rules)
 
     monkeypatch.setattr(rules_query, "load_rules_from_path", fake_load)
     use_agent_configs({"agt": {"excludes": ["AGT:S:0002"]}}, root=tmp_path)
-    out = {r.id for r in load_all_rules(agents=["agt"])}
+    out = {r.id for r in load_all_rules(RunContext(), agents=["agt"])}
     assert out == {"AGT:S:0001"}

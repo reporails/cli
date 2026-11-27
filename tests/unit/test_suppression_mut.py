@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.lint.suppression import apply_suppressions
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import LocalFinding
 from reporails_cli.core.platform.runtime.merger import merge_results
 
@@ -32,9 +33,9 @@ def test_rebuilt_stats_count_each_severity_after_suppression(tmp_path: Path) -> 
         LocalFinding("CLAUDE.md", 5, "error", "CORE:C:0051", "kept", source="client_check"),
         LocalFinding("CLAUDE.md", 6, "info", "CORE:C:0052", "kept", source="client_check"),
     ]
-    result = merge_results([], findings, None, project_root=tmp_path)
+    result = merge_results(RunContext(), [], findings, None, project_root=tmp_path)
 
-    out = apply_suppressions(result, project_root=tmp_path)
+    out = apply_suppressions(RunContext(), result, project_root=tmp_path)
 
     assert out.stats.total_findings == 3
     assert out.stats.errors == 2

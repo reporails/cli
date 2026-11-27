@@ -31,6 +31,7 @@ from reporails_cli.interfaces.cli.helpers import _print_no_instruction_files, co
 from reporails_cli.interfaces.cli.output_formats import MACHINE_READABLE_CHECK_FORMATS
 
 if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
     from reporails_cli.interfaces.cli.check_flow import CheckState
 
 
@@ -48,13 +49,16 @@ def _notify_heal_scope_skips(n_skipped: int, output_format: str) -> None:
     )
 
 
-def _emit_heal_withheld(output_format: str, *, funnel_error: object, tier: str | None, server_replied: bool) -> None:
+def _emit_heal_withheld(
+    run: RunContext, output_format: str, *, funnel_error: object, tier: str | None, server_replied: bool
+) -> None:
     """Emit why --heal wrote nothing, in the active output format; the diagnosis is still complete.
 
     Under json/github the diagnosis owns stdout, so the notice goes to stderr — stdout stays a
     single valid JSON object the consumer can parse.
     """
     code, message = heal_withheld_for_run(
+        run,
         error=getattr(funnel_error, "error", None),
         tier=tier,
         funnel_tier=getattr(funnel_error, "tier", None),
@@ -169,6 +173,7 @@ def _emit_empty_run(state: CheckState) -> None:
             0.0,
             funnel_error=None,
             context=RenderContext(
+                run=state.run,
                 project_root=state.targets.target,
                 capability_paths=set(),
                 ascii_mode=state.inputs.ascii_mode,

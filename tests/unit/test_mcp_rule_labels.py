@@ -13,6 +13,7 @@ import json
 
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.formatters.mcp import bound_validate_payload, rules_block, with_rule_labels
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_server]
@@ -68,7 +69,7 @@ def _payload_with_findings() -> dict:
 def test_rules_block_carries_title_and_url_once_per_rule() -> None:
     """Every rule id named anywhere in the payload gets ONE `rules` entry — title + the
     `https://reporails.com/rules/core/<slug>` docs url — not one per finding."""
-    rules = rules_block(_payload_with_findings())
+    rules = rules_block(RunContext(), _payload_with_findings())
 
     assert rules[_KNOWN_1]["title"] == "Instruction Elaboration"
     assert rules[_KNOWN_1]["url"] == "https://reporails.com/rules/core/instruction-elaboration"
@@ -85,7 +86,7 @@ def test_rules_block_omits_an_unresolvable_rule_id() -> None:
     payload = _payload_with_findings()
     payload["files"]["a.md"]["findings"].append({"line": 9, "rule": _UNKNOWN, "message": "m9"})
 
-    rules = rules_block(payload)
+    rules = rules_block(RunContext(), payload)
 
     assert _UNKNOWN not in rules
     assert set(rules) == {_KNOWN_1, _KNOWN_2}
@@ -97,7 +98,7 @@ def test_rules_block_keys_a_client_check_finding_under_its_rule_id() -> None:
     """A client check reports under its rule id (`CORE:E:0003`), which keys the map."""
     payload = {"files": {"a.md": {"findings": [{"line": 1, "rule": "CORE:E:0003", "message": "m"}], "count": 1}}}
 
-    rules = rules_block(payload)
+    rules = rules_block(RunContext(), payload)
 
     assert set(rules) == {"CORE:E:0003"}
     assert "format" not in rules
@@ -107,7 +108,7 @@ def test_rules_block_keys_a_client_check_finding_under_its_rule_id() -> None:
 @pytest.mark.subsys_server
 def test_rules_block_key_set_is_sorted() -> None:
     payload = _payload_with_findings()
-    rules = rules_block(payload)
+    rules = rules_block(RunContext(), payload)
     assert list(rules) == sorted(rules)
 
 
@@ -115,7 +116,7 @@ def test_rules_block_key_set_is_sorted() -> None:
 @pytest.mark.subsys_server
 def test_with_rule_labels_adds_one_top_level_rules_object() -> None:
     payload = _payload_with_findings()
-    out = with_rule_labels(payload)
+    out = with_rule_labels(RunContext(), payload)
     assert set(out["rules"]) == {_KNOWN_1, _KNOWN_2}
     # everything else passes through untouched
     assert out["files"] == payload["files"]
@@ -126,8 +127,8 @@ def test_with_rule_labels_adds_one_top_level_rules_object() -> None:
 @pytest.mark.subsys_server
 def test_with_rule_labels_is_a_no_op_on_a_payload_with_no_rule_ids() -> None:
     err = {"error": "path_not_found"}
-    assert with_rule_labels(err) == err
-    assert "rules" not in with_rule_labels(err)
+    assert with_rule_labels(RunContext(), err) == err
+    assert "rules" not in with_rule_labels(RunContext(), err)
 
 
 @pytest.mark.unit
@@ -139,7 +140,7 @@ def test_bound_validate_payload_carries_rules_on_the_bounded_path() -> None:
     """
     payload = _payload_with_findings()
     del payload["workflow"]
-    bounded = bound_validate_payload(payload, per_file_limit=1, max_files=1)
+    bounded = bound_validate_payload(RunContext(), payload, per_file_limit=1, max_files=1)
     assert "rules" in bounded
     assert bounded["rules"][_KNOWN_1]["title"] == "Instruction Elaboration"
 
@@ -150,7 +151,7 @@ def test_bound_validate_payload_carries_rules_on_the_pass_through_path() -> None
     """A small payload that needs no truncation still gets the `rules` map added."""
     payload = _payload_with_findings()
     del payload["workflow"]
-    out = bound_validate_payload(payload)
+    out = bound_validate_payload(RunContext(), payload)
     assert set(out["rules"]) == {_KNOWN_1, _KNOWN_2}
 
 
@@ -162,7 +163,7 @@ def test_bound_validate_payload_drops_a_rule_id_the_workflow_strips_from_the_rep
     `workflow.listed`) no longer appears anywhere in the reply, so `rules` correctly omits
     it too. Only `_KNOWN_2` (named in `workflow.listed`) survives."""
     payload = _payload_with_findings()
-    bounded = bound_validate_payload(payload)
+    bounded = bound_validate_payload(RunContext(), payload)
     assert bounded["workflow"]["locations"][0]["finding_count"] == 1  # the count survives...
     assert set(bounded["rules"]) == {_KNOWN_2}, "...but the stripped finding's rule id does not"
 
@@ -176,7 +177,7 @@ def test_bound_validate_payload_carries_rules_from_workflow_listed_when_findings
     # Force many files so per-file findings are withheld (workflow-first), leaving `listed`
     # (CORE:E:0003) as the only surviving rule mention alongside the one indexed location's
     # true finding_count (no findings/relations survive the index).
-    bounded = bound_validate_payload(payload, max_files=1)
+    bounded = bound_validate_payload(RunContext(), payload, max_files=1)
     assert bounded["files"] == {} or all(e["findings"] == [] for e in bounded["files"].values())
     assert _KNOWN_2 in bounded["rules"], "workflow.listed's rule must still resolve"
 
@@ -200,7 +201,7 @@ def test_bounded_envelope_size_with_rule_labels_stays_bounded() -> None:
             for i in range(60)
         },
     }
-    bounded = bound_validate_payload(payload, per_file_limit=5, max_files=25)
+    bounded = bound_validate_payload(RunContext(), payload, per_file_limit=5, max_files=25)
     bounded_without_rules = {k: v for k, v in bounded.items() if k != "rules"}
     bounded_size = len(json.dumps(bounded))
     size_without_rules = len(json.dumps(bounded_without_rules))

@@ -18,6 +18,7 @@ from pathlib import Path, PurePosixPath
 from rich.console import Console
 
 from reporails_cli.core.lint.client_checks import PACKED_SENTENCE_RULE
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import SEVERITY_RANK, FindingItem, FindingSeverity, Hint
 from reporails_cli.core.platform.dto.ruleset import Atom, RulesetMap
 from reporails_cli.core.platform.runtime.merger import normalize_finding_path
@@ -51,6 +52,7 @@ class CardContext:
 
     sev_icons: dict[str, str]
     verbose: bool
+    run: RunContext = field(kw_only=True)
     project_root: Path = field(default_factory=Path.cwd)
     ruleset_map: RulesetMap | None = None
     hints_by_file: dict[str, list[Hint]] = field(default_factory=dict)
@@ -108,6 +110,7 @@ def _packed_children(findings: list[FindingItem]) -> dict[int, list[FindingItem]
 
 
 def _print_nested(
+    run: RunContext,
     children: Sequence[tuple[str, str, str, int]],
     sev_icons: dict[str, str],
     border: str,
@@ -119,7 +122,7 @@ def _print_nested(
         suffix = f" (\u00d7{count})" if count > 1 else ""
         text = truncate(f"{msg}{suffix}", msg_width - _NEST_INDENT).replace("[", "\\[")
         console.print(
-            f"  [dim]{border}[/dim]   {pad}{sev_icons.get(sev, ' ')} {text}  [dim]{linked_rule_id(rule)}[/dim]"
+            f"  [dim]{border}[/dim]   {pad}{sev_icons.get(sev, ' ')} {text}  [dim]{linked_rule_id(run, rule)}[/dim]"
         )
 
 
@@ -142,6 +145,7 @@ def _line_cell(line: int) -> str:
 
 
 def _render_structural_findings(
+    run: RunContext,
     structural: list[FindingItem],
     sev_icons: dict[str, str],
     verbose: bool,
@@ -155,13 +159,14 @@ def _render_structural_findings(
         icon = sev_icons.get(f.severity, " ")
         raw = f.message or ""
         msg = truncate(raw, msg_width).replace("[", "\\[")
-        rule_id = linked_rule_id(f.rule)
+        rule_id = linked_rule_id(run, f.rule)
         console.print(f"  [dim]{border}[/dim]   {icon} {_line_cell(f.line)}{msg}  [dim]{rule_id}[/dim]")
     if len(structural) > limit:
         console.print(f"  [dim]{border}     ... and {len(structural) - limit} more[/dim]")
 
 
 def _render_quality_verbose(
+    run: RunContext,
     findings: list[FindingItem],
     border: str,
     msg_width: int,
@@ -184,10 +189,10 @@ def _render_quality_verbose(
         line_ref = _line_cell(line)
         suffix = f" ({count}\u00d7)" if count > 1 else ""
         console.print(
-            f"  [dim]{border}     {line_ref}{truncate(f'{msg}{suffix}', msg_width)}  {linked_rule_id(rule)}[/dim]"
+            f"  [dim]{border}     {line_ref}{truncate(f'{msg}{suffix}', msg_width)}  {linked_rule_id(run, rule)}[/dim]"
         )
         if rule == PACKED_SENTENCE_RULE and nested.get(line):
-            _print_nested(_group_plain(nested.pop(line)), sev_icons or {}, border, msg_width)
+            _print_nested(run, _group_plain(nested.pop(line)), sev_icons or {}, border, msg_width)
 
 
 def _render_quality_compact(
@@ -283,6 +288,7 @@ def _triaged_entries(shown: tuple[TriageFinding, ...]) -> list[_RowEntry | _Pack
 
 
 def _print_row(
+    run: RunContext,
     row: tuple[str, str, str, int],
     sev_icons: dict[str, str],
     border: str,
@@ -294,11 +300,12 @@ def _print_row(
     suffix = f" (\u00d7{count})" if count > 1 else ""
     text = truncate(f"{msg}{suffix}", msg_width - len(line_ref)).replace("[", "\\[")
     console.print(
-        f"  [dim]{border}[/dim]   {sev_icons.get(sev, ' ')} {line_ref}{text}  [dim]{linked_rule_id(rule)}[/dim]"
+        f"  [dim]{border}[/dim]   {sev_icons.get(sev, ' ')} {line_ref}{text}  [dim]{linked_rule_id(run, rule)}[/dim]"
     )
 
 
 def _render_triaged(
+    run: RunContext,
     findings: list[FindingItem],
     sev_icons: dict[str, str],
     border: str,
@@ -308,13 +315,13 @@ def _render_triaged(
     result = triage(findings, verbose=False)
     for entry in _triaged_entries(result.shown):
         if isinstance(entry, _RowEntry):
-            _print_row(entry.row, sev_icons, border, msg_width)
+            _print_row(run, entry.row, sev_icons, border, msg_width)
             continue
         head = entry.head
         message = head.finding.message or AGGREGATE_LABELS.get(PACKED_SENTENCE_RULE, PACKED_SENTENCE_RULE)
         row = (head.display_severity, message, PACKED_SENTENCE_RULE, 1)
-        _print_row(row, sev_icons, border, msg_width, f"L{head.finding.line} ")
-        _print_nested(_group_shown(entry.children), sev_icons, border, msg_width)
+        _print_row(run, row, sev_icons, border, msg_width, f"L{head.finding.line} ")
+        _print_nested(run, _group_shown(entry.children), sev_icons, border, msg_width)
     if result.collapsed:
         n = len(result.collapsed)
         console.print(f"  [dim]{border}     ◦ +{n} more · -v to list[/dim]")
@@ -376,10 +383,9 @@ def _render_file_overlaps(findings: list[FindingItem], border: str, ctx: CardCon
     label = element_labels(best)
     ranked = sorted(best.items(), key=lambda kv: (-1 if kv[1] is None else -kv[1], label[kv[0].key]))
     texts = [f"overlaps {f'{pct}% ' if pct is not None else ''}with {label[e.key]}" for e, pct in ranked]
+    rule_cell = linked_rule_id(ctx.run, _FILE_OVERLAP_RULE)
     for text in texts or ["overlaps another file"]:
-        console.print(
-            f"  [dim]{border}     {text.replace('[', chr(92) + '[')}  {linked_rule_id(_FILE_OVERLAP_RULE)}[/dim]"
-        )
+        console.print(f"  [dim]{border}     {text.replace('[', chr(92) + '[')}  {rule_cell}[/dim]")
 
 
 def _render_card_body(
@@ -388,14 +394,16 @@ def _render_card_body(
     """Render the finding body: triaged when the file's token asks for it and a finding is graded, else neutral."""
     sev_icons, verbose = ctx.sev_icons, ctx.verbose
     if not verbose and is_triaged(findings, regime):
-        _render_triaged(findings, sev_icons, border, msg_width)
+        _render_triaged(ctx.run, findings, sev_icons, border, msg_width)
         return
     nested = _packed_children(findings) if verbose else {}
     nested_ids = {id(f) for fs in nested.values() for f in fs}
     structural = [f for f in findings if f.rule not in AGGREGATE_RULES and id(f) not in nested_ids]
-    _render_structural_findings(structural, sev_icons, verbose, border, msg_width)
+    _render_structural_findings(ctx.run, structural, sev_icons, verbose, border, msg_width)
     if verbose:
-        _render_quality_verbose([f for f in findings if id(f) not in nested_ids], border, msg_width, nested, sev_icons)
+        _render_quality_verbose(
+            ctx.run, [f for f in findings if id(f) not in nested_ids], border, msg_width, nested, sev_icons
+        )
     else:
         quality_counts: Counter[str] = Counter(aggregate_key(f) for f in findings if f.rule in AGGREGATE_RULES)
         _render_quality_compact(quality_counts, border, msg_width + 35)

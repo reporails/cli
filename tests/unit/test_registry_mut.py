@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import Category, Execution, Rule, RuleType
 from reporails_cli.core.platform.rules import registry as reg
 
@@ -67,11 +68,9 @@ def test_structural_rule_ids_requires_both_mechanical_and_local(monkeypatch):
         "M_SERVER": _rule("M_SERVER", type=RuleType.MECHANICAL, execution=Execution.SERVER),
         "D_LOCAL": _rule("D_LOCAL", type=RuleType.DETERMINISTIC, execution=Execution.LOCAL),
     }
-    monkeypatch.setattr(reg, "load_rules", lambda agent="": crafted)
-    reg.structural_rule_ids.cache_clear()
-    result = reg.structural_rule_ids("mutprobe-agent")
+    monkeypatch.setattr(reg, "load_rules", lambda _run, agent="": crafted)
+    result = reg.structural_rule_ids(RunContext(), "mutprobe-agent")
     assert result == frozenset({"M_LOCAL"})
-    reg.structural_rule_ids.cache_clear()
 
 
 # --- L246: _apply_supersession guard [or -> and] ---
@@ -174,7 +173,7 @@ def test_deferred_rule_is_not_loaded(tmp_path):
     mutant only skips when BOTH appear, so the deferred rule would load.
     """
     _write_rule_md(tmp_path, "_deferred/myrule", "CORE:S:0099")
-    result = reg.load_rules_from_path(tmp_path)
+    result = reg.load_rules_from_path(RunContext(), tmp_path)
     assert "CORE:S:0099" not in result
     assert result == {}
 
@@ -183,7 +182,7 @@ def test_deferred_rule_is_not_loaded(tmp_path):
 @pytest.mark.subsys_lint
 def test_normal_rule_is_loaded(tmp_path):
     _write_rule_md(tmp_path, "active/myrule", "CORE:S:0098")
-    result = reg.load_rules_from_path(tmp_path)
+    result = reg.load_rules_from_path(RunContext(), tmp_path)
     assert "CORE:S:0098" in result
 
 
@@ -210,7 +209,7 @@ def test_unreadable_rule_md_is_skipped_with_warning(tmp_path, caplog):
     os.chmod(bad_md, 0o000)
     try:
         with caplog.at_level("WARNING"):
-            result = reg.load_rules_from_path(tmp_path)
+            result = reg.load_rules_from_path(RunContext(), tmp_path)
     finally:
         os.chmod(bad_md, 0o644)
 
@@ -247,6 +246,6 @@ def test_inline_checks_win_over_checks_yml(tmp_path):
         "    pattern-regex: z\n",
         encoding="utf-8",
     )
-    result = reg.load_rules_from_path(tmp_path)
+    result = reg.load_rules_from_path(RunContext(), tmp_path)
     rule = result["CORE:S:0097"]
     assert [c.id for c in rule.checks] == ["CORE.S.0097.inline"]

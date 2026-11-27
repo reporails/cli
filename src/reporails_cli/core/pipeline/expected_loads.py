@@ -22,8 +22,6 @@ from reporails_cli.core.eventbus.store import prune
 from reporails_cli.core.mapper.inspect import SESSION_INVOCABLE_TYPES, file_read_by, load_registry
 from reporails_cli.core.mapper.labels import file_label
 from reporails_cli.core.mapper.memory_index import is_linked, memory_type
-from reporails_cli.core.platform.config.bootstrap import get_xray_log_dir
-from reporails_cli.core.platform.config.claude_settings import claude_instruction_files_mode
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue, as_object
 from reporails_cli.core.platform.dto.claude_modes import (
@@ -53,7 +51,7 @@ def expected_loads(run: RunContext, target: Path, plugins: Sequence[tuple[str, P
     exclusions = load_run_exclusions(run, root)
     project_config = run.project_config(root)
     registry = load_registry()
-    mode = claude_instruction_files_mode(root)
+    mode = run.claude().claude_instruction_files_mode(root)
     with shared_dir_listings():
         files, read_instructions, switched_off = _loaded_files(run, exclusions, root, registry, mode)
         candidates = discover_ungated(
@@ -79,7 +77,7 @@ def expected_loads(run: RunContext, target: Path, plugins: Sequence[tuple[str, P
         "version": 1,
         "agent": AGENT,
         "root": str(safe_resolve(root)),
-        "event_log_dir": str(get_xray_log_dir()),
+        "event_log_dir": str(run.home().xray_log_dir),
         "files": files,
         "invocable": invocable,
         "skipped": _skipped_rows(skipped, switched_off, root, registry, mode),

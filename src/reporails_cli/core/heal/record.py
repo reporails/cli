@@ -7,10 +7,9 @@ import json
 import logging
 from collections import Counter
 from collections.abc import Iterable, Mapping
-from datetime import UTC, datetime
 from pathlib import Path
 
-from reporails_cli.core.platform.config.bootstrap import get_heal_record_path
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_int, as_object, as_str, opt_float
 from reporails_cli.core.platform.dto.heal import HealedFile, HealRegression
 from reporails_cli.core.platform.dto.platform import CombinedResult
@@ -26,12 +25,12 @@ def _healed_file(entry: JsonObject) -> HealedFile:
     return HealedFile(opt_float(entry.get("score")), rules, as_str(entry.get("healed_at")))
 
 
-def read_record(root: Path) -> dict[str, HealedFile]:
+def read_record(root: Path, run: RunContext) -> dict[str, HealedFile]:
     """The project's heal record by project-relative path; empty when there is none.
 
     A record that cannot be read or is not a record gives one warning and counts as no record.
     """
-    path = get_heal_record_path(root)
+    path = run.heal_record_path(root)
     if not path.is_file():
         return {}
     try:
@@ -45,19 +44,19 @@ def read_record(root: Path) -> dict[str, HealedFile]:
         return {}
 
 
-def record_healed(root: Path, kept: Mapping[str, tuple[float | None, dict[str, int]]]) -> None:
+def record_healed(root: Path, kept: Mapping[str, tuple[float | None, dict[str, int]]], run: RunContext) -> None:
     """Upsert one entry per kept file (project-relative path -> score, per-rule finding counts), keeping
     the entries of every other file. Writes nothing when `kept` is empty."""
     if not kept:
         return
-    when = datetime.now(UTC).isoformat()
+    when = run.now().isoformat()
     files: dict[str, JsonObject] = {
         name: {"score": entry.score, "rules": dict(entry.rules), "healed_at": entry.healed_at}
-        for name, entry in read_record(root).items()
+        for name, entry in read_record(root, run).items()
     }
     for name, (score, rules) in kept.items():
         files[name] = {"score": score, "rules": dict(rules), "healed_at": when}
-    path = get_heal_record_path(root)
+    path = run.heal_record_path(root)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"files": files}, indent=2, sort_keys=True), encoding="utf-8")
 
@@ -106,10 +105,10 @@ def file_scores(result: CombinedResult, root: Path) -> dict[str, float]:
     }
 
 
-def heal_regressions(result: CombinedResult, root: Path) -> tuple[HealRegression, ...]:
+def heal_regressions(result: CombinedResult, root: Path, run: RunContext) -> tuple[HealRegression, ...]:
     """The healed files `result` (an `ails check` run of the project at `root`) shows slipping since the
     heal; none when the project has no heal record."""
-    record = read_record(root)
+    record = read_record(root, run)
     if not record:
         return ()
     rules_of: dict[str, list[str]] = {}

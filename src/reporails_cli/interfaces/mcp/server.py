@@ -260,7 +260,7 @@ async def _validate_reply(
         if is_retryable_reply(payload):
             state.full_payload, state.last_mtime_hash = None, ""
             state.consecutive_unchanged -= unchanged and not full
-            return payload if full else bound_validate_payload(payload)
+            return payload if full else bound_validate_payload(run, payload)
         # The run may have mapped other files than the last one did: store the fingerprint of
         # the list the next call will read, so the two compare like with like.
         state.last_mtime_hash = await asyncio.to_thread(
@@ -273,8 +273,8 @@ async def _validate_reply(
     payload = await asyncio.to_thread(with_preservation, payload, target, ruleset_map, score, scan_root)
     payload = await asyncio.to_thread(_with_feedback, payload, target, scan_root, project_root)
     if target.is_dir():
-        await asyncio.to_thread(record_kept_files, payload, scan_root)
-    return with_rule_labels(payload) if full else bound_validate_payload(payload)
+        await asyncio.to_thread(record_kept_files, payload, scan_root, run)
+    return with_rule_labels(run, payload) if full else bound_validate_payload(run, payload)
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -338,12 +338,17 @@ _VALIDATE_DESCRIPTION = (
 )
 
 
+def _stage_timing() -> bool:
+    """Whether stage timing is switched on in this process's environment."""
+    return RunContext().environment().stage_timing
+
+
 async def validate_reply(
     models: Models, ctx: ToolContext, path: str, full: bool, targets: list[str] | None
 ) -> CallToolResult:
     """Validate instruction files; see the tool description for the response shape."""
     touch_activity()
-    with get_stage_timer().run("mcp validate"):
+    with get_stage_timer().run("mcp validate", enabled=_stage_timing()):
         folder = await resolve_project_folder(path, ctx)
         if not isinstance(folder, ProjectFolder):
             return _result(folder)
@@ -366,7 +371,7 @@ _PREPARE_DESCRIPTION = (
 async def prepare_reply(models: Models, ctx: ToolContext, path: str, targets: list[str] | None) -> CallToolResult:
     """Map the files `validate` would check; see the tool description."""
     touch_activity()
-    with get_stage_timer().run("mcp prepare"):
+    with get_stage_timer().run("mcp prepare", enabled=_stage_timing()):
         folder = await resolve_project_folder(path, ctx)
         if not isinstance(folder, ProjectFolder):
             return _result(folder)
@@ -397,7 +402,7 @@ async def remedy_brief_reply(
 ) -> CallToolResult:
     """Return the rewrite brief for one workflow location; see the tool description."""
     touch_activity()
-    with get_stage_timer().run("mcp remedy_brief"):
+    with get_stage_timer().run("mcp remedy_brief", enabled=_stage_timing()):
         folder = await resolve_project_folder(path, ctx)
         if not isinstance(folder, ProjectFolder):
             return _result(folder)
@@ -427,9 +432,9 @@ _PREFLIGHT_DESCRIPTION = (
 async def preflight(capability: str, agent: str = "") -> CallToolResult:
     """Return workflow-ordered rules for authoring a file of `capability`."""
     touch_activity()
-    with get_stage_timer().run("mcp preflight"):
+    with get_stage_timer().run("mcp preflight", enabled=_stage_timing()):
         try:
-            return _result(preflight_tool(capability, agent))
+            return _result(preflight_tool(RunContext(git_check_ignore()), capability, agent))
         except ConfigUnreadableError as exc:
             return _result(_config_unreadable(exc))
 
@@ -447,9 +452,9 @@ async def explain(rule_id: str) -> str:
     Text-only by design: no structured output mirror. The unknown-rule error is a JSON string.
     """
     touch_activity()
-    with get_stage_timer().run("mcp explain"):
+    with get_stage_timer().run("mcp explain", enabled=_stage_timing()):
         try:
-            result = explain_tool(rule_id)
+            result = explain_tool(RunContext(git_check_ignore()), rule_id)
         except ConfigUnreadableError as exc:
             result = _config_unreadable(exc)
     return result if isinstance(result, str) else json.dumps(result)
@@ -469,7 +474,7 @@ _XRAY_ANNOTATIONS = ToolAnnotations(read_only_hint=False, idempotent_hint=True)
 async def xray(ctx: ToolContext, path: str = ".", session: str = "") -> CallToolResult:
     """Start the project's x-ray page in the background; see the tool description."""
     touch_activity()
-    with get_stage_timer().run("mcp xray"):
+    with get_stage_timer().run("mcp xray", enabled=_stage_timing()):
         folder = await resolve_project_folder(path, ctx)
         if not isinstance(folder, ProjectFolder):
             return _result(folder)
@@ -523,7 +528,7 @@ def build_server(models: Models) -> StrictArgsMCPServer:
 
 def main() -> None:
     """Entry point for the MCP server (stdio transport)."""
-    configure_logging()
+    configure_logging(stage_timing=_stage_timing())
     threading.Thread(target=_prewarm_models, name="model-prewarm", daemon=True).start()
     build_server(Models(http_get)).run("stdio")
 

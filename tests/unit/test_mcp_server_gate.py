@@ -19,7 +19,7 @@ def _fresh_gate(monkeypatch: pytest.MonkeyPatch) -> None:
 def _count_gate(monkeypatch: pytest.MonkeyPatch, answers: list[Refusal | None]) -> list[str]:
     calls: list[str] = []
 
-    def fake_gate(surface: str, _handshake: object) -> Refusal | None:
+    def fake_gate(_run: object, surface: str, _handshake: object) -> Refusal | None:
         calls.append(surface)
         return answers.pop(0)
 
@@ -61,10 +61,10 @@ def test_unreachable_reply_names_the_server_environment_not_a_flag(monkeypatch: 
     monkeypatch.delenv("AILS_DEV_MODE", raising=False)
     from reporails_cli.core.pipeline.server_gate import server_gate
 
-    refusal = server_gate("mcp", lambda _surface: Handshake("unreachable"))
+    refusal = server_gate(RunContext(), "mcp", lambda _surface: Handshake("unreachable"))
     assert refusal is not None
     assert "AILS_OFFLINE=1" in refusal.message
     assert "--offline" not in refusal.message
-    cli = server_gate("cli", lambda _surface: Handshake("unreachable"))
+    cli = server_gate(RunContext(), "cli", lambda _surface: Handshake("unreachable"))
     assert cli is not None
     assert "--offline" in cli.message

@@ -11,6 +11,7 @@ import pytest
 from typer.testing import CliRunner
 
 from reporails_cli.core.platform.adapters.daemon_socket import UnixDaemonSocket
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.pipeline import MapStamp
 from reporails_cli.core.platform.dto.results import MapperConfig
 from reporails_cli.interfaces.cli.main import app
@@ -173,6 +174,7 @@ def _serve_fixes(monkeypatch: pytest.MonkeyPatch, project: Path) -> None:
     instructions = project / "CLAUDE.md"
     settings = project / ".claude" / "settings.json"
     mapped = map_instruction_files(
+        RunContext(),
         project,
         [instructions],
         spawn_daemon=False,

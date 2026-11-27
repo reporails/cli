@@ -235,7 +235,7 @@ def test_a_finding_whose_dependency_reports_on_its_file_is_neither_shown_nor_sen
     )
 
     result = assemble_result(RunContext(), inputs)
-    entries, _total = lint_request_local(inputs)
+    entries, _total = lint_request_local(RunContext(), inputs)
 
     assert [f.rule for f in result.findings] == ["CORE:S:0002"]
     assert result.stats.total_findings == 1
@@ -256,7 +256,7 @@ def test_silencing_a_dependency_inline_does_not_bring_back_the_finding_that_depe
     )
 
     result = assemble_result(RunContext(), inputs)
-    entries, _total = lint_request_local(inputs)
+    entries, _total = lint_request_local(RunContext(), inputs)
 
     assert result.findings == ()
     assert entries == []

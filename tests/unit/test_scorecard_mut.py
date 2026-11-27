@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import Level
 from reporails_cli.core.platform.dto.platform import Omissions, ServerReply
 from reporails_cli.formatters.text.display_constants import element_namer
@@ -168,7 +169,7 @@ class TestVerdictBlock:
         # has_quality=False must render the n/a line, not a score; `and -> or` would
         # try to render the score from the present quality object.
         result = _Result(quality=_Quality(display_score=9.0), stats=_Stats())
-        out = _capture(_render_verdict_block, result, False, 0, 0.0)
+        out = _capture(_render_verdict_block, RunContext(), result, False, 0, 0.0)
         assert "n/a" in out  # kills L342 and -> or
 
     @pytest.mark.unit
@@ -179,7 +180,7 @@ class TestVerdictBlock:
         # "no scorable content" line, not raise `TypeError: float() ... NoneType`,
         # and must NOT read as the offline "server diagnostics unavailable" case.
         result = _Result(quality=_Quality(display_score=None), stats=_Stats())
-        out = _capture(_render_verdict_block, result, True, 0, 0.0)
+        out = _capture(_render_verdict_block, RunContext(), result, True, 0, 0.0)
         assert "n/a" in out
         assert "no scorable content" in out
         assert "server diagnostics unavailable" not in out
@@ -365,6 +366,7 @@ class TestPrintScorecardGating:
         ]
         out = _capture(
             print_scorecard,
+            RunContext(),
             _full_result(),
             True,
             scope=ScopeInfo(type_str="2 files"),
@@ -384,6 +386,7 @@ class TestPrintScorecardGating:
         ]
         out = _capture(
             print_scorecard,
+            RunContext(),
             _full_result(),
             False,
             scope=ScopeInfo(type_str="2 files"),
@@ -406,6 +409,7 @@ class TestPrintScorecardGating:
         ]
         out = _capture(
             print_scorecard,
+            RunContext(),
             _full_result(),
             True,
             scope=ScopeInfo(type_str="2 files"),
@@ -428,6 +432,7 @@ class TestPrintScorecardGating:
         ]
         with item_scorecard.console.capture() as icap:
             print_scorecard(
+                RunContext(),
                 _full_result(),
                 False,
                 scope=ScopeInfo(type_str="2 files"),
@@ -446,7 +451,7 @@ class TestFreeTierCta:
 
         monkeypatch.setattr("reporails_cli.formatters.text.scorecard.has_api_key", lambda: False)
         with scorecard.console.capture() as cap:
-            print_scorecard(_full_result(), True, tier="free", scope=ScopeInfo(type_str="2 files"))
+            print_scorecard(RunContext(), _full_result(), True, tier="free", scope=ScopeInfo(type_str="2 files"))
         out = cap.get()
         assert "ails login" in out
         assert "reporails.com/account" not in out
@@ -458,7 +463,7 @@ class TestFreeTierCta:
 
         monkeypatch.setattr("reporails_cli.formatters.text.scorecard.has_api_key", lambda: True)
         with scorecard.console.capture() as cap:
-            print_scorecard(_full_result(), True, tier="free", scope=ScopeInfo(type_str="2 files"))
+            print_scorecard(RunContext(), _full_result(), True, tier="free", scope=ScopeInfo(type_str="2 files"))
         out = cap.get()
         assert "Upgrade to Pro" in out
         assert "reporails.com/account" in out
@@ -474,7 +479,7 @@ class TestFreeTierCta:
 
         monkeypatch.setattr("reporails_cli.formatters.text.scorecard.has_api_key", lambda: True)
         with scorecard.console.capture() as cap:
-            print_scorecard(_full_result(), True, tier="free", scope=ScopeInfo(type_str="2 files"))
+            print_scorecard(RunContext(), _full_result(), True, tier="free", scope=ScopeInfo(type_str="2 files"))
         out = cap.get().lower()
         assert "a fix for every finding" not in out
         assert "a remedy for every finding" not in out
@@ -490,7 +495,7 @@ class TestFreeTierCta:
 
         monkeypatch.setattr("reporails_cli.formatters.text.scorecard.has_api_key", lambda: True)
         with scorecard.console.capture() as cap:
-            print_scorecard(_full_result(), True, tier="free", scope=ScopeInfo(type_str="2 files"))
+            print_scorecard(RunContext(), _full_result(), True, tier="free", scope=ScopeInfo(type_str="2 files"))
         out = cap.get()
         assert "See all" not in out
         assert out.count("Upgrade to Pro") == 1
@@ -505,7 +510,7 @@ class TestProTierFixLocationLine:
         from reporails_cli.formatters.text import scorecard
 
         with scorecard.console.capture() as cap:
-            print_scorecard(_full_result(), True, tier="Pro", scope=ScopeInfo(type_str="2 files"))
+            print_scorecard(RunContext(), _full_result(), True, tier="Pro", scope=ScopeInfo(type_str="2 files"))
         out = cap.get()
         assert "Fix them:" in out
         assert "ails install" in out
@@ -519,7 +524,7 @@ class TestProTierFixLocationLine:
 
         monkeypatch.setattr("reporails_cli.formatters.text.scorecard.has_api_key", lambda: True)
         with scorecard.console.capture() as cap:
-            print_scorecard(_full_result(), True, tier="free", scope=ScopeInfo(type_str="2 files"))
+            print_scorecard(RunContext(), _full_result(), True, tier="free", scope=ScopeInfo(type_str="2 files"))
         out = cap.get()
         assert "MCP tools" not in out
 
@@ -581,7 +586,7 @@ class TestRefusedRunTerminal:
         from reporails_cli.core.platform.dto.diagnostics import FunnelError
 
         err = FunnelError(error="payload_too_large", tier="pro", status=413)
-        out = _capture(print_scorecard, _Result(reply=ServerReply(server_error=err)), False, tier="Pro")
+        out = _capture(print_scorecard, RunContext(), _Result(reply=ServerReply(server_error=err)), False, tier="Pro")
         assert "/reporails:ails heal" not in out
         assert "ask it to run the reporails heal" not in out
 
@@ -598,7 +603,7 @@ class TestRefusedRunTerminal:
 
         monkeypatch.setattr("reporails_cli.formatters.text.scorecard.has_api_key", lambda: True)
         err = FunnelError(error=error, tier=tier, status=status)
-        out = _capture(print_scorecard, _Result(reply=ServerReply(server_error=err)), False, tier="free")
+        out = _capture(print_scorecard, RunContext(), _Result(reply=ServerReply(server_error=err)), False, tier="free")
         assert "Upgrade to Pro" not in out
         assert "Pro adds the remedies" not in out
 

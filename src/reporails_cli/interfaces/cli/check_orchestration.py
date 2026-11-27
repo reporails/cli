@@ -188,6 +188,7 @@ def _validate_output_format(output_format: str | None) -> None:
 class RenderContext(NamedTuple):
     """Where a result renders from and how: the scan root, the files in scope, and the text flags."""
 
+    run: RunContext
     project_root: Path
     capability_paths: set[Path]
     file_type_by_path: dict[str, str] | None = None
@@ -256,6 +257,7 @@ def _dispatch_output(
         return
     # Only the notices due today are shown; JSON above carries them all.
     print_text_result(
+        context.run,
         replace(
             result_for_output,
             reply=replace(result_for_output.reply, notices=due_notices(result_for_output.reply.notices)),
@@ -340,6 +342,7 @@ def _run_heal_pass(
         )
     heal_ms = round(stopwatch.ms, 1)
     _output_heal_results(
+        run,
         keyed.fixes,
         suggested,
         dry_run=dry_run,

@@ -19,7 +19,6 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from reporails_cli.core.platform.config.bootstrap import env_flag
 from reporails_cli.core.platform.contract.json_value import JsonValue
 from reporails_cli.core.platform.dto.events import EventRecord
 from reporails_cli.core.platform.dto.timing import StageRecord
@@ -56,18 +55,18 @@ class StageTimer:
         """Whether stage marks are being recorded."""
         return self._enabled
 
-    def reset(self) -> None:
-        """Clear the timeline and read whether timing is on from `AILS_STAGE_TIMING`.
+    def reset(self, *, enabled: bool) -> None:
+        """Clear the timeline and set whether timing is on to `enabled`.
 
-        Called once per `ails check` and at each process start, so the process-global
-        singleton never leaks an `enabled` flag or stale records from a prior run.
+        A fresh call per run keeps the process-global singleton from leaking an
+        `enabled` flag or stale records from a prior run.
         """
-        self._enabled = env_flag("AILS_STAGE_TIMING")
+        self._enabled = enabled
         self.records = []
         self._lap.restart()
 
     def mark(self, label: str) -> None:
-        """Record elapsed since the previous mark (or `reset()`) under `label`."""
+        """Record elapsed since the previous mark (or `reset`) under `label`."""
         if not self._enabled:
             return
         self.records.append(StageRecord(label, self._lap.ms))
@@ -88,13 +87,13 @@ class StageTimer:
             logger.info("%s %.1f ms", label, ms)
 
     @contextmanager
-    def run(self, label: str) -> Iterator[None]:
-        """Start a fresh timeline, then time the block like `stage(label)`.
+    def run(self, label: str, *, enabled: bool) -> Iterator[None]:
+        """Start a fresh timeline with timing on or off per `enabled`, then time the block like `stage(label)`.
 
         For long-lived processes: each call drops the previous run's records and
         measures marks from its own start, not from the idle time before it.
         """
-        self.reset()
+        self.reset(enabled=enabled)
         with self.stage(label):
             yield
 

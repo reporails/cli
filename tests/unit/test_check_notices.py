@@ -4,10 +4,9 @@ from __future__ import annotations
 
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FunnelError
 from reporails_cli.interfaces.cli.check_notices import _emit_heal_withheld
-
-_KEY = "reporails_cli.core.heal.apply.has_api_key"
 
 
 @pytest.mark.unit
@@ -16,8 +15,8 @@ def test_heal_auth_required_says_fixes_need_a_pro_account(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The --heal notice says fixes need a Pro account and points to `ails login`."""
-    monkeypatch.setattr(_KEY, lambda: False)
-    _emit_heal_withheld("text", funnel_error=None, tier=None, server_replied=False)
+    monkeypatch.setattr(RunContext, "has_api_key", lambda _self: False)
+    _emit_heal_withheld(RunContext(), "text", funnel_error=None, tier=None, server_replied=False)
     output = capsys.readouterr().out
     assert "pro account" in output.lower()
     assert "ails login" in output.lower()
@@ -29,8 +28,8 @@ def test_heal_auth_required_says_fixes_need_a_pro_account(
 def test_heal_notice_for_a_signed_in_run_without_a_server_reply_does_not_say_pro(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(_KEY, lambda: True)
-    _emit_heal_withheld("text", funnel_error=None, tier="free", server_replied=False)
+    monkeypatch.setattr(RunContext, "has_api_key", lambda _self: True)
+    _emit_heal_withheld(RunContext(), "text", funnel_error=None, tier="free", server_replied=False)
     assert "pro account" not in capsys.readouterr().out.lower()
 
 
@@ -39,9 +38,13 @@ def test_heal_notice_for_a_signed_in_run_without_a_server_reply_does_not_say_pro
 def test_heal_notice_for_a_rejected_key_points_at_sign_in(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(_KEY, lambda: True)
+    monkeypatch.setattr(RunContext, "has_api_key", lambda _self: True)
     _emit_heal_withheld(
-        "text", funnel_error=FunnelError(error="invalid_api_key", status=401), tier=None, server_replied=False
+        RunContext(),
+        "text",
+        funnel_error=FunnelError(error="invalid_api_key", status=401),
+        tier=None,
+        server_replied=False,
     )
     assert "ails login" in capsys.readouterr().out.lower()
 
@@ -51,8 +54,8 @@ def test_heal_notice_for_a_rejected_key_points_at_sign_in(
 def test_heal_notice_under_json_goes_to_stderr_with_its_code(
     capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(_KEY, lambda: True)
-    _emit_heal_withheld("json", funnel_error=None, tier="free", server_replied=True)
+    monkeypatch.setattr(RunContext, "has_api_key", lambda _self: True)
+    _emit_heal_withheld(RunContext(), "json", funnel_error=None, tier="free", server_replied=True)
     captured = capsys.readouterr()
     assert captured.out == "" and '"heal_requires_pro"' in captured.err
 

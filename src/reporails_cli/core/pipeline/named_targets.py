@@ -119,7 +119,7 @@ class _TargetReader:
         kind, payload = classify_target_token(self.run, token, token_agent, self.project_root, self.base)
         config = self.run.project_config(self.project_root)
         if kind == "capability" and isinstance(payload, tuple):
-            if token_agent and canonicalize_capability(payload[0], token_agent, config) is None:
+            if token_agent and canonicalize_capability(self.run, payload[0], token_agent, config) is None:
                 self.unevaluated.append(UnevaluatedTarget(token, "unknown_capability"))
                 return
             self.specs.append(payload)
@@ -132,7 +132,7 @@ class _TargetReader:
                 if payload.is_dir() and self._spelled_inside(token):
                     self.spelled_inside.add(payload)
                 return
-            hint = bool(token_agent) and canonicalize_capability(token, token_agent, config) is not None
+            hint = bool(token_agent) and canonicalize_capability(self.run, token, token_agent, config) is not None
             self.missing.append(MissingTarget(token, payload, hint))
 
     def _spelled_inside(self, token: str) -> bool:

@@ -27,7 +27,7 @@ def _no_fetch(url: str, *, headers: object, timeout: float, follow_redirects: bo
 def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     root = tmp_path / "proj"
     (root / ".ails").mkdir(parents=True)
-    monkeypatch.setattr(check_one, "is_initialized", lambda: True)
+    monkeypatch.setattr(RunContext, "is_initialized", lambda _self: True)
     monkeypatch.setattr(check_one, "model_refusal", lambda _fetch: None)
     return root
 
@@ -62,7 +62,7 @@ def test_empty_project_refusal_names_the_folder(project: Path) -> None:
 
 def test_path_not_found_and_rules_missing_carry_a_sentence(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert _refused(project / "nope").text.startswith("Path not found: ")
-    monkeypatch.setattr(check_one, "is_initialized", lambda: False)
+    monkeypatch.setattr(RunContext, "is_initialized", lambda _self: False)
     missing = _refused(project)
     assert missing.kind == "rules_missing"
     assert "reinstall reporails-cli" in missing.text
@@ -94,7 +94,7 @@ def test_mcp_does_not_swallow_a_formatter_error(project: Path, monkeypatch: pyte
     (project / "CLAUDE.md").write_text("# P\n\nRun tests.\n", encoding="utf-8")
     monkeypatch.setattr(tools, "check_path", lambda *_a, **_k: object())
 
-    def bad(_run: object, full: bool = False, **_kw: object) -> None:
+    def bad(_run: object, _checked: object, full: bool = False, **_kw: object) -> None:
         raise ValueError("formatter bug")
 
     monkeypatch.setattr(tools, "format_run", bad)

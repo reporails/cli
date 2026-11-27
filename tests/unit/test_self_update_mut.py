@@ -36,4 +36,4 @@ def test_dir_info_without_editable_key_is_not_dev() -> None:
     }.get(name)
     mock_dist.files = []
     with patch(f"{_SU}.distribution", return_value=mock_dist):
-        assert detect_install_method() == InstallMethod.UV
+        assert detect_install_method(npm_launched=False) == InstallMethod.UV

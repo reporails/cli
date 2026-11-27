@@ -589,8 +589,8 @@ class TestExplainTool:
         """Explaining a known rule should return readable text with rule ID and title."""
         from reporails_cli.interfaces.mcp.rule_tools import explain_tool
 
-        monkeypatch.setattr("reporails_cli.core.platform.rules.registry.get_rules_dir", lambda: dev_rules_dir)
-        result = explain_tool("CORE:S:0002")
+        monkeypatch.setattr(RunContext, "rules_root", lambda _self: dev_rules_dir)
+        result = explain_tool(RunContext(), "CORE:S:0002")
         assert isinstance(result, str)
         assert "CORE:S:0002" in result
         assert "Section Headers Present" in result
@@ -974,7 +974,7 @@ class TestPreflightToolHelper:
     def test_returns_rules_for_capability(self) -> None:
         from reporails_cli.interfaces.mcp.rule_tools import preflight_tool
 
-        result = preflight_tool("skill")
+        result = preflight_tool(RunContext(), "skill")
         assert result.get("capability") == "skills"
         assert "rules" in result
         assert "error" not in result
@@ -994,8 +994,8 @@ class TestPreflightToolHelper:
         from reporails_cli.core.platform.rules.rules_query import load_all_rules
         from reporails_cli.interfaces.mcp.rule_tools import preflight_tool
 
-        universal = sum(1 for r in load_all_rules() if r.match is None or r.match.type is None)
-        result = preflight_tool(word)
+        universal = sum(1 for r in load_all_rules(RunContext()) if r.match is None or r.match.type is None)
+        result = preflight_tool(RunContext(), word)
         assert result["capability"] == key
         assert result["count"] > universal
         assert rule_id in {r["id"] for r in result["rules"]}
@@ -1006,7 +1006,7 @@ class TestPreflightToolHelper:
     def test_empty_capability_returns_error(self) -> None:
         from reporails_cli.interfaces.mcp.rule_tools import preflight_tool
 
-        result = preflight_tool("")
+        result = preflight_tool(RunContext(), "")
         assert "error" in result
 
     @pytest.mark.e2e
@@ -1018,7 +1018,7 @@ class TestPreflightToolHelper:
         return a plausible-looking generic rule set. It must instead name the typo."""
         from reporails_cli.interfaces.mcp.rule_tools import preflight_tool
 
-        result = preflight_tool("no-such-type")
+        result = preflight_tool(RunContext(), "no-such-type")
         assert result["error"] == "unknown_capability"
         assert result["capability"] == "no-such-type"
         assert "skills" in result["known_capabilities"]
@@ -1032,7 +1032,7 @@ class TestPreflightToolHelper:
         mirroring the CLI's own `_validate_agent` shape."""
         from reporails_cli.interfaces.mcp.rule_tools import preflight_tool
 
-        result = preflight_tool("skills", agent="no-such-agent")
+        result = preflight_tool(RunContext(), "skills", agent="no-such-agent")
         assert result["error"] == "Unknown agent: no-such-agent"
         assert "claude" in result["known_agents"]
 

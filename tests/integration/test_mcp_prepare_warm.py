@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from pathlib import Path
 
@@ -37,7 +38,8 @@ def _project(tmp_path: Path) -> Path:
 
 
 def _use_cache(monkeypatch: pytest.MonkeyPatch, cache: Path) -> None:
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.get_global_cache_dir", lambda: cache)
+    _real_home = RunContext.home
+    monkeypatch.setattr(RunContext, "home", lambda self: dataclasses.replace(_real_home(self), cache_dir=cache))
     monkeypatch.setattr(
         "reporails_cli.core.pipeline.mapping._resolve_daemon",
         lambda *_a, **_k: mapping.DaemonStatus.UNAVAILABLE,

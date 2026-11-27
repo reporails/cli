@@ -34,6 +34,9 @@ def start() -> None:
     from reporails_cli.core.platform.adapters.http_get import (  # pylint: disable=import-outside-toplevel  # startup: loads when the command runs
         http_get,
     )
+    from reporails_cli.core.platform.config.run_context import (  # pylint: disable=import-outside-toplevel  # startup: loads when the command runs
+        RunContext,
+    )
 
     transport = UnixDaemonSocket()
     if is_daemon_running():
@@ -52,7 +55,7 @@ def start() -> None:
 
     console.print("Starting analysis daemon...")
     try:
-        pid = start_daemon(transport, http_get)
+        pid = start_daemon(transport, http_get, RunContext())
     except OSError as exc:
         console.print(f"[red]{exc}[/red]")
         console.print("[dim]Use 'ails check' directly — it falls back to in-process mapping.[/dim]")

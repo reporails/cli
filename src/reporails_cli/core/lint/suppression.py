@@ -34,6 +34,7 @@ from pathlib import Path
 from reporails_cli.core.discovery.file_tags import classify_file
 from reporails_cli.core.discovery.walk import safe_resolve
 from reporails_cli.core.mapper.imports import expand_imports_with_origins
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.diagnostics import (
     FindingBase,
@@ -152,18 +153,19 @@ def suppressed_lines(
 SHORT_TOKEN = {"CORE:S:0039": "heading_instruction"}
 
 
-def rule_aliases(rule: str) -> set[str]:
+def rule_aliases(run: RunContext, rule: str) -> set[str]:
     """Every name a suppression directive may use for a rule: its id, its slug and its short token."""
     names = {rule}
     if rule in SHORT_TOKEN:
         names.add(SHORT_TOKEN[rule])
-    slug = rule_slug(rule)
+    slug = rule_slug(run, rule)
     if slug:
         names.add(slug)
     return names
 
 
 def is_suppressed(
+    run: RunContext,
     finding: FindingBase | LocationFinding,
     index: SuppressionIndex,
     imported: ImportedPlaces | None = None,
@@ -186,7 +188,7 @@ def is_suppressed(
         named |= index.import_rules.get((finding.file, finding.line)) or set()
     if not named:
         return False
-    return bool(named & rule_aliases(finding.rule))
+    return bool(named & rule_aliases(run, finding.rule))
 
 
 def renumbered(locations: Sequence[WorkflowLocation]) -> list[WorkflowLocation]:
@@ -394,6 +396,7 @@ def _workflow_files(workflow: RemediationWorkflow, norm: Callable[[str], str]) -
 
 
 def apply_suppressions(
+    run: RunContext,
     result: CombinedResult,
     project_root: Path,
     imported: ImportedPlaces | None = None,
@@ -419,12 +422,12 @@ def apply_suppressions(
     kept_list: list[FindingItem] = []
     dropped: list[FindingItem] = []
     for f in result.findings:
-        (dropped if is_suppressed(f, index, imported, f.pi) else kept_list).append(f)
+        (dropped if is_suppressed(run, f, index, imported, f.pi) else kept_list).append(f)
     kept = tuple(kept_list)
     if workflow is not None:
 
         def _gone(f: LocationFinding) -> bool:
-            return is_suppressed(replace(f, file=norm(f.file)), index, imported, f.pi)
+            return is_suppressed(run, replace(f, file=norm(f.file)), index, imported, f.pi)
 
         workflow = prune_workflow(workflow, _gone, norm, dropped=dropped, kept_findings=kept)
     if len(kept) == len(result.findings) and (workflow is None or workflow is result.reply.workflow):

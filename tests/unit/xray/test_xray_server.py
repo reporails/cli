@@ -237,9 +237,9 @@ def test_check_reports_a_refusal_as_400_and_a_file_as_its_findings(
     [line] = reply.json()["lines"]
     assert set(line) == {"line", "rule", "message", "severity", "title", "category", "file_level", "docs_url"}
     assert (line["line"], line["rule"], line["severity"], line["file_level"]) == (3, "CORE:C:0053", "warning", False)
-    assert line["title"] == rule_title("CORE:C:0053") != ""
-    assert line["category"] == rule_category("CORE:C:0053") != ""
-    assert line["docs_url"] == rule_docs_url("CORE:C:0053") is not None
+    assert line["title"] == rule_title(RunContext(), "CORE:C:0053") != ""
+    assert line["category"] == rule_category(RunContext(), "CORE:C:0053") != ""
+    assert line["docs_url"] == rule_docs_url(RunContext(), "CORE:C:0053") is not None
     view = client.get("/view", headers={"X-Xray-Token": TOKEN}).json()
     artifact = next(a for a in view["sources"] if a["path"].endswith("CLAUDE.md"))
     assert artifact["findings"] == {"count": 1, "by_severity": {"error": 0, "warning": 1, "info": 0}}
@@ -531,6 +531,7 @@ def _real_heal(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path = project / "CLAUDE.md"
     path.write_text(DOC)
     m = map_instruction_files(
+        RunContext(),
         project,
         [path],
         spawn_daemon=False,
@@ -942,8 +943,8 @@ def test_a_heal_ordered_after_the_launch_check_keeps_its_dropped_tally(
 def test_file_level_is_the_whole_file_sentinel_line_zero_never_line_one() -> None:
     one = FindingItem(file="CLAUDE.md", line=1, severity="info", rule="CORE:C:0053", message="m", check_id="x")
     zero = FindingItem(file="CLAUDE.md", line=0, severity="info", rule="CORE:C:0053", message="m", check_id="x")
-    assert finding_fields(one)["file_level"] is False
-    assert finding_fields(zero)["file_level"] is True
+    assert finding_fields(RunContext(), one)["file_level"] is False
+    assert finding_fields(RunContext(), zero)["file_level"] is True
 
 
 @pytest.fixture

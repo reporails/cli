@@ -22,6 +22,7 @@ from pathlib import Path
 
 from reporails_cli.core.mapper.map_cache import CACHE_VERSION
 from reporails_cli.core.platform.config.bootstrap import drop_run_offline, get_daemon_dir
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.errors import PlatformUnavailableError
 from reporails_cli.core.platform.contract.http_get import HttpGet
 from reporails_cli.core.platform.dto.ports import DaemonTransport
@@ -149,7 +150,7 @@ def retire_daemon(transport: DaemonTransport, pid: object) -> bool:
     return False
 
 
-def _become_daemon(transport: DaemonTransport, fetch: HttpGet) -> None:
+def _become_daemon(transport: DaemonTransport, fetch: HttpGet, run: RunContext) -> None:
     """Detach from parent, close inherited FDs, redirect stdio, run daemon loop.
 
     Called in the forked child process. Never returns — calls os._exit(0).
@@ -185,14 +186,14 @@ def _become_daemon(transport: DaemonTransport, fetch: HttpGet) -> None:
             run_daemon,
         )
 
-        run_daemon(transport, fetch)
+        run_daemon(transport, fetch, run)
     except Exception:  # pylint: disable=broad-exception-caught  # the daemon child must not crash on transient errors
         logger.warning("daemon process failed", exc_info=True)
     finally:
         os._exit(0)  # daemon child must not return
 
 
-def start_daemon(transport: DaemonTransport, fetch: HttpGet) -> int:
+def start_daemon(transport: DaemonTransport, fetch: HttpGet, run: RunContext) -> int:
     """Start global daemon in a forked subprocess. Returns child PID.
 
     Uses flock on mapper.lock to serialize concurrent starts.
@@ -219,7 +220,7 @@ def start_daemon(transport: DaemonTransport, fetch: HttpGet) -> int:
             pass  # another process holds the lock: it is starting the daemon
         else:
             try:
-                return _fork_daemon(transport, fetch)
+                return _fork_daemon(transport, fetch, run)
             finally:
                 fcntl.flock(lock_fd, fcntl.LOCK_UN)
     # Another process is starting the daemon — wait for it
@@ -230,7 +231,7 @@ def start_daemon(transport: DaemonTransport, fetch: HttpGet) -> int:
     return 0
 
 
-def _fork_daemon(transport: DaemonTransport, fetch: HttpGet) -> int:
+def _fork_daemon(transport: DaemonTransport, fetch: HttpGet, run: RunContext) -> int:
     """Fork the daemon child while holding the start lock. Returns the child PID.
 
     Unreachable on Windows: callers gate on sys.platform before forking.
@@ -257,7 +258,7 @@ def _fork_daemon(transport: DaemonTransport, fetch: HttpGet) -> int:
         return pid
 
     drop_run_offline()
-    _become_daemon(transport, fetch)
+    _become_daemon(transport, fetch, run)
 
     return 0  # unreachable
 

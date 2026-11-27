@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from reporails_cli.core.platform.adapters.api_client import _deserialize_per_file
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FileAnalysis, RulesetReport
 from reporails_cli.core.platform.rules.rules_query import rule_title
 from reporails_cli.core.platform.runtime.merger import merge_results
@@ -25,19 +26,19 @@ def _bare_reply() -> RulesetReport:
 @pytest.mark.unit
 @pytest.mark.subsys_diagnostic
 def test_rule_title_reads_the_bundled_title() -> None:
-    assert rule_title(RULE) == TITLE
+    assert rule_title(RunContext(), RULE) == TITLE
 
 
 @pytest.mark.unit
 @pytest.mark.subsys_diagnostic
 def test_rule_title_of_an_unknown_rule_is_empty() -> None:
-    assert rule_title("CORE:Z:9999") == ""
+    assert rule_title(RunContext(), "CORE:Z:9999") == ""
 
 
 @pytest.mark.unit
 @pytest.mark.subsys_diagnostic
 def test_merged_server_finding_without_words_takes_the_rule_title_and_no_fix() -> None:
-    result = merge_results([], [], _bare_reply())
+    result = merge_results(RunContext(), [], [], _bare_reply())
     [finding] = result.findings
     assert (finding.message, finding.fix) == (TITLE, "")
 
@@ -45,11 +46,13 @@ def test_merged_server_finding_without_words_takes_the_rule_title_and_no_fix() -
 @pytest.mark.unit
 @pytest.mark.subsys_diagnostic
 def test_check_text_output_shows_the_rule_title(monkeypatch: pytest.MonkeyPatch) -> None:
-    [finding] = merge_results([], [], _bare_reply()).findings
+    [finding] = merge_results(RunContext(), [], [], _bare_reply()).findings
     lines: list[str] = []
     monkeypatch.setattr(triage_view.console, "print", lambda *a, **k: lines.append(" ".join(str(x) for x in a)))
     triage_view.print_file_card(
-        "AGENTS.md", [finding], triage_view.CardContext({"error": "X", "warning": "!", "info": "i"}, False)
+        "AGENTS.md",
+        [finding],
+        triage_view.CardContext({"error": "X", "warning": "!", "info": "i"}, False, run=RunContext()),
     )
     assert TITLE in "\n".join(lines)
 
@@ -58,6 +61,7 @@ def test_check_text_output_shows_the_rule_title(monkeypatch: pytest.MonkeyPatch)
 @pytest.mark.subsys_diagnostic
 def test_mcp_text_view_shows_the_rule_title_for_a_bare_workflow_finding() -> None:
     payload = with_rule_labels(
+        RunContext(),
         {
             "workflow": {
                 "targets": {"tokens": ["@main"], "locations": 1, "of": 1},
@@ -76,7 +80,7 @@ def test_mcp_text_view_shows_the_rule_title_for_a_bare_workflow_finding() -> Non
                     }
                 ],
             }
-        }
+        },
     )
     text = render_text_view(payload)
     assert TITLE in text and "op: split" in text
@@ -100,13 +104,15 @@ def _overlap_lines(monkeypatch: pytest.MonkeyPatch, diag: dict, partners: list[s
         "per_file": [{"file": "AGENTS.md", "diagnostics": [{"line": 1, "severity": "info", "rule": OVERLAP, **diag}]}]
     }
     report = RulesetReport(per_file=_deserialize_per_file(wire))
-    [finding] = merge_results([], [], report).findings
+    [finding] = merge_results(RunContext(), [], [], report).findings
     lines: list[str] = []
     monkeypatch.setattr(triage_view.console, "print", lambda *a, **k: lines.append(" ".join(str(x) for x in a)))
     triage_view.print_file_card(
         "AGENTS.md",
         [finding],
-        triage_view.CardContext(ICONS, False, partners_of=(lambda _f: partners) if partners else None),
+        triage_view.CardContext(
+            ICONS, False, partners_of=(lambda _f: partners) if partners else None, run=RunContext()
+        ),
     )
     return "\n".join(lines)
 

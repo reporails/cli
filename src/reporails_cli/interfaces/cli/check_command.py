@@ -158,6 +158,9 @@ def explain(
     from reporails_cli.core.lint.rule_pages import (  # pylint: disable=import-outside-toplevel  # startup: loads when the command runs
         rule_page_data,
     )
+    from reporails_cli.core.platform.config.run_context import (  # pylint: disable=import-outside-toplevel  # startup: loads when the command runs
+        RunContext,
+    )
     from reporails_cli.core.platform.rules.registry import (  # pylint: disable=import-outside-toplevel  # startup: loads when the command runs
         infer_agent_from_rule_id,
         load_rules,
@@ -170,10 +173,11 @@ def explain(
         _resolve_rule_token,
     )
 
+    run = RunContext()
     rules_paths = _explain_rules_paths(rules)
-    rule_id_upper = _resolve_rule_token(rule_id)
+    rule_id_upper = _resolve_rule_token(run, rule_id)
     agent = infer_agent_from_rule_id(rule_id_upper)  # auto-load agent-namespaced rules
-    loaded_rules = load_rules(rules_paths, agent=agent)
+    loaded_rules = load_rules(run, rules_paths, agent=agent)
 
     if rule_id_upper not in loaded_rules:
         _print_unknown_rule(rule_id, loaded_rules)

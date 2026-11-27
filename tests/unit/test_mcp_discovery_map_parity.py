@@ -28,7 +28,7 @@ def test_build_map_routes_through_shared_warm_path(monkeypatch):
     """Surface 2: `build_map` calls the shared `map_instruction_files` builder."""
     seen = {}
 
-    def fake_map(target, files, **_kw):
+    def fake_map(_run, target, files, **_kw):
         seen["target"] = target
         seen["files"] = list(files)
         return "SENTINEL_MAP"
@@ -36,6 +36,7 @@ def test_build_map_routes_through_shared_warm_path(monkeypatch):
     monkeypatch.setattr("reporails_cli.core.pipeline.check_one.map_instruction_files", fake_map)
 
     ruleset_map, mapper_error = check_one.build_map(
+        RunContext(),
         Path("/proj"),
         [Path("/proj/CLAUDE.md")],
         MapperConfig(),
@@ -64,6 +65,7 @@ def test_build_map_keeps_the_swallowed_exception_text_for_its_caller(monkeypatch
     monkeypatch.setattr("reporails_cli.core.pipeline.check_one.map_instruction_files", raising_map)
 
     ruleset_map, mapper_error = check_one.build_map(
+        RunContext(),
         Path("/proj"),
         [Path("/proj/CLAUDE.md")],
         MapperConfig(),
@@ -123,10 +125,10 @@ def test_prepare_and_validate_map_the_same_files_for_a_named_left_out_file(monke
     (project / "packages" / "x" / "CLAUDE.md").write_text("# X\n\nAlways run the tests.\n", encoding="utf-8")
     seen: list[tuple[Path, list[Path]]] = []
 
-    def capture(target, files, **_kw):
+    def capture(_run, target, files, **_kw):
         seen.append((target, sorted(files)))
 
-    monkeypatch.setattr(check_one, "is_initialized", lambda: True)
+    monkeypatch.setattr(RunContext, "is_initialized", lambda _self: True)
     monkeypatch.setattr(check_one, "model_refusal", lambda _fetch: None)
     monkeypatch.setattr(check_one, "map_instruction_files", capture)
     monkeypatch.setattr(check_one, "check_and_assemble", lambda *_a, **_k: (CombinedResult(), None))

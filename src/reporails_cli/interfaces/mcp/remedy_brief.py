@@ -357,14 +357,14 @@ def _refused_entries(plan: Plan, names: dict[str, str]) -> list[JsonObject]:
     ]
 
 
-def _guides(rule_ids: set[str]) -> dict[str, dict[str, str]]:
+def _guides(run: RunContext, rule_ids: set[str]) -> dict[str, dict[str, str]]:
     """Each rule's title and its own Pass and Fail examples."""
 
     out: dict[str, dict[str, str]] = {}
     for rule_id in sorted(rule_ids):
-        rule = find_rule_by_id(rule_id)
+        rule = find_rule_by_id(run, rule_id)
         examples = load_rule_examples(rule) if rule is not None else {}
-        out[rule_id] = {"title": rule_title(rule_id), **{kind: examples.get(kind) or "" for kind in EXAMPLE_KINDS}}
+        out[rule_id] = {"title": rule_title(run, rule_id), **{kind: examples.get(kind) or "" for kind in EXAMPLE_KINDS}}
     return out
 
 
@@ -460,7 +460,7 @@ def build_remedy_brief(
         location=location_out,
         edits=_edit_entries(plan, lines_by_file, names),
         slots=_slot_entries(plan, names, ops, scan_root, lines_by_file),
-        guides=_guides({s.rule for s in plan.slots}),
+        guides=_guides(RunContext(git_check_ignore()), {s.rule for s in plan.slots}),
         ops={**op_lines({s.op for s in plan.slots}), **change_lines({s.change for s in plan.slots if s.change})},
         refused=_refused_entries(plan, names),
         preservation_contract=preservation_contract,

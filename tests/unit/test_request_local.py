@@ -151,9 +151,9 @@ class TestBroadScopeIsSent:
         )
         findings = run_client_checks(ruleset)
         assert [f.rule for f in findings] == ["CORE:C:0060"]
-        entries = local_entries(findings, frozenset(), registry_rule_ids(), lambda rel: f"/p/{rel}")
+        entries = local_entries(findings, frozenset(), registry_rule_ids(RunContext()), lambda rel: f"/p/{rel}")
         assert [(e.rule, e.line) for e in entries] == [("CORE:C:0060", 3)]
-        assert "CORE:C:0060" not in structural_rule_ids()
+        assert "CORE:C:0060" not in structural_rule_ids(RunContext())
 
 
 class TestCodexOverLimit:
@@ -169,8 +169,8 @@ class TestCodexOverLimit:
         # The structural set must be resolved under the SAME agent the findings carry:
         # CODEX:E:0001 supersedes CORE:E:0001, so it only appears under the codex agent.
         # The no-agent (core-only) set would miss it and drop the over-limit finding.
-        assert "CODEX:E:0001" in structural_rule_ids("codex")
-        assert "CODEX:E:0001" not in structural_rule_ids("")
+        assert "CODEX:E:0001" in structural_rule_ids(RunContext(), "codex")
+        assert "CODEX:E:0001" not in structural_rule_ids(RunContext(), "")
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic

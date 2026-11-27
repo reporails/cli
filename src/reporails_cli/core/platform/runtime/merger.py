@@ -13,6 +13,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import get_args
 
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import (
     CLIENT_CHECK_KINDS,
     SEVERITY_RANK,
@@ -68,6 +69,7 @@ def normalize_finding_path(file_path: str, project_root: Path | None = None) -> 
 
 
 def _collect_server_diagnostics(
+    run: RunContext,
     server_report: RulesetReport,
     norm_fn: Callable[[str], str],
 ) -> tuple[list[FindingItem], set[tuple[str, int, str]]]:
@@ -87,7 +89,7 @@ def _collect_server_diagnostics(
     for fa in server_report.per_file:
         for diag in fa.diagnostics:
             if not diag.message:
-                diag = replace(diag, message=rule_title(diag.rule))
+                diag = replace(diag, message=rule_title(run, diag.rule))
             norm_file = norm_fn(diag.file)
             server_keys.add((norm_file, diag.line, diag.rule))
             same = (
@@ -412,6 +414,7 @@ def _compute_stats(
 
 
 def _merged_items(
+    run: RunContext,
     m_probe_findings: list[LocalFinding],
     client_check_findings: list[LocalFinding],
     server_report: RulesetReport | None,
@@ -424,7 +427,7 @@ def _merged_items(
     items: list[FindingItem] = []
     server_keys: set[tuple[str, int, str]] = set()
     if server_report is not None:
-        items, server_keys = _collect_server_diagnostics(server_report, norm_fn)
+        items, server_keys = _collect_server_diagnostics(run, server_report, norm_fn)
     m_items, m_count = _merge_local_findings(m_probe_findings, server_keys, "m_probe", norm_fn)
     c_items, c_count = _merge_local_findings(client_check_findings, server_keys, "client_check", norm_fn)
     items.extend(m_items)
@@ -434,6 +437,7 @@ def _merged_items(
 
 
 def merge_results(
+    run: RunContext,
     m_probe_findings: list[LocalFinding],
     client_check_findings: list[LocalFinding],
     server_report: RulesetReport | None,
@@ -463,7 +467,7 @@ def merge_results(
     def _norm(fp: str) -> str:
         return normalize_finding_path(fp, project_root)
 
-    items, m_count, c_count = _merged_items(m_probe_findings, client_check_findings, server_report, _norm)
+    items, m_count, c_count = _merged_items(run, m_probe_findings, client_check_findings, server_report, _norm)
     cross_file = tuple(
         replace(cf, file_1=_norm(cf.file_1), file_2=_norm(cf.file_2))
         for cf in (server_report.cross_file if server_report else ())

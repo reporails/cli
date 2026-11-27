@@ -267,6 +267,7 @@ def test_a_unicode_line_separator_does_not_shift_the_plan_or_its_check(tmp_path:
     }
     location = {**_location(), "findings": [], "relations": [relation]}
     project_map = map_instruction_files(
+        RunContext(),
         tmp_path,
         [file, other],
         spawn_daemon=False,
@@ -284,6 +285,7 @@ def test_a_unicode_line_separator_does_not_shift_the_plan_or_its_check(tmp_path:
     text = file.read_text(encoding="utf-8").replace("- Use `ruff` for linting.\n", "")
     file.write_text(text, encoding="utf-8")
     fresh = map_instruction_files(
+        RunContext(),
         tmp_path,
         [file],
         spawn_daemon=False,

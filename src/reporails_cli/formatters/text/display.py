@@ -16,6 +16,7 @@ from rich.console import Console
 
 from reporails_cli.core.classify.generic_type import STANDALONE_TYPE_NAME
 from reporails_cli.core.platform.config.api_key import has_api_key
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import (
     KNOWN_ERRORS,
     OFFLINE_REQUESTED,
@@ -321,6 +322,7 @@ class TextExtras(NamedTuple):
 
 
 def print_text_result(
+    run: RunContext,
     result: CombinedResult,
     elapsed_ms: float,
     ascii_mode: bool,
@@ -360,6 +362,7 @@ def print_text_result(
         return
 
     _render_findings_and_scorecard(
+        run,
         result,
         ruleset_map,
         ascii_mode=ascii_mode,
@@ -402,6 +405,7 @@ def _element_lookups(
 
 
 def _build_card_context(
+    run: RunContext,
     result: CombinedResult,
     ruleset_map: RulesetMap | None,
     project_root: Path,
@@ -428,6 +432,7 @@ def _build_card_context(
         skill_of=skill_of,
     )
     ctx = CardContext(
+        run=run,
         sev_icons=get_sev_icons(ascii_mode),
         verbose=verbose,
         project_root=project_root,
@@ -445,6 +450,7 @@ def _build_card_context(
 
 
 def _render_findings_and_scorecard(
+    run: RunContext,
     result: CombinedResult,
     ruleset_map: RulesetMap | None,
     *,
@@ -466,6 +472,7 @@ def _render_findings_and_scorecard(
     skill_of = skill_lookup(ruleset_map, project_root) if skill_of is None else skill_of
     file_type_by_path = extras.file_type_by_path or {}
     ctx, surfaces = _build_card_context(
+        run,
         result,
         ruleset_map,
         project_root,
@@ -484,6 +491,7 @@ def _render_findings_and_scorecard(
         item_health = compute_item_scores(result, ruleset_map=ruleset_map, project_root=project_root, skill_of=skill_of)
 
     print_scorecard(
+        run,
         result,
         result.quality is not None,
         tier=summary.tier,

@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 import pytest
 from rich.text import Text
 
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FindingItem
 from reporails_cli.core.platform.dto.models import Level
 from reporails_cli.core.platform.dto.platform import CombinedStats, Omissions, ServerReply
@@ -72,7 +73,7 @@ def _plain(markup: str) -> str:
 
 def _verdict(result: _Result, **kw: object) -> str:
     with scorecard.console.capture() as cap:
-        _render_verdict_block(result, has_quality=True, elapsed_ms=0, **kw)  # type: ignore[arg-type]
+        _render_verdict_block(RunContext(), result, has_quality=True, elapsed_ms=0, **kw)  # type: ignore[arg-type]
     return cap.get()
 
 
@@ -152,7 +153,9 @@ class TestFixNowTieBreak:
     def test_equal_grades_start_with_the_more_severe_rule(self, monkeypatch: pytest.MonkeyPatch) -> None:
         from reporails_cli.formatters.text import verdict
 
-        monkeypatch.setattr(verdict, "rule_severity", {"CORE:C:0011": "low", "CORE:C:0042": "critical"}.get)
+        monkeypatch.setattr(
+            verdict, "rule_severity", lambda _run, rule: {"CORE:C:0011": "low", "CORE:C:0042": "critical"}.get(rule)
+        )
         out = _verdict(_result([_f("CORE:C:0011", "error"), _f("CORE:C:0042", "error")]))
         assert "Start with CORE:C:0042." in out
 
@@ -256,6 +259,7 @@ class TestFitsTerminal:
         try:
             with scorecard.console.capture() as cap:
                 print_scorecard(
+                    RunContext(),
                     result,
                     True,
                     tier="free",
@@ -353,7 +357,7 @@ class TestExcludedLineOnEveryTextPath:
         from reporails_cli.formatters.text import display
 
         result = CombinedResult(**{"quality": None, **fields})  # type: ignore[arg-type]
-        display.print_text_result(result, elapsed_ms=0, ascii_mode=True, verbose=False)
+        display.print_text_result(RunContext(), result, elapsed_ms=0, ascii_mode=True, verbose=False)
         return capsys.readouterr().out
 
     @pytest.mark.unit

@@ -23,6 +23,7 @@ from reporails_cli.core.mapper.daemon import (
     start_daemon,
 )
 from reporails_cli.core.mapper.serialize import ruleset_map_from_json
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.errors import PlatformUnavailableError
 from reporails_cli.core.platform.contract.http_get import HttpGet
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_object
@@ -170,7 +171,7 @@ def _reconcile_running_daemon(transport: DaemonTransport) -> DaemonStatus | None
 
 
 def ensure_daemon(
-    transport: DaemonTransport, fetch: HttpGet, emit: Callable[[str], None] | None = None
+    transport: DaemonTransport, fetch: HttpGet, run: RunContext, emit: Callable[[str], None] | None = None
 ) -> DaemonStatus:
     """Ensure global daemon is running. Start it if not.
 
@@ -192,7 +193,7 @@ def ensure_daemon(
 
     say("Starting Reporails...")
     try:
-        start_daemon(transport, fetch)
+        start_daemon(transport, fetch, run)
     except OSError:
         return DaemonStatus.UNAVAILABLE
 

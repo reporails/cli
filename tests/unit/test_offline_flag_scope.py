@@ -43,8 +43,8 @@ def test_a_daemon_forked_during_an_offline_run_is_not_offline(monkeypatch: pytes
     seen: list[str | None] = []
     monkeypatch.setattr(daemon, "is_daemon_running", lambda: False)
     monkeypatch.setattr(daemon.os, "fork", lambda: 0)
-    monkeypatch.setattr(daemon, "_become_daemon", lambda _t, _f: seen.append(os.environ.get("AILS_OFFLINE")))
+    monkeypatch.setattr(daemon, "_become_daemon", lambda _t, _f, _r: seen.append(os.environ.get("AILS_OFFLINE")))
     monkeypatch.setattr(daemon, "socket_path", lambda: Path(os.devnull + ".none"))
     with run_offline(True):
-        daemon._fork_daemon(None, None)  # type: ignore[arg-type]
+        daemon._fork_daemon(None, None, None)  # type: ignore[arg-type]
     assert seen == [None]

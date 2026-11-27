@@ -46,37 +46,37 @@ def test_available_capabilities_for_claude_contains_expected_keys() -> None:
 @pytest.mark.unit
 @pytest.mark.subsys_classify
 def test_canonicalize_singular_to_plural() -> None:
-    assert canonicalize_capability("skill", "claude", None) == "skills"
-    assert canonicalize_capability("rule", "claude", None) == "rules"
-    assert canonicalize_capability("agent", "claude", None) == "agents"
-    assert canonicalize_capability("skills", "claude", None) == "skills"  # already canonical
+    assert canonicalize_capability(RunContext(), "skill", "claude", None) == "skills"
+    assert canonicalize_capability(RunContext(), "rule", "claude", None) == "rules"
+    assert canonicalize_capability(RunContext(), "agent", "claude", None) == "agents"
+    assert canonicalize_capability(RunContext(), "skills", "claude", None) == "skills"  # already canonical
 
 
 @pytest.mark.unit
 @pytest.mark.subsys_classify
 def test_canonicalize_unknown_capability_returns_none() -> None:
-    assert canonicalize_capability("nonsense", "claude", None) is None
+    assert canonicalize_capability(RunContext(), "nonsense", "claude", None) is None
 
 
 @pytest.mark.unit
 @pytest.mark.subsys_classify
 def test_canonicalize_unknown_agent_returns_none() -> None:
-    assert canonicalize_capability("skill", "nonexistent-agent", None) is None
+    assert canonicalize_capability(RunContext(), "skill", "nonexistent-agent", None) is None
 
 
 @pytest.mark.unit
 @pytest.mark.subsys_classify
 def test_is_capability_keyword_rejects_paths() -> None:
-    assert not is_capability_keyword(".", "claude", None)
-    assert not is_capability_keyword("./src/", "claude", None)
-    assert not is_capability_keyword("src/foo.md", "claude", None)
+    assert not is_capability_keyword(RunContext(), ".", "claude", None)
+    assert not is_capability_keyword(RunContext(), "./src/", "claude", None)
+    assert not is_capability_keyword(RunContext(), "src/foo.md", "claude", None)
 
 
 @pytest.mark.unit
 @pytest.mark.subsys_classify
 def test_is_capability_keyword_accepts_known_capability() -> None:
-    assert is_capability_keyword("skill", "claude", None)
-    assert is_capability_keyword("skills", "claude", None)
+    assert is_capability_keyword(RunContext(), "skill", "claude", None)
+    assert is_capability_keyword(RunContext(), "skills", "claude", None)
 
 
 @pytest.mark.unit
@@ -142,7 +142,7 @@ def test_list_capability_targets_unknown_capability_returns_empty(tmp_path: Path
 @pytest.mark.unit
 @pytest.mark.subsys_classify
 def test_canonicalize_handles_empty_string() -> None:
-    assert canonicalize_capability("", "claude", None) is None
+    assert canonicalize_capability(RunContext(), "", "claude", None) is None
 
 
 # ── Virtual capability: `referenced` ──────────────────────────────────
@@ -154,7 +154,7 @@ def test_canonicalize_referenced_singular_and_plural() -> None:
     """`referenced` and `references` both canonicalize to `referenced`, agent-agnostic."""
     for keyword in ("referenced", "references"):
         for agent in ("claude", "antigravity", "codex"):
-            assert canonicalize_capability(keyword, agent, None) == "referenced"
+            assert canonicalize_capability(RunContext(), keyword, agent, None) == "referenced"
 
 
 @pytest.mark.unit
@@ -163,7 +163,7 @@ def test_is_capability_keyword_recognizes_referenced() -> None:
     """`referenced` and `references` are accepted as capability keywords by every agent."""
     for keyword in ("referenced", "references"):
         for agent in ("claude", "antigravity"):
-            assert is_capability_keyword(keyword, agent, None) is True
+            assert is_capability_keyword(RunContext(), keyword, agent, None) is True
 
 
 @pytest.mark.unit

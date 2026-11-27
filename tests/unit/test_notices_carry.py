@@ -159,7 +159,7 @@ def test_mcp_validate_payload_carries_notices_and_the_funnel_error(
     payload = tools._attach_funnel(json_formatter.format_combined_result(result, ruleset_map=ruleset_map), funnel_error)
     from reporails_cli.formatters import mcp as mcp_formatter
 
-    bounded = mcp_formatter.bound_validate_payload(payload)
+    bounded = mcp_formatter.bound_validate_payload(RunContext(), payload)
     assert bounded["notices"] == [RAW[0]]
     assert bounded["funnel"]["error"] == "rate_limit_exceeded"
 
@@ -316,7 +316,7 @@ def _mcp_notices(monkeypatch: pytest.MonkeyPatch) -> tuple[Notice, ...]:
     monkeypatch.setattr(
         check_one, "_server_lint", lambda *_a, **_k: LintResponse(funnel_error=None, result=None, notices=(WARN, PROMO))
     )
-    return check_one._server_lint_result(object(), ServerLint("free"))[2]
+    return check_one._server_lint_result(RunContext(), object(), ServerLint("free"))[2]
 
 
 @pytest.mark.unit

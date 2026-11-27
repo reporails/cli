@@ -41,7 +41,9 @@ MAIN_FILE = "# Test Project\n\nAlways run the tests before pushing.\n"
 
 def _handler_rule_ids(agent: str) -> set[str]:
     """The per-handler hook rules active for `agent`."""
-    return {rule_id for rule_id, rule in load_rules(agent=agent).items() if rule.slug in HANDLER_RULE_SLUGS}
+    return {
+        rule_id for rule_id, rule in load_rules(RunContext(), agent=agent).items() if rule.slug in HANDLER_RULE_SLUGS
+    }
 
 
 def _project(tmp_path: Path, agent: str, body: str, config_rel: str | None = None) -> tuple[Path, list[Path]]:
@@ -409,7 +411,9 @@ def test_handler_findings_keep_their_message_and_severity(tmp_path: Path, dev_ru
         body = json.dumps({"gate": {"Stop": [{"matcher": "x", "hooks": [{"type": "command"}]}]}})
     project, files = _project(tmp_path, agent, body)
     command_rule = next(
-        rule_id for rule_id, rule in load_rules(agent=agent).items() if rule.slug == "hook-command-has-field"
+        rule_id
+        for rule_id, rule in load_rules(RunContext(), agent=agent).items()
+        if rule.slug == "hook-command-has-field"
     )
     found = [
         f
@@ -434,11 +438,11 @@ def test_handler_rules_are_not_structural_rules(dev_rules_dir: Path, agent: str)
     every_agent = {
         rule_id
         for name in ["", *AGENT_FILES]
-        for rule_id, rule in load_rules(agent=name).items()
+        for rule_id, rule in load_rules(RunContext(), agent=name).items()
         if rule.slug in HANDLER_RULE_SLUGS
     }
     assert len(every_agent) == 18
-    assert every_agent & structural_rule_ids(agent) == set()
+    assert every_agent & structural_rule_ids(RunContext(), agent) == set()
 
 
 @pytest.mark.unit
@@ -463,8 +467,8 @@ def test_handler_finding_is_sent_as_a_located_entry(tmp_path: Path, dev_rules_di
         lint_result=None,
         project_config=RunContext().project_config(project),
     )
-    entries, structural_total = lint_request_local(inputs)
+    entries, structural_total = lint_request_local(RunContext(), inputs)
     wanted = _handler_rule_ids(agent)
     sent = [(e.file, e.line, e.severity) for e in entries if e.rule in wanted]
     assert sent == [((project / AGENT_FILES[agent][1]).as_posix(), 1, "warning")]
-    assert structural_total == len(structural_rule_ids(agent))
+    assert structural_total == len(structural_rule_ids(RunContext(), agent))
