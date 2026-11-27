@@ -19,7 +19,7 @@ jobs:
     name: "Pass: default agent"
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./action
         id: check
         env:
@@ -46,7 +46,7 @@ jobs:
     name: "Pass: explicit agent + exclude-dir"
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./action
         id: check
         env:
@@ -69,7 +69,7 @@ jobs:
     name: "Fail: min-score gate cannot run when the diagnostics server is unreachable"
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./action
         id: gate
         continue-on-error: true
@@ -96,7 +96,7 @@ jobs:
     name: "Fail: strict mode on violations"
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Create fixture with violations
         run: |
           mkdir -p /tmp/bad-project
