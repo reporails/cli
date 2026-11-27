@@ -16,7 +16,7 @@
 
 ### Fixed
 
-- A file card on the x-ray page keeps its size and time inside the card.
+- A file card on the x-ray page keeps its size and time inside the card, and cuts a longer line with an ellipsis (the full text stays in the tooltip).
 - The x-ray page names what a merged pill beside a spine holds, such as "1 hook load · 3 firings", instead of "2 stations".
 - `CORE:G:0011` and `CORE:G:0013` no longer report a file git ignores in your project, including a file reached through an `@path` line or through an ignored symlinked folder. Outside a git repository every file in the project still counts as committed.
 - `CORE:G:0015` checks a single very long line (70 KB and more), a long `nc` command included, within its time limit instead of reporting it as not evaluated, and still flags a long `curl -H "Authorization: Bearer …" … @.env` line and `nc host 9 < .env`, also with a flag that takes a number (`nc -w 3 host 9 < .env`).
