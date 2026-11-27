@@ -133,7 +133,7 @@ def test_mcp_validate_names_the_refused_setting(tmp_path: Path, global_path: Pat
     from reporails_cli.interfaces.mcp.server import _run_validate
 
     root = _project(tmp_path, "config.yml")
-    payload = asyncio.run(_run_validate(str(root), True, None, root, no_models(), RunContext(git_check_ignore())))
+    payload = asyncio.run(_run_validate(str(root), True, None, root, no_models(), run=RunContext(git_check_ignore())))
     assert payload["error"] == "config_unreadable"
     message = str(payload["message"])
     assert "exclude_dirs" in message and "docs/*" in message

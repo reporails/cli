@@ -108,6 +108,7 @@ def _tokenize_and_cache(
     content: str,
     line_map: list[int],
     origins: list[tuple[Path, int] | None],
+    *,
     segmentation: str,
     run: RunContext,
 ) -> list[Atom]:
@@ -136,9 +137,9 @@ def _classify_file(
     map_cache: MapCache | None,
     all_atoms: list[Atom],
     atoms_needing_embed: list[Atom],
+    *,
     root: Path,
     run: RunContext,
-    *,
     segmentation: str = "legacy",
 ) -> str:
     """Classify a single file: tokenize or use cache. Returns content hash.
@@ -158,7 +159,7 @@ def _classify_file(
     if cached is not None:
         all_atoms.extend(_atoms_from_cache(cached, path))
     else:
-        atoms = _tokenize_and_cache(path, content, line_map, origins, segmentation, run)
+        atoms = _tokenize_and_cache(path, content, line_map, origins, segmentation=segmentation, run=run)
         all_atoms.extend(atoms)
         atoms_needing_embed.extend(atoms)
 
@@ -170,6 +171,7 @@ def _update_cache_after_embedding(
     all_atoms: list[Atom],
     atoms_needing_embed: list[Atom],
     file_records: list[FileRecord],
+    *,
     root: Path,
     expand_user: Callable[[str], str],
 ) -> None:
@@ -293,11 +295,12 @@ def _classify_one_file(
 ) -> FileRecord:
     """Classify one instruction file, appending its atoms to the shared lists."""
     loading, scope, globs, agent, file_type, activation = _detect_file_activation(path, root, registry, run)
-    chash = _classify_file(path, map_cache, all_atoms, atoms_needing_embed, root, run, segmentation=segmentation)
     description = _parse_frontmatter_description(path) if loading == "on_invocation" else ""
     return FileRecord(
         path=path.as_posix(),
-        content_hash=chash,
+        content_hash=_classify_file(
+            path, map_cache, all_atoms, atoms_needing_embed, root=root, run=run, segmentation=segmentation
+        ),
         loading=loading,
         scope=scope,
         globs=globs,
@@ -311,17 +314,13 @@ def _classify_one_file(
 
 def _embed_and_audit_fresh(
     atoms_needing_embed: list[Atom],
-    all_atoms: list[Atom],
-    file_records: list[FileRecord],
-    map_cache: MapCache | None,
-    root: Path,
     *,
     models: Models,
     run: RunContext,
     timer: StageTimer,
     structure_aware: bool,
 ) -> None:
-    """Embed the fresh atoms, run the granularity audit, and re-put the cache.
+    """Embed the fresh atoms and run the granularity audit.
 
     Force the lazy ONNX load before the first encode so the model-load cost times
     apart from embed-inference. The audit is skipped under structure-aware mode —
@@ -334,8 +333,6 @@ def _embed_and_audit_fresh(
     _embed_atoms_deduped(atoms_needing_embed, embedder)
     if not structure_aware:
         audit_over_merged(atoms_needing_embed, embedder)
-    if map_cache is not None:
-        _update_cache_after_embedding(map_cache, all_atoms, atoms_needing_embed, file_records, root, run.expand_user)
 
 
 def _open_map_cache(cache_dir: Path | None, segmentation: str, run: RunContext) -> MapCache | None:
@@ -511,17 +508,11 @@ def _classify_charge_embed_dispatch(
     had_fresh = bool(atoms_needing_embed)
     if atoms_needing_embed:
         all_atoms, atoms_needing_embed = _apply_charge_stage(all_atoms, atoms_needing_embed, models, run, progress)
-    _embed_and_audit_fresh(
-        atoms_needing_embed,
-        all_atoms,
-        file_records,
-        map_cache,
-        root,
-        models=models,
-        run=run,
-        timer=timer,
-        structure_aware=structure_aware,
-    )
+    _embed_and_audit_fresh(atoms_needing_embed, models=models, run=run, timer=timer, structure_aware=structure_aware)
+    if atoms_needing_embed and map_cache is not None:
+        _update_cache_after_embedding(
+            map_cache, all_atoms, atoms_needing_embed, file_records, root=root, expand_user=run.expand_user
+        )
     _embed_file_descriptions_if_any(file_records, models, run, map_cache, root)
     # Fire the completion flash only after BOTH charge and the (silent) embed finish,
     # so the label never claims "done" while the embed step is still running.

@@ -67,7 +67,7 @@ def test_validate_after_prepare_replies_as_a_cold_validate_and_does_not_map_agai
     )
 
     _use_cache(monkeypatch, tmp_path / "warm-cache")
-    assert prepare_for_path(str(project), None, project, no_models())["files"] == 2
+    assert prepare_for_path(RunContext(), str(project), None, project, no_models())["files"] == 2
     real_map = mapping._map_via_daemon_or_process
     maps: list[int] = []
 

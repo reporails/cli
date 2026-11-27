@@ -76,8 +76,8 @@ def dispatch_single_check(
     rule: Rule,
     root: Path,
     classified_files: list[ClassifiedFile],
-    location: str,
     *,
+    location: str,
     extra_args: Mapping[str, JsonValue] | None = None,
     exclusions: RunExclusions,
 ) -> tuple[Violation | None, CheckResult | None]:
@@ -217,7 +217,7 @@ def _run_mechanical_checks(
             if project_checks == "defer" and check.project_scope and rule.id.startswith("CORE:"):
                 continue
             violation, result = dispatch_single_check(
-                run, check, rule, target, matched, location, extra_args=accumulated_args, exclusions=exclusions
+                run, check, rule, target, matched, location=location, extra_args=accumulated_args, exclusions=exclusions
             )
             if violation and result is not None and result.occurrences:
                 violations.extend(replace(violation, location=loc, message=msg) for loc, msg in result.occurrences)

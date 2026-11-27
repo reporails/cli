@@ -136,6 +136,7 @@ def _run_head(
     word_spans: list[tuple[int, int]],
     head_path: Path,
     outputs: Sequence[str],
+    *,
     models: Models,
     run: RunContext,
 ) -> tuple[dict[str, Float32Array], list[tuple[int, int]]]:
@@ -162,5 +163,5 @@ def _extract_pass_from_states(
 ) -> tuple[dict[str, Float32Array], list[tuple[int, int]], list[bool]]:
     """Head extraction from a precomputed encoder forward — the batched path's per-text step."""
     feats, word_spans, covered = _pool_words(hidden, offsets, text)
-    out, word_spans = _run_head(feats, word_spans, head_path, outputs, models, run)
+    out, word_spans = _run_head(feats, word_spans, head_path, outputs, models=models, run=run)
     return out, word_spans, covered

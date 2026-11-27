@@ -89,7 +89,6 @@ def _flow_pipeline(state: CheckState) -> None:
                 state.scope.instruction_files,
                 progress=map_progress,
                 stamp=MapStamp(state.scope.filtered, standalone_files(state.scope.exclusions)),
-                mapper=state.run.project_config(state.targets.target).mapper,
                 daemon=UnixDaemonSocket(),
                 models=state.models,
                 prepare_child=prepare_child,

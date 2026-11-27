@@ -26,7 +26,6 @@ import logging
 import os
 import shutil
 import tempfile
-import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -300,7 +299,7 @@ class MapCache:
         """
         entry = self._entries.get(chash)
         if entry is not None:
-            entry.last_used = _now_iso()
+            entry.last_used = _now_iso(self._run)
             return entry
         path = self._shard_path(chash)
         try:
@@ -313,12 +312,12 @@ class MapCache:
         self._entries[chash] = entry
         with contextlib.suppress(OSError):
             path.touch()
-        entry.last_used = _now_iso()
+        entry.last_used = _now_iso(self._run)
         return entry
 
     def put(self, chash: str, entry: CachedFileEntry) -> None:
         """Store atoms for a content hash and write its shard immediately."""
-        entry.last_used = _now_iso()
+        entry.last_used = _now_iso(self._run)
         self._entries[chash] = entry
         if self._write_shard(chash, _shard_payload(entry)):
             self._pending.discard(chash)
@@ -410,9 +409,9 @@ def _used_since(folder: Path, cutoff: float) -> bool:
         return True  # unreadable: leave it alone
 
 
-def _now_iso() -> str:
-    """Current UTC time as compact ISO string."""
-    return time.strftime("%Y%m%dT%H%M%S", time.gmtime())
+def _now_iso(run: RunContext) -> str:
+    """The run's current UTC time as a compact ISO string."""
+    return run.now().strftime("%Y%m%dT%H%M%S")
 
 
 def atoms_to_dicts(atoms: list[Atom]) -> list[JsonObject]:

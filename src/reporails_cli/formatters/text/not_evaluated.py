@@ -61,7 +61,7 @@ def print_not_evaluated(console: Console, pairs: Iterable[tuple[str, str]]) -> N
 def unevaluated_target_sentence(target: str, reason: NotEvaluatedReason, run: RunContext, agent: str = "") -> str:
     """`<target> not checked: <reason>`, plain text; an `other_agent` reason names the `agent` (an id) that loads it."""
     if reason == "other_agent" and agent:
-        name = run.agent_config(agent).name or agent
+        name = run.rules().config(agent).name or agent
         return f"{target} not checked: loaded by {name}; check it with --agent {agent}"
     return f"{target} not checked: {_REASON_TEXT[reason]}"
 

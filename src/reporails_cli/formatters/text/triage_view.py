@@ -48,6 +48,16 @@ console = Console()
 
 
 @dataclass(frozen=True)
+class FileIndex:
+    """Per-file lookups a card reads: Pro hints, alias files, token regime and atoms."""
+
+    hints_by_file: dict[str, list[Hint]] = field(default_factory=dict)
+    aliases_by_file: dict[str, list[str]] = field(default_factory=dict)
+    regime_by_file: dict[str, Regime] = field(default_factory=dict)
+    atoms_by_path: dict[str, list[Atom]] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class CardContext:
     """Per-run rendering inputs threaded into each file card."""
 
@@ -57,10 +67,7 @@ class CardContext:
     surface_tables: AgentSurfaceTables = field(kw_only=True)
     project_root: Path
     ruleset_map: RulesetMap | None = None
-    hints_by_file: dict[str, list[Hint]] = field(default_factory=dict)
-    aliases_by_file: dict[str, list[str]] = field(default_factory=dict)
-    regime_by_file: dict[str, Regime] = field(default_factory=dict)
-    atoms_by_path: dict[str, list[Atom]] = field(default_factory=dict)
+    index: FileIndex = field(default_factory=FileIndex)
     skill_of: dict[str, str] | None = None
     element_of: Callable[[str], Element] | None = None
     partners_of: Callable[[str], list[str]] | None = None
@@ -116,6 +123,7 @@ def _print_nested(
     children: Sequence[tuple[str, str, str, int]],
     sev_icons: dict[str, str],
     border: str,
+    *,
     msg_width: int,
 ) -> None:
     """Print `(severity, message, rule, count)` rows indented beneath their sentence's row."""
@@ -152,6 +160,7 @@ def _render_structural_findings(
     sev_icons: dict[str, str],
     verbose: bool,
     border: str,
+    *,
     msg_width: int,
 ) -> None:
     """Render structural (non-aggregate) findings in a file card."""
@@ -167,10 +176,23 @@ def _render_structural_findings(
         console.print(f"  [dim]{border}     ... and {len(structural) - limit} more[/dim]")
 
 
+def _count_quality(findings: list[FindingItem]) -> dict[tuple[int, str, str], int]:
+    """Aggregate-rule findings ordered by line and rule, each `(line, message, rule)` with its repeat count."""
+    quality_findings = [f for f in findings if f.rule in AGGREGATE_RULES]
+    quality_findings.sort(key=lambda f: (f.line, f.rule))
+    counts: dict[tuple[int, str, str], int] = {}
+    for f in quality_findings:
+        msg = f.message or AGGREGATE_LABELS.get(f.rule, f.rule)
+        key = (f.line, msg, f.rule)
+        counts[key] = counts.get(key, 0) + 1
+    return counts
+
+
 def _render_quality_verbose(
     run: RunContext,
     findings: list[FindingItem],
     border: str,
+    *,
     msg_width: int,
     nested: dict[int, list[FindingItem]] | None = None,
     sev_icons: dict[str, str] | None = None,
@@ -180,21 +202,14 @@ def _render_quality_verbose(
     The findings in `nested` (by line) print indented beneath their line's packed-sentence row.
     """
     nested = dict(nested or {})
-    quality_findings = [f for f in findings if f.rule in AGGREGATE_RULES]
-    quality_findings.sort(key=lambda f: (f.line, f.rule))
-    seen_q: dict[tuple[int, str, str], int] = {}
-    for f in quality_findings:
-        msg = f.message or AGGREGATE_LABELS.get(f.rule, f.rule)
-        key = (f.line, msg, f.rule)
-        seen_q[key] = seen_q.get(key, 0) + 1
-    for (line, msg, rule), count in seen_q.items():
+    for (line, msg, rule), count in _count_quality(findings).items():
         line_ref = _line_cell(line)
         suffix = f" ({count}\u00d7)" if count > 1 else ""
         console.print(
             f"  [dim]{border}     {line_ref}{truncate(f'{msg}{suffix}', msg_width)}  {linked_rule_id(run, rule)}[/dim]"
         )
         if rule == PACKED_SENTENCE_RULE and nested.get(line):
-            _print_nested(run, _group_plain(nested.pop(line)), sev_icons or {}, border, msg_width)
+            _print_nested(run, _group_plain(nested.pop(line)), sev_icons or {}, border, msg_width=msg_width)
 
 
 def _render_quality_compact(
@@ -294,6 +309,7 @@ def _print_row(
     row: tuple[str, str, str, int],
     sev_icons: dict[str, str],
     border: str,
+    *,
     msg_width: int,
     line_ref: str = "",
 ) -> None:
@@ -317,13 +333,13 @@ def _render_triaged(
     result = triage(findings, verbose=False)
     for entry in _triaged_entries(result.shown):
         if isinstance(entry, _RowEntry):
-            _print_row(run, entry.row, sev_icons, border, msg_width)
+            _print_row(run, entry.row, sev_icons, border, msg_width=msg_width)
             continue
         head = entry.head
         message = head.finding.message or AGGREGATE_LABELS.get(PACKED_SENTENCE_RULE, PACKED_SENTENCE_RULE)
         row = (head.display_severity, message, PACKED_SENTENCE_RULE, 1)
-        _print_row(run, row, sev_icons, border, msg_width, f"L{head.finding.line} ")
-        _print_nested(run, _group_shown(entry.children), sev_icons, border, msg_width)
+        _print_row(run, row, sev_icons, border, msg_width=msg_width, line_ref=f"L{head.finding.line} ")
+        _print_nested(run, _group_shown(entry.children), sev_icons, border, msg_width=msg_width)
     if result.collapsed:
         n = len(result.collapsed)
         console.print(f"  [dim]{border}     ◦ +{n} more · -v to list[/dim]")
@@ -353,6 +369,7 @@ def _overlap_partners(
     element_of: Callable[[str], Element],
     filepath: str,
     partners_of: Callable[[str], list[str]] | None,
+    *,
     project_root: Path,
     home: Path,
 ) -> dict[Element, int | None]:
@@ -384,7 +401,7 @@ def _render_file_overlaps(findings: list[FindingItem], border: str, ctx: CardCon
         return
     home = ctx.run.home().user_home
     element_of = ctx.element_of or element_namer(None, ctx.project_root, home, None)
-    best = _overlap_partners(findings, element_of, filepath, ctx.partners_of, ctx.project_root, home)
+    best = _overlap_partners(findings, element_of, filepath, ctx.partners_of, project_root=ctx.project_root, home=home)
     label = element_labels(best)
     ranked = sorted(best.items(), key=lambda kv: (-1 if kv[1] is None else -kv[1], label[kv[0].key]))
     texts = [f"overlaps {f'{pct}% ' if pct is not None else ''}with {label[e.key]}" for e, pct in ranked]
@@ -404,10 +421,15 @@ def _render_card_body(
     nested = _packed_children(findings) if verbose else {}
     nested_ids = {id(f) for fs in nested.values() for f in fs}
     structural = [f for f in findings if f.rule not in AGGREGATE_RULES and id(f) not in nested_ids]
-    _render_structural_findings(ctx.run, structural, sev_icons, verbose, border, msg_width)
+    _render_structural_findings(ctx.run, structural, sev_icons, verbose, border, msg_width=msg_width)
     if verbose:
         _render_quality_verbose(
-            ctx.run, [f for f in findings if id(f) not in nested_ids], border, msg_width, nested, sev_icons
+            ctx.run,
+            [f for f in findings if id(f) not in nested_ids],
+            border,
+            msg_width=msg_width,
+            nested=nested,
+            sev_icons=sev_icons,
         )
     else:
         quality_counts: Counter[str] = Counter(aggregate_key(f) for f in findings if f.rule in AGGREGATE_RULES)
@@ -453,7 +475,7 @@ def _card_name(filepath: str, ctx: CardContext) -> str:
         name = norm  # a SKILL.md in no skill is a plain file, named by its path
     else:
         name = friendly_name(filepath, path_tag(ctx.surface_tables, filepath, skill_of, norm))
-    return f"{name}{_format_alias_suffix(filepath, ctx.aliases_by_file.get(filepath, []))}"
+    return f"{name}{_format_alias_suffix(filepath, ctx.index.aliases_by_file.get(filepath, []))}"
 
 
 def print_file_card(
@@ -468,7 +490,9 @@ def print_file_card(
 
     name = _card_name(filepath, ctx)
     verbose = ctx.verbose
-    stats = per_file_stats(filepath, ctx.ruleset_map, ctx.project_root, ctx.run.home().user_home, ctx.atoms_by_path)
+    stats = per_file_stats(
+        filepath, ctx.ruleset_map, ctx.project_root, ctx.run.home().user_home, ctx.index.atoms_by_path
+    )
     border = "│"
     msg_width = get_term_width() - 35
 

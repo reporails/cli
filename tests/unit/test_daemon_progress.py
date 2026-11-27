@@ -200,7 +200,9 @@ def test_map_via_daemon_survives_a_raising_progress_callback() -> None:
         return {"ok": True, "code": code_identity()}  # no map: the client answers None after the stream
 
     transport = FakeDaemonTransport(answer=answer)
-    assert dc.map_ruleset_via_daemon(transport, RunContext(), [], Path("/x"), "legacy", progress=boom) is None
+    assert (
+        dc.map_ruleset_via_daemon(transport, RunContext(), [], Path("/x"), segmentation="legacy", progress=boom) is None
+    )
     assert len(transport.exchanges) == 1  # the callback raised mid-stream and the reply was still read
 
 

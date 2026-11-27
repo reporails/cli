@@ -26,9 +26,11 @@ def _analyse(paths: list[Path], cache: MapCache, root: Path) -> dict[str, list[t
     needing: list[Atom] = []
     records: list[FileRecord] = []
     for p in paths:
-        chash = pl._classify_file(p, cache, all_atoms, needing, root, RunContext(), segmentation="legacy")
+        chash = pl._classify_file(p, cache, all_atoms, needing, root=root, run=RunContext(), segmentation="legacy")
         records.append(FileRecord(path=p.as_posix(), content_hash=chash))
-    pl._update_cache_after_embedding(cache, all_atoms, needing, records, root, RunContext().expand_user)
+    pl._update_cache_after_embedding(
+        cache, all_atoms, needing, records, root=root, expand_user=RunContext().expand_user
+    )
     out: dict[str, list[tuple[int, str | None, str]]] = {}
     for a in all_atoms:
         out.setdefault(Path(a.file_path).name, []).append((a.line, a.imported_from, a.text))
@@ -98,8 +100,8 @@ def test_unchanged_files_are_served_from_the_cache_on_the_second_run(tmp_path: P
             MapCache(tmp_path / "cache", RunContext()),
             all_atoms,
             needing,
-            tmp_path,
-            RunContext(),
+            root=tmp_path,
+            run=RunContext(),
             segmentation="legacy",
         )
     assert needing == []
@@ -122,7 +124,13 @@ def test_byte_identical_plain_files_share_one_entry_with_correct_lines(tmp_path:
     all_atoms: list[Atom] = []
     needing: list[Atom] = []
     pl._classify_file(
-        b, MapCache(tmp_path / "cache", RunContext()), all_atoms, needing, tmp_path, RunContext(), segmentation="legacy"
+        b,
+        MapCache(tmp_path / "cache", RunContext()),
+        all_atoms,
+        needing,
+        root=tmp_path,
+        run=RunContext(),
+        segmentation="legacy",
     )
     assert needing == []
     assert _never_push_line([(x.line, x.imported_from, x.text) for x in all_atoms]) == 7

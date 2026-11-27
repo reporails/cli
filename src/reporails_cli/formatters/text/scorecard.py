@@ -122,6 +122,7 @@ def _surface_paths(
     ruleset_map: RulesetMap | None,
     root: Path,
     home: Path,
+    *,
     ft_by_path: dict[str, str],
     skill_of: dict[str, str] | None,
 ) -> dict[str, set[str]]:
@@ -142,6 +143,7 @@ def _group_by_surface[T: (FindingItem, FileAnalysis)](
     items: Iterable[T],
     root: Path,
     home: Path,
+    *,
     ft_by_path: dict[str, str],
     skill_of: dict[str, str] | None,
 ) -> dict[str, list[T]]:
@@ -211,9 +213,13 @@ def compute_surface_scores(
     # files) routes `@`-import-reached files to the Imported surface.
     ft_by_path = file_type_by_path or {}
 
-    surface_paths = _surface_paths(tables, ruleset_map, project_root, home, ft_by_path, skill_of)
-    surface_findings = _group_by_surface(tables, result.findings, project_root, home, ft_by_path, skill_of)
-    surface_analysis = _group_by_surface(tables, result.per_file_analysis, project_root, home, ft_by_path, skill_of)
+    surface_paths = _surface_paths(tables, ruleset_map, project_root, home, ft_by_path=ft_by_path, skill_of=skill_of)
+    surface_findings = _group_by_surface(
+        tables, result.findings, project_root, home, ft_by_path=ft_by_path, skill_of=skill_of
+    )
+    surface_analysis = _group_by_surface(
+        tables, result.per_file_analysis, project_root, home, ft_by_path=ft_by_path, skill_of=skill_of
+    )
 
     # Collect all surfaces from any source
     all_keys = set(surface_findings) | set(surface_analysis) | set(surface_paths)
@@ -423,7 +429,7 @@ def _rule_label(run: RunContext, rule: str, message: str) -> str:
 
 
 def _top_rule_row(
-    run: RunContext, rule: str, count: int, severity: str, message: str, widths: tuple[int, int, int]
+    run: RunContext, rule: str, count: int, *, severity: str, message: str, widths: tuple[int, int, int]
 ) -> str:
     """One Top-rules row; `widths` is (rule column, count column, snippet) in characters."""
     rule_w, count_w, snippet_w = widths
@@ -457,14 +463,14 @@ def _render_top_rules(run: RunContext, result: CombinedResult, verbose: bool = T
     fixed = 4 + rule_w + 1 + count_w + 1 + 6 + 2
     snippet_w = max(20, tw - fixed - 2)
     for rule, count, severity, message in rows:
-        console.print(_top_rule_row(run, rule, count, severity, message, (rule_w, count_w, snippet_w)))
+        console.print(
+            _top_rule_row(run, rule, count, severity=severity, message=message, widths=(rule_w, count_w, snippet_w))
+        )
 
 
 def _render_results_summary(
     run: RunContext,
     result: CombinedResult,
-    hint_errors: int,
-    hint_warnings: int,
     project_root: Path,
     element_of: Callable[[str], Element] | None = None,
 ) -> None:
@@ -474,6 +480,7 @@ def _render_results_summary(
     line, so it is not repeated here.
     """
     pro_total = sum(h.count for h in result.hints) if result.hints else 0
+    hint_errors, hint_warnings = _hint_totals(result)
     if pro_total:
         console.print()
         pro_parts = []
@@ -559,7 +566,6 @@ def _render_tier_footer(run: RunContext, result: CombinedResult, tier: str) -> N
 def print_scorecard(
     run: RunContext,
     result: CombinedResult,
-    has_quality: bool,
     *,
     tier: str = "",
     elapsed_ms: float = 0,
@@ -574,17 +580,18 @@ def print_scorecard(
     (capability listing)} renders below the scope block. Single-surface
     single-file runs render neither — the top `Score:` covers it.
     """
-    hint_errors, hint_warnings = _hint_totals(result)
+    hint_errors, _ = _hint_totals(result)
 
     console.print(f"  [dim]\u2500\u2500 Summary {HRULE}[/dim]\n")
 
+    has_quality = result.quality is not None
     _render_verdict_block(run, result, has_quality, elapsed_ms, hint_errors=hint_errors, verbose=verbose)
     _render_agent_and_level(result, agent)
     _render_health_bars(has_quality, scope, detail)
 
     _render_top_rules(run, result, verbose)
 
-    _render_results_summary(run, result, hint_errors, hint_warnings, detail.project_root, detail.element_of)
+    _render_results_summary(run, result, detail.project_root, detail.element_of)
 
     _render_tier_footer(run, result, tier)
 

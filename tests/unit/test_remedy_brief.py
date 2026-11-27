@@ -782,7 +782,9 @@ def test_a_brief_after_a_project_validate_takes_a_fresh_baseline(monkeypatch, tm
         lambda path, full=False, named=frozenset(), **_k: ({"files": {}}, fake_map, None),
     )
     server.validate_states.clear()
-    asyncio.run(server._run_validate(str(tmp_path), True, None, tmp_path, no_models(), RunContext(git_check_ignore())))
+    asyncio.run(
+        server._run_validate(str(tmp_path), True, None, tmp_path, no_models(), run=RunContext(git_check_ignore()))
+    )
     remedy_brief.build_remedy_brief(
         RunContext(), location, tmp_path, fake_map, preservation_contract=CONTRACT, models=no_models()
     )

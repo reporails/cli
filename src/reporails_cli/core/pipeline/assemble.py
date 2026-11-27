@@ -116,9 +116,9 @@ def assemble_result(run: RunContext, inp: AssembleInputs, exclusions: RunExclusi
         hints=lint_result.hints if lint_result else (),
         cross_file_coordinates=lint_result.cross_file_coordinates if lint_result else (),
         project_root=inp.scan_root,
-        level=level,
         tier=lint_result.tier if lint_result else "",
     )
+    merged = replace(merged, level=level)
     # The workflow goes on first, so the rule set and the suppressions the author wrote apply to what it lists too.
     if lint_result is not None and lint_result.workflow is not None:
         merged = replace(merged, reply=replace(merged.reply, workflow=lint_result.workflow))

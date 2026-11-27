@@ -59,7 +59,7 @@ def briefed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def _validate(file: Path) -> dict[str, Any]:
     return asyncio.run(
-        server._run_validate(str(file), False, None, file.parent, no_models(), RunContext(git_check_ignore()))
+        server._run_validate(str(file), False, None, file.parent, no_models(), run=RunContext(git_check_ignore()))
     )
 
 

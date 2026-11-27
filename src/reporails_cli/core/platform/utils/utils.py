@@ -369,18 +369,21 @@ def config_pattern_matches(
     return False
 
 
+def _target_relative(path: Path, target: Path) -> str:
+    """The posix path of `path` relative to `target`, or its own posix path when it lies outside."""
+    try:
+        return path.relative_to(target).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
 def matches_any_glob(path: Path, patterns: list[str], target: Path) -> bool:
     """Check whether path matches any glob pattern relative to target.
 
     Pure function. Tries the target-relative path first, then the absolute
     path, so patterns may include or omit the project-root prefix.
     """
-    if not patterns:
-        return False
-    try:
-        rel = path.relative_to(target).as_posix()
-    except ValueError:
-        rel = path.as_posix()
+    rel = _target_relative(path, target)
     return any(glob_matches(rel, pattern) or glob_matches(path.as_posix(), pattern) for pattern in patterns)
 
 
@@ -393,12 +396,7 @@ def matches_any_root_glob(
     tried: a bare name (`CLAUDE.md`) matches only at the root, `**/CLAUDE.md` at any depth. A `~`
     pattern is resolved as `config_pattern_matches` does, with `home` and `expand_user`.
     """
-    if not patterns:
-        return False
-    try:
-        rel = path.relative_to(target).as_posix()
-    except ValueError:
-        rel = path.as_posix()
+    rel = _target_relative(path, target)
     return any(
         config_pattern_matches(rel, p, home=home, expand_user=expand_user, anchor_loose_leaf=True) for p in patterns
     )

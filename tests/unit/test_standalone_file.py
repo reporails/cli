@@ -204,6 +204,4 @@ def test_an_import_loads_a_named_file_only_for_an_agent_that_honours_at_path_imp
     [("claude", "yes"), ("cursor", "no"), ("antigravity", "no"), ("codex", "no"), ("copilot", "no"), ("core", "no")],
 )
 def test_each_agent_config_states_whether_it_honours_at_path_imports(agent: str, value: str) -> None:
-    from reporails_cli.core.platform.config.config import bundled_agent_config
-
-    assert bundled_agent_config(agent).at_path_imports.value == value
+    assert RunContext().rules().config(agent).at_path_imports.value == value

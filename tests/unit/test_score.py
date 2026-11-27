@@ -245,7 +245,7 @@ class TestLinkedFileSurfaces:
             result,
             _ROOT,
             _HOME,
-            {"docs/imp.md": "generic", "docs/ref.md": "referenced"},
+            file_type_by_path={"docs/imp.md": "generic", "docs/ref.md": "referenced"},
         )
         assert "imported" in groups
         assert "referenced" in groups

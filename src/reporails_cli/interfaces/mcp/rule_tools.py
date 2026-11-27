@@ -21,7 +21,7 @@ def _known_capabilities(run: RunContext, agent: str) -> set[str]:
     capabilities."""
 
     agents = [agent] if agent else list(get_known_agents(run))
-    vocab = run.capability_vocabulary()
+    vocab = run.capabilities().vocabulary()
     declared = {decl.name for a in agents for decl in load_file_types(run, a)}
     return declared | set(vocab.input_forms) | set(vocab.fold) | set(vocab.virtual)
 
@@ -53,7 +53,7 @@ def preflight_tool(run: RunContext, capability: str, agent: str = "") -> JsonObj
     if agent and agent not in get_known_agents(run):
         return _unknown_agent_error(agent, run)
 
-    capability = run.capability_vocabulary().input_forms.get(capability, capability)
+    capability = run.capabilities().vocabulary().input_forms.get(capability, capability)
     known = _known_capabilities(run, agent)
     if capability not in known:
         return {

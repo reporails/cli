@@ -60,13 +60,13 @@ def _rules_fired_before(stored: JsonObject | None, rel: str) -> set[str] | None:
     return {str(f.get("rule") or "") for f in workflow_raw + per_file_raw}
 
 
-def _shaped(f: JsonObject) -> JsonObject:
+def _shaped(run: RunContext, f: JsonObject) -> JsonObject:
     """One finding as a `feedback` entry: a workflow finding carries its `op`, a plain per-file
     finding its `fix` and no `impact_tier`. A finding with no message reads as its rule's title."""
     entry: JsonObject = {
         "rule": f.get("rule", ""),
         "line": f.get("line"),
-        "message": f.get("message") or rule_title(RunContext(), str(f.get("rule") or "")),
+        "message": f.get("message") or rule_title(run, str(f.get("rule") or "")),
         "impact_tier": f.get("impact_tier", ""),
     }
     if f.get("op"):
@@ -93,7 +93,7 @@ def _raw_file_findings(payload: JsonObject, rel: str) -> tuple[list[JsonObject],
 
 
 def _new_kind_findings(
-    workflow_raw: list[JsonObject], per_file_raw: list[JsonObject], fired_before: set[str]
+    run: RunContext, workflow_raw: list[JsonObject], per_file_raw: list[JsonObject], fired_before: set[str]
 ) -> list[JsonObject]:
     """The findings whose rule fired nowhere on the file in the stored whole-project reply
     (`fired_before`), error severity first, then by `impact_tier`. A finding with no message that is not an error
@@ -102,7 +102,7 @@ def _new_kind_findings(
     found: list[JsonObject] = []
     seen: set[tuple[str, JsonValue, str]] = set()
     for raw in workflow_raw + per_file_raw:
-        c = _shaped(raw)
+        c = _shaped(run, raw)
         key = (str(c["rule"]), c["line"], str(c["message"]))
         # "No message" is read from the raw finding: `_shaped` fills it with the rule's title.
         if (
@@ -117,7 +117,7 @@ def _new_kind_findings(
 
 
 def file_feedback(
-    payload: JsonObject, target: Path, scan_root: Path, stored: JsonObject | None, home: Path
+    run: RunContext, payload: JsonObject, target: Path, scan_root: Path, stored: JsonObject | None
 ) -> list[JsonObject]:
     """The `feedback` list for `validate(path=<file>)` on a snapshotted file: `target`'s own
     remaining findings from THIS single-file run, weakest-first (`impact_tier`: gate_mover ->
@@ -139,21 +139,21 @@ def file_feedback(
     run found nothing either way.
 
     `stored` is the whole-project `validate` reply stored for `scan_root` (`None` when there is none);
-    `home` is the user home a path under it is written relative to.
+    A path under the user home is written relative to it.
     """
-    rel = normalize_finding_path(str(target), scan_root, home=home)
+    rel = normalize_finding_path(str(target), scan_root, home=run.home().user_home)
     known_pairs = _project_workflow_rule_files(stored)
 
     def _counted(rule: JsonValue) -> bool:
         return known_pairs is None or (str(rule or ""), rel) in known_pairs
 
     workflow_raw, per_file_raw = _raw_file_findings(payload, rel)
-    workflow_findings = [_shaped(f) for f in workflow_raw if _counted(f.get("rule"))]
-    per_file = [_shaped(f) for f in per_file_raw if _counted(f.get("rule"))]
+    workflow_findings = [_shaped(run, f) for f in workflow_raw if _counted(f.get("rule"))]
+    per_file = [_shaped(run, f) for f in per_file_raw if _counted(f.get("rule"))]
     kept = _sorted_findings(workflow_findings or per_file)
     fired_before = _rules_fired_before(stored, rel)
     if fired_before is None:
         return kept[:_FEEDBACK_LIMIT]
-    new_kind = _new_kind_findings(workflow_raw, per_file_raw, fired_before)
+    new_kind = _new_kind_findings(run, workflow_raw, per_file_raw, fired_before)
     kept = [f for f in kept if str(f["rule"]) not in {str(n["rule"]) for n in new_kind}]
     return (new_kind + kept)[:_FEEDBACK_LIMIT]

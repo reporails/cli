@@ -87,7 +87,7 @@ def expected_loads(run: RunContext, target: Path, plugins: Sequence[tuple[str, P
         "event_log_dir": str(run.home().xray_log_dir),
         "files": files,
         "invocable": invocable,
-        "skipped": _skipped_rows(run, skipped, switched_off, root, registry, mode),
+        "skipped": _skipped_rows(run, skipped, switched_off, root=root, registry=registry, mode=mode),
         "aliases": _alias_rows(reads.aliases),
     }
 
@@ -96,6 +96,7 @@ def _skipped_rows(
     run: RunContext,
     skipped: Sequence[SkippedFile],
     switched_off: dict[Path, str],
+    *,
     root: Path,
     registry: dict[str, JsonObject],
     mode: ClaudeInstructionMode,
@@ -219,7 +220,7 @@ def _invocable_files(
                 continue
             if file_type == "hooks" and not any(hook_sites(_hook_data(path))):
                 continue
-            read = file_read_by(AGENT, path, root, registry, run, roots)
+            read = file_read_by(AGENT, path, root, registry, run, plugin_roots=roots)
             if read is None:
                 continue
             plugin = next((plugin_id for plugin_id, plugin_root in plugins if path.is_relative_to(plugin_root)), None)

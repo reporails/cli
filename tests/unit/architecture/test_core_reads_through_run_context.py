@@ -9,11 +9,18 @@ Three rules, pure `ast`, over every `src/reporails_cli/**/*.py` under `core/` ex
   function and under `if TYPE_CHECKING:`. A name imported from the config package itself (`from ...config import
   run_context`) counts, because only the `RunContext` class is the way in.
 - D2 run built in core: a call to `RunContext(...)`, by name, through an import alias, or as an attribute
-  (`run_context.RunContext(...)`). Entry points build the run and pass it down.
+  (`run_context.RunContext(...)`). Entry points build the run and pass it down. A call whose callee is
+  `type(<expr>)` or `<expr>.__class__` (`type(run)()`, `run.__class__()`, `type(run.rules())(...)`) builds a new
+  instance of a run or a reader from a value in hand and is flagged the same way.
 - D3 ambient read: `Path.home` / `Path.cwd` (referenced or called, through `from pathlib import Path [as P]`,
   `pathlib.Path` or an alias of `pathlib`), `os.getcwd` / `os.getcwdb`, any attribute named `expanduser`,
   `os.path.expanduser` / `os.path.expandvars`, `time.time` / `time.time_ns`, `datetime.now` / `utcnow` /
-  `today` and `date.today` (through `import datetime [as x]` or `from datetime import datetime, date [as x]`).
+  `today` and `date.today` (through `import datetime [as x]` or `from datetime import datetime, date [as x]`),
+  and a wall-clock read through `time.gmtime()`, `time.localtime()`, `time.ctime()`, `time.asctime()` called
+  with no argument and `time.strftime(fmt)` with no time argument (a call with a time argument formats a given
+  moment and is not read). The classmethod reached through an instance (`Path(".").home()`, `Path(x).cwd()`)
+  or through `type(Path(".")).home()` counts, and so does a rebind of an imported name (`P = Path; P.cwd()`,
+  `T = time; T.time()`).
   A `from os import getcwd`, `from os.path import expanduser|expandvars` or `from time import time|time_ns`
   is flagged at the import. `time.monotonic` and `time.perf_counter` are not read: they measure a span, not the
   moment.
@@ -23,8 +30,12 @@ or the wall clock inside core is read by whichever function needs it, spelled it
 still in a test. The run reads each once and core receives it.
 
 Known limits: the scan is by name, per file, with no scope analysis, so a local variable that shadows an imported
-alias (`datetime = something_else()`) is judged by its import. A module reached through `importlib`,
-`__import__`, `getattr(os, "getcwd")` or `from os import *` passes. A `RunContext` built through a factory that
+alias (`datetime = something_else()`) is judged by its import, and a rebind is followed only as a plain
+`X = <name>` assignment. A module reached through `importlib`, `__import__`, `getattr(os, "getcwd")` (string
+dispatch) or `from os import *` passes. A path class reached through a call result other than `Path(...)` or
+`type(Path(...))` (`make_path().home()`) passes. An instance built through a class reached by another route
+(`getattr(x, "__class__")()`, `copy.copy`) passes D2. `from time import gmtime` is read only at a bare
+no-argument call of that name. A `RunContext` built through a factory that
 core imports from outside the config package passes D2. `pathlib.Path` reached through another module's
 re-export (`from mymod import Path`) passes D3, and so does a datetime class passed in as a parameter. An
 `expandvars` call is read only through `os.path`, `posixpath` and `ntpath` names; `string.Template` and
@@ -64,6 +75,7 @@ _TIME_AMBIENT = {"time", "time_ns"}
 _DATETIME_AMBIENT = {"now", "utcnow", "today"}
 _DATETIME_CLASSES = {"datetime", "date"}
 _PATH_MODULES = ("posixpath", "ntpath")
+_TIME_NOW_WHEN_BARE = {"gmtime", "localtime", "ctime", "asctime"}
 
 
 @dataclass(frozen=True)
@@ -121,8 +133,17 @@ def _import_violations(tree: ast.Module, rel: str) -> list[Violation]:
     return out
 
 
+def _is_type_of_call(func: ast.expr) -> bool:
+    """Whether a callee is `type(<expr>)` or `<expr>.__class__`: a call on it builds a new instance."""
+    if isinstance(func, ast.Attribute):
+        return func.attr == "__class__"
+    if not isinstance(func, ast.Call):
+        return False
+    return isinstance(func.func, ast.Name) and func.func.id == "type" and len(func.args) == 1
+
+
 def _run_context_calls(tree: ast.Module) -> list[Violation]:
-    """D2: a call to `RunContext`, under its own name, an import alias of it or as an attribute."""
+    """D2: a call to `RunContext` (own name, import alias or attribute), or to `type(x)` / `x.__class__`."""
     names = {"RunContext"}
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
@@ -136,6 +157,8 @@ def _run_context_calls(tree: ast.Module) -> list[Violation]:
             isinstance(func, ast.Attribute) and func.attr == "RunContext"
         ):
             out.append(Violation("", node.lineno, "D2", "builds RunContext"))
+        elif _is_type_of_call(func):
+            out.append(Violation("", node.lineno, "D2", "builds an instance through its type"))
     return out
 
 
@@ -179,10 +202,40 @@ class _Names:
     time: set[str]
     datetime_modules: set[str]
     datetime_classes: set[str]
+    time_functions: set[str]
+
+
+def _follow_rebinds(tree: ast.Module, groups: list[set[str]], path_group: set[str], pathlib: set[str]) -> None:
+    """Add each name bound by `X = <name already in a group>` to that group, until nothing new binds.
+
+    `X = pathlib.Path` adds `X` to `path_group`.
+    """
+    assigns = [
+        (node.targets[0].id, node.value)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
+    ]
+    changed = True
+    while changed:
+        changed = False
+        for target, value in assigns:
+            for group in groups:
+                if isinstance(value, ast.Name) and value.id in group and target not in group:
+                    group.add(target)
+                    changed = True
+            if (
+                isinstance(value, ast.Attribute)
+                and value.attr in _PATH_CLASSES
+                and isinstance(value.value, ast.Name)
+                and value.value.id in pathlib
+                and target not in path_group
+            ):
+                path_group.add(target)
+                changed = True
 
 
 def _names_of(tree: ast.Module) -> _Names:
-    return _Names(
+    names = _Names(
         pathlib=module_names(tree, "pathlib"),
         path_classes=set(_from_imported(tree, "pathlib", _PATH_CLASSES)),
         os=module_names(tree, "os"),
@@ -190,7 +243,12 @@ def _names_of(tree: ast.Module) -> _Names:
         time=module_names(tree, "time"),
         datetime_modules=module_names(tree, "datetime"),
         datetime_classes=set(_from_imported(tree, "datetime", _DATETIME_CLASSES)),
+        time_functions=set(_from_imported(tree, "time", _TIME_NOW_WHEN_BARE | {"strftime"})),
     )
+    groups = [names.pathlib, names.path_classes, names.os, names.os_path, names.time]
+    groups += [names.datetime_modules, names.datetime_classes]
+    _follow_rebinds(tree, groups, names.path_classes, names.pathlib)
+    return names
 
 
 def _ambient_import(node: ast.ImportFrom) -> list[str]:
@@ -205,7 +263,7 @@ def _ambient_import(node: ast.ImportFrom) -> list[str]:
     return [f"imports {node.module}.{alias.name}" for alias in node.names if alias.name in banned]
 
 
-def _is_path_class(owner: ast.expr, names: _Names) -> bool:
+def _is_path_class_ref(owner: ast.expr, names: _Names) -> bool:
     """`Path` as bound by `from pathlib import Path [as P]`, or `<pathlib alias>.Path`."""
     if isinstance(owner, ast.Name):
         return owner.id in names.path_classes
@@ -214,6 +272,22 @@ def _is_path_class(owner: ast.expr, names: _Names) -> bool:
         and owner.attr in _PATH_CLASSES
         and isinstance(owner.value, ast.Name)
         and owner.value.id in names.pathlib
+    )
+
+
+def _is_path_class(owner: ast.expr, names: _Names) -> bool:
+    """A path class, a path instance (`Path(x)`) or the class of one (`type(Path(x))`)."""
+    if _is_path_class_ref(owner, names):
+        return True
+    if not isinstance(owner, ast.Call):
+        return False
+    if _is_path_class_ref(owner.func, names):
+        return True
+    return (
+        isinstance(owner.func, ast.Name)
+        and owner.func.id == "type"
+        and len(owner.args) == 1
+        and _is_path_class(owner.args[0], names)
     )
 
 
@@ -249,6 +323,21 @@ def _ambient_attribute(node: ast.Attribute, names: _Names) -> str | None:
     return f"reads {cls}.{attr}" if cls else None
 
 
+def _bare_time_call(node: ast.Call, names: _Names) -> str | None:
+    """What a wall-clock call without a time argument reads (`time.gmtime()`, `time.strftime(fmt)`), else None."""
+    func = node.func
+    if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) and func.value.id in names.time:
+        name = func.attr
+    elif isinstance(func, ast.Name) and func.id in names.time_functions:
+        name = func.id
+    else:
+        return None
+    given = len(node.args) + len(node.keywords)
+    if (name in _TIME_NOW_WHEN_BARE and given == 0) or (name == "strftime" and given == 1):
+        return f"reads time.{name}"
+    return None
+
+
 def _ambient_reads(tree: ast.Module) -> list[Violation]:
     """D3: a read of the home folder, the working folder or the wall clock."""
     names = _names_of(tree)
@@ -258,6 +347,10 @@ def _ambient_reads(tree: ast.Module) -> list[Violation]:
             out.extend(Violation("", node.lineno, "D3", detail) for detail in _ambient_import(node))
         elif isinstance(node, ast.Attribute):
             detail = _ambient_attribute(node, names)
+            if detail:
+                out.append(Violation("", node.lineno, "D3", detail))
+        elif isinstance(node, ast.Call):
+            detail = _bare_time_call(node, names)
             if detail:
                 out.append(Violation("", node.lineno, "D3", detail))
     return out
@@ -411,6 +504,36 @@ def test_d2_run_built_in_core_fires(tmp_path: Path, body: str, detail: str) -> N
 
 
 @pytest.mark.parametrize(
+    "body",
+    [
+        "def f(run):\n    return type(run)()\n",
+        "def f(run):\n    return run.__class__()\n",
+        "from pathlib import Path\n\ndef f(run):\n    return type(run.rules())(lambda: Path('/elsewhere')).configs()\n",
+        "def f(run):\n    return type(run._settings)().global_config()\n",
+        "def f(run):\n    return run.rules().__class__(None)\n",
+    ],
+)
+def test_d2_run_or_reader_built_through_its_type_fires(tmp_path: Path, body: str) -> None:
+    """A call whose callee is `type(<expr>)` or `<expr>.__class__` builds a new instance and is flagged."""
+    assert [v.split(" ", 1)[1] for v in _scan(tmp_path, body)] == ["D2 builds an instance through its type"]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "def f(x):\n    return type(x) is int\n",
+        "def f(x, y):\n    return isinstance(x, type(y))\n",
+        "def f(x):\n    return x.__class__.__name__\n",
+        "def f(x):\n    return type(x).__name__\n",
+        "def f(x):\n    return type(x) == dict\n",
+    ],
+)
+def test_d2_type_inspection_without_a_call_is_quiet(tmp_path: Path, body: str) -> None:
+    """Reading a value's type or class name, or comparing it, builds nothing and passes."""
+    assert _scan(tmp_path, body) == []
+
+
+@pytest.mark.parametrize(
     ("body", "detail"),
     [
         ("from pathlib import Path\nx = Path.home()\n", "core/mod.py:2 D3 reads Path.home"),
@@ -438,6 +561,21 @@ def test_d2_run_built_in_core_fires(tmp_path: Path, body: str, detail: str) -> N
         ("from datetime import datetime\nx = datetime.now(None)\n", "core/mod.py:2 D3 reads datetime.now"),
         ("from datetime import datetime as D\nx = D.now\n", "core/mod.py:2 D3 reads D.now"),
         ("from datetime import date\nx = date.today()\n", "core/mod.py:2 D3 reads date.today"),
+        ("from pathlib import Path\nx = Path('.').home()\n", "core/mod.py:2 D3 reads Path.home"),
+        ("from pathlib import Path\nx = Path(y).cwd()\n", "core/mod.py:2 D3 reads Path.cwd"),
+        ("import pathlib\nx = pathlib.Path('.').home()\n", "core/mod.py:2 D3 reads Path.home"),
+        ("from pathlib import Path\nx = type(Path('.')).home()\n", "core/mod.py:2 D3 reads Path.home"),
+        ("from pathlib import Path\nP = Path\nx = P.cwd()\n", "core/mod.py:3 D3 reads Path.cwd"),
+        ("import pathlib\nP = pathlib.Path\nx = P.home()\n", "core/mod.py:3 D3 reads Path.home"),
+        ("import time\nT = time\nx = T.time()\n", "core/mod.py:3 D3 reads time.time"),
+        ("import time\nT = time\nU = T\nx = U.time()\n", "core/mod.py:4 D3 reads time.time"),
+        ("import os\no = os\nx = o.getcwd()\n", "core/mod.py:3 D3 reads os.getcwd"),
+        ("import time\nx = time.gmtime()\n", "core/mod.py:2 D3 reads time.gmtime"),
+        ("import time\nx = time.localtime()\n", "core/mod.py:2 D3 reads time.localtime"),
+        ("import time as t\nx = t.ctime()\n", "core/mod.py:2 D3 reads time.ctime"),
+        ("import time\nx = time.asctime()\n", "core/mod.py:2 D3 reads time.asctime"),
+        ("import time\nx = time.strftime('%Y')\n", "core/mod.py:2 D3 reads time.strftime"),
+        ("from time import gmtime\nx = gmtime()\n", "core/mod.py:2 D3 reads time.gmtime"),
     ],
 )
 def test_d3_ambient_read_fires(tmp_path: Path, body: str, detail: str) -> None:
@@ -464,6 +602,13 @@ def test_d3_ambient_read_fires(tmp_path: Path, body: str, detail: str) -> None:
             "from datetime import datetime\nx = datetime(2020, 1, 1)\ny = datetime.fromisoformat('2020-01-01')\n",
         ),
         ("core/mod.py", "from pathlib import Path\nx = Path('a') / 'b'\n"),
+        ("core/mod.py", "import time\nx = time.gmtime(secs)\ny = time.localtime(secs)\nz = time.ctime(secs)\n"),
+        ("core/mod.py", "import time\nx = time.strftime('%Y', moment)\ny = time.asctime(moment)\n"),
+        ("core/mod.py", "from time import gmtime\nx = gmtime(secs)\n"),
+        ("core/mod.py", "def f(run):\n    return run.home()\n"),
+        ("core/mod.py", "class A:\n    home = 1\n\nx = A().home\ny = A().cwd\n"),
+        ("core/mod.py", "from pathlib import Path\nx = Path('a').parent\nP = Path\ny = P('b').name\n"),
+        ("core/mod.py", "import time\nT = time\nx = T.monotonic()\ny = T.perf_counter()\n"),
         ("core/mod.py", "import os\nx = os.path.join('a', 'b')\n"),
         ("core/mod.py", "now = 1\nx = now.real\ntime = 2\ny = time.real\n"),
         ("core/mod.py", "from reporails_cli.core.platform.dto.run import HomePaths\n"),

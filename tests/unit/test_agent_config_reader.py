@@ -18,6 +18,7 @@ from reporails_cli.core.platform.config.config import (
     read_agent_config,
 )
 from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.config.run_readers import RulesFolder
 from reporails_cli.core.platform.dto.results import AgentConfig
 from reporails_cli.core.platform.utils.utils import fast_yaml_load
 
@@ -54,7 +55,7 @@ def _readers(rules_root: Path, path: Path) -> list[tuple[Callable[[], object], o
         def _run() -> object:
             with (
                 patch("reporails_cli.core.platform.config.claude_settings.get_agent_config_path", return_value=path),
-                patch.object(RunContext, "agent_config_path", return_value=rules_root / "none.yml"),
+                patch.object(RulesFolder, "config_path", return_value=rules_root / "none.yml"),
             ):
                 return read()
 
@@ -64,7 +65,7 @@ def _readers(rules_root: Path, path: Path) -> list[tuple[Callable[[], object], o
         (_guarded(lambda: agent_config_at(get_agent_config_path("claude", rules_root))), AgentConfig()),
         (_guarded(lambda: list(iter_agent_configs(rules_root))), []),
         (_guarded(lambda: load_config_file_types(RunContext(), "claude", [rules_root])), None),
-        (_guarded(_settings_patterns), {}),
+        (_guarded(lambda: _settings_patterns(rules_root)), {}),
     ]
 
 

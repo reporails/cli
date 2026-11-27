@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import typer
 
 from reporails_cli.interfaces.cli.helpers import console
 from reporails_cli.interfaces.cli.typer_app import HELP_CONTEXT_SETTINGS
+
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
+    from reporails_cli.core.platform.dto.ports import DaemonTransport
 
 daemon_app = typer.Typer(
     name="daemon",
@@ -14,19 +20,42 @@ daemon_app = typer.Typer(
 )
 
 
-@daemon_app.command()
-def start() -> None:
-    """Start the analysis daemon (keeps models loaded in background)."""
+def _running_daemon_stays(run: RunContext, transport: DaemonTransport) -> bool:
+    """Whether a daemon already running leaves nothing to start; stops one left by an older version first."""
     from reporails_cli.core.mapper.daemon import (  # pylint: disable=import-outside-toplevel  # startup: loads when the command runs
         is_daemon_running,
         retire_daemon,
-        start_daemon,
     )
     from reporails_cli.core.mapper.daemon_client import (  # pylint: disable=import-outside-toplevel  # startup: loads when the command runs
         ping,
         runs_newer_code,
         runs_older_code,
         serves_this_code,
+    )
+
+    if not is_daemon_running(run):
+        return False
+    pong = ping(transport, run)
+    if pong is None or serves_this_code(pong):
+        console.print("[dim]Daemon already running.[/dim]")
+        return True
+    if not runs_older_code(pong):
+        whose = "A newer version's" if runs_newer_code(pong) else "An unrecognized version's"
+        console.print(f"[dim]{whose} daemon is running; this version checks without it.[/dim]")
+        return True
+    if not retire_daemon(transport, run, pong.get("pid")):
+        console.print("[yellow]A daemon from an older version of ails is busy; try again when it is idle.[/yellow]")
+        raise typer.Exit(1)
+    console.print("Stopped the daemon left by an older version of ails.")
+    return False
+
+
+@daemon_app.command()
+def start() -> None:
+    """Start the analysis daemon (keeps models loaded in background)."""
+    from reporails_cli.core.mapper.daemon import (  # pylint: disable=import-outside-toplevel  # startup: loads when the command runs
+        is_daemon_running,
+        start_daemon,
     )
     from reporails_cli.core.platform.adapters.daemon_socket import (  # pylint: disable=import-outside-toplevel  # startup: loads when the command runs
         UnixDaemonSocket,
@@ -43,19 +72,8 @@ def start() -> None:
 
     run = RunContext()
     transport = UnixDaemonSocket()
-    if is_daemon_running(run):
-        pong = ping(transport, run)
-        if pong is None or serves_this_code(pong):
-            console.print("[dim]Daemon already running.[/dim]")
-            return
-        if not runs_older_code(pong):
-            whose = "A newer version's" if runs_newer_code(pong) else "An unrecognized version's"
-            console.print(f"[dim]{whose} daemon is running; this version checks without it.[/dim]")
-            return
-        if not retire_daemon(transport, run, pong.get("pid")):
-            console.print("[yellow]A daemon from an older version of ails is busy; try again when it is idle.[/yellow]")
-            raise typer.Exit(1)
-        console.print("Stopped the daemon left by an older version of ails.")
+    if _running_daemon_stays(run, transport):
+        return
 
     console.print("Starting analysis daemon...")
     try:

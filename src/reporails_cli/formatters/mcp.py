@@ -314,6 +314,19 @@ def bound_validate_payload(run: RunContext, payload: JsonObject, **limits: int) 
     return {**bounded, "compression": compression} if compression else bounded
 
 
+def _bounded_without_files(run: RunContext, payload: JsonObject) -> JsonObject:
+    """A reply with no `files` content and no cross-file rows (every targeted file is clean).
+
+    It can still carry a `workflow` with more locations than the small-reply budget allows,
+    so the index applies: those locations drop their `findings` / `relations`."""
+    indexed_workflow = _workflow_index(payload.get("workflow"))
+    if indexed_workflow is payload.get("workflow"):
+        return with_rule_labels(run, payload)
+    return with_rule_labels(
+        run, _with_targeted_detail({**payload, "workflow": indexed_workflow}, payload.get("workflow"))
+    )
+
+
 def _bounded_payload(
     run: RunContext,
     payload: JsonObject,
@@ -347,17 +360,7 @@ def _bounded_payload(
     """
     files = payload.get("files")
     if not isinstance(files, dict) or not (files or payload.get("cross_file") or payload.get("cross_file_coordinates")):
-        # A targeted reply can legitimately have no `files` content and no `cross_file` /
-        # `cross_file_coordinates` (every targeted file is clean) while still carrying a
-        # `workflow` with more locations than the small-reply budget allows — the index still
-        # applies so those locations drop their `findings`/`relations`, same as the
-        # non-early-return path below.
-        indexed_workflow = _workflow_index(payload.get("workflow"))
-        if indexed_workflow is payload.get("workflow"):
-            return with_rule_labels(run, payload)
-        return with_rule_labels(
-            run, _with_targeted_detail({**payload, "workflow": indexed_workflow}, payload.get("workflow"))
-        )
+        return _bounded_without_files(run, payload)
 
     workflow = _workflow_index(payload.get("workflow"))
     # A paid response carries the remediation `workflow` — the location index the coding

@@ -13,6 +13,7 @@ earlier file's existing snapshot.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -165,18 +166,26 @@ def _location_ops(
     for row in [*walk_findings(findings), *as_list(location.get("relations"))]:
         if not isinstance(row, dict):
             continue
-        rule = str(row.get("rule") or "")
-        op = heal_op(row.get("op"), rule)
-        rel = str(row.get("file") or "")
-        if op is None or not rel:
+        plan_op = _plan_op(row, scan_root, home, resolve)
+        if plan_op is None:
             continue
-        abs_name = str(resolve_from_root(rel, scan_root, home))
-        names[abs_name] = rel
-        raw = row.get("expect")
-        expect = resolve_expect(raw, resolve) if isinstance(raw, dict) else {}
-        plan_op = PlanOp(rule, abs_name, as_int(row.get("line"), 0), opt_int(row.get("pi")), op, expect)
+        names[plan_op.file] = str(row["file"])
         ops.setdefault((plan_op.rule, plan_op.file, plan_op.line, plan_op.pi, plan_op.op), plan_op)
     return list(ops.values()), names
+
+
+def _plan_op(row: JsonObject, scan_root: Path, home: Path, resolve: Callable[[object], str | None]) -> PlanOp | None:
+    """The `PlanOp` a finding or relation `row` names, its file as an absolute path; None when the row names
+    no op or no file."""
+    rule = str(row.get("rule") or "")
+    op = heal_op(row.get("op"), rule)
+    rel = str(row.get("file") or "")
+    if op is None or not rel:
+        return None
+    raw = row.get("expect")
+    expect = resolve_expect(raw, resolve) if isinstance(raw, dict) else {}
+    abs_name = str(resolve_from_root(rel, scan_root, home))
+    return PlanOp(rule, abs_name, as_int(row.get("line"), 0), opt_int(row.get("pi")), op, expect)
 
 
 def _partner_atoms(ops: list[PlanOp], scan_root: Path, maps: list[RulesetMap], home: Path) -> dict[PartnerKey, Atom]:
@@ -315,6 +324,7 @@ def _slot_entries(
     names: dict[str, str],
     ops: list[PlanOp],
     scan_root: Path,
+    *,
     lines_by_file: dict[str, list[str]],
     home: Path,
 ) -> list[JsonObject]:
@@ -408,6 +418,32 @@ def _annotated_lines(run: RunContext, built: list[_BuiltFile], scan_root: Path) 
     return {str(f.abs_file): annotated.get(safe_resolve(f.abs_file), set()) for f in built}
 
 
+def _brief_plan(
+    built: list[_BuiltFile],
+    ops: list[PlanOp],
+    project_map: RulesetMap | None,
+    scan_root: Path,
+    *,
+    held: dict[str, tuple[str, Plan]],
+    suppressed: dict[str, set[int]],
+    lines_by_file: dict[str, list[str]],
+    home: Path,
+) -> Plan:
+    """The plan of the ops of files not already briefed, less what an `ails-disable-line` directive covers, with
+    the held plans of the files already briefed. A dedupe or keep-cut op finds its partner line in `project_map`
+    or the briefed files' maps."""
+    partners = _partner_atoms(
+        ops, scan_root, [m for m in (project_map, *(f.ruleset_map for f in built)) if m is not None], home
+    )
+    atoms_by_file = {str(f.abs_file): atoms_for_file(f.ruleset_map, str(f.abs_file)) for f in built}
+    return _with_held_plans(
+        drop_suppressed_edits(
+            build_plan([o for o in ops if o.file not in held], atoms_by_file, lines_by_file, partners), suppressed
+        ),
+        held,
+    )
+
+
 def build_remedy_brief(
     run: RunContext,
     location: JsonObject,
@@ -441,37 +477,25 @@ def build_remedy_brief(
     # A file already briefed and edited since keeps its stored baseline and plan, shown against the text
     # they were made from.
     held = {str(f.abs_file): h for f in built if (h := snapshots.held_brief(f.abs_file, f.text)) is not None}
-    atoms_by_file = {str(f.abs_file): atoms_for_file(f.ruleset_map, str(f.abs_file)) for f in built}
     lines_by_file = {str(f.abs_file): f.lines for f in built}
     lines_by_file.update({name: split_lines(text)[0] for name, (text, _) in held.items()})
-    plan = _with_held_plans(
-        drop_suppressed_edits(
-            build_plan(
-                [o for o in ops if o.file not in held],
-                atoms_by_file,
-                lines_by_file,
-                _partner_atoms(
-                    ops,
-                    scan_root,
-                    [m for m in (project_map, *(f.ruleset_map for f in built)) if m is not None],
-                    home,
-                ),
-            ),
-            suppressed,
-        ),
-        held,
+    plan = _brief_plan(
+        built,
+        ops,
+        project_map,
+        scan_root,
+        held=held,
+        suppressed=suppressed,
+        lines_by_file=lines_by_file,
+        home=home,
     )
     names.update({str(f.abs_file): f.rel for f in built})
     _commit_snapshots(built, held, plan)
 
-    location_out: JsonObject = {
-        **{k: location[k] for k in LOCATION_INDEX_KEYS if k in location},
-        "root": str(scan_root),
-    }
     return remedy_brief_payload(
-        location=location_out,
+        location={**{k: location[k] for k in LOCATION_INDEX_KEYS if k in location}, "root": str(scan_root)},
         edits=_edit_entries(plan, lines_by_file, names),
-        slots=_slot_entries(plan, names, ops, scan_root, lines_by_file, home),
+        slots=_slot_entries(plan, names, ops, scan_root, lines_by_file=lines_by_file, home=home),
         guides=_guides(run, {s.rule for s in plan.slots}),
         ops={**op_lines({s.op for s in plan.slots}), **change_lines({s.change for s in plan.slots if s.change})},
         refused=_refused_entries(plan, names),

@@ -54,7 +54,7 @@ def runs(monkeypatch: pytest.MonkeyPatch) -> list[int]:
 
 def _call(project: Path, full: bool = False) -> dict[str, Any]:
     return asyncio.run(
-        server._run_validate(str(project), full, None, project, no_models(), RunContext(git_check_ignore()))
+        server._run_validate(str(project), full, None, project, no_models(), run=RunContext(git_check_ignore()))
     )
 
 
@@ -225,7 +225,12 @@ def mapped(project: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[list[int], l
 def _call_path(path: Path, full: bool = False) -> dict[str, Any]:
     return asyncio.run(
         server._run_validate(
-            str(path), full, None, path if path.is_dir() else path.parent, no_models(), RunContext(git_check_ignore())
+            str(path),
+            full,
+            None,
+            path if path.is_dir() else path.parent,
+            no_models(),
+            run=RunContext(git_check_ignore()),
         )
     )
 
@@ -526,7 +531,7 @@ def test_a_validate_target_of_another_project_is_listed_as_that_projects_file(tm
 
 def _validate(project: Path, targets: list[str]) -> dict[str, Any]:
     return asyncio.run(
-        server._run_validate(str(project), True, targets, project, no_models(), RunContext(git_check_ignore()))
+        server._run_validate(str(project), True, targets, project, no_models(), run=RunContext(git_check_ignore()))
     )
 
 
@@ -558,7 +563,7 @@ def test_validate_of_a_file_path_still_checks_a_named_folder(project: Path, monk
     loadings = _recorded_map(monkeypatch)
     reply = asyncio.run(
         server._run_validate(
-            str(project / "CLAUDE.md"), True, ["docs/"], project, no_models(), RunContext(git_check_ignore())
+            str(project / "CLAUDE.md"), True, ["docs/"], project, no_models(), run=RunContext(git_check_ignore())
         )
     )
     assert loadings.get("guide.md") == "standalone", loadings

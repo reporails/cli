@@ -265,7 +265,7 @@ class TestSkillFolderCounting:
         rel = ".claude/skills/group/child/SKILL.md"
         assert skill_of == {}
         assert _surface_key(_tables(), rel, {}, skill_of) != "skills"
-        assert file_groups.group_key(_tables(), rel, {}, tmp_path, _HOME, skill_of) != "skills"
+        assert file_groups.group_key(_tables(), rel, {}, tmp_path, _HOME, skill_of=skill_of) != "skills"
         assert "skill" not in file_type_summary(_tables(), {rel}, skill_of, {})
         assert _display_name_for_path(rel, skill_of) == rel
         surfaces = surface_scores(CombinedResult(quality=QualityResult()), tmp_path, _HOME, ruleset_map=rmap)
@@ -291,7 +291,7 @@ class TestSkillFolderCounting:
         rel = ".claude/skills/foo/SKILL.md"
         assert skill_lookup(RunContext(), None, tmp_path, _HOME) is None
         assert _surface_key(_tables(), rel, {}, None) == "skills"
-        assert file_groups.group_key(_tables(), rel, {}, tmp_path, _HOME, None) == "skills"
+        assert file_groups.group_key(_tables(), rel, {}, tmp_path, _HOME, skill_of=None) == "skills"
         assert file_type_summary(_tables(), {rel}, None, {}) == "1 skill"
 
     @pytest.mark.unit
@@ -303,7 +303,9 @@ class TestSkillFolderCounting:
         result = CombinedResult(findings=(_finding(rel),), quality=QualityResult())
         assert skill_of == {}
         assert all(s.name != "Skills" for s in surface_scores(result, tmp_path, _HOME, ruleset_map=rmap))
-        assert list(file_groups.build_file_groups(_tables(), result, tmp_path, _HOME, {}, skill_of)) != ["skills"]
+        assert list(
+            file_groups.build_file_groups(_tables(), result, tmp_path, _HOME, file_type_by_path={}, skill_of=skill_of)
+        ) != ["skills"]
         assert "skill" not in file_type_summary(_tables(), {rel}, skill_of, {})
 
     @pytest.mark.unit
@@ -329,7 +331,9 @@ class TestSkillFolderCounting:
         rel = ".claude/skills/foo/ref.md"
         ft = {rel: file_type}
         result = CombinedResult(findings=(_finding(rel),), quality=QualityResult())
-        assert list(file_groups.build_file_groups(_tables(), result, tmp_path, _HOME, ft, skill_of)) == ["skills"]
+        assert list(
+            file_groups.build_file_groups(_tables(), result, tmp_path, _HOME, file_type_by_path=ft, skill_of=skill_of)
+        ) == ["skills"]
         surfaces = surface_scores(result, tmp_path, _HOME, ruleset_map=rmap, file_type_by_path=ft)
         assert [(s.name, s.item_count, s.finding_count) for s in surfaces] == [("Skills", 1, 1)]
         assert file_type_summary(_tables(), {rel, ".claude/skills/foo/SKILL.md"}, skill_of, {}) == "1 skill"
@@ -360,8 +364,8 @@ class TestSkillFolderCounting:
             CombinedResult(findings=(_finding(".claude/skills/foo/ref.md"),), quality=QualityResult()),
             tmp_path,
             _HOME,
-            {},
-            skill_lookup(RunContext(), rmap, tmp_path, _HOME),
+            file_type_by_path={},
+            skill_of=skill_lookup(RunContext(), rmap, tmp_path, _HOME),
         )
         assert list(groups) == ["skills"]
 
@@ -460,13 +464,13 @@ class TestSkillFolderCounting:
                     RunContext(),
                     result,
                     rmap,
-                    ascii_mode=True,
-                    verbose=False,
+                    flags=display._TextRender(
+                        ascii_mode=True, verbose=False, surface_tables=agent_surface_tables(RunContext())
+                    ),
                     summary=display._SummaryInputs(scope=scorecard.ScopeInfo(), tier="free", elapsed_ms=0),
                     project_root=tmp_path,
                     extras=display.TextExtras(file_type_by_path={}),
                     skill_of=skill_lookup(RunContext(), rmap, tmp_path, RunContext().home().user_home),
-                    surface_tables=_tables(),
                 )
             assert ("foo:" in cap.get()) is shown
 

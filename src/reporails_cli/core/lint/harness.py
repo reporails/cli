@@ -34,8 +34,14 @@ from reporails_cli.core.lint.harness_discovery import (
     discover_rules,
     load_agent_config,
     misnamed_checks,
+    misnamed_message,
 )
-from reporails_cli.core.lint.harness_models import HarnessStatus, fixture_cases, has_fail_fixture, has_pass_fixture
+from reporails_cli.core.lint.harness_models import (
+    HarnessStatus,
+    fixture_cases,
+    fixtures_of,
+    missed_violation_message,
+)
 from reporails_cli.core.lint.mechanical.runner import UnknownCheckError, run_mechanical_check
 from reporails_cli.core.lint.regex import scan_ruleset
 from reporails_cli.core.lint.regex.compiler import checks_run, compile_check
@@ -249,18 +255,6 @@ def _prepare_fixture(
     return cleanup, scaffolded if scaffolded else base
 
 
-def _fixtures_of(rule: RuleInfo) -> list[tuple[str, str, Path]]:
-    """`(label, kind, directory)` for every fixture the rule runs: pass, fail, then each named case."""
-    fixtures: list[tuple[str, str, Path]] = []
-    if has_pass_fixture(rule):
-        fixtures.append(("pass", "pass", rule.rule_dir / "tests" / "pass"))
-    if has_fail_fixture(rule):
-        fixtures.append(("fail", "fail", rule.rule_dir / "tests" / "fail"))
-    for name, case_dir in fixture_cases(rule)[0]:
-        fixtures.append((f"case {name}", "pass" if name.startswith("pass-") else "fail", case_dir))
-    return fixtures
-
-
 def run_rule(
     run: RunContext,
     rule: RuleInfo,
@@ -286,78 +280,80 @@ def run_rule(
     )
     result.cases_not_run = fixture_cases(rule)[1]
 
-    if rule.load_failure:
-        result.status = HarnessStatus.FAILED
-        result.messages.append(rule.load_failure)
+    if _stopped_before_fixtures(rule, ancestors, result):
         return result
 
-    if misnamed := misnamed_checks(rule, ancestors):
-        result.status = HarnessStatus.FAILED
-        result.messages.extend(_misnamed_message(rule, check) for check in misnamed)
-        return result
-
-    if not rule.has_checks:
-        result.status = HarnessStatus.NOT_IMPLEMENTED
-        result.messages.append("checks: [] — not implemented")
-        return result
-
-    fixtures = _fixtures_of(rule)
+    fixtures = fixtures_of(rule)
     if not fixtures:
         result.status = HarnessStatus.NO_FIXTURES
         result.messages.append("No test fixtures (tests/pass/, tests/fail/ or tests/cases/ empty)")
         return result
 
     platform_rule = _build_platform_rule(rule)
-    for label, kind, fixture_dir in fixtures:
-        cleanup, effective_dir = _prepare_fixture(fixture_dir, kind, rule, file_types)
-        try:
-            violation_found = _run_fixture_checks(
-                run,
-                rule,
-                platform_rule,
-                file_types,
-                map_fixture,
-                kind=kind,
-                label=label,
-                effective_dir=effective_dir,
-                result=result,
-            )
-        finally:
-            for scaffolded_dir in cleanup:
-                shutil.rmtree(scaffolded_dir, ignore_errors=True)
+    for fixture in fixtures:
+        violation_found = _run_fixture(
+            run, rule, platform_rule, file_types, map_fixture, fixture=fixture, result=result
+        )
+        label, kind, _ = fixture
         if label.startswith("case "):
             result.cases_run.append(label[len("case ") :])
         if kind == "fail" and not violation_found:
             result.status = HarnessStatus.FAILED
-            result.messages.append(_missed_violation_message(label))
+            result.messages.append(missed_violation_message(label))
 
     return result
 
 
-def _missed_violation_message(label: str) -> str:
-    """The line for a fail fixture (`label` `fail`, else `case <name>`) no check detected a violation in."""
-    what = "Fail fixture" if label == "fail" else f"Case {label[len('case ') :]}"
-    return f"{what}: no check detected a violation"
+def _stopped_before_fixtures(rule: RuleInfo, ancestors: frozenset[str], result: HarnessResult) -> bool:
+    """Whether the rule cannot run its fixtures (it failed to load, a check is misnamed or it has no checks), the
+    status and message then set on `result`."""
+    if rule.load_failure:
+        result.status = HarnessStatus.FAILED
+        result.messages.append(rule.load_failure)
+        return True
+    if misnamed := misnamed_checks(rule, ancestors):
+        result.status = HarnessStatus.FAILED
+        result.messages.extend(misnamed_message(rule, check) for check in misnamed)
+        return True
+    if not rule.has_checks:
+        result.status = HarnessStatus.NOT_IMPLEMENTED
+        result.messages.append("checks: [] — not implemented")
+        return True
+    return False
 
 
-def _misnamed_message(rule: RuleInfo, check: Check) -> str:
-    """The refusal of a check whose id the rule does not own: the file, the check id and the prefix it needs."""
-    prefix = rule.rule_id.replace(":", ".") + "."
-    file = "checks.yml" if (rule.rule_dir / "checks.yml").exists() else "rule.md"
-    where = Path(rule.rule_md_label).with_name(file).as_posix() if rule.rule_md_label else str(rule.rule_dir / file)
-    return f"{where}: check '{check.id}' must start with '{prefix}'; `ails check` does not run it under {rule.rule_id}"
-
-
-def _run_fixture_checks(
+def _run_fixture(
     run: RunContext,
     rule: RuleInfo,
     platform_rule: Rule | str,
     file_types: list[FileTypeDeclaration],
     map_fixture: Callable[[Path], RulesetMap],
     *,
+    fixture: tuple[str, str, Path],
+    result: HarnessResult,
+) -> bool:
+    """Run the rule's checks against one fixture `(label, kind, folder)`, removing what was scaffolded for it.
+
+    Returns whether a fail fixture saw at least one violation.
+    """
+    label, kind, fixture_dir = fixture
+    cleanup, effective_dir = _prepare_fixture(fixture_dir, kind, rule, file_types)
+    try:
+        run_check = _fixture_check_runner(
+            run, platform_rule, file_types, map_fixture, kind=kind, fixture_root=effective_dir
+        )
+        return _run_fixture_checks(rule, run_check, kind=kind, label=label, result=result)
+    finally:
+        for scaffolded_dir in cleanup:
+            shutil.rmtree(scaffolded_dir, ignore_errors=True)
+
+
+def _run_fixture_checks(
+    rule: RuleInfo,
+    run_check: Callable[[Check, JsonObject | None], tuple[bool, CheckRun, CheckResult | None]],
+    *,
     kind: str,
     label: str,
-    effective_dir: Path,
     result: HarnessResult,
 ) -> bool:
     """Run every check of the rule against one fixture directory.
@@ -368,9 +364,6 @@ def _run_fixture_checks(
     annotation never bleeds from one fixture into another.
     Returns whether a fail fixture saw at least one violation.
     """
-    run_check = _fixture_check_runner(
-        run, platform_rule, file_types, map_fixture, kind=kind, fixture_root=effective_dir
-    )
     violation_found = False
     extra: JsonObject = {}
     for check in checks_run(rule.rule_id, rule.checks, parent_rule_id(rule)):
@@ -562,7 +555,7 @@ def run_harness(
     # never sees this merge (see `apply_check_inheritance`'s docstring).
     apply_check_inheritance(rules)
 
-    return _run_rules(run, rules, prefix_map, agent_cache, default_file_types, models, selected=selected)
+    return _run_rules(run, rules, prefix_map, agent_cache, default_file_types, models=models, selected=selected)
 
 
 def _run_rules(
@@ -571,8 +564,8 @@ def _run_rules(
     prefix_map: dict[str, str],
     agent_cache: dict[str, tuple[list[FileTypeDeclaration], list[str]]],
     default_file_types: list[FileTypeDeclaration],
-    models: Models,
     *,
+    models: Models,
     selected: set[Path] | None,
 ) -> list[HarnessResult]:
     """Run each selected rule (all when `selected`, a set of rule folders, is None) with its agent's file types.

@@ -19,6 +19,7 @@ from reporails_cli.core.discovery.exclusions import no_exclusions
 from reporails_cli.core.discovery.walk import file_under_target
 from reporails_cli.core.platform.config import vocabulary as vocab_mod
 from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.config.run_readers import Capabilities
 from reporails_cli.core.platform.dto.lexicon import CapabilityVocabulary
 from reporails_cli.interfaces.cli import check_orchestration as orch
 from tests.fake_models import no_models
@@ -82,7 +83,7 @@ def test_nonexistent_target_returns_false(tmp_path):
 def _patch_vocab(monkeypatch, *, virtual=None, fold=None, decls=None):
     vocab = CapabilityVocabulary(virtual=list(virtual or []), fold=dict(fold or {}))
     monkeypatch.setattr(vocab_mod, "load_capability_vocabulary", lambda: vocab)
-    monkeypatch.setattr(RunContext, "capability_vocabulary", lambda _self: vocab)
+    monkeypatch.setattr(Capabilities, "vocabulary", lambda _self: vocab)
     monkeypatch.setattr(cap_paths, "available_capabilities", lambda _run, agent, project_root=None: list(decls or []))
 
 
@@ -288,15 +289,15 @@ def test_undeclared_capability_message_shows_none(monkeypatch, tmp_path):
 # --- L276: heal-pass show flag ---
 
 
+def _fake_mech(run, ruleset_map, target, workflow, *, dry_run, scope, environment_for, remap):
+    return SimpleNamespace(fixes=[], decisions=[], put_back=[])
+
+
 def _run_heal_capture(monkeypatch, *, isatty, output_format):
     captured = {}
     import reporails_cli.core.lint.suppression as supp
 
-    def _fake_mech(run, ruleset_map, target, workflow, *, dry_run, allowed_files, suppressed, models, standalone):
-        return SimpleNamespace(fixes=[], decisions=[], put_back=[])
-
     monkeypatch.setattr(supp, "suppressed_lines", lambda *a, **k: {})
-    monkeypatch.setattr(orch, "_apply_keyed_fixes", _fake_mech)
     monkeypatch.setattr(orch, "console", SimpleNamespace(print=lambda *a, **k: captured.setdefault("show", True)))
     monkeypatch.setattr(orch, "_collect_section_suggestions", lambda *a, **k: [])
     monkeypatch.setattr(orch, "_output_heal_results", lambda *a, **k: None)
@@ -317,6 +318,7 @@ def _run_heal_capture(monkeypatch, *, isatty, output_format):
 @pytest.mark.subsys_cli_ux
 def test_heal_show_false_when_not_tty(monkeypatch):
     """No TTY => show is False regardless of format (L276 `and`)."""
+    monkeypatch.setattr("reporails_cli.interfaces.cli.check_orchestration.apply_keyed_heal", _fake_mech)
     assert _run_heal_capture(monkeypatch, isatty=False, output_format="text") is False
 
 
@@ -324,10 +326,12 @@ def test_heal_show_false_when_not_tty(monkeypatch):
 @pytest.mark.subsys_cli_ux
 def test_heal_show_false_for_json_even_on_tty(monkeypatch):
     """JSON output => show is False even on a TTY (L276 `!=`)."""
+    monkeypatch.setattr("reporails_cli.interfaces.cli.check_orchestration.apply_keyed_heal", _fake_mech)
     assert _run_heal_capture(monkeypatch, isatty=True, output_format="json") is False
 
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 def test_heal_show_true_on_tty_text(monkeypatch):
+    monkeypatch.setattr("reporails_cli.interfaces.cli.check_orchestration.apply_keyed_heal", _fake_mech)
     assert _run_heal_capture(monkeypatch, isatty=True, output_format="text") is True

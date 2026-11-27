@@ -100,7 +100,7 @@ def test_mcp_text_view_shows_the_rule_title_for_a_bare_workflow_finding() -> Non
 def test_feedback_entry_of_a_bare_workflow_finding_reads_as_title_and_op() -> None:
     from reporails_cli.interfaces.mcp.feedback import _shaped
 
-    entry = _shaped({"rule": RULE, "line": 3, "op": "move", "impact_tier": "cosmetic"})
+    entry = _shaped(RunContext(), {"rule": RULE, "line": 3, "op": "move", "impact_tier": "cosmetic"})
     assert entry["message"] == TITLE and entry["op"] == "move" and "remedy" not in entry
 
 

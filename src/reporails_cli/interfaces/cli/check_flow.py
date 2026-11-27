@@ -422,11 +422,12 @@ def _announce_unlisted(state: CheckState) -> None:
     if not files:
         return
     _emit_unlisted_files(
+        state.run,
         files,
         state.targets.target,
         state.inputs.project_root,
         state.targets.output_format,
-        state.scope.effective_agent if _agent_is_pinned(state) else "",
+        agent=state.scope.effective_agent if _agent_is_pinned(state) else "",
     )
 
 

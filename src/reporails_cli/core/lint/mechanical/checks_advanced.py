@@ -31,6 +31,7 @@ from reporails_cli.core.mapper.parse import parse_blocks
 from reporails_cli.core.mapper.skills import one_level_skills_roots, slot_subfolders
 from reporails_cli.core.platform.contract.json_value import JsonValue, as_list, str_list
 from reporails_cli.core.platform.dto.checks import CheckResult
+from reporails_cli.core.platform.dto.discovery import RunExclusions
 from reporails_cli.core.platform.dto.frontmatter import FrontmatterBlock
 from reporails_cli.core.platform.dto.models import ClassifiedFile
 from reporails_cli.core.platform.utils.file_read import read_file_text
@@ -375,6 +376,22 @@ def skill_entrypoint_present(
     )
 
 
+def _rule_file_subjects(
+    target: Path, root: Path, exclusions: RunExclusions, classified_files: list[ClassifiedFile]
+) -> tuple[list[Path], dict[Path, Path]]:
+    """The markdown rule files under `target` the run does not leave out and, when the run classified files, the
+    names it gave them; only the classified ones remain then."""
+    subjects = [
+        f
+        for f in walk_files(target, exclusions, lambda f: f.suffix in MARKDOWN_RULE_SUFFIXES)
+        if not leaves_out(exclusions, f)
+    ]
+    if not classified_files:
+        return subjects, {}
+    names = run_names(classified_files, root)
+    return [f for f in subjects if safe_resolve(f) in names], names
+
+
 def frontmatter_valid_glob(
     run: RunContext,
     root: Path,
@@ -397,16 +414,7 @@ def frontmatter_valid_glob(
     if not target.is_dir():
         return CheckResult(passed=True, message=f"Directory not found: {path} (OK)")
     unresolved: list[tuple[str, str]] = []
-    exclusions = run_exclusions(args)
-    subjects = [
-        f
-        for f in walk_files(target, exclusions, lambda f: f.suffix in MARKDOWN_RULE_SUFFIXES)
-        if not leaves_out(exclusions, f)
-    ]
-    names: dict[Path, Path] = {}
-    if classified_files:
-        names = run_names(classified_files, root)
-        subjects = [f for f in subjects if safe_resolve(f) in names]
+    subjects, names = _rule_file_subjects(target, root, run_exclusions(args), classified_files)
     seen: set[Path] = set()
     for f in sorted(subjects):
         resolved = safe_resolve(f)

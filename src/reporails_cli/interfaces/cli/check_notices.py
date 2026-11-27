@@ -18,8 +18,6 @@ from rich.markup import escape as escape_markup
 from reporails_cli.core.discovery.walk import own_name_spellings, shown_path
 from reporails_cli.core.heal.apply import heal_withheld_for_run
 from reporails_cli.core.pipeline.assemble import with_exclusions
-from reporails_cli.core.platform.config.bootstrap import offline_requested
-from reporails_cli.core.platform.config.config import bundled_agent_config
 from reporails_cli.core.platform.dto.pipeline import Refusal
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.targets import TargetReport
@@ -70,15 +68,17 @@ def _emit_heal_withheld(
     console.print(f"[yellow]{message}[/yellow]")
 
 
-def _emit_unlisted_files(files: list[Path], root: Path, run_folder: Path, output_format: str, agent: str) -> None:
+def _emit_unlisted_files(
+    run: RunContext, files: list[Path], root: Path, run_folder: Path, output_format: str, *, agent: str
+) -> None:
     """Say, in one line, that the named files no agent loads are checked on their own, in the active output format.
 
     Files whose project is the folder the command runs in are told which agent does not load them and
     that each is checked on its own, and scored unless the run is offline; files
     of another project are told to run the check in that project's folder. One file is named, several are counted.
     Under json/github the diagnosis owns stdout, so the notice goes to stderr."""
-    loader = (bundled_agent_config(agent).name or agent) if agent else "any agent in this project"
-    checked = "checked" if offline_requested() else "checked and scored"
+    loader = (run.rules().config(agent).name or agent) if agent else "any agent in this project"
+    checked = "checked" if run.environment().offline else "checked and scored"
     if root == run_folder and len(files) == 1:
         spelling = next((p for p in own_name_spellings(files[0]) if p.is_relative_to(root)), files[0])
         shown = shown_path(spelling, root)

@@ -129,13 +129,14 @@ class AilsClient:
         local preflight rejection, both None on network failure. When local checks only were
         asked for, no request is made and `.funnel_error` is `offline_requested`.
         """
-        return offline_reply() or self._lint_remote(ruleset_map, local, structural_required, root, home)
+        return offline_reply() or self._lint_remote(ruleset_map, local, structural_required, root=root, home=home)
 
     def _lint_remote(
         self,
         ruleset_map: RulesetMap,
         local: Sequence[LocalEntry],
         structural_required: int,
+        *,
         root: Path,
         home: Path,
     ) -> LintResponse:

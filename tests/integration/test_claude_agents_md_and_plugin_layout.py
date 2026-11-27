@@ -70,8 +70,8 @@ def _no_managed_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Non
     """Keep the machine's own managed Claude settings out of every run."""
     real = claude_settings._settings_patterns
 
-    def patterns() -> dict[str, list[str]]:
-        scopes = real()
+    def patterns(rules_root: Path) -> dict[str, list[str]]:
+        scopes = real(rules_root)
         scopes["managed"] = [str(tmp_path / "managed" / "managed-settings.json")]
         scopes["managed_dropin"] = [str(tmp_path / "managed" / "managed-settings.d" / "*.json")]
         return scopes

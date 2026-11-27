@@ -131,7 +131,7 @@ class XrayServer:
             return JSONResponse({"error": CHANGED_MESSAGE, "changed": True}, status_code=409, headers=NO_STORE)
         return None
 
-    async def _target(self, request: Request) -> Path | JSONResponse:
+    async def _target(self, run: RunContext, request: Request) -> Path | JSONResponse:
         """The checked file of a POST body `{"path": ...}`, or the refusal."""
         refusal = await self._guard(request)
         if refusal is not None:
@@ -142,17 +142,16 @@ class XrayServer:
             return _refused(400, "the body is not JSON")
         if not isinstance(body, dict) or set(body) != {"path"} or not isinstance(body["path"], str):
             return _refused(400, 'the body is {"path": "<file>"}')
-        if not await run_in_threadpool(self._lists, body["path"]):
+        if not await run_in_threadpool(self._lists, run, body["path"]):
             return _refused(400, "not a file this page lists")
         target = safe_resolve(self._root / body["path"])
         if not resolved_within(target, self._root) or not target.is_file():
             return _refused(400, "the path is not a file inside the project")
         return target
 
-    def _lists(self, path: str) -> bool:
+    def _lists(self, run: RunContext, path: str) -> bool:
         """Whether a session this page has read lists `path`."""
-        self._session_for(self._opened.transcript.stem)
-        run = RunContext()
+        self._session_for(run, self._opened.transcript.stem)
         with self._view_lock:
             return any(session.acts_on(run, path) for session in self._sessions.values())
 
@@ -170,11 +169,12 @@ class XrayServer:
         refusal = await self._guard(request)
         if refusal is not None:
             return refusal
-        chosen = await self._session_of(request)
+        run = RunContext()
+        chosen = await self._session_of(run, request)
         if isinstance(chosen, JSONResponse):
             return chosen
         session_id, session, picked = chosen
-        view = await run_in_threadpool(self._build_view, session, picked)
+        view = await run_in_threadpool(self._build_view, run, session, picked)
         etag = f'"{session_id}:{view.version}"'
         answered = None if self._first_view_answered.is_set() else BackgroundTask(self._first_view_answered.set)
         if request.headers.get("if-none-match") == etag:
@@ -182,10 +182,9 @@ class XrayServer:
         payload = await run_in_threadpool(self._payload, session_id, view)
         return JSONResponse(payload, headers={"ETag": etag, **NO_STORE}, background=answered)
 
-    def _build_view(self, session: XraySession, picked: SessionPick) -> XrayView:
+    def _build_view(self, run: RunContext, session: XraySession, picked: SessionPick) -> XrayView:
         """The session's view of what it has read; the session hands back the view it built last while nothing it reads
         changed, so a poll that finds nothing new holds the lock for the time of that check only."""
-        run = RunContext()
         with self._view_lock:
             session.refresh(run)
             return session.view(run, self._findings, self._launch, picked)
@@ -200,7 +199,9 @@ class XrayServer:
         self._payloads[session_id] = (view, payload)
         return payload
 
-    async def _session_of(self, request: Request) -> tuple[str, XraySession, SessionPick] | JSONResponse:
+    async def _session_of(
+        self, run: RunContext, request: Request
+    ) -> tuple[str, XraySession, SessionPick] | JSONResponse:
         """The session a request names with `?session=` (the launch session without it), and how it was chosen:
         `?pick=` when sent, else the launch pick for a request naming no session and `named` for one that does."""
         named_session = request.query_params.get("session")
@@ -212,12 +213,12 @@ class XrayServer:
             if named is None:
                 return _refused(400, f"pick is one of {', '.join(_PICKS)}")
             picked = named
-        session = await run_in_threadpool(self._session_for, session_id)
+        session = await run_in_threadpool(self._session_for, run, session_id)
         if session is None:
             return _refused(400, "not a session of this project")
         return session_id, session, picked
 
-    def _session_for(self, session_id: str) -> XraySession | None:
+    def _session_for(self, run: RunContext, session_id: str) -> XraySession | None:
         """The session `session_id`, read on first use; None when it is not a session of the project."""
         with self._view_lock:
             held = self._sessions.get(session_id)
@@ -226,7 +227,7 @@ class XrayServer:
             if session_id == self._opened.transcript.stem:
                 transcript: Path | None = self._opened.transcript
             else:
-                transcript = known_session(RunContext(), self._root, session_id)
+                transcript = known_session(run, self._root, session_id)
             if transcript is None:
                 return None
             self._sessions[session_id] = XraySession(self._root, transcript)
@@ -237,10 +238,11 @@ class XrayServer:
         refusal = await self._guard(request)
         if refusal is not None:
             return refusal
-        chosen = await self._session_of(request)
+        run = RunContext()
+        chosen = await self._session_of(run, request)
         if isinstance(chosen, JSONResponse):
             return chosen
-        entries = await run_in_threadpool(session_entries, RunContext(), self._root)
+        entries = await run_in_threadpool(session_entries, run, self._root)
         return JSONResponse(
             {"session": chosen[0], "sessions": [entry.to_json() for entry in entries]}, headers=NO_STORE
         )
@@ -258,10 +260,11 @@ class XrayServer:
         path = request.query_params.get("path")
         if path is None:
             return _refused(400, "the query is ?path=<file>")
-        chosen = await self._session_of(request)
+        run = RunContext()
+        chosen = await self._session_of(run, request)
         if isinstance(chosen, JSONResponse):
             return chosen
-        found = await run_in_threadpool(self._peek, chosen[1], path)
+        found = await run_in_threadpool(self._peek, run, chosen[1], path)
         if found is None:
             return _refused(400, "not a file this page lists")
         return JSONResponse(
@@ -275,16 +278,16 @@ class XrayServer:
             headers=NO_STORE,
         )
 
-    def _peek(self, session: XraySession, path: str) -> XrayPeek | None:
+    def _peek(self, run: RunContext, session: XraySession, path: str) -> XrayPeek | None:
         with self._view_lock:
-            return session.peek(RunContext(), path)
+            return session.peek(run, path)
 
     async def _text_route(self, request: Request, route: _TextRoute) -> Response:
         """Guard the request, read `?<query>=` and reply `{"id", ...}` with the fields the lookup finds."""
         refusal = await self._guard(request)
         if refusal is not None:
             return refusal
-        chosen = await self._session_of(request)
+        chosen = await self._session_of(RunContext(), request)
         if isinstance(chosen, JSONResponse):
             return chosen
         key = request.query_params.get(route.query)
@@ -407,10 +410,11 @@ class XrayServer:
 
     async def check(self, request: Request) -> Response:
         """Check one file and reply with its findings."""
-        target = await self._target(request)
+        run = RunContext(git_check_ignore())
+        target = await self._target(run, request)
         if isinstance(target, JSONResponse):
             return target
-        return await run_in_threadpool(self._check, target)
+        return await run_in_threadpool(self._check, run, target)
 
     def _check_path(self, path: str, run: RunContext) -> CheckRun | Refusal:
         return check_path(
@@ -423,9 +427,8 @@ class XrayServer:
             models=self._models,
         )
 
-    def _check(self, target: Path) -> JSONResponse:
+    def _check(self, run: RunContext, target: Path) -> JSONResponse:
         with self._work_lock:
-            run = RunContext(git_check_ignore())
             checked = self._check_path(str(target), run)
             if isinstance(checked, Refusal):
                 return _refused(400, checked.text)
@@ -476,14 +479,14 @@ class XrayServer:
 
     async def heal(self, request: Request) -> Response:
         """Heal one file and reply with the receipt."""
-        target = await self._target(request)
+        run = RunContext(git_check_ignore())
+        target = await self._target(run, request)
         if isinstance(target, JSONResponse):
             return target
-        return await run_in_threadpool(self._heal, target)
+        return await run_in_threadpool(self._heal, run, target)
 
-    def _heal(self, target: Path) -> JSONResponse:
+    def _heal(self, run: RunContext, target: Path) -> JSONResponse:
         with self._work_lock:
-            run = RunContext(git_check_ignore())
             outcome = heal_one(
                 str(target),
                 self._root,

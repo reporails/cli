@@ -89,7 +89,7 @@ def path_filter_key(path: Path, root: Path, run: RunContext) -> str | None:
     """The frontmatter key the file's registry file type declares as its `path_key` (`globs` when it declares
     none); None for a file no file type claims."""
     rel = path.relative_to(root).as_posix() if path.is_relative_to(root) else path.as_posix()
-    match = _find_best_registry_match(rel.lower(), load_registry(run), run, path, root)
+    match = _find_best_registry_match(rel.lower(), load_registry(run), run, path=path, root=root)
     return str(match[2].get("path_key", "globs")) if match else None
 
 
@@ -102,7 +102,7 @@ def load_registry(run: RunContext) -> dict[str, JsonObject]:
     """The agent registry configs under the run's rules root. Returns {agent: config_dict}."""
     if not run.rules_root().is_dir():
         return {}
-    return {agent: dict(data) for _, data in run.agent_configs() if isinstance(agent := data.get("agent"), str)}
+    return {agent: dict(data) for _, data in run.rules().configs() if isinstance(agent := data.get("agent"), str)}
 
 
 _ACTIVATION_KEYS = (
@@ -189,7 +189,7 @@ def _outranks(
 
 
 def _scan_file_type(
-    query: RegistryQuery, agent_id: str, type_name: str, ft: JsonValue, picks: RegistryPicks, run: RunContext
+    query: RegistryQuery, agent_id: str, type_name: str, ft: JsonValue, *, picks: RegistryPicks, run: RunContext
 ) -> None:
     """Match one registry file type against the file, recording what it wins in `picks`."""
     patterns, declared, props = _read_file_type(ft)
@@ -230,6 +230,7 @@ def _find_best_registry_match(
     rel_lower: str,
     registry: dict[str, JsonObject],
     run: RunContext,
+    *,
     path: Path | None = None,
     root: Path | None = None,
     plugin_roots: Sequence[Path] = (),
@@ -252,7 +253,7 @@ def _find_best_registry_match(
     picks = RegistryPicks()
     for agent_id, config in registry.items():
         for type_name, ft in as_object(config.get("file_types")).items():
-            _scan_file_type(query, agent_id, type_name, ft, picks, run)
+            _scan_file_type(query, agent_id, type_name, ft, picks=picks, run=run)
     found = picks.best or picks.below_root_copy
     if found is None:
         return None
@@ -365,7 +366,7 @@ def _detect_file_activation(
         config key
     """
     rel = path.relative_to(root).as_posix() if path.is_relative_to(root) else path.as_posix()
-    match = _find_best_registry_match(rel.lower(), registry, run, path, root, plugin_roots)
+    match = _find_best_registry_match(rel.lower(), registry, run, path=path, root=root, plugin_roots=plugin_roots)
     if match is None:
         return "session_start", "global", (), "generic", "generic", "always"
 
@@ -384,7 +385,7 @@ def _detect_file_activation(
 def file_type_of(path: Path, root: Path, registry: dict[str, JsonObject], run: RunContext) -> str:
     """The config key of the file type `path` matches, `generic` when it matches none."""
     rel = path.relative_to(root).as_posix() if path.is_relative_to(root) else path.as_posix()
-    match = _find_best_registry_match(rel.lower(), registry, run, path, root)
+    match = _find_best_registry_match(rel.lower(), registry, run, path=path, root=root)
     return match[1] if match is not None else "generic"
 
 
@@ -394,6 +395,7 @@ def file_read_by(
     root: Path,
     registry: dict[str, JsonObject],
     run: RunContext,
+    *,
     plugin_roots: Sequence[Path] = (),
 ) -> FileRead | None:
     """The file type, loading and precedence `agent_id`'s own file types give `path`, None when none matches.
@@ -406,7 +408,7 @@ def file_read_by(
         return None
     own = {agent_id: config}
     rel = path.relative_to(root).as_posix() if path.is_relative_to(root) else path.as_posix()
-    match = _find_best_registry_match(rel.lower(), own, run, path, root, plugin_roots)
+    match = _find_best_registry_match(rel.lower(), own, run, path=path, root=root, plugin_roots=plugin_roots)
     if match is None:
         return None
     loading, _, _, _, file_type, _ = _detect_file_activation(path, root, own, run, plugin_roots)

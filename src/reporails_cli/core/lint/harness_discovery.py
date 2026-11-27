@@ -49,11 +49,11 @@ def load_agent_config(
     Returns:
         Tuple of (file_type declarations, exclude_patterns).
     """
-    config_path = run.agent_config_path(agent, rules_root)
+    config_path = run.rules().config_path(agent, rules_root)
     if not config_path.exists():
         logger.warning("Agent config not found: %s", config_path)
         return [], []
-    return load_file_types(run, agent, [rules_root]), run.agent_config_at(config_path).excludes
+    return load_file_types(run, agent, [rules_root]), run.rules().config_at(config_path).excludes
 
 
 def _classify_fixture(
@@ -89,7 +89,7 @@ def _build_prefix_to_agent_map(run: RunContext, rules_root: Path) -> dict[str, s
     Returns mapping like ``{"CLAUDE": "claude", "CODEX": "codex"}``.
     """
     prefixes: dict[str, str] = {}
-    for _, data in run.agent_configs_under(rules_root):
+    for _, data in run.rules().configs_under(rules_root):
         prefix, agent = as_str(data.get("prefix")), as_str(data.get("agent"))
         if prefix and agent:
             prefixes[prefix] = agent
@@ -125,7 +125,7 @@ def _scan_root(run: RunContext, root: Path, agent: str | None = None) -> list[Pa
     if core_dir.exists():
         dirs.extend(_sorted_subdirs(core_dir))
 
-    for folder, _ in run.agent_configs_under(root):
+    for folder, _ in run.rules().configs_under(root):
         if folder.name == "core" or (agent and folder.name != agent):
             continue
         dirs.extend(d for d in _sorted_subdirs(folder) if d.name != "tests")
@@ -284,3 +284,11 @@ def misnamed_checks(rule: RuleInfo, ancestors: frozenset[str]) -> list[Check]:
         and not is_own_check(rule.rule_id, check.id)
         and not any(is_own_check(above, check.id) for above in ancestors)
     ]
+
+
+def misnamed_message(rule: RuleInfo, check: Check) -> str:
+    """The refusal of a check whose id the rule does not own: the file, the check id and the prefix it needs."""
+    prefix = rule.rule_id.replace(":", ".") + "."
+    file = "checks.yml" if (rule.rule_dir / "checks.yml").exists() else "rule.md"
+    where = Path(rule.rule_md_label).with_name(file).as_posix() if rule.rule_md_label else str(rule.rule_dir / file)
+    return f"{where}: check '{check.id}' must start with '{prefix}'; `ails check` does not run it under {rule.rule_id}"

@@ -25,7 +25,6 @@ import pytest
 
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.pipeline import MapStamp
-from reporails_cli.core.platform.dto.results import MapperConfig
 from tests.fake_models import no_models
 
 _onnx_path = (
@@ -113,35 +112,26 @@ def test_in_process_and_daemon_arms_attribute_files_identically(
     monkeypatch.setattr(
         RunContext, "home", lambda self: dataclasses.replace(_real_home(self), cache_dir=tmp_path / "cache-daemon")
     )
-    monkeypatch.setattr(
-        "reporails_cli.core.mapper.daemon_server.get_global_cache_dir", lambda: tmp_path / "cache-daemon"
-    )
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda: True)
+    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda _run: True)
     loopback = _LoopbackDaemon()
     daemon_map = mapping.map_instruction_files(
         RunContext(),
         project,
         list(files),
-        mapper=MapperConfig(),
         daemon=loopback,
         models=no_models(),
         stamp=MapStamp(),
     )
     assert daemon_map is not None
 
-    _real_home = RunContext.home
     monkeypatch.setattr(
         RunContext, "home", lambda self: dataclasses.replace(_real_home(self), cache_dir=tmp_path / "cache-in-process")
     )
-    monkeypatch.setattr(
-        "reporails_cli.core.mapper.daemon_server.get_global_cache_dir", lambda: tmp_path / "cache-in-process"
-    )
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda: False)
+    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda _run: False)
     in_process_map = mapping.map_instruction_files(
         RunContext(),
         project,
         list(files),
-        mapper=MapperConfig(),
         daemon=loopback,
         models=no_models(),
         stamp=MapStamp(),

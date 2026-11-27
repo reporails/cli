@@ -64,7 +64,7 @@ from reporails_cli.formatters.text.scorecard import (
     compute_surface_scores,
     print_scorecard,
 )
-from reporails_cli.formatters.text.triage_view import CardContext, print_file_card
+from reporails_cli.formatters.text.triage_view import CardContext, FileIndex, print_file_card
 from reporails_cli.formatters.text.verdict import render_excluded_line
 from reporails_cli.formatters.triage import split_conventions
 
@@ -123,7 +123,7 @@ def _render_one_group(gkey: str, group_files: list[tuple[str, list[FindingItem]]
         ctx.ruleset_map,
         ctx.project_root,
         home,
-        atoms_by_path=ctx.atoms_by_path,
+        atoms_by_path=ctx.index.atoms_by_path,
         skill_of=ctx.skill_of,
         scanned_items=ctx.scanned_items.get(_GROUP_LABELS.get(gkey, gkey.title())),
     )
@@ -138,8 +138,8 @@ def _render_one_group(gkey: str, group_files: list[tuple[str, list[FindingItem]]
             filepath,
             findings,
             ctx,
-            ctx.regime_by_file.get(normalize_finding_path(filepath, ctx.project_root, home=home)),
-            ctx.hints_by_file.get(filepath),
+            ctx.index.regime_by_file.get(normalize_finding_path(filepath, ctx.project_root, home=home)),
+            ctx.index.hints_by_file.get(filepath),
         )
 
     shown = sum(len(split_conventions(fs, ctx.verbose)[0]) for _, fs in group_files)
@@ -327,6 +327,16 @@ class TextExtras(NamedTuple):
     file_type_by_path: dict[str, str] | None = None
     heal_regressions: tuple[HealRegression, ...] = ()
     aliases: dict[Path, list[Path]] | None = None
+    funnel_error: FunnelError | None = None
+
+
+@dataclass(frozen=True)
+class _TextRender:
+    """How a text run renders: plain ASCII marks, the full finding list, and the agent surface tables it groups by."""
+
+    ascii_mode: bool
+    verbose: bool
+    surface_tables: AgentSurfaceTables
 
 
 def print_text_result(
@@ -337,13 +347,12 @@ def print_text_result(
     verbose: bool,
     *,
     ruleset_map: RulesetMap | None = None,
-    funnel_error: FunnelError | None = None,
     project_root: Path,
     extras: TextExtras | None = None,
 ) -> None:
     """Print compact text output: files sorted worst-first, aggregated counts, scorecard at bottom.
 
-    `funnel_error` is a FunnelError from the API client when a 4xx response or
+    `extras.funnel_error` is a FunnelError from the API client when a 4xx response or
     local preflight rejected the payload — surfaces the upgrade CTA below the
     scorecard so users see why server diagnostics are missing.
 
@@ -355,8 +364,7 @@ def print_text_result(
     extras = extras or TextExtras()
     home = run.home().user_home
     all_files, scope = _collect_files_and_scope(result, ruleset_map, project_root, home)
-    has_quality = result.quality is not None
-    tier = _detect_tier(result, has_quality)
+    tier = _detect_tier(result, result.quality is not None)
     skill_of = skill_lookup(run, ruleset_map, project_root, home)
     tables = agent_surface_tables(run)
     scope.type_str = (
@@ -369,20 +377,18 @@ def print_text_result(
         render_excluded_line(result, scored=False)
         print_not_evaluated(console, result.omissions.not_evaluated)
         print_heal_regressions(console, extras.heal_regressions, ascii_mode)
-        _print_notices(result.reply.notices, ascii_mode, blank_before=not _render_funnel_cta(run, funnel_error))
+        _print_notices(result.reply.notices, ascii_mode, blank_before=not _render_funnel_cta(run, extras.funnel_error))
         return
 
     _render_findings_and_scorecard(
         run,
         result,
         ruleset_map,
-        ascii_mode=ascii_mode,
-        verbose=verbose,
+        flags=_TextRender(ascii_mode=ascii_mode, verbose=verbose, surface_tables=tables),
         summary=_SummaryInputs(scope=scope, tier=tier, elapsed_ms=elapsed_ms),
         project_root=project_root,
         extras=extras,
         skill_of=skill_of,
-        surface_tables=tables,
     )
     print_not_evaluated(console, result.omissions.not_evaluated)
     print_heal_regressions(console, extras.heal_regressions, ascii_mode)
@@ -392,7 +398,7 @@ def print_text_result(
         or heal_regression_lines(extras.heal_regressions, ascii_mode)
     )
     _print_notices(
-        result.reply.notices, ascii_mode, blank_before=not (_render_funnel_cta(run, funnel_error) or ends_blank)
+        result.reply.notices, ascii_mode, blank_before=not (_render_funnel_cta(run, extras.funnel_error) or ends_blank)
     )
 
 
@@ -428,12 +434,9 @@ def _build_card_context(
     ruleset_map: RulesetMap | None,
     project_root: Path,
     *,
-    ascii_mode: bool,
-    verbose: bool,
-    file_type_by_path: dict[str, str],
+    flags: _TextRender,
+    extras: TextExtras,
     skill_of: dict[str, str] | None,
-    aliases: dict[Path, list[Path]],
-    surface_tables: AgentSurfaceTables,
 ) -> tuple[CardContext, list[SurfaceHealth]]:
     """The per-run card context and the per-surface scores its group headers quote."""
     home = run.home().user_home
@@ -443,27 +446,29 @@ def _build_card_context(
         if ruleset_map is not None and ruleset_map.atoms
         else {}
     )
-    aliases_by_file = build_aliases_by_file(project_root, home, result, aliases)
+    aliases_by_file = build_aliases_by_file(project_root, home, result, extras.aliases or {})
     surfaces = compute_surface_scores(
-        surface_tables,
+        flags.surface_tables,
         result,
         project_root,
         home,
         ruleset_map=ruleset_map,
-        file_type_by_path=file_type_by_path,
+        file_type_by_path=extras.file_type_by_path or {},
         skill_of=skill_of,
     )
     ctx = CardContext(
         run=run,
-        surface_tables=surface_tables,
-        sev_icons=get_sev_icons(ascii_mode),
-        verbose=verbose,
+        surface_tables=flags.surface_tables,
+        sev_icons=get_sev_icons(flags.ascii_mode),
+        verbose=flags.verbose,
         project_root=project_root,
         ruleset_map=ruleset_map,
-        hints_by_file=build_hints_by_file(result.hints, project_root, home, aliases_by_file),
-        aliases_by_file=aliases_by_file,
-        regime_by_file=build_regime_by_file(result, project_root, home),
-        atoms_by_path=atoms_by_path,
+        index=FileIndex(
+            hints_by_file=build_hints_by_file(result.hints, project_root, home, aliases_by_file),
+            aliases_by_file=aliases_by_file,
+            regime_by_file=build_regime_by_file(result, project_root, home),
+            atoms_by_path=atoms_by_path,
+        ),
         skill_of=skill_of,
         element_of=element_of,
         partners_of=partners_of,
@@ -477,13 +482,11 @@ def _render_findings_and_scorecard(
     result: CombinedResult,
     ruleset_map: RulesetMap | None,
     *,
-    ascii_mode: bool,
-    verbose: bool,
+    flags: _TextRender,
     summary: _SummaryInputs,
     project_root: Path,
     extras: TextExtras,
     skill_of: dict[str, str] | None,
-    surface_tables: AgentSurfaceTables,
 ) -> None:
     """Render file groups, cross-file coordinates, and the bottom scorecard.
 
@@ -494,24 +497,26 @@ def _render_findings_and_scorecard(
     """
 
     home = run.home().user_home
-    file_type_by_path = extras.file_type_by_path or {}
     ctx, surfaces = _build_card_context(
         run,
         result,
         ruleset_map,
         project_root,
-        ascii_mode=ascii_mode,
-        verbose=verbose,
-        file_type_by_path=extras.file_type_by_path or {},
+        flags=flags,
+        extras=extras,
         skill_of=skill_of,
-        aliases=extras.aliases or {},
-        surface_tables=surface_tables,
     )
     groups = build_file_groups(
-        surface_tables, result, project_root, home, file_type_by_path, skill_of, ctx.aliases_by_file
+        flags.surface_tables,
+        result,
+        project_root,
+        home,
+        file_type_by_path=extras.file_type_by_path or {},
+        skill_of=skill_of,
+        aliases_by_file=ctx.index.aliases_by_file,
     )
     _render_file_groups(groups, ctx)
-    _render_cross_file_coordinates(run, result, ctx.sev_icons, verbose)
+    _render_cross_file_coordinates(run, result, ctx.sev_icons, flags.verbose)
 
     item_health = None
     if len(surfaces) == 1 and surfaces[0].item_count > 1:
@@ -522,12 +527,11 @@ def _render_findings_and_scorecard(
     print_scorecard(
         run,
         result,
-        result.quality is not None,
         tier=summary.tier,
         elapsed_ms=summary.elapsed_ms,
         agent=_detect_agent_name(ruleset_map, result.stats.agents),
         scope=summary.scope,
-        verbose=verbose,
+        verbose=flags.verbose,
         detail=ScorecardDetail(
             project_root=project_root,
             surface_health=surfaces,

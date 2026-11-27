@@ -43,14 +43,14 @@ def load_all_rules(run: RunContext, agents: list[str] | None = None) -> list[Rul
     by_id: dict[str, Rule] = {}
     by_id.update(load_rules_from_path(run, root / "core"))
     for agent in agent_ids:
-        by_id.update(apply_agent_excludes(load_rules_from_path(run, root / agent), run.agent_config(agent)))
+        by_id.update(apply_agent_excludes(load_rules_from_path(run, root / agent), run.rules().config(agent)))
     return sorted(by_id.values(), key=lambda r: r.id)
 
 
 def capability_file_types(run: RunContext, capability: str | list[str]) -> set[str]:
     """The config file types a capability word names: a config key itself, a word a user may
     type for one (`skill`, `agent`), or a display alias folding several (`memories`)."""
-    vocab = run.capability_vocabulary()
+    vocab = run.capabilities().vocabulary()
     caps = [capability] if isinstance(capability, str) else list(capability)
     targets: set[str] = set()
     for cap in caps:
@@ -115,7 +115,7 @@ def _rule_index(rules_root: str, excludes: tuple[tuple[str, tuple[str, ...]], ..
 def find_rule_by_id(run: RunContext, rule_id: str) -> Rule | None:
     """Return the rule with `rule_id`, or None."""
     root = run.rules_root()
-    excludes = tuple((agent, tuple(run.agent_config(agent).excludes)) for agent in list_known_agents(run))
+    excludes = tuple((agent, tuple(run.rules().config(agent).excludes)) for agent in list_known_agents(run))
     return _rule_index(str(root), excludes).get(rule_id)
 
 

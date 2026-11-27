@@ -16,6 +16,7 @@ from reporails_cli.core.pipeline.expected_loads import expected_loads
 from reporails_cli.core.platform.config import claude_settings
 from reporails_cli.core.platform.config.bootstrap import claude_plugins_dir
 from reporails_cli.core.platform.config.claude_settings import enabled_plugins
+from reporails_cli.core.platform.config.config import get_rules_path
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.errors import InstalledPluginsUnreadableError
 from reporails_cli.core.platform.contract.json_value import as_list, as_object, as_str
@@ -30,8 +31,8 @@ SKILL = "---\nname: {name}\ndescription: Does {name}.\n---\n\n# {name}\n\nRun th
 def _no_managed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     real = claude_settings._settings_patterns
 
-    def patterns() -> dict[str, list[str]]:
-        scopes = real()
+    def patterns(rules_root: Path) -> dict[str, list[str]]:
+        scopes = real(rules_root)
         scopes["managed"] = [str(tmp_path / "managed" / "managed-settings.json")]
         scopes["managed_dropin"] = [str(tmp_path / "managed" / "d" / "*.json")]
         return scopes
@@ -97,7 +98,7 @@ def test_enabled_plugins_merge_key_by_key_with_the_highest_source_winning(tmp_pa
     _write(Path.home() / ".claude" / "settings.json", json.dumps({"enabledPlugins": {"a@m": True, "b@m": True}}))
     _write(root / ".claude" / "settings.json", json.dumps({"enabledPlugins": {"b@m": False, "c@m": True}}))
     _write(root / ".claude" / "settings.local.json", json.dumps({"enabledPlugins": {"c@m": False}}))
-    assert enabled_plugins(root) == {"a@m": True, "b@m": False, "c@m": False}
+    assert enabled_plugins(root, get_rules_path()) == {"a@m": True, "b@m": False, "c@m": False}
 
 
 def test_a_malformed_install_record_is_refused_by_name(tmp_path: Path) -> None:

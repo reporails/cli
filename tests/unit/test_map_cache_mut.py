@@ -307,3 +307,22 @@ def test_migration_removes_monolith_on_clean_split(tmp_path: Path) -> None:
     reader = MapCache(tmp_path, RunContext())
     reader.load()
     assert reader.get("sha256:a") is not None, "migrated entry not served from its shard"
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_caching
+@pytest.mark.parametrize("touch", ["put", "get_hit"])
+def test_last_used_stamp_comes_from_the_runs_clock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, touch: str) -> None:
+    """The stamp an entry carries is the run's own clock, in the compact `%Y%m%dT%H%M%S` form."""
+    from datetime import UTC, datetime
+
+    monkeypatch.setattr(RunContext, "now", lambda _self: datetime(2031, 4, 5, 6, 7, 8, tzinfo=UTC))
+    cache = MapCache(tmp_path, RunContext())
+    entry = CachedFileEntry(atoms=[])
+    cache.put("sha256:clock", entry)
+    if touch == "get_hit":
+        entry.last_used = ""
+        got = cache.get("sha256:clock")
+        assert got is not None
+        entry = got
+    assert entry.last_used == "20310405T060708"

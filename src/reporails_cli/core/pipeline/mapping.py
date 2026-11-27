@@ -139,7 +139,7 @@ def _loaded_types(run: RunContext, target: Path, files: list[Path], agents: list
     scan of `agents`) that a run agent whose config honours `@path` imports lists, each with the file type that
     agent's file types give it."""
 
-    importing = [a.agent_type.id for a in agents if run.agent_config(a.agent_type.id).at_path_imports.value == "yes"]
+    importing = [a.agent_type.id for a in agents if run.rules().config(a.agent_type.id).at_path_imports.value == "yes"]
     if not importing:
         return {}
     with shared_dir_listings():
@@ -426,7 +426,6 @@ def map_instruction_files(
     progress: Callable[[str], None] | None = None,
     prepare_child: Callable[[], RunContext] | None = None,
     stamp: MapStamp,
-    mapper: MapperConfig,
     daemon: DaemonTransport,
     models: Models,
 ) -> RulesetMap | None:
@@ -455,6 +454,7 @@ def map_instruction_files(
 
     with _MAP_LOCK:
         emit = progress if progress is not None else (lambda _msg: None)
+        mapper = run.project_config(target).mapper
 
         full_cache = FullMapCache(run.home().cache_dir)
         identity = compute_identity(list(instruction_files), run, root=target, segmentation=mapper.segmentation)
@@ -466,7 +466,7 @@ def map_instruction_files(
         daemon_status = _resolve_daemon(run, daemon, emit, models.fetch, prepare_child)
 
         ruleset_map = _map_via_daemon_or_process(
-            run, daemon, daemon_status, list(instruction_files), target, models, mapper_cfg=mapper, emit=emit
+            run, daemon, daemon_status, list(instruction_files), target, models=models, mapper_cfg=mapper, emit=emit
         )
         if ruleset_map is not None:
             full_cache.put(identity, ruleset_map)  # the map as mapped; a later run with other agents decides again
@@ -522,8 +522,8 @@ def _map_via_daemon_or_process(
     daemon_status: DaemonStatus,
     files: list[Path],
     target: Path,
-    models: Models,
     *,
+    models: Models,
     mapper_cfg: MapperConfig,
     emit: Callable[[str], None],
 ) -> RulesetMap | None:
@@ -537,7 +537,7 @@ def _map_via_daemon_or_process(
         # serves for this run. In-process stays the fallback below only when the daemon is
         # UNAVAILABLE or the round-trip returns None.
         ruleset_map: RulesetMap | None = map_ruleset_via_daemon(
-            transport, run, files, target, mapper_cfg.segmentation, progress=emit
+            transport, run, files, target, segmentation=mapper_cfg.segmentation, progress=emit
         )
         if ruleset_map is not None:
             return ruleset_map
@@ -553,6 +553,7 @@ def _map_in_process(
     root: Path,
     segmentation: str,
     models: Models,
+    *,
     progress: Callable[[str], None] | None = None,
 ) -> RulesetMap | None:
     """Run the mapper in-process, quieting known-noisy loader logs. Returns RulesetMap or None.

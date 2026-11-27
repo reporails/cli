@@ -32,9 +32,9 @@ def stored_workflow_brief(
     path: str,
     location: int,
     targets: list[str] | None,
+    *,
     has_guide: bool,
     project_root: Path,
-    *,
     models: Models,
 ) -> JsonObject:
     """`remedy_brief(path, location, targets, has_guide)`'s body: a caller without the rewrite

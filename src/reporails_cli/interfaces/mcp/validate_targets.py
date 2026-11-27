@@ -161,6 +161,7 @@ def keep_target_locations(
     dirs: AbstractSet[Path],
     scan_root: Path,
     tokens: tuple[str, ...],
+    *,
     home: Path,
 ) -> JsonObject:
     """`payload` narrowed to a targeted file (a file in `files`, or under one of `dirs`):

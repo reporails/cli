@@ -10,7 +10,6 @@ import pytest
 
 from reporails_cli.core.discovery.agents import detect_agents
 from reporails_cli.core.discovery.features import detect_features_filesystem
-from reporails_cli.core.platform.config.config import bundled_agent_config
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.results import HookEntry
@@ -73,7 +72,7 @@ def _entry(agent: str, event: str, matcher: str) -> HookEntry:
     ],
 )
 def test_intercepted_tools(agent: str, event: str, matcher: str, tools: tuple[str, ...]) -> None:
-    assert intercepted_tools(_entry(agent, event, matcher), bundled_agent_config(agent)) == tools
+    assert intercepted_tools(_entry(agent, event, matcher), RunContext().rules().config(agent)) == tools
 
 
 @pytest.mark.unit
@@ -236,9 +235,7 @@ def test_agent_config_at_reads_subagent_hook_facts(tmp_path: Path) -> None:
 @pytest.mark.unit
 @pytest.mark.subsys_gates
 def test_bundled_agent_config_without_the_key_reads_unconfirmed() -> None:
-    from reporails_cli.core.platform.config.config import bundled_agent_config
-
-    facts = bundled_agent_config("cursor").subagent_hooks
+    facts = RunContext().rules().config("cursor").subagent_hooks
     assert (facts.fire_in_subagents.value, facts.identifies_agent.value, facts.extension_opt_out.value) == (
         "unconfirmed",
     ) * 3

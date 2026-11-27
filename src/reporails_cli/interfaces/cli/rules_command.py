@@ -38,7 +38,7 @@ def _require_format(output_format: str, valid: tuple[str, ...]) -> None:
         raise typer.Exit(2)
 
 
-def _require_known_capabilities(capabilities: list[str] | None, agent: str | None) -> None:
+def _require_known_capabilities(run: RunContext, capabilities: list[str] | None, agent: str | None) -> None:
     """Exit 2 naming a `--capability` the selected agent (or any agent) does not declare."""
     if not capabilities:
         return
@@ -47,7 +47,6 @@ def _require_known_capabilities(capabilities: list[str] | None, agent: str | Non
         canonicalize_capability,
     )
 
-    run = RunContext()
     agents = [agent] if agent else list_known_agents(run)
     unknown = [c for c in capabilities if not any(canonicalize_capability(run, c, a, None) for a in agents)]
     if not unknown:
@@ -78,12 +77,14 @@ def rules_list(
 ) -> None:
     """List rules in the registry, optionally filtered by capability / agent / severity."""
     _require_format(output_format, RULES_LIST_FORMATS)
-    _require_known_capabilities(capabilities, agent)
+    run = RunContext()
+    _require_known_capabilities(run, capabilities, agent)
     from reporails_cli.interfaces.cli.checks_command import (  # pylint: disable=import-outside-toplevel  # startup: loads when the command runs
         list_checks,
     )
 
     list_checks(
+        run,
         capabilities=capabilities or None,
         agent=agent,
         severity=severity,
@@ -110,15 +111,15 @@ def rules_agents(
         console.print(f"  {a}")
 
 
-def _capability_agent(agent: str | None) -> str | None:
+def _capability_agent(run: RunContext, agent: str | None) -> str | None:
     """The agent whose capabilities to list: the one named, else the first detected in the cwd."""
     if agent:
         return agent
-    detected = detect_agents(RunContext(), Path.cwd())
+    detected = detect_agents(run, Path.cwd())
     return detected[0].agent_type.id if detected else None
 
 
-def _capability_resolution(agent: str) -> tuple[list[str], dict[str, str], dict[str, int]]:
+def _capability_resolution(run: RunContext, agent: str) -> tuple[list[str], dict[str, str], dict[str, int]]:
     """The agent's capability names, the first path pattern each resolves to, and how many targets each finds."""
     from reporails_cli.core.classify import (  # pylint: disable=import-outside-toplevel  # startup: loads when the command runs
         load_file_types,
@@ -131,7 +132,6 @@ def _capability_resolution(agent: str) -> tuple[list[str], dict[str, str], dict[
         load_run_exclusions,
     )
 
-    run = RunContext()
     caps = sorted(available_capabilities(run, agent, run.project_config(Path.cwd())))
     decls = {d.name: d for d in load_file_types(run, agent)}
     patterns = {c: (decls[c].patterns[0] if decls.get(c) and decls[c].patterns else "") for c in caps}
@@ -147,7 +147,8 @@ def rules_capabilities(
 ) -> None:
     """List the capabilities you can target and what each resolves to."""
     _require_format(output_format, RULES_PLAIN_FORMATS)
-    effective_agent = _capability_agent(agent)
+    run = RunContext()
+    effective_agent = _capability_agent(run, agent)
     if not effective_agent:
         msg = "No agent detected; pass --agent <name>."
         if output_format == "json":
@@ -156,7 +157,7 @@ def rules_capabilities(
             console.print(f"[red]Error:[/red] {msg}")
         raise typer.Exit(2)
 
-    caps, patterns, found = _capability_resolution(effective_agent)
+    caps, patterns, found = _capability_resolution(run, effective_agent)
 
     if output_format == "json":
         resolution = [{"name": c, "resolves_to": patterns[c], "found": found[c]} for c in caps]

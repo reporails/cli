@@ -25,6 +25,21 @@ _DEFAULT_IDLE_S = 1800
 logger = logging.getLogger(__name__)
 
 
+def _record_page(run: RunContext, root: Path, port: int, launch: str) -> bool:
+    """Record the page for later runs to reuse; False (with a warning) when the record cannot be written."""
+    try:
+        register_page(run, safe_resolve(root), port, launch)
+    except OSError as exc:
+        logger.warning("the x-ray page will not be reused by a later `ails xray` or agent call: %s", exc)
+        return False
+    return True
+
+
+def _stop_note(idle_s: int | None) -> str:
+    """The words telling when an idle page stops, empty when it never does."""
+    return "" if idle_s is None else f"; it stops after {span(idle_s)} with no request"
+
+
 def serve(
     run: RunContext, root: Path, session_file: Path, picked: SessionPick, *, open_page: bool, launch: str | None
 ) -> None:
@@ -47,15 +62,9 @@ def serve(
     server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
     idle_s = parse_idle_timeout_env("AILS_XRAY_IDLE_S", _DEFAULT_IDLE_S)
     url = f"http://{HOST}:{port}/"
-    recorded = False
+    recorded = _record_page(run, root, port, launch)
     try:
-        register_page(run, safe_resolve(root), port, launch)
-        recorded = True
-    except OSError as exc:
-        logger.warning("the x-ray page will not be reused by a later `ails xray` or agent call: %s", exc)
-    try:
-        stops = "" if idle_s is None else f"; it stops after {span(idle_s)} with no request"
-        typer.echo(f"{xray_line(session_file.stem, url, picked)}  (Ctrl-C to stop{stops})")
+        typer.echo(f"{xray_line(session_file.stem, url, picked)}  (Ctrl-C to stop{_stop_note(idle_s)})")
         if open_page:
             open_in_browser(url)
         run_until_idle(server, sock, requests, idle_s)

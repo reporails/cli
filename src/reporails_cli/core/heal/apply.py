@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from reporails_cli.core.classify.generic_type import standalone_files
@@ -17,7 +17,7 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.environment import EnvironmentFor
 from reporails_cli.core.platform.contract.http_get import HttpGet
 from reporails_cli.core.platform.dto.diagnostics import AUTH_REJECTED_ERRORS, RemediationWorkflow, tiers_unpaid
-from reporails_cli.core.platform.dto.heal import HealOutcome, KeyedResult
+from reporails_cli.core.platform.dto.heal import HealOutcome, KeyedResult, WriteScope
 from reporails_cli.core.platform.dto.pipeline import MapStamp, Refusal
 from reporails_cli.core.platform.dto.ports import DaemonTransport, LintService
 from reporails_cli.core.platform.dto.results import ConfiguredRoot
@@ -143,7 +143,6 @@ def heal_remap(
             run,
             root.root,
             files,
-            mapper=root.config.mapper,
             daemon=daemon,
             models=models,
             stamp=MapStamp(standalone=standalone),
@@ -159,15 +158,14 @@ def apply_keyed_heal(
     workflow: RemediationWorkflow | None,
     *,
     dry_run: bool,
-    allowed_files: Iterable[Path] | None,
-    suppressed: Mapping[Path, set[int]] | None,
+    scope: WriteScope,
     environment_for: EnvironmentFor,
     remap: Callable[[list[Path]], RulesetMap | None],
 ) -> KeyedResult:
     """Fix each finding the workflow lists at the place it names; list the places that need a decision.
 
-    `allowed_files` bounds the write set (a file `heal_exclude` matches is never written); `suppressed`
-    maps a resolved path to its `ails-disable-line` lines, which heal leaves alone. A written file is
+    `scope.allowed_files` bounds the write set (a file `heal_exclude` matches is never written);
+    `scope.suppressed` maps a resolved path to its `ails-disable-line` lines, which heal leaves alone. A written file is
     re-mapped through `remap` and checked against its plan; one that departs is put back.
     """
     if ruleset_map is None or workflow is None:
@@ -178,8 +176,7 @@ def apply_keyed_heal(
         target,
         workflow,
         dry_run=dry_run,
-        allowed_files=allowed_set(run, target, allowed_files, config.heal_exclude),
-        suppressed=suppressed,
+        scope=WriteScope(allowed_set(run, target, scope.allowed_files, config.heal_exclude), scope.suppressed),
         remap=remap,
         environment_for=environment_for,
         surface_tables=agent_surface_tables(run),
@@ -194,9 +191,7 @@ def heal_workflow_within(
     root: ConfiguredRoot,
     *,
     environment_for: EnvironmentFor,
-    daemon: DaemonTransport,
-    models: Models,
-    standalone: frozenset[Path],
+    remap: Callable[[list[Path]], RulesetMap | None],
 ) -> KeyedResult:
     """Write the workflow's keyed fixes to the mapped files inside `target`'s scope (`heal_scope_files`).
 
@@ -211,10 +206,9 @@ def heal_workflow_within(
         root,
         workflow,
         dry_run=False,
-        allowed_files=files,
-        suppressed=suppressed_by_path(files, root.root, run.home().user_home, run.expand_user),
+        scope=WriteScope(files, suppressed_by_path(files, root.root, run.home().user_home, run.expand_user)),
         environment_for=environment_for,
-        remap=heal_remap(run, root, daemon, models, standalone),
+        remap=remap,
     )
 
 
@@ -259,8 +253,12 @@ def heal_one(
         safe_resolve(target),
         run.configured_root(checked.scope.scan_root),
         environment_for=environment_for,
-        daemon=daemon,
-        models=models,
-        standalone=standalone_files(checked.scope.left_out.exclusions),
+        remap=heal_remap(
+            run,
+            run.configured_root(checked.scope.scan_root),
+            daemon,
+            models,
+            standalone_files(checked.scope.left_out.exclusions),
+        ),
     )
     return HealOutcome(written, "", checked.scope.scan_root)

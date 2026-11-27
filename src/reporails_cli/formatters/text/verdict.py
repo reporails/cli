@@ -96,6 +96,7 @@ def _render_verdict_block(
     result: CombinedResult,
     has_quality: bool,
     elapsed_ms: float,
+    *,
     hint_errors: int = 0,
     verbose: bool = False,
 ) -> None:

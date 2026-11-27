@@ -25,7 +25,7 @@ def _entries(hooks: Iterable[HookEntry], run: RunContext) -> list[JsonValue]:
     configs: dict[str, AgentConfig] = {}
     for hook in hooks:
         if hook.agent not in configs:
-            configs[hook.agent] = run.agent_config(hook.agent)
+            configs[hook.agent] = run.rules().config(hook.agent)
         tools = intercepted_tools(hook, configs[hook.agent])
         if not tools:
             continue

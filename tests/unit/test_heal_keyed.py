@@ -17,10 +17,10 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import LocationFinding, RemediationWorkflow, WorkflowLocation
 from reporails_cli.core.platform.dto.heal import KeyedResult
 from reporails_cli.core.platform.dto.pipeline import MapStamp
-from reporails_cli.core.platform.dto.results import MapperConfig
-from reporails_cli.interfaces.cli.heal import _apply_keyed_fixes, _output_heal_results
+from reporails_cli.interfaces.cli.heal import _output_heal_results
 from tests.fake_daemon import FakeDaemonTransport
 from tests.fake_models import no_models
+from tests.keyed_heal import keyed_fixes
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_heal]
 
@@ -63,22 +63,20 @@ def _run(
         RunContext(),
         tmp_path,
         [path],
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         stamp=MapStamp(),
     )
     items = tuple(LocationFinding(rule, str(path), line, _pi(m, line), op) for line, op, rule in rows)
     wf = RemediationWorkflow(locations=(WorkflowLocation(1, "main", "main", "always", (str(path),), "", items),))
-    res = _apply_keyed_fixes(
+    res = keyed_fixes(
+        RunContext(),
         m,
-        RunContext().configured_root(tmp_path),
+        tmp_path,
         wf,
         dry_run=dry_run,
         allowed_files=[path] if allowed else [],
         suppressed=suppressed or {},
-        models=no_models(),
-        standalone=frozenset(),
     )
     return res, path
 
@@ -98,7 +96,6 @@ def test_bold_on_a_directive_becomes_italic_and_is_not_reported_again(tmp_path: 
         RunContext(),
         tmp_path,
         [path],
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         stamp=MapStamp(),
@@ -137,20 +134,18 @@ def test_no_workflow_writes_nothing(tmp_path: Path) -> None:
         RunContext(),
         tmp_path,
         [path],
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         stamp=MapStamp(),
     )
-    res = _apply_keyed_fixes(
+    res = keyed_fixes(
+        RunContext(),
         m,
-        RunContext().configured_root(tmp_path),
+        tmp_path,
         None,
         dry_run=False,
         allowed_files=[path],
         suppressed={},
-        models=no_models(),
-        standalone=frozenset(),
     )
     assert res.fixes == [] and path.read_text() == DOC
 
@@ -277,7 +272,7 @@ def test_output_lists_decisions_and_put_back() -> None:
     res = KeyedResult(decisions=decisions, put_back=put_back)
     out = _Console()
     _output_heal_results(
-        RunContext(), [], [], dry_run=False, elapsed_ms=1.0, output_format="text", console=out, notices=(), keyed=res
+        RunContext(), res, [], dry_run=False, elapsed_ms=1.0, output_format="text", console=out, notices=()
     )
     text = "\n".join(out.lines)
     assert "place needs a decision" in text and "CLAUDE.md:5  category  " in text
@@ -286,14 +281,13 @@ def test_output_lists_decisions_and_put_back() -> None:
     with redirect_stdout(buf):
         _output_heal_results(
             RunContext(),
-            [],
+            res,
             [],
             dry_run=False,
             elapsed_ms=1.0,
             output_format="json",
             console=out,
             notices=(),
-            keyed=res,
         )
     data = json.loads(buf.getvalue())
     assert data["decisions"] == decisions and data["summary"]["decisions_count"] == 1
@@ -400,15 +394,14 @@ def test_a_config_surface_file_is_never_written(tmp_path: Path) -> None:
     config.write_text('{\n"note": "Run build.sh before every commit."\n}\n')
     before = config.read_bytes()
     rmap, wf = _hand_map(kept, config)
-    res = _apply_keyed_fixes(
+    res = keyed_fixes(
+        RunContext(),
         rmap,
-        RunContext().configured_root(tmp_path),
+        tmp_path,
         wf,
         dry_run=False,
         allowed_files=[kept, config],
         suppressed={},
-        models=no_models(),
-        standalone=frozenset(),
     )
     assert config.read_bytes() == before
     assert "`build.sh`" in kept.read_text()
@@ -428,7 +421,6 @@ def test_a_file_whose_imports_expand_is_fixed_on_its_own_lines_only(tmp_path: Pa
         RunContext(),
         tmp_path,
         [main],
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         stamp=MapStamp(),
@@ -440,15 +432,14 @@ def test_a_file_whose_imports_expand_is_fixed_on_its_own_lines_only(tmp_path: Pa
         LocationFinding("format", str(main), taken.line, taken.position_index, "code"),
     )
     wf = RemediationWorkflow(locations=(WorkflowLocation(1, "main", "main", "always", (str(main),), "", items),))
-    res = _apply_keyed_fixes(
+    res = keyed_fixes(
+        RunContext(),
         m,
-        RunContext().configured_root(tmp_path),
+        tmp_path,
         wf,
         dry_run=False,
         allowed_files=[main],
         suppressed={},
-        models=no_models(),
-        standalone=frozenset(),
     )
     assert main.read_text() == "@README.md\n\nRun `build.sh` before every commit.\n"
     assert imported.read_bytes() == before
@@ -511,22 +502,20 @@ def test_a_repeated_line_is_removed_and_the_file_is_not_put_back(tmp_path: Path)
         RunContext(),
         tmp_path,
         [a, b],
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         stamp=MapStamp(),
     )
     rel = LocationRelation("CORE:C:0044", str(a), 5, str(b), 3, op="dedupe", expect={})
     wf = RemediationWorkflow(locations=(WorkflowLocation(1, "main", "main", "always", (str(a),), "", (), (rel,)),))
-    res = _apply_keyed_fixes(
+    res = keyed_fixes(
+        RunContext(),
         m,
-        RunContext().configured_root(tmp_path),
+        tmp_path,
         wf,
         dry_run=False,
         allowed_files=[a, b],
         suppressed={},
-        models=no_models(),
-        standalone=frozenset(),
     )
     assert res.put_back == []
     assert [f["line"] for f in res.fixes] == [5]
@@ -547,7 +536,6 @@ def test_a_fix_on_one_instruction_is_not_judged_by_another_on_its_line(tmp_path:
         RunContext(),
         tmp_path,
         [path],
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         stamp=MapStamp(),
@@ -558,15 +546,14 @@ def test_a_fix_on_one_instruction_is_not_judged_by_another_on_its_line(tmp_path:
         LocationFinding("format", str(path), 3, _pi(m, 3), "code"),
     )
     wf = RemediationWorkflow(locations=(WorkflowLocation(1, "main", "main", "always", (str(path),), "", items),))
-    res = _apply_keyed_fixes(
+    res = keyed_fixes(
+        RunContext(),
         m,
-        RunContext().configured_root(tmp_path),
+        tmp_path,
         wf,
         dry_run=False,
         allowed_files=[path],
         suppressed={},
-        models=no_models(),
-        standalone=frozenset(),
     )
     assert res.put_back == []
     text = path.read_text()
@@ -585,7 +572,6 @@ def test_two_fixes_on_one_line_are_both_applied(tmp_path: Path) -> None:
         RunContext(),
         tmp_path,
         [path],
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         stamp=MapStamp(),
@@ -593,15 +579,14 @@ def test_two_fixes_on_one_line_are_both_applied(tmp_path: Path) -> None:
     pi = _pi(m, 3)
     items = (LocationFinding("bold", str(path), 3, pi, "unbold"), LocationFinding("format", str(path), 3, pi, "code"))
     wf = RemediationWorkflow(locations=(WorkflowLocation(1, "main", "main", "always", (str(path),), "", items),))
-    res = _apply_keyed_fixes(
+    res = keyed_fixes(
+        RunContext(),
         m,
-        RunContext().configured_root(tmp_path),
+        tmp_path,
         wf,
         dry_run=False,
         allowed_files=[path],
         suppressed={},
-        models=no_models(),
-        standalone=frozenset(),
     )
     assert res.decisions == []
     assert res.put_back == []
@@ -628,7 +613,6 @@ def test_a_rewrite_that_drops_an_import_line_fails_the_rewrite_check(tmp_path: P
             RunContext(),
             tmp_path,
             [main],
-            mapper=MapperConfig(),
             daemon=FakeDaemonTransport(),
             models=no_models(),
             stamp=MapStamp(),
@@ -641,7 +625,6 @@ def test_a_rewrite_that_drops_an_import_line_fails_the_rewrite_check(tmp_path: P
         RunContext(),
         tmp_path,
         [main],
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         stamp=MapStamp(),
@@ -670,22 +653,20 @@ def test_a_repeated_line_is_not_removed_when_its_only_other_copy_is_an_import_of
         RunContext(),
         tmp_path,
         [rules, main],
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         stamp=MapStamp(),
     )
     rel = LocationRelation("CORE:C:0044", str(rules), 5, str(main), 1, op="dedupe", expect={})
     wf = RemediationWorkflow(locations=(WorkflowLocation(1, "main", "main", "always", (str(rules),), "", (), (rel,)),))
-    res = _apply_keyed_fixes(
+    res = keyed_fixes(
+        RunContext(),
         m,
-        RunContext().configured_root(tmp_path),
+        tmp_path,
         wf,
         dry_run=False,
         allowed_files=[rules, main],
         suppressed={},
-        models=no_models(),
-        standalone=frozenset(),
     )
     assert "Use `ruff`" in rules.read_text()
     assert res.fixes == []
@@ -702,7 +683,6 @@ def test_ops_folded_on_one_line_apply_in_any_order(tmp_path: Path, ops: tuple[st
         RunContext(),
         tmp_path,
         [path],
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         stamp=MapStamp(),
@@ -711,15 +691,14 @@ def test_ops_folded_on_one_line_apply_in_any_order(tmp_path: Path, ops: tuple[st
     rules = {"code": "format", "direct": "CORE:C:0043", "unbold": "bold"}
     items = tuple(LocationFinding(rules[o], str(path), 3, pi, o) for o in ops)
     wf = RemediationWorkflow(locations=(WorkflowLocation(1, "main", "main", "always", (str(path),), "", items),))
-    res = _apply_keyed_fixes(
+    res = keyed_fixes(
+        RunContext(),
         m,
-        RunContext().configured_root(tmp_path),
+        tmp_path,
         wf,
         dry_run=False,
         allowed_files=[path],
         suppressed={},
-        models=no_models(),
-        standalone=frozenset(),
     )
     assert res.decisions == [] and res.put_back == []
     assert len(res.fixes) == 2

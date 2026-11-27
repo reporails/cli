@@ -13,7 +13,7 @@ Public entry point: `tokenize(content)`.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import TYPE_CHECKING
 
 from markdown_it.token import Token
@@ -152,14 +152,13 @@ def _make_heading_atom(
     run: RunContext,
 ) -> tuple[Atom, str]:
     """Create a heading atom and return (atom, heading_text)."""
-    raw = tokens[i + 1].content if i + 1 < len(tokens) and tokens[i + 1].type == "inline" else ""
+    inline = tokens[i + 1] if i + 1 < len(tokens) and tokens[i + 1].type == "inline" else None
     # Headings read `.content` raw, unlike inline/table atoms that route through
     # `_extract_texts`; strip the same decoration so a leading emoji ("⛔ ...") does
     # not survive into the atom text or bias its charge classification.
-    heading_text = _strip_decoration(raw)
+    heading_text = _strip_decoration(inline.content if inline is not None else "")
     charge, cv, mod, rule, sc = classify_charge(heading_text)
-    children = tokens[i + 1].children if i + 1 < len(tokens) and tokens[i + 1].type == "inline" else None
-    plain_heading = _extract_texts(children)[1] if children else heading_text
+    plain_heading = _extract_texts(inline.children)[1] if inline is not None and inline.children else heading_text
     sf = _specificity_fields(heading_text, run, plain_heading)
     atom = Atom(
         line=tok_line(tok, line_offset),
@@ -274,8 +273,8 @@ def _segment_atom(
     line: int,
     pos_idx: int,
     current_heading: str,
-    run: RunContext,
     *,
+    run: RunContext,
     task_box: bool,
 ) -> Atom | None:
     """The atom of one line segment of an inline token, or None when the line is too short to read."""
@@ -302,7 +301,7 @@ def _segment_placer(tok: Token, line_offset: int, lines: list[str]) -> Callable[
     return place
 
 
-def _process_inline_segments(
+def _inline_segment_atoms(
     tok: Token,
     line_offset: int,
     block_stack: list[str],
@@ -310,33 +309,31 @@ def _process_inline_segments(
     *,
     pos_idx: int,
     current_heading: str,
-    atoms: list[Atom],
     place: Callable[[Atom, int], None],
     block_follows: bool = False,
-) -> int:
-    """Process inline token segments, appending atoms. Returns updated pos_idx.
+) -> Iterator[Atom]:
+    """Yield the atom of each readable line segment of an inline token, in order.
 
     `block_follows` is set when a list, code block or table comes right after the paragraph: its
     last line then ends a lead-in when the line ends with a colon.
     """
     fmt = _determine_format(block_stack)
     if fmt == "table":
-        return pos_idx
+        return
     list_depth = sum(1 for tag in block_stack if tag in ("bullet_list", "ordered_list"))
     segments = _split_at_softbreaks(tok.children or [])
     for seg_idx, (segment, seg_line) in enumerate(zip(segments, _segment_lines(tok, line_offset), strict=True)):
         # A task list's checkbox marks the item's state; it is not a word of the item.
         atom = _segment_atom(
-            segment, fmt, seg_line, pos_idx, current_heading, run, task_box=seg_idx == 0 and bool(list_depth)
+            segment, fmt, seg_line, pos_idx, current_heading, run=run, task_box=seg_idx == 0 and bool(list_depth)
         )
         if atom is None:
             continue
         place(atom, seg_line)
         atom.list_depth = list_depth
         atom.lead_in = block_follows and seg_idx == len(segments) - 1 and _ends_with_colon(atom.plain_text)
-        atoms.append(atom)
         pos_idx += 1
-    return pos_idx
+        yield atom
 
 
 def parse_blocks(content: str, env: EnvType | None = None) -> tuple[list[Token], int]:
@@ -385,7 +382,7 @@ def tokenize(content: str, run: RunContext, segmentation: str = "legacy") -> lis
         _update_block_stack(tok, block_stack)
 
         if tok.type == "fence":
-            pos_idx = _process_fence(tok, line_offset, pos_idx, current_heading, atoms, run)
+            pos_idx = _process_fence(tok, line_offset, pos_idx, current_heading, atoms=atoms, run=run)
             i += 1
             continue
 
@@ -424,17 +421,18 @@ def tokenize(content: str, run: RunContext, segmentation: str = "legacy") -> lis
             continue
 
         if tok.type == "inline" and tok.children:
-            pos_idx = _process_inline_segments(
+            for atom in _inline_segment_atoms(
                 tok,
                 line_offset,
                 block_stack,
                 run,
                 pos_idx=pos_idx,
                 current_heading=current_heading,
-                atoms=atoms,
                 place=_segment_placer(tok, line_offset, lines),
                 block_follows=_block_follows_paragraph(tokens, i),
-            )
+            ):
+                atoms.append(atom)
+                pos_idx += 1
 
         i += 1
 

@@ -50,7 +50,7 @@ def canonicalize_capability(run: RunContext, arg: str, agent: str, config: Proje
     """
     if not arg:
         return None
-    vocab = run.capability_vocabulary()
+    vocab = run.capabilities().vocabulary()
     if arg in vocab.virtual:
         return "referenced"
     decls = available_capabilities(run, agent, config)
@@ -174,7 +174,7 @@ def capability_declared(run: RunContext, capability: str, agent: str, config: Pr
     Virtual capabilities — `referenced` — are agent-agnostic; they're
     synthesized by the classifier rather than declared in any agent config.
     """
-    vocab = run.capability_vocabulary()
+    vocab = run.capabilities().vocabulary()
     if capability in vocab.virtual:
         return True
     decls = available_capabilities(run, agent, config)
@@ -271,7 +271,7 @@ def _list_referenced_targets(run: RunContext, agent: str, project_root: Path, ex
 def _resolve_fold(run: RunContext, agent: str, capability: str, config: ProjectConfig) -> tuple[str, ...]:
     """Return the fold tuple for `capability`, restricted to declared types."""
     decls = available_capabilities(run, agent, config)
-    fold = run.capability_vocabulary().fold.get(capability)
+    fold = run.capabilities().vocabulary().fold.get(capability)
     if fold is None:
         return (capability,) if capability in decls else ()
     return tuple(f for f in fold if f in decls)

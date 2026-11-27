@@ -23,16 +23,18 @@ from reporails_cli.core.classify.focus_expansion import resolve_capability_spec
 from reporails_cli.core.classify.generic_type import standalone_files
 from reporails_cli.core.discovery.exclusions import load_run_exclusions
 from reporails_cli.core.discovery.walk import file_under_target, shown_path
-from reporails_cli.core.heal.apply import suppressed_by_path
+from reporails_cli.core.heal.apply import apply_keyed_heal, heal_remap, suppressed_by_path
 from reporails_cli.core.pipeline.agent_listing import listed_spelling
 from reporails_cli.core.pipeline.check_one import is_folder_in_project, resolve_scan_target
 from reporails_cli.core.pipeline.named_targets import markdown_folders, markdown_under_folders
+from reporails_cli.core.platform.adapters.daemon_socket import UnixDaemonSocket
 from reporails_cli.core.platform.adapters.notices_seen import due_notices
+from reporails_cli.core.platform.adapters.project_environment import LocalProjectEnvironment
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.classify import UnresolvedSkill
 from reporails_cli.core.platform.dto.diagnostics import AUTH_REJECTED_ERRORS, FunnelError
 from reporails_cli.core.platform.dto.discovery import RunExclusions
-from reporails_cli.core.platform.dto.heal import HealRegression
+from reporails_cli.core.platform.dto.heal import HealRegression, WriteScope
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.targets import TargetReport
 from reporails_cli.core.platform.observability.log_levels import quiet_loggers
@@ -42,7 +44,6 @@ from reporails_cli.formatters import github as github_formatter
 from reporails_cli.formatters import json as json_formatter
 from reporails_cli.formatters.text.display import TextExtras, print_text_result
 from reporails_cli.interfaces.cli.heal import (
-    _apply_keyed_fixes,
     _collect_section_suggestions,
     _output_heal_results,
 )
@@ -268,9 +269,8 @@ def _dispatch_output(
         context.ascii_mode,
         context.verbose,
         ruleset_map=ruleset_map,
-        funnel_error=funnel_error,
         project_root=context.project_root,
-        extras=TextExtras(context.file_type_by_path, context.heal_regressions, context.aliases),
+        extras=TextExtras(context.file_type_by_path, context.heal_regressions, context.aliases, funnel_error),
     )
 
 
@@ -322,16 +322,16 @@ def _run_heal_pass(
         # cannot rewrite a mapped file outside scope. Section suggestions never write.
         if show and ruleset_map is not None and workflow is not None:
             console.print("[bold]Applying fixes...[/bold]")
-        keyed = _apply_keyed_fixes(
+        root = run.configured_root(target)
+        keyed = apply_keyed_heal(
             run,
             ruleset_map,
-            run.configured_root(target),
+            root,
             workflow,
             dry_run=dry_run,
-            allowed_files=scope.instruction_files,
-            suppressed=suppressed,
-            models=scope.models,
-            standalone=standalone_files(scope.exclusions),
+            scope=WriteScope(scope.instruction_files, suppressed),
+            environment_for=LocalProjectEnvironment,
+            remap=heal_remap(run, root, UnixDaemonSocket(), scope.models, standalone_files(scope.exclusions)),
         )
         suggested = _collect_section_suggestions(
             run,
@@ -346,14 +346,13 @@ def _run_heal_pass(
     heal_ms = round(stopwatch.ms, 1)
     _output_heal_results(
         run,
-        keyed.fixes,
+        keyed,
         suggested,
         dry_run=dry_run,
         elapsed_ms=heal_ms,
         output_format=output_format,
         console=console,
         notices=notices,
-        keyed=keyed,
     )
 
 

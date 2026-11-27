@@ -222,7 +222,7 @@ def _load_packages(
     Raises ConfigUnreadableError naming the package and the ID on a collision.
     """
     loaded: dict[str, Rule] = {}
-    for pkg_path in run.package_paths(root, packages):
+    for pkg_path in run.paths().packages(root, packages):
         name = pkg_path.name
         for rule_id, rule in _scan_rules(pkg_path).items():
             if rule_id in bundled_ids:
@@ -318,7 +318,7 @@ def _filter_by_agent(run: RunContext, rules: dict[str, Rule], agent: str) -> dic
     agent lacks per framework/capabilities_matrix.yml (no-op for an unknown or
     empty agent — see filter_by_capability).
     """
-    agent_config = run.agent_config(agent) if agent else AgentConfig()
+    agent_config = run.rules().config(agent) if agent else AgentConfig()
     rules = apply_agent_excludes(rules, agent_config)
     if agent_config.overrides:
         rules = _apply_agent_overrides(rules, agent_config.overrides)
@@ -327,7 +327,7 @@ def _filter_by_agent(run: RunContext, rules: dict[str, Rule], agent: str) -> dic
         agent_prefix = agent_config.prefix or agent.upper()
         known = _agent_prefixes(run)
         rules = {k: v for k, v in rules.items() if not _is_other_agent_rule(k, agent_prefix, known)}
-        rules = filter_by_capability(rules, run.agent_capabilities(agent))
+        rules = filter_by_capability(rules, run.capabilities().of_agent(agent))
 
     return rules
 
@@ -349,7 +349,7 @@ def infer_agent_from_rule_id(rule_id: str) -> str:
 
 def _agent_prefixes(run: RunContext) -> frozenset[str]:
     """The rule-id prefixes the bundled agent configs declare."""
-    return frozenset(p for _, data in run.agent_configs() if (p := as_str(data.get("prefix"))))
+    return frozenset(p for _, data in run.rules().configs() if (p := as_str(data.get("prefix"))))
 
 
 def _is_other_agent_rule(rule_id: str, agent_prefix: str, known_prefixes: frozenset[str]) -> bool:

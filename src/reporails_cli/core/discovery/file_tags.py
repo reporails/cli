@@ -1,10 +1,9 @@
 """Path-based file-type tagging — the single source for `path -> surface tag`.
 
 Distinct from `classify_files` (config-driven, returns `ClassifiedFile` with a resolved
-`file_type`): this is the lightweight path-shape classifier used where only the path is in
-hand — the formatter's surface grouping and the lint suppressor's surface resolution both call
-`classify_file`, so the structural-directory precedence lives in ONE place and cannot drift
-between them.
+`file_type`): this is the lightweight path-shape classifier for when only the path is in
+hand. `classify_file` maps a path to its surface tag, with the structural-directory
+precedence defined here.
 """
 
 from __future__ import annotations
@@ -106,8 +105,8 @@ def _config_surface_patterns(run: RunContext) -> tuple[str, ...]:
 
 
 def agent_surface_tables(run: RunContext) -> AgentSurfaceTables:
-    """Build the agent-config tables `classify_file` and the surface groupers read, from the bundled
-    agent configs. Raises `BundledConfigMissingError` when no bundled config declares a memory
+    """Build the agent-config tables (memory dirs, config patterns, main names and paths, rule markers)
+    from the bundled agent configs. Raises `BundledConfigMissingError` when no bundled config declares a memory
     surface, a machine-config surface or a main instruction file."""
     rule_dir_names, rule_filename_globs = agent_rule_surface_markers(run)
     return AgentSurfaceTables(

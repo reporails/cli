@@ -62,3 +62,21 @@ def fixture_cases(rule: RuleInfo) -> tuple[list[tuple[str, Path]], list[str]]:
 def has_cases(rule: RuleInfo) -> bool:
     """Whether the rule has any runnable `tests/cases/pass-*` or `fail-*` directory."""
     return bool(fixture_cases(rule)[0])
+
+
+def missed_violation_message(label: str) -> str:
+    """The line for a fail fixture (`label` `fail`, else `case <name>`) no check detected a violation in."""
+    what = "Fail fixture" if label == "fail" else f"Case {label[len('case ') :]}"
+    return f"{what}: no check detected a violation"
+
+
+def fixtures_of(rule: RuleInfo) -> list[tuple[str, str, Path]]:
+    """`(label, kind, directory)` for every fixture the rule runs: pass, fail, then each named case."""
+    fixtures: list[tuple[str, str, Path]] = []
+    if has_pass_fixture(rule):
+        fixtures.append(("pass", "pass", rule.rule_dir / "tests" / "pass"))
+    if has_fail_fixture(rule):
+        fixtures.append(("fail", "fail", rule.rule_dir / "tests" / "fail"))
+    for name, case_dir in fixture_cases(rule)[0]:
+        fixtures.append((f"case {name}", "pass" if name.startswith("pass-") else "fail", case_dir))
+    return fixtures

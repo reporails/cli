@@ -53,11 +53,6 @@ from reporails_cli.core.platform.utils.utils import (
 logger = logging.getLogger(__name__)
 
 
-def bundled_agent_config(agent: str) -> AgentConfig:
-    """The `config.yml` of `agent` (excludes, overrides, hooks) under the current rules root; defaults when missing."""
-    return agent_config_at(get_agent_config_path(agent, get_rules_path()))
-
-
 def agent_config_at(config_path: Path) -> AgentConfig:
     """The agent config in the `config.yml` at `config_path`, uncached; defaults when missing or malformed.
 

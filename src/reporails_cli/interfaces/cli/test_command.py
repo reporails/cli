@@ -94,7 +94,7 @@ def test_rules(opts: RulesTestOptions) -> None:
     package_roots = [Path(p).resolve() for p in (opts.package or [])]
 
     if opts.lint:
-        _run_lint(run, root, opts.path, opts.rule, package_roots, opts.agent)
+        _run_lint(run, root, opts.path, opts.rule, package_roots, agent=opts.agent)
         return
 
     if opts.export_baseline:
@@ -167,6 +167,7 @@ def _run_lint(
     filter_path: str | None,
     filter_rule: str | None,
     package_roots: list[Path],
+    *,
     agent: str,
 ) -> None:
     """Run structural integrity checks on rule files."""

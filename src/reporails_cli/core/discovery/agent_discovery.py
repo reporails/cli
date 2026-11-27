@@ -210,6 +210,7 @@ def _run_descendant_recursive(
     run: RunContext,
     target: Path,
     pattern: str,
+    *,
     nested: bool,
     exclusions: RunExclusions,
     repo_cache: dict[Path, bool] | None = None,
@@ -299,7 +300,9 @@ def glob_file_type_patterns(
                 project_root = resolve_project_root(target)
             found.extend(m for m in ci_glob(project_root, pattern, exclusions) if not covers(exclusions, m))
         elif is_recursive_leaf:
-            found.extend(_run_descendant_recursive(run, target, pattern, nested, exclusions, cache))
+            found.extend(
+                _run_descendant_recursive(run, target, pattern, nested=nested, exclusions=exclusions, repo_cache=cache)
+            )
         else:
             found.extend(
                 m

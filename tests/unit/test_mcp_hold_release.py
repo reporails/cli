@@ -69,7 +69,7 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path
 
 def _validate(target: Path, root: Path) -> dict[str, Any]:
     return asyncio.run(
-        server._run_validate(str(target), False, None, root, no_models(), RunContext(git_check_ignore()))
+        server._run_validate(str(target), False, None, root, no_models(), run=RunContext(git_check_ignore()))
     )
 
 

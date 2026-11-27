@@ -29,7 +29,7 @@ def _candidates(text: str, tokens: list[str]) -> list[tuple[str, bool]]:
 
 
 def _resolve(
-    ref: str, imp: bool, file_path: Path, root: Path, root_real: Path, expand_user: Callable[[str], str]
+    ref: str, imp: bool, file_path: Path, root: Path, *, root_real: Path, expand_user: Callable[[str], str]
 ) -> str | None:
     """The posix path (in `root`'s own form) `ref` names, or None when it names nothing inside `root`."""
     if "://" in ref or ref.startswith(("#", "mailto:")) or any(c in ref for c in "*?<>|{}\n\t ") or ref.startswith("~"):
@@ -60,7 +60,7 @@ def file_reach(file_path: Path, root: Path, tokens: list[str], expand_user: Call
     found = {
         hit
         for ref, imp in _candidates(text, tokens)
-        if (hit := _resolve(ref, imp, file_path, root, root_real, expand_user)) is not None
+        if (hit := _resolve(ref, imp, file_path, root, root_real=root_real, expand_user=expand_user)) is not None
     }
     return tuple(sorted(found))[:MAX_REACH]
 

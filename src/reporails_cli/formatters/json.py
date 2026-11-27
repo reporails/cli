@@ -303,11 +303,11 @@ def _surface_health(
     result: CombinedResult,
     ruleset_map: RulesetMap | None,
     root: Path,
-    home: Path,
     file_type_by_path: dict[str, str] | None,
 ) -> list[JsonValue]:
     """The per-surface score rows of a combined result."""
 
+    home = run.home().user_home
     surfaces = compute_surface_scores(
         agent_surface_tables(run),
         result,
@@ -346,6 +346,18 @@ def _not_evaluated_items(
     return items
 
 
+def _files_block(result: CombinedResult, project_root: Path, home: Path) -> JsonObject:
+    """Findings grouped by file for agent consumption (agents work file-by-file), most findings first."""
+    by_file: dict[str, list[JsonValue]] = {}
+    for f in result.findings:
+        by_file.setdefault(f.file, []).append(_finding_entry(f, project_root, home))
+    regime_by_file = _regime_by_file(result, project_root, home)
+    return {
+        fp: _file_entry(findings, regime_by_file.get(fp))
+        for fp, findings in sorted(by_file.items(), key=lambda x: -len(x[1]))
+    }
+
+
 def format_combined_result(
     run: RunContext,
     result: CombinedResult,
@@ -374,13 +386,7 @@ def format_combined_result(
         Dict with findings, stats, compliance, tier, category info.
     """
 
-    # Group findings by file for agent consumption — agents work file-by-file.
     home = run.home().user_home
-    by_file: dict[str, list[JsonValue]] = {}
-    for f in result.findings:
-        by_file.setdefault(f.file, []).append(_finding_entry(f, project_root, home))
-
-    regime_by_file = _regime_by_file(result, project_root, home)
 
     # A project with no instruction files (level L0) has nothing to map: that is an empty run,
     # not a failed one.
@@ -415,16 +421,13 @@ def format_combined_result(
             for r in heal_regressions
         ],
         "file_scores": dict(file_scores(result, project_root, home).items()),
-        "files": {
-            fp: _file_entry(findings, regime_by_file.get(fp))
-            for fp, findings in sorted(by_file.items(), key=lambda x: -len(x[1]))
-        },
+        "files": _files_block(result, project_root, home),
         "stats": {k: v for k, v in asdict(result.stats).items() if k != "agents"},  # `agents` is text-summary only
     }
     data.update(_cross_file_blocks(result))
     if result.hints:
         data["pro"] = _pro_summary(result.hints)
-    surfaces = _surface_health(run, result, mapped, project_root, home, file_type_by_path)
+    surfaces = _surface_health(run, result, mapped, project_root, file_type_by_path)
     if surfaces:
         data["surface_health"] = surfaces
     data["top_rules"] = _aggregate_top_rules(result.findings)

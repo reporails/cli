@@ -39,8 +39,8 @@ def _mode(mode: str, plugin_id: str = "agents-md@builtin") -> None:
 def _no_managed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     real = claude_settings._settings_patterns
 
-    def patterns() -> dict[str, list[str]]:
-        scopes = real()
+    def patterns(rules_root: Path) -> dict[str, list[str]]:
+        scopes = real(rules_root)
         scopes["managed"] = [str(tmp_path / "managed" / "managed-settings.json")]
         scopes["managed_dropin"] = [str(tmp_path / "managed" / "d" / "*.json")]
         return scopes

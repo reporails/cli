@@ -363,17 +363,18 @@ def _committed_only(match: FileMatch | None) -> bool:
 def _drop_ignored_sources(
     matched_pairs: set[tuple[CheckKey, str]],
     match_details: dict[tuple[CheckKey, str], list[tuple[int, str, str]]],
-    committed_rules: frozenset[str],
+    rules: list[Rule],
     target: Path,
     git_ignored: GitIgnored | None,
 ) -> None:
-    """Remove the matches of a committed-only rule found in a file git ignores.
+    """Remove the matches of a committed-only rule (one of `rules`) found in a file git ignores.
 
     A check that follows imports reports an imported file's lines under that file, so the file the match
     is written in, not the file scanned, is the one git's verdict applies to.
     """
     if git_ignored is None:
         return
+    committed_rules = frozenset(rule.id for rule in rules if _committed_only(rule.match))
     held = [pair for pair in matched_pairs if pair[0].rule_id in committed_rules]
     sources = {pair[1]: target / pair[1] for pair in held}
     ignored = git_ignored(target, list(sources.values())) if sources else frozenset()
@@ -429,8 +430,7 @@ def run_checks(
     checks = apply_min_lines_overrides(ruleset.checks, min_lines_overrides) if min_lines_overrides else ruleset.checks
     sarif = scan_ruleset(ruleset, target, instruction_files, expand_user)
     matched_pairs, match_details, via = _collect_sarif_matches(sarif)
-    committed_rules = frozenset(rule.id for rule in rules if _committed_only(rule.match))
-    _drop_ignored_sources(matched_pairs, match_details, committed_rules, target, git_ignored)
+    _drop_ignored_sources(matched_pairs, match_details, rules, target, git_ignored)
     _credit_importing_files(matched_pairs, via, checks)
     scanned_files = _resolve_scanned_files(target, instruction_files)
     return emit_expect_findings(

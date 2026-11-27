@@ -106,11 +106,14 @@ def mcp_sources(records: Sequence[EventRecord], frame: Frame) -> list[SourceEntr
     off = {mcp_slug(entry): entry for entry in frame.mcp_off}
     slugs = [*declared, *(slug for slug in seen if slug not in declared)]
     slugs += [slug for slug, entry in off.items() if slug not in slugs and _off_only(slug, entry) is not None]
-    return [_source(slug, seen.get(slug), declared.get(slug), off.get(slug), frame.root, frame.home) for slug in slugs]
+    return [
+        _source(slug, seen.get(slug), declared.get(slug), off.get(slug), root=frame.root, home=frame.home)
+        for slug in slugs
+    ]
 
 
 def _source(
-    slug: str, seen: McpSeen | None, declaration: McpDeclaration | None, off: str | None, root: Path, home: Path
+    slug: str, seen: McpSeen | None, declaration: McpDeclaration | None, off: str | None, *, root: Path, home: Path
 ) -> SourceEntry:
     plugin = declaration.plugin if declaration is not None else None
     name = declaration.name if declaration is not None else seen.name if seen and seen.name else slug

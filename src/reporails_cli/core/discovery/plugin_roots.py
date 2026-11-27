@@ -169,7 +169,7 @@ def matches_plugin_pattern(
 
 
 def config_pattern_hits(
-    run: RunContext, file_path: Path, rel: str, pattern: str, scan_root: Path, installed: Sequence[Path] = ()
+    run: RunContext, file_path: Path, rel: str, pattern: str, scan_root: Path, *, installed: Sequence[Path] = ()
 ) -> bool:
     """Whether a declared config pattern matches the file at `rel`; a plugin component pattern
     instead matches the file's path from the plugin root it sits under."""
@@ -188,7 +188,7 @@ def entry_pattern(
 ) -> str | None:
     """The first of `patterns` that `path` matches, anchored the way file-type `patterns` are; None when none does."""
     rel = path.relative_to(root).as_posix() if path.is_relative_to(root) else path.as_posix()
-    return next((p for p in patterns if config_pattern_hits(run, path, rel, p, root, installed)), None)
+    return next((p for p in patterns if config_pattern_hits(run, path, rel, p, root, installed=installed)), None)
 
 
 def _install_records(registry: Path) -> dict[str, list[JsonObject]]:

@@ -182,7 +182,7 @@ class TestVerdictBlock:
         # has_quality=False must render the n/a line, not a score; `and -> or` would
         # try to render the score from the present quality object.
         result = _Result(quality=_Quality(display_score=9.0), stats=_Stats())
-        out = _capture(_render_verdict_block, RunContext(), result, False, 0, 0.0)
+        out = _capture(_render_verdict_block, RunContext(), result, False, 0, hint_errors=0)
         assert "n/a" in out  # kills L342 and -> or
 
     @pytest.mark.unit
@@ -193,7 +193,7 @@ class TestVerdictBlock:
         # "no scorable content" line, not raise `TypeError: float() ... NoneType`,
         # and must NOT read as the offline "server diagnostics unavailable" case.
         result = _Result(quality=_Quality(display_score=None), stats=_Stats())
-        out = _capture(_render_verdict_block, RunContext(), result, True, 0, 0.0)
+        out = _capture(_render_verdict_block, RunContext(), result, True, 0, hint_errors=0)
         assert "n/a" in out
         assert "no scorable content" in out
         assert "server diagnostics unavailable" not in out
@@ -391,7 +391,6 @@ class TestPrintScorecardGating:
             print_scorecard,
             RunContext(),
             _full_result(),
-            True,
             scope=ScopeInfo(type_str="2 files"),
             detail=ScorecardDetail(project_root=_ROOT, surface_health=surfaces),
         )
@@ -410,8 +409,7 @@ class TestPrintScorecardGating:
         out = _capture(
             print_scorecard,
             RunContext(),
-            _full_result(),
-            False,
+            _Result(stats=_Stats(total_findings=0)),
             scope=ScopeInfo(type_str="2 files"),
             detail=ScorecardDetail(project_root=_ROOT, surface_health=surfaces),
         )
@@ -434,7 +432,6 @@ class TestPrintScorecardGating:
             print_scorecard,
             RunContext(),
             _full_result(),
-            True,
             scope=ScopeInfo(type_str="2 files"),
             detail=ScorecardDetail(project_root=_ROOT, surface_health=surfaces),
         )
@@ -456,8 +453,7 @@ class TestPrintScorecardGating:
         with item_scorecard.console.capture() as icap:
             print_scorecard(
                 RunContext(),
-                _full_result(),
-                False,
+                _Result(stats=_Stats(total_findings=0)),
                 scope=ScopeInfo(type_str="2 files"),
                 detail=ScorecardDetail(project_root=_ROOT, item_health=items),
             )
@@ -476,7 +472,6 @@ class TestFreeTierCta:
             print_scorecard(
                 _run(keyed=False),
                 _full_result(),
-                True,
                 tier="free",
                 scope=ScopeInfo(type_str="2 files"),
                 detail=_DETAIL,
@@ -492,7 +487,7 @@ class TestFreeTierCta:
 
         with scorecard.console.capture() as cap:
             print_scorecard(
-                _run(keyed=True), _full_result(), True, tier="free", scope=ScopeInfo(type_str="2 files"), detail=_DETAIL
+                _run(keyed=True), _full_result(), tier="free", scope=ScopeInfo(type_str="2 files"), detail=_DETAIL
             )
         out = cap.get()
         assert "Upgrade to Pro" in out
@@ -509,7 +504,7 @@ class TestFreeTierCta:
 
         with scorecard.console.capture() as cap:
             print_scorecard(
-                _run(keyed=True), _full_result(), True, tier="free", scope=ScopeInfo(type_str="2 files"), detail=_DETAIL
+                _run(keyed=True), _full_result(), tier="free", scope=ScopeInfo(type_str="2 files"), detail=_DETAIL
             )
         out = cap.get().lower()
         assert "a fix for every finding" not in out
@@ -526,7 +521,7 @@ class TestFreeTierCta:
 
         with scorecard.console.capture() as cap:
             print_scorecard(
-                _run(keyed=True), _full_result(), True, tier="free", scope=ScopeInfo(type_str="2 files"), detail=_DETAIL
+                _run(keyed=True), _full_result(), tier="free", scope=ScopeInfo(type_str="2 files"), detail=_DETAIL
             )
         out = cap.get()
         assert "See all" not in out
@@ -543,7 +538,7 @@ class TestProTierFixLocationLine:
 
         with scorecard.console.capture() as cap:
             print_scorecard(
-                RunContext(), _full_result(), True, tier="Pro", scope=ScopeInfo(type_str="2 files"), detail=_DETAIL
+                RunContext(), _full_result(), tier="Pro", scope=ScopeInfo(type_str="2 files"), detail=_DETAIL
             )
         out = cap.get()
         assert "Fix them:" in out
@@ -558,7 +553,7 @@ class TestProTierFixLocationLine:
 
         with scorecard.console.capture() as cap:
             print_scorecard(
-                _run(keyed=True), _full_result(), True, tier="free", scope=ScopeInfo(type_str="2 files"), detail=_DETAIL
+                _run(keyed=True), _full_result(), tier="free", scope=ScopeInfo(type_str="2 files"), detail=_DETAIL
             )
         out = cap.get()
         assert "MCP tools" not in out
@@ -625,7 +620,6 @@ class TestRefusedRunTerminal:
             print_scorecard,
             RunContext(),
             _Result(reply=ServerReply(server_error=err)),
-            False,
             tier="Pro",
             detail=_DETAIL,
         )
@@ -646,7 +640,6 @@ class TestRefusedRunTerminal:
             print_scorecard,
             _run(keyed=True),
             _Result(reply=ServerReply(server_error=err)),
-            False,
             tier="free",
             detail=_DETAIL,
         )

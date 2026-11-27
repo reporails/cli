@@ -90,7 +90,9 @@ def test_classify_file_translates_import_shifted_atom_lines(tmp_path: Path) -> N
     main = _write_fixture(tmp_path)
     all_atoms: list = []
     atoms_needing_embed: list = []
-    pl._classify_file(main, None, all_atoms, atoms_needing_embed, tmp_path, RunContext(), segmentation="legacy")
+    pl._classify_file(
+        main, None, all_atoms, atoms_needing_embed, root=tmp_path, run=RunContext(), segmentation="legacy"
+    )
 
     by_text = {a.text: a.line for a in all_atoms}
     assert by_text["Never skip the final step."] == 7
@@ -107,7 +109,7 @@ def test_classify_file_no_imports_lines_unchanged(tmp_path: Path) -> None:
     plain = tmp_path / "plain.md"
     plain.write_text("Always do the thing.\nNever skip the check.\n", encoding="utf-8")
     all_atoms: list = []
-    pl._classify_file(plain, None, all_atoms, [], tmp_path, RunContext(), segmentation="legacy")
+    pl._classify_file(plain, None, all_atoms, [], root=tmp_path, run=RunContext(), segmentation="legacy")
     by_text = {a.text: a.line for a in all_atoms}
     assert by_text["Always do the thing."] == 1
     assert by_text["Never skip the check."] == 2
@@ -120,6 +122,6 @@ def test_classify_file_position_index_order_preserved(tmp_path: Path) -> None:
     emission order regardless of the (possibly out-of-source-order) line values."""
     main = _write_fixture(tmp_path)
     all_atoms: list = []
-    pl._classify_file(main, None, all_atoms, [], tmp_path, RunContext(), segmentation="legacy")
+    pl._classify_file(main, None, all_atoms, [], root=tmp_path, run=RunContext(), segmentation="legacy")
     indices = [a.position_index for a in all_atoms]
     assert indices == sorted(indices)

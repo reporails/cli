@@ -24,7 +24,6 @@ from typer.testing import CliRunner
 from reporails_cli.core.platform.adapters.daemon_socket import UnixDaemonSocket
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.pipeline import MapStamp
-from reporails_cli.core.platform.dto.results import MapperConfig
 from reporails_cli.interfaces.cli.main import app
 from tests.fake_models import no_models
 
@@ -1547,7 +1546,6 @@ def _serve_fixes(monkeypatch: pytest.MonkeyPatch, project: Path) -> None:
         RunContext(),
         project,
         [path],
-        mapper=MapperConfig(),
         daemon=UnixDaemonSocket(),
         models=no_models(),
         stamp=MapStamp(),

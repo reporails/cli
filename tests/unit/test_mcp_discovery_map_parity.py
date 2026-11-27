@@ -15,7 +15,6 @@ import pytest
 
 from reporails_cli.core.pipeline import check_one
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.results import MapperConfig
 from tests.fake_daemon import FakeDaemonTransport
 from tests.fake_models import no_models
 
@@ -39,7 +38,6 @@ def test_build_map_routes_through_shared_warm_path(monkeypatch):
         RunContext(),
         Path("/proj"),
         [Path("/proj/CLAUDE.md")],
-        MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         standalone=frozenset(),
@@ -68,7 +66,6 @@ def test_build_map_keeps_the_swallowed_exception_text_for_its_caller(monkeypatch
         RunContext(),
         Path("/proj"),
         [Path("/proj/CLAUDE.md")],
-        MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         standalone=frozenset(),

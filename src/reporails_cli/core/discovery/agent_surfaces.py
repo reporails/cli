@@ -62,7 +62,7 @@ def agent_main_names(run: RunContext) -> frozenset[str]:
                 name = pattern.rsplit("/", 1)[-1]
                 if name and "*" not in name:
                     names.add(name)
-    for file_names in run.legacy_main_files().values():
+    for file_names in run.capabilities().legacy_main_files().values():
         names |= file_names
     if not names:
         raise BundledConfigMissingError("no bundled agent config declares a main instruction file")

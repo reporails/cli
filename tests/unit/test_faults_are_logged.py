@@ -11,6 +11,7 @@ from reporails_cli.core.discovery import file_tags, project_root
 from reporails_cli.core.mapper import inspect as mapper_inspect
 from reporails_cli.core.platform.config import config as platform_config
 from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.config.run_readers import RulesFolder
 from reporails_cli.core.platform.contract.errors import BundledConfigMissingError
 
 
@@ -19,7 +20,7 @@ def broken_rules_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """A bundled-rules folder holding one agent config that is not valid YAML."""
     (tmp_path / "broken").mkdir()
     (tmp_path / "broken" / "config.yml").write_text("file_types: [unclosed\n  - : :\n", encoding="utf-8")
-    monkeypatch.setattr(RunContext, "bundled_rules_path", lambda _self: tmp_path)
+    monkeypatch.setattr(RulesFolder, "bundled_path", lambda _self: tmp_path)
     return tmp_path
 
 

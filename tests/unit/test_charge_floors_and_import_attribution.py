@@ -328,7 +328,10 @@ def test_an_imported_atom_keeps_the_import_line_and_names_where_it_is_written(tm
     expanded, line_map, origins = expand_imports_with_origins(
         main.read_text(encoding="utf-8"), main, main.parent, RunContext().expand_user
     )
-    atoms = {a.text: a for a in _tokenize_and_cache(main, expanded, line_map, origins, "legacy", RunContext())}
+    atoms = {
+        a.text: a
+        for a in _tokenize_and_cache(main, expanded, line_map, origins, segmentation="legacy", run=RunContext())
+    }
     kept = atoms["Keep the diff small."]
     assert (kept.line, kept.imported_from, kept.imported_line) == (5, "docs/style.md", 3)
     nested = atoms["Tag each release."]

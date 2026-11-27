@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from pathlib import Path
 
 from reporails_cli.core.discovery.walk import safe_resolve
@@ -17,7 +17,7 @@ from reporails_cli.core.platform.contract.environment import EnvironmentFor
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue, as_int
 from reporails_cli.core.platform.dto.diagnostics import RemediationWorkflow, walk_findings
 from reporails_cli.core.platform.dto.discovery import AgentSurfaceTables
-from reporails_cli.core.platform.dto.heal import KeyedResult
+from reporails_cli.core.platform.dto.heal import KeyedResult, WriteScope
 from reporails_cli.core.platform.dto.heal_plan import Edit, HealOp, Plan, PlanOp, is_heal_op
 from reporails_cli.core.platform.dto.ruleset import Atom, RulesetMap
 from reporails_cli.core.platform.utils.file_read import read_file_bytes, read_file_text
@@ -173,8 +173,7 @@ def keyed_heal(
     workflow: RemediationWorkflow,
     *,
     dry_run: bool,
-    allowed_files: set[Path] | None,
-    suppressed: Mapping[Path, set[int]] | None,
+    scope: WriteScope,
     remap: Callable[[list[Path]], RulesetMap | None],
     environment_for: EnvironmentFor,
     surface_tables: AgentSurfaceTables,
@@ -182,7 +181,7 @@ def keyed_heal(
     """Fix each finding at its own place, list the places left to a decision, and put back a file whose result
     departs from its plan (a re-map of the touched files is read; `dry_run` writes and checks nothing)."""
     result = KeyedResult()
-    raw, sup = _eligible(_group(ruleset_map.atoms), allowed_files, suppressed or {}, surface_tables)
+    raw, sup = _eligible(_group(ruleset_map.atoms), scope.allowed_files, scope.suppressed or {}, surface_tables)
     plan, decision_keys = _plan_for(ruleset_map, target, workflow, raw, sup)
     result.decisions = [
         {"file": s.file, "line": s.line, "op": s.op, "rule": s.rule}
@@ -209,7 +208,7 @@ def keyed_heal(
 
 def _eligible(
     atoms_by_file: Mapping[str, list[Atom]],
-    allowed_files: set[Path] | None,
+    allowed_files: Collection[Path] | None,
     suppressed: Mapping[Path, set[int]],
     tables: AgentSurfaceTables,
 ) -> tuple[dict[str, tuple[list[str], list[str]]], dict[str, set[int]]]:

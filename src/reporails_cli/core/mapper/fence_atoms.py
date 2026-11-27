@@ -165,6 +165,7 @@ def _fence_directive_atoms(
     line_offset: int,
     pos_idx: int,
     current_heading: str,
+    *,
     atoms: list[Atom],
     run: RunContext,
 ) -> int | None:
@@ -211,6 +212,7 @@ def _process_fence(
     line_offset: int,
     pos_idx: int,
     current_heading: str,
+    *,
     atoms: list[Atom],
     run: RunContext,
 ) -> int:
@@ -227,7 +229,7 @@ def _process_fence(
         and not _fence_looks_like_shell(content)
         and not _fence_is_markdown_sample(content)
     ):
-        advanced = _fence_directive_atoms(tok, line_offset, pos_idx, current_heading, atoms, run)
+        advanced = _fence_directive_atoms(tok, line_offset, pos_idx, current_heading, atoms=atoms, run=run)
         if advanced is not None:
             return advanced
     atoms.append(_make_fence_atom(tok, line_offset))

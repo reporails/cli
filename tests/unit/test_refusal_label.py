@@ -14,7 +14,13 @@ def _render(err: FunnelError | None, tmp_path, capsys) -> str:
     finding = FindingItem(file=str(tmp_path / "CLAUDE.md"), line=2, severity="warning", rule="CORE:S:0001", message="m")
     result = CombinedResult(findings=(finding,), quality=None, reply=ServerReply(server_error=err))
     display.print_text_result(
-        RunContext(), result, elapsed_ms=0, ascii_mode=True, verbose=False, funnel_error=err, project_root=tmp_path
+        RunContext(),
+        result,
+        elapsed_ms=0,
+        ascii_mode=True,
+        verbose=False,
+        project_root=tmp_path,
+        extras=display.TextExtras(funnel_error=err),
     )
     return capsys.readouterr().out
 

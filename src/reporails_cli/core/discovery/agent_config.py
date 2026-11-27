@@ -123,10 +123,10 @@ def categorize_file_type(
 
 def bundled_file_types(run: RunContext) -> Iterator[JsonObject]:
     """The `file_types` mapping of every bundled agent config that declares one."""
-    rules_dir = run.bundled_rules_path()
+    rules_dir = run.rules().bundled_path()
     if rules_dir is None:
         return
-    for _, data in run.agent_configs_under(rules_dir):
+    for _, data in run.rules().configs_under(rules_dir):
         file_types = data.get("file_types")
         if isinstance(file_types, dict):
             yield file_types
@@ -145,10 +145,10 @@ def load_config_file_types(
     candidates: list[Path] = []
     if rules_paths:
         candidates.extend(rp / agent_id / "config.yml" for rp in rules_paths)
-    candidates.append(run.agent_config_path(agent_id))
+    candidates.append(run.rules().config_path(agent_id))
 
     for path in candidates:
-        data = run.read_agent_config(path)
+        data = run.rules().read(path)
         if data is None:
             continue
         file_types = data.get("file_types")

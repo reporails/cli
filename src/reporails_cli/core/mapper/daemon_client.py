@@ -11,7 +11,6 @@ import time
 from collections.abc import Callable
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from packaging.version import InvalidVersion, Version
 
@@ -30,9 +29,6 @@ from reporails_cli.core.platform.contract.http_get import HttpGet
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_object
 from reporails_cli.core.platform.dto.ports import DaemonTransport
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
-
-if TYPE_CHECKING:
-    from reporails_cli.core.platform.config.run_context import RunContext
 
 logger = logging.getLogger(__name__)
 
@@ -111,6 +107,7 @@ def map_ruleset_via_daemon(
     run: RunContext,
     paths: list[Path],
     root: Path,
+    *,
     segmentation: str,
     progress: Callable[[str], None] | None = None,
 ) -> RulesetMap | None:

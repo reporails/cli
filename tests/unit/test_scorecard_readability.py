@@ -183,7 +183,7 @@ class TestProLineNumber:
     def test_nouns_agree_with_their_counts(self, count: int, errors: int, warnings: int, expected: str) -> None:
         result = _result([], hints=(_Hint(count=count, error_count=errors, warning_count=warnings),))
         with scorecard.console.capture() as cap:
-            scorecard._render_results_summary(RunContext(), result, errors, warnings, _ROOT)
+            scorecard._render_results_summary(RunContext(), result, _ROOT)
         assert expected in _plain(cap.get())
 
 
@@ -264,7 +264,6 @@ class TestFitsTerminal:
                 print_scorecard(
                     RunContext(),
                     result,
-                    True,
                     tier="free",
                     scope=ScopeInfo(type_str="61 files"),
                     detail=ScorecardDetail(project_root=_ROOT, surface_health=surfaces),

@@ -90,7 +90,7 @@ def _build_agent_registry(run: RunContext) -> dict[str, AgentType]:
     if not rules_path or not rules_path.is_dir():
         return registry
 
-    for _, data in run.agent_configs():
+    for _, data in run.rules().configs():
         agent_type = _parse_agent_config(data)
         if agent_type:
             registry[agent_type.id] = agent_type

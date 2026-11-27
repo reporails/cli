@@ -15,6 +15,7 @@ def with_preservation(
     target: Path,
     ruleset_map: RulesetMap | None,
     score: float | None,
+    *,
     scan_root: Path | None,
     home: Path,
 ) -> JsonObject:
@@ -72,6 +73,12 @@ async def breaker_reply(state: CircuitState, target: Path, scan_root: Path, home
     if state.full_payload is None:
         return reply
     kept = await asyncio.to_thread(
-        with_preservation, state.full_payload, target, state.last_ruleset_map, state.last_score, scan_root, home
+        with_preservation,
+        state.full_payload,
+        target,
+        state.last_ruleset_map,
+        state.last_score,
+        scan_root=scan_root,
+        home=home,
     )
     return {**reply, "accepted": kept["accepted"]} if "accepted" in kept else reply

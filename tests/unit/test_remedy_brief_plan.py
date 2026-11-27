@@ -9,7 +9,6 @@ import pytest
 
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.pipeline import MapStamp
-from reporails_cli.core.platform.dto.results import MapperConfig
 from reporails_cli.formatters.mcp_view import render_text_view
 from reporails_cli.interfaces.mcp import remedy_brief, snapshots, tools
 from reporails_cli.interfaces.mcp.preservation import with_preservation
@@ -76,7 +75,9 @@ def _conformance(file: Path, root: Path) -> dict[str, Any]:
     payload, ruleset_map, score = tools.run_pipeline_for_path(
         str(file), True, project_root=root, run=RunContext(), models=no_models()
     )
-    return with_preservation(payload, file, ruleset_map, score, root, Path("/nonexistent-home"))["conformance"]
+    return with_preservation(payload, file, ruleset_map, score, scan_root=root, home=Path("/nonexistent-home"))[
+        "conformance"
+    ]
 
 
 @pytest.mark.unit
@@ -276,15 +277,12 @@ def test_a_unicode_line_separator_does_not_shift_the_plan_or_its_check(tmp_path:
         RunContext(),
         tmp_path,
         [file, other],
-        spawn_daemon=False,
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         stamp=MapStamp(),
     )
 
     reply = remedy_brief.build_remedy_brief(
-        RunContext(),
         RunContext(),
         location,
         tmp_path,
@@ -300,13 +298,14 @@ def test_a_unicode_line_separator_does_not_shift_the_plan_or_its_check(tmp_path:
         RunContext(),
         tmp_path,
         [file],
-        spawn_daemon=False,
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         stamp=MapStamp(),
     )
-    assert snapshots.check_conformance(file, fresh, text, tmp_path) == {"ok": True, "deviations": []}
+    assert snapshots.check_conformance(file, fresh, text, tmp_path, RunContext().home().user_home) == {
+        "ok": True,
+        "deviations": [],
+    }
 
 
 @pytest.mark.unit

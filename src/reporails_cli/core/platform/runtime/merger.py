@@ -27,7 +27,7 @@ from reporails_cli.core.platform.dto.diagnostics import (
     RulesetReport,
     walk_findings,
 )
-from reporails_cli.core.platform.dto.models import Level, LocalFinding
+from reporails_cli.core.platform.dto.models import LocalFinding
 from reporails_cli.core.platform.dto.platform import CombinedResult, CombinedStats, ServerReply, SeverityCounts
 from reporails_cli.core.platform.rules.rules_query import rule_title
 from reporails_cli.core.platform.utils.utils import home_relative
@@ -445,7 +445,6 @@ def merge_results(
     hints: tuple[Hint, ...] = (),
     cross_file_coordinates: tuple[CrossFileCoordinate, ...] = (),
     project_root: Path | None = None,
-    level: Level = Level.L0,
     tier: str = "",
 ) -> CombinedResult:
     """Merge M-probe findings, client checks, and server diagnostics.
@@ -487,6 +486,5 @@ def merge_results(
         offline=server_report is None,
         hints=hints,
         cross_file_coordinates=cross_file_coordinates,
-        level=level,
         reply=ServerReply(tier=tier),
     )

@@ -28,7 +28,6 @@ from reporails_cli.core.discovery.exclusions import parse_run_exclusions, with_n
 from reporails_cli.core.pipeline import agent_listing, mapping
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.pipeline import MapStamp
-from reporails_cli.core.platform.dto.results import MapperConfig
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
 from tests.fake_daemon import FakeDaemonTransport
 from tests.fake_models import no_fetch, no_models
@@ -95,7 +94,6 @@ def test_cache_hit_short_circuits_before_daemon_resolution(monkeypatch):
         RunContext(),
         Path("/proj"),
         [Path("/proj/CLAUDE.md")],
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         prepare_child=RunContext,
         models=no_models(),
@@ -120,7 +118,6 @@ def test_mcp_path_never_spawns_a_daemon_when_none_is_running(monkeypatch):
         RunContext(),
         Path("/proj"),
         [Path("/proj/CLAUDE.md")],
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         stamp=MapStamp(),
@@ -147,7 +144,6 @@ def test_mcp_path_attaches_to_an_already_running_daemon(monkeypatch):
         RunContext(),
         Path("/proj"),
         [Path("/proj/CLAUDE.md")],
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         stamp=MapStamp(),
@@ -182,7 +178,6 @@ def test_mcp_path_maps_in_process_beside_a_daemon_running_other_code(monkeypatch
         RunContext(),
         Path("/proj"),
         [Path("/proj/CLAUDE.md")],
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         stamp=MapStamp(),
@@ -312,7 +307,7 @@ def test_a_map_from_a_daemon_running_other_code_is_refused(monkeypatch, code):
 
     assert (
         daemon_client.map_ruleset_via_daemon(
-            FakeDaemonTransport(reply), RunContext(), [Path("/proj/CLAUDE.md")], Path("/proj"), "legacy"
+            FakeDaemonTransport(reply), RunContext(), [Path("/proj/CLAUDE.md")], Path("/proj"), segmentation="legacy"
         )
         is None
     )
@@ -348,7 +343,6 @@ def test_daemon_round_trip_failure_falls_back_to_in_process(monkeypatch):
         RunContext(),
         Path("/proj"),
         [Path("/proj/CLAUDE.md")],
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         prepare_child=RunContext,
         models=no_models(),
@@ -375,7 +369,6 @@ def test_daemon_starting_routes_to_daemon(monkeypatch):
         RunContext(),
         Path("/proj"),
         [Path("/proj/CLAUDE.md")],
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         prepare_child=RunContext,
         models=no_models(),
@@ -403,7 +396,6 @@ def test_daemon_unavailable_maps_in_process(monkeypatch, status_name):
         RunContext(),
         Path("/proj"),
         [Path("/proj/CLAUDE.md")],
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         prepare_child=RunContext,
         models=no_models(),
@@ -504,7 +496,6 @@ def test_in_process_fallback_maps_against_the_project_root(monkeypatch):
         RunContext(),
         target,
         [target / ".cursor/rules/style.mdc"],
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         stamp=MapStamp(),
@@ -547,7 +538,6 @@ def test_daemon_and_in_process_arms_receive_the_same_root(monkeypatch):
             RunContext(),
             target,
             files,
-            mapper=MapperConfig(),
             daemon=FakeDaemonTransport(),
             models=no_models(),
             stamp=MapStamp(),
@@ -563,7 +553,6 @@ def test_daemon_and_in_process_arms_receive_the_same_root(monkeypatch):
             RunContext(),
             target,
             files,
-            mapper=MapperConfig(),
             daemon=FakeDaemonTransport(),
             models=no_models(),
             stamp=MapStamp(),
@@ -838,7 +827,6 @@ def test_the_cache_holds_the_map_as_mapped_before_membership_is_applied(monkeypa
         RunContext(),
         tmp_path,
         [Path(rec.path)],
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         stamp=MapStamp(),
@@ -913,7 +901,6 @@ def test_two_threads_mapping_the_same_files_map_once(monkeypatch, tmp_path):
                 RunContext(),
                 project,
                 [project / "CLAUDE.md"],
-                mapper=MapperConfig(),
                 daemon=FakeDaemonTransport(),
                 models=no_models(),
                 stamp=MapStamp(),
@@ -1033,7 +1020,6 @@ def test_a_single_call_still_maps_once(monkeypatch, tmp_path):
         RunContext(),
         project,
         [project / "CLAUDE.md"],
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         stamp=MapStamp(),
@@ -1054,6 +1040,9 @@ def test_a_daemon_that_does_not_answer_reads_as_no_ping_and_no_map(monkeypatch, 
 
     assert daemon_client.ping(silent, RunContext()) is None
     assert (
-        daemon_client.map_ruleset_via_daemon(silent, RunContext(), [Path("/p/CLAUDE.md")], Path("/p"), "legacy") is None
+        daemon_client.map_ruleset_via_daemon(
+            silent, RunContext(), [Path("/p/CLAUDE.md")], Path("/p"), segmentation="legacy"
+        )
+        is None
     )
     assert daemon.retire_daemon(silent, RunContext(), 100) is False

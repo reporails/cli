@@ -29,7 +29,6 @@ from reporails_cli.core.platform.dto.diagnostics import FindingItem
 from reporails_cli.core.platform.dto.heal import HealOutcome, KeyedResult
 from reporails_cli.core.platform.dto.pipeline import MapStamp, Refusal
 from reporails_cli.core.platform.dto.ports import DaemonTransport, LintService
-from reporails_cli.core.platform.dto.results import MapperConfig
 from reporails_cli.core.platform.dto.xray import XrayView
 from reporails_cli.core.platform.rules.rules_query import rule_category, rule_title
 from reporails_cli.core.xray import session as xray_session
@@ -534,8 +533,6 @@ def _real_heal(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         RunContext(),
         project,
         [path],
-        spawn_daemon=False,
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         stamp=MapStamp(),
@@ -898,9 +895,9 @@ def test_a_launch_check_that_fails_unexpectedly_lands_as_refused_with_the_error_
     server = _server(project, tmp_path)
     with caplog.at_level("WARNING", logger=xray_server.__name__):
         server.launch_check()
-    launch = server._session_for("session")
+    launch = server._session_for(RunContext(), "session")
     assert launch is not None
-    check = server._build_view(launch, "newest").to_json()["check"]
+    check = server._build_view(RunContext(), launch, "newest").to_json()["check"]
     assert check == {"state": "refused", "message": "no read access"}
     assert any("no read access" in record.getMessage() for record in caplog.records)
 
@@ -928,7 +925,7 @@ def test_a_heal_ordered_after_the_launch_check_keeps_its_dropped_tally(
 
     def tallies_with_a_heal_arriving(checked: Any, home: Path) -> Any:
         # A heal arrives as the launch check turns its run into tallies, and gets as far as the lock lets it.
-        healer = threading.Thread(target=server._heal, args=(project.resolve() / "CLAUDE.md",))
+        healer = threading.Thread(target=server._heal, args=(RunContext(), project.resolve() / "CLAUDE.md"))
         healers.append(healer)
         healer.start()
         healer.join(0.3)

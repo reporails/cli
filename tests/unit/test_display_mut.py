@@ -201,7 +201,6 @@ class TestFilterQuality:
             print_scorecard(
                 RunContext(),
                 combined,
-                has_quality=True,
                 scope=ScopeInfo(type_str="2 files"),
                 detail=ScorecardDetail(project_root=Path("/nonexistent-project-root")),
             )
@@ -491,7 +490,9 @@ class TestBuildFileGroupsRoot:
         # file_type keyed by the project-root-relative path; only resolvable when the
         # normalization root is `project_root` (not cwd) -> routes into the "imported" group.
         ft_by_path = {"x.md": "generic"}
-        groups = build_file_groups(agent_surface_tables(RunContext()), result, tmp_path, tmp_path, ft_by_path)
+        groups = build_file_groups(
+            agent_surface_tables(RunContext()), result, tmp_path, tmp_path, file_type_by_path=ft_by_path
+        )
         # `or -> and` makes root=cwd; the absolute path then normalizes off "x.md" and the
         # generic routing is lost, so the file lands outside "imported".
         assert "imported" in groups  # kills L241 `or -> and`
@@ -555,7 +556,7 @@ class TestPrintTextResultHasQuality:
                 ascii_mode=True,
                 verbose=False,
                 project_root=tmp_path,
-                funnel_error=error,
+                extras=display.TextExtras(funnel_error=error),
             )
         lines = cap.get().rstrip("\n").split("\n")
         at = lines.index("  Zed notice text")
@@ -623,13 +624,13 @@ class TestItemHealthGating:
                 RunContext(),
                 result,
                 rmap,
-                ascii_mode=True,
-                verbose=False,
+                flags=display._TextRender(
+                    ascii_mode=True, verbose=False, surface_tables=agent_surface_tables(RunContext())
+                ),
                 summary=display._SummaryInputs(scope=ScopeInfo(), tier="free", elapsed_ms=0),
                 project_root=tmp_path,
                 extras=display.TextExtras(file_type_by_path={}),
                 skill_of=skill_lookup(RunContext(), rmap, tmp_path, RunContext().home().user_home),
-                surface_tables=agent_surface_tables(RunContext()),
             )
         out = cap.get()
         # Both per-item rows render only when item_health is computed (the guard holds).

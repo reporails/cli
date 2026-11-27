@@ -115,8 +115,8 @@ def _listing_stamp(run: RunContext, root: Path) -> tuple[tuple[int, int, int] | 
     home = run.home()
     claude = (root / ".claude", home.user_home / ".claude")
     paths = [
-        run.project_config_path(root),
-        run.local_config_path(root),
+        run.paths().project_config(root),
+        run.paths().local_config(root),
         home.global_config_path,
         home.claude_plugins_dir / "installed_plugins.json",
         *run.claude().claude_settings_files(root),

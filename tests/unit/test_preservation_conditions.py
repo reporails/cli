@@ -410,7 +410,12 @@ def test_whole_line_quotation_maps_as_one_neutral_atom_structure_aware(tmp_path)
     target = tmp_path / "CLAUDE.md"
     target.write_text(f"# T\n\n## Contract\n\n{_QUOTE_LINE}\n\nRun `pytest` before every commit in this repository.\n")
     mapped = map_ruleset(
-        [target], models=no_models(), root=tmp_path, cache_dir=None, segmentation=SEGMENTATION_STRUCTURE_AWARE
+        RunContext(),
+        [target],
+        models=no_models(),
+        root=tmp_path,
+        cache_dir=None,
+        segmentation=SEGMENTATION_STRUCTURE_AWARE,
     )
     on_line = [a for a in mapped.atoms if a.line == 5]
     assert len(on_line) == 1

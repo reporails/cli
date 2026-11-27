@@ -12,6 +12,7 @@ import pytest
 
 from reporails_cli.core.discovery.agent_discovery import claude_project_dir
 from reporails_cli.core.platform.config import claude_settings
+from reporails_cli.core.platform.config.config import get_rules_path
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.xray import XrayView
 from reporails_cli.core.platform.dto.xray_sources import HookDetail
@@ -261,9 +262,11 @@ def test_only_managed_settings_turn_off_the_hooks_managed_settings_declare(
     managed = tmp_path / "managed" / "managed-settings.json"
     managed.parent.mkdir()
     managed.write_text(json.dumps({"hooks": {"PreToolUse": [_guard("Read")]}}))
-    patterns = claude_settings._settings_patterns()
+    patterns = claude_settings._settings_patterns(get_rules_path())
     monkeypatch.setattr(
-        claude_settings, "_settings_patterns", lambda: {**patterns, "managed": [str(managed)], "managed_dropin": []}
+        claude_settings,
+        "_settings_patterns",
+        lambda _root: {**patterns, "managed": [str(managed)], "managed_dropin": []},
     )
     _turn_off(_home / ".claude" / "settings.json", value=True)
     session = _session(tmp_path, HANDOFFS, root)

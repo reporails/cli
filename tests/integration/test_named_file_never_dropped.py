@@ -71,7 +71,7 @@ def _mcp(project: Path, path: str, targets: list[str] | None = None) -> dict:
         mock.patch("reporails_cli.core.platform.adapters.api_client.AilsClient.lint", lambda self, *a, **k: None),
     ):
         return asyncio.run(
-            server._run_validate(path, True, targets, project, no_models(), RunContext(git_check_ignore()))
+            server._run_validate(path, True, targets, project, no_models(), run=RunContext(git_check_ignore()))
         )
 
 

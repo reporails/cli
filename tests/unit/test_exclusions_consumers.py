@@ -15,7 +15,6 @@ from reporails_cli.core.platform.adapters.payload import project_payload
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import ClassifiedFile
 from reporails_cli.core.platform.dto.pipeline import MapStamp
-from reporails_cli.core.platform.dto.results import MapperConfig
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
 from reporails_cli.core.platform.policy import preflight
 from tests.fake_daemon import FakeDaemonTransport
@@ -130,7 +129,6 @@ def test_a_run_maps_only_the_files_it_is_given(tmp_path: Path) -> None:
         RunContext(),
         project,
         [project / "CLAUDE.md"],
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         stamp=MapStamp(),
@@ -146,7 +144,6 @@ def _route_fixture(tmp_path: Path) -> tuple[Path, int, int]:
         RunContext(),
         project,
         [project / "CLAUDE.md", project / "ext" / "big.md"],
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         stamp=MapStamp(),
@@ -155,7 +152,6 @@ def _route_fixture(tmp_path: Path) -> tuple[Path, int, int]:
         RunContext(),
         project,
         [project / "CLAUDE.md"],
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         stamp=MapStamp(),
@@ -180,7 +176,6 @@ def test_route_names_the_folder_whose_exclusion_brings_the_next_run_under_the_ca
         RunContext(),
         project,
         [project / "CLAUDE.md", project / "ext" / "big.md"],
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         stamp=MapStamp(),
@@ -193,7 +188,6 @@ def test_route_names_the_folder_whose_exclusion_brings_the_next_run_under_the_ca
         RunContext(),
         project,
         [project / "CLAUDE.md"],
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         stamp=MapStamp(),
@@ -214,7 +208,6 @@ def test_spliced_bulk_alone_over_the_cap_names_no_folder(tmp_path: Path, monkeyp
         RunContext(),
         project,
         [project / "CLAUDE.md"],
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         stamp=MapStamp(),

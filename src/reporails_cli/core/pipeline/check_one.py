@@ -48,7 +48,7 @@ from reporails_cli.core.platform.dto.pipeline import (
 )
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.ports import DaemonTransport, LintService
-from reporails_cli.core.platform.dto.results import MapperConfig, ProjectConfig
+from reporails_cli.core.platform.dto.results import ProjectConfig
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
 from reporails_cli.core.platform.runtime.merger import normalize_finding_path
 
@@ -200,7 +200,6 @@ def build_map(
     run: RunContext,
     target: Path,
     instruction_files: list[Path],
-    mapper: MapperConfig,
     filter_agents: list[DetectedAgent] | None = None,
     *,
     daemon: DaemonTransport,
@@ -229,7 +228,6 @@ def build_map(
                 target,
                 list(instruction_files),
                 stamp=MapStamp(filter_agents, standalone),
-                mapper=mapper,
                 daemon=daemon,
                 models=models,
             ),
@@ -249,7 +247,6 @@ def build_scope_map(
         run,
         scope.scan_root,
         scope.instruction_files,
-        scope.config.mapper,
         scope.filter_agents,
         daemon=daemon,
         models=models,

@@ -19,6 +19,7 @@ from reporails_cli.core.mapper.models import Models
 from reporails_cli.core.pipeline.check_one import resolve_scan_target
 from reporails_cli.core.platform.adapters.git_ignore import git_check_ignore
 from reporails_cli.core.platform.adapters.http_get import http_get
+from reporails_cli.core.platform.config.bootstrap import env_flag
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.errors import ConfigUnreadableError
 from reporails_cli.core.platform.contract.json_value import JsonObject
@@ -87,12 +88,16 @@ def _serve_remedy_brief(
 ) -> JsonObject:
     """`remedy_brief`'s reply; an unreadable config file answers `config_unreadable` naming the file and line."""
     try:
-        return stored_workflow_brief(run, path, location, targets, has_guide, project_root, models=models)
+        return stored_workflow_brief(
+            run, path, location, targets, has_guide=has_guide, project_root=project_root, models=models
+        )
     except ConfigUnreadableError as exc:
         return _config_unreadable(exc)
 
 
-def _with_feedback(payload: JsonObject, target: Path, scan_root: Path, project_root: Path, home: Path) -> JsonObject:
+def _with_feedback(
+    run: RunContext, payload: JsonObject, target: Path, scan_root: Path, project_root: Path
+) -> JsonObject:
     """Add the `feedback` block to `payload` when `target` is a file `remedy_brief`
     snapshotted — same gate as `with_preservation`, so the two blocks always ride together on
     a snapshotted file's reply."""
@@ -102,7 +107,7 @@ def _with_feedback(payload: JsonObject, target: Path, scan_root: Path, project_r
         return payload
     state = validate_states.get(state_key(str(scan_root), project_root, ()))
     stored = state.full_payload if state is not None else None
-    return {**payload, "feedback": [*file_feedback(payload, target, scan_root, stored, home)]}
+    return {**payload, "feedback": [*file_feedback(run, payload, target, scan_root, stored)]}
 
 
 async def _fresh_validate_payload(
@@ -198,7 +203,7 @@ def _config_unreadable(exc: ConfigUnreadableError) -> JsonObject:
 
 
 async def _run_validate(
-    path: str, full: bool, targets: list[str] | None, project_root: Path, models: Models, run: RunContext
+    path: str, full: bool, targets: list[str] | None, project_root: Path, models: Models, *, run: RunContext
 ) -> JsonObject:
     """The `validate` payload; an unreadable config file answers `config_unreadable` naming the file and line."""
     try:
@@ -277,9 +282,15 @@ async def _validate_reply(
 
     # `with_preservation` is CPU/IO work: run it off the event loop so it never blocks a concurrent tool call.
     payload = await asyncio.to_thread(
-        with_preservation, payload, target, ruleset_map, score, scan_root, run.home().user_home
+        with_preservation,
+        payload,
+        target,
+        ruleset_map,
+        score,
+        scan_root=scan_root,
+        home=run.home().user_home,
     )
-    payload = await asyncio.to_thread(_with_feedback, payload, target, scan_root, project_root, run.home().user_home)
+    payload = await asyncio.to_thread(_with_feedback, run, payload, target, scan_root, project_root)
     if target.is_dir():
         await asyncio.to_thread(record_kept_files, payload, scan_root, run)
     return with_rule_labels(run, payload) if full else bound_validate_payload(run, payload)
@@ -357,7 +368,7 @@ async def validate_reply(
         if not isinstance(folder, ProjectFolder):
             return _result(folder)
         key = str(folder.target)
-        payload = await _run_validate(key, bool(full), targets, folder.root, models, run)
+        payload = await _run_validate(key, bool(full), targets, folder.root, models, run=run)
         if not has_text_view(payload, full=bool(full)):
             return _result(payload)
         state = validate_states.setdefault(state_key(key, folder.root, target_tokens(targets)), CircuitState())
@@ -540,7 +551,7 @@ def build_server(models: Models) -> StrictArgsMCPServer:
 
 def main() -> None:
     """Entry point for the MCP server (stdio transport)."""
-    configure_logging(stage_timing=RunContext().environment().stage_timing)
+    configure_logging(stage_timing=env_flag("AILS_STAGE_TIMING"))
     threading.Thread(target=_prewarm_models, name="model-prewarm", daemon=True).start()
     build_server(Models(http_get)).run("stdio")
 

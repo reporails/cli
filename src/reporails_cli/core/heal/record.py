@@ -30,7 +30,7 @@ def read_record(root: Path, run: RunContext) -> dict[str, HealedFile]:
 
     A record that cannot be read or is not a record gives one warning and counts as no record.
     """
-    path = run.heal_record_path(root)
+    path = run.paths().heal_record(root)
     if not path.is_file():
         return {}
     try:
@@ -56,7 +56,7 @@ def record_healed(root: Path, kept: Mapping[str, tuple[float | None, dict[str, i
     }
     for name, (score, rules) in kept.items():
         files[name] = {"score": score, "rules": dict(rules), "healed_at": when}
-    path = run.heal_record_path(root)
+    path = run.paths().heal_record(root)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"files": files}, indent=2, sort_keys=True), encoding="utf-8")
 

@@ -22,6 +22,7 @@ def group_key(
     ft: dict[str, str],
     root: Path,
     home: Path,
+    *,
     skill_of: dict[str, str] | None,
 ) -> str:
     """File-group key for a path: `skills` for a file inside a skill folder first, then `imported` /
@@ -44,6 +45,7 @@ def build_file_groups(
     result: CombinedResult,
     project_root: Path,
     home: Path,
+    *,
     file_type_by_path: dict[str, str] | None = None,
     skill_of: dict[str, str] | None = None,
     aliases_by_file: dict[str, list[str]] | None = None,
@@ -68,7 +70,7 @@ def build_file_groups(
     for filepath, findings in by_file.items():
         if filepath in (".", ".:0"):
             continue
-        key = group_key(tables, filepath, ft, project_root, home, skill_of)
+        key = group_key(tables, filepath, ft, project_root, home, skill_of=skill_of)
         groups.setdefault(key, []).append((filepath, findings))
 
     for group_files in groups.values():

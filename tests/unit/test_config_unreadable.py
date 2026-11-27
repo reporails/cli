@@ -113,7 +113,7 @@ def test_mcp_validate_returns_the_structured_error(tmp_path: Path, global_path: 
     from reporails_cli.interfaces.mcp.server import _run_validate
 
     root = _project(tmp_path, "config.yml")
-    payload = asyncio.run(_run_validate(str(root), False, None, root, no_models(), RunContext(git_check_ignore())))
+    payload = asyncio.run(_run_validate(str(root), False, None, root, no_models(), run=RunContext(git_check_ignore())))
     assert payload["error"] == "config_unreadable"
     assert str(root / ".ails" / "config.yml") in payload["message"]
 

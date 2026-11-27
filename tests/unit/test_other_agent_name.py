@@ -68,7 +68,7 @@ def test_mcp_names_the_same_agent(project: Path) -> None:
     with mock.patch.object(server, "unserved_or_model_not_ready_error", lambda _run: None):
         payload = asyncio.run(
             server._run_validate(
-                str(project / "AGENTS.md"), True, None, project, no_models(), RunContext(git_check_ignore())
+                str(project / "AGENTS.md"), True, None, project, no_models(), run=RunContext(git_check_ignore())
             )
         )
 
