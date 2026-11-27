@@ -22,12 +22,13 @@ from pathlib import Path
 from reporails_cli.core.discovery.file_aliases import has_same_text
 from reporails_cli.core.discovery.project_root import resolve_project_root
 from reporails_cli.core.discovery.walk import list_dir, safe_resolve
-from reporails_cli.core.platform.config.claude_settings import (
+from reporails_cli.core.platform.config.claude_settings import claude_instruction_files_mode
+from reporails_cli.core.platform.dto.claude_modes import (
     MODE_CLAUDE_MD_AND_AGENTS_MD,
     MODE_CLAUDE_MD_OR_AGENTS_MD,
     MODES_WITHOUT_AGENTS_MD,
     MODES_WITHOUT_LAUNCH_INSTRUCTIONS,
-    claude_instruction_files_mode,
+    ClaudeInstructionMode,
 )
 from reporails_cli.core.platform.dto.discovery import AgentsMdReads, AliasFile, SkippedFile, SkipReason
 
@@ -176,7 +177,7 @@ def _in_agents_dir(path: Path, root: Path) -> bool:
 
 
 def _skip_reason(
-    path: Path, root: Path, mode: str, *, claude_above: Path | None, user_file: Path
+    path: Path, root: Path, mode: ClaudeInstructionMode, *, claude_above: Path | None, user_file: Path
 ) -> tuple[SkipReason, Path | None] | None:
     """Why Claude Code skips `path` and the `CLAUDE.md`-family file that made it, None when it loads it."""
     if _never_read(path, root):

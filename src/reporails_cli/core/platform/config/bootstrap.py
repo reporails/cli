@@ -95,6 +95,11 @@ def parse_idle_timeout_env(var_name: str, default_s: int) -> int | None:
 REPORAILS_HOME = Path.home() / ".reporails"
 
 
+def get_user_home() -> Path:
+    """The user's home folder."""
+    return Path.home()
+
+
 def get_reporails_home() -> Path:
     """Get ~/.reporails directory."""
     return REPORAILS_HOME

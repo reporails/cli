@@ -25,7 +25,7 @@ import json
 import logging
 import os
 from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from contextvars import ContextVar
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -33,6 +33,12 @@ from typing import TYPE_CHECKING
 from reporails_cli.core.platform.config.config import get_agent_config_path, read_agent_config
 from reporails_cli.core.platform.contract.errors import ClaudeSettingsUnreadableError
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue, as_object, pattern_list
+from reporails_cli.core.platform.dto.claude_modes import (
+    CLAUDE_INSTRUCTION_MODES,
+    MODE_CLAUDE_MD,
+    MODE_CLAUDE_MD_OR_AGENTS_MD,
+    ClaudeInstructionMode,
+)
 from reporails_cli.core.platform.dto.mcp import McpDeclaration
 from reporails_cli.core.platform.utils.git import git_root
 from reporails_cli.core.platform.utils.utils import is_rooted_pattern
@@ -46,28 +52,12 @@ logger = logging.getLogger(__name__)
 # The built-in plugin's ID since Claude Code 2.1.285, then its earlier one. When one file sets
 # both, the current ID wins.
 AGENTS_MD_PLUGINS = ("cc-plugin-agents-md@builtin", "agents-md@builtin")
-MODE_CLAUDE_MD_OR_AGENTS_MD = "claude-md-or-agents-md"
-MODE_CLAUDE_MD_AND_AGENTS_MD = "claude-md-and-agents-md"
-MODE_CLAUDE_MD = "claude-md"
-MODE_MANAGED_ONLY = "managed-only"
-_MODES = frozenset({MODE_CLAUDE_MD_OR_AGENTS_MD, MODE_CLAUDE_MD_AND_AGENTS_MD, MODE_CLAUDE_MD, MODE_MANAGED_ONLY})
-
 # The two keys of a managed source that are not policy: a source holding only these delivers no policy.
 # https://code.claude.com/docs/en/managed-settings#how-claude-code-combines-managed-sources
 _CONTROL_KEYS = frozenset({"wslInheritsWindowsSettings", "managedSourcesBehavior"})
 
 # The problems of an unreadable server-managed cache, collected inside `leaving_out_unreadable_cache`.
 _CACHE_PROBLEMS: ContextVar[list[str] | None] = ContextVar("claude_cache_problems", default=None)
-
-# Modes under which Claude Code reads no AGENTS.md at all.
-MODES_WITHOUT_AGENTS_MD = frozenset({MODE_CLAUDE_MD, MODE_MANAGED_ONLY})
-
-# Modes under which Claude Code leaves out every project, local and user `CLAUDE.md` and rules file
-# that loads at launch, keeping the managed `CLAUDE.md` and everything that loads on demand.
-MODES_WITHOUT_LAUNCH_INSTRUCTIONS = frozenset({MODE_MANAGED_ONLY})
-
-# The file types of Claude's `CLAUDE.md` and rules files, the ones those modes switch off at launch.
-LAUNCH_INSTRUCTION_FILE_TYPES = frozenset({"main", "override", "rules"})
 
 
 def _scope_patterns(file_type: str) -> dict[str, list[str]]:
@@ -220,7 +210,7 @@ def _last_set[T](files: list[Path], read: Callable[[JsonObject], T | None]) -> T
     return found
 
 
-def claude_instruction_files_mode(project_root: Path | None = None) -> str:
+def claude_instruction_files_mode(project_root: Path | None = None) -> ClaudeInstructionMode:
     """The Claude Code `instructionFiles` mode in effect for a session in `project_root`.
 
     Managed settings outrank the user's settings. A missing or unknown value is the
@@ -244,7 +234,7 @@ def claude_instruction_files_mode(project_root: Path | None = None) -> str:
     for files in (managed, user):
         value = _last_set(files, _mode_value)
         if value is not None:
-            return value if value in _MODES else MODE_CLAUDE_MD_OR_AGENTS_MD
+            return CLAUDE_INSTRUCTION_MODES.get(value, MODE_CLAUDE_MD_OR_AGENTS_MD)
     return MODE_CLAUDE_MD_OR_AGENTS_MD
 
 
@@ -449,3 +439,51 @@ def mcp_turned_off(project_root: Path) -> frozenset[str]:
         if isinstance(listed, list):
             off.update(item for item in listed if isinstance(item, str))
     return frozenset(off)
+
+
+class ClaudeSettings:
+    """Claude Code's settings and MCP configuration as one run reads them: each method is the module function of
+    the same name, with the same arguments and result. `run` holds what the account reader memoizes."""
+
+    def __init__(self, run: RunContext) -> None:
+        self._run = run
+
+    def claude_instruction_files_mode(self, project_root: Path | None = None) -> ClaudeInstructionMode:
+        """The Claude Code `instructionFiles` mode in effect for a session in `project_root`."""
+        return claude_instruction_files_mode(project_root)
+
+    def claude_synced_account_folder(self) -> str | None:
+        """The folder under `~/.claude/skills/synced/` of the signed-in claude.ai account, None when none is named."""
+        return claude_synced_account_folder(self._run)
+
+    def enabled_plugins(self, project_root: Path | None = None) -> dict[str, bool]:
+        """Each plugin id the settings files turn on or off, the highest source that names an id deciding it."""
+        return enabled_plugins(project_root)
+
+    def claude_cleanup_period_days(self, project_root: Path | None = None) -> int | None:
+        """Days Claude Code keeps a session, None when no settings file sets a positive whole number."""
+        return claude_cleanup_period_days(project_root)
+
+    def hooks_switch(self, project_root: Path) -> Callable[[Path], Path | None]:
+        """For a session in `project_root`, a function from a hook's file to the settings file turning it off."""
+        return hooks_switch(project_root)
+
+    def claude_settings_files(self, project_root: Path) -> tuple[Path, ...]:
+        """Claude Code's settings files that exist for a session in `project_root`, lowest precedence first."""
+        return claude_settings_files(project_root)
+
+    def mcp_config_files(self, project_root: Path, plugins: Sequence[tuple[str, Path]]) -> tuple[Path, ...]:
+        """The files the MCP declaration readers read for a session in `project_root`, existing or not."""
+        return mcp_config_files(project_root, plugins)
+
+    def mcp_declarations(self, project_root: Path, plugins: Sequence[tuple[str, Path]]) -> tuple[McpDeclaration, ...]:
+        """Every MCP server the configuration declares for a session in `project_root`."""
+        return mcp_declarations(project_root, plugins)
+
+    def mcp_turned_off(self, project_root: Path) -> frozenset[str]:
+        """The servers `~/.claude.json` turns off for the project at `project_root`."""
+        return mcp_turned_off(project_root)
+
+    def leaving_out_unreadable_cache(self) -> AbstractContextManager[list[str]]:
+        """Within the block an unreadable server-managed cache is left out; each problem joins the yielded list."""
+        return leaving_out_unreadable_cache()

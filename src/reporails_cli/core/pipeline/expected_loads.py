@@ -23,13 +23,14 @@ from reporails_cli.core.mapper.inspect import SESSION_INVOCABLE_TYPES, file_read
 from reporails_cli.core.mapper.labels import file_label
 from reporails_cli.core.mapper.memory_index import is_linked, memory_type
 from reporails_cli.core.platform.config.bootstrap import get_xray_log_dir
-from reporails_cli.core.platform.config.claude_settings import (
-    LAUNCH_INSTRUCTION_FILE_TYPES,
-    MODES_WITHOUT_LAUNCH_INSTRUCTIONS,
-    claude_instruction_files_mode,
-)
+from reporails_cli.core.platform.config.claude_settings import claude_instruction_files_mode
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue, as_object
+from reporails_cli.core.platform.dto.claude_modes import (
+    LAUNCH_INSTRUCTION_FILE_TYPES,
+    MODES_WITHOUT_LAUNCH_INSTRUCTIONS,
+    ClaudeInstructionMode,
+)
 from reporails_cli.core.platform.dto.discovery import AliasFile, RunExclusions, SkippedFile
 from reporails_cli.core.platform.dto.mapping import FileRead
 from reporails_cli.core.platform.dto.results import ProjectConfig
@@ -91,7 +92,7 @@ def _skipped_rows(
     switched_off: dict[Path, str],
     root: Path,
     registry: dict[str, JsonObject],
-    mode: str,
+    mode: ClaudeInstructionMode,
 ) -> list[JsonValue]:
     """The files a session skips, in path order, each with its file type, reason, cause and the setting."""
     return [
@@ -119,7 +120,7 @@ def _loaded_files(
     exclusions: RunExclusions,
     root: Path,
     registry: dict[str, JsonObject],
-    mode: str,
+    mode: ClaudeInstructionMode,
 ) -> tuple[list[JsonValue], dict[Path, str], dict[Path, str]]:
     """The non-empty instruction and rule files Claude Code loads (the user's own included), the instruction
     files among them, and the launch files the `instructionFiles` setting turns off (each with its

@@ -8,14 +8,13 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.platform.config import claude_settings
-from reporails_cli.core.platform.config.claude_settings import (
+from reporails_cli.core.platform.config.claude_settings import claude_instruction_files_mode, claude_settings_files
+from reporails_cli.core.platform.contract.errors import ClaudeSettingsUnreadableError
+from reporails_cli.core.platform.dto.claude_modes import (
     MODE_CLAUDE_MD,
     MODE_CLAUDE_MD_AND_AGENTS_MD,
     MODE_CLAUDE_MD_OR_AGENTS_MD,
-    claude_instruction_files_mode,
-    claude_settings_files,
 )
-from reporails_cli.core.platform.contract.errors import ClaudeSettingsUnreadableError
 
 PLUGIN_ID = "cc-plugin-agents-md@builtin"
 

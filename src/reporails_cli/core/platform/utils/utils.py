@@ -324,6 +324,16 @@ def expand_home_pattern(pattern: str) -> tuple[str, ...]:
     return tuple((home / pattern[2:]).as_posix() if pattern[2:] else home.as_posix() for home in homes)
 
 
+def expand_home(text: str, home: Path) -> Path:
+    """`text` as a path with a leading `~` or `~/` written as `home`; any other text, a `~user` form included, is
+    the path as written. Pure: `home` is the caller's, nothing is read from the machine."""
+    if text == "~":
+        return home
+    if text.startswith(("~/", f"~{os.sep}")):
+        return home / text[2:]
+    return Path(text)
+
+
 def is_rooted_pattern(pattern: str) -> bool:
     """Whether a pattern is rooted outside the project: the home folder (`~/...`), the filesystem
     root (`/abs`) or a Windows drive (`C:/...`).
