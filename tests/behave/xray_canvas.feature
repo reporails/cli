@@ -36,6 +36,11 @@ Feature: The x-ray graph draws agents right of the spine, what entered context l
     Then only the memory loads and the hook firings are stations on the spine
 
   @page @browser
+  Scenario: A file card keeps its size and time inside the card
+    Given the bundled page is served over the "view_p4" fixture view
+    Then every file card keeps its size and time line inside the card
+
+  @page @browser
   Scenario: The link to Tool calls opens the agent on screen
     Given the bundled page is served over the "view_sample" fixture view
     Then the link to Tool calls opens it for the agent on screen only

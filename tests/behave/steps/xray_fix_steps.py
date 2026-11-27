@@ -372,3 +372,16 @@ def step_merged_names_what_it_holds(context):
     assert len(merged) == 1 and merged[0]["text"] == "1 hook load \u00b7 3 firings", seen["stations"]
     assert merged[0]["label"].startswith("1 hook load \u00b7 3 firings: "), merged[0]
     assert not [s for s in seen["stations"] if "station" in s["text"].lower()], seen["stations"]
+
+
+@then("every file card keeps its size and time line inside the card")
+def step_snode_line_inside(context):
+    from steps.xray_steps import _page
+
+    seen = _page(context, "snodes")
+    if seen is None:
+        return
+    assert seen["snodes"], "the page drew no file card"
+    assert any("\u2193 ~" in (n["text"] or "") and " \u00b7 " in n["text"] for n in seen["snodes"]), seen["snodes"]
+    outside = [n for n in seen["snodes"] if n["ss"] > n["card"] + 0.5]
+    assert not outside, outside
