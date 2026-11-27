@@ -167,7 +167,16 @@ def _graph(
     agent_files: dict[str, int] | None = None,
     live: bool = False,
 ) -> Graph:
-    frame = Frame(epoch(at(0)) or 0.0, root, findings or {}, runnable or {}, agent_files or {}, live)
+    frame = Frame(
+        epoch(at(0)) or 0.0,
+        root,
+        findings or {},
+        runnable or {},
+        agent_files or {},
+        live,
+        RunContext().home().user_home,
+        RunContext().expand_user,
+    )
     artifacts = build_artifacts(RunContext(), files, findings or {}, root, advertised=advertised or {})
     vocab = vocabulary or vocabulary_for("claude", [])
     return build_graph(
@@ -617,7 +626,7 @@ def test_the_sources_the_parent_had_at_a_launch_and_the_child_never_had_are_with
     assert _node(graph, MAIN_ID).withheld is None
 
 
-_NO_COST = agent_cost([], load_price_list(), 0.0, (), SourceTable((), Path(), {}, {}))
+_NO_COST = agent_cost([], load_price_list(), 0.0, (), SourceTable((), Path(), RunContext().expand_user, {}, {}))
 
 
 class _Widget:
@@ -765,7 +774,9 @@ def test_a_skill_that_ran_is_used_a_forked_one_is_used_but_not_loaded_and_a_comm
         rec("skill_run", 4, item=SkillRun("go", False)),
     ]
     runnable = {"plain": plain.path, "forked": forked.path, "go": command.path, "idle": idle.path}
-    frame = Frame(epoch(at(0)) or 0.0, tmp_path, {}, runnable, {}, False)
+    frame = Frame(
+        epoch(at(0)) or 0.0, tmp_path, {}, runnable, {}, False, RunContext().home().user_home, RunContext().expand_user
+    )
     files = [plain, forked, command, idle]
     table = build_sources(
         RunContext(), build_artifacts(RunContext(), files, {}, tmp_path, advertised={}), records, frame
@@ -1433,7 +1444,9 @@ def test_a_session_with_no_instruction_load_records_reads_instruction_files_as_u
 def test_the_funnel_does_not_count_an_unrecorded_kind_as_zero_loaded(tmp_path: Path) -> None:
     claude = _file(tmp_path, "CLAUDE.md", 400)
     records = [_priced(1)]
-    frame = Frame(epoch(at(0)) or 0.0, tmp_path, {}, {}, {}, False)
+    frame = Frame(
+        epoch(at(0)) or 0.0, tmp_path, {}, {}, {}, False, RunContext().home().user_home, RunContext().expand_user
+    )
     table = build_sources(
         RunContext(), build_artifacts(RunContext(), [claude], {}, tmp_path, advertised={}), records, frame
     )
@@ -1447,7 +1460,9 @@ def test_the_funnel_does_not_count_an_unrecorded_kind_as_zero_loaded(tmp_path: P
 def test_the_funnel_takes_the_unrecorded_kinds_from_the_source_table(tmp_path: Path) -> None:
     claude = _file(tmp_path, "CLAUDE.md", 400)
     records = [load(0.1, claude), _priced(1)]
-    frame = Frame(epoch(at(0)) or 0.0, tmp_path, {}, {}, {}, False)
+    frame = Frame(
+        epoch(at(0)) or 0.0, tmp_path, {}, {}, {}, False, RunContext().home().user_home, RunContext().expand_user
+    )
     table = build_sources(
         RunContext(), build_artifacts(RunContext(), [claude], {}, tmp_path, advertised={}), records, frame
     )
@@ -1465,7 +1480,9 @@ def test_the_funnel_takes_the_unrecorded_kinds_from_the_source_table(tmp_path: P
 def test_the_agents_funnel_row_counts_the_built_in_agent_types_a_session_launched(tmp_path: Path) -> None:
     definition = _file(tmp_path, ".claude/agents/reviewer.md", 80, "agent")
     records = [reply(1), call(5, "tuA", "agent"), launch(6, "A", None, "tuA"), reply(7, "A"), reply(1000)]
-    frame = Frame(epoch(at(0)) or 0.0, tmp_path, {}, {}, {}, False)
+    frame = Frame(
+        epoch(at(0)) or 0.0, tmp_path, {}, {}, {}, False, RunContext().home().user_home, RunContext().expand_user
+    )
     table = build_sources(
         RunContext(), build_artifacts(RunContext(), [definition], {}, tmp_path, advertised={}), records, frame
     )

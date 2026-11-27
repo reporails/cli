@@ -26,7 +26,7 @@ def memory_entries_for_agent(
     handles agent presence detection separately. `exclusions` holds the folders the walk
     does not enter.
     """
-    file_types = load_config_file_types(agent)
+    file_types = load_config_file_types(run, agent)
     if not file_types:
         return []
     entries: list[MemoryEntry] = []

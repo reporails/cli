@@ -126,13 +126,13 @@ def test_lint_default_local_forwarded_as_empty(monkeypatch):
     """lint() with no local entries forwards an empty sequence to _lint_remote."""
     captured = {}
 
-    def _fake_remote(self, ruleset_map, local, structural_required, root):
+    def _fake_remote(self, ruleset_map, local, structural_required, root, home):
         captured["local"] = local
         return object()
 
     monkeypatch.setattr(AilsClient, "_lint_remote", _fake_remote, raising=True)
     client = ails_client("https://example.invalid")
-    client.lint(_make_map(), root=Path("/tmp/reporails-test-scan-root"))
+    client.lint(_make_map(), root=Path("/tmp/reporails-test-scan-root"), home=Path("/nonexistent-home"))
     assert list(captured["local"]) == []
 
 

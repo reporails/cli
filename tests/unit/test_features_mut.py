@@ -98,7 +98,7 @@ def test_hooks_key_is_set_dict_with_hooks_is_true(tmp_path: Path) -> None:
 @pytest.mark.subsys_lint
 def test_detect_auto_memory_absent_dir_is_false(tmp_path: Path) -> None:
     # tmp_path's slug has no ~/.claude/projects/<slug>/memory dir → False.
-    assert _detect_auto_memory(tmp_path) is False  # kills L193 False→True
+    assert _detect_auto_memory(RunContext(), tmp_path) is False  # kills L193 False→True
 
 
 # ──────────────────────────────────────────────────────────────────

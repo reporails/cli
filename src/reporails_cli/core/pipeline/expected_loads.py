@@ -47,10 +47,15 @@ def expected_loads(run: RunContext, target: Path, plugins: Sequence[tuple[str, P
     `plugins` are the installed plugin roots to list (`installed_plugin_roots`, whose error for a malformed
     record propagates); without them the installed plugins are read here."""
     root = resolve_project_root(target)
-    prune(root)
+    prune(
+        run.home().xray_log_dir,
+        root,
+        now=run.epoch_seconds(),
+        cleanup_days=run.claude().claude_cleanup_period_days,
+    )
     exclusions = load_run_exclusions(run, root)
     project_config = run.project_config(root)
-    registry = load_registry()
+    registry = load_registry(run)
     mode = run.claude().claude_instruction_files_mode(root)
     with shared_dir_listings():
         files, read_instructions, switched_off = _loaded_files(run, exclusions, root, registry, mode)
@@ -68,10 +73,12 @@ def expected_loads(run: RunContext, target: Path, plugins: Sequence[tuple[str, P
             project_config,
             root,
             registry=registry,
-            plugins=installed_plugin_roots(root) if plugins is None else plugins,
+            plugins=installed_plugin_roots(run, root) if plugins is None else plugins,
         )
     skipped = [SkippedFile(path, "setting_off", None) for path in switched_off]
-    reads = claude_agents_md_reads([p for p in candidates if not leaves_out(exclusions, p)], root, read_instructions)
+    reads = claude_agents_md_reads(
+        run, [p for p in candidates if not leaves_out(exclusions, p)], root, read_instructions
+    )
     skipped.extend(reads.skipped)
     return {
         "version": 1,
@@ -80,12 +87,13 @@ def expected_loads(run: RunContext, target: Path, plugins: Sequence[tuple[str, P
         "event_log_dir": str(run.home().xray_log_dir),
         "files": files,
         "invocable": invocable,
-        "skipped": _skipped_rows(skipped, switched_off, root, registry, mode),
+        "skipped": _skipped_rows(run, skipped, switched_off, root, registry, mode),
         "aliases": _alias_rows(reads.aliases),
     }
 
 
 def _skipped_rows(
+    run: RunContext,
     skipped: Sequence[SkippedFile],
     switched_off: dict[Path, str],
     root: Path,
@@ -96,7 +104,7 @@ def _skipped_rows(
     return [
         {
             "path": str(item.path),
-            "file_type": switched_off.get(item.path) or _file_type_of_skipped(item.path, root, registry),
+            "file_type": switched_off.get(item.path) or _file_type_of_skipped(run, item.path, root, registry),
             "reason": item.reason,
             "cause": None if item.cause is None else str(item.cause),
             "setting": mode,
@@ -131,7 +139,7 @@ def _loaded_files(
     read_instructions: dict[Path, str] = {}
     switched_off: dict[Path, str] = {}
     for path in sorted(p for p in instruction | rules if not leaves_out(exclusions, p)):
-        read = file_read_by(AGENT, path, root, registry)
+        read = file_read_by(AGENT, path, root, registry, run)
         if read is None or _is_blank(path):
             continue
         if (
@@ -158,7 +166,9 @@ def _loaded_entry(run: RunContext, path: Path, root: Path, read: FileRead) -> Js
         "file_type": read.file_type,
         "loading": read.loading,
         "precedence": read.precedence,
-        "label": file_label(read.file_type, path, relative_wire_path(str(path), root), memory_type=declared),
+        "label": file_label(
+            read.file_type, path, relative_wire_path(str(path), root, run.home().user_home), memory_type=declared
+        ),
     }
     if topic:
         entry["memory_type"] = declared
@@ -169,7 +179,9 @@ def _loaded_entry(run: RunContext, path: Path, root: Path, read: FileRead) -> Js
 def _skill_entry_patterns(run: RunContext, root: Path) -> list[str]:
     """The skill entry patterns of Claude's config, those of the synced skills narrowed to the signed-in account's
     folder (none when no account is signed in)."""
-    declared = extract_patterns(as_object(as_object(load_config_file_types(AGENT)).get("skills")), "entry_patterns")
+    declared = extract_patterns(
+        as_object(as_object(load_config_file_types(run, AGENT)).get("skills")), "entry_patterns"
+    )
     resolved = (resolve_external_pattern(run, pattern, claude_project_folder_name(root)) for pattern in declared)
     return [pattern for pattern in resolved if pattern is not None]
 
@@ -203,15 +215,15 @@ def _invocable_files(
         for path in paths:
             if path in found or leaves_out(exclusions, path):
                 continue
-            if file_type == "skills" and entry_pattern(path, root, entries, roots) is None:
+            if file_type == "skills" and entry_pattern(run, path, root, entries, roots) is None:
                 continue
             if file_type == "hooks" and not any(hook_sites(_hook_data(path))):
                 continue
-            read = file_read_by(AGENT, path, root, registry, roots)
+            read = file_read_by(AGENT, path, root, registry, run, roots)
             if read is None:
                 continue
             plugin = next((plugin_id for plugin_id, plugin_root in plugins if path.is_relative_to(plugin_root)), None)
-            wire = relative_wire_path(str(path), root)
+            wire = relative_wire_path(str(path), root, run.home().user_home)
             found[path] = {
                 "path": str(path),
                 "file_type": file_type,
@@ -237,6 +249,6 @@ def _is_blank(path: Path) -> bool:
         return False
 
 
-def _file_type_of_skipped(path: Path, root: Path, registry: dict[str, JsonObject]) -> str:
-    read = file_read_by(AGENT, path, root, registry)
+def _file_type_of_skipped(run: RunContext, path: Path, root: Path, registry: dict[str, JsonObject]) -> str:
+    read = file_read_by(AGENT, path, root, registry, run)
     return read.file_type if read is not None else "agents_md"

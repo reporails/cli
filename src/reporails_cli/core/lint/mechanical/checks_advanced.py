@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.discovery.exclusions import leaves_out, no_exclusions
 from reporails_cli.core.discovery.walk import entries, safe_resolve, walk_files, walk_glob_matches
@@ -35,8 +36,12 @@ from reporails_cli.core.platform.dto.models import ClassifiedFile
 from reporails_cli.core.platform.utils.file_read import read_file_text
 from reporails_cli.core.platform.utils.utils import read_frontmatter, read_frontmatter_file
 
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
+
 
 def frontmatter_present(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -68,6 +73,7 @@ def frontmatter_present(
 
 
 def frontmatter_matches_dirname(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -108,6 +114,7 @@ def frontmatter_matches_dirname(
 
 
 def frontmatter_valid_yaml(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -156,6 +163,7 @@ def _broken_heading_line(content: str) -> int | None:
 
 
 def valid_markdown(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -174,6 +182,7 @@ def valid_markdown(
 
 
 def path_resolves(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -186,6 +195,7 @@ def path_resolves(
 
 
 def extract_imports(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -256,6 +266,7 @@ def _eager_bytes(cf: ClassifiedFile) -> int:
 
 
 def aggregate_byte_size(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -279,6 +290,7 @@ def aggregate_byte_size(
 
 
 def import_depth(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -314,6 +326,7 @@ def import_depth(
 
 
 def directory_file_types(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     _classified_files: list[ClassifiedFile],
@@ -331,6 +344,7 @@ def directory_file_types(
 
 
 def skill_entrypoint_present(
+    run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -344,7 +358,7 @@ def skill_entrypoint_present(
     skills roots, so its check entry is marked `project_scope: aggregate` to skip under scoped runs.
     """
     entry = str(arg_value(args, "entry", "SKILL.md"))
-    roots = one_level_skills_roots(classified_files, root)
+    roots = one_level_skills_roots(classified_files, root, run)
     missing: list[str] = []
     exclusions = run_exclusions(args)
     for skills_root in sorted(roots):
@@ -362,6 +376,7 @@ def skill_entrypoint_present(
 
 
 def frontmatter_valid_glob(
+    run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -399,7 +414,7 @@ def frontmatter_valid_glob(
             continue
         seen.add(resolved)
         result = _validate_file_globs(
-            f, names.get(resolved, f), root, require_matches, lenient=lenient, unresolved=unresolved
+            run, f, names.get(resolved, f), root, require_matches, lenient=lenient, unresolved=unresolved
         )
         if result is not None:
             return result
@@ -417,6 +432,7 @@ _PATH_KEYS = ("globs", "paths", "applyTo")
 
 
 def _validate_file_globs(
+    run: RunContext,
     f: Path,
     shown: Path,
     root: Path,
@@ -436,7 +452,7 @@ def _validate_file_globs(
     read = read_frontmatter_file(f, lenient=lenient)
     if read is None or read.block is None or read.data is None:
         return None
-    key = path_filter_key(f, root)
+    key = path_filter_key(f, root, run)
     raw = read.data.get(key) if key else next((read.data[k] for k in _PATH_KEYS if read.data.get(k)), None)
     paths: Sequence[JsonValue] = split_top_level_commas(raw) if isinstance(raw, str) else as_list(raw)
     defaults = no_exclusions(root)
@@ -467,6 +483,7 @@ def _frontmatter_line(block: FrontmatterBlock, value: str) -> int:
 
 
 def count_at_most(
+    _run: RunContext,
     _root: Path,
     args: CheckArgs,
     _classified_files: list[ClassifiedFile],
@@ -484,6 +501,7 @@ def count_at_most(
 
 
 def count_at_least(
+    _run: RunContext,
     _root: Path,
     args: CheckArgs,
     _classified_files: list[ClassifiedFile],
@@ -501,6 +519,7 @@ def count_at_least(
 
 
 def filename_matches_pattern(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -535,6 +554,7 @@ def filename_matches_pattern(
 
 
 def frontmatter_extra_keys(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],

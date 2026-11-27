@@ -6,12 +6,15 @@ configs.
 
 from __future__ import annotations
 
-import functools
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.discovery.agent_config import bundled_file_types
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_object, pattern_list
 from reporails_cli.core.platform.utils.utils import home_folder, is_rooted_pattern
+
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
 
 
 def resolve_project_root(target: Path) -> Path:
@@ -28,8 +31,7 @@ def resolve_project_root(target: Path) -> Path:
     return target if target.is_dir() else target.parent
 
 
-@functools.lru_cache(maxsize=1)
-def root_markers() -> tuple[frozenset[str], ...]:
+def root_markers(run: RunContext) -> tuple[frozenset[str], ...]:
     """Per supported agent: the dot-directories it declares surfaces in (`.claude/`, `.codex/`,
     `.cursor/`, `.gemini/`, `.github/`, `.agents/`, …).
 
@@ -37,7 +39,7 @@ def root_markers() -> tuple[frozenset[str], ...]:
     follows config rather than a hand-kept list. User-scope (`~/…`) and absolute managed patterns are
     dropped: they say nothing about the directory under test.
     """
-    per_agent = (_config_dirs_from_file_types(file_types) for file_types in bundled_file_types())
+    per_agent = (_config_dirs_from_file_types(file_types) for file_types in bundled_file_types(run))
     return tuple(dirs for dirs in per_agent if dirs)
 
 
@@ -64,26 +66,25 @@ def _config_dirs_from_file_types(file_types: JsonObject) -> frozenset[str]:
     return frozenset(dirs)
 
 
-def agent_dir_names() -> frozenset[str]:
+def agent_dir_names(run: RunContext) -> frozenset[str]:
     """Every dot-directory a shipped agent declares surfaces in (`.claude`, `.codex`, …)."""
-    return frozenset().union(*root_markers())
+    return frozenset().union(*root_markers(run))
 
 
-def outermost_agent_dir(target: Path) -> Path | None:
+def outermost_agent_dir(run: RunContext, target: Path) -> Path | None:
     """The outermost agent config directory (`.claude`, `.codex`, …) that is or holds `target`, if any."""
-    agent_dirs = agent_dir_names()
+    agent_dirs = agent_dir_names(run)
     start = target if target.is_dir() else target.parent
     return next((folder for folder in reversed((start, *start.parents)) if folder.name in agent_dirs), None)
 
 
-def user_level_agent_dir(target: Path) -> Path | None:
-    """The agent config directory directly in the user's home that holds `target`, if any.
+def user_level_agent_dir(run: RunContext, target: Path) -> Path | None:
+    """The agent config directory directly in the home folder `home` that holds `target`, if any.
 
     Only the outermost agent directory above the target counts, and only when its parent
     is the home directory. Returns `None` for every project-level file.
     """
-    outermost = outermost_agent_dir(target)
+    outermost = outermost_agent_dir(run, target)
     if outermost is None:
         return None
-    home = home_folder()
-    return outermost if home is not None and outermost.parent.resolve() == home else None
+    return outermost if outermost.parent.resolve() == home_folder(run.home().user_home) else None

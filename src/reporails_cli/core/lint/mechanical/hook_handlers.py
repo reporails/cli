@@ -12,6 +12,7 @@ import re
 import tomllib
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.lint.mechanical.checks import (
     CheckArgs,
@@ -25,6 +26,9 @@ from reporails_cli.core.platform.dto.checks import CheckResult
 from reporails_cli.core.platform.dto.hooks import HookPath
 from reporails_cli.core.platform.dto.models import ClassifiedFile
 from reporails_cli.core.platform.utils.hook_config import read_hook_config, value_at, walk_hooks
+
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
 
 _REQUIRE_FORMS = ("type", "non_empty", "matches", "not_matches")
 
@@ -176,6 +180,7 @@ def _args_problem(args: CheckArgs) -> str:
 
 
 def hook_handlers(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],

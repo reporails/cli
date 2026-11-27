@@ -9,6 +9,7 @@ from typing import Any, ClassVar
 import pytest
 
 from reporails_cli.core.lint.mechanical.registry import MECHANICAL_CHECKS
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import ClassifiedFile
 
 # The shapes the shipped rules describe, as `args`.
@@ -29,7 +30,9 @@ def _run(tmp_path: Path, name: str, body: str, args: dict[str, Any]) -> list[tup
     target = tmp_path / name
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(body, encoding="utf-8")
-    result = MECHANICAL_CHECKS["hook_handlers"](tmp_path, args, [ClassifiedFile(path=target, file_type="hooks")])
+    result = MECHANICAL_CHECKS["hook_handlers"](
+        RunContext(), tmp_path, args, [ClassifiedFile(path=target, file_type="hooks")]
+    )
     assert result.passed is not bool(result.occurrences)
     return list(result.occurrences or [])
 
@@ -189,7 +192,7 @@ class TestFilesThisCheckLeavesAlone:
     @pytest.mark.subsys_lint
     def test_missing_file_draws_no_finding(self, tmp_path: Path) -> None:
         gone = [ClassifiedFile(path=tmp_path / "settings.json", file_type="config")]
-        result = MECHANICAL_CHECKS["hook_handlers"](tmp_path, {**GROUPED, **NEEDS_COMMAND}, gone)
+        result = MECHANICAL_CHECKS["hook_handlers"](RunContext(), tmp_path, {**GROUPED, **NEEDS_COMMAND}, gone)
         assert result.passed is True
 
 
@@ -403,7 +406,7 @@ class TestCheckContract:
         ],
     )
     def test_unusable_args_fail_with_a_named_problem(self, tmp_path: Path, args: dict[str, Any], problem: str) -> None:
-        result = MECHANICAL_CHECKS["hook_handlers"](tmp_path, args, [])
+        result = MECHANICAL_CHECKS["hook_handlers"](RunContext(), tmp_path, args, [])
         assert result.passed is False
         assert result.message.startswith("hook_handlers: ")
         assert problem in result.message
@@ -427,7 +430,7 @@ class TestCheckContract:
         outside.parent.mkdir()
         outside.write_text('{"hooks": {"Stop": [{"type": "command"}]}}', encoding="utf-8")
         result = MECHANICAL_CHECKS["hook_handlers"](
-            project, {**GROUPED, **NEEDS_COMMAND}, [ClassifiedFile(path=outside, file_type="config")]
+            RunContext(), project, {**GROUPED, **NEEDS_COMMAND}, [ClassifiedFile(path=outside, file_type="config")]
         )
         assert result.occurrences == [(f"{outside}:1", "no command")]
 
@@ -437,7 +440,7 @@ class TestCheckContract:
         for name in ("a.json", "b.json"):
             (tmp_path / name).write_text('{"hooks": {"Stop": [{"type": "command"}]}}', encoding="utf-8")
         files = [ClassifiedFile(path=tmp_path / name, file_type="hooks") for name in ("a.json", "b.json")]
-        result = MECHANICAL_CHECKS["hook_handlers"](tmp_path, {**GROUPED, **NEEDS_COMMAND}, files)
+        result = MECHANICAL_CHECKS["hook_handlers"](RunContext(), tmp_path, {**GROUPED, **NEEDS_COMMAND}, files)
         assert [location for location, _ in result.occurrences or []] == ["a.json:1", "b.json:1"]
 
 

@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
 from tests.fake_models import no_models
 
 _onnx_path = (
@@ -50,29 +51,27 @@ def test_pooled_encode_byte_identical_to_serial(monkeypatch: pytest.MonkeyPatch,
     from reporails_cli.core.mapper import multislot_frames, onnx_embedder
     from reporails_cli.core.mapper.pipeline import map_ruleset
     from reporails_cli.core.mapper.serialize import _atom_to_dict
-    from tests.fake_models import no_models
+    from tests.fake_models import fresh_models
 
     paths = sorted(_CORPUS.glob("*.md"))
     assert len(paths) >= 4, "fixture corpus must span several files"
 
-    models = no_models()
-
     pooled_worker_counts: list[int] = []
     real_run_buckets = pool_mod.run_buckets
 
-    def _spy(tasks, on_done=None):  # type: ignore[no-untyped-def]
-        pooled_worker_counts.append((pool_mod.encode_pool_workers(), len(tasks)))
-        return real_run_buckets(tasks, on_done)
+    def _spy(workers, tasks, on_done=None):  # type: ignore[no-untyped-def]
+        pooled_worker_counts.append((workers, len(tasks)))
+        return real_run_buckets(workers, tasks, on_done)
 
     # Both call sites bind run_buckets at import, so each module's name is patched.
     monkeypatch.setattr(onnx_embedder, "run_buckets", _spy)
     monkeypatch.setattr(multislot_frames, "run_buckets", _spy)
 
     monkeypatch.setenv("AILS_MAP_ENCODE_WORKERS", "1")
-    serial = map_ruleset(paths, models=models, root=_CORPUS, cache_dir=None)
+    serial = map_ruleset(RunContext(), paths, models=fresh_models(), root=_CORPUS, cache_dir=None)
 
     monkeypatch.setenv("AILS_MAP_ENCODE_WORKERS", "8")
-    pooled = map_ruleset(paths, models=models, root=_CORPUS, cache_dir=None)
+    pooled = map_ruleset(RunContext(), paths, models=fresh_models(), root=_CORPUS, cache_dir=None)
 
     # The pooled run must have had >1 worker AND a multi-bucket call, else the
     # concurrent path never actually engaged and the comparison is vacuous.
@@ -109,8 +108,10 @@ def test_batched_charge_groups_byte_identical_to_per_file(deterministic_ort: Non
     files = sorted(_CORPUS.glob("*.md"))
     assert len(files) >= 4, "fixture corpus must span several files"
 
-    per_file = [apply_multislot(list(tokenize(f.read_text())), no_models()) for f in files]
-    batched = apply_multislot_groups([list(tokenize(f.read_text())) for f in files], no_models())
+    per_file = [apply_multislot(list(tokenize(f.read_text(), RunContext())), no_models(), RunContext()) for f in files]
+    batched = apply_multislot_groups(
+        [list(tokenize(f.read_text(), RunContext())) for f in files], no_models(), RunContext()
+    )
 
     assert sum(len(g) for g in batched) > 20
     assert [len(g) for g in batched] == [len(g) for g in per_file]

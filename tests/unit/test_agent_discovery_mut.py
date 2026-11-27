@@ -79,7 +79,7 @@ def test_scan_marker_matches_lowercase_root_file(tmp_path: Path) -> None:
     from reporails_cli.core.discovery.agents import get_known_agents
 
     (tmp_path / "claude.md").write_text("c")
-    assert scan_marker_at(tmp_path, get_known_agents()["claude"], get_known_agents()) is True
+    assert scan_marker_at(tmp_path, get_known_agents(RunContext())["claude"], get_known_agents(RunContext())) is True
 
 
 # --- _is_eager_global (L229) ------------------------------------------------
@@ -151,7 +151,7 @@ def test_load_config_file_types_ignores_non_dict_file_types(tmp_path: Path) -> N
     """
     (tmp_path / "fakeagent").mkdir()
     (tmp_path / "fakeagent" / "config.yml").write_text("file_types:\n  - [k, v]\n")
-    assert load_config_file_types("fakeagent", [tmp_path]) is None
+    assert load_config_file_types(RunContext(), "fakeagent", [tmp_path]) is None
 
 
 # --- _surface_include_patterns main-only fallbacks (L447) -------------------

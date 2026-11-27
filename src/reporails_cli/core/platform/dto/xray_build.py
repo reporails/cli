@@ -32,7 +32,8 @@ from reporails_cli.core.platform.dto.xray_sources import FindingTally, SourceEnt
 @dataclass(frozen=True)
 class Frame:
     """What a derivation reads beside the records: the session's first time, the project, its findings and the
-    files a run name can stand for, the agent definition files and whether the session is still going."""
+    files a run name can stand for, the agent definition files, whether the session is still going, the home folder and
+    how a `~` path is written out."""
 
     t0: float
     root: Path
@@ -43,6 +44,9 @@ class Frame:
     agent_files: Mapping[str, int]
     # Whether the session's transcript was written recently enough that the session is still going.
     live: bool
+    # The user's home folder, and how a leading `~` of a path is written out.
+    home: Path
+    expand_user: Callable[[str], str]
     # The MCP servers the configuration declares, and the entries `~/.claude.json` turns off for the project.
     mcp: tuple[McpDeclaration, ...] = ()
     mcp_off: frozenset[str] = frozenset()
@@ -131,6 +135,7 @@ class SourceTable:
 
     entries: tuple[SourceEntry, ...]
     root: Path
+    expand_user: Callable[[str], str]
     by_real: Mapping[str, str]
     by_run: Mapping[str, str]
     # The kinds whose loads the session records nowhere: nothing can be said of whether a source of one loaded.

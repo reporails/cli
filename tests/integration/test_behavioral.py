@@ -15,6 +15,7 @@ import pytest
 from typer.testing import CliRunner
 
 from reporails_cli.core.discovery.agents import get_known_agents
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.interfaces.cli.main import app
 
 runner = CliRunner()
@@ -403,7 +404,7 @@ class TestAgentCrossValidation:
     @requires_rules
     def test_registry_populated_from_configs(self) -> None:
         """Registry should contain at least the big 5 agents."""
-        agents = get_known_agents()
+        agents = get_known_agents(RunContext())
         for agent_id in ("claude", "cursor", "copilot", "codex", "antigravity"):
             assert agent_id in agents, f"Agent {agent_id} missing from registry"
 
@@ -421,21 +422,21 @@ _YAML_AGENTS: set[str] = set()
 class TestAgentMatrix:
     """Every known agent must produce a valid check result against its instruction file.
 
-    Parametrized from get_known_agents() so new config.yml agents get coverage automatically.
+    Parametrized from get_known_agents(RunContext()) so new config.yml agents get coverage automatically.
     """
 
     @pytest.mark.integration
     @pytest.mark.subsys_lint
     @pytest.mark.subsys_diagnostic
     @requires_rules
-    @pytest.mark.parametrize("agent_id", sorted(get_known_agents()))
+    @pytest.mark.parametrize("agent_id", sorted(get_known_agents(RunContext())))
     @pytest.mark.requires_model
     def test_agent_check_finds_files(self, agent_id: str, tmp_path: Path) -> None:
         """ails check --agent X must detect the agent's instruction file."""
         if agent_id in _YAML_AGENTS:
             pytest.skip(f"{agent_id} uses YAML instruction files")
 
-        agent_type = get_known_agents()[agent_id]
+        agent_type = get_known_agents(RunContext())[agent_id]
         # Use first instruction pattern (strip glob wildcards for file creation)
         filename = agent_type.instruction_patterns[0].replace("**/", "")
         p = tmp_path / "proj"
@@ -453,7 +454,7 @@ class TestAgentMatrix:
     @pytest.mark.subsys_lint
     @pytest.mark.subsys_diagnostic
     @requires_rules
-    @pytest.mark.parametrize("agent_id", sorted(get_known_agents()))
+    @pytest.mark.parametrize("agent_id", sorted(get_known_agents(RunContext())))
     def test_agent_check_no_crash(self, agent_id: str, tmp_path: Path) -> None:
         """ails check --agent X must not crash on an empty project."""
         p = tmp_path / "proj"

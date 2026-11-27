@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
+
 
 class TestFileClassificationLoading:
     """Test that file_types load correctly from agent configs."""
@@ -18,7 +20,7 @@ class TestFileClassificationLoading:
         """Claude agent config should have file_types declarations."""
         from reporails_cli.core.classify import load_file_types
 
-        file_types = load_file_types("claude")
+        file_types = load_file_types(RunContext(), "claude")
         if not file_types:
             pytest.skip("Framework not installed (no agent config available)")
         type_names = {ft.name for ft in file_types}
@@ -30,7 +32,7 @@ class TestFileClassificationLoading:
         """Unknown agent should return empty list."""
         from reporails_cli.core.classify import load_file_types
 
-        result = load_file_types("nonexistent_agent_xyz")
+        result = load_file_types(RunContext(), "nonexistent_agent_xyz")
         assert result == []
 
     @pytest.mark.integration
@@ -39,7 +41,7 @@ class TestFileClassificationLoading:
         """Each file type must have at least one pattern."""
         from reporails_cli.core.classify import load_file_types
 
-        file_types = load_file_types("claude")
+        file_types = load_file_types(RunContext(), "claude")
         if not file_types:
             pytest.skip("Framework not installed (no agent config available)")
         for ft in file_types:
@@ -51,7 +53,7 @@ class TestFileClassificationLoading:
         """The 'main' file type should be marked as required."""
         from reporails_cli.core.classify import load_file_types
 
-        file_types = load_file_types("claude")
+        file_types = load_file_types(RunContext(), "claude")
         if not file_types:
             pytest.skip("Framework not installed (no agent config available)")
         main_types = [ft for ft in file_types if ft.name == "main"]
@@ -64,5 +66,5 @@ class TestFileClassificationLoading:
         """Empty string agent should return empty list."""
         from reporails_cli.core.classify import load_file_types
 
-        result = load_file_types("")
+        result = load_file_types(RunContext(), "")
         assert result == []

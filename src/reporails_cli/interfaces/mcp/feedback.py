@@ -116,7 +116,9 @@ def _new_kind_findings(
     return sorted(_sorted_findings(found), key=lambda c: str(c["rule"]) not in error_rules)
 
 
-def file_feedback(payload: JsonObject, target: Path, scan_root: Path, stored: JsonObject | None) -> list[JsonObject]:
+def file_feedback(
+    payload: JsonObject, target: Path, scan_root: Path, stored: JsonObject | None, home: Path
+) -> list[JsonObject]:
     """The `feedback` list for `validate(path=<file>)` on a snapshotted file: `target`'s own
     remaining findings from THIS single-file run, weakest-first (`impact_tier`: gate_mover ->
     conditional -> cosmetic -> ""), at most `_FEEDBACK_LIMIT`.
@@ -136,9 +138,10 @@ def file_feedback(payload: JsonObject, target: Path, scan_root: Path, stored: Js
     ahead of the rest, error severity first, so the cap never pushes it out. Empty when the
     run found nothing either way.
 
-    `stored` is the whole-project `validate` reply stored for `scan_root` (`None` when there is none).
+    `stored` is the whole-project `validate` reply stored for `scan_root` (`None` when there is none);
+    `home` is the user home a path under it is written relative to.
     """
-    rel = normalize_finding_path(str(target), scan_root)
+    rel = normalize_finding_path(str(target), scan_root, home=home)
     known_pairs = _project_workflow_rule_files(stored)
 
     def _counted(rule: JsonValue) -> bool:

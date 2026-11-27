@@ -31,7 +31,7 @@ def test_broken_memory_link_reports_the_real_markdown_link_rule(tmp_path: Path) 
     index = memory_dir / "MEMORY.md"
     index.write_text("# Memory\n\n- [Missing](missing.md) — never written\n", encoding="utf-8")
 
-    findings = validate_memory_files(_memory(index))
+    findings = validate_memory_files(_memory(index), tmp_path)
 
     assert len(findings) == 1
     assert findings[0].rule == "CORE:S:0056"
@@ -47,7 +47,7 @@ def test_memory_file_missing_frontmatter_reports_the_theory_label(tmp_path: Path
     index = memory_dir / "MEMORY.md"
     index.write_text("# Memory\n\n- [Example](feedback_example.md) — a note\n", encoding="utf-8")
 
-    findings = validate_memory_files(_memory(index))
+    findings = validate_memory_files(_memory(index), tmp_path)
 
     assert len(findings) == 1
     assert findings[0].rule == "memory_frontmatter"
@@ -66,7 +66,7 @@ def test_well_formed_memory_index_reports_nothing(tmp_path: Path) -> None:
     index = memory_dir / "MEMORY.md"
     index.write_text("# Memory\n\n- [Example](feedback_example.md) — a note\n", encoding="utf-8")
 
-    findings = validate_memory_files(_memory(index))
+    findings = validate_memory_files(_memory(index), tmp_path)
 
     assert findings == []
 
@@ -82,7 +82,7 @@ def test_memory_file_frontmatter_that_is_not_yaml_is_a_finding_on_its_index_line
     index = memory_dir / "MEMORY.md"
     index.write_text("# Memory\n\n- [Note](note.md) — a note\n", encoding="utf-8")
 
-    findings = validate_memory_files(_memory(index))
+    findings = validate_memory_files(_memory(index), tmp_path)
 
     assert len(findings) == 1
     assert findings[0].rule == "memory_frontmatter"
@@ -100,7 +100,7 @@ def test_memory_link_shown_as_code_is_not_a_link(tmp_path: Path) -> None:
     index = memory_dir / "MEMORY.md"
     index.write_text("# Memory\n\nWrite `[x](example.md)` like this.\n\n```\n[y](other.md)\n```\n", encoding="utf-8")
 
-    assert validate_memory_files(_memory(index)) == []
+    assert validate_memory_files(_memory(index), tmp_path) == []
 
 
 @pytest.mark.unit
@@ -113,8 +113,8 @@ def test_instruction_file_in_a_folder_named_memory_is_not_a_memory_index(tmp_pat
     (folder / "docs").mkdir()
     (folder / "docs" / "setup.md").write_text("No frontmatter.\n", encoding="utf-8")
 
-    assert validate_memory_files(_memory(index, "main")) == []
-    assert validate_memory_files(_memory(index, "memory")) != []
+    assert validate_memory_files(_memory(index, "main"), tmp_path) == []
+    assert validate_memory_files(_memory(index, "memory"), tmp_path) != []
 
 
 def _frontmatter_findings(tmp_path: Path, body: str) -> list[str]:
@@ -123,7 +123,7 @@ def _frontmatter_findings(tmp_path: Path, body: str) -> list[str]:
     (memory_dir / "note.md").write_text(body, encoding="utf-8")
     index = memory_dir / "MEMORY.md"
     index.write_text("- [Note](note.md)\n", encoding="utf-8")
-    return [f.message for f in validate_memory_files(_memory(index))]
+    return [f.message for f in validate_memory_files(_memory(index), tmp_path)]
 
 
 @pytest.mark.unit

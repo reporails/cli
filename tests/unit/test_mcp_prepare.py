@@ -35,13 +35,13 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     root.mkdir()
     (root / "CLAUDE.md").write_text("# Project\n\nAlways run the tests.\n", encoding="utf-8")
     monkeypatch.setattr(RunContext, "is_initialized", lambda _self: True)
-    monkeypatch.setattr(check_one, "model_refusal", lambda _fetch: None)
+    monkeypatch.setattr(check_one, "model_refusal", lambda _run, _fetch: None)
     return root
 
 
 def test_prepare_answers_the_number_of_mapped_files(project, monkeypatch):
     monkeypatch.setattr(check_one, "map_instruction_files", lambda *_a, **_k: _map(3))
-    assert prepare_for_path(str(project), None, project, no_models()) == {"files": 3}
+    assert prepare_for_path(RunContext(), str(project), None, project, no_models()) == {"files": 3}
 
 
 def test_prepare_builds_no_api_client_and_leaves_the_validate_state_alone(project, monkeypatch):
@@ -62,18 +62,18 @@ def test_prepare_builds_no_api_client_and_leaves_the_validate_state_alone(projec
 
 def test_prepare_passes_model_downloading_through_without_mapping(project, monkeypatch):
     reply = {"error": "model_downloading", "message": tools._MODEL_DOWNLOADING}
-    monkeypatch.setattr(check_one, "model_refusal", lambda _fetch: Refusal("model_downloading", "downloading"))
+    monkeypatch.setattr(check_one, "model_refusal", lambda _run, _fetch: Refusal("model_downloading", "downloading"))
 
     def refuse(*_a, **_k):
         raise AssertionError("no map while the model downloads")
 
     monkeypatch.setattr(check_one, "map_instruction_files", refuse)
-    assert prepare_for_path(str(project), None, project, no_models()) == reply
+    assert prepare_for_path(RunContext(), str(project), None, project, no_models()) == reply
 
 
 def test_prepare_answers_target_not_found_as_validate_does(project, monkeypatch):
     monkeypatch.setattr(check_one, "map_instruction_files", lambda *_a, **_k: _map(1))
-    reply = prepare_for_path(str(project), ["nope/missing.md"], project, no_models())
+    reply = prepare_for_path(RunContext(), str(project), ["nope/missing.md"], project, no_models())
     assert reply["error"] == "target_not_found"
 
 
@@ -89,12 +89,14 @@ def test_prepare_on_a_project_with_nothing_to_map_answers_zero(tmp_path, monkeyp
     empty = tmp_path / "empty"
     empty.mkdir()
     monkeypatch.setattr(RunContext, "is_initialized", lambda _self: True)
-    monkeypatch.setattr(check_one, "model_refusal", lambda _fetch: None)
-    assert prepare_for_path(str(empty), None, empty, no_models()) == {"files": 0}
+    monkeypatch.setattr(check_one, "model_refusal", lambda _run, _fetch: None)
+    assert prepare_for_path(RunContext(), str(empty), None, empty, no_models()) == {"files": 0}
 
 
 def test_prepare_names_a_missing_path(project):
-    assert prepare_for_path(str(project / "gone"), None, project, no_models())["error"].startswith("Path not found")
+    assert prepare_for_path(RunContext(), str(project / "gone"), None, project, no_models())["error"].startswith(
+        "Path not found"
+    )
 
 
 def test_prepare_answers_mapper_unavailable_when_no_map_comes_back(project, monkeypatch):
@@ -102,7 +104,7 @@ def test_prepare_answers_mapper_unavailable_when_no_map_comes_back(project, monk
         raise RuntimeError("no model")
 
     monkeypatch.setattr(check_one, "map_instruction_files", broken)
-    assert prepare_for_path(str(project), None, project, no_models()) == {
+    assert prepare_for_path(RunContext(), str(project), None, project, no_models()) == {
         "error": "mapper_unavailable",
         "mapper_error": "RuntimeError: no model",
     }
@@ -116,11 +118,11 @@ def test_prepare_maps_a_file_added_since_the_last_call(project, monkeypatch):
         return _map(len(files))
 
     monkeypatch.setattr(check_one, "map_instruction_files", record)
-    prepare_for_path(str(project), None, project, no_models())
+    prepare_for_path(RunContext(), str(project), None, project, no_models())
     rules = project / ".claude" / "rules"
     rules.mkdir(parents=True)
     (rules / "style.md").write_text("# Style\n\nUse snake_case for functions.\n", encoding="utf-8")
-    prepare_for_path(str(project), None, project, no_models())
+    prepare_for_path(RunContext(), str(project), None, project, no_models())
     assert "style.md" not in mapped[0]
     assert "style.md" in mapped[1]
 
@@ -135,5 +137,5 @@ def test_prepare_maps_only_the_files_the_targets_name_as_validate_checks_them(pr
         return _map(len(files))
 
     monkeypatch.setattr(check_one, "map_instruction_files", record)
-    prepare_for_path(str(project), ["prompts/review.md"], project, no_models())
+    prepare_for_path(RunContext(), str(project), ["prompts/review.md"], project, no_models())
     assert mapped == [["review.md"]]

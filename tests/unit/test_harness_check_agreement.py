@@ -37,7 +37,7 @@ def _package_rule(pkg: Path, slug: str, rule_id: str, check_id: str, pattern: st
 
 def _result(tmp_path: Path, pkg: Path, rule_id: str) -> HarnessResult:
     root = _copy_rules(tmp_path)
-    results = run_harness(root, package_roots=[pkg], models=no_models())
+    results = run_harness(RunContext(), root, package_roots=[pkg], models=no_models())
     return next(r for r in results if r.rule_id == rule_id)
 
 
@@ -56,7 +56,7 @@ def test_ails_check_does_not_run_a_misnamed_mechanical_check(tmp_path: Path) -> 
     classified = [ClassifiedFile(path=tmp_path / "CLAUDE.md", file_type="main")]  # missing: file_exists fires
 
     violations = run_mechanical_checks(
-        {rule.id: rule}, tmp_path, classified, exclusions=load_run_exclusions(RunContext(), tmp_path)
+        RunContext(), {rule.id: rule}, tmp_path, classified, exclusions=load_run_exclusions(RunContext(), tmp_path)
     )
 
     assert violations == []

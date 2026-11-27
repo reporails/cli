@@ -379,7 +379,7 @@ def test_stamping_served_tiers_without_a_workflow_returns_the_same_result():
     from reporails_cli.core.platform.runtime.merger import stamp_served_tiers
 
     result = CombinedResult()
-    assert stamp_served_tiers(result) is result
+    assert stamp_served_tiers(result, home=RunContext().home().user_home) is result
 
 
 @pytest.mark.unit

@@ -29,11 +29,13 @@ from reporails_cli.core.platform.dto.ruleset import Atom
 
 if TYPE_CHECKING:
     from reporails_cli.core.mapper.onnx_embedder import OnnxEmbedder
+    from reporails_cli.core.platform.config.run_context import RunContext
 
 
 def split_over_merged_atoms(
     atoms: list[Atom],
     encoder: OnnxEmbedder,
+    run: RunContext,
     recharge: Callable[[list[Atom]], None] | None = None,
 ) -> tuple[list[Atom], int]:
     """Split over-merged atoms into per-clause sub-atoms; re-index positions.
@@ -77,7 +79,7 @@ def split_over_merged_atoms(
         plains = clauses
         if atom.plain_text:
             clauses = reformat_spans(atom.text, atom.plain_text, clauses)
-        subs = [build_split_atom(c, atom, plain_sent=pl) for c, pl in zip(clauses, plains, strict=True)]
+        subs = [build_split_atom(c, atom, run, plain_sent=pl) for c, pl in zip(clauses, plains, strict=True)]
         keep_lead_in_on_last(subs)
         result.extend(subs)
         fresh.extend(subs)

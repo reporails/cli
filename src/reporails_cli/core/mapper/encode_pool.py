@@ -22,23 +22,25 @@ from __future__ import annotations
 import os
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from typing import TYPE_CHECKING
 
-from reporails_cli.core.platform.config.bootstrap import env_int
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
 
 
 def _cpu_count() -> int:
     return os.cpu_count() or 1
 
 
-def encode_pool_workers() -> int:
-    """Thread-pool size for the per-bucket encode. Default = cpu_count, min 1."""
-    workers = env_int("AILS_MAP_ENCODE_WORKERS")
+def encode_pool_workers(run: RunContext) -> int:
+    """Thread-pool size for the per-bucket encode: the run's encode-worker setting, else cpu_count; min 1."""
+    workers = run.environment().encode_workers
     if workers is not None:
         return max(1, workers)
     return max(1, _cpu_count())
 
 
-def ort_intra_threads() -> int:
+def ort_intra_threads(run: RunContext) -> int:
     """Intra-op thread count for an ONNX session, coordinated with the pool.
 
     An explicit ``AILS_ORT_THREADS`` wins (shard workers pin it to 1). Otherwise:
@@ -47,20 +49,19 @@ def ort_intra_threads() -> int:
     intra-op threads so the serial path still spreads across cores. Either way
     ``pool * intra_op ~= cpu_count``.
     """
-    threads = env_int("AILS_ORT_THREADS")
+    threads = run.environment().ort_threads
     if threads is not None:
         return max(1, threads)
-    return 1 if encode_pool_workers() > 1 else _cpu_count()
+    return 1 if encode_pool_workers(run) > 1 else _cpu_count()
 
 
-def run_buckets[T](tasks: list[Callable[[], T]], on_done: Callable[[int], None] | None = None) -> list[T]:
-    """Run per-bucket callables, returning results in submission order.
+def run_buckets[T](workers: int, tasks: list[Callable[[], T]], on_done: Callable[[int], None] | None = None) -> list[T]:
+    """Run per-bucket callables on a pool of `workers` threads, returning results in submission order.
 
-    Serial when the pool is disabled or there is only one bucket; otherwise
+    Serial when `workers` is 1 or there is only one bucket; otherwise
     concurrent over a bounded thread pool. ``on_done(index)`` is called once per
     finished task, always from the calling thread, in completion order.
     """
-    workers = encode_pool_workers()
     if workers <= 1 or len(tasks) <= 1:
         results: list[T] = []
         for i, t in enumerate(tasks):

@@ -18,7 +18,7 @@ from reporails_cli.core.platform.dto.diagnostics import FileAnalysis, FindingIte
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
 from reporails_cli.core.platform.runtime.merger import normalize_finding_path
-from reporails_cli.formatters.text.display_constants import HEALTH_BAR_WIDTH, skill_lookup
+from reporails_cli.formatters.text.display_constants import HEALTH_BAR_WIDTH
 from reporails_cli.formatters.text.health import SurfaceHealth, count_tag, mean_display_score
 from reporails_cli.formatters.text.score import score_color
 from reporails_cli.formatters.text.verdict import _score_bar
@@ -29,8 +29,9 @@ console = Console()
 def compute_item_scores(
     result: CombinedResult,
     ruleset_map: RulesetMap | None,
-    project_root: Path | str | None = None,
-    skill_of: dict[str, str] | None = None,
+    project_root: Path,
+    home: Path,
+    skill_of: dict[str, str] | None,
 ) -> list[SurfaceHealth]:
     """Per-item health scores — name + bar per skill folder or per other scanned file.
 
@@ -43,16 +44,14 @@ def compute_item_scores(
 
     if ruleset_map is None:
         return []
-    root = Path(project_root) if project_root is not None else Path.cwd()
-    skill_of = skill_lookup(ruleset_map, root) if skill_of is None else skill_of
 
     findings_by_file: dict[str, list[FindingItem]] = {}
     for f in result.findings:
-        findings_by_file.setdefault(normalize_finding_path(f.file, root), []).append(f)
+        findings_by_file.setdefault(normalize_finding_path(f.file, project_root, home=home), []).append(f)
     # Server per-file paths are absolute; normalize to the same project-relative
     # key space as `rel` so the per-file display_score lookup matches.
     analysis_by_file: dict[str, FileAnalysis] = {
-        normalize_finding_path(fa.file, root): fa for fa in result.per_file_analysis
+        normalize_finding_path(fa.file, project_root, home=home): fa for fa in result.per_file_analysis
     }
 
     try:
@@ -63,7 +62,7 @@ def compute_item_scores(
     # skill folder shares one key.
     members: dict[str, dict[str, None]] = {}
     for fr in files:
-        rel = normalize_finding_path(str(fr.path), root)
+        rel = normalize_finding_path(str(fr.path), project_root, home=home)
         members.setdefault((skill_of or {}).get(rel, rel), {})[rel] = None
     names = _item_names(members, skill_of or {})
 

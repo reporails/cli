@@ -11,6 +11,7 @@ import pytest
 
 from reporails_cli.core.mapper.instructions import instruction_texts
 from reporails_cli.core.mapper.parse import tokenize
+from reporails_cli.core.platform.config.run_context import RunContext
 
 
 @pytest.mark.unit
@@ -44,7 +45,7 @@ def test_a_backticked_span_counts_its_own_subword_tokens_not_one() -> None:
     named 7-word instruction (`` `pytest tests/unit` `` counted as one) read as terse.
     The span's interior text now counts its own subword tokens.
     """
-    (atom,) = tokenize("Run `pytest tests/unit` before you commit any change.")
+    (atom,) = tokenize("Run `pytest tests/unit` before you commit any change.", RunContext())
     assert atom.token_count == 13
 
 
@@ -55,7 +56,7 @@ def test_a_backticked_span_counts_its_own_subword_tokens_not_one() -> None:
 )
 @pytest.mark.requires_model
 def test_a_task_checkbox_is_not_a_word_of_its_item(item: str) -> None:
-    (atom,) = tokenize(item)
+    (atom,) = tokenize(item, RunContext())
     assert atom.text == "Cite the evidence for every finding."
     # Subword count of "Cite the evidence for every finding." (bundled tokenizer): 7 pieces
     # including the closing period, not a bare 6-word split — the checkbox marker itself
@@ -79,6 +80,6 @@ def test_a_task_checkbox_is_not_a_word_of_its_item(item: str) -> None:
 )
 def test_a_length_counts_the_instruction_without_its_formatting(formatted: str, plain: str) -> None:
     """An emphasis, bold, link or code-span wrap adds no tokens to the length."""
-    (a,) = tokenize(formatted)
-    (b,) = tokenize(plain)
+    (a,) = tokenize(formatted, RunContext())
+    (b,) = tokenize(plain, RunContext())
     assert a.token_count == b.token_count == 7

@@ -96,10 +96,10 @@ def count_rules(rules: Iterable[str]) -> dict[str, int]:
     return dict(Counter(rules))
 
 
-def file_scores(result: CombinedResult, root: Path) -> dict[str, float]:
+def file_scores(result: CombinedResult, root: Path, home: Path) -> dict[str, float]:
     """The 0-10 score of each scored file of `result` by its path relative to `root`; empty offline."""
     return {
-        normalize_finding_path(fa.file, root): float(fa.display_score)
+        normalize_finding_path(fa.file, root, home=home): float(fa.display_score)
         for fa in result.per_file_analysis
         if fa.display_score is not None
     }
@@ -113,6 +113,8 @@ def heal_regressions(result: CombinedResult, root: Path, run: RunContext) -> tup
         return ()
     rules_of: dict[str, list[str]] = {}
     for finding in result.findings:
-        rules_of.setdefault(normalize_finding_path(finding.file, root), []).append(finding.rule)
+        rules_of.setdefault(normalize_finding_path(finding.file, root, home=run.home().user_home), []).append(
+            finding.rule
+        )
     counts = {name: count_rules(rules) for name, rules in rules_of.items()}
-    return regressions(record, file_scores(result, root), counts)
+    return regressions(record, file_scores(result, root, run.home().user_home), counts)

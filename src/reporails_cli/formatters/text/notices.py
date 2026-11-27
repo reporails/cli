@@ -20,7 +20,7 @@ from rich.markup import escape
 from rich.text import Text
 
 from reporails_cli.core.platform.dto.diagnostics import Notice
-from reporails_cli.formatters.text.chars import ASCII_MODE, get_chars
+from reporails_cli.formatters.text.chars import get_chars
 from reporails_cli.formatters.text.funnel_cta import LINK_SCHEMES
 
 
@@ -71,16 +71,15 @@ def _print_body(console: Console, lines: list[str], width: int, *, block: bool =
         console.print(indent + Text.from_markup(link, emoji=False), soft_wrap=True)
 
 
-def print_notices(console: Console, notices: Iterable[Notice], *, ascii_mode: bool | None = None) -> None:
+def print_notices(console: Console, notices: Iterable[Notice], *, ascii_mode: bool) -> None:
     """Print `notices` on `console`: the text indented two spaces, wrapped lines too; a link on one line.
 
     One blank line separates consecutive notices. An announcement's text wraps within its rules.
 
-    `ascii_mode` None follows `AILS_ASCII`.
+    `ascii_mode` selects the ASCII marks and drops the colour styling.
     """
-    ascii_on = ASCII_MODE if ascii_mode is None else ascii_mode
-    chars = get_chars(ascii_on)
-    styled = console.is_terminal and not console.no_color and not ascii_on
+    chars = get_chars(ascii_mode)
+    styled = console.is_terminal and not console.no_color and not ascii_mode
     width = max(console.width - 2, 1)
     rule_width = max(min(console.width - 2, _RULE_MAX), 1)
     rule = Text("  " + chars["sep"] * rule_width, style=_RULE_STYLE)

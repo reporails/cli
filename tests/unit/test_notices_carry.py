@@ -89,7 +89,7 @@ def _lint(status: int, body: Any, headers: dict[str, str], *, key: str = "") -> 
     ):
         client = ails_client("https://example.test", tier="pro")
         client.api_key = key
-        return client.lint(_map(), root=Path("/tmp/notices-carry-root"))
+        return client.lint(_map(), root=Path("/tmp/notices-carry-root"), home=Path("/nonexistent-home"))
 
 
 def _ok_body() -> dict[str, Any]:
@@ -136,12 +136,15 @@ def test_assemble_result_puts_notices_on_the_result(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
-def test_json_carries_every_notice_and_an_empty_list_when_none() -> None:
+def test_json_carries_every_notice_and_an_empty_list_when_none(tmp_path: Path) -> None:
     data = json_formatter.format_combined_result(
-        CombinedResult(reply=ServerReply(notices=(WARN, INFO))), ruleset_map=None
+        RunContext(), CombinedResult(reply=ServerReply(notices=(WARN, INFO))), tmp_path, ruleset_map=None
     )
     assert data["notices"] == RAW
-    assert json_formatter.format_combined_result(CombinedResult(), ruleset_map=None)["notices"] == []
+    assert (
+        json_formatter.format_combined_result(RunContext(), CombinedResult(), tmp_path, ruleset_map=None)["notices"]
+        == []
+    )
 
 
 @pytest.mark.unit
@@ -156,7 +159,11 @@ def test_mcp_validate_payload_carries_notices_and_the_funnel_error(
     ruleset_map = _map()
     scope = Scope(tmp_path, None, [], "claude", [], {}, LeftOut(((), ()), no_exclusions(tmp_path)), ProjectConfig())
     result, funnel_error = check_one.check_and_assemble(RunContext(), scope, ruleset_map, lint=ServerLint("free"))
-    payload = tools._attach_funnel(json_formatter.format_combined_result(result, ruleset_map=ruleset_map), funnel_error)
+    payload = tools._attach_funnel(
+        json_formatter.format_combined_result(RunContext(), result, tmp_path, ruleset_map=ruleset_map),
+        funnel_error,
+        RunContext(),
+    )
     from reporails_cli.formatters import mcp as mcp_formatter
 
     bounded = mcp_formatter.bound_validate_payload(RunContext(), payload)
@@ -237,7 +244,7 @@ def test_key_rejected_within_two_minutes_of_sign_in_reads_as_a_delay(server_reac
     assert err is not None
     assert err.error == "invalid_api_key"
     assert STILL_REACHING in err.message
-    assert STILL_REACHING in plain_cta(err)
+    assert STILL_REACHING in plain_cta(err, RunContext())
 
 
 @pytest.mark.unit

@@ -12,11 +12,10 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.eventbus import port, store
-from reporails_cli.core.eventbus.dispatcher import record_payload
+from reporails_cli.core.eventbus import dispatcher, port, store
 from reporails_cli.core.eventbus.query import read_events
 from reporails_cli.core.pipeline import expected_loads
-from reporails_cli.core.platform.config.bootstrap import get_xray_log_dir
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.events import EventRecord, ToolUse
 
@@ -47,14 +46,25 @@ EXPECTED = [
 ]
 
 
+def _folder() -> Path:
+    return RunContext().home().xray_log_dir
+
+
+def _record(agent: str, raw: bytes | str) -> None:
+    run = RunContext()
+    dispatcher.record_payload(
+        run.home().xray_log_dir, agent, raw, now=run.now, cleanup_days=run.claude().claude_cleanup_period_days
+    )
+
+
 def _lines(session: str = SESSION) -> list[JsonObject]:
-    return [json.loads(line) for line in store.events_path(session).read_text().splitlines()]
+    return [json.loads(line) for line in store.events_path(_folder(), session).read_text().splitlines()]
 
 
 @pytest.mark.parametrize(("row", "expected"), list(zip(ROWS, EXPECTED, strict=True)))
 def test_each_row_resolves_correctly(row: str, expected: tuple[object, ...]) -> None:
-    record_payload("claude", row)
-    (record,), _ = read_events(SESSION, 0)
+    _record("claude", row)
+    (record,), _ = read_events(_folder(), SESSION, 0)
     kind, tool, use_id, paths, sub, source = expected
     used = record.tool or ToolUse()
     got_paths = (used.path,) if used.path else ()
@@ -74,16 +84,16 @@ def test_each_row_resolves_correctly(row: str, expected: tuple[object, ...]) -> 
 
 def test_the_whole_session_reads_back_in_order_and_resumes_from_an_offset() -> None:
     for row in ROWS:
-        record_payload("claude", row)
-    records, nxt = read_events(SESSION, 0)
+        _record("claude", row)
+    records, nxt = read_events(_folder(), SESSION, 0)
     assert [r.event for r in records] == [e[0] for e in EXPECTED]
-    size = store.events_path(SESSION).stat().st_size
+    size = store.events_path(_folder(), SESSION).stat().st_size
     assert nxt == size
-    thirteenth = sum(len(line) + 1 for line in store.events_path(SESSION).read_bytes().split(b"\n")[:13])
-    tail, nxt2 = read_events(SESSION, thirteenth)
+    thirteenth = sum(len(line) + 1 for line in store.events_path(_folder(), SESSION).read_bytes().split(b"\n")[:13])
+    tail, nxt2 = read_events(_folder(), SESSION, thirteenth)
     assert [r.event for r in tail] == ["post_compact", "session_end"]
     assert nxt2 == size
-    assert read_events(SESSION, size) == ([], size)
+    assert read_events(_folder(), SESSION, size) == ([], size)
 
 
 def store_record() -> JsonObject:
@@ -92,21 +102,21 @@ def store_record() -> JsonObject:
 
 def test_a_torn_last_line_is_skipped() -> None:
     for row in ROWS[:3]:
-        record_payload("claude", row)
-    with store.events_path(SESSION).open("ab") as fh:
+        _record("claude", row)
+    with store.events_path(_folder(), SESSION).open("ab") as fh:
         fh.write(json.dumps(store_record()).encode())
-    records, nxt = read_events(SESSION, 0)
+    records, nxt = read_events(_folder(), SESSION, 0)
     assert len(records) == 3
-    assert nxt == store.events_path(SESSION).read_bytes().rfind(b"\n") + 1
-    with store.events_path(SESSION).open("ab") as fh:
+    assert nxt == store.events_path(_folder(), SESSION).read_bytes().rfind(b"\n") + 1
+    with store.events_path(_folder(), SESSION).open("ab") as fh:
         fh.write(b"\n")
-    assert len(read_events(SESSION, nxt)[0]) == 1
+    assert len(read_events(_folder(), SESSION, nxt)[0]) == 1
 
 
 def test_no_content_leaks_into_the_log() -> None:
     for row in ROWS:
-        record_payload("claude", row)
-    stored = store.events_path(SESSION).read_text()
+        _record("claude", row)
+    stored = store.events_path(_folder(), SESSION).read_text()
     payloads = [json.loads(r) for r in ROWS]
     secrets = [
         payloads[1]["prompt"],
@@ -131,8 +141,8 @@ def test_a_non_path_tool_gets_no_path() -> None:
         "tool_input": {"file_path": "/x/y.ipynb", "notebook_path": "/x/y.ipynb"},
         "tool_use_id": "toolu_1",
     }
-    record_payload("claude", json.dumps(payload))
-    (record,), _ = read_events(SESSION, 0)
+    _record("claude", json.dumps(payload))
+    (record,), _ = read_events(_folder(), SESSION, 0)
     assert record.tool == ToolUse("NotebookEdit", "toolu_1", None)
 
 
@@ -147,26 +157,26 @@ def test_a_non_path_tool_gets_no_path() -> None:
     ],
 )
 def test_refusals_are_recorded_never_raised(agent: str, raw: bytes | str, session: str, reason: str) -> None:
-    record_payload(agent, raw)
-    (record,), _ = read_events(session, 0)
+    _record(agent, raw)
+    (record,), _ = read_events(_folder(), session, 0)
     assert record.event == "refusal" and record.agent == agent
     assert record.refusal is not None and reason in record.refusal
     assert record.tool is None
 
 
 def test_an_unwritable_store_never_raises() -> None:
-    folder = get_xray_log_dir()
+    folder = _folder()
     folder.parent.mkdir(parents=True, exist_ok=True)
     folder.write_text("a file where the folder should be")
-    record_payload("claude", ROWS[0])
-    record_payload("claude", b"garbage")
+    _record("claude", ROWS[0])
+    _record("claude", b"garbage")
     assert folder.read_text() == "a file where the folder should be"
 
 
 class _OtherAdapter:
     agent = "other"
 
-    def resolve(self, payload: JsonObject) -> list[EventRecord]:
+    def resolve(self, payload: JsonObject, time: str) -> list[EventRecord]:
         return [
             EventRecord(agent="other", event="pre_tool", session_id=str(payload["sid"]), time="t", tool=ToolUse("X"))
         ]
@@ -175,9 +185,9 @@ class _OtherAdapter:
 def test_a_second_adapter_needs_no_dispatcher_change(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(port, "ADAPTERS", dict(port.ADAPTERS))
     port.register(_OtherAdapter())
-    record_payload("claude", ROWS[0])
-    record_payload("other", json.dumps({"sid": SESSION}))
-    records, _ = read_events(SESSION, 0)
+    _record("claude", ROWS[0])
+    _record("other", json.dumps({"sid": SESSION}))
+    records, _ = read_events(_folder(), SESSION, 0)
     assert [(r.agent, r.event) for r in records] == [("claude", "session_start"), ("other", "pre_tool")]
     assert len(_lines()) == 2
 
@@ -194,9 +204,9 @@ def test_a_subscriber_receives_the_records_the_store_wrote_in_order() -> None:
     seen: list[EventRecord] = []
     port.subscribe(seen.append)
     for row in ROWS[:4]:
-        record_payload("claude", row)
-    record_payload("nosuch", ROWS[0])
-    stored, _ = read_events(SESSION, 0)
+        _record("claude", row)
+    _record("nosuch", ROWS[0])
+    stored, _ = read_events(_folder(), SESSION, 0)
     assert seen[:4] == stored[:4] and len(stored) == 5
     assert seen[4].event == "refusal" and seen == stored
 
@@ -208,26 +218,26 @@ def test_a_raising_subscriber_does_not_stop_the_store_write(subscribers: list[po
     seen: list[EventRecord] = []
     subscribers.insert(0, boom)
     port.subscribe(seen.append)
-    record_payload("claude", ROWS[1])
-    assert [r.event for r in read_events(SESSION, 0)[0]] == ["prompt_submit"]
+    _record("claude", ROWS[1])
+    assert [r.event for r in read_events(_folder(), SESSION, 0)[0]] == ["prompt_submit"]
     assert len(seen) == 1
 
 
 def test_session_ids_are_reduced_to_a_safe_file_name() -> None:
-    path = store.events_path("../../etc/pass wd")
-    assert path.parent == get_xray_log_dir()
+    path = store.events_path(_folder(), "../../etc/pass wd")
+    assert path.parent == _folder()
     assert path.name == "etcpasswd.events.jsonl"
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows has no POSIX permission bits")
 def test_the_folder_is_private_and_the_file_is_0600() -> None:
-    record_payload("claude", ROWS[1])
-    assert stat.S_IMODE(get_xray_log_dir().stat().st_mode) == 0o700
-    assert stat.S_IMODE(store.events_path(SESSION).stat().st_mode) == 0o600
+    _record("claude", ROWS[1])
+    assert stat.S_IMODE(_folder().stat().st_mode) == 0o700
+    assert stat.S_IMODE(store.events_path(_folder(), SESSION).stat().st_mode) == 0o600
 
 
 def test_prune_sweeps_both_log_kinds_by_session() -> None:
-    folder = get_xray_log_dir()
+    folder = _folder()
     folder.mkdir(parents=True, mode=0o700)
     old = {"olds.events.jsonl", "olds.1700000000000.0.jsonl", "olds.1700000000000.1.jsonl"}
     new = {"news.events.jsonl", "news.1700000000000.0.jsonl", "notes.txt"}
@@ -236,28 +246,28 @@ def test_prune_sweeps_both_log_kinds_by_session() -> None:
     stale = time.time() - 40 * 86400
     for name in old:
         os.utime(folder / name, (stale, stale))
-    store.prune(None)
+    store.prune(_folder(), None, now=time.time(), cleanup_days=RunContext().claude().claude_cleanup_period_days)
     assert sorted(p.name for p in folder.iterdir()) == sorted(new)
 
 
 def test_a_session_start_prunes_the_old_sessions() -> None:
-    folder = get_xray_log_dir()
+    folder = _folder()
     folder.mkdir(parents=True, mode=0o700)
     victim = folder / "olds.events.jsonl"
     victim.write_text("{}\n")
     stale = time.time() - 40 * 86400
     os.utime(victim, (stale, stale))
-    record_payload("claude", ROWS[0])
+    _record("claude", ROWS[0])
     assert not victim.exists()
-    assert store.events_path(SESSION).exists()
+    assert store.events_path(_folder(), SESSION).exists()
 
 
 class _StartThenPromptAdapter:
     agent = "other"
 
-    def resolve(self, payload: JsonObject) -> list[EventRecord]:
+    def resolve(self, payload: JsonObject, time: str) -> list[EventRecord]:
         return [
-            EventRecord(agent="other", event=kind, session_id=SESSION, time="t")
+            EventRecord(agent="other", event=kind, session_id=SESSION, time=time)
             for kind in ("session_start", "prompt_submit")
         ]
 
@@ -270,8 +280,8 @@ def test_a_malformed_remote_settings_cache_does_not_stop_the_records_of_a_payloa
     cache = Path.home() / ".claude" / "remote-settings.json"
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text("{not json")
-    record_payload("other", "{}")
-    assert [r.event for r in read_events(SESSION, 0)[0]] == ["session_start", "prompt_submit"]
+    _record("other", "{}")
+    assert [r.event for r in read_events(_folder(), SESSION, 0)[0]] == ["session_start", "prompt_submit"]
     assert sum("remote-settings.json" in m for m in caplog.messages) == 1
 
 

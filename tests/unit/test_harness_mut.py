@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.lint.harness import HarnessStatus, RuleInfo, fixture_mapper, run_rule
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import FileTypeDeclaration
 from tests.fake_models import no_models
 
@@ -102,7 +103,13 @@ def test_expect_present_without_finding_fails(tmp_path: Path) -> None:
     rd = _rule_dir(tmp_path, "present-nofind")
     _pass(rd, "# nothing relevant\n")
     _checks_yml(rd, _one_pattern("CORE.S.0001.check", "Commands"))
-    result = run_rule(_info(rd, [_det_check(expect="present")]), [], fixture_mapper(no_models()), frozenset())
+    result = run_rule(
+        RunContext(),
+        _info(rd, [_det_check(expect="present")]),
+        [],
+        fixture_mapper(RunContext(), no_models()),
+        frozenset(),
+    )
     assert result.status == HarnessStatus.FAILED
 
 
@@ -114,7 +121,13 @@ def test_expect_absent_with_finding_fails(tmp_path: Path) -> None:
     rd = _rule_dir(tmp_path, "absent-find")
     _pass(rd, "# Commands appear here\n")
     _checks_yml(rd, _one_pattern("CORE.S.0001.check", "Commands"))
-    result = run_rule(_info(rd, [_det_check(expect="absent")]), [], fixture_mapper(no_models()), frozenset())
+    result = run_rule(
+        RunContext(),
+        _info(rd, [_det_check(expect="absent")]),
+        [],
+        fixture_mapper(RunContext(), no_models()),
+        frozenset(),
+    )
     assert result.status == HarnessStatus.FAILED
 
 
@@ -136,7 +149,7 @@ def test_fail_fixture_without_violation_is_failed(tmp_path: Path) -> None:
         "check": "file_exists",
         "args": {"path": "**/*.md"},
     }
-    result = run_rule(_info(rd, [check]), [], fixture_mapper(no_models()), frozenset())
+    result = run_rule(RunContext(), _info(rd, [check]), [], fixture_mapper(RunContext(), no_models()), frozenset())
     assert result.status == HarnessStatus.FAILED
     assert _fail_run(result).passed is True
 
@@ -149,7 +162,13 @@ def test_deterministic_fail_checkrun_is_passed_true(tmp_path: Path) -> None:
     _rule_md(rd)
     _fail(rd, "# Commands here\n")
     _checks_yml(rd, _one_pattern("CORE.S.0001.check", "Commands"))
-    result = run_rule(_info(rd, [_det_check(expect="present")]), _MAIN, fixture_mapper(no_models()), frozenset())
+    result = run_rule(
+        RunContext(),
+        _info(rd, [_det_check(expect="present")]),
+        _MAIN,
+        fixture_mapper(RunContext(), no_models()),
+        frozenset(),
+    )
     assert _fail_run(result).passed is True
 
 
@@ -164,7 +183,7 @@ def test_content_query_passes_on_pass_fixture(tmp_path: Path) -> None:
     rd = _rule_dir(tmp_path, "cq-pass")
     _pass(rd, "# ok\n")
     check = {"id": "CORE.S.0001.cq", "type": "content_query", "severity": "medium"}
-    result = run_rule(_info(rd, [check]), [], fixture_mapper(no_models()), frozenset())
+    result = run_rule(RunContext(), _info(rd, [check]), [], fixture_mapper(RunContext(), no_models()), frozenset())
     assert result.status == HarnessStatus.PASSED
     run = _pass_run(result)
     assert run.passed is True
@@ -180,7 +199,7 @@ def test_content_query_fail_fixture_finds_no_violation(tmp_path: Path) -> None:
     rd = _rule_dir(tmp_path, "cq-fail")
     _fail(rd, "# ok\n")
     check = {"id": "CORE.S.0001.cq", "type": "content_query", "severity": "medium"}
-    result = run_rule(_info(rd, [check]), [], fixture_mapper(no_models()), frozenset())
+    result = run_rule(RunContext(), _info(rd, [check]), [], fixture_mapper(RunContext(), no_models()), frozenset())
     assert result.status == HarnessStatus.FAILED
     assert "content_query" in _fail_run(result).message
 
@@ -208,7 +227,13 @@ def test_excluded_fixture_file_is_not_scanned(tmp_path: Path) -> None:
     )
     # expect=present: the match lives only in the excluded file, so a correctly
     # filtered scan finds nothing → FAILED; letting .gitkeep through → PASSED.
-    result = run_rule(_info(rd, [_det_check(expect="present")]), [], fixture_mapper(no_models()), frozenset())
+    result = run_rule(
+        RunContext(),
+        _info(rd, [_det_check(expect="present")]),
+        [],
+        fixture_mapper(RunContext(), no_models()),
+        frozenset(),
+    )
     assert result.status == HarnessStatus.FAILED
 
 
@@ -224,7 +249,13 @@ def test_a_pass_fixture_the_match_selects_nothing_in_fails_naming_the_match(tmp_
     _pass(rd, "# clean\n", name="NOTES.md")  # the rule matches `type: main` (CLAUDE.md); this file is not one
     _checks_yml(rd, _one_pattern("CORE.S.0001.check", "Commands"))
 
-    result = run_rule(_info(rd, [_det_check(expect="absent")]), _MAIN, fixture_mapper(no_models()), frozenset())
+    result = run_rule(
+        RunContext(),
+        _info(rd, [_det_check(expect="absent")]),
+        _MAIN,
+        fixture_mapper(RunContext(), no_models()),
+        frozenset(),
+    )
 
     assert result.status == HarnessStatus.FAILED
     run = _pass_run(result)
@@ -245,7 +276,7 @@ def test_a_check_id_the_rule_does_not_own_is_an_error_and_is_not_run(tmp_path: P
     _checks_yml(rd, _one_pattern("no-todo", "TODO"))
     info = _info(rd, [_det_check("no-todo")], rule_id="ACME:S:0001")
 
-    result = run_rule(info, _MAIN, fixture_mapper(no_models()), frozenset())
+    result = run_rule(RunContext(), info, _MAIN, fixture_mapper(RunContext(), no_models()), frozenset())
 
     read = read_rule(rd / "rule.md")
     assert read is not None
@@ -266,7 +297,13 @@ def test_a_fail_fixture_the_match_selects_nothing_in_is_not_a_violation(tmp_path
     _fail(rd, "# Commands\n", name="NOTES.md")  # not a `type: main` file
     _checks_yml(rd, _one_pattern("CORE.S.0001.check", "Commands"))
 
-    result = run_rule(_info(rd, [_det_check(expect="present")]), _MAIN, fixture_mapper(no_models()), frozenset())
+    result = run_rule(
+        RunContext(),
+        _info(rd, [_det_check(expect="present")]),
+        _MAIN,
+        fixture_mapper(RunContext(), no_models()),
+        frozenset(),
+    )
 
     assert result.status == HarnessStatus.FAILED
     assert "no check detected a violation" in result.messages[0]

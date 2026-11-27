@@ -7,13 +7,14 @@ from pathlib import Path
 
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.events import EventRecord, TokenUsage
 from reporails_cli.core.platform.dto.xray_build import SourceTable
 from reporails_cli.core.xray.cost import agent_cost, load_price_list, prices_for, reply_cost
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
 
-NO_SOURCES = SourceTable((), Path(), {}, {})
+NO_SOURCES = SourceTable((), Path(), RunContext().expand_user, {}, {})
 T0 = datetime(2026, 11, 1, 10, 0, 0, tzinfo=UTC)
 
 

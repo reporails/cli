@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.cache.hashing import file_bytes_digest
+from reporails_cli.core.platform.config.run_context import RunContext
 
 # ---------------------------------------------------------------------------
 # file_bytes_digest
@@ -259,7 +260,9 @@ class TestFullMapIdentity:
         b = tmp_path / "b.md"
         a.write_text("alpha content")
         b.write_text("beta content")
-        assert compute_identity([a, b], root=tmp_path) == compute_identity([b, a], root=tmp_path)
+        assert compute_identity([a, b], RunContext(), root=tmp_path) == compute_identity(
+            [b, a], RunContext(), root=tmp_path
+        )
 
     @pytest.mark.unit
     @pytest.mark.subsys_caching
@@ -268,9 +271,9 @@ class TestFullMapIdentity:
 
         a = tmp_path / "a.md"
         a.write_text("original")
-        before = compute_identity([a], root=tmp_path)
+        before = compute_identity([a], RunContext(), root=tmp_path)
         a.write_text("edited")
-        assert compute_identity([a], root=tmp_path) != before
+        assert compute_identity([a], RunContext(), root=tmp_path) != before
 
     @pytest.mark.unit
     @pytest.mark.subsys_caching
@@ -283,7 +286,9 @@ class TestFullMapIdentity:
         b = tmp_path / "b.md"
         a.write_text("alpha")
         b.write_text("beta")
-        assert compute_identity([a], root=tmp_path) != compute_identity([a, b], root=tmp_path)
+        assert compute_identity([a], RunContext(), root=tmp_path) != compute_identity(
+            [a, b], RunContext(), root=tmp_path
+        )
 
     @pytest.mark.unit
     @pytest.mark.subsys_caching
@@ -293,9 +298,9 @@ class TestFullMapIdentity:
         a = tmp_path / "a.md"
         a.write_text("alpha")
         monkeypatch.setattr(full_map_cache, "EMBEDDING_MODEL", "m1")
-        first = full_map_cache.compute_identity([a], root=tmp_path)
+        first = full_map_cache.compute_identity([a], RunContext(), root=tmp_path)
         monkeypatch.setattr(full_map_cache, "EMBEDDING_MODEL", "m2")
-        assert full_map_cache.compute_identity([a], root=tmp_path) != first
+        assert full_map_cache.compute_identity([a], RunContext(), root=tmp_path) != first
 
     @pytest.mark.unit
     @pytest.mark.subsys_caching
@@ -318,14 +323,14 @@ class TestFullMapIdentity:
             "agent: cursor\nfile_types:\n  rules:\n    loading: on_demand\n"
             '    detection:\n      project:\n        patterns: [".cursor/rules/**/*.mdc"]\n'
         )
-        monkeypatch.setattr("reporails_cli.core.mapper.full_map_cache.get_rules_path", lambda: tmp_path / "rules")
+        monkeypatch.setattr(RunContext, "rules_root", lambda _self: tmp_path / "rules")
         a = tmp_path / "a.md"
         a.write_text("alpha")
 
-        before = compute_identity([a], root=tmp_path)
+        before = compute_identity([a], RunContext(), root=tmp_path)
         config.write_text(config.read_text().replace("on_demand", "on_invocation"))
 
-        assert compute_identity([a], root=tmp_path) != before
+        assert compute_identity([a], RunContext(), root=tmp_path) != before
 
     @pytest.mark.unit
     @pytest.mark.subsys_caching
@@ -343,7 +348,9 @@ class TestFullMapIdentity:
         rule = nested / "style.mdc"
         rule.write_text("alpha")
 
-        assert compute_identity([rule], root=tmp_path) != compute_identity([rule], root=nested)
+        assert compute_identity([rule], RunContext(), root=tmp_path) != compute_identity(
+            [rule], RunContext(), root=nested
+        )
 
 
 class TestFullMapCache:

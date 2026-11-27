@@ -19,11 +19,12 @@ from reporails_cli.core.lint.content_queries import (
     has_non_italic_constraints,
 )
 from reporails_cli.core.mapper.parse import tokenize
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
 
 
 def _rm(md: str, path: str = "rules.md") -> RulesetMap:
-    atoms = tokenize(md)
+    atoms = tokenize(md, RunContext())
     for a in atoms:
         a.file_path = path
     return RulesetMap(
@@ -40,7 +41,7 @@ def _rm(md: str, path: str = "rules.md") -> RulesetMap:
 def test_fenced_constraint_appearance_fields_are_empty() -> None:
     # `Never use **mock**` is a CONSTRAINT carrying LITERAL `**`; the rendered-
     # appearance fields must stay empty so no bold/italic check can read them.
-    atoms = tokenize("```\nNever use **mock** in the test suite.\n```\n")
+    atoms = tokenize("```\nNever use **mock** in the test suite.\n```\n", RunContext())
     fenced = [a for a in atoms if a.format == "code_block"]
     assert fenced and fenced[0].charge_value == -1
     assert fenced[0].bold_tokens == []

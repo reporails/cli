@@ -18,57 +18,56 @@ import signal
 import stat
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.mapper.map_cache import CACHE_VERSION
-from reporails_cli.core.platform.config.bootstrap import drop_run_offline, get_daemon_dir
-from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.errors import PlatformUnavailableError
 from reporails_cli.core.platform.contract.http_get import HttpGet
 from reporails_cli.core.platform.dto.ports import DaemonTransport
 from reporails_cli.core.platform.utils.version import installed_version
 
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
+
 logger = logging.getLogger(__name__)
 
 
-def _daemon_dir() -> Path:
-    return get_daemon_dir()
-
-
-def socket_path() -> Path:
+def socket_path(run: RunContext) -> Path:
     """The Unix socket the daemon listens on."""
-    return _daemon_dir() / "mapper.sock"
+    return run.home().daemon_dir / "mapper.sock"
 
 
-def pid_path() -> Path:
+def pid_path(run: RunContext) -> Path:
     """The file naming the daemon's process id."""
-    return _daemon_dir() / "mapper.pid"
+    return run.home().daemon_dir / "mapper.pid"
 
 
-def write_pid(pid: int) -> None:
+def write_pid(run: RunContext, pid: int) -> None:
     """Record `pid` as the daemon's process id."""
-    pid_path().write_text(str(pid))
+    pid_path(run).write_text(str(pid))
 
 
-def remove_socket() -> None:
+def remove_socket(run: RunContext) -> None:
     """Remove the daemon's socket file, if any."""
-    socket_path().unlink(missing_ok=True)
+    socket_path(run).unlink(missing_ok=True)
 
 
-def remove_runtime_files() -> None:
+def remove_runtime_files(run: RunContext) -> None:
     """Remove the daemon's socket file, then its process-id file."""
-    remove_socket()
-    pid_path().unlink(missing_ok=True)
+    remove_socket(run)
+    pid_path(run).unlink(missing_ok=True)
 
 
-def _lock_path() -> Path:
-    return _daemon_dir() / "mapper.lock"
+def _lock_path(run: RunContext) -> Path:
+    return run.home().daemon_dir / "mapper.lock"
 
 
-def is_daemon_running() -> bool:
+def is_daemon_running(run: RunContext) -> bool:
     """Return True only when the recorded PID is alive AND the socket file exists."""
-    pid_file = pid_path()
-    sock_file = socket_path()
+    pid_file = pid_path(run)
+    sock_file = socket_path(run)
     if not pid_file.exists():
         return False
     try:
@@ -86,32 +85,32 @@ def is_daemon_running() -> bool:
     return True
 
 
-def stop_daemon(transport: DaemonTransport) -> bool:
+def stop_daemon(transport: DaemonTransport, run: RunContext) -> bool:
     """Send shutdown command to daemon. Returns True if stopped."""
     if sys.platform == "win32":
         return False
-    if not is_daemon_running():
+    if not is_daemon_running(run):
         return False
     try:
-        resp = transport.exchange(socket_path(), {"cmd": "shutdown"}, timeout=_SHUTDOWN_TIMEOUT_S, on_message=None)
+        resp = transport.exchange(socket_path(run), {"cmd": "shutdown"}, timeout=_SHUTDOWN_TIMEOUT_S, on_message=None)
     except PlatformUnavailableError:
         # Force kill
-        pid = daemon_pid()
+        pid = daemon_pid(run)
         if pid is not None:
             with contextlib.suppress(ProcessLookupError, OSError):
                 os.kill(pid, signal.SIGTERM)
     else:
         logger.debug("Daemon shutdown response: %s", resp)
     # Clean up
-    pid_path().unlink(missing_ok=True)
-    socket_path().unlink(missing_ok=True)
+    pid_path(run).unlink(missing_ok=True)
+    socket_path(run).unlink(missing_ok=True)
     return True
 
 
-def daemon_pid() -> int | None:
+def daemon_pid(run: RunContext) -> int | None:
     """The pid the daemon files name, or None when no daemon holds them."""
     try:
-        return int(pid_path().read_text().strip())
+        return int(pid_path(run).read_text().strip())
     except (OSError, ValueError):
         return None
 
@@ -122,7 +121,7 @@ _RETIRE_TIMEOUT_S = 5.0
 _SHUTDOWN_TIMEOUT_S = 5.0
 
 
-def retire_daemon(transport: DaemonTransport, pid: object) -> bool:
+def retire_daemon(transport: DaemonTransport, run: RunContext, pid: object) -> bool:
     """Shut down the daemon running as `pid` and wait for it to exit. True once it is gone.
 
     Only a daemon that still owns the daemon files is asked, and it removes its own files
@@ -132,10 +131,10 @@ def retire_daemon(transport: DaemonTransport, pid: object) -> bool:
     """
     if sys.platform == "win32" or not isinstance(pid, int):
         return False
-    if daemon_pid() != pid:
+    if daemon_pid(run) != pid:
         return False
     try:
-        transport.exchange(socket_path(), {"cmd": "shutdown"}, timeout=_RETIRE_TIMEOUT_S, on_message=None)
+        transport.exchange(socket_path(run), {"cmd": "shutdown"}, timeout=_RETIRE_TIMEOUT_S, on_message=None)
     except PlatformUnavailableError:
         return False
     deadline = time.monotonic() + _RETIRE_TIMEOUT_S
@@ -193,45 +192,50 @@ def _become_daemon(transport: DaemonTransport, fetch: HttpGet, run: RunContext) 
         os._exit(0)  # daemon child must not return
 
 
-def start_daemon(transport: DaemonTransport, fetch: HttpGet, run: RunContext) -> int:
+def start_daemon(
+    transport: DaemonTransport, fetch: HttpGet, run: RunContext, prepare_child: Callable[[], RunContext]
+) -> int:
     """Start global daemon in a forked subprocess. Returns child PID.
 
-    Uses flock on mapper.lock to serialize concurrent starts.
+    Uses flock on mapper.lock to serialize concurrent starts. The forked child calls
+    `prepare_child` once and serves with the run it returns, never with `run`.
     Requires Unix (fork/AF_UNIX) — raises OSError on Windows.
     """
     if sys.platform == "win32":
         raise OSError("Mapper daemon requires Unix (fork/AF_UNIX). Use 'ails check' directly on Windows.")
 
-    daemon_dir = _daemon_dir()
+    daemon_dir = run.home().daemon_dir
     daemon_dir.mkdir(parents=True, exist_ok=True)
 
-    if is_daemon_running():
-        pid = int(pid_path().read_text(encoding="utf-8").strip())
+    if is_daemon_running(run):
+        pid = int(pid_path(run).read_text(encoding="utf-8").strip())
         logger.debug("Daemon already running (PID %d)", pid)
         return pid
 
     import fcntl  # pylint: disable=import-outside-toplevel  # absent on Windows
 
     # Serialize concurrent starts
-    with open(_lock_path(), "w", encoding="utf-8") as lock_fd:
+    with open(_lock_path(run), "w", encoding="utf-8") as lock_fd:
         try:
             fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             pass  # another process holds the lock: it is starting the daemon
         else:
             try:
-                return _fork_daemon(transport, fetch, run)
+                return _fork_daemon(transport, fetch, run, prepare_child)
             finally:
                 fcntl.flock(lock_fd, fcntl.LOCK_UN)
     # Another process is starting the daemon — wait for it
     for _ in range(20):
         time.sleep(0.1)
-        if is_daemon_running():
-            return int(pid_path().read_text(encoding="utf-8").strip())
+        if is_daemon_running(run):
+            return int(pid_path(run).read_text(encoding="utf-8").strip())
     return 0
 
 
-def _fork_daemon(transport: DaemonTransport, fetch: HttpGet, run: RunContext) -> int:
+def _fork_daemon(
+    transport: DaemonTransport, fetch: HttpGet, run: RunContext, prepare_child: Callable[[], RunContext]
+) -> int:
     """Fork the daemon child while holding the start lock. Returns the child PID.
 
     Unreachable on Windows: callers gate on sys.platform before forking.
@@ -239,26 +243,26 @@ def _fork_daemon(transport: DaemonTransport, fetch: HttpGet, run: RunContext) ->
     if sys.platform == "win32":
         return 0
     # Re-check after acquiring lock (another starter may have finished)
-    if is_daemon_running():
-        return int(pid_path().read_text(encoding="utf-8").strip())
+    if is_daemon_running(run):
+        return int(pid_path(run).read_text(encoding="utf-8").strip())
 
     # Clean stale socket
-    socket_path().unlink(missing_ok=True)
+    socket_path(run).unlink(missing_ok=True)
 
     pid = os.fork()
     if pid > 0:
         # Parent — wait for child's accept loop to bind the socket.
         # Cold model imports can take >2s; 4s headroom keeps the parent
         # from giving up before the child has bound.
-        sock_path = socket_path()
+        sock_path = socket_path(run)
         for _ in range(40):
             time.sleep(0.1)
             if sock_path.exists():
                 break
         return pid
 
-    drop_run_offline()
-    _become_daemon(transport, fetch, run)
+    child_run = prepare_child()
+    _become_daemon(transport, fetch, child_run)
 
     return 0  # unreachable
 

@@ -12,7 +12,7 @@ import typer
 from rich.markup import escape
 
 from reporails_cli.core.lint.harness_models import HarnessStatus
-from reporails_cli.core.platform.config.config import get_rules_path
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.lint import HarnessResult
 from reporails_cli.interfaces.cli.helpers import console
 from reporails_cli.interfaces.cli.option_groups import command_options
@@ -85,7 +85,8 @@ class RulesTestOptions:
 @command_options(RulesTestOptions)
 def test_rules(opts: RulesTestOptions) -> None:
     """Validate rules against their own test fixtures."""
-    root = get_rules_path() if opts.rules_root is None else Path(opts.rules_root).resolve()
+    run = RunContext()
+    root = run.rules_root() if opts.rules_root is None else Path(opts.rules_root).resolve()
     if not root.exists():
         console.print(f"[red]Error:[/red] Rules root not found: {root}")
         raise typer.Exit(2)
@@ -93,18 +94,18 @@ def test_rules(opts: RulesTestOptions) -> None:
     package_roots = [Path(p).resolve() for p in (opts.package or [])]
 
     if opts.lint:
-        _run_lint(root, opts.path, opts.rule, package_roots, opts.agent)
+        _run_lint(run, root, opts.path, opts.rule, package_roots, opts.agent)
         return
 
     if opts.export_baseline:
-        _run_export_baseline(root, package_roots, opts.agent, opts.export_baseline)
+        _run_export_baseline(run, root, package_roots, opts.agent, opts.export_baseline)
         return
 
     if opts.coverage_baseline:
-        _run_coverage_check(root, package_roots, opts.agent, opts.coverage_baseline)
+        _run_coverage_check(run, root, package_roots, opts.agent, opts.coverage_baseline)
         return
 
-    _require_model()
+    _require_model(run)
 
     from reporails_cli.core.lint.harness import (  # pylint: disable=import-outside-toplevel  # startup: loads when the command runs
         run_harness,
@@ -117,6 +118,7 @@ def test_rules(opts: RulesTestOptions) -> None:
     )
 
     results = run_harness(
+        run,
         root,
         filter_path=opts.path,
         filter_rule=opts.rule,
@@ -143,7 +145,7 @@ def test_rules(opts: RulesTestOptions) -> None:
         raise typer.Exit(1)
 
 
-def _require_model() -> None:
+def _require_model(run: RunContext) -> None:
     """Fetch the model the way `ails check` does; exit 2 with a short error when it cannot be had."""
     from reporails_cli.core.mapper.model_fetch import (  # pylint: disable=import-outside-toplevel  # startup: loads when the command runs
         model_downloads_off_cause,
@@ -152,14 +154,15 @@ def _require_model() -> None:
         _ensure_model_or_exit,
     )
 
-    if not _ensure_model_or_exit():
-        cause = model_downloads_off_cause()
+    if not _ensure_model_or_exit(run):
+        cause = model_downloads_off_cause(run)
         reason = f"; downloads are off ({cause}), turn that off to fetch it" if cause else ""
         console.print(f"[red]Error:[/red] `ails test` needs the reporails model{reason}.")
         raise typer.Exit(2)
 
 
 def _run_lint(
+    run: RunContext,
     root: Path,
     filter_path: str | None,
     filter_rule: str | None,
@@ -175,8 +178,9 @@ def _run_lint(
         lint_rules,
     )
 
-    _, excludes = load_agent_config(root, agent)
+    _, excludes = load_agent_config(run, root, agent)
     rules = discover_rules(
+        run,
         root,
         filter_path=filter_path,
         filter_rule=filter_rule,
@@ -204,6 +208,7 @@ def _run_lint(
 
 
 def _run_export_baseline(
+    run: RunContext,
     root: Path,
     package_roots: list[Path],
     agent: str,
@@ -214,7 +219,7 @@ def _run_export_baseline(
         export_baseline,
     )
 
-    entries = export_baseline(root, package_roots=package_roots, agent=agent)
+    entries = export_baseline(run, root, package_roots=package_roots, agent=agent)
     data = [{"rule_id": e.rule_id, "slug": e.slug, "has_fixtures": e.has_fixtures} for e in entries]
 
     Path(output_path).write_text(json.dumps(data, indent=2), encoding="utf-8")
@@ -222,6 +227,7 @@ def _run_export_baseline(
 
 
 def _run_coverage_check(
+    run: RunContext,
     root: Path,
     package_roots: list[Path],
     agent: str,
@@ -238,7 +244,7 @@ def _run_coverage_check(
         raise typer.Exit(2)
 
     baseline = json.loads(bp.read_text(encoding="utf-8"))
-    gaps = check_coverage(root, baseline, package_roots=package_roots, agent=agent)
+    gaps = check_coverage(run, root, baseline, package_roots=package_roots, agent=agent)
 
     if not gaps:
         console.print(f"Coverage OK: all {len(baseline)} expected rules present")

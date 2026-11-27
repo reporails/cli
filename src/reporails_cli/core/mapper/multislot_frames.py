@@ -18,6 +18,7 @@ shared decode primitives this module imports).
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.mapper.bio_graphs import _head_a_path, _head_b_path
 from reporails_cli.core.mapper.bio_tagger import (
@@ -39,11 +40,14 @@ from reporails_cli.core.mapper.bio_tagger import (
     _extract_pass_from_states,
     _softmax_rows,
 )
-from reporails_cli.core.mapper.encode_pool import run_buckets
+from reporails_cli.core.mapper.encode_pool import encode_pool_workers, run_buckets
 from reporails_cli.core.mapper.models import Models
 from reporails_cli.core.mapper.scope_phrase import record_scope_phrase
 from reporails_cli.core.platform.dto.mapping import AtomTuple, Span
 from reporails_cli.core.platform.dto.ruleset import Modality
+
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
 
 # One charge run: (word start, word end exclusive, head class, modality, mean confidence).
 type ChargeRun = tuple[int, int, HeadClass, Modality, float]
@@ -247,7 +251,7 @@ def _merge(
 
 
 def _decode_logits_batch(
-    texts: list[str], models: Models, progress: Callable[[int, int], None] | None = None
+    texts: list[str], models: Models, run: RunContext, progress: Callable[[int, int], None] | None = None
 ) -> list[_Decoded | None]:
     """The decoded outputs of each text: each distinct text is decoded once, one pool task per length bucket.
 
@@ -256,27 +260,27 @@ def _decode_logits_batch(
     """
     if not texts:
         return []
-    enc_a, enc_b = models.charge_encoders()
-    head_a, head_b = _head_a_path(), _head_b_path()
-    models.head_session(head_a)
-    models.head_session(head_b)
+    enc_a, enc_b = models.charge_encoders(run)
+    head_a, head_b = _head_a_path(run), _head_b_path(run)
+    models.head_session(head_a, run)
+    models.head_session(head_b, run)
     buckets, slot = enc_a.plan_buckets(texts, _BUCKET_SIZE)
 
     def _task(bucket: list[str]) -> Callable[[], list[_Decoded | None]]:
-        def run() -> list[_Decoded | None]:
+        def decode() -> list[_Decoded | None]:
             decoded: list[_Decoded | None] = []
             for text, (ha, oa), (hb, ob) in zip(
                 bucket, enc_a.forward_bucket(bucket), enc_b.forward_bucket(bucket), strict=True
             ):
                 out, word_spans, covered = _extract_pass_from_states(
-                    ha, oa, text, head_a, CHARGE_OUTPUTS, models=models
+                    ha, oa, text, head_a, CHARGE_OUTPUTS, models=models, run=run
                 )
-                out_b, _, _ = _extract_pass_from_states(hb, ob, text, head_b, SPAN_OUTPUTS, models=models)
+                out_b, _, _ = _extract_pass_from_states(hb, ob, text, head_b, SPAN_OUTPUTS, models=models, run=run)
                 merged = _merge(out, out_b)
                 decoded.append((merged, word_spans, covered) if merged is not None else None)
             return decoded
 
-        return run
+        return decode
 
     total = sum(len(b) for b in buckets)
     finished = 0
@@ -287,7 +291,7 @@ def _decode_logits_batch(
         if progress is not None:
             progress(finished, total)
 
-    flat = [d for part in run_buckets([_task(b) for b in buckets], _done) for d in part]
+    flat = [d for part in run_buckets(encode_pool_workers(run), [_task(b) for b in buckets], _done) for d in part]
     return [flat[i] for i in slot]
 
 

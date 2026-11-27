@@ -13,7 +13,7 @@ import os
 import re
 import shlex
 import tomllib
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue
@@ -207,16 +207,19 @@ def _script_token(interpreter: str, arguments: list[str]) -> str | None:
     return None
 
 
-def _expand_folders(token: str, project_root: Path, plugin_root: Path | None) -> str | None:
+def _expand_folders(
+    token: str, project_root: Path, expand_user: Callable[[str], str], plugin_root: Path | None
+) -> str | None:
     """The token with the folder variables put in: the project folder, and the folder of the plugin that declares
-    the hook; None when it names a variable whose value is not known here."""
+    the hook, and a leading `~` written out by `expand_user`; None when it names a variable whose value is not known
+    here."""
     values = {"CLAUDE_PROJECT_DIR": project_root, "CLAUDE_PLUGIN_ROOT": plugin_root}
 
     def value(match: re.Match[str]) -> str:
         folder = values.get(match.group(1) or match.group(2))
         return "$" if folder is None else str(folder)
 
-    text = os.path.expanduser(FOLDER_VARIABLE_RE.sub(value, token))
+    text = expand_user(FOLDER_VARIABLE_RE.sub(value, token))
     return None if "$" in text else text
 
 
@@ -237,7 +240,9 @@ def _is_path(token: str) -> bool:
     return "/" in token and not token.startswith("-")
 
 
-def hook_script(command: str, project_root: Path, plugin_root: Path | None = None) -> tuple[Path, bool] | None:
+def hook_script(
+    command: str, project_root: Path, expand_user: Callable[[str], str], plugin_root: Path | None = None
+) -> tuple[Path, bool] | None:
     """The script path a hook command runs and whether an interpreter runs it, folder variables expanded; a relative
     path stands for the project root. None when the command names no script path (a bare command, a shell line that
     starts with another command, an inline script body, a variable whose value is not known)."""
@@ -254,17 +259,19 @@ def hook_script(command: str, project_root: Path, plugin_root: Path | None = Non
     token = _script_token(interpreter, tokens[1:]) if interpreted else tokens[0]
     if token is None or not _is_path(token):
         return None
-    expanded = _expand_folders(token, project_root, plugin_root)
+    expanded = _expand_folders(token, project_root, expand_user, plugin_root)
     if expanded is None:
         return None
     path = Path(expanded)
     return (path if path.is_absolute() else project_root / path), interpreted
 
 
-def cannot_fire(command: str, project_root: Path, plugin_root: Path | None = None) -> CannotFire | None:
+def cannot_fire(
+    command: str, project_root: Path, expand_user: Callable[[str], str], plugin_root: Path | None = None
+) -> CannotFire | None:
     """Why the hook command cannot fire, or None when nothing shows it cannot: the folder of its script is missing,
     the script is missing from its folder, or the script exists, runs directly and lacks the executable bit."""
-    found = hook_script(command, project_root, plugin_root)
+    found = hook_script(command, project_root, expand_user, plugin_root)
     if found is None:
         return None
     path, interpreted = found

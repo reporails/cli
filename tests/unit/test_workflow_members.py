@@ -122,7 +122,7 @@ def test_json_nests_members_with_relative_paths_and_their_operation() -> None:
         stats=CombinedStats(),
         reply=ServerReply(workflow=wf),
     )
-    (row,) = format_combined_result(result, project_root=root)["workflow"]["locations"][0]["findings"]
+    (row,) = format_combined_result(RunContext(), result, root)["workflow"]["locations"][0]["findings"]
     assert row["file"] == "CLAUDE.md"
     assert [m["rule"] for m in row["members"]] == [E4, E4, C51]
     assert row["members"][0]["op"] == "move"
@@ -236,7 +236,7 @@ def _atom(abs_file: Path) -> Any:
 def test_the_brief_makes_an_op_of_every_nested_member(tmp_path: Path) -> None:
     location = {**_loc_wire([_packed_wire()]), "importance": "gate_mover", "relations": []}
 
-    ops, names = remedy_brief._location_ops(location, tmp_path, [str((tmp_path / "CLAUDE.md").resolve())])
+    ops, names = remedy_brief._location_ops(location, tmp_path, [str((tmp_path / "CLAUDE.md").resolve())], Path.home())
 
     assert {(o.rule, o.pi) for o in ops} == {(C58, None), (E4, 1), (E4, 2), (C51, 3), (C42, 3), (E4, 3)}
     assert {o.file for o in ops} == {str((tmp_path / "CLAUDE.md").resolve())}
@@ -251,7 +251,7 @@ def test_the_brief_drops_an_unknown_op_with_a_warning(tmp_path: Path, caplog: py
     location = {**_loc_wire([wire]), "relations": []}
 
     with caplog.at_level("WARNING", logger="reporails_cli.core.heal.keyed"):
-        ops, _ = remedy_brief._location_ops(location, tmp_path, [str((tmp_path / "CLAUDE.md").resolve())])
+        ops, _ = remedy_brief._location_ops(location, tmp_path, [str((tmp_path / "CLAUDE.md").resolve())], Path.home())
 
     assert ops == []
     assert any("frobnicate" in r.getMessage() and C42 in r.getMessage() for r in caplog.records)

@@ -180,7 +180,7 @@ def test_a_file_target_reads_the_project_roots_exclusions_for_the_files_its_link
     holder.write_text("generic_scanning: true\nexclude_dirs:\n  - a\n", encoding="utf-8")
 
     run = RunContext()
-    scan_root, _ = resolve_scan_target(named, tmp_path)
+    scan_root, _ = resolve_scan_target(RunContext(), named, tmp_path)
     findings = run_m_probes(
         run, scan_root, [named], agent="claude", scoped=True, exclusions=load_run_exclusions(run, scan_root)
     )

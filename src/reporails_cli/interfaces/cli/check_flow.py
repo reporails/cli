@@ -230,7 +230,7 @@ def _flow_targets(state: CheckState) -> None:
         else None
     )
     state.targets.subtree, state.targets.target, state.targets.single_file = scan_scope(
-        state.targets.single_path, state.inputs.project_root
+        state.run, state.targets.single_path, state.inputs.project_root
     )
     state.targets.subtree_scoped = state.targets.subtree is not None
     if state.targets.subtree is not None and not state.targets.path_targets and not state.targets.capability_specs:
@@ -258,7 +258,7 @@ def _resolve_scope_at_target(state: CheckState, capability_paths: frozenset[Path
     config = state.run.project_config(state.targets.target)
     agent_arg = state.inputs.agent or config.default_agent
     if agent_arg:
-        _validate_agent(agent_arg, console)
+        _validate_agent(state.run, agent_arg, console)
     if state.targets.single_file is not None:
         agent_arg = agent_for_named_file(state.run, state.targets.target, state.targets.single_file, agent_arg)
     # A single file is checked whatever is excluded, so its pass lists nothing and records nothing.
@@ -534,7 +534,7 @@ def run_check_flow(state: CheckState) -> None:
         return
     # Fetch the model only once there are files to map: a mistyped path or an empty
     # scope exits above without downloading it.
-    _ensure_model_or_exit()
+    _ensure_model_or_exit(state.run)
     with _quiet_mapper_logs():
         _flow_pipeline(state)
         _flow_assemble(state)
@@ -547,5 +547,6 @@ def run_check_flow(state: CheckState) -> None:
         state.targets.target,
         state.render.result,
         state.pipeline.funnel_error,
+        home=state.run.home().user_home,
     ):
         raise typer.Exit(1)

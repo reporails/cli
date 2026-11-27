@@ -9,7 +9,6 @@ from __future__ import annotations
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
-from reporails_cli.core.platform.config.claude_settings import claude_synced_account_folder
 from reporails_cli.core.platform.contract.glob_pattern import escape_glob, literal_segment
 
 if TYPE_CHECKING:
@@ -28,18 +27,18 @@ def resolve_external_pattern(run: RunContext, pattern: str, project_folder: str)
     pattern = pattern.replace(_PROJECT_SEGMENT, f"/projects/{escape_glob(project_folder)}/")
     if _SYNCED_ACCOUNT_SEGMENT not in pattern:
         return pattern
-    account = claude_synced_account_folder(run)
+    account = run.claude().claude_synced_account_folder()
     if account is None:
         return None
     return pattern.replace(_SYNCED_ACCOUNT_SEGMENT, f"/synced/{escape_glob(account)}/")
 
 
-def external_anchor(pattern: str) -> tuple[Path, str]:
+def external_anchor(run: RunContext, pattern: str) -> tuple[Path, str]:
     """Split a resolved external pattern into the folder it is anchored at (the home folder, the filesystem root
     or a drive, then each leading segment that names a plain folder) and the glob left under it."""
     parts = PurePosixPath(pattern).parts
     head = parts[0]
-    anchor = Path(head).expanduser() if head.startswith("~") else Path(head + ("/" if head.endswith(":") else ""))
+    anchor = Path(run.expand_user(head if head.startswith("~") else head + ("/" if head.endswith(":") else "")))
     used = 1
     for segment in parts[1:-1]:
         folder = literal_segment(segment)

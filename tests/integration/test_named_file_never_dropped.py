@@ -17,6 +17,7 @@ from typer.testing import CliRunner
 
 from reporails_cli.core.discovery.walk import safe_resolve
 from reporails_cli.core.pipeline.mapping import discover_scope
+from reporails_cli.core.platform.adapters.git_ignore import git_check_ignore
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.pipeline import NamedPaths
 from reporails_cli.interfaces.cli.main import app
@@ -69,7 +70,9 @@ def _mcp(project: Path, path: str, targets: list[str] | None = None) -> dict:
         mock.patch.object(server, "unserved_or_model_not_ready_error", lambda _run: None),
         mock.patch("reporails_cli.core.platform.adapters.api_client.AilsClient.lint", lambda self, *a, **k: None),
     ):
-        return asyncio.run(server._run_validate(path, True, targets, project, no_models()))
+        return asyncio.run(
+            server._run_validate(path, True, targets, project, no_models(), RunContext(git_check_ignore()))
+        )
 
 
 def _outcome(payload: dict, name: str) -> tuple:

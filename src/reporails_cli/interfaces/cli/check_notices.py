@@ -106,7 +106,7 @@ def _emit_target_report(state: CheckState) -> None:
     """
     if state.targets.output_format in MACHINE_READABLE_CHECK_FORMATS:
         return
-    lines = [n.text for n in state.targets.notices] + unevaluated_target_lines(state.targets.unevaluated)
+    lines = [n.text for n in state.targets.notices] + unevaluated_target_lines(state.targets.unevaluated, state.run)
     for line in lines:
         console.print(f"[yellow]{escape_markup(line)}[/yellow]", soft_wrap=True)
 
@@ -187,7 +187,9 @@ def _emit_empty_run(state: CheckState) -> None:
         t == state.targets.target for t in state.targets.path_targets
     )
     others = state.scope.detected if whole_project and _agent_is_pinned(state) else None
-    _print_no_instruction_files(state.scope.effective_agent, console, others, create_hint=not _agent_has_files(state))
+    _print_no_instruction_files(
+        state.run, state.scope.effective_agent, console, others, create_hint=not _agent_has_files(state)
+    )
     _print_excluded_record(state)
 
 

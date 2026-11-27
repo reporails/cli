@@ -26,8 +26,10 @@ class LintService(Protocol):
         structural_required: int,
         *,
         root: Path,
+        home: Path,
     ) -> LintResponse:
-        """The server's reply to `ruleset_map` and the reported `local` findings, paths relative to `root`."""
+        """The server's reply to `ruleset_map` and the reported `local` findings; wire paths are relative to `root`, or
+        to `home` for a file under it."""
 
     def visible_notices(self, notices: tuple[Notice, ...]) -> tuple[Notice, ...]:
         """`notices` without the ones a user opted out of seeing."""

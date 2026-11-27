@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from typing import TYPE_CHECKING
 
 from rich.console import Console
 from rich.markup import escape
 
-from reporails_cli.core.platform.config.config import bundled_agent_config
 from reporails_cli.core.platform.dto.targets import NotEvaluatedReason, UnevaluatedTarget
+
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
 
 RUN_IN_ITS_PROJECT = "run ails check in that project's folder"
 
@@ -55,10 +58,10 @@ def print_not_evaluated(console: Console, pairs: Iterable[tuple[str, str]]) -> N
             console.print(f"  {line}", soft_wrap=True)
 
 
-def unevaluated_target_sentence(target: str, reason: NotEvaluatedReason, agent: str = "") -> str:
+def unevaluated_target_sentence(target: str, reason: NotEvaluatedReason, run: RunContext, agent: str = "") -> str:
     """`<target> not checked: <reason>`, plain text; an `other_agent` reason names the `agent` (an id) that loads it."""
     if reason == "other_agent" and agent:
-        name = bundled_agent_config(agent).name or agent
+        name = run.agent_config(agent).name or agent
         return f"{target} not checked: loaded by {name}; check it with --agent {agent}"
     return f"{target} not checked: {_REASON_TEXT[reason]}"
 
@@ -68,6 +71,6 @@ def target_reason(value: str) -> NotEvaluatedReason | None:
     return next((reason for reason in _REASON_TEXT if reason == value), None)
 
 
-def unevaluated_target_lines(targets: Iterable[UnevaluatedTarget]) -> list[str]:
+def unevaluated_target_lines(targets: Iterable[UnevaluatedTarget], run: RunContext) -> list[str]:
     """One plain line per target the run did not check."""
-    return [unevaluated_target_sentence(t.target, t.reason, t.agent) for t in targets]
+    return [unevaluated_target_sentence(t.target, t.reason, run, t.agent) for t in targets]

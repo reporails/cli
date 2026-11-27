@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from datetime import UTC, datetime
 
 HOOK_COMMAND = "hook"
 DEFAULT_HOOK_AGENT = "claude"
@@ -34,7 +35,10 @@ def _run_hook(args: list[str]) -> None:
         from reporails_cli.core.eventbus.port import subscribe
 
         # pylint: disable-next=import-outside-toplevel  # startup: the hook path must not load the CLI
-        from reporails_cli.core.platform.config.bootstrap import env_flag
+        from reporails_cli.core.platform.config.bootstrap import env_flag, get_xray_log_dir
+
+        # pylint: disable-next=import-outside-toplevel  # startup: the hook path must not load the CLI
+        from reporails_cli.core.platform.config.claude_settings import claude_cleanup_period_days
 
         # pylint: disable-next=import-outside-toplevel  # startup: the hook path must not load the CLI
         from reporails_cli.core.platform.observability.log_levels import configure_logging
@@ -47,7 +51,13 @@ def _run_hook(args: list[str]) -> None:
         agent = _hook_agent(args)
         subscribe(mark_event)
         with get_stage_timer().run(f"hook {agent}", enabled=stage_timing):
-            record_payload(agent, sys.stdin.buffer.read())
+            record_payload(
+                get_xray_log_dir(),
+                agent,
+                sys.stdin.buffer.read(),
+                now=lambda: datetime.now(UTC),
+                cleanup_days=claude_cleanup_period_days,
+            )
     except BaseException:  # pylint: disable=broad-exception-caught  # the hook must never fail or print into the agent's session
         pass
     sys.exit(0)

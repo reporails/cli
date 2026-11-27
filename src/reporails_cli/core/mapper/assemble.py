@@ -9,7 +9,7 @@ time. The on-disk JSON round-trip lives separately in `serialize.py`.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.platform.dto.ruleset import (
     EMBEDDING_MODEL,
@@ -20,12 +20,16 @@ from reporails_cli.core.platform.dto.ruleset import (
     RulesetSummary,
 )
 
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
+
 
 def build_ruleset_map(
     file_records: list[FileRecord],
     all_atoms: list[Atom],
+    run: RunContext,
 ) -> RulesetMap:
-    """Assemble the final RulesetMap from classified data."""
+    """Assemble the final RulesetMap from classified data, stamped with the run's current time."""
     n_charged = sum(1 for a in all_atoms if a.charge_value != 0)
     summary = RulesetSummary(
         n_atoms=len(all_atoms),
@@ -36,7 +40,7 @@ def build_ruleset_map(
     return RulesetMap(
         schema_version=SCHEMA_VERSION,
         embedding_model=EMBEDDING_MODEL,
-        generated_at=datetime.now(UTC).isoformat(),
+        generated_at=run.now().isoformat(),
         files=tuple(file_records),
         atoms=tuple(all_atoms),
         summary=summary,

@@ -24,6 +24,7 @@ from reporails_cli.core.mapper.classify_lexicon import CONDITION_OPENERS
 from reporails_cli.core.mapper.negative_headings import is_negative_heading
 from reporails_cli.core.mapper.structure import read_structure
 from reporails_cli.core.platform.adapters.project_environment import LocalProjectEnvironment
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.heal import Snapshot, SnapshotAtom
 from reporails_cli.core.platform.dto.ruleset import AtomSlots
 from reporails_cli.interfaces.mcp import snapshots
@@ -1367,7 +1368,7 @@ def test_compare_against_the_real_mapper(tmp_path) -> None:
     before_text = "# Agent\n\nNever commit secrets to the repo.\n"
     target = tmp_path / "CLAUDE.md"
     target.write_text(before_text, encoding="utf-8")
-    before_map = map_ruleset([target], models=no_models(), root=tmp_path, cache_dir=None)
+    before_map = map_ruleset(RunContext(), [target], models=no_models(), root=tmp_path, cache_dir=None)
     snap = make_snapshot(
         file_path=str(target),
         text=before_text,
@@ -1393,14 +1394,14 @@ def test_compare_against_the_real_mapper(tmp_path) -> None:
     )
 
     # A genuine no-op (unchanged content) must be ok.
-    same_map = map_ruleset([target], models=no_models(), root=tmp_path, cache_dir=None)
+    same_map = map_ruleset(RunContext(), [target], models=no_models(), root=tmp_path, cache_dir=None)
     result = compare(snap, same_map, before_text, None)
     assert result["ok"] is True
 
     # Replacing the prohibition with an unrelated directive must not be ok.
     after_text = "# Agent\n\nDocument every endpoint in the API reference.\n"
     target.write_text(after_text, encoding="utf-8")
-    after_map = map_ruleset([target], models=no_models(), root=tmp_path, cache_dir=None)
+    after_map = map_ruleset(RunContext(), [target], models=no_models(), root=tmp_path, cache_dir=None)
     result2 = compare(snap, after_map, after_text, None)
     assert result2["ok"] is False
     assert result2["lost_instructions"] or result2["polarity_flips"]
@@ -1446,11 +1447,11 @@ def _compare_edit(tmp_path, before_text: str, after_text: str) -> dict[str, Any]
 
     target = tmp_path / "CLAUDE.md"
     target.write_text(before_text, encoding="utf-8")
-    before_map = map_ruleset([target], models=no_models(), root=tmp_path, cache_dir=None)
+    before_map = map_ruleset(RunContext(), [target], models=no_models(), root=tmp_path, cache_dir=None)
     snap = _real_snapshot(target, before_map, before_text, score=5.0)
 
     target.write_text(after_text, encoding="utf-8")
-    after_map = map_ruleset([target], models=no_models(), root=tmp_path, cache_dir=None)
+    after_map = map_ruleset(RunContext(), [target], models=no_models(), root=tmp_path, cache_dir=None)
     return compare(snap, after_map, after_text, 5.0, environment=LocalProjectEnvironment(tmp_path, target.parent))
 
 

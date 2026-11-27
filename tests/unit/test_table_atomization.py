@@ -10,10 +10,11 @@ from __future__ import annotations
 import pytest
 
 from reporails_cli.core.mapper.parse import tokenize
+from reporails_cli.core.platform.config.run_context import RunContext
 
 
 def _rows(md: str) -> list:
-    return [a for a in tokenize(md, "structure-aware") if a.format == "table"]
+    return [a for a in tokenize(md, RunContext(), "structure-aware") if a.format == "table"]
 
 
 _TABLE = """| Rule | Requirement |

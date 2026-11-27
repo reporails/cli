@@ -84,7 +84,7 @@ def assemble_result(run: RunContext, inp: AssembleInputs, exclusions: RunExclusi
     lint_result = inp.lint_result
     memory_findings: list[LocalFinding] = []
     if inp.ruleset_map is not None:
-        memory_findings = validate_memory_files(inp.ruleset_map.files)
+        memory_findings = validate_memory_files(inp.ruleset_map.files, inp.scan_root)
 
     features = detect_features_filesystem(run, inp.scan_root, agents=inp.filter_agents, exclusions=exclusions)
     level = determine_level_from_gates(features)
@@ -103,7 +103,9 @@ def assemble_result(run: RunContext, inp: AssembleInputs, exclusions: RunExclusi
         return replace(
             merged,
             reply=replace(merged.reply, notices=inp.notices),
-            omissions=replace(merged.omissions, not_evaluated=_relative_pairs(inp.not_evaluated, inp.scan_root)),
+            omissions=replace(
+                merged.omissions, not_evaluated=_relative_pairs(inp.not_evaluated, inp.scan_root, run.home().user_home)
+            ),
         )
 
     merged = merge_results(
@@ -121,10 +123,12 @@ def assemble_result(run: RunContext, inp: AssembleInputs, exclusions: RunExclusi
     if lint_result is not None and lint_result.workflow is not None:
         merged = replace(merged, reply=replace(merged.reply, workflow=lint_result.workflow))
     rules = _run_rules(run, inp)
-    result = stamp_served_tiers(_reported(run, inp, rules, merged, _attach), inp.scan_root)
+    result = stamp_served_tiers(_reported(run, inp, rules, merged, _attach), inp.scan_root, home=run.home().user_home)
     # After the served tiers, so a config file's findings keep the tier their row carried.
-    result = apply_config_listing(result, inp.scan_root, inp.project_config.heal_exclude)
-    result = stamp_local_tiers(result, report.local_tiers if report is not None else (), inp.scan_root)
+    result = apply_config_listing(run, result, inp.scan_root, inp.project_config.heal_exclude)
+    result = stamp_local_tiers(
+        result, report.local_tiers if report is not None else (), inp.scan_root, home=run.home().user_home
+    )
     result = stamp_conventions(result, convention_check_ids(rules))
     return replace(result, stats=replace(result.stats, agents=_rule_agents(inp)))
 
@@ -156,38 +160,38 @@ def _imports_left_out(inp: AssembleInputs, exclusions: RunExclusions | None) -> 
     return any(leaves_out(exclusions, inp.scan_root / source) for source in sources)
 
 
-def _relative_pairs(pairs: tuple[tuple[str, str], ...], scan_root: Path) -> tuple[tuple[str, str], ...]:
+def _relative_pairs(pairs: tuple[tuple[str, str], ...], scan_root: Path, home: Path) -> tuple[tuple[str, str], ...]:
     """`pairs` with each file given project-relative, as findings are; repeats dropped, order kept."""
 
-    return tuple(dict.fromkeys((rule, normalize_finding_path(file, scan_root)) for rule, file in pairs))
+    return tuple(dict.fromkeys((rule, normalize_finding_path(file, scan_root, home=home)) for rule, file in pairs))
 
 
 # How long a quoted instruction may run in a finding that names where it is written.
 _QUOTE_MAX_CHARS = 80
 
 
-def _imported_note(atom: Atom, scan_root: Path) -> str:
+def _imported_note(atom: Atom, scan_root: Path, home: Path) -> str:
     """` (from docs/style.md:7: "Keep the diff small.")` — where an imported instruction is written."""
 
-    where = normalize_finding_path(Path(_imported_source(atom)).as_posix(), scan_root)
+    where = normalize_finding_path(Path(_imported_source(atom)).as_posix(), scan_root, home=home)
     text = " ".join(atom.text.split())
     quote = text if len(text) <= _QUOTE_MAX_CHARS else text[: _QUOTE_MAX_CHARS - 1].rstrip() + "…"
     return f' (from {where}:{atom.imported_line}: "{quote}")'
 
 
-def _imported_atoms(ruleset_map: RulesetMap, scan_root: Path) -> dict[tuple[str, int], Atom]:
+def _imported_atoms(ruleset_map: RulesetMap, scan_root: Path, home: Path) -> dict[tuple[str, int], Atom]:
     """The instructions `@path` imports bring in, by their file and place in it."""
 
     return {
-        (normalize_finding_path(a.file_path, scan_root), a.position_index): a
+        (normalize_finding_path(a.file_path, scan_root, home=home), a.position_index): a
         for a in ruleset_map.atoms
         if a.imported_from and holds_position(a)
     }
 
 
-def imported_places(ruleset_map: RulesetMap, scan_root: Path) -> dict[tuple[str, int], tuple[str, int]]:
+def imported_places(ruleset_map: RulesetMap, scan_root: Path, home: Path) -> dict[tuple[str, int], tuple[str, int]]:
     """Where each imported instruction is written: its importing file and place -> (imported file, line there)."""
-    return {key: (a.imported_from, a.imported_line) for key, a in _imported_atoms(ruleset_map, scan_root).items()}
+    return {key: (a.imported_from, a.imported_line) for key, a in _imported_atoms(ruleset_map, scan_root, home).items()}
 
 
 def name_imported_instructions(
@@ -201,16 +205,17 @@ def name_imported_instructions(
     imported instructions under one `@path` line each name their own line.
     """
 
-    imported = _imported_atoms(ruleset_map, scan_root)
+    home = run.home().user_home
+    imported = _imported_atoms(ruleset_map, scan_root, home)
     if not imported:
         return report
 
     def _named(d: Diagnostic) -> Diagnostic:
-        atom = None if d.pi is None else imported.get((normalize_finding_path(d.file, scan_root), d.pi))
+        atom = None if d.pi is None else imported.get((normalize_finding_path(d.file, scan_root, home=home), d.pi))
         return (
             d
             if atom is None
-            else replace(d, message=(d.message or rule_title(run, d.rule)) + _imported_note(atom, scan_root))
+            else replace(d, message=(d.message or rule_title(run, d.rule)) + _imported_note(atom, scan_root, home))
         )
 
     per_file = tuple(replace(fa, diagnostics=tuple(_named(d) for d in fa.diagnostics)) for fa in report.per_file)
@@ -226,7 +231,7 @@ def reported_local_findings(run: RunContext, inp: AssembleInputs) -> tuple[Findi
 
     memory_findings: list[LocalFinding] = []
     if inp.ruleset_map is not None:
-        memory_findings = validate_memory_files(inp.ruleset_map.files)
+        memory_findings = validate_memory_files(inp.ruleset_map.files, inp.scan_root)
     merged = merge_results(
         run,
         inp.m_findings,
@@ -263,16 +268,20 @@ def _reported(
     """
 
     known = frozenset(r.id for r in load_all_rules(run))
-    result = apply_rule_set(merged, rules.keys(), known, project_root=inp.scan_root)
+    result = apply_rule_set(merged, rules.keys(), known, project_root=inp.scan_root, home=run.home().user_home)
     result = attach(_drop_dependent(result, rules))
-    imported = imported_places(inp.ruleset_map, inp.scan_root) if inp.ruleset_map is not None else None
+    imported = (
+        imported_places(inp.ruleset_map, inp.scan_root, run.home().user_home) if inp.ruleset_map is not None else None
+    )
     result = apply_suppressions(run, result, project_root=inp.scan_root, imported=imported)
     if rules:
-        result = apply_surface_mutations(result, rules, project_root=inp.scan_root)
+        result = apply_surface_mutations(run, result, rules, project_root=inp.scan_root)
     return collapse_same_secret(result)
 
 
-def _local_finding_type_resolver(inp: AssembleInputs, registry: dict[str, JsonObject]) -> Callable[[str], str]:
+def _local_finding_type_resolver(
+    run: RunContext, inp: AssembleInputs, registry: dict[str, JsonObject]
+) -> Callable[[str], str]:
     """A `path -> type` lookup for `lint_request_local`'s local findings.
 
     The ruleset map's own records carry each path's type (a skill's supporting file included),
@@ -283,7 +292,7 @@ def _local_finding_type_resolver(inp: AssembleInputs, registry: dict[str, JsonOb
 
     ruleset_files = inp.ruleset_map.files if inp.ruleset_map is not None else ()
     skill_folders = {Path(f) for f in (skill_membership(inp.ruleset_map) or {}).values()}
-    slot_folders = skill_slot_folders(inp.ruleset_map, inp.scan_root) if inp.ruleset_map is not None else set()
+    slot_folders = skill_slot_folders(inp.ruleset_map, inp.scan_root, run) if inp.ruleset_map is not None else set()
     type_by_path: dict[Path, str] = {safe_resolve(Path(f.path)): f.type for f in ruleset_files}
 
     def _typed(path: str) -> str:
@@ -293,7 +302,7 @@ def _local_finding_type_resolver(inp: AssembleInputs, registry: dict[str, JsonOb
             return str(mapped)
         if p in slot_folders:
             return "skills"
-        return skill_type(file_type_of(p, inp.scan_root, registry), p, skill_folders)
+        return skill_type(file_type_of(p, inp.scan_root, registry, run), p, skill_folders)
 
     return _typed
 
@@ -327,10 +336,10 @@ def lint_request_local(run: RunContext, inp: AssembleInputs) -> tuple[list[Local
 
     agents = _rule_agents(inp)
     structural_ids = _structural_ids(run, inp)
-    registry = load_registry()
+    registry = load_registry(run)
 
     def _absolute(rel: str) -> str:
-        path = resolve_finding_path(rel, inp.scan_root)
+        path = resolve_finding_path(rel, inp.scan_root, run.home().user_home)
         return path.as_posix() if path is not None else rel
 
     entries = local_entries(
@@ -338,6 +347,6 @@ def lint_request_local(run: RunContext, inp: AssembleInputs) -> tuple[list[Local
         frozenset().union(*(file_level_check_ids(run, a) for a in agents)),
         frozenset().union(*(registry_rule_ids(run, a) for a in agents)),
         _absolute,
-        _local_finding_type_resolver(inp, registry),
+        _local_finding_type_resolver(run, inp, registry),
     )
     return entries, len(structural_ids)

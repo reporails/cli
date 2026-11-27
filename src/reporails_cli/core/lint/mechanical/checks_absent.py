@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.discovery.exclusions import leaves_out
 from reporails_cli.core.discovery.walk import walk_glob_matches
@@ -19,6 +20,9 @@ from reporails_cli.core.platform.contract.glob_pattern import GLOB_CHARS
 from reporails_cli.core.platform.dto.checks import CheckResult
 from reporails_cli.core.platform.dto.models import ClassifiedFile
 from reporails_cli.core.platform.policy.matching import prop_matches
+
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
 
 
 def _scope_dir_from_glob(glob_pattern: str) -> str:
@@ -65,6 +69,7 @@ def _resolve_scope_dir(match_type: str | list[str], classified_files: list[Class
 
 
 def file_absent(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -107,6 +112,7 @@ def file_absent(
 
 
 def content_absent(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],

@@ -19,13 +19,14 @@ import pytest
 from reporails_cli.core.mapper.bio_pipeline import _decode_plan
 from reporails_cli.core.mapper.multislot_frames import _decode_logits_batch, _frames_from_decoded
 from reporails_cli.core.mapper.parse import tokenize
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.mapping import AtomTuple, SentEntry
 from tests.fake_models import no_models
 
 
 def tag_atom_multislot_frames(text: str) -> list[AtomTuple]:
     """The frame-atoms of one sentence, decoded as the mapper decodes a batch."""
-    (decoded,) = _decode_logits_batch([text], no_models())
+    (decoded,) = _decode_logits_batch([text], no_models(), RunContext())
     return _frames_from_decoded(decoded, text)
 
 
@@ -76,7 +77,8 @@ def test_frames_do_not_depend_on_the_batch_they_are_decoded_in() -> None:
     """A sentence decoded alone and inside a larger batch yields the same frame-atoms."""
     texts = [_CONSTRAINT, _DIRECTIVE, "Reporails recognizes agent files and runs the validator.", _CONSTRAINT]
     in_batch = [
-        _frames_from_decoded(dec, t) for t, dec in zip(texts, _decode_logits_batch(texts, no_models()), strict=True)
+        _frames_from_decoded(dec, t)
+        for t, dec in zip(texts, _decode_logits_batch(texts, no_models(), RunContext()), strict=True)
     ]
     for text, got in zip(texts, in_batch, strict=True):
         assert got == tag_atom_multislot_frames(text), text
@@ -138,7 +140,7 @@ def test_corpus_sample_drops_no_words() -> None:
             content = path.read_text(encoding="utf-8")
         except OSError:
             continue
-        atoms = tokenize(content)
+        atoms = tokenize(content, RunContext())
         texts, plan = _decode_plan(atoms)
         for entry in plan:
             if not isinstance(entry, SentEntry):

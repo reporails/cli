@@ -83,7 +83,7 @@ def _patch_vocab(monkeypatch, *, virtual=None, fold=None, decls=None):
     vocab = CapabilityVocabulary(virtual=list(virtual or []), fold=dict(fold or {}))
     monkeypatch.setattr(vocab_mod, "load_capability_vocabulary", lambda: vocab)
     monkeypatch.setattr(RunContext, "capability_vocabulary", lambda _self: vocab)
-    monkeypatch.setattr(cap_paths, "available_capabilities", lambda agent, project_root=None: list(decls or []))
+    monkeypatch.setattr(cap_paths, "available_capabilities", lambda _run, agent, project_root=None: list(decls or []))
 
 
 @pytest.mark.unit
@@ -125,7 +125,7 @@ def test_fold_with_declared_member_is_declared(monkeypatch, tmp_path):
 def test_should_exit_strict_false_when_not_strict(tmp_path):
     """Not-strict must always be False (L298 `return False`)."""
     result = SimpleNamespace(findings=[SimpleNamespace(file="a.md")])
-    assert orch._should_exit_strict(False, set(), tmp_path, result) is False
+    assert orch._should_exit_strict(False, set(), tmp_path, result, home=tmp_path) is False
 
 
 # --- L253: _emit_stage_timing gate ---
@@ -292,7 +292,7 @@ def _run_heal_capture(monkeypatch, *, isatty, output_format):
     captured = {}
     import reporails_cli.core.lint.suppression as supp
 
-    def _fake_mech(ruleset_map, target, workflow, *, dry_run, allowed_files, suppressed, models, standalone):
+    def _fake_mech(run, ruleset_map, target, workflow, *, dry_run, allowed_files, suppressed, models, standalone):
         return SimpleNamespace(fixes=[], decisions=[], put_back=[])
 
     monkeypatch.setattr(supp, "suppressed_lines", lambda *a, **k: {})

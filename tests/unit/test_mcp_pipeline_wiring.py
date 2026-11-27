@@ -69,7 +69,7 @@ def test_run_pipeline_for_path_scopes_a_single_file_target(monkeypatch, tmp_path
         ),
     )
     monkeypatch.setattr(RunContext, "is_initialized", lambda _self: True)
-    monkeypatch.setattr("reporails_cli.core.pipeline.check_one.model_refusal", lambda _fetch: None)
+    monkeypatch.setattr("reporails_cli.core.pipeline.check_one.model_refusal", lambda _run, _fetch: None)
     monkeypatch.setattr("reporails_cli.core.pipeline.check_one.build_map", lambda *_a, **_k: (None, None))
     monkeypatch.setattr(
         "reporails_cli.core.lint.rule_runner.run_m_probes",
@@ -102,7 +102,7 @@ def test_run_pipeline_for_path_does_not_scope_a_directory_target(monkeypatch, tm
         ),
     )
     monkeypatch.setattr(RunContext, "is_initialized", lambda _self: True)
-    monkeypatch.setattr("reporails_cli.core.pipeline.check_one.model_refusal", lambda _fetch: None)
+    monkeypatch.setattr("reporails_cli.core.pipeline.check_one.model_refusal", lambda _run, _fetch: None)
     monkeypatch.setattr("reporails_cli.core.pipeline.check_one.build_map", lambda *_a, **_k: (None, None))
     monkeypatch.setattr(
         "reporails_cli.core.lint.rule_runner.run_m_probes",
@@ -133,7 +133,7 @@ def test_resolve_scan_target_keeps_the_project_for_a_file_inside_it(tmp_path):
     target = rules_dir / "style.md"
     target.write_text("# Style\n", encoding="utf-8")
 
-    assert check_one.resolve_scan_target(target, tmp_path) == (tmp_path, target)
+    assert check_one.resolve_scan_target(RunContext(), target, tmp_path) == (tmp_path, target)
 
 
 @pytest.mark.unit
@@ -146,7 +146,7 @@ def test_resolve_scan_target_roots_a_file_outside_the_project_at_its_folder(tmp_
     target = other / "CLAUDE.md"
     target.write_text("# Doc\n", encoding="utf-8")
 
-    assert check_one.resolve_scan_target(target, project) == (other, target)
+    assert check_one.resolve_scan_target(RunContext(), target, project) == (other, target)
 
 
 @pytest.mark.unit
@@ -158,9 +158,9 @@ def test_resolve_scan_target_folders(tmp_path):
     inside.mkdir(parents=True)
     outside.mkdir()
 
-    assert check_one.resolve_scan_target(project, project) == (project, None)
-    assert check_one.resolve_scan_target(outside, project) == (outside, None)
-    assert check_one.resolve_scan_target(inside, project) == (project, None)
+    assert check_one.resolve_scan_target(RunContext(), project, project) == (project, None)
+    assert check_one.resolve_scan_target(RunContext(), outside, project) == (outside, None)
+    assert check_one.resolve_scan_target(RunContext(), inside, project) == (project, None)
 
 
 # ---------------------------------------------------------------------------
@@ -184,7 +184,7 @@ def test_attach_funnel_carries_the_rejection_without_touching_offline():
     )
     payload = {"offline": True, "files": {}}
 
-    out = tools._attach_funnel(payload, err)
+    out = tools._attach_funnel(payload, err, RunContext())
 
     assert out["offline"] is True
     assert out["funnel"]["error"] == "rate_limit_exceeded"
@@ -207,7 +207,7 @@ def test_attach_funnel_keeps_offline_true_for_a_transport_failure(error_token):
     err = FunnelError(error=error_token, message="Could not reach the diagnostics server")
     payload = {"offline": True, "files": {}}
 
-    out = tools._attach_funnel(payload, err)
+    out = tools._attach_funnel(payload, err, RunContext())
 
     assert out["offline"] is True
     # The reason must still be visible -- an outage is not silently swallowed.
@@ -227,7 +227,7 @@ def test_attach_funnel_never_recomputes_offline_from_the_rejection():
     err = FunnelError(error="http_error", status=404, message="Diagnostics server returned HTTP 404")
     payload = {"offline": False, "files": {}}
 
-    out = tools._attach_funnel(payload, err)
+    out = tools._attach_funnel(payload, err, RunContext())
 
     assert out["offline"] is False
     assert out["funnel"]["status"] == 404
@@ -247,7 +247,7 @@ def test_attach_funnel_message_has_no_rich_markup():
     err = FunnelError(error="rate_limit_exceeded", tier="free", reset_in=30, upgrade_url="https://x/upgrade")
     payload = {"offline": True, "files": {}}
 
-    out = tools._attach_funnel(payload, err)
+    out = tools._attach_funnel(payload, err, RunContext())
 
     message = out["funnel"]["message"]
     assert "[link=" not in message
@@ -260,8 +260,8 @@ def test_attach_funnel_message_has_no_rich_markup():
 @pytest.mark.subsys_server
 def test_attach_funnel_is_a_no_op_without_a_funnel_error():
     payload = {"offline": True, "files": {}}
-    assert tools._attach_funnel(payload, None) == payload
-    assert tools._attach_funnel(payload, object()) == payload
+    assert tools._attach_funnel(payload, None, RunContext()) == payload
+    assert tools._attach_funnel(payload, object(), RunContext()) == payload
 
 
 @pytest.mark.unit
@@ -412,7 +412,9 @@ def test_keep_target_locations_narrows_files_and_cross_file(tmp_path):
     payload = _target_payload()
     target_file = tmp_path / "skills" / "target" / "SKILL.md"
 
-    out = validate_targets.keep_target_locations(payload, {target_file}, set(), tmp_path, ("skills:target",))
+    out = validate_targets.keep_target_locations(
+        payload, {target_file}, set(), tmp_path, ("skills:target",), Path.home()
+    )
 
     assert set(out["files"]) == {"skills/target/SKILL.md"}
     assert out["cross_file"] == [payload["cross_file"][0]]
@@ -427,7 +429,9 @@ def test_keep_target_locations_narrows_files_and_cross_file_without_workflow(tmp
     payload = _target_payload(with_workflow=False)
     target_file = tmp_path / "skills" / "target" / "SKILL.md"
 
-    out = validate_targets.keep_target_locations(payload, {target_file}, set(), tmp_path, ("skills:target",))
+    out = validate_targets.keep_target_locations(
+        payload, {target_file}, set(), tmp_path, ("skills:target",), Path.home()
+    )
 
     assert set(out["files"]) == {"skills/target/SKILL.md"}
     assert out["cross_file"] == [payload["cross_file"][0]]
@@ -442,7 +446,9 @@ def test_keep_target_locations_leaves_untargeted_keys_whole(tmp_path):
     payload = _target_payload()
     target_file = tmp_path / "skills" / "target" / "SKILL.md"
 
-    out = validate_targets.keep_target_locations(payload, {target_file}, set(), tmp_path, ("skills:target",))
+    out = validate_targets.keep_target_locations(
+        payload, {target_file}, set(), tmp_path, ("skills:target",), Path.home()
+    )
 
     assert out["stats"] == payload["stats"]
     assert out["quality"] == payload["quality"]
@@ -459,7 +465,9 @@ def test_keep_target_locations_narrows_cross_file_coordinates(tmp_path):
     payload = _target_payload()
     target_file = tmp_path / "skills" / "target" / "SKILL.md"
 
-    out = validate_targets.keep_target_locations(payload, {target_file}, set(), tmp_path, ("skills:target",))
+    out = validate_targets.keep_target_locations(
+        payload, {target_file}, set(), tmp_path, ("skills:target",), Path.home()
+    )
 
     assert out["cross_file_coordinates"] == [payload["cross_file_coordinates"][0]]
 
@@ -472,7 +480,9 @@ def test_keep_target_locations_leaves_the_aggregate_pro_block_whole(tmp_path):
     payload = _target_payload()
     target_file = tmp_path / "skills" / "target" / "SKILL.md"
 
-    out = validate_targets.keep_target_locations(payload, {target_file}, set(), tmp_path, ("skills:target",))
+    out = validate_targets.keep_target_locations(
+        payload, {target_file}, set(), tmp_path, ("skills:target",), Path.home()
+    )
 
     assert out["pro"] == payload["pro"]
 
@@ -507,7 +517,7 @@ def test_keep_target_locations_keeps_kept_locations_other_files(tmp_path):
     }
     target_file = tmp_path / "a" / "SKILL.md"
 
-    out = validate_targets.keep_target_locations(payload, {target_file}, set(), tmp_path, ("skills:a",))
+    out = validate_targets.keep_target_locations(payload, {target_file}, set(), tmp_path, ("skills:a",), Path.home())
 
     assert set(out["files"]) == {"a/SKILL.md", "a/ref.md"}
     assert out["cross_file"] == [payload["cross_file"][0]]
@@ -520,7 +530,7 @@ def test_validate_result_names_a_rule_file_written_between_two_calls(monkeypatch
     """A rule file written after a first `validate` is in the next call's result, with nothing cleared."""
     monkeypatch.setenv("AILS_OFFLINE", "1")
     monkeypatch.setattr(RunContext, "is_initialized", lambda _self: True)
-    monkeypatch.setattr(check_one, "model_refusal", lambda _fetch: None)
+    monkeypatch.setattr(check_one, "model_refusal", lambda _run, _fetch: None)
     monkeypatch.setattr(check_one, "build_map", lambda *_a, **_k: (None, None))
     (tmp_path / "CLAUDE.md").write_text("# Project\n\nmaybe you could possibly consider perhaps running tests\n")
 

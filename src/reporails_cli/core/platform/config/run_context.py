@@ -3,6 +3,7 @@ settings files, credentials, the rules root and the clock."""
 
 from __future__ import annotations
 
+import os
 import time
 from collections.abc import Mapping
 from datetime import UTC, datetime
@@ -162,6 +163,10 @@ class RunContext:
             )
         return self._home
 
+    def expand_user(self, text: str) -> str:
+        """`text` with a leading `~` or `~user` written out as the machine's home folder; read on every call."""
+        return os.path.expanduser(text)
+
     def rules_root(self) -> Path:
         """The rules folder: the global config's `framework_path`, else the bundled one; read on first use."""
         if self._rules_root is None:
@@ -172,9 +177,10 @@ class RunContext:
         """The rules folder that ships with the package, None when it is not installed. Read on every call."""
         return get_bundled_rules_path()
 
-    def agent_config_path(self, agent: str) -> Path:
-        """The `config.yml` path of `agent` under the rules root."""
-        return get_agent_config_path(agent, self.rules_root())
+    def agent_config_path(self, agent: str, rules_dir: Path | None = None) -> Path:
+        """The `config.yml` path of `agent` under `rules_dir`, the rules root when None. The generic agent's config
+        sits in the `core` folder."""
+        return get_agent_config_path(agent, self.rules_root() if rules_dir is None else rules_dir)
 
     def agent_config(self, agent: str) -> AgentConfig:
         """The `config.yml` of `agent` under the rules root (defaults when missing), read on first use per agent."""
@@ -199,6 +205,11 @@ class RunContext:
         if self._all_agent_configs is None:
             self._all_agent_configs = tuple(iter_agent_configs(self.rules_root()))
         return self._all_agent_configs
+
+    def agent_configs_under(self, rules_dir: Path) -> tuple[tuple[Path, Mapping[str, JsonValue]], ...]:
+        """Each readable `*/config.yml` under `rules_dir`, in path order, as `(folder, parsed mapping)`; read on
+        every call."""
+        return tuple(iter_agent_configs(rules_dir))
 
     def is_initialized(self) -> bool:
         """Whether rules are available (installed, config override or bundled). Read on every call."""

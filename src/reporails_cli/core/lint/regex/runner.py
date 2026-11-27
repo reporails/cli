@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
 
 import regex as re
@@ -204,8 +205,10 @@ def _scan_file(
     rule_defs: dict[str, JsonObject],
     *,
     unfinished: list[tuple[CheckKey, str]],
+    expand_user: Callable[[str], str],
 ) -> None:
-    """Scan a single file against compiled checks, appending to results.
+    """Scan a single file against compiled checks, appending to results. `expand_user` writes out a `~` in an
+    `@path` import.
 
     A check whose search runs out of time yields no matches and is added to `unfinished`
     as `(check, file uri)`.
@@ -224,7 +227,7 @@ def _scan_file(
         file_uri = file_path.as_posix()
 
     follows_imports = any(c.follow_imports for c in checks)
-    expanded = expand_imports_with_origins(content, file_path, scan_root) if follows_imports else None
+    expanded = expand_imports_with_origins(content, file_path, scan_root, expand_user) if follows_imports else None
     for check in checks:
         try:
             matches, text, imports = _check_hits(check, content, expanded, scan_root)
@@ -248,6 +251,7 @@ def _scan_all_targets(
     scan_root: Path,
     universal: list[CompiledCheck],
     by_pattern: dict[str, list[CompiledCheck]],
+    expand_user: Callable[[str], str],
 ) -> JsonObject:
     """Scan all targets and return SARIF-shaped dict."""
     results: list[JsonObject] = []
@@ -259,7 +263,7 @@ def _scan_all_targets(
         individual = universal + _get_applicable_checks(file_path, scan_root, [], by_pattern)
         if not individual or not _is_text_file(file_path):
             continue
-        _scan_file(file_path, scan_root, individual, results, rule_defs, unfinished=unfinished)
+        _scan_file(file_path, scan_root, individual, results, rule_defs, unfinished=unfinished, expand_user=expand_user)
     return _build_sarif(results, list(rule_defs.values()), unfinished)
 
 
@@ -267,15 +271,17 @@ def scan_ruleset(
     ruleset: CompiledRuleSet,
     target: Path,
     instruction_files: list[Path],
+    expand_user: Callable[[str], str],
 ) -> JsonObject:
-    """Run a compiled ruleset over `instruction_files`, returns SARIF-shaped dict. `target` is the project folder."""
+    """Run a compiled ruleset over `instruction_files`, returns SARIF-shaped dict. `target` is the project folder;
+    `expand_user` writes out a `~` in an `@path` import."""
     if not ruleset.checks:
         return {"runs": []}
     scan_targets = _resolve_scan_targets(instruction_files)
     if not scan_targets:
         return {"runs": []}
     universal, by_pattern = _partition_checks(ruleset.checks)
-    return _scan_all_targets(scan_targets, target, universal, by_pattern)
+    return _scan_all_targets(scan_targets, target, universal, by_pattern, expand_user)
 
 
 def _first_location(result: JsonObject) -> tuple[str, int, str]:
@@ -398,8 +404,10 @@ def run_checks(
     fix_by_rule: dict[str, str] | None = None,
     skill_entries: set[Path] | None = None,
     git_ignored: GitIgnored | None,
+    expand_user: Callable[[str], str],
 ) -> list[LocalFinding]:
     """Execute regex validation of the rules' deterministic checks and return LocalFinding list.
+    `expand_user` writes out a `~` in an `@path` import.
 
     `skill_entries` holds the resolved skill entry files of the run (None when it records no
     skills); an `entry_only` check reports on those alone.
@@ -419,7 +427,7 @@ def run_checks(
     """
     ruleset = compile_rules(rules)
     checks = apply_min_lines_overrides(ruleset.checks, min_lines_overrides) if min_lines_overrides else ruleset.checks
-    sarif = scan_ruleset(ruleset, target, instruction_files)
+    sarif = scan_ruleset(ruleset, target, instruction_files, expand_user)
     matched_pairs, match_details, via = _collect_sarif_matches(sarif)
     committed_rules = frozenset(rule.id for rule in rules if _committed_only(rule.match))
     _drop_ignored_sources(matched_pairs, match_details, committed_rules, target, git_ignored)

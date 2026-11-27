@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import pytest
 from rich.text import Text
@@ -27,6 +28,8 @@ from reporails_cli.formatters.text.scorecard import (
     _surface_cell,
     print_scorecard,
 )
+
+_ROOT = Path("/proj")
 
 
 @dataclass
@@ -180,7 +183,7 @@ class TestProLineNumber:
     def test_nouns_agree_with_their_counts(self, count: int, errors: int, warnings: int, expected: str) -> None:
         result = _result([], hints=(_Hint(count=count, error_count=errors, warning_count=warnings),))
         with scorecard.console.capture() as cap:
-            scorecard._render_results_summary(result, errors, warnings)
+            scorecard._render_results_summary(RunContext(), result, errors, warnings, _ROOT)
         assert expected in _plain(cap.get())
 
 
@@ -264,7 +267,7 @@ class TestFitsTerminal:
                     True,
                     tier="free",
                     scope=ScopeInfo(type_str="61 files"),
-                    detail=ScorecardDetail(surface_health=surfaces),
+                    detail=ScorecardDetail(project_root=_ROOT, surface_health=surfaces),
                 )
         finally:
             scorecard.console.width = None
@@ -357,7 +360,9 @@ class TestExcludedLineOnEveryTextPath:
         from reporails_cli.formatters.text import display
 
         result = CombinedResult(**{"quality": None, **fields})  # type: ignore[arg-type]
-        display.print_text_result(RunContext(), result, elapsed_ms=0, ascii_mode=True, verbose=False)
+        display.print_text_result(
+            RunContext(), result, elapsed_ms=0, ascii_mode=True, verbose=False, project_root=_ROOT
+        )
         return capsys.readouterr().out
 
     @pytest.mark.unit

@@ -28,6 +28,7 @@ from reporails_cli.core.eventbus.transcript import (
     subagent_output,
     workflow_runs,
 )
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue, as_object
 from reporails_cli.core.platform.dto.events import EventRecord, ReplyText, TranscriptCursor
 from reporails_cli.core.platform.dto.workflows import WorkflowRefused, WorkflowRun
@@ -56,7 +57,7 @@ def _of(records: list[EventRecord], event: str) -> list[EventRecord]:
 
 @pytest.mark.parametrize("version", VERSIONS)
 def test_one_usage_record_per_response_per_agent(version: str, tmp_path: Path) -> None:
-    records, _ = read_transcript("claude", _copy(version, tmp_path), TranscriptCursor())
+    records, _ = read_transcript(RunContext(), "claude", _copy(version, tmp_path), TranscriptCursor())
     usage = _of(records, "assistant_usage")
     main_ids = [r.usage.message_id for r in usage if r.subagent_id is None and r.usage]
     sub_ids = [r.usage.message_id for r in usage if r.subagent_id is not None and r.usage]
@@ -77,7 +78,7 @@ def test_one_usage_record_per_response_per_agent(version: str, tmp_path: Path) -
 
 @pytest.mark.parametrize("version", VERSIONS)
 def test_subagent_run_carries_agent_type_from_meta(version: str, tmp_path: Path) -> None:
-    records, _ = read_transcript("claude", _copy(version, tmp_path), TranscriptCursor())
+    records, _ = read_transcript(RunContext(), "claude", _copy(version, tmp_path), TranscriptCursor())
     (run,) = _of(records, "subagent_run")
     meta = next((tmp_path / version / "session" / "subagents").glob("*.meta.json"))
     assert run.subagent_type == json.loads(meta.read_text())["agentType"]
@@ -89,24 +90,24 @@ def test_subagent_whose_meta_arrives_late_still_gets_its_run_record(tmp_path: Pa
     meta = next((session.parent / "session" / "subagents").glob("*.meta.json"))
     held = meta.read_bytes()
     meta.unlink()
-    records, cursor = read_transcript("claude", session, TranscriptCursor())
+    records, cursor = read_transcript(RunContext(), "claude", session, TranscriptCursor())
     assert not _of(records, "subagent_run")
     assert not [r for r in _of(records, "refusal") if "meta" in (r.refusal or "")]
     meta.write_bytes(held)
-    later, cursor = read_transcript("claude", session, cursor)
+    later, cursor = read_transcript(RunContext(), "claude", session, cursor)
     (run,) = _of(later, "subagent_run")
     assert run.subagent_type == json.loads(held)["agentType"]
-    again, _ = read_transcript("claude", session, cursor)
+    again, _ = read_transcript(RunContext(), "claude", session, cursor)
     assert not _of(again, "subagent_run")
 
 
 def test_turn_end_reported(tmp_path: Path) -> None:
-    records, _ = read_transcript("claude", _copy("2.1.301", tmp_path), TranscriptCursor())
+    records, _ = read_transcript(RunContext(), "claude", _copy("2.1.301", tmp_path), TranscriptCursor())
     assert len(_of(records, "turn_end")) == 1
 
 
 def test_instruction_loads_per_agent_in_2_1_308(tmp_path: Path) -> None:
-    records, _ = read_transcript("claude", _copy("2.1.308", tmp_path), TranscriptCursor())
+    records, _ = read_transcript(RunContext(), "claude", _copy("2.1.308", tmp_path), TranscriptCursor())
     loads = _of(records, "instruction_load")
     expected = [
         ("/work/proj/CLAUDE.md", "Project"),
@@ -121,8 +122,8 @@ def test_instruction_loads_per_agent_in_2_1_308(tmp_path: Path) -> None:
 
 def test_resumed_read_emits_nothing_twice_and_picks_up_appended_rows(tmp_path: Path) -> None:
     session = _copy("2.1.301", tmp_path)
-    first, cursor = read_transcript("claude", session, TranscriptCursor())
-    again, cursor_again = read_transcript("claude", session, cursor)
+    first, cursor = read_transcript(RunContext(), "claude", session, TranscriptCursor())
+    again, cursor_again = read_transcript(RunContext(), "claude", session, cursor)
     assert first and again == [] and cursor_again == cursor
     rows = [json.loads(line) for line in session.read_text().splitlines()]
     last = next(row for row in reversed(rows) if row["type"] == "assistant")
@@ -131,22 +132,22 @@ def test_resumed_read_emits_nothing_twice_and_picks_up_appended_rows(tmp_path: P
     # Another block of the last response, then a new response.
     with session.open("a", encoding="utf-8") as handle:
         handle.write("".join(json.dumps(row) + "\n" for row in (last, new)))
-    appended, _ = read_transcript("claude", session, cursor)
+    appended, _ = read_transcript(RunContext(), "claude", session, cursor)
     assert [(r.usage.message_id, r.usage.input_tokens) for r in appended if r.usage] == [("msg_NEW", 9)]
 
 
 def test_torn_last_line_waits(tmp_path: Path) -> None:
     session = _copy("2.1.301", tmp_path)
-    _, cursor = read_transcript("claude", session, TranscriptCursor())
+    _, cursor = read_transcript(RunContext(), "claude", session, TranscriptCursor())
     row = {"type": "system", "subtype": "turn_duration", "timestamp": "2026-10-17T17:00:00.000Z", "sessionId": "s"}
     text = json.dumps(row)
     with session.open("a", encoding="utf-8") as handle:
         handle.write(text[:30])
-    waiting, cursor = read_transcript("claude", session, cursor)
+    waiting, cursor = read_transcript(RunContext(), "claude", session, cursor)
     assert waiting == []
     with session.open("a", encoding="utf-8") as handle:
         handle.write(text[30:] + "\n")
-    done, _ = read_transcript("claude", session, cursor)
+    done, _ = read_transcript(RunContext(), "claude", session, cursor)
     assert [r.event for r in done] == ["turn_end"]
 
 
@@ -156,7 +157,7 @@ def test_non_int_usage_is_a_refusal(tmp_path: Path) -> None:
     bad = next(row for row in rows if row["type"] == "assistant")
     bad["message"]["usage"]["cache_read_input_tokens"] = "many"
     session.write_text(json.dumps(bad) + "\n", encoding="utf-8")
-    records, _ = read_transcript("claude", session, TranscriptCursor())
+    records, _ = read_transcript(RunContext(), "claude", session, TranscriptCursor())
     refusals = [r for r in records if r.event == "refusal" and r.subagent_id is None]
     assert len(refusals) == 1 and "usage" in (refusals[0].refusal or "")
 
@@ -165,13 +166,13 @@ def test_unknown_row_type_yields_nothing(tmp_path: Path) -> None:
     session = tmp_path / "s.jsonl"
     row = {"type": "queue-operation", "timestamp": "t", "sessionId": "s"}
     session.write_text(json.dumps(row) + "\n", encoding="utf-8")
-    records, _ = read_transcript("claude", session, TranscriptCursor())
+    records, _ = read_transcript(RunContext(), "claude", session, TranscriptCursor())
     assert records == []
 
 
 @pytest.mark.parametrize("version", VERSIONS)
 def test_no_record_holds_transcript_text(version: str, tmp_path: Path) -> None:
-    records, _ = read_transcript("claude", _copy(version, tmp_path), TranscriptCursor())
+    records, _ = read_transcript(RunContext(), "claude", _copy(version, tmp_path), TranscriptCursor())
     dumped = json.dumps([record.to_json() for record in records])
     assert records
     assert "PLACEHOLDER" not in dumped
@@ -187,7 +188,7 @@ def _text_size(*numbers: int) -> int:
 
 
 def test_each_harness_kind_resolves_to_its_count_and_character_size(tmp_path: Path) -> None:
-    records, _ = read_transcript("claude", _copy(HARNESS, tmp_path), TranscriptCursor())
+    records, _ = read_transcript(RunContext(), "claude", _copy(HARNESS, tmp_path), TranscriptCursor())
     got = [(r.harness.kind, r.harness.label, r.harness.count, r.harness.chars) for r in records if r.harness]
     assert got == [
         ("hook_note", "SessionStart", None, _text_size(2)),
@@ -203,7 +204,7 @@ def test_each_harness_kind_resolves_to_its_count_and_character_size(tmp_path: Pa
 
 
 def test_a_hook_note_of_every_event_is_a_note_carrying_its_event(tmp_path: Path) -> None:
-    records, _ = read_transcript("claude", _copy(HARNESS, tmp_path), TranscriptCursor())
+    records, _ = read_transcript(RunContext(), "claude", _copy(HARNESS, tmp_path), TranscriptCursor())
     notes = [(r.harness.label, r.harness.event) for r in records if r.harness and r.harness.kind == "hook_note"]
     assert notes == [("SessionStart", "SessionStart"), ("UserPromptSubmit", "UserPromptSubmit")]
 
@@ -236,7 +237,7 @@ def test_a_harness_field_of_the_wrong_type_is_refused_naming_the_row_and_field(
     )
     hit["attachment"][field] = 12.5
     session.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
-    records, _ = read_transcript("claude", session, TranscriptCursor())
+    records, _ = read_transcript(RunContext(), "claude", session, TranscriptCursor())
     reasons = [r.refusal or "" for r in _of(records, "refusal")]
     assert len(reasons) == 1 and attachment in reasons[0] and field in reasons[0]
 
@@ -247,7 +248,7 @@ def test_a_session_context_value_that_is_not_a_string_is_refused_naming_the_row_
     hit = next(row for row in rows if row["type"] == "attachment" and row["attachment"]["type"] == "session_context")
     hit["attachment"]["context"] = {"a": "xx", "b": 12.5}
     session.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
-    records, _ = read_transcript("claude", session, TranscriptCursor())
+    records, _ = read_transcript(RunContext(), "claude", session, TranscriptCursor())
     reasons = [r.refusal or "" for r in _of(records, "refusal")]
     assert len(reasons) == 1 and "session_context" in reasons[0] and "context" in reasons[0]
 
@@ -276,7 +277,7 @@ def test_a_subagent_brief_joins_text_blocks_and_refuses_a_first_row_that_is_not_
 
 
 def test_a_subagent_deferred_tools_row_with_text_content_is_sized_without_a_count(tmp_path: Path) -> None:
-    records, _ = read_transcript("claude", _copy("2.1.308", tmp_path), TranscriptCursor())
+    records, _ = read_transcript(RunContext(), "claude", _copy("2.1.308", tmp_path), TranscriptCursor())
     assert not _of(records, "refusal")
     hits = [
         r
@@ -293,7 +294,7 @@ COMPACTION = "2.1.309-compaction"
 
 
 def test_a_typed_prompt_is_one_prompt_submit_record_with_its_id_and_size_never_its_text(tmp_path: Path) -> None:
-    records, _ = read_transcript("claude", _copy(TURNS, tmp_path), TranscriptCursor())
+    records, _ = read_transcript(RunContext(), "claude", _copy(TURNS, tmp_path), TranscriptCursor())
     got = [(r.prompt.id, r.prompt.chars, r.prompt.queued) for r in _of(records, "prompt_submit") if r.prompt]
     size = len("PLACEHOLDER-TEXT-3")
     assert got == [("p-one", size, False), ("p-two", 2 * (size + 1), False), ("q-one", size + 1, True)]
@@ -304,13 +305,13 @@ def test_a_typed_prompt_is_one_prompt_submit_record_with_its_id_and_size_never_i
 def test_a_tool_result_a_meta_row_a_peer_a_task_notification_and_a_queued_non_prompt_yield_no_prompt(
     tmp_path: Path,
 ) -> None:
-    records, _ = read_transcript("claude", _copy(TURNS, tmp_path), TranscriptCursor())
+    records, _ = read_transcript(RunContext(), "claude", _copy(TURNS, tmp_path), TranscriptCursor())
     ids = {r.prompt.id for r in _of(records, "prompt_submit") if r.prompt}
     assert ids.isdisjoint({"t-result", "m-meta", "peer", "task", "q-peer", "q-task"})
 
 
 def test_hook_success_with_text_and_a_stop_block_are_notes_with_their_event_and_size(tmp_path: Path) -> None:
-    records, _ = read_transcript("claude", _copy(TURNS, tmp_path), TranscriptCursor())
+    records, _ = read_transcript(RunContext(), "claude", _copy(TURNS, tmp_path), TranscriptCursor())
     entries = [r.harness for r in _of(records, "harness") if r.harness]
     assert [(e.kind, e.label, e.event) for e in entries] == [
         ("hook_note", "SessionStart:startup", "SessionStart"),
@@ -343,7 +344,7 @@ def test_a_hook_success_is_context_only_for_the_events_whose_stdout_claude_code_
         lambda r: as_object(r.get("attachment")).get("hookName") == "PreToolUse:Read",
         lambda r: as_object(r["attachment"]).update(hookEvent=event, hookName="probe"),
     )
-    records, _ = read_transcript("claude", session, TranscriptCursor())
+    records, _ = read_transcript(RunContext(), "claude", session, TranscriptCursor())
     probes = [r.harness for r in _of(records, "harness") if r.harness and r.harness.label == "probe"]
     assert [(p.kind, p.event) for p in probes] == ([("hook_note", event)] if is_note else [])
 
@@ -367,7 +368,7 @@ def _edit_row(session: Path, match: Callable[[JsonObject], bool], edit: Callable
 def test_a_queued_prompt_of_another_shape_is_refused_naming_the_row_and_field(tmp_path: Path) -> None:
     session = _copy(TURNS, tmp_path)
     _edit_row(session, lambda r: r.get("uuid") == "q-one", lambda r: as_object(r["attachment"]).update(prompt=12.5))
-    records, _ = read_transcript("claude", session, TranscriptCursor())
+    records, _ = read_transcript(RunContext(), "claude", session, TranscriptCursor())
     reasons = [r.refusal or "" for r in _of(records, "refusal")]
     assert len(reasons) == 1 and "queued_command" in reasons[0] and "prompt" in reasons[0]
 
@@ -375,7 +376,7 @@ def test_a_queued_prompt_of_another_shape_is_refused_naming_the_row_and_field(tm
 def test_a_typed_row_whose_content_is_not_text_is_refused_naming_the_row(tmp_path: Path) -> None:
     session = _copy(TURNS, tmp_path)
     _edit_row(session, lambda r: r.get("uuid") == "p-one", lambda r: as_object(r["message"]).update(content=12.5))
-    records, _ = read_transcript("claude", session, TranscriptCursor())
+    records, _ = read_transcript(RunContext(), "claude", session, TranscriptCursor())
     reasons = [r.refusal or "" for r in _of(records, "refusal")]
     assert len(reasons) == 1 and "user row" in reasons[0] and "content" in reasons[0]
 
@@ -387,19 +388,19 @@ def test_a_stop_block_whose_error_is_not_an_object_holding_a_string_is_refused(t
         lambda r: as_object(r.get("attachment")).get("type") == "hook_blocking_error",
         lambda r: as_object(r["attachment"]).update(blockingError="text"),
     )
-    records, _ = read_transcript("claude", session, TranscriptCursor())
+    records, _ = read_transcript(RunContext(), "claude", session, TranscriptCursor())
     reasons = [r.refusal or "" for r in _of(records, "refusal")]
     assert len(reasons) == 1 and "blockingError" in reasons[0]
 
 
 def test_a_delta_row_counts_its_added_items_less_its_removed_ones(tmp_path: Path) -> None:
-    records, _ = read_transcript("claude", _copy(COMPACTION, tmp_path), TranscriptCursor())
+    records, _ = read_transcript(RunContext(), "claude", _copy(COMPACTION, tmp_path), TranscriptCursor())
     deferred = [r.harness.count for r in _of(records, "harness") if r.harness and r.harness.kind == "deferred_tools"]
     assert deferred == [38, 12, 50, 4, -4]
 
 
 def test_a_compact_boundary_row_is_a_post_compact_record_with_its_trigger(tmp_path: Path) -> None:
-    records, _ = read_transcript("claude", _copy(COMPACTION, tmp_path), TranscriptCursor())
+    records, _ = read_transcript(RunContext(), "claude", _copy(COMPACTION, tmp_path), TranscriptCursor())
     assert [r.source for r in _of(records, "post_compact")] == ["manual"]
 
 
@@ -414,7 +415,7 @@ def _boundary_kept(tmp_path: Path, preserved: JsonValue | None) -> tuple[list[Ev
             metadata["preservedMessages"] = preserved
 
     _edit_row(session, lambda r: r.get("subtype") == "compact_boundary", edit)
-    records, _ = read_transcript("claude", session, TranscriptCursor())
+    records, _ = read_transcript(RunContext(), "claude", session, TranscriptCursor())
     return _of(records, "post_compact"), [r.refusal or "" for r in _of(records, "refusal")]
 
 
@@ -629,7 +630,7 @@ SUB_A, SUB_B, SUB_C, SUB_D, SUB_E = (
 
 
 def _handoff_records(tmp_path: Path) -> list[EventRecord]:
-    records, _ = read_transcript("claude", _copy(HANDOFFS, tmp_path), TranscriptCursor())
+    records, _ = read_transcript(RunContext(), "claude", _copy(HANDOFFS, tmp_path), TranscriptCursor())
     return records
 
 
@@ -1159,7 +1160,7 @@ def test_a_hook_that_exits_non_zero_without_blocking_is_a_failed_firing_with_its
     }
     with session.open("a", encoding="utf-8") as out:
         out.write(json.dumps(row) + "\n")
-    records, _ = read_transcript("claude", session, TranscriptCursor())
+    records, _ = read_transcript(RunContext(), "claude", session, TranscriptCursor())
     (failed,) = [r.hook for r in _of(records, "hook_firing") if r.hook and r.hook.id == "h-failed"]
     assert (failed.label, failed.event, failed.decision) == ("Stop", "Stop", "failed")
     assert (failed.exit_code, failed.duration_ms, failed.chars) == (1, 8127, len("PLACEHOLDER-STDERR"))
@@ -1220,7 +1221,9 @@ def _attachment_session(tmp_path: Path, *attachments: JsonObject, boundary: Json
 def test_a_file_attachment_names_its_path_and_never_holds_the_file_text(tmp_path: Path) -> None:
     whole = {"type": "file", "filename": "/p/a.md", "content": {"type": "text", "file": {"content": "SECRET-TEXT"}}}
     named = {"type": "compact_file_reference", "filename": "/p/b.md", "displayPath": "b.md"}
-    records, _ = read_transcript("claude", _attachment_session(tmp_path, whole, named), TranscriptCursor())
+    records, _ = read_transcript(
+        RunContext(), "claude", _attachment_session(tmp_path, whole, named), TranscriptCursor()
+    )
     attached = [
         (r.attachment.path, r.attachment.kind == "file") for r in _of(records, "file_attachment") if r.attachment
     ]
@@ -1230,7 +1233,7 @@ def test_a_file_attachment_names_its_path_and_never_holds_the_file_text(tmp_path
 
 def test_a_file_attachment_without_a_filename_is_a_refusal(tmp_path: Path) -> None:
     records, _ = read_transcript(
-        "claude", _attachment_session(tmp_path, {"type": "file", "content": {}}), TranscriptCursor()
+        RunContext(), "claude", _attachment_session(tmp_path, {"type": "file", "content": {}}), TranscriptCursor()
     )
     assert not _of(records, "file_attachment")
     assert any("filename" in (r.refusal or "") for r in _of(records, "refusal"))
@@ -1238,7 +1241,9 @@ def test_a_file_attachment_without_a_filename_is_a_refusal(tmp_path: Path) -> No
 
 def test_a_compaction_names_the_rows_it_kept(tmp_path: Path) -> None:
     kept = {"compactMetadata": {"trigger": "manual", "preservedMessages": {"uuids": ["u1", "u2"]}}}
-    records, _ = read_transcript("claude", _attachment_session(tmp_path, boundary=kept), TranscriptCursor())
+    records, _ = read_transcript(
+        RunContext(), "claude", _attachment_session(tmp_path, boundary=kept), TranscriptCursor()
+    )
     (compaction,) = _of(records, "post_compact")
     assert compaction.boundary is not None and compaction.boundary.kept == ("u1", "u2")
 
@@ -1300,14 +1305,16 @@ def test_a_reply_lookup_skips_an_assistant_row_the_adapter_refuses(tmp_path: Pat
 
 def test_a_name_only_attachment_is_a_harness_record_of_size_zero(tmp_path: Path) -> None:
     attachment: JsonObject = {"type": "environment", "content": "SECRET-TEXT"}
-    records, _ = read_transcript("claude", _attachment_session(tmp_path, attachment), TranscriptCursor())
+    records, _ = read_transcript(RunContext(), "claude", _attachment_session(tmp_path, attachment), TranscriptCursor())
     entries = [r.harness for r in _of(records, "harness") if r.harness]
     assert [(e.kind, e.label, e.count, e.chars) for e in entries] == [("unsized", "environment", None, 0)]
     assert "SECRET-TEXT" not in repr(records)
 
 
 def test_an_unknown_attachment_type_is_still_dropped(tmp_path: Path) -> None:
-    records, _ = read_transcript("claude", _attachment_session(tmp_path, {"type": "zzz_unknown"}), TranscriptCursor())
+    records, _ = read_transcript(
+        RunContext(), "claude", _attachment_session(tmp_path, {"type": "zzz_unknown"}), TranscriptCursor()
+    )
     assert _of(records, "harness") == []
 
 
@@ -1323,7 +1330,7 @@ def _workflow_session(tmp_path: Path) -> Path:
 
 
 def test_a_workflow_agent_reads_into_records_and_a_run_naming_its_workflow_and_phase(tmp_path: Path) -> None:
-    records, _ = read_transcript("claude", _workflow_session(tmp_path), TranscriptCursor())
+    records, _ = read_transcript(RunContext(), "claude", _workflow_session(tmp_path), TranscriptCursor())
     assert not _of(records, "refusal")
     assert {r.subagent_id for r in _of(records, "assistant_usage")} >= {WF_A, WF_B}
     runs = {r.subagent_id: r.launch for r in _of(records, "subagent_run")}

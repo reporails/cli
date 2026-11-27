@@ -29,7 +29,7 @@ def test_scope_for_a_folder_keeps_a_symlinked_instruction_file(tmp_path: Path, m
     (agents / "reviewer.md").symlink_to(outside)
     (agents / "own.md").write_text("---\nname: own\ndescription: Own agent.\n---\n\nDo it.\n", encoding="utf-8")
     monkeypatch.setattr(RunContext, "is_initialized", lambda _self: True)
-    monkeypatch.setattr(check_one, "model_refusal", lambda _fetch: None)
+    monkeypatch.setattr(check_one, "model_refusal", lambda _run, _fetch: None)
 
     scope = check_one.scope_for_path(str(agents), project, run=RunContext(), fetch=_no_fetch)
 
@@ -48,7 +48,7 @@ def test_scope_for_a_linked_file_named_in_the_project_stays_in_that_project(
     outside.write_text("---\npaths: ['src/**']\n---\n\n# Style\n\nUse tabs.\n", encoding="utf-8")
     (rules / "style.md").symlink_to(outside)
     monkeypatch.setattr(RunContext, "is_initialized", lambda _self: True)
-    monkeypatch.setattr(check_one, "model_refusal", lambda _fetch: None)
+    monkeypatch.setattr(check_one, "model_refusal", lambda _run, _fetch: None)
 
     scope = check_one.scope_for_path(str(rules / "style.md"), project, run=RunContext(), fetch=_no_fetch)
 
@@ -59,7 +59,7 @@ def test_scope_for_a_linked_file_named_in_the_project_stays_in_that_project(
 
 def _ready(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(RunContext, "is_initialized", lambda _self: True)
-    monkeypatch.setattr(check_one, "model_refusal", lambda _fetch: None)
+    monkeypatch.setattr(check_one, "model_refusal", lambda _run, _fetch: None)
 
 
 def test_a_run_is_targeted_when_it_is_narrowed_to_a_folder_as_ails_check_judges_it(

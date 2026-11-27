@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from reporails_cli.core.mapper.models import Models
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_list, as_str
 from reporails_cli.interfaces.mcp.remedy_brief import build_remedy_brief
 from reporails_cli.interfaces.mcp.validate_state import state_key, validate_states
@@ -27,7 +28,14 @@ def _unbriefable(no_location: bool, location: int, count: int) -> JsonObject:
 
 
 def stored_workflow_brief(
-    path: str, location: int, targets: list[str] | None, has_guide: bool, project_root: Path, *, models: Models
+    run: RunContext,
+    path: str,
+    location: int,
+    targets: list[str] | None,
+    has_guide: bool,
+    project_root: Path,
+    *,
+    models: Models,
 ) -> JsonObject:
     """`remedy_brief(path, location, targets, has_guide)`'s body: a caller without the rewrite
     guide (`has_guide` false) is refused with `plugin_update_required` before anything else. Reads
@@ -74,7 +82,9 @@ def stored_workflow_brief(
     if loc is None or not contract:
         return _unbriefable(loc is None, location, len(locations))
     scan_root = state.scan_root or Path(path).resolve()
-    reply = build_remedy_brief(loc, scan_root, state.last_ruleset_map, preservation_contract=contract, models=models)
+    reply = build_remedy_brief(
+        run, loc, scan_root, state.last_ruleset_map, preservation_contract=contract, models=models
+    )
     if "error" not in reply:
         state.call_count = 0
     return reply

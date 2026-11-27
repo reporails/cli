@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from reporails_cli.core.heal.preservation.compare import rewrite_accepted
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.formatters.mcp_view import render_text_view
 
@@ -40,5 +41,11 @@ def test_rewrite_accepted_needs_every_present_check(
 @pytest.mark.unit
 @pytest.mark.subsys_server
 def test_the_text_view_prints_accepted() -> None:
-    assert "accepted: true" in render_text_view({"preservation": {"ok": True}, "accepted": True}).splitlines()
-    assert "accepted: false" in render_text_view({"preservation": {"ok": True}, "accepted": False}).splitlines()
+    assert (
+        "accepted: true"
+        in render_text_view(RunContext(), {"preservation": {"ok": True}, "accepted": True}).splitlines()
+    )
+    assert (
+        "accepted: false"
+        in render_text_view(RunContext(), {"preservation": {"ok": True}, "accepted": False}).splitlines()
+    )

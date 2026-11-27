@@ -15,33 +15,22 @@ import sys
 import threading
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.mapper.daemon import code_identity, remove_runtime_files, remove_socket, socket_path, write_pid
 from reporails_cli.core.mapper.models import Models
 from reporails_cli.core.mapper.pipeline import map_ruleset
 from reporails_cli.core.mapper.serialize import ruleset_map_json
-from reporails_cli.core.platform.config.bootstrap import get_global_cache_dir, parse_idle_timeout_env
-from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.http_get import HttpGet
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_str, str_list
 from reporails_cli.core.platform.dto.ports import DaemonTransport
 from reporails_cli.core.platform.observability.log_levels import configure_logging
 from reporails_cli.core.platform.observability.stage_timer import get_stage_timer
 
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
+
 logger = logging.getLogger(__name__)
-
-# Idle shutdown is on by default (30 min) so resident embedding models don't
-# pin memory indefinitely on an idle machine. Override the window via the
-# AILS_DAEMON_IDLE_S env var (seconds) — set low for CI (e.g. 5), set 0 to
-# disable idle shutdown entirely (daemon runs until `ails daemon stop`/kill).
-_DEFAULT_IDLE_TIMEOUT_S = 1800
-
-
-def _parse_idle_timeout() -> int | None:
-    return parse_idle_timeout_env("AILS_DAEMON_IDLE_S", _DEFAULT_IDLE_TIMEOUT_S)
-
-
-_IDLE_TIMEOUT_S: int | None = _parse_idle_timeout()
 
 
 def _init_daemon_process(run: RunContext) -> None:
@@ -52,19 +41,19 @@ def _init_daemon_process(run: RunContext) -> None:
     if sys.platform != "win32":  # no SIGALRM/setitimer on Windows
         signal.setitimer(signal.ITIMER_REAL, 0)
         signal.signal(signal.SIGALRM, signal.SIG_DFL)
-    write_pid(os.getpid())
+    write_pid(run, os.getpid())
 
     os.environ["TOKENIZERS_PARALLELISM"] = "false"
 
 
-def _start_model_warmup(fetch: HttpGet) -> tuple[Models, threading.Event]:
+def _start_model_warmup(fetch: HttpGet, run: RunContext) -> tuple[Models, threading.Event]:
     """Start model warmup in a background thread. Returns (models, warmup_done)."""
     models = Models(fetch)
     warmup_done = threading.Event()
 
     def _warmup() -> None:
         try:
-            models.warmup()
+            models.warmup(run)
         except Exception:  # pylint: disable=broad-exception-caught  # the background warmup thread must not crash
             logger.warning("daemon warmup failed", exc_info=True)
         finally:
@@ -83,14 +72,14 @@ def run_daemon(transport: DaemonTransport, fetch: HttpGet, run: RunContext) -> N
     ``ping`` and ``shutdown`` are answered immediately regardless.
 
     Lifecycle: runs until explicit shutdown command, SIGTERM/SIGINT, or the
-    idle timeout (default 30 min, AILS_DAEMON_IDLE_S seconds; 0 disables).
+    idle timeout (the run's daemon idle setting, 30 min unless `AILS_DAEMON_IDLE_S` names another; 0 disables).
     Returns at once on Windows.
     """
     if sys.platform == "win32":
         return
 
     _init_daemon_process(run)
-    models, warmup_done = _start_model_warmup(fetch)
+    models, warmup_done = _start_model_warmup(fetch, run)
 
     def _handle(request: JsonObject, send: Callable[[JsonObject], None]) -> JsonObject:
         # Stream a per-element progress frame to the client mid-map.
@@ -98,19 +87,20 @@ def run_daemon(transport: DaemonTransport, fetch: HttpGet, run: RunContext) -> N
             send({"type": "progress", "msg": msg})
 
         with get_stage_timer().run(f"daemon {as_str(request.get('cmd', ''))}", enabled=run.environment().stage_timing):
-            return _dispatch(request, models, warmup_done, _send_progress)
+            return _dispatch(request, models, run, warmup_done, _send_progress)
 
-    remove_socket()
+    remove_socket(run)
     try:
-        transport.serve(socket_path(), _handle, idle_timeout=_IDLE_TIMEOUT_S)
+        transport.serve(socket_path(run), _handle, idle_timeout=run.environment().daemon_idle_s)
     finally:
-        remove_runtime_files()
+        remove_runtime_files(run)
         models.unload()  # release resident models before the daemon process exits
 
 
 def _dispatch(
     request: JsonObject,
     models: Models,
+    run: RunContext,
     warmup_done: threading.Event,
     progress: Callable[[str], None] | None = None,
 ) -> JsonObject:
@@ -130,13 +120,13 @@ def _dispatch(
 
     if cmd == "map_ruleset":
         warmup_done.wait(timeout=120)
-        return _handle_map_ruleset(request, models, progress)
+        return _handle_map_ruleset(request, models, run, progress)
 
     return {"ok": False, "error": f"unknown command: {cmd}"}
 
 
 def _handle_map_ruleset(
-    request: JsonObject, models: Models, progress: Callable[[str], None] | None = None
+    request: JsonObject, models: Models, run: RunContext, progress: Callable[[str], None] | None = None
 ) -> JsonObject:
     """Handle map_ruleset request — build RulesetMap from paths.
 
@@ -149,10 +139,11 @@ def _handle_map_ruleset(
 
     try:
         ruleset_map = map_ruleset(
+            run,
             paths,
             models=models,
             root=root,
-            cache_dir=get_global_cache_dir(),
+            cache_dir=run.home().cache_dir,
             segmentation=segmentation,
             progress=progress,
         )

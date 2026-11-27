@@ -109,7 +109,7 @@ def test_agent_detection_skips_a_marker_under_a_config_folder_path(tmp_path: Pat
     if config:
         (tmp_path / ".ails").mkdir()
         (tmp_path / ".ails" / "config.yml").write_text(config, encoding="utf-8")
-    known = get_known_agents()
+    known = get_known_agents(RunContext())
     assert agent_has_marker(tmp_path, known["claude"], known, load_run_exclusions(RunContext(), tmp_path)) is found
     assert ("claude" in {a.agent_type.id for a in detect_agents(RunContext(), tmp_path)}) is found
 

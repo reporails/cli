@@ -11,6 +11,7 @@ import pytest
 
 from reporails_cli.core.heal.preservation import compare, take_snapshot
 from reporails_cli.core.platform.adapters.project_environment import LocalProjectEnvironment
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.heal import Snapshot
 
 
@@ -21,11 +22,11 @@ def _verdict(tmp_path, original: str, rewrite: str) -> dict[str, Any]:
     target = tmp_path / "CLAUDE.md"
     before_text, after_text = f"# Agent\n\n{original}\n", f"# Agent\n\n{rewrite}\n"
     target.write_text(before_text, encoding="utf-8")
-    before_map = map_ruleset([target], models=no_models(), root=tmp_path, cache_dir=None)
+    before_map = map_ruleset(RunContext(), [target], models=no_models(), root=tmp_path, cache_dir=None)
     snap = take_snapshot(str(target), before_text, before_map, 5.0)
     assert isinstance(snap, Snapshot)
     target.write_text(after_text, encoding="utf-8")
-    after_map = map_ruleset([target], models=no_models(), root=tmp_path, cache_dir=None)
+    after_map = map_ruleset(RunContext(), [target], models=no_models(), root=tmp_path, cache_dir=None)
     return compare(snap, after_map, after_text, 5.0, environment=LocalProjectEnvironment(tmp_path))
 
 

@@ -25,7 +25,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from reporails_cli.core.mapper.daemon import pid_path, socket_path
-from reporails_cli.core.platform.config.bootstrap import get_reporails_home
+from reporails_cli.core.platform.config.run_context import RunContext
 from tests.suite_env import suite_env
 
 # The real console script (`[project.scripts] ails = …:app`), installed in the
@@ -78,8 +78,9 @@ def stop_xray_pages(home: Path) -> None:
 
 def daemon_started(home: Path) -> bool:
     """True when a mapper daemon left its pid or socket file under the scenario's own home."""
-    real = get_reporails_home()
-    return any((home / ".reporails" / p.relative_to(real)).exists() for p in (pid_path(), socket_path()))
+    run = RunContext()
+    real = run.home().reporails_home
+    return any((home / ".reporails" / p.relative_to(real)).exists() for p in (pid_path(run), socket_path(run)))
 
 
 def build_project(root: Path) -> Path:

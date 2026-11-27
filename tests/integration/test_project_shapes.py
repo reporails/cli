@@ -177,7 +177,6 @@ def _serve_fixes(monkeypatch: pytest.MonkeyPatch, project: Path) -> None:
         RunContext(),
         project,
         [instructions],
-        spawn_daemon=False,
         mapper=MapperConfig(),
         daemon=UnixDaemonSocket(),
         models=no_models(),

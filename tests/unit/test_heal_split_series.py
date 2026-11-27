@@ -12,6 +12,7 @@ import pytest
 
 from reporails_cli.core.heal.plan import build_plan
 from reporails_cli.core.heal.transforms import split_or_reason
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.heal_plan import Edit, PlanOp
 from reporails_cli.core.platform.dto.ruleset import Atom, AtomSlots
 
@@ -35,7 +36,7 @@ def _mapped(tmp_path: Path, text: str) -> tuple[list[Atom], list[str]]:
 
     path = tmp_path / "SKILL.md"
     path.write_text(text, encoding="utf-8")
-    ruleset = map_ruleset([path], models=no_models(), root=tmp_path, cache_dir=None)
+    ruleset = map_ruleset(RunContext(), [path], models=no_models(), root=tmp_path, cache_dir=None)
     return list(ruleset.atoms), [t + "\n" for t in text.split("\n")[:-1]]
 
 

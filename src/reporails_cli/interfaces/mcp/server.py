@@ -76,6 +76,7 @@ from reporails_cli.interfaces.mcp.xray_tool import xray_page
 
 
 def _serve_remedy_brief(
+    run: RunContext,
     path: str,
     location: int,
     targets: list[str] | None = None,
@@ -86,12 +87,12 @@ def _serve_remedy_brief(
 ) -> JsonObject:
     """`remedy_brief`'s reply; an unreadable config file answers `config_unreadable` naming the file and line."""
     try:
-        return stored_workflow_brief(path, location, targets, has_guide, project_root, models=models)
+        return stored_workflow_brief(run, path, location, targets, has_guide, project_root, models=models)
     except ConfigUnreadableError as exc:
         return _config_unreadable(exc)
 
 
-def _with_feedback(payload: JsonObject, target: Path, scan_root: Path, project_root: Path) -> JsonObject:
+def _with_feedback(payload: JsonObject, target: Path, scan_root: Path, project_root: Path, home: Path) -> JsonObject:
     """Add the `feedback` block to `payload` when `target` is a file `remedy_brief`
     snapshotted — same gate as `with_preservation`, so the two blocks always ride together on
     a snapshotted file's reply."""
@@ -101,7 +102,7 @@ def _with_feedback(payload: JsonObject, target: Path, scan_root: Path, project_r
         return payload
     state = validate_states.get(state_key(str(scan_root), project_root, ()))
     stored = state.full_payload if state is not None else None
-    return {**payload, "feedback": [*file_feedback(payload, target, scan_root, stored)]}
+    return {**payload, "feedback": [*file_feedback(payload, target, scan_root, stored, home)]}
 
 
 async def _fresh_validate_payload(
@@ -118,7 +119,7 @@ async def _fresh_validate_payload(
     `state`. Returns `(payload, ruleset_map, score)`, or the target-resolution error payload."""
     selection: TargetSelection | None = None
     context: TargetContext | None = None
-    tokens = folder_tokens(Path(path), scan_root, tokens)
+    tokens = folder_tokens(run, Path(path), scan_root, tokens)
     if tokens:
         context = await asyncio.to_thread(read_target_context, run, tokens, scan_root)
         resolved = await asyncio.to_thread(resolve_validate_targets, run, tokens, scan_root, context)
@@ -135,7 +136,13 @@ async def _fresh_validate_payload(
         run=run,
         models=models,
         report=partial(validate_target_report, run, scan_root, context=context) if context is not None else None,
-        keep_shown=partial(keep_target_locations, dirs=selection.dirs, scan_root=scan_root, tokens=tokens)
+        keep_shown=partial(
+            keep_target_locations,
+            dirs=selection.dirs,
+            scan_root=scan_root,
+            tokens=tokens,
+            home=run.home().user_home,
+        )
         if selection is not None
         else None,
     )
@@ -191,12 +198,11 @@ def _config_unreadable(exc: ConfigUnreadableError) -> JsonObject:
 
 
 async def _run_validate(
-    path: str, full: bool, targets: list[str] | None, project_root: Path, models: Models
+    path: str, full: bool, targets: list[str] | None, project_root: Path, models: Models, run: RunContext
 ) -> JsonObject:
     """The `validate` payload; an unreadable config file answers `config_unreadable` naming the file and line."""
     try:
         # A refusal or a model not ready yet is not a validate attempt: answer before the counters move.
-        run = RunContext(git_check_ignore())  # this call's one read of the project, shared by every step below
         model_error = await asyncio.to_thread(unserved_or_model_not_ready_error, run)
         if model_error is not None:
             return model_error
@@ -233,14 +239,14 @@ async def _validate_reply(
     # The mtime hash walks the scan root the pipeline discovers from: a FILE target's root is its
     # enclosing project, never the bare file path (which reads as an empty directory and would
     # keep a same-content repeat validate from ever hitting the cached reply).
-    scan_root = resolve_scan_target(target, project_root)[0]
+    scan_root = resolve_scan_target(run, target, project_root)[0]
 
     state, unchanged, base_hash = await _begin_validate_call(
         path, target_tokens(targets), full, target, scan_root, project_root=project_root, run=run
     )
 
     if state.call_count > MAX_CALLS or state.consecutive_unchanged >= MAX_UNCHANGED:
-        return await breaker_reply(state, target, scan_root)
+        return await breaker_reply(state, target, scan_root, run.home().user_home)
 
     if not target.exists():
         return {"error": "path_not_found", "message": f"Path not found: {target}"}
@@ -270,8 +276,10 @@ async def _validate_reply(
         )
 
     # `with_preservation` is CPU/IO work: run it off the event loop so it never blocks a concurrent tool call.
-    payload = await asyncio.to_thread(with_preservation, payload, target, ruleset_map, score, scan_root)
-    payload = await asyncio.to_thread(_with_feedback, payload, target, scan_root, project_root)
+    payload = await asyncio.to_thread(
+        with_preservation, payload, target, ruleset_map, score, scan_root, run.home().user_home
+    )
+    payload = await asyncio.to_thread(_with_feedback, payload, target, scan_root, project_root, run.home().user_home)
     if target.is_dir():
         await asyncio.to_thread(record_kept_files, payload, scan_root, run)
     return with_rule_labels(run, payload) if full else bound_validate_payload(run, payload)
@@ -338,26 +346,22 @@ _VALIDATE_DESCRIPTION = (
 )
 
 
-def _stage_timing() -> bool:
-    """Whether stage timing is switched on in this process's environment."""
-    return RunContext().environment().stage_timing
-
-
 async def validate_reply(
     models: Models, ctx: ToolContext, path: str, full: bool, targets: list[str] | None
 ) -> CallToolResult:
     """Validate instruction files; see the tool description for the response shape."""
     touch_activity()
-    with get_stage_timer().run("mcp validate", enabled=_stage_timing()):
+    run = RunContext(git_check_ignore())  # this call's one read of the project, shared by every step below
+    with get_stage_timer().run("mcp validate", enabled=run.environment().stage_timing):
         folder = await resolve_project_folder(path, ctx)
         if not isinstance(folder, ProjectFolder):
             return _result(folder)
         key = str(folder.target)
-        payload = await _run_validate(key, bool(full), targets, folder.root, models)
+        payload = await _run_validate(key, bool(full), targets, folder.root, models, run)
         if not has_text_view(payload, full=bool(full)):
             return _result(payload)
         state = validate_states.setdefault(state_key(key, folder.root, target_tokens(targets)), CircuitState())
-        return _text_result(render_text_view(unseen_notices(payload, state.shown_notices)))
+        return _text_result(render_text_view(run, unseen_notices(payload, state.shown_notices)))
 
 
 _PREPARE_DESCRIPTION = (
@@ -371,12 +375,15 @@ _PREPARE_DESCRIPTION = (
 async def prepare_reply(models: Models, ctx: ToolContext, path: str, targets: list[str] | None) -> CallToolResult:
     """Map the files `validate` would check; see the tool description."""
     touch_activity()
-    with get_stage_timer().run("mcp prepare", enabled=_stage_timing()):
+    run = RunContext(git_check_ignore())
+    with get_stage_timer().run("mcp prepare", enabled=run.environment().stage_timing):
         folder = await resolve_project_folder(path, ctx)
         if not isinstance(folder, ProjectFolder):
             return _result(folder)
         try:
-            return _result(await asyncio.to_thread(prepare_for_path, str(folder.target), targets, folder.root, models))
+            return _result(
+                await asyncio.to_thread(prepare_for_path, run, str(folder.target), targets, folder.root, models)
+            )
         except ConfigUnreadableError as exc:
             return _result(_config_unreadable(exc))
 
@@ -402,12 +409,14 @@ async def remedy_brief_reply(
 ) -> CallToolResult:
     """Return the rewrite brief for one workflow location; see the tool description."""
     touch_activity()
-    with get_stage_timer().run("mcp remedy_brief", enabled=_stage_timing()):
+    run = RunContext(git_check_ignore())
+    with get_stage_timer().run("mcp remedy_brief", enabled=run.environment().stage_timing):
         folder = await resolve_project_folder(path, ctx)
         if not isinstance(folder, ProjectFolder):
             return _result(folder)
         brief = await asyncio.to_thread(
             _serve_remedy_brief,
+            run,
             str(folder.target),
             int(location),
             targets,
@@ -432,9 +441,10 @@ _PREFLIGHT_DESCRIPTION = (
 async def preflight(capability: str, agent: str = "") -> CallToolResult:
     """Return workflow-ordered rules for authoring a file of `capability`."""
     touch_activity()
-    with get_stage_timer().run("mcp preflight", enabled=_stage_timing()):
+    run = RunContext(git_check_ignore())
+    with get_stage_timer().run("mcp preflight", enabled=run.environment().stage_timing):
         try:
-            return _result(preflight_tool(RunContext(git_check_ignore()), capability, agent))
+            return _result(preflight_tool(run, capability, agent))
         except ConfigUnreadableError as exc:
             return _result(_config_unreadable(exc))
 
@@ -452,9 +462,10 @@ async def explain(rule_id: str) -> str:
     Text-only by design: no structured output mirror. The unknown-rule error is a JSON string.
     """
     touch_activity()
-    with get_stage_timer().run("mcp explain", enabled=_stage_timing()):
+    run = RunContext(git_check_ignore())
+    with get_stage_timer().run("mcp explain", enabled=run.environment().stage_timing):
         try:
-            result = explain_tool(RunContext(git_check_ignore()), rule_id)
+            result = explain_tool(run, rule_id)
         except ConfigUnreadableError as exc:
             result = _config_unreadable(exc)
     return result if isinstance(result, str) else json.dumps(result)
@@ -474,12 +485,13 @@ _XRAY_ANNOTATIONS = ToolAnnotations(read_only_hint=False, idempotent_hint=True)
 async def xray(ctx: ToolContext, path: str = ".", session: str = "") -> CallToolResult:
     """Start the project's x-ray page in the background; see the tool description."""
     touch_activity()
-    with get_stage_timer().run("mcp xray", enabled=_stage_timing()):
+    run = RunContext()
+    with get_stage_timer().run("mcp xray", enabled=run.environment().stage_timing):
         folder = await resolve_project_folder(path, ctx)
         if not isinstance(folder, ProjectFolder):
             return _result(folder)
         try:
-            return _result(await asyncio.to_thread(xray_page, str(folder.target), session))
+            return _result(await asyncio.to_thread(xray_page, run, str(folder.target), session))
         except ConfigUnreadableError as exc:
             return _result(_config_unreadable(exc))
 
@@ -492,7 +504,7 @@ def _prewarm_models() -> None:
 
     # On failure `validate` retries and reports the error to the caller.
     with contextlib.suppress(ModelFetchError):
-        ensure_models_available(http_get)
+        ensure_models_available(http_get, RunContext())
 
 
 def build_server(models: Models) -> StrictArgsMCPServer:
@@ -528,7 +540,7 @@ def build_server(models: Models) -> StrictArgsMCPServer:
 
 def main() -> None:
     """Entry point for the MCP server (stdio transport)."""
-    configure_logging(stage_timing=_stage_timing())
+    configure_logging(stage_timing=RunContext().environment().stage_timing)
     threading.Thread(target=_prewarm_models, name="model-prewarm", daemon=True).start()
     build_server(Models(http_get)).run("stdio")
 

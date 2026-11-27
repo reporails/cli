@@ -1,7 +1,7 @@
 """The text view of a `validate` reply: the short, line-per-field summary a Pro account's
 `validate` returns in place of the JSON.
 
-`render_text_view(payload)` is pure and deterministic: the same payload gives the same text.
+`render_text_view(run, payload)` is deterministic: the same payload gives the same text.
 Every line that renders a payload field starts with that field's key path, so instructions
 written against the JSON shape find the same names. A section whose field is absent or empty
 is left out. A rule id is shown as `Title ([ID](url))` from the reply's `rules` map, or bare
@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.heal.keyed import put_back_line
 from reporails_cli.core.heal.preservation.compare import SUMMARY_KEYS
@@ -24,6 +25,9 @@ from reporails_cli.formatters.text.not_evaluated import (
     target_reason,
     unevaluated_target_sentence,
 )
+
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
 
 # The `workflow.locations` block (header plus rows) stays under this many characters.
 LOCATIONS_BUDGET = 4000
@@ -60,7 +64,7 @@ def unseen_notices(payload: JsonObject, seen: set[str]) -> JsonObject:
     return {**payload, "notices": fresh}
 
 
-def render_text_view(payload: JsonObject) -> str:
+def render_text_view(run: RunContext, payload: JsonObject) -> str:
     """The reply as lines of text, one section after another; empty sections are left out."""
     rules = as_object(payload.get("rules"))
     sections = (
@@ -76,7 +80,7 @@ def render_text_view(payload: JsonObject) -> str:
         _conformance_lines(payload),
         _accepted_lines(payload),
         _feedback_lines(payload, rules),
-        _not_evaluated_lines(payload),
+        _not_evaluated_lines(run, payload),
         _truncated_lines(payload),
     )
     return "\n".join(line for section in sections for line in section)
@@ -419,7 +423,7 @@ def _feedback_lines(payload: JsonObject, rules: JsonObject) -> list[str]:
     return lines
 
 
-def _not_evaluated_lines(payload: JsonObject) -> list[str]:
+def _not_evaluated_lines(run: RunContext, payload: JsonObject) -> list[str]:
     items = [e for e in as_list(payload.get("not_evaluated")) if isinstance(e, dict)]
     pairs = [(str(e.get("rule", "")), str(e.get("file", ""))) for e in items if e.get("kind") == "check"]
     # A `file` item names its path under `file`, a `capability` item its word under `capability`.
@@ -429,7 +433,7 @@ def _not_evaluated_lines(payload: JsonObject) -> list[str]:
         if e.get("kind") != "check"
     ]
     return [not_evaluated_sentence(file, rules) for file, rules in group_not_evaluated(pairs)] + [
-        unevaluated_target_sentence(name, reason, agent)
+        unevaluated_target_sentence(name, reason, run, agent)
         for name, reason, agent in targets
         if name and reason is not None
     ]

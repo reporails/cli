@@ -89,7 +89,7 @@ def _calls(
         if record.event != "tool_call" or tool is None or tool.use_id is None:
             continue
         category = tool.category or "other"
-        path = relative_wire_path(tool.path, frame.root) if tool.path else None
+        path = relative_wire_path(tool.path, frame.root, frame.home) if tool.path else None
         result = results.get(tool.use_id)
         called = frame_time(frame, record)
         chars = tool.chars if category == "handback" else None if result is None else result.chars

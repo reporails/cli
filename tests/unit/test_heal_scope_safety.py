@@ -137,6 +137,7 @@ def test_heal_leaves_files_in_heal_exclude_unchanged(tmp_path: object) -> None:
     rows = tuple(LocationFinding("format", str(p), 2, 0, "code") for p in (kept, archived))
     wf = RemediationWorkflow(locations=(WorkflowLocation(1, "main", "main", "always", (), "", rows),))
     fixes = _apply_keyed_fixes(
+        RunContext(),
         rmap,
         RunContext().configured_root(base),
         wf,
@@ -168,7 +169,9 @@ def test_a_bare_heal_exclude_name_drops_only_the_root_file(tmp_path: object) -> 
     for f in files:
         f.write_text("# Doc\n", encoding="utf-8")
 
-    assert allowed_set(base, files, RunContext().project_config(base).heal_exclude) == {base / "sub" / "CLAUDE.md"}
+    assert allowed_set(RunContext(), base, files, RunContext().project_config(base).heal_exclude) == {
+        base / "sub" / "CLAUDE.md"
+    }
 
 
 @pytest.mark.unit

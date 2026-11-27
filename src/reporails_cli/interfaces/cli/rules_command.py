@@ -54,7 +54,7 @@ def _require_known_capabilities(capabilities: list[str] | None, agent: str | Non
         return
     known = set(load_capability_vocabulary().virtual)
     for a in agents:
-        known.update(available_capabilities(a, None))
+        known.update(available_capabilities(run, a, None))
     scope = f"agent '{agent}'" if agent else "any agent"
     names = ", ".join(repr(c) for c in unknown)
     console.print(
@@ -132,8 +132,8 @@ def _capability_resolution(agent: str) -> tuple[list[str], dict[str, str], dict[
     )
 
     run = RunContext()
-    caps = sorted(available_capabilities(agent, run.project_config(Path.cwd())))
-    decls = {d.name: d for d in load_file_types(agent)}
+    caps = sorted(available_capabilities(run, agent, run.project_config(Path.cwd())))
+    decls = {d.name: d for d in load_file_types(run, agent)}
     patterns = {c: (decls[c].patterns[0] if decls.get(c) and decls[c].patterns else "") for c in caps}
     exclusions = load_run_exclusions(run, Path.cwd())
     found = {c: len(list_capability_targets(run, agent, c, Path.cwd(), exclusions)) for c in caps}

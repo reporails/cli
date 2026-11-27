@@ -62,7 +62,12 @@ def test_check_default_project_scope_runs_under_scoped_run(tmp_path: Path) -> No
     # check is not skipped as project-scoped under the scoped run.
     classified = [ClassifiedFile(path=tmp_path / "CLAUDE.md", file_type="main")]
     violations = run_mechanical_checks(
-        {"CORE:S:0001": rule}, tmp_path, classified, scoped=True, exclusions=load_run_exclusions(RunContext(), tmp_path)
+        RunContext(),
+        {"CORE:S:0001": rule},
+        tmp_path,
+        classified,
+        scoped=True,
+        exclusions=load_run_exclusions(RunContext(), tmp_path),
     )
     assert len(violations) == 1
     assert violations[0].rule_id == "CORE:S:0001"

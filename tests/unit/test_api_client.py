@@ -48,7 +48,7 @@ class TestAilsClient:
     @pytest.mark.subsys_api
     def test_lint_empty_response_on_unreachable_server(self) -> None:
         client = ails_client("https://localhost:1")
-        response = client.lint(_make_map(), root=_ROOT)
+        response = client.lint(_make_map(), root=_ROOT, home=Path("/nonexistent-home"))
         assert isinstance(response, LintResponse)
         assert response.result is None
 
@@ -203,7 +203,7 @@ class TestScanRootThreading:
 
         captured: list[object] = []
 
-        def _fake_project_payload(ruleset_map: object, root: object) -> dict:
+        def _fake_project_payload(ruleset_map: object, root: object, home: object) -> dict:
             captured.append(root)
             return _payload_with_file()
 
@@ -215,7 +215,7 @@ class TestScanRootThreading:
             patch("httpx.post") as mock_post,
         ):
             client = ails_client("https://example.test", tier="pro")
-            client.lint(_make_map(), root=project_root)
+            client.lint(_make_map(), root=project_root, home=Path("/nonexistent-home"))
 
         assert captured == [project_root]
         assert mock_post.call_count == 1
@@ -238,7 +238,7 @@ class TestScanRootThreading:
 
         captured: list[object] = []
 
-        def _fake_project_local(local: object, mapped: object, root: object) -> dict:
+        def _fake_project_local(local: object, mapped: object, root: object, home: object) -> dict:
             captured.append(root)
             return {"local": []}
 
@@ -256,7 +256,7 @@ class TestScanRootThreading:
             patch("httpx.post") as mock_post,
         ):
             client = ails_client("https://example.test", tier="pro")
-            client.lint(_make_map(), local, root=project_root)
+            client.lint(_make_map(), local, root=project_root, home=Path("/nonexistent-home"))
 
         assert captured == [project_root]
         assert mock_post.call_count == 1
@@ -326,7 +326,7 @@ class TestPayloadCaps:
             patch("httpx.post") as mock_post,
         ):
             client = ails_client("https://example.test", tier="pro")
-            response = client.lint(rm, root=_ROOT)
+            response = client.lint(rm, root=_ROOT, home=Path("/nonexistent-home"))
         assert response.result is None
         assert response.funnel_error is not None
         assert response.funnel_error.error == "file_cap_exceeded"
@@ -361,7 +361,7 @@ class TestPayloadCaps:
             patch("httpx.post") as mock_post,
         ):
             client = ails_client("https://example.test", tier="pro")
-            response = client.lint(rm, root=_ROOT)
+            response = client.lint(rm, root=_ROOT, home=Path("/nonexistent-home"))
         assert response.result is None
         assert response.funnel_error is None
         mock_post.assert_not_called()
@@ -401,7 +401,7 @@ class TestTransportFailureFunnelError:
             patch("httpx.post", side_effect=_raise_timeout),
         ):
             client = ails_client("https://example.test", tier="pro")
-            response = client.lint(_make_map(), root=_ROOT)
+            response = client.lint(_make_map(), root=_ROOT, home=Path("/nonexistent-home"))
         assert response.result is None
         assert response.funnel_error is not None
         assert response.funnel_error.error == "timeout"
@@ -422,7 +422,7 @@ class TestTransportFailureFunnelError:
             patch("httpx.post", side_effect=_raise_connect_error),
         ):
             client = ails_client("https://example.test", tier="pro")
-            response = client.lint(_make_map(), root=_ROOT)
+            response = client.lint(_make_map(), root=_ROOT, home=Path("/nonexistent-home"))
         assert response.result is None
         assert response.funnel_error is not None
         assert response.funnel_error.error == "network_error"
@@ -449,7 +449,7 @@ class TestTransportFailureFunnelError:
             patch("httpx.post", side_effect=_fake_post),
         ):
             client = ails_client("https://example.test", tier="pro")
-            response = client.lint(_make_map(), root=_ROOT)
+            response = client.lint(_make_map(), root=_ROOT, home=Path("/nonexistent-home"))
         assert response.result is None
         assert response.funnel_error is not None
         assert response.funnel_error.error == "http_error"
@@ -477,7 +477,7 @@ class TestTransportFailureFunnelError:
             patch("httpx.post", side_effect=_fake_post),
         ):
             client = ails_client("https://example.test", tier="pro")
-            response = client.lint(_make_map(), root=_ROOT)
+            response = client.lint(_make_map(), root=_ROOT, home=Path("/nonexistent-home"))
         assert response.result is None
         assert response.funnel_error is not None
         assert response.funnel_error.error == "malformed_response"
@@ -502,7 +502,7 @@ class TestTransportFailureFunnelError:
             patch("httpx.post", return_value=_FakeResponse()),
         ):
             client = ails_client("https://example.test", tier="pro")
-            response = client.lint(_make_map(), root=_ROOT)
+            response = client.lint(_make_map(), root=_ROOT, home=Path("/nonexistent-home"))
         assert response.result is None
         assert response.funnel_error is not None
         assert response.funnel_error.error == "malformed_response"
@@ -570,7 +570,7 @@ class TestOutgoingHeaders:
 
         with patch("httpx.post", side_effect=_fake_post):
             client = ails_client("https://example.test", tier="anonymous", api_key=None)
-            client.lint(rm, root=_ROOT)
+            client.lint(rm, root=_ROOT, home=Path("/nonexistent-home"))
 
         ua = captured["headers"].get("User-Agent", "")
         assert ua.startswith("reporails-cli/"), (
@@ -617,7 +617,7 @@ class TestOutgoingHeaders:
 
         with patch("httpx.post", side_effect=_fake_post):
             client = ails_client("https://example.test", tier="pro", api_key="test-key")
-            client.lint(rm, root=_ROOT)
+            client.lint(rm, root=_ROOT, home=Path("/nonexistent-home"))
 
         headers = captured["headers"]
         assert headers.get("User-Agent", "").startswith("reporails-cli/")
@@ -815,7 +815,7 @@ class TestRateLimitCooldown:
         ):
             client = ails_client("https://example.test", api_key=api_key or None, tier="free")
             client.api_key = api_key
-            response = client.lint(_make_map(), root=_ROOT)
+            response = client.lint(_make_map(), root=_ROOT, home=Path("/nonexistent-home"))
         return response, mock_post.call_count
 
     @pytest.mark.unit

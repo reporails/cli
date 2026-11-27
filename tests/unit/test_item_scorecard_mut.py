@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import io
 from dataclasses import dataclass
+from pathlib import Path
 
 import pytest
 from rich.console import Console
@@ -20,8 +21,11 @@ from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.formatters.text.health import SurfaceHealth, count_tag
 from reporails_cli.formatters.text.item_scorecard import (
     _display_name_for_path,
-    compute_item_scores,
 )
+from tests.fake_surfaces import item_scores
+
+_ROOT = Path("/proj")
+_HOME = Path("/home/user")
 
 
 @dataclass
@@ -65,7 +69,7 @@ class TestSeverityCounts:
             quality=QualityResult(),
         )
         ruleset = _RulesetMap(files=(_FileRecord(path="CLAUDE.md"),))
-        item = compute_item_scores(result, ruleset_map=ruleset)[0]
+        item = item_scores(result, ruleset_map=ruleset, project_root=_ROOT, home=_HOME)[0]
 
         assert item.errors == 1  # kills L58 == -> !=
 
@@ -87,7 +91,7 @@ class TestItemOrdering:
         # unscored (True); `is not None` would flip unscored to the front.
         result = self._result(("scored.md", 5.0), ("blank.md", None))
         ruleset = _RulesetMap(files=(_FileRecord(path="scored.md"), _FileRecord(path="blank.md")))
-        items = compute_item_scores(result, ruleset_map=ruleset)
+        items = item_scores(result, ruleset_map=ruleset, project_root=_ROOT, home=_HOME)
 
         assert items[0].score == 5.0
         assert items[-1].score is None
@@ -101,7 +105,7 @@ class TestItemOrdering:
         # diverge.
         result = self._result(("zzz.md", 2.0), ("aaa.md", 8.0))
         ruleset = _RulesetMap(files=(_FileRecord(path="zzz.md"), _FileRecord(path="aaa.md")))
-        items = compute_item_scores(result, ruleset_map=ruleset)
+        items = item_scores(result, ruleset_map=ruleset, project_root=_ROOT, home=_HOME)
 
         assert items[0].score == 2.0  # worst first; name-sort would put 8.0 (aaa) first
 

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.classify import classify_files, detect_content_format
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import ClassifiedFile, FileMatch, FileTypeDeclaration
 from reporails_cli.core.platform.policy.matching import match_files
 
@@ -352,7 +353,7 @@ class TestClassifyFilesContentFormat:
     def test_freeform_gets_content_format(self, tmp_path: Path):
         md = tmp_path / "CLAUDE.md"
         md.write_text("# Title\n\nSome real paragraph content here.\n")
-        result = classify_files(tmp_path, [md], [self._freeform_type()])
+        result = classify_files(tmp_path, [md], [self._freeform_type()], RunContext())
         assert len(result) == 1
         cf = result[0].properties.get("content_format")
         assert isinstance(cf, list)
@@ -364,7 +365,7 @@ class TestClassifyFilesContentFormat:
     def test_schema_format_skips_content_format(self, tmp_path: Path):
         f = tmp_path / "settings.json"
         f.write_text('{"key": "value"}\n')
-        result = classify_files(tmp_path, [f], [self._schema_type()])
+        result = classify_files(tmp_path, [f], [self._schema_type()], RunContext())
         assert len(result) == 1
         assert "content_format" not in result[0].properties
 
@@ -373,7 +374,7 @@ class TestClassifyFilesContentFormat:
     def test_freeform_empty_file_no_content_format(self, tmp_path: Path):
         md = tmp_path / "CLAUDE.md"
         md.write_text("")
-        result = classify_files(tmp_path, [md], [self._freeform_type()])
+        result = classify_files(tmp_path, [md], [self._freeform_type()], RunContext())
         assert len(result) == 1
         assert "content_format" not in result[0].properties
 
@@ -388,7 +389,7 @@ class TestClassifyFilesContentFormat:
         )
         md = tmp_path / "CLAUDE.md"
         md.write_text("# Heading\n\n```python\ncode\n```\n")
-        result = classify_files(tmp_path, [md], [ft])
+        result = classify_files(tmp_path, [md], [ft], RunContext())
         assert result[0].properties["content_format"] == ["prose"]
 
     @pytest.mark.unit
@@ -402,7 +403,7 @@ class TestClassifyFilesContentFormat:
         )
         md = tmp_path / "CLAUDE.md"
         md.write_text("# Title\n\nLong enough prose content here.\n")
-        result = classify_files(tmp_path, [md], [ft])
+        result = classify_files(tmp_path, [md], [ft], RunContext())
         assert "content_format" in result[0].properties
 
 
@@ -439,7 +440,7 @@ class TestOneFileTypeVocabulary:
         f.parent.mkdir(parents=True)
         f.write_text("---\nname: x\n---\nBody.\n")
         pattern = rel.replace("reviewer.md", "*.md").replace("style.md", "*.md").replace("deploy", "*")
-        (cf,) = classify_files(tmp_path, [f], [self._decl(name, pattern, fmt)])
+        (cf,) = classify_files(tmp_path, [f], [self._decl(name, pattern, fmt)], RunContext())
         assert cf.file_type == name
 
     @pytest.mark.unit
@@ -457,6 +458,7 @@ class TestOneFileTypeVocabulary:
                 self._decl("agents", ".claude/agents/*.md", ["frontmatter", "freeform"]),
                 self._decl("agents", ".codex/agents/*.toml", "schema_validated"),
             ],
+            RunContext(),
         )
         assert {cf.file_type for cf in classified} == {"agents"}
         assert [cf.path for cf in match_files(classified, self._MARKDOWN)] == [md]
@@ -469,7 +471,7 @@ class TestOneFileTypeVocabulary:
         starlark.parent.mkdir(parents=True)
         starlark.write_text('prefix_rule(pattern = ["git", "push"], decision = "prompt")\n')
         classified = classify_files(
-            tmp_path, [starlark], [self._decl("rules", ".codex/rules/*.rules", "schema_validated")]
+            tmp_path, [starlark], [self._decl("rules", ".codex/rules/*.rules", "schema_validated")], RunContext()
         )
         assert [cf.file_type for cf in classified] == ["rules"]
         assert match_files(classified, FileMatch(type="rules", format=["frontmatter", "freeform"])) == []
@@ -499,8 +501,8 @@ class TestClassifyFilesFileScanRoot:
         md.write_text("# Title\n\nSome real paragraph content here.\n")
         ft = self._main_type()
 
-        file_root = classify_files(md, [md], [ft])
-        dir_root = classify_files(tmp_path, [md], [ft])
+        file_root = classify_files(md, [md], [ft], RunContext())
+        dir_root = classify_files(tmp_path, [md], [ft], RunContext())
 
         assert [c.file_type for c in file_root] == ["main"]
         assert [c.file_type for c in file_root] == [c.file_type for c in dir_root]

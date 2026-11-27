@@ -25,7 +25,6 @@ from reporails_cli.core.discovery.file_aliases import dedupe_with_aliases, store
 from reporails_cli.core.discovery.read_gates import reads_as_fallback
 from reporails_cli.core.discovery.surface_config import config_names_agent
 from reporails_cli.core.discovery.walk import has_entries
-from reporails_cli.core.platform.config.config import get_rules_path, iter_agent_configs
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonValue, as_str, str_list
 from reporails_cli.core.platform.dto.discovery import AgentType, DetectedAgent, RunExclusions
@@ -84,14 +83,14 @@ def _parse_agent_config(data: Mapping[str, JsonValue]) -> AgentType | None:
     )
 
 
-def _build_agent_registry() -> dict[str, AgentType]:
-    """Build agent registry from bundled framework/rules/*/config.yml files."""
+def _build_agent_registry(run: RunContext) -> dict[str, AgentType]:
+    """Build agent registry from the rules root's `*/config.yml` files."""
     registry: dict[str, AgentType] = {}
-    rules_path = get_rules_path()
+    rules_path = run.rules_root()
     if not rules_path or not rules_path.is_dir():
         return registry
 
-    for _, data in iter_agent_configs(rules_path):
+    for _, data in run.agent_configs():
         agent_type = _parse_agent_config(data)
         if agent_type:
             registry[agent_type.id] = agent_type
@@ -99,10 +98,9 @@ def _build_agent_registry() -> dict[str, AgentType]:
     return registry
 
 
-@functools.cache
-def get_known_agents() -> Mapping[str, AgentType]:
-    """Get the agent registry, building from config.yml on first access."""
-    return _build_agent_registry()
+def get_known_agents(run: RunContext) -> Mapping[str, AgentType]:
+    """Get the agent registry of `run`, built from the agent configs on every call."""
+    return _build_agent_registry(run)
 
 
 # ─── Public API ─────────────────────────────────────────────────────────
@@ -166,7 +164,7 @@ def detect_agents(run: RunContext, target: Path) -> list[DetectedAgent]:
     # Load project config for per-surface include/exclude + fallback filenames
     project_config = run.project_config(target)
 
-    known = get_known_agents()
+    known = get_known_agents(run)
     detected = [
         agent
         for agent_type in known.values()
@@ -183,7 +181,7 @@ def detect_agents(run: RunContext, target: Path) -> list[DetectedAgent]:
         is not None
     ]
 
-    detected = _disambiguate_codex_generic(detected, target, project_config)
+    detected = _disambiguate_codex_generic(run, detected, target, project_config)
     detected = _disambiguate_shared_files(detected, target)
 
     run.agents[target] = detected
@@ -199,7 +197,7 @@ def detect_single_agent(
 ) -> DetectedAgent | None:
     """Detect a single agent by ID, bypassing disambiguation. `config_only` also finds an agent by its settings
     files alone, for a run that names a file (the user-level `~/.claude` holding only `settings.json`)."""
-    agent_type = get_known_agents().get(agent_id)
+    agent_type = get_known_agents(run).get(agent_id)
     if not agent_type:
         return None
 
@@ -235,7 +233,7 @@ def agent_for_named_file(run: RunContext, target: Path, file: Path, agent: str) 
     wanted = file.resolve()
     exclusions = load_run_exclusions(run, target)
     held = set()
-    for agent_id in get_known_agents():
+    for agent_id in get_known_agents(run):
         found = discover_from_config(
             run, target, agent_id, exclusions, project_config=run.project_config(target), repo_scoped=True
         )
@@ -245,7 +243,7 @@ def agent_for_named_file(run: RunContext, target: Path, file: Path, agent: str) 
 
 
 def _disambiguate_codex_generic(
-    detected: list[DetectedAgent], target: Path, project_config: ProjectConfig | None = None
+    run: RunContext, detected: list[DetectedAgent], target: Path, project_config: ProjectConfig | None = None
 ) -> list[DetectedAgent]:
     """Resolve codex/generic ambiguity when both match on AGENTS.md.
 
@@ -262,16 +260,16 @@ def _disambiguate_codex_generic(
     codex_confirmed = (
         any(f.name == "AGENTS.override.md" for f in codex.instruction_files)  # Tier 1
         or bool(codex.config_files)  # Tier 2
-        or _codex_global_heuristic(target)  # Tier 3
+        or _codex_global_heuristic(run, target)  # Tier 3
         or config_names_agent("codex", project_config)  # Tier 4
     )
     drop = "generic" if codex_confirmed else "codex"
     return [a for a in detected if a.agent_type.id != drop]
 
 
-def _codex_global_heuristic(target: Path) -> bool:
+def _codex_global_heuristic(run: RunContext, target: Path) -> bool:
     """Tier 3: ~/.codex/config.toml exists AND .gitignore mentions codex patterns."""
-    if not (Path.home() / ".codex" / "config.toml").exists():
+    if not (run.home().user_home / ".codex" / "config.toml").exists():
         return False
     gitignore = target / ".gitignore"
     if not gitignore.exists():

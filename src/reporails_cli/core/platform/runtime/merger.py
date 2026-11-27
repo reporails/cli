@@ -33,14 +33,14 @@ from reporails_cli.core.platform.rules.rules_query import rule_title
 from reporails_cli.core.platform.utils.utils import home_relative
 
 
-def normalize_finding_path(file_path: str, project_root: Path | None = None) -> str:
+def normalize_finding_path(file_path: str, project_root: Path | None = None, *, home: Path) -> str:
     """Normalize a finding's file path to project-relative.
 
     Handles absolute paths, relative paths, and external paths (~/.claude/...).
     Ensures all three sources (m_probe, client_check, server) produce the same
     path for the same file, so dedup and display grouping work correctly.
 
-    Priority: project-relative > home-relative > as-is.
+    Priority: project-relative > relative to the home folder `home` > as-is.
     """
     p = Path(file_path)
 
@@ -60,7 +60,7 @@ def normalize_finding_path(file_path: str, project_root: Path | None = None) -> 
 
     # External paths (outside project) — shorten with ~/
     if resolved.is_absolute():
-        under_home = home_relative(resolved)
+        under_home = home_relative(resolved, home)
         if under_home is not None:
             return "~/" + under_home
 
@@ -249,7 +249,7 @@ def collapse_same_secret(result: CombinedResult) -> CombinedResult:
 
 
 def _served_tiers(
-    workflow: RemediationWorkflow, project_root: Path | None
+    workflow: RemediationWorkflow, project_root: Path | None, home: Path
 ) -> tuple[dict[tuple[str, str, int], str], dict[tuple[str, str], str]]:
     """The tiers a workflow serves, by (file, rule, line) and, for a line-0 row, by (file, rule)."""
     exact: dict[tuple[str, str, int], str] = {}
@@ -258,7 +258,7 @@ def _served_tiers(
         for served in walk_findings(location.findings):
             if not served.impact_tier:
                 continue
-            file = normalize_finding_path(served.file, project_root)
+            file = normalize_finding_path(served.file, project_root, home=home)
             if served.line == 0:
                 whole_file.setdefault((file, served.rule), served.impact_tier)
             else:
@@ -266,7 +266,7 @@ def _served_tiers(
     return exact, whole_file
 
 
-def stamp_served_tiers(result: CombinedResult, project_root: Path | None = None) -> CombinedResult:
+def stamp_served_tiers(result: CombinedResult, project_root: Path | None = None, *, home: Path) -> CombinedResult:
     """Give each local finding the tier its workflow row carries, so the file list and the workflow agree.
 
     A finding is matched on its normalized file, rule and line, walking the workflow's owners and
@@ -276,7 +276,7 @@ def stamp_served_tiers(result: CombinedResult, project_root: Path | None = None)
     """
     if result.reply.workflow is None:
         return result
-    exact, whole_file = _served_tiers(result.reply.workflow, project_root)
+    exact, whole_file = _served_tiers(result.reply.workflow, project_root, home)
     stamped = tuple(
         replace(f, impact_tier=tier)
         if not f.impact_tier and (tier := exact.get((f.file, f.rule, f.line)) or whole_file.get((f.file, f.rule)))
@@ -301,7 +301,7 @@ def stamp_conventions(result: CombinedResult, check_ids: frozenset[str]) -> Comb
 
 
 def stamp_local_tiers(
-    result: CombinedResult, rows: Sequence[LocalTier], project_root: Path | None = None
+    result: CombinedResult, rows: Sequence[LocalTier], project_root: Path | None = None, *, home: Path
 ) -> CombinedResult:
     """Give each local finding the grade the reply's row at its coordinates carries.
 
@@ -315,7 +315,7 @@ def stamp_local_tiers(
     for row in rows:
         if not row.impact_tier:
             continue
-        file = normalize_finding_path(row.file, project_root)
+        file = normalize_finding_path(row.file, project_root, home=home)
         if row.line == 0:
             whole_file.setdefault((file, row.rule), row.impact_tier)
         else:
@@ -465,7 +465,7 @@ def merge_results(
     """
 
     def _norm(fp: str) -> str:
-        return normalize_finding_path(fp, project_root)
+        return normalize_finding_path(fp, project_root, home=run.home().user_home)
 
     items, m_count, c_count = _merged_items(run, m_probe_findings, client_check_findings, server_report, _norm)
     cross_file = tuple(

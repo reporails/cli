@@ -10,12 +10,14 @@ import sys
 import tempfile
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from reporails_cli.core.mapper import daemon_client as dc
 from reporails_cli.core.mapper import daemon_server as d
 from reporails_cli.core.platform.adapters import daemon_socket as ds
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.errors import PlatformUnavailableError
 from tests.fake_daemon import FakeDaemonTransport
 
@@ -101,7 +103,7 @@ def test_stream_none_callback_is_safe() -> None:
 def test_dispatch_threads_progress_into_map_handler(monkeypatch) -> None:
     seen: list[str] = []
 
-    def fake_handle(_request, _models, progress=None):
+    def fake_handle(_request, _models, _run, progress=None):
         assert progress is not None
         progress("Mapping agents: 1/3")
         return {"ok": True, "ruleset_map": {}}
@@ -109,7 +111,7 @@ def test_dispatch_threads_progress_into_map_handler(monkeypatch) -> None:
     monkeypatch.setattr(d, "_handle_map_ruleset", fake_handle)
     ev = threading.Event()
     ev.set()
-    res = d._dispatch({"cmd": "map_ruleset"}, models=object(), warmup_done=ev, progress=seen.append)
+    res = d._dispatch({"cmd": "map_ruleset"}, models=object(), run=RunContext(), warmup_done=ev, progress=seen.append)
     assert seen == ["Mapping agents: 1/3"]
     assert res["ok"]
 
@@ -198,7 +200,7 @@ def test_map_via_daemon_survives_a_raising_progress_callback() -> None:
         return {"ok": True, "code": code_identity()}  # no map: the client answers None after the stream
 
     transport = FakeDaemonTransport(answer=answer)
-    assert dc.map_ruleset_via_daemon(transport, [], Path("/x"), "legacy", progress=boom) is None
+    assert dc.map_ruleset_via_daemon(transport, RunContext(), [], Path("/x"), "legacy", progress=boom) is None
     assert len(transport.exchanges) == 1  # the callback raised mid-stream and the reply was still read
 
 
@@ -210,13 +212,15 @@ def test_map_handler_maps_with_the_requested_segmentation(monkeypatch, tmp_path)
     (tmp_path / ".ails" / "config.yml").write_text("mapper:\n  segmentation: legacy\n", encoding="utf-8")
     seen: dict[str, object] = {}
 
-    def fake_map(_paths, **kwargs):
+    def fake_map(_run, _paths, **kwargs):
         seen.update(kwargs)
         raise RuntimeError("stop")
 
     monkeypatch.setattr(d, "map_ruleset", fake_map)
     res = d._handle_map_ruleset(
-        {"cmd": "map_ruleset", "paths": [], "root": str(tmp_path), "segmentation": "structure-aware"}, object()
+        {"cmd": "map_ruleset", "paths": [], "root": str(tmp_path), "segmentation": "structure-aware"},
+        SimpleNamespace(),
+        RunContext(),
     )
     assert seen["segmentation"] == "structure-aware"
     assert res["ok"] is False

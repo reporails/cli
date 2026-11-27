@@ -10,6 +10,7 @@ the harness split.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.lint.harness_discovery import discover_agent_rules
 from reporails_cli.core.lint.harness_models import has_cases, has_fail_fixture, has_pass_fixture
@@ -17,6 +18,9 @@ from reporails_cli.core.lint.regex.compiler import is_own_check
 from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.lint import BaselineEntry, CoverageGap, LintError, RuleInfo
 from reporails_cli.core.platform.dto.models import CATEGORY_CODES, Category
+
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
 
 # ── Rule lint ───────────────────────────────────────────────────────
 
@@ -168,6 +172,7 @@ def lint_rules(rules: list[RuleInfo]) -> list[LintError]:
 
 
 def export_baseline(
+    run: RunContext,
     rules_root: Path,
     *,
     package_roots: list[Path] | None = None,
@@ -176,11 +181,12 @@ def export_baseline(
     """Export all discovered rule coordinates as a baseline.
 
     Args:
+        run: The run whose agent config reader is used.
         rules_root: Primary rules repository root.
         package_roots: Additional package roots to scan.
         agent: Agent config for var resolution.
     """
-    rules = discover_agent_rules(rules_root, agent, package_roots=package_roots)
+    rules = discover_agent_rules(run, rules_root, agent, package_roots=package_roots)
 
     return [
         BaselineEntry(
@@ -193,6 +199,7 @@ def export_baseline(
 
 
 def check_coverage(
+    run: RunContext,
     rules_root: Path,
     baseline: list[JsonObject],
     *,
@@ -202,6 +209,7 @@ def check_coverage(
     """Check current rules against an expected-rules baseline.
 
     Args:
+        run: The run whose agent config reader is used.
         rules_root: Primary rules repository root.
         baseline: List of baseline entries (dicts with rule_id, slug, has_fixtures).
         package_roots: Additional package roots to scan.
@@ -210,7 +218,7 @@ def check_coverage(
     Returns:
         List of gaps (missing rules or rules without fixtures).
     """
-    rules = discover_agent_rules(rules_root, agent, package_roots=package_roots)
+    rules = discover_agent_rules(run, rules_root, agent, package_roots=package_roots)
 
     current_ids = {r.rule_id for r in rules}
     current_map = {r.rule_id: r for r in rules}

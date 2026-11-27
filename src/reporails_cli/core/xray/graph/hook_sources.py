@@ -6,8 +6,8 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import replace
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from reporails_cli.core.platform.config.claude_settings import hooks_switch
 from reporails_cli.core.platform.contract.json_value import as_str
 from reporails_cli.core.platform.dto.events import EventRecord, HookFiring, is_note_kind
 from reporails_cli.core.platform.dto.hooks import CannotFire, HookConfig
@@ -35,6 +35,9 @@ from reporails_cli.core.platform.utils.hook_config import (
 from reporails_cli.core.platform.utils.utils import relative_wire_path
 from reporails_cli.core.xray.derive import frame_time, real_path, tokens_of
 from reporails_cli.core.xray.vocabulary import HOOK_STATUS_TEXT
+
+if TYPE_CHECKING:  # annotation only
+    from reporails_cli.core.platform.config.run_context import RunContext
 
 # The firings of one hook the page lists, the latest first kept.
 FIRINGS_SHOWN = 100
@@ -71,7 +74,7 @@ def _plugin_root(path: Path) -> str | None:
 
 
 def _hook_configs(
-    artifacts: Sequence[ArtifactFile], root: Path, settings_files: Sequence[Path]
+    artifacts: Sequence[ArtifactFile], root: Path, expand_user: Callable[[str], str], settings_files: Sequence[Path]
 ) -> Iterator[tuple[str, Path, HookConfig]]:
     """Each hook config the listed hook files and the settings files name, read once: the path as listed, the
     resolved file and what it holds."""
@@ -80,24 +83,24 @@ def _hook_configs(
     )
     seen: set[str] = set()
     for path in paths:
-        real = real_path(path, root)
+        real = real_path(path, root, expand_user)
         config = None if real in seen else read_hook_config(Path(real))
         seen.add(real)
         if config is not None:
             yield path, Path(real), config
 
 
-def _declared_hooks(artifacts: Sequence[XrayArtifact], frame: Frame) -> list[DeclaredHook]:
+def _declared_hooks(run: RunContext, artifacts: Sequence[XrayArtifact], frame: Frame) -> list[DeclaredHook]:
     """Each hook handler the hook configs declare: the listed hook config files and the settings files, each read
     once, and the settings files that can turn hooks off read once for all of them."""
     found: list[DeclaredHook] = []
     turned_off: Callable[[Path], Path | None] | None = None
-    for path, real, config in _hook_configs(artifacts, frame.root, frame.settings_files):
-        turned_off = turned_off or hooks_switch(frame.root)
-        wire = relative_wire_path(path, frame.root)
+    for path, real, config in _hook_configs(artifacts, frame.root, frame.expand_user, frame.settings_files):
+        turned_off = turned_off or run.claude().hooks_switch(frame.root)
+        wire = relative_wire_path(path, frame.root, frame.home)
         plugin = _plugin_root(real)
         off = turned_off(real)
-        off_wire = None if off is None else relative_wire_path(str(off), frame.root)
+        off_wire = None if off is None else relative_wire_path(str(off), frame.root, frame.home)
         for site in hook_sites(config.data):
             command = as_str(site.handler.get("command"))
             if command:
@@ -107,15 +110,15 @@ def _declared_hooks(artifacts: Sequence[XrayArtifact], frame: Frame) -> list[Dec
 
 
 def hook_script_paths(
-    artifacts: Sequence[ArtifactFile], root: Path, settings_files: Sequence[Path]
+    artifacts: Sequence[ArtifactFile], root: Path, expand_user: Callable[[str], str], settings_files: Sequence[Path]
 ) -> tuple[Path, ...]:
     """The scripts the declared hooks run and the folders they sit in: what a hook's health reads on disk."""
     paths: list[Path] = []
-    for _, real, config in _hook_configs(artifacts, root, settings_files):
+    for _, real, config in _hook_configs(artifacts, root, expand_user, settings_files):
         plugin = _plugin_root(real)
         for site in hook_sites(config.data):
             command = as_str(site.handler.get("command"))
-            found = hook_script(command, root, Path(plugin) if plugin else None) if command else None
+            found = hook_script(command, root, expand_user, Path(plugin) if plugin else None) if command else None
             if found is not None:
                 paths.extend((found[0], found[0].parent))
     return tuple(dict.fromkeys(paths))
@@ -151,7 +154,7 @@ def _recovery(item: DeclaredHook, reason: CannotFire | None, frame: Frame) -> st
     if reason == "all_hooks_off":
         return None if item.hooks_off is None else f"disableAllHooks is true in {item.hooks_off}; set it to false there"
     plugin = Path(item.plugin_root) if item.plugin_root else None
-    found = hook_script(item.command, frame.root, plugin)
+    found = hook_script(item.command, frame.root, frame.expand_user, plugin)
     if found is None:
         return None
     path = found[0]
@@ -188,7 +191,9 @@ def _reason(item: DeclaredHook, frame: Frame) -> CannotFire | None:
     """Why the declared handler cannot fire: a settings file turns every hook off, else what its script lacks."""
     if item.hooks_off is not None:
         return "all_hooks_off"
-    return cannot_fire(item.command, frame.root, Path(item.plugin_root) if item.plugin_root else None)
+    return cannot_fire(
+        item.command, frame.root, frame.expand_user, Path(item.plugin_root) if item.plugin_root else None
+    )
 
 
 class _HookName:
@@ -239,11 +244,13 @@ class _HookName:
         )
 
 
-def hook_sources(records: Sequence[EventRecord], artifacts: Sequence[XrayArtifact], frame: Frame) -> list[SourceEntry]:
+def hook_sources(
+    run: RunContext, records: Sequence[EventRecord], artifacts: Sequence[XrayArtifact], frame: Frame
+) -> list[SourceEntry]:
     """A source for each hook name the records show firing, its size that of its largest note, and one for each
     declared hook none of those firings ran. A hook that did not fire reads as still checking the other sessions;
     `with_earlier_firings` settles it."""
-    declared = _declared_hooks(artifacts, frame)
+    declared = _declared_hooks(run, artifacts, frame)
     names: dict[str, _HookName] = {}
     ran: set[int] = set()
     for record in records:
@@ -253,7 +260,7 @@ def hook_sources(records: Sequence[EventRecord], artifacts: Sequence[XrayArtifac
             name.size = max(name.size or 0, tokens_of(entry.chars))
         elif record.hook is not None:
             firing = record.hook
-            run = HookRun(
+            hook_run = HookRun(
                 firing.id,
                 frame_time(frame, record),
                 firing.decision,
@@ -261,7 +268,7 @@ def hook_sources(records: Sequence[EventRecord], artifacts: Sequence[XrayArtifac
                 firing.duration_ms,
                 firing.chars,
             )
-            ran.update(names.setdefault(firing.label, _HookName()).add(firing, run, declared))
+            ran.update(names.setdefault(firing.label, _HookName()).add(firing, hook_run, declared))
     sources = [
         _source(hook_id(label), label, name.size, name.detail(declared, frame, hook_id(label)))
         for label, name in names.items()
@@ -277,7 +284,9 @@ def _unfired_sources(declared: Sequence[DeclaredHook], ran: set[int], frame: Fra
         if at in ran:
             continue
         label = f"{item.event}:{item.matcher}" if item.matcher else item.event
-        script = hook_script(item.command, frame.root, Path(item.plugin_root) if item.plugin_root else None)
+        script = hook_script(
+            item.command, frame.root, frame.expand_user, Path(item.plugin_root) if item.plugin_root else None
+        )
         label = f"{label} \u00b7 {script[0].name if script else item.command.split()[0]}"
         source_id = f"hook:declared:{item.handler}"
         detail = _HookName(item.event, [at]).detail(declared, frame, source_id)

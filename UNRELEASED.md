@@ -42,4 +42,4 @@
 
 - Structural lint limits hold again on the 0.6.10 code.
 - The release gate test follows the PyPI publish action pin, which bundles the same twine.
-- Each command reads the environment, the home folder, Claude Code settings, the sign-in and the rules folder once per run and passes them on; command output is unchanged.
+- Each command reads the environment, the home folder, Claude Code settings, the sign-in, the rules folder and the clock once per run and passes them on; command output is unchanged.

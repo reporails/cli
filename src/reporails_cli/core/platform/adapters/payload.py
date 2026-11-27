@@ -116,21 +116,21 @@ def _project_atom(a: Atom, file_idx: dict[str, int]) -> WireObject:
     return d
 
 
-def _project_files(ruleset_map: RulesetMap, root: Path) -> list[WireObject]:
+def _project_files(ruleset_map: RulesetMap, root: Path, home: Path) -> list[WireObject]:
     """Project file records to the wire shape — path relative to the scan root, never the frontmatter
     `description` prose (only its embedding, `de`, is projected)."""
     out: list[WireObject] = []
     for f in ruleset_map.files:
         fd: WireObject = {
-            "path": relative_wire_path(f.path, root),
+            "path": relative_wire_path(f.path, root, home),
             **file_record_scalars(f),
         }
         if f.skill:
-            fd["skill"] = relative_wire_path(f.skill, root)
+            fd["skill"] = relative_wire_path(f.skill, root, home)
         if f.activation:
             fd["act"] = f.activation
         if f.reach:
-            fd["reach"] = [relative_wire_path(r, root) for r in f.reach]
+            fd["reach"] = [relative_wire_path(r, root, home) for r in f.reach]
         if f.globs:
             fd["globs"] = [*f.globs[:MAX_FILE_GLOBS]]
         if f.description_embedding:
@@ -139,7 +139,7 @@ def _project_files(ruleset_map: RulesetMap, root: Path) -> list[WireObject]:
     return out
 
 
-def project_payload(ruleset_map: RulesetMap, root: Path) -> WireObject:
+def project_payload(ruleset_map: RulesetMap, root: Path, home: Path) -> WireObject:
     """Build the payload dict (pre-encoding). `root` is the scan root every wire path
     rides relative to — the same root the rest of the run resolves local paths against.
     Required: there is no current-directory fallback, so a payload can never silently
@@ -149,7 +149,7 @@ def project_payload(ruleset_map: RulesetMap, root: Path) -> WireObject:
         "schema_version": str(WIRE_SCHEMA_VERSION),
         "embedding_model": ruleset_map.embedding_model,
         "generated_at": ruleset_map.generated_at,
-        "files": [*_project_files(ruleset_map, root)],
+        "files": [*_project_files(ruleset_map, root, home)],
         # A list item read as its instruction's object is part of that instruction, not an atom of its own.
         "atoms": [_project_atom(a, file_idx) for a in ruleset_map.atoms if a.role != LIST_OBJECT_ROLE],
     }
@@ -181,7 +181,7 @@ def _within_bound(local: Sequence[LocalEntry]) -> list[LocalEntry]:
     return (errors + others)[:_MAX_LOCAL_ENTRIES]
 
 
-def project_local(local: Sequence[LocalEntry], mapped: list[str], root: Path) -> WireObject:
+def project_local(local: Sequence[LocalEntry], mapped: list[str], root: Path, home: Path) -> WireObject:
     """The request's `local` entries, and the `local_files` they name beyond the mapped files with
     each one's type in `local_types`. `local_files` rides `root`-relative too, via the exact same
     `relative_wire_path` rule `mapped` was built from — a local entry's absolute file matches a mapped
@@ -201,7 +201,7 @@ def project_local(local: Sequence[LocalEntry], mapped: list[str], root: Path) ->
     for e in local:
         key = _path_key(e.file)
         if key not in resolved:
-            wire = relative_wire_path(e.file, root)
+            wire = relative_wire_path(e.file, root, home)
             i = mapped_index.get(wire)
             if i is not None:
                 resolved[key] = i

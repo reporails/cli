@@ -64,9 +64,9 @@ def _signed_in_line(account: str, tier: str) -> str:
     return f"  [green]Signed in[/green] {who}{_tier_phrase(tier)}"
 
 
-def _print_notices(notices: tuple[Notice, ...]) -> None:
+def _print_notices(run: RunContext, notices: tuple[Notice, ...]) -> None:
     """The notices not yet shown today, as the server worded them."""
-    print_notices(console, due_notices(visible_notices(notices)))
+    print_notices(console, due_notices(visible_notices(notices)), ascii_mode=run.environment().ascii_mode)
 
 
 def _note_env_override(saved_key: str) -> None:
@@ -101,7 +101,7 @@ def _note_rejected(stored_key: str) -> None:
     console.print("  Your sign-in on this machine ended; signing in again.")
 
 
-def _confirm_stored_sign_in(record: JsonObject, tier: str) -> None:
+def _confirm_stored_sign_in(run: RunContext, record: JsonObject, tier: str) -> None:
     """Check the stored sign-in with the server. Returns only when it was rejected; otherwise exits 0."""
     stored_key = as_str(record.get("api_key"))
     account = as_str(record.get("account"))
@@ -113,7 +113,7 @@ def _confirm_stored_sign_in(record: JsonObject, tier: str) -> None:
         console.print(f"{_signed_in_line(account, as_str(record.get('tier')))} (could not reach the server to confirm)")
         raise typer.Exit(0)
     console.print(_signed_in_line(account, result.tier))
-    _print_notices(result.notices)
+    _print_notices(run, result.notices)
     _note_env_override(stored_key)
     raise typer.Exit(0)
 
@@ -208,13 +208,14 @@ def _sign_in_through_browser(site: str) -> SignedIn:
 
 def run_login() -> None:
     """Sign this machine in to your account through the browser and save the sign-in."""
+    run = RunContext()
     record = read_credentials()
     if record.get("api_key"):
-        _confirm_stored_sign_in(record, RunContext().tier())
+        _confirm_stored_sign_in(run, record, run.tier())
     signed_in = _sign_in_through_browser(platform_url())
     _save(signed_in)
     console.print(_signed_in_line(signed_in.login, signed_in.tier))
-    _print_notices(signed_in.notices)
+    _print_notices(run, signed_in.notices)
     _print_tier_lines(signed_in.tier)
     _note_env_override(signed_in.access_token)
 

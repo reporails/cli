@@ -35,7 +35,7 @@ class TestStrictExitPathNormalization:
         finding = _Finding(file="~/.claude/subagent_memory.md")
         result = _Result(findings=(finding,))
 
-        assert _should_exit_strict(True, {user_file}, tmp_path, result) is True
+        assert _should_exit_strict(True, {user_file}, tmp_path, result, home=Path.home()) is True
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
@@ -44,7 +44,7 @@ class TestStrictExitPathNormalization:
 
         user_file = Path.home() / ".claude" / "subagent_memory.md"
         result = _Result(findings=(_Finding(file="other.md"),))
-        assert _should_exit_strict(True, {user_file}, tmp_path, result) is False
+        assert _should_exit_strict(True, {user_file}, tmp_path, result, home=Path.home()) is False
 
 
 class TestStrictExitOnRejectedKey:
@@ -61,7 +61,7 @@ class TestStrictExitOnRejectedKey:
         result = _Result(findings=())
         rejected = FunnelError(error="invalid_api_key", status=401)
 
-        assert _should_exit_strict(True, set(), tmp_path, result, rejected) is True
+        assert _should_exit_strict(True, set(), tmp_path, result, rejected, home=Path.home()) is True
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
@@ -74,7 +74,7 @@ class TestStrictExitOnRejectedKey:
         result = _Result(findings=())
         rejected = FunnelError(error="invalid_api_key", status=401)
 
-        assert _should_exit_strict(False, set(), tmp_path, result, rejected) is False
+        assert _should_exit_strict(False, set(), tmp_path, result, rejected, home=Path.home()) is False
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
@@ -87,7 +87,7 @@ class TestStrictExitOnRejectedKey:
         result = _Result(findings=())
         rate_limited = FunnelError(error="rate_limit_exceeded", status=429)
 
-        assert _should_exit_strict(True, set(), tmp_path, result, rate_limited) is False
+        assert _should_exit_strict(True, set(), tmp_path, result, rate_limited, home=Path.home()) is False
 
 
 class TestExcludeFilesDropsLinkWalked:
@@ -97,6 +97,7 @@ class TestExcludeFilesDropsLinkWalked:
         """The @import link walk does not reach a file the run left out."""
         from reporails_cli.core.discovery.exclusions import parse_run_exclusions
         from reporails_cli.core.lint.rule_runner import _classify_agent_files
+        from reporails_cli.core.platform.config.run_context import RunContext
         from reporails_cli.core.platform.dto.results import ProjectConfig
 
         (tmp_path / "CLAUDE.md").write_text("# P\n\n@VENDORED.md\n\n@other.md\n", encoding="utf-8")
@@ -107,6 +108,7 @@ class TestExcludeFilesDropsLinkWalked:
         exclusions = parse_run_exclusions(tmp_path, (), ("VENDORED.md",))
 
         classified = _classify_agent_files(
+            RunContext(),
             tmp_path,
             [tmp_path / "CLAUDE.md"],
             "claude",

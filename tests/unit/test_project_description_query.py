@@ -10,13 +10,14 @@ import pytest
 
 from reporails_cli.core.lint.content_queries import has_project_description
 from reporails_cli.core.mapper.parse import tokenize
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
 
 _TERMS = ["Description", "About", "Overview"]
 
 
 def _found(md: str) -> bool:
-    atoms = tokenize(md)
+    atoms = tokenize(md, RunContext())
     for a in atoms:
         a.file_path = "CLAUDE.md"
     rm = RulesetMap(

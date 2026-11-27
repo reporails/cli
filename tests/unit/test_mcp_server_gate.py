@@ -13,7 +13,7 @@ from reporails_cli.interfaces.mcp import tools
 @pytest.fixture(autouse=True)
 def _fresh_gate(monkeypatch: pytest.MonkeyPatch) -> None:
     tools._gate_passed.clear()
-    monkeypatch.setattr(tools, "model_not_ready_error", lambda: None)
+    monkeypatch.setattr(tools, "model_not_ready_error", lambda _run: None)
 
 
 def _count_gate(monkeypatch: pytest.MonkeyPatch, answers: list[Refusal | None]) -> list[str]:

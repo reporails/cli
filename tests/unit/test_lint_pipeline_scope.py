@@ -51,7 +51,9 @@ class TestLinksInsideCode:
         f.write_text("Describes link syntax: `[text](path)` is documentation.\n\nReal link: [target](exists.md)\n")
         (tmp_path / "exists.md").write_text("# placeholder\n")
         cf = ClassifiedFile(path=f, file_type="main", properties={})
-        result = extract_markdown_links(tmp_path, with_run_exclusions(tmp_path, {"path": "**/*.md"}), [cf])
+        result = extract_markdown_links(
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"path": "**/*.md"}), [cf]
+        )
         assert result.passed
         ann = (result.annotations or {}).get("discovered_markdown_links", [])
         # Only the real link survives; the in-backtick example is gone.
@@ -181,7 +183,7 @@ class TestClassifiedDisplay:
             file_type="main",
             properties={"precedence": "project"},
         )
-        assert _classified_display(cf, tmp_path) == "CLAUDE.md"
+        assert _classified_display(cf, tmp_path, RunContext().home().user_home) == "CLAUDE.md"
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -192,7 +194,7 @@ class TestClassifiedDisplay:
             file_type="main",
             properties={"precedence": "user"},
         )
-        assert _classified_display(cf, tmp_path) == "~/.claude/CLAUDE.md"
+        assert _classified_display(cf, tmp_path, RunContext().home().user_home) == "~/.claude/CLAUDE.md"
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -201,7 +203,7 @@ class TestClassifiedDisplay:
         # don't synthesize a `~/` prefix; fall back to basename.
         path = Path.home() / "some-other-file.md"
         cf = ClassifiedFile(path=path, file_type="main", properties={})
-        assert _classified_display(cf, tmp_path) == "some-other-file.md"
+        assert _classified_display(cf, tmp_path, RunContext().home().user_home) == "some-other-file.md"
 
 
 # ── _first_classified_path ────────────────────────────────────────────
@@ -216,7 +218,7 @@ class TestFirstClassifiedPath:
         project_main = tmp_path / "CLAUDE.md"
         project_main.write_text("# project\n")
         cf = ClassifiedFile(path=project_main, file_type="main", properties={})
-        result = _first_classified_path([cf], tmp_path, "main")
+        result = _first_classified_path([cf], tmp_path, RunContext().home().user_home, "main")
         assert result == "CLAUDE.md"
 
     @pytest.mark.unit
@@ -225,7 +227,7 @@ class TestFirstClassifiedPath:
         # User-scope path lives under ~/.claude/ — not under tmp_path.
         user_main = Path.home() / ".claude" / "CLAUDE.md"
         cf = ClassifiedFile(path=user_main, file_type="main", properties={})
-        result = _first_classified_path([cf], tmp_path, "main")
+        result = _first_classified_path([cf], tmp_path, RunContext().home().user_home, "main")
         assert result is None
 
     @pytest.mark.unit
@@ -238,7 +240,7 @@ class TestFirstClassifiedPath:
             ClassifiedFile(path=user_main, file_type="main", properties={}),
             ClassifiedFile(path=project_main, file_type="main", properties={}),
         ]
-        result = _first_classified_path(cfs, tmp_path, "main")
+        result = _first_classified_path(cfs, tmp_path, RunContext().home().user_home, "main")
         assert result == "CLAUDE.md"
 
     @pytest.mark.unit
@@ -249,7 +251,7 @@ class TestFirstClassifiedPath:
             file_type="skills",
             properties={},
         )
-        result = _first_classified_path([cf], tmp_path, "main")
+        result = _first_classified_path([cf], tmp_path, RunContext().home().user_home, "main")
         assert result is None
 
 
@@ -300,7 +302,7 @@ class TestSymlinkedInstructionFile:
         real = _atk_shape(tmp_path)
         cf = ClassifiedFile(path=real, file_type="main", properties={})
         args = with_run_exclusions(tmp_path, {"path": "**/*.md"})
-        result = extract_markdown_links(tmp_path, args, [cf])
+        result = extract_markdown_links(RunContext(), tmp_path, args, [cf])
         ann = (result.annotations or {}).get("discovered_markdown_links", [])
         assert [a.split("::")[0] for a in ann] == [".github/copilot-instructions.md"]
 
@@ -342,5 +344,5 @@ class TestGlobFindingUnderRunName:
         alias.symlink_to(Path("../..") / ".claude" / "rules" / "style.md")
         cf = ClassifiedFile(path=real, file_type="scoped_rule", properties={})
         args = with_run_exclusions(tmp_path, {"path": ".github/instructions", "require_matches": True, "lenient": True})
-        result = frontmatter_valid_glob(tmp_path, args, [cf])
+        result = frontmatter_valid_glob(RunContext(), tmp_path, args, [cf])
         assert [loc.split(":")[0] for loc, _ in result.occurrences or []] == [".claude/rules/style.md"]

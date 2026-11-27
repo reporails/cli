@@ -11,6 +11,7 @@ from reporails_cli.core.heal.preservation import compare, take_snapshot
 from reporails_cli.core.heal.preservation.conditions import added_conditions, dropped_conditions, hedge_made_absolute
 from reporails_cli.core.mapper.classify_lexicon import CONDITION_OPENERS
 from reporails_cli.core.platform.adapters.project_environment import LocalProjectEnvironment
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.heal import Pair, Snapshot, SnapshotAtom
 from reporails_cli.core.platform.dto.ruleset import AtomSlots
 from tests.unit.test_preservation import _atom
@@ -125,11 +126,11 @@ def test_added_conditions_on_the_real_mapper(tmp_path, name: str, original: str,
     target = tmp_path / "CLAUDE.md"
     before_text, after_text = f"# Agent\n\n{original}\n", f"# Agent\n\n{rewrite}\n"
     target.write_text(before_text, encoding="utf-8")
-    before_map = map_ruleset([target], models=no_models(), root=tmp_path, cache_dir=None)
+    before_map = map_ruleset(RunContext(), [target], models=no_models(), root=tmp_path, cache_dir=None)
     snap = take_snapshot(str(target), before_text, before_map, 5.0)
     assert isinstance(snap, Snapshot)
     target.write_text(after_text, encoding="utf-8")
-    after_map = map_ruleset([target], models=no_models(), root=tmp_path, cache_dir=None)
+    after_map = map_ruleset(RunContext(), [target], models=no_models(), root=tmp_path, cache_dir=None)
     result = compare(snap, after_map, after_text, 5.0, environment=LocalProjectEnvironment(tmp_path))
     assert bool(result["added_conditions"]) is listed
 
@@ -364,7 +365,7 @@ def test_whole_line_quotation_maps_as_one_neutral_atom(tmp_path) -> None:
     )
     target = tmp_path / "CLAUDE.md"
     target.write_text(f"# T\n\n## Contract\n\n{quote}\n\nRun `pytest` before every commit in this repository.\n")
-    mapped = map_ruleset([target], models=no_models(), root=tmp_path, cache_dir=None)
+    mapped = map_ruleset(RunContext(), [target], models=no_models(), root=tmp_path, cache_dir=None)
     on_line = [a for a in mapped.atoms if a.line == 5]
     assert len(on_line) == 1
     assert on_line[0].charge_value == 0
@@ -383,7 +384,7 @@ def test_whole_line_quotation_stays_one_atom_under_structure_aware_tokenize() ->
     from reporails_cli.core.mapper.prose_split import SEGMENTATION_STRUCTURE_AWARE
 
     text = f"# T\n\n## Contract\n\n{_QUOTE_LINE}\n\nRun `pytest` before every commit in this repository.\n"
-    on_line = [a for a in tokenize(text, SEGMENTATION_STRUCTURE_AWARE) if a.line == 5]
+    on_line = [a for a in tokenize(text, RunContext(), SEGMENTATION_STRUCTURE_AWARE) if a.line == 5]
     assert len(on_line) == 1
     assert on_line[0].charge_value == 0
 
@@ -395,7 +396,7 @@ def test_quotation_followed_by_text_still_splits_under_structure_aware() -> None
     from reporails_cli.core.mapper.prose_split import SEGMENTATION_STRUCTURE_AWARE
 
     text = '# T\n\n"Use the cache." Then run the tests.\n'
-    assert len([a for a in tokenize(text, SEGMENTATION_STRUCTURE_AWARE) if a.line == 3]) > 1
+    assert len([a for a in tokenize(text, RunContext(), SEGMENTATION_STRUCTURE_AWARE) if a.line == 3]) > 1
 
 
 @pytest.mark.subsys_map

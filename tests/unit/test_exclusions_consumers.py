@@ -55,14 +55,14 @@ def test_a_glob_excluded_rule_file_gets_no_glob_finding(tmp_path: Path) -> None:
     for f in (kept, left_out):
         f.write_text('---\npaths:\n  - "nothing/**/*.zzz"\n---\n\nBody.\n', encoding="utf-8")
     args = {"path": ".claude/rules", "require_matches": True}
-    both = frontmatter_valid_glob(tmp_path, with_run_exclusions(tmp_path, args), [])
+    both = frontmatter_valid_glob(RunContext(), tmp_path, with_run_exclusions(tmp_path, args), [])
     assert not both.passed
     assert {loc.split(":")[0] for loc, _ in both.occurrences} == {
         ".claude/rules/kept.md",
         ".claude/rules/left.md",
     }
     checked = [ClassifiedFile(path=kept, file_type="rules", properties={})]
-    only = frontmatter_valid_glob(tmp_path, with_run_exclusions(tmp_path, args), checked)
+    only = frontmatter_valid_glob(RunContext(), tmp_path, with_run_exclusions(tmp_path, args), checked)
     assert {loc.split(":")[0] for loc, _ in only.occurrences} == {".claude/rules/kept.md"}
 
 
@@ -130,7 +130,6 @@ def test_a_run_maps_only_the_files_it_is_given(tmp_path: Path) -> None:
         RunContext(),
         project,
         [project / "CLAUDE.md"],
-        spawn_daemon=False,
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
@@ -147,7 +146,6 @@ def _route_fixture(tmp_path: Path) -> tuple[Path, int, int]:
         RunContext(),
         project,
         [project / "CLAUDE.md", project / "ext" / "big.md"],
-        spawn_daemon=False,
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
@@ -157,13 +155,16 @@ def _route_fixture(tmp_path: Path) -> tuple[Path, int, int]:
         RunContext(),
         project,
         [project / "CLAUDE.md"],
-        spawn_daemon=False,
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         stamp=MapStamp(),
     )
-    return project, len(project_payload(with_ext, project)["atoms"]), len(project_payload(alone, project)["atoms"])
+    return (
+        project,
+        len(project_payload(with_ext, project, Path("/nonexistent-home"))["atoms"]),
+        len(project_payload(alone, project, Path("/nonexistent-home"))["atoms"]),
+    )
 
 
 @pytest.mark.unit
@@ -179,13 +180,12 @@ def test_route_names_the_folder_whose_exclusion_brings_the_next_run_under_the_ca
         RunContext(),
         project,
         [project / "CLAUDE.md", project / "ext" / "big.md"],
-        spawn_daemon=False,
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         stamp=MapStamp(),
     )
-    err = preflight.preflight_oversized(project_payload(both, project), has_api_key=False)
+    err = preflight.preflight_oversized(project_payload(both, project, Path("/nonexistent-home")), has_api_key=False)
     assert err is not None
     assert err.exclude_route == ("ext",)
     # The next run, with `ext` left out, checks CLAUDE.md alone (the import still counts inside it).
@@ -193,13 +193,15 @@ def test_route_names_the_folder_whose_exclusion_brings_the_next_run_under_the_ca
         RunContext(),
         project,
         [project / "CLAUDE.md"],
-        spawn_daemon=False,
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         stamp=MapStamp(),
     )
-    assert preflight.preflight_oversized(project_payload(next_run, project), has_api_key=False) is None
+    assert (
+        preflight.preflight_oversized(project_payload(next_run, project, Path("/nonexistent-home")), has_api_key=False)
+        is None
+    )
 
 
 @pytest.mark.unit
@@ -212,12 +214,11 @@ def test_spliced_bulk_alone_over_the_cap_names_no_folder(tmp_path: Path, monkeyp
         RunContext(),
         project,
         [project / "CLAUDE.md"],
-        spawn_daemon=False,
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
         stamp=MapStamp(),
     )
-    err = preflight.preflight_oversized(project_payload(alone, project), has_api_key=False)
+    err = preflight.preflight_oversized(project_payload(alone, project, Path("/nonexistent-home")), has_api_key=False)
     assert err is not None
     assert err.exclude_route == ()

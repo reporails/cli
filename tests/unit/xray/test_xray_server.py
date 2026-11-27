@@ -230,7 +230,7 @@ def test_check_reports_a_refusal_as_400_and_a_file_as_its_findings(
 
     finding = FindingItem(file="CLAUDE.md", line=3, severity="warning", rule="CORE:C:0053", message="Say it plainly")
     monkeypatch.setattr(xray_server, "check_path", lambda path, root, *, lint, run, fetch, daemon, models: Run())
-    monkeypatch.setattr(xray_server, "file_findings", lambda run, file: (finding,))
+    monkeypatch.setattr(xray_server, "file_findings", lambda run, file, home: (finding,))
     reply = client.post("/check", json={"path": "CLAUDE.md"}, headers={"X-Xray-Token": TOKEN, "Origin": ORIGIN})
     assert reply.json()["findings"] == 1
     assert reply.json()["fix_command"] == "ails check CLAUDE.md --heal"
@@ -297,10 +297,10 @@ def _resolutions_of_one_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, r
     (root / "CLAUDE.md").write_text("# Rules\n")
     for number in range(rules):
         (root / ".claude" / "rules" / f"r{number:02}.md").write_text("# Rule\n")
-    older = claude_project_dir(root) / "older.jsonl"
+    older = claude_project_dir(RunContext(), root) / "older.jsonl"
     older.parent.mkdir(parents=True)
     older.write_text(json.dumps(TYPED_PROMPT) + "\n", encoding="utf-8")
-    newer = claude_project_dir(root) / "newer.jsonl"
+    newer = claude_project_dir(RunContext(), root) / "newer.jsonl"
     shutil.copy(FIXTURES / "session.jsonl", newer)
     monkeypatch.setattr(
         xray_server,
@@ -317,9 +317,9 @@ def _resolutions_of_one_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, r
         seen["count"] += 1
         return resolve(path)
 
-    def counting_wire(path: str, folder: Path) -> str:
+    def counting_wire(path: str, folder: Path, home: Path) -> str:
         seen["count"] += 1
-        return wire(path, folder)
+        return wire(path, folder, home)
 
     last = f".claude/rules/r{rules - 1:02}.md"
     headers = {"X-Xray-Token": TOKEN, "Origin": ORIGIN}
@@ -763,7 +763,7 @@ def test_peek_reads_a_listed_memory_file_by_its_home_path(
 ) -> None:
     home = tmp_path / "home"
     monkeypatch.setenv("HOME", str(home))
-    memory = claude_project_dir(project) / "memory" / "MEMORY.md"
+    memory = claude_project_dir(RunContext(), project) / "memory" / "MEMORY.md"
     memory.parent.mkdir(parents=True)
     memory.write_text("# Memory\n")
     shown = [a["path"] for a in client.get("/view", headers={"X-Xray-Token": TOKEN}).json()["sources"]]
@@ -926,13 +926,13 @@ def test_a_heal_ordered_after_the_launch_check_keeps_its_dropped_tally(
     tallies_of = xray_server.tallies_by_file
     healers: list[threading.Thread] = []
 
-    def tallies_with_a_heal_arriving(checked: Any) -> Any:
+    def tallies_with_a_heal_arriving(checked: Any, home: Path) -> Any:
         # A heal arrives as the launch check turns its run into tallies, and gets as far as the lock lets it.
         healer = threading.Thread(target=server._heal, args=(project.resolve() / "CLAUDE.md",))
         healers.append(healer)
         healer.start()
         healer.join(0.3)
-        return tallies_of(checked)
+        return tallies_of(checked, home)
 
     monkeypatch.setattr(xray_server, "tallies_by_file", tallies_with_a_heal_arriving)
     server.launch_check()
@@ -1017,10 +1017,10 @@ def two_sessions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     root = tmp_path / "two"
     root.mkdir()
-    older = claude_project_dir(root) / "older.jsonl"
+    older = claude_project_dir(RunContext(), root) / "older.jsonl"
     older.parent.mkdir(parents=True)
     older.write_text(json.dumps(TYPED_PROMPT) + "\n", encoding="utf-8")
-    newer = claude_project_dir(root) / "newer.jsonl"
+    newer = claude_project_dir(RunContext(), root) / "newer.jsonl"
     shutil.copy(FIXTURES / "session.jsonl", newer)
     os.utime(older, (1_000_000, 1_000_000))
     app = xray_server.build_app(
@@ -1125,7 +1125,9 @@ def test_a_page_whose_record_cannot_be_written_still_serves_and_forgets_nothing(
     monkeypatch.setattr(xray_serve, "forget_page", lambda *_: forgotten.append("x"))
     monkeypatch.setattr(xray_serve.uvicorn, "Server", FakeServer)
     with caplog.at_level("WARNING"):
-        xray_serve.serve(project, tmp_path / "session" / "session.jsonl", "newest", open_page=False, launch=None)
+        xray_serve.serve(
+            RunContext(), project, tmp_path / "session" / "session.jsonl", "newest", open_page=False, launch=None
+        )
     assert served == [True] and forgotten == []
     assert any("will not be reused" in r.getMessage() for r in caplog.records)
 

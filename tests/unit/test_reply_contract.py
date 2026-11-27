@@ -153,11 +153,11 @@ def _text(result: CombinedResult, root: Path) -> str:
 
 
 def _json(result: CombinedResult, root: Path) -> str:
-    return json.dumps(json_formatter.format_combined_result(result, project_root=root), sort_keys=True)
+    return json.dumps(json_formatter.format_combined_result(RunContext(), result, root), sort_keys=True)
 
 
 def _mcp(result: CombinedResult, root: Path) -> str:
-    payload = json_formatter.format_combined_result(result, project_root=root)
+    payload = json_formatter.format_combined_result(RunContext(), result, root)
     return json.dumps(mcp_formatter.bound_validate_payload(RunContext(), payload), sort_keys=True)
 
 
@@ -218,7 +218,7 @@ def test_quality_presence_reads_the_same_in_every_state(tmp_path: Path) -> None:
 @pytest.mark.subsys_cli_ux
 def test_blank_impact_tier_carries_no_leverage_key(tmp_path: Path) -> None:
     result = _combined(_stripped(_reply(tier="anonymous", impact_tier="")))
-    data = json_formatter.format_combined_result(result, project_root=tmp_path)
+    data = json_formatter.format_combined_result(RunContext(), result, tmp_path)
     finding = data["files"][_FILE]["findings"][0]
     assert "leverage" not in finding
     assert _text(result, tmp_path)
@@ -228,7 +228,7 @@ def test_blank_impact_tier_carries_no_leverage_key(tmp_path: Path) -> None:
 @pytest.mark.subsys_api
 def test_request_carries_no_summary() -> None:
     ruleset_map = RulesetMap(schema_version="4", embedding_model="m", generated_at="t", files=(), atoms=())
-    payload = project_payload(ruleset_map, Path("/proj"))
+    payload = project_payload(ruleset_map, Path("/proj"), Path("/nonexistent-home"))
     assert "summary" not in payload
 
 

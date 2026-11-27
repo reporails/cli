@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from reporails_cli.core.discovery.file_tags import agent_surface_tables
 from reporails_cli.core.lint.suppression import (
     apply_suppressions,
     apply_surface_mutations,
@@ -157,13 +158,17 @@ class TestBuildIndex:
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_missing_file_skipped(self, tmp_path: Path) -> None:
-        assert build_index(["does-not-exist.md"], tmp_path) == {}
+        assert (
+            build_index(["does-not-exist.md"], tmp_path, RunContext().home().user_home, RunContext().expand_user) == {}
+        )
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_directive_in_non_utf8_file_is_indexed(self, tmp_path: Path) -> None:
         (tmp_path / "CLAUDE.md").write_bytes(b"caf\xe9 here <!-- ails-disable-line CORE:C:0049 -->\n")
-        assert build_index(["CLAUDE.md"], tmp_path) == {("CLAUDE.md", 1): {"CORE:C:0049"}}
+        assert build_index(["CLAUDE.md"], tmp_path, RunContext().home().user_home, RunContext().expand_user) == {
+            ("CLAUDE.md", 1): {"CORE:C:0049"}
+        }
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -182,11 +187,11 @@ class TestBuildIndex:
 
         from reporails_cli.core.mapper.imports import expand_imports
 
-        expanded = expand_imports(main.read_text(encoding="utf-8"), main, main.parent)
+        expanded = expand_imports(main.read_text(encoding="utf-8"), main, main.parent, RunContext().expand_user)
         expanded_line = next(i for i, line in enumerate(expanded.splitlines(), start=1) if "ails-disable-line" in line)
         assert expanded_line != 2, "import expansion did not move the directive off its source line"
 
-        index = build_index(["CLAUDE.md"], tmp_path)
+        index = build_index(["CLAUDE.md"], tmp_path, RunContext().home().user_home, RunContext().expand_user)
 
         assert ("CLAUDE.md", 2) in index, f"directive not keyed at its own source line: {index}"
         assert index[("CLAUDE.md", 2)] == {"CORE:C:0049"}
@@ -217,15 +222,17 @@ class TestSurfaceMutations:
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_finding_surface_resolves_memory(self) -> None:
-        assert finding_surface("memory/MEMORY.md") == "memory"
-        assert finding_surface("x/memory/feedback_a.md") == "memory"
+        assert finding_surface(agent_surface_tables(RunContext()), "memory/MEMORY.md") == "memory"
+        assert finding_surface(agent_surface_tables(RunContext()), "x/memory/feedback_a.md") == "memory"
         # Subagent-memory scopes (agent-memory/ user+project, agent-memory-local/ local)
         # resolve to the same `memory` surface as the auto-memory index.
-        assert finding_surface(".claude/agent-memory/foo/MEMORY.md") == "memory"
-        assert finding_surface("~/.claude/agent-memory/foo/MEMORY.md") == "memory"
-        assert finding_surface(".claude/agent-memory-local/bar/MEMORY.md") == "memory"
+        assert finding_surface(agent_surface_tables(RunContext()), ".claude/agent-memory/foo/MEMORY.md") == "memory"
+        assert finding_surface(agent_surface_tables(RunContext()), "~/.claude/agent-memory/foo/MEMORY.md") == "memory"
+        assert (
+            finding_surface(agent_surface_tables(RunContext()), ".claude/agent-memory-local/bar/MEMORY.md") == "memory"
+        )
         # Non-memory paths resolve to their own tag, not "memory".
-        assert finding_surface("CLAUDE.md") == "main"
+        assert finding_surface(agent_surface_tables(RunContext()), "CLAUDE.md") == "main"
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -255,7 +262,9 @@ class TestSurfaceMutations:
                         if not p.endswith("/"):
                             continue
                         sample = f"{p}x/MEMORY.md" if p.endswith("*/") else f"{p}MEMORY.md"
-                        assert finding_surface(sample) == "memory", f"{ft_name} scope {p!r} not covered"
+                        assert finding_surface(agent_surface_tables(RunContext()), sample) == "memory", (
+                            f"{ft_name} scope {p!r} not covered"
+                        )
                         checked += 1
         assert checked, "config must declare at least one memory-surface directory scope"
 
@@ -266,9 +275,12 @@ class TestSurfaceMutations:
         # {config: {applies: false}}` only suppresses prose findings on a file the classifier
         # calls `config`; these three were tagged `file`, so prose-quality rules fired on
         # machine config.
-        assert finding_surface(".codex/rules/style.rules") == "config"
-        assert finding_surface("packages/api/.agents/skills/foo/agents/openai.yaml") == "config"
-        assert finding_surface(".gemini/extensions/acme/manifest.md") == "config"
+        assert finding_surface(agent_surface_tables(RunContext()), ".codex/rules/style.rules") == "config"
+        assert (
+            finding_surface(agent_surface_tables(RunContext()), "packages/api/.agents/skills/foo/agents/openai.yaml")
+            == "config"
+        )
+        assert finding_surface(agent_surface_tables(RunContext()), ".gemini/extensions/acme/manifest.md") == "config"
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -303,7 +315,9 @@ class TestSurfaceMutations:
                         else:
                             segs = ["dir" if seg == "**" else seg.replace("*", "x") for seg in segs]
                         sample = "/".join(segs)
-                        assert finding_surface(sample) == "config", f"{p!r} -> {sample!r} not config"
+                        assert finding_surface(agent_surface_tables(RunContext()), sample) == "config", (
+                            f"{p!r} -> {sample!r} not config"
+                        )
                         checked += 1
         assert checked, "config must declare at least one repo-relative schema_validated scope"
 
@@ -314,9 +328,9 @@ class TestSurfaceMutations:
         # directory literally named `memory/` must NOT resolve to the memory surface, or its
         # real content-quality findings get silently suppressed. classify_file's structural-
         # directory precedence decides these first; finding_surface must honor it.
-        assert finding_surface("skills/memory/SKILL.md") == "skills"
-        assert finding_surface("agents/memory.md") == "agents"
-        assert finding_surface(".claude/rules/memory.md") == "rules"
+        assert finding_surface(agent_surface_tables(RunContext()), "skills/memory/SKILL.md") == "skills"
+        assert finding_surface(agent_surface_tables(RunContext()), "agents/memory.md") == "agents"
+        assert finding_surface(agent_surface_tables(RunContext()), ".claude/rules/memory.md") == "rules"
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -326,7 +340,7 @@ class TestSurfaceMutations:
         rules = load_rules(RunContext())
         findings = [LocalFinding("skills/memory/SKILL.md", 1, "warning", "CORE:D:0003", "order", source="server")]
         result = merge_results(RunContext(), [], findings, None, project_root=tmp_path)
-        out = apply_surface_mutations(result, rules)
+        out = apply_surface_mutations(RunContext(), result, rules)
         assert len(out.findings) == 1
 
     @pytest.mark.unit
@@ -339,9 +353,9 @@ class TestSurfaceMutations:
             LocalFinding("CLAUDE.md", 1, "warning", "CORE:D:0003", "order", source="server"),
         ]
         result = merge_results(RunContext(), [], findings, None, project_root=tmp_path)
-        out = apply_surface_mutations(result, rules)
+        out = apply_surface_mutations(RunContext(), result, rules)
         surviving = {f.file for f in out.findings}
-        assert not any(finding_surface(f.file) == "memory" for f in out.findings)
+        assert not any(finding_surface(agent_surface_tables(RunContext()), f.file) == "memory" for f in out.findings)
         assert "CLAUDE.md" in surviving  # off-surface finding for the same rule stays armed
 
     @pytest.mark.unit
@@ -352,7 +366,7 @@ class TestSurfaceMutations:
         finding = LocalFinding("memory/MEMORY.md", 1, "warning", "CORE:E:0003", "bold on term", source="client_check")
         findings = [finding]
         result = merge_results(RunContext(), [], findings, None, project_root=tmp_path)
-        out = apply_surface_mutations(result, rules)
+        out = apply_surface_mutations(RunContext(), result, rules)
         assert out.findings == ()
 
     @pytest.mark.unit
@@ -364,5 +378,5 @@ class TestSurfaceMutations:
         rules = load_rules(RunContext())
         findings = [LocalFinding("memory/MEMORY.md", 1, "warning", "memory_frontmatter", "fm", source="client_check")]
         result = merge_results(RunContext(), [], findings, None, project_root=tmp_path)
-        out = apply_surface_mutations(result, rules)
+        out = apply_surface_mutations(RunContext(), result, rules)
         assert len(out.findings) == 1

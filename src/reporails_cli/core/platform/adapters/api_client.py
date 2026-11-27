@@ -114,6 +114,7 @@ class AilsClient:
         structural_required: int = 0,
         *,
         root: Path,
+        home: Path,
     ) -> LintResponse:
         """Run diagnostics on a ruleset map via the API.
 
@@ -121,13 +122,14 @@ class AilsClient:
         resolves local paths against — and every
         wire `path` / `local_files` entry rides relative to it, never the terminal's working
         directory. The caller always has it; there is no default.
+        `home` is the user home a path under it is written relative to on the wire.
         `local` holds one entry per reported local finding, and `structural_required`
         is the count of structural rule classes the project is subject to.
         Returns LintResponse — `.result` on 2xx, `.funnel_error` on a tier-aware 4xx or
         local preflight rejection, both None on network failure. When local checks only were
         asked for, no request is made and `.funnel_error` is `offline_requested`.
         """
-        return offline_reply() or self._lint_remote(ruleset_map, local, structural_required, root)
+        return offline_reply() or self._lint_remote(ruleset_map, local, structural_required, root, home)
 
     def _lint_remote(
         self,
@@ -135,11 +137,12 @@ class AilsClient:
         local: Sequence[LocalEntry],
         structural_required: int,
         root: Path,
+        home: Path,
     ) -> LintResponse:
         """POST the projected RulesetMap to the diagnostic backend."""
-        payload = project_payload(ruleset_map, root)
+        payload = project_payload(ruleset_map, root, home)
         if local:
-            payload.update(project_local(local, mapped_paths(payload), root))
+            payload.update(project_local(local, mapped_paths(payload), root, home))
         if structural_required:
             payload["structural_required"] = structural_required
         if not payload.get("files"):

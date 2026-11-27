@@ -10,10 +10,11 @@ import typer
 from reporails_cli.interfaces.cli.typer_app import app
 
 if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
     from reporails_cli.core.platform.dto.xray import SessionPick
 
 
-def _show_in_background(root: Path, session_id: str, picked: SessionPick, *, open_page: bool) -> None:
+def _show_in_background(run: RunContext, root: Path, session_id: str, picked: SessionPick, *, open_page: bool) -> None:
     """Start or reuse the project's page, print the address of `session_id` on it and return."""
     from reporails_cli.core.platform.adapters.http_get import (  # pylint: disable=import-outside-toplevel  # startup: loads when the command runs
         http_get,
@@ -34,7 +35,7 @@ def _show_in_background(root: Path, session_id: str, picked: SessionPick, *, ope
     )
 
     try:
-        page, _reused = start_page(root, session_id, launch_detached, http_get)
+        page, _reused = start_page(run, root, session_id, launch_detached, http_get)
     except XrayPageError as err:
         typer.echo(f"Error: {err}", err=True)
         raise typer.Exit(1) from err
@@ -59,6 +60,9 @@ def xray_command(
     """Open a local page showing how a Claude Code session handed work between agents: each agent on a timeline,
     what it was handed, what came back, and which instruction files, MCP servers and hooks reached its context.
     Serves on 127.0.0.1 until Ctrl-C, or with --background starts the page and returns."""
+    from reporails_cli.core.platform.config.run_context import (  # pylint: disable=import-outside-toplevel  # startup: loads when the command runs
+        RunContext,
+    )
     from reporails_cli.core.xray.sessions import (  # pylint: disable=import-outside-toplevel  # startup: loads when the command runs
         pick_session,
     )
@@ -67,7 +71,8 @@ def xray_command(
     if session is not None and current:
         typer.echo("Error: --session and --current name the session twice; use one of them", err=True)
         raise typer.Exit(2)
-    picked = pick_session(here, session, current=current)
+    run = RunContext()
+    picked = pick_session(run, here, session, current=current)
     if picked is None:
         missing = "no Claude Code session found" if session is None else f"no session {session}"
         typer.echo(
@@ -76,10 +81,10 @@ def xray_command(
         )
         raise typer.Exit(2)
     if background:
-        _show_in_background(picked.root, picked.transcript.stem, picked.picked, open_page=not no_open)
+        _show_in_background(run, picked.root, picked.transcript.stem, picked.picked, open_page=not no_open)
         return
     from reporails_cli.interfaces.cli.xray_serve import (  # pylint: disable=import-outside-toplevel  # startup: the web server loads when the command runs
         serve,
     )
 
-    serve(picked.root, picked.transcript, picked.picked, open_page=not no_open, launch=launch)
+    serve(run, picked.root, picked.transcript, picked.picked, open_page=not no_open, launch=launch)

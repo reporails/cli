@@ -56,7 +56,7 @@ def complete_capability(incomplete: str) -> list[str]:
     if not detected:
         return []
     agent_id = detected[0].agent_type.id
-    caps = available_capabilities(agent_id, run.project_config(project_root))
+    caps = available_capabilities(run, agent_id, run.project_config(project_root))
     return sorted(c for c in caps if c.startswith(incomplete))
 
 

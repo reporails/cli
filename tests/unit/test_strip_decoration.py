@@ -12,6 +12,7 @@ import pytest
 
 from reporails_cli.core.mapper.markdown_extract import _strip_decoration
 from reporails_cli.core.mapper.parse import tokenize
+from reporails_cli.core.platform.config.run_context import RunContext
 
 
 @pytest.mark.unit
@@ -79,7 +80,7 @@ def test_a_pictograph_alone_leaves_an_empty_string() -> None:
 
 
 def _headings(md: str) -> list:
-    return [a for a in tokenize(md, "structure-aware") if a.format == "heading"]
+    return [a for a in tokenize(md, RunContext(), "structure-aware") if a.format == "heading"]
 
 
 @pytest.mark.unit

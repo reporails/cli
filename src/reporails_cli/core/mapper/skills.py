@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.discovery.agent_config import extract_patterns
 from reporails_cli.core.discovery.plugin_roots import entry_pattern
@@ -20,6 +21,9 @@ from reporails_cli.core.platform.contract.json_value import JsonObject, as_objec
 from reporails_cli.core.platform.dto.mapping import SkillFolders
 from reporails_cli.core.platform.dto.models import ClassifiedFile
 from reporails_cli.core.platform.dto.ruleset import FileRecord, RulesetMap
+
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
 
 
 def outermost_folder(path: str | Path, folders: Iterable[Path]) -> Path | None:
@@ -70,6 +74,7 @@ def record_skills(
     ruleset_map: RulesetMap,
     agents: Iterable[str],
     root: Path,
+    run: RunContext,
 ) -> None:
     """Decide each record's skill once and record it in place (`skill`, `type`, and for a file
     joining a skill the entry's `loading` / `scope` / `globs` / `agent`).
@@ -85,12 +90,12 @@ def record_skills(
     """
     if not ruleset_map.files:
         return
-    folders = skill_folders_of(ruleset_map.files, agents, root, load_registry())
+    folders = skill_folders_of(ruleset_map.files, agents, root, load_registry(run), run)
     for rec in ruleset_map.files:
         rec.skill = ""
         if rec.type not in ("skills", "generic"):
             continue
-        folder = next((f for f in reversed(Path(rec.path).parents) if _is_skill(folders, f, rec.agent)), None)
+        folder = next((f for f in reversed(Path(rec.path).parents) if _is_skill(folders, f, rec.agent, run)), None)
         was = rec.type
         rec.type = skill_type(was, rec.path, () if folder is None else (folder,))
         if folder is None:
@@ -101,7 +106,7 @@ def record_skills(
 
 
 def skill_folders_of(
-    files: Iterable[FileRecord], agents: Iterable[str], root: Path, registry: dict[str, JsonObject]
+    files: Iterable[FileRecord], agents: Iterable[str], root: Path, registry: dict[str, JsonObject], run: RunContext
 ) -> SkillFolders:
     """The skill folders of a run's records: the map's own entry records are read up front."""
     files = list(files)
@@ -114,19 +119,19 @@ def skill_folders_of(
     )
     for rec in files:
         path = Path(rec.path)
-        if rec.type == "skills" and path.name == "SKILL.md" and _matches(folders, path, rec.agent):
+        if rec.type == "skills" and path.name == "SKILL.md" and _matches(folders, path, rec.agent, run):
             folders.entries[path.parent] = rec
     return folders
 
 
-def _matches(folders: SkillFolders, path: Path, agent: str) -> bool:
+def _matches(folders: SkillFolders, path: Path, agent: str, run: RunContext) -> bool:
     for a in (*folders.base, agent):
         if a not in folders.patterns:
             folders.patterns[a] = _entry_patterns(folders.registry, a)
-    return any(entry_pattern(path, folders.root, folders.patterns[a]) is not None for a in (*folders.base, agent))
+    return any(entry_pattern(run, path, folders.root, folders.patterns[a]) is not None for a in (*folders.base, agent))
 
 
-def _is_skill(folders: SkillFolders, folder: Path, agent: str) -> bool:
+def _is_skill(folders: SkillFolders, folder: Path, agent: str, run: RunContext) -> bool:
     """Whether `folder/SKILL.md` is a skill's entry file: the map's own verdict when it carries
     that record, else a match on the agents' entry patterns plus the file existing on disk."""
     candidate = folder / "SKILL.md"
@@ -134,7 +139,7 @@ def _is_skill(folders: SkillFolders, folder: Path, agent: str) -> bool:
         return folder in folders.entries
     key = (folder, agent)
     if key not in folders.on_disk:
-        folders.on_disk[key] = _matches(folders, candidate, agent) and _has_file(folder, "SKILL.md")
+        folders.on_disk[key] = _matches(folders, candidate, agent, run) and _has_file(folder, "SKILL.md")
     return folders.on_disk[key]
 
 
@@ -151,23 +156,23 @@ def _has_file(folder: Path, name: str) -> bool:
     return any(e.name == name and not e.is_dir for e in listed or ())
 
 
-def skill_membership(ruleset_map: RulesetMap | None, root: Path | None = None) -> dict[str, str] | None:
-    """`FileRecord.path` -> its recorded skill folder, for every record in a skill; None without a map.
-
-    With a project `root`, each slot folder (see `skill_slot_folders`) also maps to itself."""
+def skill_membership(ruleset_map: RulesetMap | None) -> dict[str, str] | None:
+    """`FileRecord.path` -> its recorded skill folder, for every record in a skill; None without a map."""
     if ruleset_map is None:
         return None
-    members = {rec.path: rec.skill for rec in ruleset_map.files if rec.skill}
-    if root is not None:
-        members.update({slot.as_posix(): slot.as_posix() for slot in skill_slot_folders(ruleset_map, root)})
-    return members
+    return {rec.path: rec.skill for rec in ruleset_map.files if rec.skill}
 
 
-def skill_slot_folders(ruleset_map: RulesetMap, root: Path) -> set[Path]:
+def skill_slot_membership(ruleset_map: RulesetMap, root: Path, run: RunContext) -> dict[str, str]:
+    """Each slot folder (see `skill_slot_folders`) of the project at `root`, mapped to itself."""
+    return {slot.as_posix(): slot.as_posix() for slot in skill_slot_folders(ruleset_map, root, run)}
+
+
+def skill_slot_folders(ruleset_map: RulesetMap, root: Path, run: RunContext) -> set[Path]:
     """Direct subfolders of a one-level skills root that are not a recorded skill folder: the slots
     a skill should fill but does not. A root is the parent of a recorded skill folder whose entry file matches an
     entry pattern of its agent or the core agent that names no `**` below the skills folder."""
-    reg = load_registry()
+    reg = load_registry(run)
     core = [a for a, cfg in reg.items() if cfg.get("core")]
     entries = [
         (Path(rec.path), [p for a in (rec.agent, *core) for p in _entry_patterns(reg, a)])
@@ -176,7 +181,7 @@ def skill_slot_folders(ruleset_map: RulesetMap, root: Path) -> set[Path]:
     ]
     slots: set[Path] = set()
     filled = {Path(rec.skill) for rec in ruleset_map.files if rec.skill}
-    for skills_root in skills_roots(entries, root):
+    for skills_root in skills_roots(entries, root, run):
         slots.update(set(slot_subfolders(skills_root)) - filled)
     return slots
 
@@ -205,23 +210,23 @@ def skill_entry_paths(classified_files: Iterable[ClassifiedFile]) -> set[Path] |
     return entries if recorded else None
 
 
-def skills_roots(entries: Iterable[tuple[Path, list[str]]], root: Path) -> set[Path]:
+def skills_roots(entries: Iterable[tuple[Path, list[str]]], root: Path, run: RunContext) -> set[Path]:
     """Folders whose every direct subfolder is meant to be a skill: the parent of each skill folder
     whose entry file (path, entry patterns) matches an entry pattern that names no `**` below the
     skills folder (an any-depth pattern lets a subfolder be a category holding skills, so it has no such root)."""
     roots: set[Path] = set()
     for path, patterns in entries:
-        hit = entry_pattern(path, root, patterns)
+        hit = entry_pattern(run, path, root, patterns)
         if hit is not None and _one_level(hit):
             roots.add(path.parent.parent)
     return roots
 
 
-def one_level_skills_roots(classified_files: Iterable[ClassifiedFile], root: Path) -> set[Path]:
+def one_level_skills_roots(classified_files: Iterable[ClassifiedFile], root: Path, run: RunContext) -> set[Path]:
     """`skills_roots` of the classified skill entry files and their `skill_entry_patterns`."""
     entries: list[tuple[Path, list[str]]] = []
     for cf in classified_files:
         patterns = cf.properties.get("skill_entry_patterns")
         if skill_entry_folder(cf) is not None and isinstance(patterns, list):
             entries.append((Path(cf.path), patterns))
-    return skills_roots(entries, root)
+    return skills_roots(entries, root, run)

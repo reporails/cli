@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 from reporails_cli.core.mapper.granularity import audit_over_merged
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.ruleset import Atom
 from tests.fake_models import no_fetch
 
@@ -165,7 +166,7 @@ def test_real_embedder_flags_two_topic_atom() -> None:
     try:
         from reporails_cli.core.mapper.onnx_embedder import OnnxEmbedder
 
-        encoder = OnnxEmbedder(no_fetch)
+        encoder = OnnxEmbedder(no_fetch, RunContext())
     except (RuntimeError, ImportError) as exc:
         pytest.skip(f"bundled embedder unavailable: {exc}")
 

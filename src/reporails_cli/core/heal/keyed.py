@@ -16,10 +16,10 @@ from reporails_cli.core.lint.suppression import finding_surface
 from reporails_cli.core.platform.contract.environment import EnvironmentFor
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue, as_int
 from reporails_cli.core.platform.dto.diagnostics import RemediationWorkflow, walk_findings
+from reporails_cli.core.platform.dto.discovery import AgentSurfaceTables
 from reporails_cli.core.platform.dto.heal import KeyedResult
 from reporails_cli.core.platform.dto.heal_plan import Edit, HealOp, Plan, PlanOp, is_heal_op
 from reporails_cli.core.platform.dto.ruleset import Atom, RulesetMap
-from reporails_cli.core.platform.runtime.merger import normalize_finding_path
 from reporails_cli.core.platform.utils.file_read import read_file_bytes, read_file_text
 
 logger = logging.getLogger(__name__)
@@ -38,7 +38,7 @@ _DESCRIPTIONS: dict[HealOp, str] = {
 
 def _aliases(path: str, target: Path) -> set[str]:
     p = Path(path)
-    out = {path, str(safe_resolve(p)), normalize_finding_path(path)}
+    out = {path, str(safe_resolve(p)), Path(path).as_posix()}
     with contextlib.suppress(ValueError):
         out.add(str(p.relative_to(target)))
     return out
@@ -177,11 +177,12 @@ def keyed_heal(
     suppressed: Mapping[Path, set[int]] | None,
     remap: Callable[[list[Path]], RulesetMap | None],
     environment_for: EnvironmentFor,
+    surface_tables: AgentSurfaceTables,
 ) -> KeyedResult:
     """Fix each finding at its own place, list the places left to a decision, and put back a file whose result
     departs from its plan (a re-map of the touched files is read; `dry_run` writes and checks nothing)."""
     result = KeyedResult()
-    raw, sup = _eligible(_group(ruleset_map.atoms), allowed_files, suppressed or {})
+    raw, sup = _eligible(_group(ruleset_map.atoms), allowed_files, suppressed or {}, surface_tables)
     plan, decision_keys = _plan_for(ruleset_map, target, workflow, raw, sup)
     result.decisions = [
         {"file": s.file, "line": s.line, "op": s.op, "rule": s.rule}
@@ -207,14 +208,17 @@ def keyed_heal(
 
 
 def _eligible(
-    atoms_by_file: Mapping[str, list[Atom]], allowed_files: set[Path] | None, suppressed: Mapping[Path, set[int]]
+    atoms_by_file: Mapping[str, list[Atom]],
+    allowed_files: set[Path] | None,
+    suppressed: Mapping[Path, set[int]],
+    tables: AgentSurfaceTables,
 ) -> tuple[dict[str, tuple[list[str], list[str]]], dict[str, set[int]]]:
     """The mapped files heal may write, with their lines and endings, and the suppressed lines of each."""
     raw: dict[str, tuple[list[str], list[str]]] = {}
     sup: dict[str, set[int]] = {}
     for file in atoms_by_file:
         path = Path(file)
-        if not path.is_file() or finding_surface(file) == "config":
+        if not path.is_file() or finding_surface(tables, file) == "config":
             continue
         resolved = safe_resolve(path)
         if allowed_files is not None and resolved not in allowed_files:

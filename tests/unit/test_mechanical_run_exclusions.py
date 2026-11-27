@@ -65,6 +65,6 @@ def test_file_absent_ignores_a_forbidden_file_in_a_left_out_folder(tmp_path: Pat
     (tmp_path / "vendored" / "BAD.md").write_text("x\n", encoding="utf-8")
     left_out = parse_run_exclusions(tmp_path, ["vendored"], ())
     args = {"pattern": "**/BAD.md", "_exclusions": left_out}
-    assert file_absent(tmp_path, args, []).passed
+    assert file_absent(RunContext(), tmp_path, args, []).passed
     kept = no_exclusions(tmp_path)
-    assert not file_absent(tmp_path, {"pattern": "**/BAD.md", "_exclusions": kept}, []).passed
+    assert not file_absent(RunContext(), tmp_path, {"pattern": "**/BAD.md", "_exclusions": kept}, []).passed

@@ -14,6 +14,7 @@ from reporails_cli.core.lint.regex.not_evaluated import (
     not_evaluated_scope,
     record_not_evaluated,
 )
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.platform import CombinedResult, Omissions
 from reporails_cli.formatters import json as json_formatter
 from reporails_cli.formatters.text.not_evaluated import print_not_evaluated
@@ -44,7 +45,13 @@ def _project(tmp_path: Path, text: str) -> tuple[Path, Path]:
 
 
 def _run(yml: Path, root: Path) -> list[object]:
-    return runner.run_checks(rules_from_checks([yml]), root, instruction_files=[root / "CLAUDE.md"], git_ignored=None)
+    return runner.run_checks(
+        rules_from_checks([yml]),
+        root,
+        instruction_files=[root / "CLAUDE.md"],
+        git_ignored=None,
+        expand_user=RunContext().expand_user,
+    )
 
 
 @pytest.mark.unit
@@ -118,10 +125,10 @@ def test_scopes_nest_without_leaking() -> None:
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 def test_json_envelope_lists_not_evaluated(tmp_path: Path) -> None:
-    empty = json_formatter.format_combined_result(CombinedResult(), project_root=tmp_path)
+    empty = json_formatter.format_combined_result(RunContext(), CombinedResult(), tmp_path)
     assert empty["not_evaluated"] == []
     result = CombinedResult(omissions=Omissions(not_evaluated=(("CORE:C:0037", "docs/big.md"),)))
-    data = json_formatter.format_combined_result(result, project_root=tmp_path)
+    data = json_formatter.format_combined_result(RunContext(), result, tmp_path)
     assert data["not_evaluated"] == [
         {"kind": "check", "rule": "CORE:C:0037", "file": "docs/big.md", "reason": "timeout"}
     ]
@@ -203,6 +210,7 @@ def test_timeout_is_recorded_only_for_a_file_the_check_applies_to(
             tmp_path,
             instruction_files=[tmp_path / "small.md", tmp_path / "big.md"],
             git_ignored=None,
+            expand_user=RunContext().expand_user,
         )
     assert unfinished == [("CORE:X:0004", "big.md")]
 
@@ -226,5 +234,6 @@ def test_timeout_on_a_non_entry_file_is_not_recorded(tmp_path: Path, monkeypatch
             instruction_files=[tmp_path / "SKILL.md", tmp_path / "other.md"],
             skill_entries={(tmp_path / "SKILL.md").resolve()},
             git_ignored=None,
+            expand_user=RunContext().expand_user,
         )
     assert unfinished == [("CORE:X:0005", "SKILL.md")]

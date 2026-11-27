@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
+from reporails_cli.core.discovery.file_tags import agent_surface_tables
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FindingItem
 from reporails_cli.formatters.text import triage_view
-from reporails_cli.formatters.text.display_constants import element_namer
 from reporails_cli.formatters.triage import classify_regime
+from tests.fake_surfaces import namer
 
 # The grade a paid reply carries for these rules in the fixtures below; any other rule is ungraded.
 _REPLY_GRADES = {
@@ -50,12 +53,25 @@ def _finding(
     )
 
 
+_ROOT = Path("/nonexistent-project-root")
+_HOME = Path("/nonexistent-home")
+
+
 def _render(monkeypatch: pytest.MonkeyPatch, findings: list[FindingItem], regime, verbose: bool = False) -> str:
     lines: list[str] = []
     monkeypatch.setattr(triage_view.console, "print", lambda *a, **k: lines.append(" ".join(str(x) for x in a)))
     sev_icons = {"error": "X", "warning": "!", "info": "i"}
     triage_view.print_file_card(
-        "CLAUDE.md", findings, triage_view.CardContext(sev_icons=sev_icons, verbose=verbose, run=RunContext()), regime
+        "CLAUDE.md",
+        findings,
+        triage_view.CardContext(
+            sev_icons=sev_icons,
+            verbose=verbose,
+            project_root=_ROOT,
+            run=RunContext(),
+            surface_tables=agent_surface_tables(RunContext()),
+        ),
+        regime,
     )
     return "\n".join(lines)
 
@@ -455,8 +471,9 @@ class TestFileLevelOverlap:
                 sev_icons={},
                 verbose=True,
                 project_root=tmp_path,
-                element_of=element_namer(rmap, tmp_path),
+                element_of=namer(rmap, tmp_path, _HOME),
                 run=RunContext(),
+                surface_tables=agent_surface_tables(RunContext()),
             ),
             classify_regime({}),
         )
@@ -512,8 +529,9 @@ class TestFileLevelOverlap:
                 sev_icons={},
                 verbose=True,
                 project_root=tmp_path,
-                element_of=element_namer(rmap, tmp_path),
+                element_of=namer(rmap, tmp_path, _HOME),
                 run=RunContext(),
+                surface_tables=agent_surface_tables(RunContext()),
             ),
             classify_regime({}),
         )
@@ -552,8 +570,9 @@ class TestFileLevelOverlap:
                 sev_icons={},
                 verbose=True,
                 project_root=tmp_path,
-                element_of=element_namer(rmap, tmp_path),
+                element_of=namer(rmap, tmp_path, _HOME),
                 run=RunContext(),
+                surface_tables=agent_surface_tables(RunContext()),
             ),
             classify_regime({}),
         )
@@ -572,8 +591,9 @@ class TestFileLevelOverlap:
                 sev_icons={"warning": "!"},
                 verbose=verbose,
                 project_root=tmp_path,
-                element_of=element_namer(rmap, tmp_path) if rmap is not None else None,
+                element_of=namer(rmap, tmp_path, _HOME) if rmap is not None else None,
                 run=RunContext(),
+                surface_tables=agent_surface_tables(RunContext()),
             ),
             classify_regime({"triage_tier": "partial"}),
         )
@@ -692,9 +712,10 @@ class TestFileLevelOverlap:
                 sev_icons={},
                 verbose=True,
                 project_root=tmp_path,
-                element_of=element_namer(rmap, tmp_path),
-                partners_of=partner_lookup(cross, tmp_path),
+                element_of=namer(rmap, tmp_path, _HOME),
+                partners_of=partner_lookup(cross, tmp_path, _HOME),
                 run=RunContext(),
+                surface_tables=agent_surface_tables(RunContext()),
             ),
             classify_regime({}),
         )
@@ -730,8 +751,9 @@ class TestFileLevelOverlap:
                 sev_icons={},
                 verbose=True,
                 project_root=tmp_path,
-                element_of=element_namer(rmap, tmp_path),
+                element_of=namer(rmap, tmp_path, _HOME),
                 run=RunContext(),
+                surface_tables=agent_surface_tables(RunContext()),
             ),
             classify_regime({}),
         )

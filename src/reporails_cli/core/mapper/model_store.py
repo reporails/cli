@@ -10,10 +10,14 @@ import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.mapper import model_fetch, model_manifest
 from reporails_cli.core.mapper.graph_hash import graph_content_hash
 from reporails_cli.core.platform.contract.http_get import HttpGet
+
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
 
 # `reload_after_repair` coordination: threads failing on the same damaged file at
 # the same moment share one repair (the first is the leader, the rest wait for it
@@ -58,24 +62,24 @@ _known_unrepairable: dict[str, tuple[_Fingerprint, str, float]] = {}
 _repair_generation: dict[str, int] = {}
 
 
-def ensure_models_available(fetch: HttpGet) -> Path | None:
+def ensure_models_available(fetch: HttpGet, run: RunContext) -> Path | None:
     """Make the model set available on disk, downloading it once if needed.
 
     Returns the model directory, or ``None`` when ``AILS_MODEL_OFFLINE`` is set
     and no set is on disk (the caller runs without the model and says so).
     Raises ``ModelFetchError`` when the download fails.
     """
-    path = model_manifest.get_models_path()
+    path = model_manifest.get_models_path(run)
     if model_manifest.models_present(path):
         if not model_manifest.in_package_tree_present():
-            _repair_if_damaged(path, fetch)
+            _repair_if_damaged(path, fetch, run)
         return path
-    if model_fetch.model_downloads_off():
+    if model_fetch.model_downloads_off(run):
         return None
-    return model_fetch.ensure_models_present(fetch, model_manifest.MODEL_VERSION)
+    return model_fetch.ensure_models_present(fetch, run, model_manifest.MODEL_VERSION)
 
 
-def _repair_if_damaged(root: Path, fetch: HttpGet) -> None:
+def _repair_if_damaged(root: Path, fetch: HttpGet, run: RunContext) -> None:
     """Re-fetch any file of the cached set whose content differs from its pinned digest.
 
     A file damaged in place keeps its size, so the presence check passes, and it may
@@ -84,13 +88,14 @@ def _repair_if_damaged(root: Path, fetch: HttpGet) -> None:
     run. Raises ``ModelFetchError`` when the set is damaged and cannot be repaired.
     """
     if all(
-        graph_content_hash(root / rel) == model_manifest.FETCH_SHA256[rel] for rel in model_manifest.REQUIRED_RELPATHS
+        graph_content_hash(root / rel, run.home().cache_dir) == model_manifest.FETCH_SHA256[rel]
+        for rel in model_manifest.REQUIRED_RELPATHS
     ):
         return
-    model_fetch.repair_cache(fetch, model_manifest.MODEL_VERSION)
+    model_fetch.repair_cache(fetch, run, model_manifest.MODEL_VERSION)
 
 
-def reload_after_repair[T](load: Callable[[], T], fetch: HttpGet) -> T:
+def reload_after_repair[T](load: Callable[[], T], fetch: HttpGet, run: RunContext) -> T:
     """Call *load*; on failure, repair the persistent model cache if damaged and retry.
 
     A cached model file corrupted in place (disk error, a sync or backup tool,
@@ -121,12 +126,12 @@ def reload_after_repair[T](load: Callable[[], T], fetch: HttpGet) -> T:
             raise
         if _repair_generation.get(version, 0) != seen:
             return load()  # another thread finished a repair while this load was failing
-        if not _repair_once(version, fetch):
+        if not _repair_once(version, fetch, run):
             raise
         return load()
 
 
-def _repair_once(version: str, fetch: HttpGet) -> bool:
+def _repair_once(version: str, fetch: HttpGet, run: RunContext) -> bool:
     """Repair *version*'s persistent cache if it is damaged; share one attempt across concurrent callers.
 
     Returns whether the caller should retry its ``load()``: true only when the
@@ -144,7 +149,7 @@ def _repair_once(version: str, fetch: HttpGet) -> bool:
 
     retry = False
     try:
-        retry = _verify_and_repair(version, fetch)
+        retry = _verify_and_repair(version, fetch, run)
     finally:
         with _repair_lock:
             _repair_events.pop(version, None)
@@ -152,13 +157,13 @@ def _repair_once(version: str, fetch: HttpGet) -> bool:
     return retry
 
 
-def _cache_fingerprint(version: str) -> _Fingerprint:
+def _cache_fingerprint(version: str, run: RunContext) -> _Fingerprint:
     """Size and modification time of every required file of *version*'s cache.
 
     A missing file is ``None``. Two equal fingerprints mean no required file was
     replaced, truncated or rewritten between them, so a verdict reached for one holds
     for the other without hashing the files again."""
-    root = model_manifest.cache_models_dir(version)
+    root = model_manifest.cache_models_dir(run, version)
     out: list[tuple[str, int, int] | None] = []
     for rel in model_manifest.REQUIRED_RELPATHS:
         try:
@@ -170,27 +175,27 @@ def _cache_fingerprint(version: str) -> _Fingerprint:
     return tuple(out)
 
 
-def _verify_and_repair(version: str, fetch: HttpGet) -> bool:
+def _verify_and_repair(version: str, fetch: HttpGet, run: RunContext) -> bool:
     """Verify *version*'s cache and repair it when damaged; whether the caller should retry.
 
     The verdict for a given cache fingerprint is remembered: a cache that verified
     sound is not hashed again while its files are unchanged, and a repair that failed
     is not tried again until a file changes or the short wait after the failure has passed.
     """
-    if model_fetch.model_downloads_off():
+    if model_fetch.model_downloads_off(run):
         return False
-    fingerprint = _cache_fingerprint(version)
+    fingerprint = _cache_fingerprint(version, run)
     if _known_sound.get(version) == fingerprint:
         return False
     failed = _known_unrepairable.get(version)
     if failed is not None and failed[0] == fingerprint and time.monotonic() - failed[2] < REPAIR_RETRY_WAIT_SECONDS:
         raise model_manifest.ModelFetchError(failed[1])
-    if not model_fetch.cache_damaged(version):
+    if not model_fetch.cache_damaged(run, version):
         if None not in fingerprint:
             _known_sound[version] = fingerprint
         return False
     try:
-        model_fetch.repair_cache(fetch, version)
+        model_fetch.repair_cache(fetch, run, version)
     except Exception as exc:
         _known_unrepairable[version] = (fingerprint, str(exc), time.monotonic())
         raise

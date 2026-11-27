@@ -17,8 +17,10 @@ from reporails_cli.core.discovery.agent_discovery import MEMORY_INDEX_FILENAME, 
 from reporails_cli.core.discovery.file_tags import classify_file
 from reporails_cli.core.lint.suppression import SHORT_TOKEN
 from reporails_cli.core.mapper.labels import skill_name
-from reporails_cli.core.mapper.skills import skill_membership
+from reporails_cli.core.mapper.skills import skill_membership, skill_slot_membership
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import BOLD_CHECK, CLIENT_CHECK_KINDS, FORMAT_CHECK, FindingItem
+from reporails_cli.core.platform.dto.discovery import AgentSurfaceTables
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.ruleset import Atom, RulesetMap
 from reporails_cli.core.platform.runtime.merger import normalize_finding_path, overlapping_pairs
@@ -214,10 +216,10 @@ def friendly_name(filepath: str, tag: str, skill_dir: str | None = None) -> str:
     return p.name
 
 
-def short_path(file_path: str) -> str:
-    """Extract short display path for file headers."""
+def short_path(file_path: str, home: Path) -> str:
+    """Extract short display path for file headers; a path under `home` reads `~/...`."""
     p = Path(file_path)
-    under_home = home_relative(p) if p.is_absolute() else None
+    under_home = home_relative(p, home) if p.is_absolute() else None
     if under_home is not None:
         if "memory" in p.parts:
             idx = p.parts.index("memory")
@@ -235,7 +237,9 @@ def short_path(file_path: str) -> str:
     return p.name
 
 
-def skill_lookup(ruleset_map: RulesetMap | None, project_root: Path) -> dict[str, str] | None:
+def skill_lookup(
+    run: RunContext, ruleset_map: RulesetMap | None, project_root: Path, home: Path
+) -> dict[str, str] | None:
     """Project-relative path of each file in a skill -> its skill folder (project-relative).
 
     Reads the skill each file record carries, and each slot folder of a one-level skills root as
@@ -243,11 +247,12 @@ def skill_lookup(ruleset_map: RulesetMap | None, project_root: Path) -> dict[str
     path-based tags then decide); empty when the map carries no skills.
     """
 
-    membership = skill_membership(ruleset_map, project_root)
-    if membership is None:
+    membership = skill_membership(ruleset_map)
+    if membership is None or ruleset_map is None:
         return None
+    membership.update(skill_slot_membership(ruleset_map, project_root, run))
     return {
-        normalize_finding_path(path, project_root): normalize_finding_path(folder, project_root)
+        normalize_finding_path(path, project_root, home=home): normalize_finding_path(folder, project_root, home=home)
         for path, folder in membership.items()
     }
 
@@ -272,7 +277,9 @@ class Element(NamedTuple):
         return f"{self.base} ({self.kind})" if self.kind else self.base
 
 
-def element_namer(ruleset_map: RulesetMap | None, project_root: Path | None) -> Callable[[str], Element]:
+def element_namer(
+    ruleset_map: RulesetMap | None, project_root: Path, home: Path, skill_of: dict[str, str] | None
+) -> Callable[[str], Element]:
     """Resolve a file to the harness element it belongs to.
 
     A file in a skill folder is that skill (every file of the folder is one element); an agent
@@ -280,15 +287,15 @@ def element_namer(ruleset_map: RulesetMap | None, project_root: Path | None) -> 
     records for the file. Any other file is named by its project-relative path.
     """
 
-    root = project_root if project_root is not None else Path.cwd()
-    skill_of = skill_lookup(ruleset_map, root) or {}
+    skill_of = skill_of or {}
     type_by_path = {
-        normalize_finding_path(fr.path, root): fr.type for fr in (ruleset_map.files if ruleset_map is not None else ())
+        normalize_finding_path(fr.path, project_root, home=home): fr.type
+        for fr in (ruleset_map.files if ruleset_map is not None else ())
     }
     kinds = {"agents": "agent", "rules": "rule", "commands": "command"}
 
     def element(path: str) -> Element:
-        norm = normalize_finding_path(path, root)
+        norm = normalize_finding_path(path, project_root, home=home)
         folder = skill_of.get(norm)
         if folder:
             return Element(folder, skill_name(folder), "skill", folder)
@@ -303,8 +310,8 @@ def element_namer(ruleset_map: RulesetMap | None, project_root: Path | None) -> 
             )
         if kind := kinds.get(ftype):
             return Element(norm, PurePosixPath(norm).stem, kind, norm)
-        outside = PurePosixPath(norm).is_absolute() or project_root is None
-        return Element(norm, short_path(path) if outside else norm, "", norm)
+        outside = PurePosixPath(norm).is_absolute()
+        return Element(norm, short_path(path, home) if outside else norm, "", norm)
 
     return element
 
@@ -315,7 +322,7 @@ def partner_list(partners: list[str]) -> str:
     return ", ".join([*partners[:PARTNERS_NAMED], *more])
 
 
-def partner_lookup(result: CombinedResult, project_root: Path) -> Callable[[str], list[str]]:
+def partner_lookup(result: CombinedResult, project_root: Path, home: Path) -> Callable[[str], list[str]]:
     """The files a card's file overlaps with, read from the reply's cross-file rows.
 
     Each partner is a full project path, in a stable order; a file with no overlap pair has none.
@@ -323,12 +330,13 @@ def partner_lookup(result: CombinedResult, project_root: Path) -> Callable[[str]
 
     partners: dict[str, set[str]] = {}
     for left, right in overlapping_pairs(result.cross_file, result.cross_file_coordinates):
-        l_norm, r_norm = normalize_finding_path(left, project_root), normalize_finding_path(right, project_root)
+        l_norm = normalize_finding_path(left, project_root, home=home)
+        r_norm = normalize_finding_path(right, project_root, home=home)
         partners.setdefault(l_norm, set()).add(r_norm)
         partners.setdefault(r_norm, set()).add(l_norm)
 
     def lookup(filepath: str) -> list[str]:
-        return sorted(partners.get(normalize_finding_path(filepath, project_root), ()))
+        return sorted(partners.get(normalize_finding_path(filepath, project_root, home=home), ()))
 
     return lookup
 
@@ -369,7 +377,9 @@ def group_element_pairs(pairs: list[tuple[Element, Element]]) -> list[tuple[str,
     return [(label[k], [partner_text(heads[k], p) for p in ps]) for k, ps in groups.items()]
 
 
-def path_tag(filepath: str, skill_of: dict[str, str] | None, norm: str | None = None) -> str:
+def path_tag(
+    tables: AgentSurfaceTables, filepath: str, skill_of: dict[str, str] | None, norm: str | None = None
+) -> str:
     """Tag of a path: `skills:<name>` for a file in a skill folder, else the path-based tag.
 
     With a skill lookup (a ruleset map is present) membership alone decides what is a skill: a
@@ -377,15 +387,17 @@ def path_tag(filepath: str, skill_of: dict[str, str] | None, norm: str | None = 
     tag decides. `norm` is the project-relative form of `filepath` the lookup is keyed by.
     """
     if skill_of is None:
-        return classify_file(filepath)
+        return classify_file(tables, filepath)
     skill_dir = skill_of.get(filepath if norm is None else norm)
     if skill_dir is not None:
         return f"skills:{skill_name(skill_dir)}"
-    tag = classify_file(filepath)
+    tag = classify_file(tables, filepath)
     return "file" if tag.split(":")[0] == "skills" else tag
 
 
-def file_type_summary(filepaths: set[str], skill_of: dict[str, str] | None, file_types: Mapping[str, str]) -> str:
+def file_type_summary(
+    tables: AgentSurfaceTables, filepaths: set[str], skill_of: dict[str, str] | None, file_types: Mapping[str, str]
+) -> str:
     """Build a compact type breakdown like '1 main, 8 rules, 3 skills'; a skill folder counts once, and a
     file `file_types` types `standalone` counts as one."""
     type_counts: Counter[str] = Counter()
@@ -396,7 +408,7 @@ def file_type_summary(filepaths: set[str], skill_of: dict[str, str] | None, file
             continue
         seen.add(key)
         standalone = file_types.get(fp) == STANDALONE_TYPE_NAME
-        type_counts[STANDALONE_TYPE_NAME if standalone else path_tag(fp, skill_of).split(":")[0]] += 1
+        type_counts[STANDALONE_TYPE_NAME if standalone else path_tag(tables, fp, skill_of).split(":")[0]] += 1
 
     parts = []
     for t in TAG_COUNT_ORDER:
@@ -407,7 +419,7 @@ def file_type_summary(filepaths: set[str], skill_of: dict[str, str] | None, file
     return ", ".join(parts)
 
 
-def index_atoms_by_norm_path(atoms: Iterable[Atom], project_root: Path) -> dict[str, list[Atom]]:
+def index_atoms_by_norm_path(atoms: Iterable[Atom], project_root: Path, home: Path) -> dict[str, list[Atom]]:
     """Group atoms by normalized file path, normalizing each distinct path once.
 
     Collapses the per-card / per-group re-normalization of every atom (an
@@ -421,7 +433,7 @@ def index_atoms_by_norm_path(atoms: Iterable[Atom], project_root: Path) -> dict[
         fp = a.file_path
         norm = memo.get(fp)
         if norm is None:
-            norm = normalize_finding_path(fp, project_root)
+            norm = normalize_finding_path(fp, project_root, home=home)
             memo[fp] = norm
         out.setdefault(norm, []).append(a)
     return out
@@ -431,6 +443,7 @@ def per_file_stats(
     filepath: str,
     ruleset_map: RulesetMap | None,
     project_root: Path,
+    home: Path,
     atoms_by_path: dict[str, list[Atom]] | None = None,
 ) -> str:
     """Compute per-file stats from RulesetMap atoms. Returns compact stat string.
@@ -442,11 +455,15 @@ def per_file_stats(
     if ruleset_map is None or len(filepath) < 3:
         return ""
     try:
-        norm_target = normalize_finding_path(filepath, project_root)
+        norm_target = normalize_finding_path(filepath, project_root, home=home)
         if atoms_by_path is not None:
             atoms = atoms_by_path.get(norm_target, [])
         else:
-            atoms = [a for a in ruleset_map.atoms if normalize_finding_path(a.file_path, project_root) == norm_target]
+            atoms = [
+                a
+                for a in ruleset_map.atoms
+                if normalize_finding_path(a.file_path, project_root, home=home) == norm_target
+            ]
     except (AttributeError, TypeError):
         return ""
     if not atoms:
@@ -477,6 +494,7 @@ def get_group_atoms(
     group_files: list[tuple[str, list[FindingItem]]],
     ruleset_map: RulesetMap | None,
     project_root: Path,
+    home: Path,
     atoms_by_path: dict[str, list[Atom]] | None = None,
 ) -> list[Atom]:
     """Get all atoms belonging to files in this group.
@@ -487,13 +505,15 @@ def get_group_atoms(
     if ruleset_map is None:
         return []
     try:
-        norm_fps = {normalize_finding_path(fp, project_root) for fp, _ in group_files}
+        norm_fps = {normalize_finding_path(fp, project_root, home=home) for fp, _ in group_files}
         if atoms_by_path is not None:
             atoms: list[Atom] = []
             for fp in norm_fps:
                 atoms.extend(atoms_by_path.get(fp, []))
             return atoms
-        return [a for a in ruleset_map.atoms if normalize_finding_path(a.file_path, project_root) in norm_fps]
+        return [
+            a for a in ruleset_map.atoms if normalize_finding_path(a.file_path, project_root, home=home) in norm_fps
+        ]
     except (AttributeError, TypeError):
         return []
 

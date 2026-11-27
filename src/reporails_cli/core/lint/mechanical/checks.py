@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.discovery.exclusions import leaves_out
 from reporails_cli.core.discovery.file_aliases import dedupe_with_aliases
@@ -17,6 +18,9 @@ from reporails_cli.core.platform.dto.models import ClassifiedFile
 from reporails_cli.core.platform.policy.matching import prop_matches
 from reporails_cli.core.platform.utils.file_read import read_file_text
 from reporails_cli.core.platform.utils.utils import read_frontmatter_file
+
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
 
 # What a check reads: the check's own arguments (parsed `checks.yml` values), upstream annotations
 # and the run's exclusions.
@@ -194,6 +198,7 @@ def _get_counted_files(
 
 
 def file_exists(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -206,6 +211,7 @@ def file_exists(
 
 
 def directory_exists(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     _classified_files: list[ClassifiedFile],
@@ -218,6 +224,7 @@ def directory_exists(
 
 
 def directory_contains(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     _classified_files: list[ClassifiedFile],
@@ -236,6 +243,7 @@ def directory_contains(
 
 
 def git_tracked(
+    _run: RunContext,
     root: Path,
     _args: CheckArgs,
     _classified_files: list[ClassifiedFile],
@@ -298,6 +306,7 @@ def _frontmatter_key_gap(path: Path, keys: list[str], args: CheckArgs, label: st
 
 
 def frontmatter_key(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -336,6 +345,7 @@ def frontmatter_key(
 
 
 def file_count(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -351,6 +361,7 @@ def file_count(
 
 
 def line_count(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -382,6 +393,7 @@ def line_count(
 
 
 def byte_size(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],

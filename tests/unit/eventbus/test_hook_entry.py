@@ -16,6 +16,7 @@ import pytest
 from reporails_cli.core.eventbus import store
 from reporails_cli.core.eventbus.dispatcher import record_payload
 from reporails_cli.core.eventbus.query import read_events
+from reporails_cli.core.platform.config.run_context import RunContext
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_eventbus]
 
@@ -71,9 +72,11 @@ def test_recording_and_reading_need_no_network(monkeypatch: pytest.MonkeyPatch) 
 
     monkeypatch.setattr(socket.socket, "connect", refuse)
     monkeypatch.setattr(socket, "create_connection", refuse)
-    record_payload("claude", ROWS[0])
-    records, nxt = read_events(SESSION, 0)
-    assert [r.event for r in records] == ["session_start"] and nxt == store.events_path(SESSION).stat().st_size
+    run = RunContext()
+    folder = run.home().xray_log_dir
+    record_payload(folder, "claude", ROWS[0], now=run.now, cleanup_days=run.claude().claude_cleanup_period_days)
+    records, nxt = read_events(folder, SESSION, 0)
+    assert [r.event for r in records] == ["session_start"] and nxt == store.events_path(folder, SESSION).stat().st_size
 
 
 def test_stage_timing_names_each_recorded_event_on_stderr_and_stdout_stays_empty(tmp_path: Path) -> None:

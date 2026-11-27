@@ -60,10 +60,10 @@ class TestMemoryClassification:
         assert result is not None
         instruction, _rule, _config = result
 
-        fts = load_config_file_types("claude")
+        fts = load_config_file_types(RunContext(), "claude")
         assert fts is not None
         file_types = _parse_file_types(fts)
-        classified = classify_files(memory_fixture, instruction, file_types, generic_scanning=True)
+        classified = classify_files(memory_fixture, instruction, file_types, RunContext(), generic_scanning=True)
 
         memory_files = {
             cf.path.relative_to(memory_fixture).as_posix(): cf.file_type
@@ -89,10 +89,10 @@ class TestMemoryClassification:
         assert result is not None
         instruction, _rule, _config = result
 
-        fts = load_config_file_types("claude")
+        fts = load_config_file_types(RunContext(), "claude")
         assert fts is not None
         file_types = _parse_file_types(fts)
-        classified = classify_files(memory_fixture, instruction, file_types, generic_scanning=False)
+        classified = classify_files(memory_fixture, instruction, file_types, RunContext(), generic_scanning=False)
 
         root_claude = next(
             (
@@ -119,9 +119,9 @@ class TestMemoryClassification:
         result = discover_from_config(RunContext(), tmp_path, "claude", load_run_exclusions(RunContext(), tmp_path))
         assert result is not None
         instruction, _rule, _config = result
-        fts = load_config_file_types("claude")
+        fts = load_config_file_types(RunContext(), "claude")
         assert fts is not None
-        classified = classify_files(tmp_path, instruction, _parse_file_types(fts), generic_scanning=False)
+        classified = classify_files(tmp_path, instruction, _parse_file_types(fts), RunContext(), generic_scanning=False)
 
         by_name = {cf.path.name: cf for cf in classified if cf.file_type == "subagent_memory"}
         assert by_name["MEMORY.md"].properties.get("loading") == "session_start"

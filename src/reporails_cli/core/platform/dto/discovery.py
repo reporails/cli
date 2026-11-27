@@ -205,6 +205,21 @@ class SurfaceScan:
 
 
 @dataclass(frozen=True)
+class AgentSurfaceTables:
+    """The agent-config tables a path-only classifier reads: directory names that mark a memory
+    surface, lowercased machine-config surface patterns, the file names every agent's main file
+    type reads, the fixed relative paths a main file type pins, and the directory names and filename
+    globs that mark a path-scoped rule file."""
+
+    memory_dirs: frozenset[str]
+    config_patterns: tuple[str, ...]
+    main_names: frozenset[str]
+    main_literal_paths: frozenset[str]
+    rule_dir_names: frozenset[str]
+    rule_filename_globs: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class MemoryEntry:
     """One enumerable memory record per agent's memory locator.
 

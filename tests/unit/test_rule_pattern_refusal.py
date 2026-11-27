@@ -10,6 +10,7 @@ import pytest
 from reporails_cli.core.lint.harness_discovery import discover_rules
 from reporails_cli.core.lint.harness_quality import lint_rules
 from reporails_cli.core.lint.regex.compiler import compile_rules
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.rules import registry
 from reporails_cli.core.platform.rules.registry import RuleReadError, read_rule
 from tests.conftest import rules_from_checks
@@ -277,7 +278,7 @@ def test_a_refused_rule_is_skipped_with_a_warning_and_its_sibling_loads(
 def test_the_ails_test_lint_reports_the_refused_rule(tmp_path: Path) -> None:
     _write_rule(tmp_path, "bad", "CORE:S:0001", "pattern-regex: '(unclosed'")
 
-    messages = [e.message for e in lint_rules(discover_rules(tmp_path))]
+    messages = [e.message for e in lint_rules(discover_rules(RunContext(), tmp_path))]
 
     assert any("check 1 (CORE.S.0001.check): pattern-regex: does not compile" in m for m in messages)
 
@@ -382,7 +383,7 @@ def test_ails_test_reports_a_rule_that_does_not_load_as_a_load_failure_not_a_reg
         rule_dir=md.parent,
     )
 
-    result = run_rule(info, [], fixture_mapper(no_models()), frozenset())
+    result = run_rule(RunContext(), info, [], fixture_mapper(RunContext(), no_models()), frozenset())
 
     (run,) = result.check_runs
     assert run.message.startswith("could not load rule CORE:S:0001: ")

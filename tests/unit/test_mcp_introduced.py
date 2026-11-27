@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.interfaces.mcp import remedy_brief
 from reporails_cli.interfaces.mcp.preservation import with_preservation
 from tests.fake_models import no_models
@@ -33,14 +34,16 @@ def _brief(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *rules: str) -> Path
         "order": 1, "element": "CLAUDE.md", "kind": "main", "loading": "session_start", "files": ["CLAUDE.md"],
         "importance": "gate_mover", "findings": [], "relations": [],
     }  # fmt: skip
-    reply = remedy_brief.build_remedy_brief(location, tmp_path, preservation_contract="stand-in", models=no_models())
+    reply = remedy_brief.build_remedy_brief(
+        RunContext(), location, tmp_path, preservation_contract="stand-in", models=no_models()
+    )
     assert "error" not in reply
     return file
 
 
 def _after(file: Path, tmp_path: Path, *rules: str) -> dict[str, Any]:
     fake_map = SimpleNamespace(atoms=(), files=())
-    return with_preservation(_payload(*rules), file, fake_map, 5.0, tmp_path)["preservation"]
+    return with_preservation(_payload(*rules), file, fake_map, 5.0, tmp_path, tmp_path)["preservation"]
 
 
 @pytest.mark.unit
@@ -68,8 +71,8 @@ def test_the_file_reply_carries_accepted_and_a_lower_score_refuses_it(monkeypatc
     file = _brief(monkeypatch, tmp_path)
     fake_map = SimpleNamespace(atoms=(), files=())
 
-    kept = with_preservation(_payload(), file, fake_map, 5.0, tmp_path)
-    lowered = with_preservation(_payload(), file, fake_map, 1.0, tmp_path)
+    kept = with_preservation(_payload(), file, fake_map, 5.0, tmp_path, tmp_path)
+    lowered = with_preservation(_payload(), file, fake_map, 1.0, tmp_path, tmp_path)
 
     assert kept["preservation"]["ok"] is True
     assert kept["accepted"] is True

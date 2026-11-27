@@ -7,11 +7,16 @@ for baseline stability. Already-canonical server IDs pass through untouched.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FindingItem
 from reporails_cli.core.platform.dto.platform import CombinedResult, CombinedStats
 from reporails_cli.formatters.json import format_combined_result
+
+_ROOT = Path("/proj")
 
 
 def _result(*findings: FindingItem) -> CombinedResult:
@@ -34,7 +39,7 @@ def _finding(rule: str) -> FindingItem:
 @pytest.mark.unit
 @pytest.mark.subsys_diagnostic
 def test_canonical_id_passes_through_without_label() -> None:
-    data = format_combined_result(_result(_finding("CORE:C:0042")))
+    data = format_combined_result(RunContext(), _result(_finding("CORE:C:0042")), _ROOT)
     entry = data["files"]["CLAUDE.md"]["findings"][0]
     assert entry["rule"] == "CORE:C:0042"
     assert "label" not in entry
@@ -43,7 +48,7 @@ def test_canonical_id_passes_through_without_label() -> None:
 @pytest.mark.unit
 @pytest.mark.subsys_diagnostic
 def test_top_rules_uses_canonical_ids() -> None:
-    data = format_combined_result(_result(_finding("CORE:E:0003"), _finding("CORE:E:0003")))
+    data = format_combined_result(RunContext(), _result(_finding("CORE:E:0003"), _finding("CORE:E:0003")), _ROOT)
     top = data["top_rules"]
     assert top[0]["rule"] == "CORE:E:0003"
     assert top[0]["count"] == 2
@@ -70,7 +75,9 @@ def test_only_a_client_check_finding_carries_a_label() -> None:
         source="client_check",
         check_id="format",
     )
-    entries = format_combined_result(_result(superseding, client))["files"]["CLAUDE.md"]["findings"]
+    entries = format_combined_result(RunContext(), _result(superseding, client), _ROOT)["files"]["CLAUDE.md"][
+        "findings"
+    ]
     by_rule = {e["rule"]: e for e in entries}
     assert "label" not in by_rule["CLAUDE:S:0005"]
     assert by_rule["CORE:E:0003"]["label"] == "format"
@@ -97,7 +104,7 @@ def test_a_content_check_finding_has_no_label_and_a_client_format_finding_has_on
         source="client_check",
         check_id="format",
     )
-    entries = format_combined_result(_result(content, client))["files"]["CLAUDE.md"]["findings"]
+    entries = format_combined_result(RunContext(), _result(content, client), _ROOT)["files"]["CLAUDE.md"]["findings"]
     by_rule = {e["rule"]: e for e in entries}
     assert "label" not in by_rule["CORE:S:0039"]
     assert by_rule["CORE:E:0003"]["label"] == "format"

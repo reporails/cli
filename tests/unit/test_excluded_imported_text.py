@@ -60,11 +60,15 @@ def test_text_line_ends_with_the_clause_only_when_an_import_crosses() -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_json_excluded_object_carries_the_flag() -> None:
+def test_json_excluded_object_carries_the_flag(tmp_path: Path) -> None:
     on = json_formatter.format_combined_result(
-        CombinedResult(omissions=Omissions(excluded_dirs=("ext",), excluded_imported=True))
+        RunContext(),
+        CombinedResult(omissions=Omissions(excluded_dirs=("ext",), excluded_imported=True)),
+        tmp_path,
     )
-    off = json_formatter.format_combined_result(CombinedResult(omissions=Omissions(excluded_dirs=("ext",))))
+    off = json_formatter.format_combined_result(
+        RunContext(), CombinedResult(omissions=Omissions(excluded_dirs=("ext",))), tmp_path
+    )
     assert on["excluded"] == {"dirs": ["ext"], "files": [], "imported_text_counted": True}
     assert off["excluded"]["imported_text_counted"] is False
 

@@ -10,6 +10,7 @@ from reporails_cli.core.heal.mechanical_fixers import (
     fix_unformatted_code,
 )
 from reporails_cli.core.mapper.annotate import check_specificity
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.ruleset import Atom
 
 
@@ -851,7 +852,7 @@ class TestItalicWrapReadsTheParsedParagraph:
 def _tokenized(md: str) -> list[Atom]:
     from reporails_cli.core.mapper.parse import tokenize
 
-    atoms = tokenize(md)
+    atoms = tokenize(md, RunContext())
     for a in atoms:
         a.file_path = "CLAUDE.md"
     return atoms

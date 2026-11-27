@@ -61,7 +61,7 @@ def _lint(root: Path, **filters: str) -> list[LintError]:
     from reporails_cli.core.lint.harness_discovery import discover_rules
     from reporails_cli.core.lint.harness_quality import lint_rules
 
-    return lint_rules(discover_rules(root, **filters))
+    return lint_rules(discover_rules(RunContext(), root, **filters))
 
 
 def _make_fixtures(rule_dir: Path, pass_content: str | None, fail_content: str | None) -> None:
@@ -101,7 +101,7 @@ def _make_checks_yml(rule_dir: Path, yml_content: str) -> None:
 
 
 class TestDiscoverRules:
-    """Tests for discover_rules()."""
+    """Tests for discover_rules(RunContext())."""
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -115,7 +115,7 @@ class TestDiscoverRules:
             "category: structure\ntype: mechanical\nlevel: L1\nchecks: []",
         )
 
-        rules = discover_rules(tmp_path)
+        rules = discover_rules(RunContext(), tmp_path)
         assert len(rules) == 1
         assert rules[0].rule_id == "CORE:S:0001"
         assert rules[0].slug == "test-rule"
@@ -138,7 +138,7 @@ class TestDiscoverRules:
             "category: structure\ntype: mechanical\nlevel: L1\nchecks: []",
         )
 
-        rules = discover_rules(tmp_path, filter_rule="CORE:S:0002")
+        rules = discover_rules(RunContext(), tmp_path, filter_rule="CORE:S:0002")
         assert len(rules) == 1
         assert rules[0].rule_id == "CORE:S:0002"
 
@@ -154,7 +154,7 @@ class TestDiscoverRules:
             "category: structure\ntype: mechanical\nlevel: L1\nchecks: []",
         )
 
-        rules = discover_rules(tmp_path, excludes=["CLAUDE:*"])
+        rules = discover_rules(RunContext(), tmp_path, excludes=["CLAUDE:*"])
         assert len(rules) == 0
 
     @pytest.mark.unit
@@ -173,7 +173,7 @@ class TestDiscoverRules:
             "category: structure\ntype: mechanical\nlevel: L1\nchecks: []\n---\n"
         )
 
-        rules = discover_rules(tmp_path)
+        rules = discover_rules(RunContext(), tmp_path)
         assert len(rules) == 1
         assert rules[0].rule_id == "CLAUDE:S:0004"
 
@@ -182,7 +182,7 @@ class TestDiscoverRules:
 
 
 class TestLoadAgentConfig:
-    """Tests for load_agent_config()."""
+    """Tests for load_agent_config(RunContext())."""
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -202,7 +202,7 @@ class TestLoadAgentConfig:
             "excludes:\n  - CORE:S:0010\n"
         )
 
-        file_types, excludes = load_agent_config(tmp_path, "claude")
+        file_types, excludes = load_agent_config(RunContext(), tmp_path, "claude")
         type_names = {ft.name for ft in file_types}
         assert "main" in type_names
         assert excludes == ["CORE:S:0010"]
@@ -218,7 +218,7 @@ class TestLoadAgentConfig:
             "excludes:\n  - CORE:S:0042\n"
         )
 
-        _file_types, excludes = load_agent_config(tmp_path, "generic")
+        _file_types, excludes = load_agent_config(RunContext(), tmp_path, "generic")
         assert excludes == ["CORE:S:0042"]
 
     @pytest.mark.unit
@@ -226,7 +226,7 @@ class TestLoadAgentConfig:
     def test_missing_config_returns_empty(self, tmp_path: Path) -> None:
         from reporails_cli.core.lint.harness import load_agent_config
 
-        file_types, excludes = load_agent_config(tmp_path, "nonexistent")
+        file_types, excludes = load_agent_config(RunContext(), tmp_path, "nonexistent")
         assert file_types == []
         assert excludes == []
 
@@ -265,7 +265,7 @@ class TestMechanicalChecks:
             rule_dir=rule_dir,
         )
 
-        result = run_rule(info, _fts_claude(), fixture_mapper(no_models()), frozenset())
+        result = run_rule(RunContext(), info, _fts_claude(), fixture_mapper(RunContext(), no_models()), frozenset())
         assert result.status == HarnessStatus.PASSED
 
     @pytest.mark.unit
@@ -288,7 +288,7 @@ class TestMechanicalChecks:
             rule_dir=rule_dir,
         )
 
-        result = run_rule(info, [], fixture_mapper(no_models()), frozenset())
+        result = run_rule(RunContext(), info, [], fixture_mapper(RunContext(), no_models()), frozenset())
         assert result.status == HarnessStatus.NOT_IMPLEMENTED
 
     @pytest.mark.unit
@@ -313,7 +313,7 @@ class TestMechanicalChecks:
             rule_dir=rule_dir,
         )
 
-        result = run_rule(info, [], fixture_mapper(no_models()), frozenset())
+        result = run_rule(RunContext(), info, [], fixture_mapper(RunContext(), no_models()), frozenset())
         assert result.status == HarnessStatus.NO_FIXTURES
 
 
@@ -369,7 +369,7 @@ class TestDeterministicChecks:
             rule_dir=rule_dir,
         )
 
-        result = run_rule(info, _fts_claude(), fixture_mapper(no_models()), frozenset())
+        result = run_rule(RunContext(), info, _fts_claude(), fixture_mapper(RunContext(), no_models()), frozenset())
         assert result.status == HarnessStatus.PASSED
 
     @pytest.mark.unit
@@ -419,7 +419,7 @@ class TestDeterministicChecks:
             rule_dir=rule_dir,
         )
 
-        result = run_rule(info, _fts_claude(), fixture_mapper(no_models()), frozenset())
+        result = run_rule(RunContext(), info, _fts_claude(), fixture_mapper(RunContext(), no_models()), frozenset())
         assert result.status == HarnessStatus.PASSED
 
 
@@ -427,7 +427,7 @@ class TestDeterministicChecks:
 
 
 class TestRunHarness:
-    """Tests for run_harness() batch runner."""
+    """Tests for run_harness(RunContext()) batch runner."""
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -444,7 +444,7 @@ class TestRunHarness:
         )
         _make_fixtures(rule_dir, "# Test\n", None)
 
-        results = run_harness(tmp_path, models=no_models())
+        results = run_harness(RunContext(), tmp_path, models=no_models())
         assert len(results) >= 1
         assert results[0].rule_id == "CORE:S:0001"
 
@@ -461,7 +461,7 @@ class TestGitMarker:
         from reporails_cli.core.lint.mechanical.checks import git_tracked
 
         (tmp_path / ".git_marker").touch()
-        result = git_tracked(tmp_path, {}, [])
+        result = git_tracked(RunContext(), tmp_path, {}, [])
         assert result.passed
 
     @pytest.mark.unit
@@ -470,7 +470,7 @@ class TestGitMarker:
         from reporails_cli.core.lint.mechanical.checks import git_tracked
 
         (tmp_path / ".git").mkdir()
-        result = git_tracked(tmp_path, {}, [])
+        result = git_tracked(RunContext(), tmp_path, {}, [])
         assert result.passed
 
     @pytest.mark.unit
@@ -478,7 +478,7 @@ class TestGitMarker:
     def test_no_git_fails(self, tmp_path: Path) -> None:
         from reporails_cli.core.lint.mechanical.checks import git_tracked
 
-        result = git_tracked(tmp_path, {}, [])
+        result = git_tracked(RunContext(), tmp_path, {}, [])
         assert not result.passed
 
 
@@ -537,7 +537,7 @@ class TestFixtureDiscovery:
         )
 
         file_types = [*_fts_claude(), _ft("config", (".claude/settings.json",))]
-        result = run_rule(info, file_types, fixture_mapper(no_models()), frozenset())
+        result = run_rule(RunContext(), info, file_types, fixture_mapper(RunContext(), no_models()), frozenset())
         assert result.status == HarnessStatus.PASSED
 
 
@@ -588,7 +588,7 @@ def _make_multi_agent_config(tmp_path: Path, agent: str, prefix: str, instructio
 
 
 class TestPrefixToAgentMap:
-    """Tests for _build_prefix_to_agent_map()."""
+    """Tests for _build_prefix_to_agent_map(RunContext())."""
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -598,7 +598,7 @@ class TestPrefixToAgentMap:
         _make_multi_agent_config(tmp_path, "claude", "CLAUDE", "**/CLAUDE.md")
         _make_multi_agent_config(tmp_path, "codex", "CODEX", "**/AGENTS.md")
 
-        mapping = _build_prefix_to_agent_map(tmp_path)
+        mapping = _build_prefix_to_agent_map(RunContext(), tmp_path)
         assert mapping == {"CLAUDE": "claude", "CODEX": "codex"}
 
     @pytest.mark.unit
@@ -610,7 +610,7 @@ class TestPrefixToAgentMap:
         config_dir.mkdir(parents=True)
         (config_dir / "config.yml").write_text("agent: generic\nfile_types:\n  main:\n    patterns: ['**/*.md']\n")
 
-        mapping = _build_prefix_to_agent_map(tmp_path)
+        mapping = _build_prefix_to_agent_map(RunContext(), tmp_path)
         assert mapping == {}
 
     @pytest.mark.unit
@@ -618,7 +618,7 @@ class TestPrefixToAgentMap:
     def test_empty_when_no_agents_dir(self, tmp_path: Path) -> None:
         from reporails_cli.core.lint.harness import _build_prefix_to_agent_map
 
-        assert _build_prefix_to_agent_map(tmp_path) == {}
+        assert _build_prefix_to_agent_map(RunContext(), tmp_path) == {}
 
 
 class TestGetRuleAgent:
@@ -650,7 +650,7 @@ class TestGetRuleAgent:
 
 
 class TestMultiAgentHarness:
-    """Tests for multi-agent run_harness()."""
+    """Tests for multi-agent run_harness(RunContext())."""
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -683,7 +683,7 @@ class TestMultiAgentHarness:
         pass_dir.mkdir(parents=True)
         (pass_dir / "AGENTS.md").write_text("# Test\n")
 
-        results = run_harness(tmp_path, models=no_models())
+        results = run_harness(RunContext(), tmp_path, models=no_models())
         rule_ids = {r.rule_id for r in results}
         assert "CLAUDE:S:0004" in rule_ids
         assert "CODEX:S:0001" in rule_ids
@@ -932,7 +932,7 @@ class TestFailScaffoldIntegration:
             rule_dir=rule_dir,
         )
 
-        result = run_rule(info, _fts_claude(), fixture_mapper(no_models()), frozenset())
+        result = run_rule(RunContext(), info, _fts_claude(), fixture_mapper(RunContext(), no_models()), frozenset())
         assert result.status == HarnessStatus.PASSED
 
     @pytest.mark.unit
@@ -974,7 +974,7 @@ class TestFailScaffoldIntegration:
             rule_dir=rule_dir,
         )
 
-        result = run_rule(info, [], fixture_mapper(no_models()), frozenset())
+        result = run_rule(RunContext(), info, [], fixture_mapper(RunContext(), no_models()), frozenset())
         assert result.status == HarnessStatus.PASSED
 
 
@@ -1078,7 +1078,7 @@ class TestLoadFailureLint:
 
         self._filter_tree(tmp_path)
 
-        assert [r.rule_id for r in discover_rules(tmp_path, filter_rule="CORE:S:0001")] == ["CORE:S:0001"]
+        assert [r.rule_id for r in discover_rules(RunContext(), tmp_path, filter_rule="CORE:S:0001")] == ["CORE:S:0001"]
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -1087,7 +1087,7 @@ class TestLoadFailureLint:
 
         self._filter_tree(tmp_path)
 
-        found = discover_rules(tmp_path, filter_rule="CORE:S:0002")
+        found = discover_rules(RunContext(), tmp_path, filter_rule="CORE:S:0002")
 
         assert [(r.rule_id, r.load_error.endswith("is not UTF-8 text")) for r in found] == [("CORE:S:0002", True)]
         errors = _lint(tmp_path, filter_rule="CORE:S:0002")
@@ -1105,7 +1105,7 @@ class TestLoadFailureLint:
 
         self._filter_tree(tmp_path)
 
-        assert discover_rules(tmp_path, filter_rule="CORE:S:9999") == []
+        assert discover_rules(RunContext(), tmp_path, filter_rule="CORE:S:9999") == []
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -1358,7 +1358,7 @@ class TestLoadFailureLint:
         bad.mkdir(parents=True)
         (bad / "rule.md").write_bytes(b"---\nid: CORE:S:0001\nnote: caf\xe9\n---\n")
         self._rule(tmp_path, "c", f"id: CORE:S:0002\n{self._FM}severity: high\ninherited: CORE:S:0001", "checks: []\n")
-        rules = discover_rules(tmp_path)
+        rules = discover_rules(RunContext(), tmp_path)
 
         apply_check_inheritance(rules)
 
@@ -1397,7 +1397,7 @@ class TestChecksARuleRuns:
         child_id = "CLAUDE:S:0005"
         ails_check = {c.id for c in compile_rules([load_rules(RunContext(), [root], agent="claude")[child_id]]).checks}
 
-        results = run_harness(root, models=no_models())
+        results = run_harness(RunContext(), root, models=no_models())
 
         child = next(r for r in results if r.rule_id == child_id)
         ails_test = {run.check_id for run in child.check_runs if run.check_type == "deterministic"}

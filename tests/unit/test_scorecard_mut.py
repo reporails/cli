@@ -10,13 +10,13 @@ behavioral contract) are left in the equivalent bucket, not decorated here.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import pytest
 
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import Level
 from reporails_cli.core.platform.dto.platform import Omissions, ServerReply
-from reporails_cli.formatters.text.display_constants import element_namer
 from reporails_cli.formatters.text.health import SurfaceHealth
 from reporails_cli.formatters.text.scorecard import (
     ScopeInfo,
@@ -27,10 +27,23 @@ from reporails_cli.formatters.text.scorecard import (
     _render_surface_health,
     _render_verdict_block,
     compute_score,
-    compute_surface_scores,
     console,
     print_scorecard,
 )
+from tests.fake_surfaces import namer, surface_scores
+
+_ROOT = Path("/proj")
+_HOME = Path("/home/user")
+
+_DETAIL = ScorecardDetail(project_root=_ROOT)
+
+
+def _run(*, keyed: bool) -> RunContext:
+    """A run whose `has_api_key()` answers `keyed`."""
+    run = RunContext()
+    run.has_api_key = lambda: keyed  # type: ignore[method-assign]
+    return run
+
 
 # ── duck-typed fakes ──────────────────────────────────────────────────
 
@@ -126,7 +139,7 @@ class TestSurfaceErrorCount:
                 _Finding(severity="info"),
             )
         )
-        surfaces = compute_surface_scores(result, project_root=".")
+        surfaces = surface_scores(result, _ROOT, _HOME)
         main = next(s for s in surfaces if s.name == "Main")
         assert main.errors == 1  # kills L176 == -> != (would count non-errors)
 
@@ -239,7 +252,7 @@ class TestCrossFileCounts:
             stats=_Stats(cross_file_repetitions=2),
             cross_file=(_Cross("repetition"), _Cross("repetition")),
         )
-        out = _capture(_render_cross_file_counts, result)
+        out = _capture(_render_cross_file_counts, RunContext(), result, _ROOT)
         assert "2 cross-file repetitions" in out
 
     @pytest.mark.unit
@@ -247,7 +260,7 @@ class TestCrossFileCounts:
     def test_count_survives_without_detailed_rows(self) -> None:
         # Aggregate-only run: no detailed rows, count still rendered.
         result = _Result(stats=_Stats(cross_file_repetitions=16))
-        out = _capture(_render_cross_file_counts, result)
+        out = _capture(_render_cross_file_counts, RunContext(), result, _ROOT)
         assert "16 cross-file repetitions" in out
 
     @pytest.mark.unit
@@ -255,14 +268,14 @@ class TestCrossFileCounts:
     def test_singular_repetition_not_pluralized(self) -> None:
         # Exactly one repetition -> singular; `!= -> ==` would pluralize it.
         result = _Result(stats=_Stats(cross_file_repetitions=1), cross_file=(_Cross("repetition"),))
-        out = _capture(_render_cross_file_counts, result)
+        out = _capture(_render_cross_file_counts, RunContext(), result, _ROOT)
         assert "1 cross-file repetition" in out
         assert "repetitions" not in out  # kills the `!= -> ==` pluralization mutant
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_zero_repetitions_prints_nothing(self) -> None:
-        out = _capture(_render_cross_file_counts, _Result())
+        out = _capture(_render_cross_file_counts, RunContext(), _Result(), _ROOT)
         assert out == ""
 
     @pytest.mark.unit
@@ -274,7 +287,12 @@ class TestCrossFileCounts:
             for f1, f2, n in (("a", "b", 1), ("c", "d", 5), ("e", "f", 3), ("g", "h", 2), ("i", "j", 1))
             for _ in range(n)
         )
-        out = _capture(_render_cross_file_counts, _Result(stats=_Stats(cross_file_overlaps=5), cross_file=rows))
+        out = _capture(
+            _render_cross_file_counts,
+            RunContext(),
+            _Result(stats=_Stats(cross_file_overlaps=5), cross_file=rows),
+            _ROOT,
+        )
         assert out == (
             "5 element pairs overlap in topic \u2014 keep each topic in one file "
             "c.md \u2194 d.md e.md \u2194 f.md g.md \u2194 h.md "
@@ -311,7 +329,7 @@ class TestCrossFileCounts:
         ]
         rows = tuple(_Cross("overlap", str(tmp_path / x), str(tmp_path / y)) for x, y, n in pairs for _ in range(n))
         result = _Result(stats=_Stats(cross_file_overlaps=7), cross_file=rows)
-        out = _capture(_render_cross_file_counts, result, tmp_path, element_namer(_Map(files), tmp_path))
+        out = _capture(_render_cross_file_counts, RunContext(), result, tmp_path, namer(_Map(files), tmp_path, _HOME))
         assert out == (
             "6 element pairs overlap in topic \u2014 keep each topic in one file "
             "audit-checks (skill) \u2194 tighten-language, write-rule, lead (agent) "
@@ -325,7 +343,7 @@ class TestCrossFileCounts:
     def test_overlap_pairs_are_named_relative_to_the_project(self, tmp_path) -> None:
         rows = (_Cross("overlap", str(tmp_path / "CLAUDE.md"), str(tmp_path / ".claude/skills/qa/SKILL.md")),)
         result = _Result(stats=_Stats(cross_file_overlaps=1), cross_file=rows)
-        out = _capture(_render_cross_file_counts, result, tmp_path)
+        out = _capture(_render_cross_file_counts, RunContext(), result, tmp_path)
         assert out.endswith(".claude/skills/qa/SKILL.md \u2194 CLAUDE.md")
 
     @pytest.mark.unit
@@ -335,14 +353,19 @@ class TestCrossFileCounts:
         # must not name them a second time in another path form.
         coords = (_Cross("overlap", "a.md", "b.md"),)
         result = _Result(stats=_Stats(cross_file_overlaps=1), cross_file_coordinates=coords)
-        out = _capture(_render_cross_file_counts, result)
+        out = _capture(_render_cross_file_counts, RunContext(), result, _ROOT)
         assert out == "1 element pair overlaps in topic \u2014 keep each topic in one file"
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_single_overlap_pair_reads_singular(self) -> None:
         rows = (_Cross("overlap", "a.md", "b.md"),)
-        out = _capture(_render_cross_file_counts, _Result(stats=_Stats(cross_file_overlaps=1), cross_file=rows))
+        out = _capture(
+            _render_cross_file_counts,
+            RunContext(),
+            _Result(stats=_Stats(cross_file_overlaps=1), cross_file=rows),
+            _ROOT,
+        )
         assert "1 element pair overlaps in topic" in out
         assert "more" not in out
 
@@ -370,7 +393,7 @@ class TestPrintScorecardGating:
             _full_result(),
             True,
             scope=ScopeInfo(type_str="2 files"),
-            detail=ScorecardDetail(surface_health=surfaces),
+            detail=ScorecardDetail(project_root=_ROOT, surface_health=surfaces),
         )
         assert "Imported files" not in out  # kills L573 == -> !=
 
@@ -390,7 +413,7 @@ class TestPrintScorecardGating:
             _full_result(),
             False,
             scope=ScopeInfo(type_str="2 files"),
-            detail=ScorecardDetail(surface_health=surfaces),
+            detail=ScorecardDetail(project_root=_ROOT, surface_health=surfaces),
         )
         assert "capabilities" in out  # kills L564 and -> or
         # multi_surface is False here, so the surface bars must NOT render; the
@@ -413,7 +436,7 @@ class TestPrintScorecardGating:
             _full_result(),
             True,
             scope=ScopeInfo(type_str="2 files"),
-            detail=ScorecardDetail(surface_health=surfaces),
+            detail=ScorecardDetail(project_root=_ROOT, surface_health=surfaces),
         )
         assert "capabilities" not in out  # kills L567 or -> and
 
@@ -436,7 +459,7 @@ class TestPrintScorecardGating:
                 _full_result(),
                 False,
                 scope=ScopeInfo(type_str="2 files"),
-                detail=ScorecardDetail(item_health=items),
+                detail=ScorecardDetail(project_root=_ROOT, item_health=items),
             )
         assert "itemalpha" not in icap.get()  # kills L565 and L575 and -> or
 
@@ -446,24 +469,31 @@ class TestFreeTierCta:
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
-    def test_keyless_free_user_gets_the_login_cta(self, monkeypatch) -> None:
+    def test_keyless_free_user_gets_the_login_cta(self) -> None:
         from reporails_cli.formatters.text import scorecard
 
-        monkeypatch.setattr("reporails_cli.formatters.text.scorecard.has_api_key", lambda: False)
         with scorecard.console.capture() as cap:
-            print_scorecard(RunContext(), _full_result(), True, tier="free", scope=ScopeInfo(type_str="2 files"))
+            print_scorecard(
+                _run(keyed=False),
+                _full_result(),
+                True,
+                tier="free",
+                scope=ScopeInfo(type_str="2 files"),
+                detail=_DETAIL,
+            )
         out = cap.get()
         assert "ails login" in out
         assert "reporails.com/account" not in out
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
-    def test_keyed_free_user_gets_the_upgrade_cta(self, monkeypatch) -> None:
+    def test_keyed_free_user_gets_the_upgrade_cta(self) -> None:
         from reporails_cli.formatters.text import scorecard
 
-        monkeypatch.setattr("reporails_cli.formatters.text.scorecard.has_api_key", lambda: True)
         with scorecard.console.capture() as cap:
-            print_scorecard(RunContext(), _full_result(), True, tier="free", scope=ScopeInfo(type_str="2 files"))
+            print_scorecard(
+                _run(keyed=True), _full_result(), True, tier="free", scope=ScopeInfo(type_str="2 files"), detail=_DETAIL
+            )
         out = cap.get()
         assert "Upgrade to Pro" in out
         assert "reporails.com/account" in out
@@ -471,15 +501,16 @@ class TestFreeTierCta:
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
-    def test_never_promises_a_fix_for_every_finding(self, monkeypatch) -> None:
+    def test_never_promises_a_fix_for_every_finding(self) -> None:
         """The upgrade line may promise the remaining findings, the remedies for
         them, and an order to apply them — it must never claim a fix for
         EVERY finding (some Pro findings carry no remedy either)."""
         from reporails_cli.formatters.text import scorecard
 
-        monkeypatch.setattr("reporails_cli.formatters.text.scorecard.has_api_key", lambda: True)
         with scorecard.console.capture() as cap:
-            print_scorecard(RunContext(), _full_result(), True, tier="free", scope=ScopeInfo(type_str="2 files"))
+            print_scorecard(
+                _run(keyed=True), _full_result(), True, tier="free", scope=ScopeInfo(type_str="2 files"), detail=_DETAIL
+            )
         out = cap.get().lower()
         assert "a fix for every finding" not in out
         assert "a remedy for every finding" not in out
@@ -488,14 +519,15 @@ class TestFreeTierCta:
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
-    def test_free_line_replaces_not_joins_the_old_see_all_findings_cta(self, monkeypatch) -> None:
+    def test_free_line_replaces_not_joins_the_old_see_all_findings_cta(self) -> None:
         """Exactly one upgrade line per run — the new Pro line, never the old
         'See all N findings' wording beside it."""
         from reporails_cli.formatters.text import scorecard
 
-        monkeypatch.setattr("reporails_cli.formatters.text.scorecard.has_api_key", lambda: True)
         with scorecard.console.capture() as cap:
-            print_scorecard(RunContext(), _full_result(), True, tier="free", scope=ScopeInfo(type_str="2 files"))
+            print_scorecard(
+                _run(keyed=True), _full_result(), True, tier="free", scope=ScopeInfo(type_str="2 files"), detail=_DETAIL
+            )
         out = cap.get()
         assert "See all" not in out
         assert out.count("Upgrade to Pro") == 1
@@ -510,7 +542,9 @@ class TestProTierFixLocationLine:
         from reporails_cli.formatters.text import scorecard
 
         with scorecard.console.capture() as cap:
-            print_scorecard(RunContext(), _full_result(), True, tier="Pro", scope=ScopeInfo(type_str="2 files"))
+            print_scorecard(
+                RunContext(), _full_result(), True, tier="Pro", scope=ScopeInfo(type_str="2 files"), detail=_DETAIL
+            )
         out = cap.get()
         assert "Fix them:" in out
         assert "ails install" in out
@@ -519,12 +553,13 @@ class TestProTierFixLocationLine:
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
-    def test_free_tier_does_not_get_the_pro_fix_location_line(self, monkeypatch) -> None:
+    def test_free_tier_does_not_get_the_pro_fix_location_line(self) -> None:
         from reporails_cli.formatters.text import scorecard
 
-        monkeypatch.setattr("reporails_cli.formatters.text.scorecard.has_api_key", lambda: True)
         with scorecard.console.capture() as cap:
-            print_scorecard(RunContext(), _full_result(), True, tier="free", scope=ScopeInfo(type_str="2 files"))
+            print_scorecard(
+                _run(keyed=True), _full_result(), True, tier="free", scope=ScopeInfo(type_str="2 files"), detail=_DETAIL
+            )
         out = cap.get()
         assert "MCP tools" not in out
 
@@ -586,7 +621,14 @@ class TestRefusedRunTerminal:
         from reporails_cli.core.platform.dto.diagnostics import FunnelError
 
         err = FunnelError(error="payload_too_large", tier="pro", status=413)
-        out = _capture(print_scorecard, RunContext(), _Result(reply=ServerReply(server_error=err)), False, tier="Pro")
+        out = _capture(
+            print_scorecard,
+            RunContext(),
+            _Result(reply=ServerReply(server_error=err)),
+            False,
+            tier="Pro",
+            detail=_DETAIL,
+        )
         assert "/reporails:ails heal" not in out
         assert "ask it to run the reporails heal" not in out
 
@@ -596,14 +638,18 @@ class TestRefusedRunTerminal:
         ("error", "tier", "status"),
         [("rate_limit_exceeded", "free", 429), ("invalid_api_key", "anonymous", 401)],
     )
-    def test_refused_free_run_has_no_second_upgrade_prompt(
-        self, monkeypatch, error: str, tier: str, status: int
-    ) -> None:
+    def test_refused_free_run_has_no_second_upgrade_prompt(self, error: str, tier: str, status: int) -> None:
         from reporails_cli.core.platform.dto.diagnostics import FunnelError
 
-        monkeypatch.setattr("reporails_cli.formatters.text.scorecard.has_api_key", lambda: True)
         err = FunnelError(error=error, tier=tier, status=status)
-        out = _capture(print_scorecard, RunContext(), _Result(reply=ServerReply(server_error=err)), False, tier="free")
+        out = _capture(
+            print_scorecard,
+            _run(keyed=True),
+            _Result(reply=ServerReply(server_error=err)),
+            False,
+            tier="free",
+            detail=_DETAIL,
+        )
         assert "Upgrade to Pro" not in out
         assert "Pro adds the remedies" not in out
 
@@ -626,7 +672,7 @@ class TestElementIdentity:
             ),
         )
         result = _Result(stats=_Stats(cross_file_overlaps=1), cross_file=rows)
-        out = _capture(_render_cross_file_counts, result, tmp_path, element_namer(rmap, tmp_path))
+        out = _capture(_render_cross_file_counts, RunContext(), result, tmp_path, namer(rmap, tmp_path, _HOME))
         assert out == ""
 
     @pytest.mark.unit
@@ -639,7 +685,7 @@ class TestElementIdentity:
             ),
         )
         result = _Result(stats=_Stats(cross_file_overlaps=1), cross_file=rows)
-        out = _capture(_render_cross_file_counts, result, tmp_path, element_namer(rmap, tmp_path))
+        out = _capture(_render_cross_file_counts, RunContext(), result, tmp_path, namer(rmap, tmp_path, _HOME))
         assert out == (
             "1 element pair overlaps in topic \u2014 keep each topic in one file "
             "foo (skill, .agents/skills/foo) \u2194 foo (skill, .claude/skills/foo)"
@@ -659,7 +705,7 @@ class TestSummaryLineShape:
         )
         result = _Result(stats=_Stats(cross_file_overlaps=5), cross_file=rows)
         with console.capture() as cap:
-            _render_cross_file_counts(result, tmp_path, element_namer(rmap, tmp_path))
+            _render_cross_file_counts(RunContext(), result, tmp_path, namer(rmap, tmp_path, _HOME))
         assert cap.get().splitlines()[1] == "    a (skill) \u2194 bb, c, d, +2 more"
 
     @pytest.mark.unit
@@ -669,5 +715,5 @@ class TestSummaryLineShape:
         rmap = _Map(tuple(_FileRec(m, "memory") for m in mem))
         rows = (_Cross("overlap", mem[0], mem[1]), _Cross("overlap", mem[0], mem[2]))
         result = _Result(stats=_Stats(cross_file_overlaps=2), cross_file=rows)
-        out = _capture(_render_cross_file_counts, result, tmp_path, element_namer(rmap, tmp_path))
+        out = _capture(_render_cross_file_counts, RunContext(), result, tmp_path, namer(rmap, tmp_path, _HOME))
         assert out.endswith("MEMORY.md (memory index) \u2194 feedback_a (memory) feedback_a (memory) \u2194 feedback_b")

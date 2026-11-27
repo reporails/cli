@@ -143,7 +143,7 @@ def test_without_the_config_a_codex_fallback_file_is_not_read(tmp_path: Path) ->
     ],
 )
 def test_a_pattern_is_a_clue_when_its_folder_or_name_is_the_agents_own(agent: str, clue: str, expected: bool) -> None:
-    registry = get_known_agents()
+    registry = get_known_agents(RunContext())
 
     assert (clue in clue_patterns(registry[agent], registry)) is expected
 
@@ -151,7 +151,7 @@ def test_a_pattern_is_a_clue_when_its_folder_or_name_is_the_agents_own(agent: st
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 def test_the_registry_declares_one_core_agent_with_the_shared_names() -> None:
-    registry = get_known_agents()
+    registry = get_known_agents(RunContext())
 
     assert [a.id for a in registry.values() if a.core] == ["generic"]
     assert registry["generic"].shared_names == ("AGENTS.md",)
@@ -168,7 +168,7 @@ def test_the_registry_declares_one_core_agent_with_the_shared_names() -> None:
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 def test_an_unreadable_folder_is_logged_not_read_as_empty(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
-    registry = get_known_agents()
+    registry = get_known_agents(RunContext())
 
     with caplog.at_level("WARNING"):
         assert scan_marker_at(tmp_path / "missing", registry["claude"], registry) is False

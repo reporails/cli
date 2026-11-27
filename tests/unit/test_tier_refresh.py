@@ -75,7 +75,7 @@ def _lint(
         patch("reporails_cli.core.platform.adapters.api_client.project_payload", return_value=_payload_with_file()),
         patch("httpx.post", return_value=reply),
     ):
-        return ails_client(base_url).lint(_make_map(), root=_ROOT)
+        return ails_client(base_url).lint(_make_map(), root=_ROOT, home=Path("/nonexistent-home"))
 
 
 def _stored(path: Path) -> dict[str, str]:

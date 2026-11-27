@@ -65,7 +65,10 @@ def _isolate_home(
     the machine. Reaping here (while HOME still points at this test's dir, so the
     right socket is targeted) bounds concurrent daemons to at most one.
     """
+    from reporails_cli.core.mapper.daemon import stop_daemon
+    from reporails_cli.core.platform.adapters.daemon_socket import UnixDaemonSocket
     from reporails_cli.core.platform.config import bootstrap
+    from reporails_cli.core.platform.config.run_context import RunContext
 
     home = tmp_path_factory.mktemp("home")
     monkeypatch.setenv("HOME", str(home))
@@ -75,16 +78,9 @@ def _isolate_home(
     for name in set(os.environ) - set(suite_env(os.environ)):
         monkeypatch.delenv(name)
     monkeypatch.setattr(bootstrap, "REPORAILS_HOME", home / ".reporails")
+    run = RunContext()
     yield
-    try:
-        from reporails_cli.core.mapper.daemon import is_daemon_running, stop_daemon
-
-        if is_daemon_running():
-            from reporails_cli.core.platform.adapters.daemon_socket import UnixDaemonSocket
-
-            stop_daemon(UnixDaemonSocket())
-    except Exception:
-        pass
+    stop_daemon(UnixDaemonSocket(), run)
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -162,8 +158,9 @@ def agent_file_types() -> list:
     Skips when framework is not installed (CI without ~/.reporails/rules/).
     """
     from reporails_cli.core.classify import load_file_types
+    from reporails_cli.core.platform.config.run_context import RunContext
 
-    result = load_file_types("claude")
+    result = load_file_types(RunContext(), "claude")
     if not result:
         pytest.skip("Framework not installed (no agent config available)")
     return result
@@ -444,9 +441,10 @@ def run_rule_files(yml_paths: list[Path], target: Path, instruction_files: list[
     """
     from reporails_cli.core.lint.regex import scan_ruleset
     from reporails_cli.core.lint.regex.compiler import compile_rules
+    from reporails_cli.core.platform.config.run_context import RunContext
 
     files = sorted(target.rglob("*.md")) if instruction_files is None else instruction_files
-    return scan_ruleset(compile_rules(rules_from_checks(yml_paths)), target, files)
+    return scan_ruleset(compile_rules(rules_from_checks(yml_paths)), target, files, RunContext().expand_user)
 
 
 @pytest.fixture

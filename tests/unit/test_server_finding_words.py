@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
+from reporails_cli.core.discovery.file_tags import agent_surface_tables
 from reporails_cli.core.platform.adapters.api_client import _deserialize_per_file
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FileAnalysis, RulesetReport
@@ -52,7 +55,13 @@ def test_check_text_output_shows_the_rule_title(monkeypatch: pytest.MonkeyPatch)
     triage_view.print_file_card(
         "AGENTS.md",
         [finding],
-        triage_view.CardContext({"error": "X", "warning": "!", "info": "i"}, False, run=RunContext()),
+        triage_view.CardContext(
+            {"error": "X", "warning": "!", "info": "i"},
+            False,
+            run=RunContext(),
+            surface_tables=agent_surface_tables(RunContext()),
+            project_root=Path("/proj"),
+        ),
     )
     assert TITLE in "\n".join(lines)
 
@@ -82,7 +91,7 @@ def test_mcp_text_view_shows_the_rule_title_for_a_bare_workflow_finding() -> Non
             }
         },
     )
-    text = render_text_view(payload)
+    text = render_text_view(RunContext(), payload)
     assert TITLE in text and "op: split" in text
 
 
@@ -111,7 +120,12 @@ def _overlap_lines(monkeypatch: pytest.MonkeyPatch, diag: dict, partners: list[s
         "AGENTS.md",
         [finding],
         triage_view.CardContext(
-            ICONS, False, partners_of=(lambda _f: partners) if partners else None, run=RunContext()
+            ICONS,
+            False,
+            partners_of=(lambda _f: partners) if partners else None,
+            run=RunContext(),
+            surface_tables=agent_surface_tables(RunContext()),
+            project_root=Path("/proj"),
         ),
     )
     return "\n".join(lines)
@@ -141,7 +155,9 @@ def test_partner_lookup_reads_cross_file_rows(tmp_path: object) -> None:
     from reporails_cli.formatters.text.display_constants import partner_lookup
 
     row = CrossFileFinding(file_1="AGENTS.md", file_2="docs/GUIDE.md", line_1=1, line_2=2, finding_type="overlap")
-    lookup = partner_lookup(SimpleNamespace(cross_file=(row,), cross_file_coordinates=()), Path(str(tmp_path)))
+    lookup = partner_lookup(
+        SimpleNamespace(cross_file=(row,), cross_file_coordinates=()), Path(str(tmp_path)), Path(str(tmp_path)) / "home"
+    )
     assert lookup("AGENTS.md") == ["docs/GUIDE.md"] and lookup("docs/GUIDE.md") == ["AGENTS.md"]
 
 

@@ -23,7 +23,7 @@ from reporails_cli.core.platform.runtime.merger import (
 from reporails_cli.formatters.text.health import mean_display_score
 
 
-def filter_result_to_paths(result: CombinedResult, paths: set[Path], project_root: Path) -> CombinedResult:
+def filter_result_to_paths(result: CombinedResult, paths: set[Path], project_root: Path, home: Path) -> CombinedResult:
     """Return a CombinedResult containing only rows for `paths`.
 
     Filters findings, cross-file pairs, per-file analysis, AND the
@@ -35,12 +35,12 @@ def filter_result_to_paths(result: CombinedResult, paths: set[Path], project_roo
     def _in_scope(path: str) -> bool:
         # `findings` are already project-relative; server `per_file` / `cross_file`
         # carry absolute paths, so normalize before the membership test.
-        return normalize_finding_path(path, project_root) in rel_keys
+        return normalize_finding_path(path, project_root, home=home) in rel_keys
 
     # Normalize keys through the same function as findings so out-of-tree
     # targets (e.g. `~/.claude/...` memory) match — `_relativize` falls back to
     # the absolute path while `normalize_finding_path` yields the `~/` form.
-    rel_keys = {normalize_finding_path(str(p), project_root) for p in paths}
+    rel_keys = {normalize_finding_path(str(p), project_root, home=home) for p in paths}
     findings = tuple(f for f in result.findings if _in_scope(f.file))
     cross = tuple(cf for cf in result.cross_file if _in_scope(cf.file_1) or _in_scope(cf.file_2))
     # The aggregate form is scoped by the same rule, so the narrowed view's

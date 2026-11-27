@@ -27,19 +27,6 @@ from reporails_cli.core.eventbus.transcript import (
     workflow_runs,
 )
 from reporails_cli.core.pipeline.expected_loads import AGENT
-from reporails_cli.core.platform.config.bootstrap import (
-    claude_plugins_dir,
-    get_global_config_path,
-    get_local_config_path,
-    get_project_config_path,
-)
-from reporails_cli.core.platform.config.claude_settings import (
-    claude_settings_files,
-    leaving_out_unreadable_cache,
-    mcp_config_files,
-    mcp_declarations,
-    mcp_turned_off,
-)
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.errors import InstalledPluginsUnreadableError
 from reporails_cli.core.platform.dto.events import EventRecord, TranscriptCursor
@@ -122,16 +109,17 @@ def _stat_of(path: Path) -> tuple[int, int, int] | None:
     return found.st_mode, found.st_ctime_ns, found.st_size
 
 
-def _listing_stamp(root: Path) -> tuple[tuple[int, int, int] | None, ...]:
+def _listing_stamp(run: RunContext, root: Path) -> tuple[tuple[int, int, int] | None, ...]:
     """What the listing reads, cheaply: the change time of the three config files, the settings files, the plugin
     record, the project folder and each `.claude` folder's own listing folders, in the project and in the home."""
-    claude = (root / ".claude", Path.home() / ".claude")
+    home = run.home()
+    claude = (root / ".claude", home.user_home / ".claude")
     paths = [
-        get_project_config_path(root),
-        get_local_config_path(root),
-        get_global_config_path(),
-        claude_plugins_dir() / "installed_plugins.json",
-        *claude_settings_files(root),
+        run.project_config_path(root),
+        run.local_config_path(root),
+        home.global_config_path,
+        home.claude_plugins_dir / "installed_plugins.json",
+        *run.claude().claude_settings_files(root),
         root,
         *(folder for base in claude for folder in (base, base / "rules", base / "skills", base / "agents")),
     ]
@@ -153,9 +141,9 @@ class _FileReads:
         self._cursor = TranscriptCursor()
         self._found: dict[str | None, tuple[int, dict[str, SummarySpan]]] = {}
 
-    def records(self, file: Path) -> list[EventRecord]:
+    def records(self, run: RunContext, file: Path) -> list[EventRecord]:
         """The records the transcript gained since the last read."""
-        records, self._cursor = read_transcript(AGENT, file, self._cursor)
+        records, self._cursor = read_transcript(run, AGENT, file, self._cursor)
         return records
 
     def summaries(self, file: Path, owner: str | None) -> Mapping[str, SummarySpan]:
@@ -173,10 +161,10 @@ def _in_background(job: Callable[[], None]) -> None:
     threading.Thread(target=job, daemon=True).start()
 
 
-def _latest_firings(session_file: Path) -> tuple[EarlierFiring, ...]:
+def _latest_firings(run: RunContext, session_file: Path) -> tuple[EarlierFiring, ...]:
     """The latest firing of each hook name and command a session's transcript records, read with the one transcript
     reader for its hook rows only, whole."""
-    records, _ = read_transcript(AGENT, session_file, TranscriptCursor(), hooks_only=True)
+    records, _ = read_transcript(run, AGENT, session_file, TranscriptCursor(), hooks_only=True)
     latest: dict[tuple[str, str, str | None], EarlierFiring] = {}
     for record in records:
         moment = epoch(record.time)
@@ -204,13 +192,13 @@ class _EarlierSessions:
         self._running = False
         self._checked: float | None = None
 
-    def request(self) -> None:
+    def request(self, run: RunContext) -> None:
         """Start a background read when none is going and none has run for `EARLIER_MAX_AGE_S`."""
         with self._lock:
             due = not self._running and (self._checked is None or time.monotonic() - self._checked >= EARLIER_MAX_AGE_S)
             self._running = self._running or due
         if due:
-            _in_background(self._read_gained)
+            _in_background(lambda: self._read_gained(run))
 
     def found(self) -> EarlierFirings:
         """What has been read so far, and whether the reading goes on."""
@@ -222,17 +210,17 @@ class _EarlierSessions:
         with self._lock:
             self._held = EarlierFirings(checking, firings)
 
-    def _read_gained(self) -> None:
+    def _read_gained(self, run: RunContext) -> None:
         """Read each listed session not read yet and forget the ones the list lost; a session folder that cannot be
         read leaves what was read."""
         try:
-            listed = [path for path in recent_sessions(self._root) if path.stem != self._own][:EARLIER_SESSIONS]
+            listed = [path for path in recent_sessions(run, self._root) if path.stem != self._own][:EARLIER_SESSIONS]
             names = {path.stem for path in listed}
             fresh = [path for path in listed if path.stem not in self._read]
             if fresh:
                 self._publish(checking=True)
             for path in fresh:
-                self._read[path.stem] = _latest_firings(path)
+                self._read[path.stem] = _latest_firings(run, path)
             self._read = {name: found for name, found in self._read.items() if name in names}
         except OSError:
             logger.warning("the earlier sessions of %s could not all be read", self._root, exc_info=True)
@@ -259,9 +247,9 @@ class XraySession:
         self._check = XrayCheck("running", None)
         self.version = 0
 
-    def refresh(self) -> bool:
+    def refresh(self, run: RunContext) -> bool:
         """Read what the transcript gained since the last read; True when anything new arrived."""
-        records = self._reads.records(self._file)
+        records = self._reads.records(run, self._file)
         if not records:
             return False
         self._transcript.extend(records)
@@ -273,20 +261,20 @@ class XraySession:
         the server-managed settings cache unreadable, the files as if it were absent. Every problem is kept for
         the refusals. The files are walked again only when the config files, the settings files or the folders the
         stamp reads changed, or after `LISTING_MAX_AGE_S`."""
-        with leaving_out_unreadable_cache():
-            stamp = _listing_stamp(self._root)
+        with run.claude().leaving_out_unreadable_cache():
+            stamp = _listing_stamp(run, self._root)
         now = time.monotonic()
         if self._walked is not None and self._walked.stamp == stamp and now - self._walked.at < LISTING_MAX_AGE_S:
             return self._walked.files
         problems: list[str] = []
-        with leaving_out_unreadable_cache() as cache_problems:
+        with run.claude().leaving_out_unreadable_cache() as cache_problems:
             try:
-                plugins = installed_plugin_roots(resolve_project_root(self._root))
+                plugins = installed_plugin_roots(run, resolve_project_root(self._root))
             except InstalledPluginsUnreadableError as exc:
                 plugins = []
                 problems.append(str(exc))
             files = artifact_files(run, self._root, plugins)
-            settings = claude_settings_files(self._root)
+            settings = run.claude().claude_settings_files(self._root)
         problems.extend(f"{problem}; {_CACHE_MAY_DIFFER}" for problem in dict.fromkeys(cache_problems))
         self._walked = WalkedListing(stamp, now, files, tuple(problems), settings, plugins)
         return files
@@ -297,25 +285,25 @@ class XraySession:
         names are worked out once per listing and kept until the transcript grows."""
         if self._shown is None:
             listing = self._listing(run)
-            known = {real_path(item.path, self._root) for item in listing}
-            loads = unlisted_loads(self._transcript, known, self._root)
+            known = {real_path(item.path, self._root, run.expand_user) for item in listing}
+            loads = unlisted_loads(self._transcript, known, self._root, run.expand_user)
             self._shown = {}
             for item in (*listing, *loads):
-                self._shown.setdefault(relative_wire_path(item.path, self._root), item)
+                self._shown.setdefault(relative_wire_path(item.path, self._root, run.home().user_home), item)
         return self._shown.get(path)
 
     def acts_on(self, run: RunContext, path: str) -> bool:
         """True when the page lists `path` (project-relative), or the session recorded it as loaded, as a file it may
         check or fix."""
         item = self._shown_as(run, path)
-        return item is not None and is_actionable(item, self._root)
+        return item is not None and is_actionable(item, self._root, run.expand_user)
 
     def peek(self, run: RunContext, path: str) -> XrayPeek | None:
         """The text of the file shown as `path`, whether it was cut and its frontmatter split from its body; None
         unless the page lists it as an instruction, memory, skill or agent file that exists, or the session
         recorded it as loaded. The text is not kept."""
         item = self._shown_as(run, path)
-        return None if item is None or item.kind == "hook" else peek_text(item, self._root)
+        return None if item is None or item.kind == "hook" else peek_text(item, self._root, run.expand_user)
 
     def brief(self, subagent_id: str) -> str | None:
         """The brief of a subagent the records name; None for any other id. Raises `PayloadRefused` when the
@@ -435,12 +423,12 @@ class XraySession:
         self._findings = dict(findings)
         self._check = check
         self._shown = None
-        self._reads.earlier.request()
+        self._reads.earlier.request(run)
         earlier = self._reads.earlier.found()
         files = self._listing(run)
         written = last_write(self._file)
-        live = written is not None and time.time() - written <= LIVE_WINDOW_S
-        inputs = self._inputs(files, picked, earlier, written=written, live=live)
+        live = written is not None and run.epoch_seconds() - written <= LIVE_WINDOW_S
+        inputs = self._inputs(run, files, picked, earlier, written=written, live=live)
         if self._built is not None and self._built[0] == inputs:
             return self._built[1]
         built = self._build(run, files, picked, earlier=earlier, live=live)
@@ -449,6 +437,7 @@ class XraySession:
 
     def _inputs(
         self,
+        run: RunContext,
         files: tuple[ArtifactFile, ...],
         picked: SessionPick,
         earlier: EarlierFirings,
@@ -465,8 +454,8 @@ class XraySession:
         walked = self._walked
         plugins = walked.plugins if walked is not None else []
         settings = walked.settings if walked is not None else ()
-        mcp = mcp_config_files(self._root, plugins)
-        scripts = hook_script_paths(files, self._root, settings)
+        mcp = run.claude().mcp_config_files(self._root, plugins)
+        scripts = hook_script_paths(files, self._root, run.expand_user, settings)
         return (
             len(self._transcript),
             written,
@@ -494,7 +483,7 @@ class XraySession:
     ) -> XrayView:
         """The view of the records read so far."""
         records = [record for record in self._transcript if record.event != "refusal"]
-        frame = self._frame(files, records, live)
+        frame = self._frame(run, files, records, live)
         vocabulary = vocabulary_for(AGENT, [item.label for item in files if item.kind == "agent"])
         table = build_sources(
             run,
@@ -538,7 +527,7 @@ class XraySession:
         self._content = content
         return replace(content, version=self.version)
 
-    def _frame(self, files: tuple[ArtifactFile, ...], records: list[EventRecord], live: bool) -> Frame:
+    def _frame(self, run: RunContext, files: tuple[ArtifactFile, ...], records: list[EventRecord], live: bool) -> Frame:
         """The clock zero, project root, finding tallies and runnable paths the derivations read; `live` is whether
         the session was written to within `LIVE_WINDOW_S`."""
         timed = _timed(records)
@@ -550,10 +539,12 @@ class XraySession:
             self._root,
             self._findings,
             runnable_paths(files),
-            agent_file_sizes(files, self._root),
+            agent_file_sizes(files, self._root, run.expand_user),
             live,
-            mcp_declarations(self._root, plugins),
-            mcp_turned_off(self._root),
+            run.home().user_home,
+            run.expand_user,
+            run.claude().mcp_declarations(self._root, plugins),
+            run.claude().mcp_turned_off(self._root),
             settings,
             self._summaries(records),
         )

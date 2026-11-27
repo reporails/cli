@@ -34,7 +34,7 @@ def _rec(path: Path, type_: str = "skills") -> SimpleNamespace:
 def _record(root: Path, rels: list[str], registry: dict[str, dict[str, Any]]) -> dict[str, SimpleNamespace]:
     recs = {rel: _rec(root / rel) for rel in rels}
     with patch.object(skills_module, "load_registry", return_value=registry):
-        record_skills(SimpleNamespace(files=list(recs.values())), ["claude"], root)
+        record_skills(SimpleNamespace(files=list(recs.values())), ["claude"], root, RunContext())
     return recs
 
 
@@ -95,7 +95,7 @@ def _resolver(root: Path, skill: Path) -> Any:
     rec = _rec(skill / "SKILL.md")
     rec.skill = skill.as_posix()
     inp = SimpleNamespace(ruleset_map=SimpleNamespace(files=[rec]), scan_root=root)
-    return _local_finding_type_resolver(inp, load_registry())  # type: ignore[arg-type]
+    return _local_finding_type_resolver(RunContext(), inp, load_registry(RunContext()))  # type: ignore[arg-type]
 
 
 @pytest.mark.unit
@@ -131,12 +131,16 @@ def _entry_check(root: Path, agent: str) -> Any:
 
     files = sorted(p for p in root.rglob("*") if p.is_file() and ".git" not in p.parts)
     recs = [_rec(p, "skills" if "skills" in p.parts else "generic") for p in files]
-    record_skills(SimpleNamespace(files=recs), [agent], root)
+    record_skills(SimpleNamespace(files=recs), [agent], root, RunContext())
     skills = {r.path: r.skill for r in recs if r.skill}
     classified = classify_files(
-        root, files, load_file_types(agent, config=RunContext().project_config(root)), skills=skills
+        root,
+        files,
+        load_file_types(RunContext(), agent, config=RunContext().project_config(root)),
+        RunContext(),
+        skills=skills,
     )
-    return skill_entrypoint_present(root, with_run_exclusions(root, {"entry": "SKILL.md"}), classified)
+    return skill_entrypoint_present(RunContext(), root, with_run_exclusions(root, {"entry": "SKILL.md"}), classified)
 
 
 @pytest.mark.unit
@@ -176,4 +180,4 @@ def test_user_level_skill_file_is_typed_skills_from_inside_the_user_folder(
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))  # Path.home() reads USERPROFILE on Windows
     root = tmp_path / ".claude"
-    assert file_type_of(root / "skills/s/SKILL.md", root, load_registry()) == "skills"
+    assert file_type_of(root / "skills/s/SKILL.md", root, load_registry(RunContext()), RunContext()) == "skills"

@@ -85,7 +85,7 @@ def _files(root: Path) -> dict[str, dict[str, object]]:
 
 
 def _memory(root: Path) -> Path:
-    return claude_project_dir(root) / "memory"
+    return claude_project_dir(RunContext(), root) / "memory"
 
 
 def test_the_plugins_root_follows_the_environment(tmp_path: Path) -> None:
@@ -104,7 +104,7 @@ def test_a_malformed_install_record_is_refused_by_name(tmp_path: Path) -> None:
     root = _project(tmp_path)
     _write(tmp_path / "plugins" / "installed_plugins.json", "{not json")
     with pytest.raises(InstalledPluginsUnreadableError):
-        installed_plugin_roots(root)
+        installed_plugin_roots(RunContext(), root)
 
 
 def test_the_command_ends_with_the_message_and_exit_2_for_a_malformed_install_record(tmp_path: Path) -> None:
@@ -120,7 +120,7 @@ def test_a_plugin_installed_for_another_project_does_not_apply(tmp_path: Path) -
     root = _project(tmp_path)
     _plugin(tmp_path, "mine@m", "mine", scope="project", project=root)
     _plugin(tmp_path, "theirs@m", "theirs", scope="project", project=tmp_path / "elsewhere")
-    assert [plugin_id for plugin_id, _ in installed_plugin_roots(root)] == ["mine@m"]
+    assert [plugin_id for plugin_id, _ in installed_plugin_roots(RunContext(), root)] == ["mine@m"]
 
 
 def test_a_user_skill_and_an_enabled_plugin_skill_appear_and_a_disabled_one_does_not(tmp_path: Path) -> None:

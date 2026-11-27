@@ -39,10 +39,22 @@ def test_guard_mechanical_run_sees_files_created_between_runs(tmp_path: Path, mo
     check = Check(id="CORE.S.9999.c", type="mechanical", check="file_exists")
     rule = Rule(id="CORE:S:9999", title="t", category="structure", type="mechanical", checks=[check])
 
-    run_mechanical_checks({rule.id: rule}, tmp_path, [], exclusions=load_run_exclusions(RunContext(), tmp_path))
+    run_mechanical_checks(
+        RunContext(),
+        {rule.id: rule},
+        tmp_path,
+        [],
+        exclusions=load_run_exclusions(RunContext(), tmp_path),
+    )
     (skills / "beta").mkdir()
     (skills / "beta" / "SKILL.md").write_text("x\n", encoding="utf-8")
-    run_mechanical_checks({rule.id: rule}, tmp_path, [], exclusions=load_run_exclusions(RunContext(), tmp_path))
+    run_mechanical_checks(
+        RunContext(),
+        {rule.id: rule},
+        tmp_path,
+        [],
+        exclusions=load_run_exclusions(RunContext(), tmp_path),
+    )
 
     assert seen == [["alpha"], ["alpha", "beta"]]
 

@@ -10,6 +10,8 @@ from unittest import mock
 import pytest
 from typer.testing import CliRunner
 
+from reporails_cli.core.platform.adapters.git_ignore import git_check_ignore
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.interfaces.cli.main import app
 from reporails_cli.interfaces.mcp import server
 from tests.fake_models import no_models
@@ -64,6 +66,10 @@ def test_mcp_names_the_same_agent(project: Path) -> None:
     (project / ".ails" / "config.yml").write_text("default_agent: claude\n", encoding="utf-8")
     server.validate_states.clear()
     with mock.patch.object(server, "unserved_or_model_not_ready_error", lambda _run: None):
-        payload = asyncio.run(server._run_validate(str(project / "AGENTS.md"), True, None, project, no_models()))
+        payload = asyncio.run(
+            server._run_validate(
+                str(project / "AGENTS.md"), True, None, project, no_models(), RunContext(git_check_ignore())
+            )
+        )
 
     assert [row.get("agent") for row in payload["not_evaluated"]] == ["codex"]

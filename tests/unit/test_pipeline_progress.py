@@ -13,7 +13,9 @@ from pathlib import Path
 
 import pytest
 
+from reporails_cli.core.discovery.file_tags import agent_surface_tables
 from reporails_cli.core.mapper import pipeline
+from reporails_cli.core.platform.config.run_context import RunContext
 
 
 @pytest.mark.unit
@@ -29,7 +31,7 @@ from reporails_cli.core.mapper import pipeline
     ],
 )
 def test_element_label_coarsens_to_harness_group(path: str, expected: str) -> None:
-    assert pipeline._element_label(Path(path)) == expected
+    assert pipeline._element_label(agent_surface_tables(RunContext()), Path(path)) == expected
 
 
 @pytest.mark.unit
@@ -43,8 +45,8 @@ def test_element_label_root_main_is_main_on_absolute_paths(tmp_path: Path) -> No
     (tmp_path / "sub" / "CLAUDE.md").write_text("# nested", encoding="utf-8")
     root_main = (tmp_path / "CLAUDE.md").resolve()
     nested_main = (tmp_path / "sub" / "CLAUDE.md").resolve()
-    assert pipeline._element_label(root_main, tmp_path) == "main"
-    assert pipeline._element_label(nested_main, tmp_path) == "nested"
+    assert pipeline._element_label(agent_surface_tables(RunContext()), root_main, tmp_path) == "main"
+    assert pipeline._element_label(agent_surface_tables(RunContext()), nested_main, tmp_path) == "nested"
 
 
 def _stub_classify(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -66,7 +68,7 @@ def test_progress_emits_per_element_counter_with_correct_denominator(monkeypatch
         Path(".claude/skills/s/SKILL.md"),
     ]
     msgs: list[str] = []
-    pipeline._classify_all_files(paths, Path("."), None, {}, progress=msgs.append)
+    pipeline._classify_all_files(paths, Path("."), None, {}, RunContext(), progress=msgs.append)
     assert msgs == [
         "Mapping main: 1/1",
         "Mapping agents: 1/2",
@@ -81,6 +83,6 @@ def test_progress_none_is_silent_and_does_not_crash(monkeypatch: pytest.MonkeyPa
     _stub_classify(monkeypatch)
     # No progress callback: the map still classifies, emitting nothing.
     file_records, _all_atoms, _needing = pipeline._classify_all_files(
-        [Path("CLAUDE.md"), Path(".claude/agents/one.md")], Path("."), None, {}
+        [Path("CLAUDE.md"), Path(".claude/agents/one.md")], Path("."), None, {}, RunContext()
     )
     assert len(file_records) == 2

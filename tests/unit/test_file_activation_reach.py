@@ -10,6 +10,7 @@ import pytest
 from reporails_cli.core.mapper.inspect import _detect_file_activation, load_registry
 from reporails_cli.core.mapper.reach import MAX_REACH, record_reach
 from reporails_cli.core.platform.adapters.payload import project_payload
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.ruleset import Atom, FileRecord, RulesetMap, RulesetSummary
 
 
@@ -17,7 +18,7 @@ def _activation(root: Path, rel: str, frontmatter: str = "", registry=None) -> s
     path = root / rel
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(f"---\n{frontmatter}---\n\nBody.\n" if frontmatter else "Body.\n", encoding="utf-8")
-    return _detect_file_activation(path, root, registry or load_registry())[5]
+    return _detect_file_activation(path, root, registry or load_registry(RunContext()), RunContext())[5]
 
 
 @pytest.mark.unit
@@ -47,7 +48,7 @@ def test_activation(tmp_path: Path, rel: str, frontmatter: str, expected: str) -
 @pytest.mark.unit
 @pytest.mark.subsys_map
 def test_codex_nested_agents_md_loads_only_when_a_run_starts_in_its_folder(tmp_path: Path) -> None:
-    registry = {"codex": load_registry()["codex"]}
+    registry = {"codex": load_registry(RunContext())["codex"]}
     assert _activation(tmp_path, "AGENTS.md", registry=registry) == "always"
     assert _activation(tmp_path, "pkg/AGENTS.md", registry=registry) == "launch_subtree"
 
@@ -55,7 +56,7 @@ def test_codex_nested_agents_md_loads_only_when_a_run_starts_in_its_folder(tmp_p
 @pytest.mark.unit
 @pytest.mark.subsys_map
 def test_claude_nested_agents_md_is_subtree(tmp_path: Path) -> None:
-    registry = {"claude": load_registry()["claude"]}
+    registry = {"claude": load_registry(RunContext())["claude"]}
     assert _activation(tmp_path, "pkg/AGENTS.md", registry=registry) == "subtree"
 
 
@@ -70,7 +71,7 @@ def test_memory_topic_file_is_manual(monkeypatch, tmp_path: Path) -> None:
     note = home / ".claude" / "projects" / "proj-slug" / "memory" / "notes.md"
     note.parent.mkdir(parents=True)
     note.write_text("# Notes\n", encoding="utf-8")
-    result = _detect_file_activation(note, root, load_registry())
+    result = _detect_file_activation(note, root, load_registry(RunContext()), RunContext())
     assert result[4] == "memory"
     assert result[5] == "manual"
 
@@ -108,7 +109,7 @@ def _map(root: Path, files: dict[str, str], tokens: dict[str, list[str]] | None 
 
 def _reach(root: Path, files: dict[str, str], tokens=None) -> dict[str, tuple[str, ...]]:
     m = _map(root, files, tokens)
-    record_reach(m, root)
+    record_reach(m, root, RunContext().expand_user)
     return {
         Path(f.path).relative_to(root).as_posix(): tuple(Path(r).relative_to(root).as_posix() for r in f.reach)
         for f in m.files
@@ -170,12 +171,12 @@ def test_wire_carries_act_and_reach_but_no_text(tmp_path: Path) -> None:
     (tmp_path / "src").mkdir()
     m = _map(tmp_path, {"CLAUDE.md": "Secret prose `src`.\n"}, {"CLAUDE.md": ["src"]})
     m.files[0].activation = "always"
-    record_reach(m, tmp_path)
-    files = project_payload(m, tmp_path)["files"]
+    record_reach(m, tmp_path, RunContext().expand_user)
+    files = project_payload(m, tmp_path, RunContext().home().user_home)["files"]
     assert files[0]["act"] == "always"
     assert files[0]["reach"] == ["src"]
     assert "Secret prose" not in repr(files)
     bare = _map(tmp_path, {"b/CLAUDE.md": "x\n"})
     bare.files[0].activation = ""
-    out = project_payload(bare, tmp_path)["files"][0]
+    out = project_payload(bare, tmp_path, RunContext().home().user_home)["files"][0]
     assert "act" not in out and "reach" not in out

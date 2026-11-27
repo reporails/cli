@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 
 from reporails_cli.core.classify.generic_type import standalone_files
+from reporails_cli.core.discovery.file_tags import agent_surface_tables
 from reporails_cli.core.discovery.walk import safe_resolve
 from reporails_cli.core.heal.keyed import keyed_heal
 from reporails_cli.core.lint.suppression import suppressed_lines
@@ -21,7 +22,7 @@ from reporails_cli.core.platform.dto.pipeline import MapStamp, Refusal
 from reporails_cli.core.platform.dto.ports import DaemonTransport, LintService
 from reporails_cli.core.platform.dto.results import ConfiguredRoot
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
-from reporails_cli.core.platform.utils.utils import matches_any_glob
+from reporails_cli.core.platform.utils.utils import matches_any_root_glob
 
 HEAL_PRO_REQUIRED = "Applying fixes needs a Pro account."
 HEAL_SIGN_IN = "Sign in to a Pro account with `ails login` to apply them; the diagnosis is complete either way."
@@ -72,12 +73,18 @@ def heal_withheld(*, signed_in: bool, server_replied: bool) -> tuple[str, str]:
     return HEAL_REQUIRES_PRO, f"{HEAL_PRO_REQUIRED} Nothing was changed."
 
 
-def allowed_set(target: Path, allowed_files: Iterable[Path] | None, heal_exclude: list[str]) -> set[Path] | None:
+def allowed_set(
+    run: RunContext, target: Path, allowed_files: Iterable[Path] | None, heal_exclude: list[str]
+) -> set[Path] | None:
     """The resolved files heal may write: the scoped heal files less those `heal_exclude` matches."""
     allowed = {safe_resolve(p) for p in allowed_files} if allowed_files is not None else None
     if allowed is not None and heal_exclude:
         allowed = {
-            p for p in allowed if not matches_any_glob(p, heal_exclude, safe_resolve(target), root_anchored=True)
+            p
+            for p in allowed
+            if not matches_any_root_glob(
+                p, heal_exclude, safe_resolve(target), home=run.home().user_home, expand_user=run.expand_user
+            )
         }
     return allowed
 
@@ -117,9 +124,11 @@ def heal_scope_files(files: Iterable[Path], scope: Path, project_root: Path) -> 
     return [f for f in kept if safe_resolve(f) == named]
 
 
-def suppressed_by_path(files: Iterable[Path], target: Path) -> dict[Path, set[int]]:
+def suppressed_by_path(
+    files: Iterable[Path], target: Path, home: Path, expand_user: Callable[[str], str]
+) -> dict[Path, set[int]]:
     """The lines each file annotated with an `ails-disable-line` directive, keyed by resolved path."""
-    raw = suppressed_lines([str(f) for f in files], target)
+    raw = suppressed_lines([str(f) for f in files], target, home, expand_user)
     return {safe_resolve(Path(k)): v for k, v in raw.items()}
 
 
@@ -134,7 +143,6 @@ def heal_remap(
             run,
             root.root,
             files,
-            spawn_daemon=False,
             mapper=root.config.mapper,
             daemon=daemon,
             models=models,
@@ -145,6 +153,7 @@ def heal_remap(
 
 
 def apply_keyed_heal(
+    run: RunContext,
     ruleset_map: RulesetMap | None,
     root: ConfiguredRoot,
     workflow: RemediationWorkflow | None,
@@ -169,10 +178,11 @@ def apply_keyed_heal(
         target,
         workflow,
         dry_run=dry_run,
-        allowed_files=allowed_set(target, allowed_files, config.heal_exclude),
+        allowed_files=allowed_set(run, target, allowed_files, config.heal_exclude),
         suppressed=suppressed,
         remap=remap,
         environment_for=environment_for,
+        surface_tables=agent_surface_tables(run),
     )
 
 
@@ -196,12 +206,13 @@ def heal_workflow_within(
     files = sorted({Path(a.file_path) for a in ruleset_map.atoms})
     files = heal_scope_files(files, target, root.root)
     return apply_keyed_heal(
+        run,
         ruleset_map,
         root,
         workflow,
         dry_run=False,
         allowed_files=files,
-        suppressed=suppressed_by_path(files, root.root),
+        suppressed=suppressed_by_path(files, root.root, run.home().user_home, run.expand_user),
         environment_for=environment_for,
         remap=heal_remap(run, root, daemon, models, standalone),
     )

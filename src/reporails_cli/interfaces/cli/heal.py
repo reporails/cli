@@ -42,6 +42,7 @@ logger = logging.getLogger(__name__)
 
 
 def _apply_keyed_fixes(
+    run: RunContext,
     ruleset_map: RulesetMap | None,
     root: ConfiguredRoot,
     workflow: RemediationWorkflow | None,
@@ -56,6 +57,7 @@ def _apply_keyed_fixes(
 
     A re-mapped `standalone` file (resolved path) is mapped as the check mapped it."""
     return apply_keyed_heal(
+        run,
         ruleset_map,
         root,
         workflow,
@@ -63,7 +65,7 @@ def _apply_keyed_fixes(
         allowed_files=allowed_files,
         suppressed=suppressed,
         environment_for=LocalProjectEnvironment,
-        remap=heal_remap(RunContext(), root, UnixDaemonSocket(), models, standalone),
+        remap=heal_remap(run, root, UnixDaemonSocket(), models, standalone),
     )
 
 
@@ -117,7 +119,7 @@ def _drop_suppressed(run: RunContext, findings: list[LocalFinding], target: Path
     line — the same suppression the main report already honors.
     """
 
-    index = build_index((f.file for f in findings), target)
+    index = build_index((f.file for f in findings), target, run.home().user_home, run.expand_user)
     if not index:
         return findings
     return [f for f in findings if not is_suppressed(run, f, index)]
@@ -148,11 +150,12 @@ def _classify_for_suggestions(
     """
 
     root = run.configured_root(target)
-    file_types = load_file_types(agent or "generic")
+    file_types = load_file_types(run, agent or "generic")
     classified = classify_files(
         target,
         instruction_files,
         file_types,
+        run,
         generic_scanning=root.config.generic_scanning,
         exclusions=exclusions,
         git_ignored=run.git_ignored,

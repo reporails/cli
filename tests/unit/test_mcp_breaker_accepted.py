@@ -9,6 +9,8 @@ from typing import Any
 
 import pytest
 
+from reporails_cli.core.platform.adapters.git_ignore import git_check_ignore
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.interfaces.mcp import remedy_brief, server
 from tests.fake_models import no_models
 
@@ -37,7 +39,7 @@ def briefed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "importance": "gate_mover", "findings": [], "relations": [],
     }  # fmt: skip
     assert "error" not in remedy_brief.build_remedy_brief(
-        location, root, preservation_contract="stand-in", models=no_models()
+        RunContext(), location, root, preservation_contract="stand-in", models=no_models()
     )
 
     score = {"value": 5.0}
@@ -56,7 +58,9 @@ def briefed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def _validate(file: Path) -> dict[str, Any]:
-    return asyncio.run(server._run_validate(str(file), False, None, file.parent, no_models()))
+    return asyncio.run(
+        server._run_validate(str(file), False, None, file.parent, no_models(), RunContext(git_check_ignore()))
+    )
 
 
 def test_a_tripped_breaker_still_answers_accepted_for_a_briefed_file(briefed: Path) -> None:

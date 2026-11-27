@@ -47,7 +47,7 @@ def _detect_path_scoped_rules(
     """
     for detected in resolved_agents:
         agent_id = detected.agent_type.id
-        if _agent_declares_path_scoped(agent_id):
+        if _agent_declares_path_scoped(run, agent_id):
             if detected.rule_files:
                 return True
         elif _agent_nested_instruction_files(run, target, agent_id, scan):
@@ -118,7 +118,7 @@ def detect_features_filesystem(
         for agent_id in agent_ids
         for surface in sorted(MEMORY_SURFACES)
     )
-    features.memory.has_auto_memory = "claude" in agent_ids and _detect_auto_memory(target)
+    features.memory.has_auto_memory = "claude" in agent_ids and _detect_auto_memory(run, target)
 
     return features
 
@@ -168,7 +168,7 @@ def _agent_surface_files(
     `agents`, `hooks` or `mcp` surface is wherever that agent's own docs say it is,
     not a fixed Claude path.
     """
-    file_types = load_config_file_types(agent_id)
+    file_types = load_config_file_types(run, agent_id)
     if not file_types:
         return []
     spec = file_types.get(surface_name)
@@ -185,9 +185,9 @@ def _agent_has_surface(run: RunContext, target: Path, agent_id: str, surface_nam
     return bool(_agent_surface_files(run, target, agent_id, surface_name, scan))
 
 
-def _hooks_spec(agent_id: str) -> JsonObject | None:
+def _hooks_spec(run: RunContext, agent_id: str) -> JsonObject | None:
     """`agent_id`'s `hooks` file type from its own `config.yml`; None when it declares none."""
-    file_types = load_config_file_types(agent_id)
+    file_types = load_config_file_types(run, agent_id)
     spec = file_types.get("hooks") if file_types else None
     return spec if isinstance(spec, dict) else None
 
@@ -201,7 +201,7 @@ def _hook_scope_matches(
     the repo-scoped patterns when `repo_only`. A file two scopes both match is listed once,
     under the first.
     """
-    spec = _hooks_spec(agent_id)
+    spec = _hooks_spec(run, agent_id)
     if spec is None:
         return []
     scopes = spec.get("scopes")
@@ -233,10 +233,10 @@ def _agent_hook_files(run: RunContext, target: Path, agent_id: str, scan: Surfac
     `.github/hooks/*.json`, Codex's `.codex/hooks.json`, Antigravity's
     `.agents/hooks.json`) counts on existence, matching every other surface check.
     """
-    spec = _hooks_spec(agent_id)
+    spec = _hooks_spec(run, agent_id)
     if spec is None:
         return []
-    file_types = load_config_file_types(agent_id) or {}
+    file_types = load_config_file_types(run, agent_id) or {}
     config_spec = file_types.get("config")
     config_patterns = extract_patterns(config_spec) if isinstance(config_spec, dict) else []
     shared_patterns = list({p for p in extract_patterns(spec) if not is_rooted_pattern(p)} & set(config_patterns))
@@ -248,19 +248,19 @@ def _agent_hook_files(run: RunContext, target: Path, agent_id: str, scan: Surfac
     return counted
 
 
-def _hook_file_label(path: Path, target: Path) -> str:
+def _hook_file_label(path: Path, target: Path, home: Path) -> str:
     """A hook file as shown to the user: project-relative, `~/`-relative in the home folder, else absolute."""
     resolved, root = safe_resolve(path), safe_resolve(target)
-    if not resolved.is_relative_to(root) and home_relative(resolved) is None:
+    if not resolved.is_relative_to(root) and home_relative(resolved, home) is None:
         return path.as_posix()
-    return normalize_finding_path(resolved.as_posix(), root)
+    return normalize_finding_path(resolved.as_posix(), root, home=home)
 
 
 def _agent_hook_entries(run: RunContext, target: Path, agent_id: str, scan: SurfaceScan) -> list[HookEntry]:
     """Every hook handler in every file of `agent_id`'s hooks surface, in every scope it models."""
     entries: list[HookEntry] = []
     for scope, path in _hook_scope_matches(run, target, agent_id, scan, repo_only=False):
-        label = _hook_file_label(path, target)
+        label = _hook_file_label(path, target, run.home().user_home)
         config = scan_hook_config(scan, path)
         entries.extend(
             HookEntry(agent_id, site.event, site.matcher, scope, label)
@@ -269,9 +269,9 @@ def _agent_hook_entries(run: RunContext, target: Path, agent_id: str, scan: Surf
     return entries
 
 
-def _agent_declares_path_scoped(agent_id: str) -> bool:
+def _agent_declares_path_scoped(run: RunContext, agent_id: str) -> bool:
     """True when `agent_id`'s config.yml declares any `scope: path_scoped` file type."""
-    file_types = load_config_file_types(agent_id)
+    file_types = load_config_file_types(run, agent_id)
     if not file_types:
         return False
     return any(isinstance(ft, dict) and ft.get("scope") == "path_scoped" for ft in file_types.values())
@@ -289,7 +289,7 @@ def _agent_nested_instruction_files(run: RunContext, target: Path, agent_id: str
     root (the type's own `scope: nested` glob already excludes the root file
     itself, which belongs to `main`).
     """
-    file_types = load_config_file_types(agent_id)
+    file_types = load_config_file_types(run, agent_id)
     if not file_types:
         return []
     found: list[Path] = []
@@ -305,9 +305,9 @@ def _agent_nested_instruction_files(run: RunContext, target: Path, agent_id: str
     return found
 
 
-def _detect_auto_memory(target: Path) -> bool:
+def _detect_auto_memory(run: RunContext, target: Path) -> bool:
     """True when the user-scope auto-memory dir for this project exists."""
-    auto_memory_root = claude_project_dir(target) / "memory"
+    auto_memory_root = claude_project_dir(run, target) / "memory"
     if not auto_memory_root.exists():
         return False
     try:

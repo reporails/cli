@@ -19,6 +19,7 @@ import pytest
 from reporails_cli.core.discovery.read_gates import apply_read_gate, claude_agents_md_files, reads_as_fallback
 from reporails_cli.core.platform.config import claude_settings
 from reporails_cli.core.platform.config.claude_settings import claude_instruction_files_mode
+from reporails_cli.core.platform.config.run_context import RunContext
 
 
 def _write(path: Path, text: str = "# Notes\n\nRun the tests.\n") -> Path:
@@ -192,7 +193,7 @@ def test_default_mode_reads_agents_md_when_no_claude_file(no_managed: Path, tmp_
     """Root and `.claude/` copies load at session start; a subdirectory copy loads unless
     that subdirectory has a CLAUDE.md of its own; nothing under `.agents/` is read."""
     project, files = _project(tmp_path)
-    kept = claude_agents_md_files(files, project)
+    kept = claude_agents_md_files(RunContext(), files, project)
     assert _rel(project, kept) == {"AGENTS.md", ".claude/AGENTS.md", "pkg/AGENTS.md"}
 
 
@@ -202,7 +203,7 @@ def test_default_mode_reads_agents_md_when_no_claude_file(no_managed: Path, tmp_
 def test_default_mode_skips_agents_md_beside_a_claude_file(no_managed: Path, tmp_path: Path, claude_file: str) -> None:
     project, files = _project(tmp_path)
     _write(project / claude_file)
-    assert claude_agents_md_files(files, project) == []
+    assert claude_agents_md_files(RunContext(), files, project) == []
 
 
 @pytest.mark.unit
@@ -210,7 +211,7 @@ def test_default_mode_skips_agents_md_beside_a_claude_file(no_managed: Path, tmp
 def test_a_claude_file_above_the_project_root_counts(no_managed: Path, tmp_path: Path) -> None:
     project, files = _project(tmp_path)
     _write(tmp_path / "CLAUDE.md")
-    assert claude_agents_md_files(files, project) == []
+    assert claude_agents_md_files(RunContext(), files, project) == []
 
 
 @pytest.mark.unit
@@ -221,7 +222,7 @@ def test_the_users_own_claude_md_does_not_count(no_managed: Path) -> None:
     _write(home / ".claude" / "CLAUDE.md")
     project = home / "work" / "proj"
     files = [_write(project / "AGENTS.md")]
-    assert _rel(project, claude_agents_md_files(files, project)) == {"AGENTS.md"}
+    assert _rel(project, claude_agents_md_files(RunContext(), files, project)) == {"AGENTS.md"}
 
 
 @pytest.mark.unit
@@ -230,7 +231,7 @@ def test_both_mode_reads_every_agents_md(no_managed: Path, tmp_path: Path) -> No
     project, files = _project(tmp_path)
     _write(project / "CLAUDE.md")
     _settings(_user_settings(), mode="claude-md-and-agents-md")
-    kept = claude_agents_md_files(files, project)
+    kept = claude_agents_md_files(RunContext(), files, project)
     assert _rel(project, kept) == {"AGENTS.md", ".claude/AGENTS.md", "pkg/AGENTS.md", "own/AGENTS.md"}
 
 
@@ -240,7 +241,7 @@ def test_both_mode_reads_every_agents_md(no_managed: Path, tmp_path: Path) -> No
 def test_claude_md_modes_read_no_agents_md(no_managed: Path, tmp_path: Path, mode: str) -> None:
     project, files = _project(tmp_path)
     _settings(_user_settings(), mode=mode)
-    assert claude_agents_md_files(files, project) == []
+    assert claude_agents_md_files(RunContext(), files, project) == []
 
 
 @pytest.mark.unit
@@ -248,10 +249,10 @@ def test_claude_md_modes_read_no_agents_md(no_managed: Path, tmp_path: Path, mod
 def test_the_gate_applies_only_to_claudes_agents_md_types(no_managed: Path, tmp_path: Path) -> None:
     project, files = _project(tmp_path)
     _write(project / "CLAUDE.md")
-    assert apply_read_gate("claude", "agents_md", files, project) == []
-    assert apply_read_gate("claude", "nested_context", files, project) == []
-    assert apply_read_gate("codex", "main", files, project) == files
-    assert apply_read_gate("claude", "skills", files, project) == files
+    assert apply_read_gate(RunContext(), "claude", "agents_md", files, project) == []
+    assert apply_read_gate(RunContext(), "claude", "nested_context", files, project) == []
+    assert apply_read_gate(RunContext(), "codex", "main", files, project) == files
+    assert apply_read_gate(RunContext(), "claude", "skills", files, project) == files
 
 
 @pytest.mark.unit

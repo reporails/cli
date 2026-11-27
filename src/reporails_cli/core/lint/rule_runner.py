@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from reporails_cli.core.classify import classify_files, load_file_types
@@ -36,6 +36,7 @@ logger = logging.getLogger(__name__)
 
 
 def _collect_mechanical_findings(
+    run: RunContext,
     rules: dict[str, Rule],
     project_dir: Path,
     classified: list[ClassifiedFile],
@@ -49,7 +50,13 @@ def _collect_mechanical_findings(
     mechanical_rules = {k: v for k, v in rules.items() if v.execution == Execution.LOCAL}
     findings: list[LocalFinding] = []
     for v in run_mechanical_checks(
-        mechanical_rules, project_dir, classified, scoped=scoped, project_checks=project_checks, exclusions=exclusions
+        run,
+        mechanical_rules,
+        project_dir,
+        classified,
+        scoped=scoped,
+        project_checks=project_checks,
+        exclusions=exclusions,
     ):
         file_path = v.location.rsplit(":", 1)[0] if ":" in v.location else v.location
         line = 0
@@ -94,6 +101,7 @@ def _collect_deterministic_findings(
     *,
     thresholds: Mapping[str, Mapping[str, int]],
     git_ignored: GitIgnored | None,
+    expand_user: Callable[[str], str],
 ) -> list[LocalFinding]:
     """Run deterministic checks against matched target files.
 
@@ -120,6 +128,7 @@ def _collect_deterministic_findings(
                 fix_by_rule={rule.id: rule.fix} if rule.fix else None,
                 skill_entries=skill_entries,
                 git_ignored=git_ignored,
+                expand_user=expand_user,
             )
         )
     return findings
@@ -150,6 +159,7 @@ def _loaded_files(instruction_files: list[Path], classified: list[ClassifiedFile
 
 
 def _classify_agent_files(
+    run: RunContext,
     project_dir: Path,
     instruction_files: list[Path],
     agent: str,
@@ -161,11 +171,12 @@ def _classify_agent_files(
 ) -> list[ClassifiedFile]:
     """Classify `instruction_files` with `agent`'s file types, link-reached generic files included when
     the project's `config` turns `generic_scanning` on; a file `git_ignored` lists reads `vcs: gitignored`."""
-    file_types = load_file_types(agent or "generic", config=config)
+    file_types = load_file_types(run, agent or "generic", config=config)
     return classify_files(
         project_dir,
         instruction_files,
         file_types,
+        run,
         generic_scanning=config.generic_scanning,
         skills=skills,
         exclusions=exclusions,
@@ -197,6 +208,7 @@ def run_m_probes(
     rules = load_rules(run, project=project, agent=agent)
     generic_scanning = project.config.generic_scanning
     classified = _classify_agent_files(
+        run,
         project_dir,
         instruction_files,
         agent,
@@ -210,7 +222,13 @@ def run_m_probes(
     findings: list[LocalFinding] = []
     findings.extend(
         _collect_mechanical_findings(
-            rules, project_dir, classified, scoped=scoped, project_checks=project_checks, exclusions=exclusions
+            run,
+            rules,
+            project_dir,
+            classified,
+            scoped=scoped,
+            project_checks=project_checks,
+            exclusions=exclusions,
         )
     )
     if project_checks != "only":
@@ -222,6 +240,7 @@ def run_m_probes(
                 classified,
                 thresholds=project.config.rule_thresholds,
                 git_ignored=run.git_ignored,
+                expand_user=run.expand_user,
             )
         )
 
@@ -254,6 +273,7 @@ def _files_by_first_agent(
     seen: dict[Path, tuple[str, ClassifiedFile]] = {}
     for agent_id, agent_files in pairs:
         for cf in _classify_agent_files(
+            run,
             project_dir,
             agent_files,
             agent_id,
@@ -291,6 +311,7 @@ def _project_wide_findings(
         finding
         for skipped_agents, group in groups.items()
         for finding in _collect_mechanical_findings(
+            run,
             group,
             project_dir,
             [cf for owner, cf in seen.values() if owner not in skipped_agents],
@@ -364,6 +385,7 @@ def run_content_quality_checks(
     classified: list[ClassifiedFile] = []
     if instruction_files:
         classified = _classify_agent_files(
+            run,
             project_dir,
             instruction_files,
             agent,

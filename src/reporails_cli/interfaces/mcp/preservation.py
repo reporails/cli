@@ -11,7 +11,12 @@ from reporails_cli.interfaces.mcp.validate_state import CircuitState
 
 
 def with_preservation(
-    payload: JsonObject, target: Path, ruleset_map: RulesetMap | None, score: float | None, scan_root: Path | None
+    payload: JsonObject,
+    target: Path,
+    ruleset_map: RulesetMap | None,
+    score: float | None,
+    scan_root: Path | None,
+    home: Path,
 ) -> JsonObject:
     """Add the `preservation` block, and the `conformance` block (the file against the plan its
     brief listed), and `accepted` (whether the file is kept), to `payload` when `target` is a file
@@ -40,7 +45,7 @@ def with_preservation(
     block = snapshots.check_rewrite(snap, target, ruleset_map, new_text, score=score, scan_root=scan_root)
     block["introduced"] = snapshots.introduced_count(target, payload)
     out = {**payload, "preservation": block}
-    conformance = snapshots.check_conformance(target, ruleset_map, new_text, scan_root)
+    conformance = snapshots.check_conformance(target, ruleset_map, new_text, scan_root, home)
     if conformance is not None:
         out["conformance"] = conformance
     out["accepted"] = rewrite_accepted(block, conformance)
@@ -49,7 +54,7 @@ def with_preservation(
     return out
 
 
-async def breaker_reply(state: CircuitState, target: Path, scan_root: Path) -> JsonObject:
+async def breaker_reply(state: CircuitState, target: Path, scan_root: Path, home: Path) -> JsonObject:
     """The `circuit_breaker` reply. For a file with a snapshot whose last full reply the
     state still holds, it also carries `accepted`, decided from that reply."""
     reply: JsonObject = {
@@ -67,6 +72,6 @@ async def breaker_reply(state: CircuitState, target: Path, scan_root: Path) -> J
     if state.full_payload is None:
         return reply
     kept = await asyncio.to_thread(
-        with_preservation, state.full_payload, target, state.last_ruleset_map, state.last_score, scan_root
+        with_preservation, state.full_payload, target, state.last_ruleset_map, state.last_score, scan_root, home
     )
     return {**reply, "accepted": kept["accepted"]} if "accepted" in kept else reply

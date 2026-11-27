@@ -14,7 +14,7 @@ from reporails_cli.core.platform.dto.discovery import RunExclusions
 from reporails_cli.core.platform.dto.exclusion import EXCLUSION_SETTINGS, ExclusionHit, ExclusionSetting, FolderValue
 from reporails_cli.core.platform.dto.targets import NotEvaluatedReason
 from reporails_cli.core.platform.policy.exclusion import parse_folder_value
-from reporails_cli.core.platform.utils.utils import matches_any_glob, relative_wire_path
+from reporails_cli.core.platform.utils.utils import matches_any_glob, matches_any_root_glob, relative_wire_path
 
 
 def _roots_of(root: Path) -> tuple[Path, ...]:
@@ -130,11 +130,13 @@ def load_run_exclusions(
     )
 
 
-def _setting_test(root: Path, setting: ExclusionSetting, value: str) -> Callable[[Path], bool]:
+def _setting_test(run: RunContext, root: Path, setting: ExclusionSetting, value: str) -> Callable[[Path], bool]:
     """The test of whether the one `value` of `setting` keeps a path out."""
     if setting == "heal_exclude":
         base = safe_resolve(root)
-        return lambda path: matches_any_glob(safe_resolve(path), [value], base, root_anchored=True)
+        return lambda path: matches_any_root_glob(
+            safe_resolve(path), [value], base, home=run.home().user_home, expand_user=run.expand_user
+        )
     dirs, files = ([value], []) if setting == "exclude_dirs" else ([], [value])
     only = parse_run_exclusions(root, dirs, files)
     return lambda path: leaves_out(only, path)
@@ -150,9 +152,9 @@ def exclusion_hits(run: RunContext, root: Path, paths: Iterable[Path]) -> dict[P
     effective = run.project_config(root)
     tests: list[tuple[ExclusionHit, Callable[[Path], bool]]] = []
     for config_path, data in run.config_documents(root):
-        label = relative_wire_path(str(config_path), root)
+        label = relative_wire_path(str(config_path), root, run.home().user_home)
         tests.extend(
-            (ExclusionHit(setting, value, label), _setting_test(root, setting, value))
+            (ExclusionHit(setting, value, label), _setting_test(run, root, setting, value))
             for setting in EXCLUSION_SETTINGS
             for value in dict.fromkeys(str_list(data.get(setting)))
             if value in getattr(effective, setting)

@@ -20,9 +20,9 @@ def _known_capabilities(run: RunContext, agent: str) -> set[str]:
     vocabulary's input-form words, fold aliases, and virtual (classifier-synthesized)
     capabilities."""
 
-    agents = [agent] if agent else list(get_known_agents())
+    agents = [agent] if agent else list(get_known_agents(run))
     vocab = run.capability_vocabulary()
-    declared = {decl.name for a in agents for decl in load_file_types(a)}
+    declared = {decl.name for a in agents for decl in load_file_types(run, a)}
     return declared | set(vocab.input_forms) | set(vocab.fold) | set(vocab.virtual)
 
 
@@ -50,8 +50,8 @@ def preflight_tool(run: RunContext, capability: str, agent: str = "") -> JsonObj
         return _rules_missing_payload(rules_missing_message(run))
     if not capability:
         return {"error": "capability argument is required (e.g. 'skills', 'agents', 'rules', 'main')"}
-    if agent and agent not in get_known_agents():
-        return _unknown_agent_error(agent)
+    if agent and agent not in get_known_agents(run):
+        return _unknown_agent_error(agent, run)
 
     capability = run.capability_vocabulary().input_forms.get(capability, capability)
     known = _known_capabilities(run, agent)

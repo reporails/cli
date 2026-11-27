@@ -13,6 +13,7 @@ import pytest
 from reporails_cli.core.eventbus.adapters.claude_requests import content_size, feed_row, message_hash, shape_text
 from reporails_cli.core.eventbus.port import PayloadRefused
 from reporails_cli.core.eventbus.transcript import read_transcript
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue
 from reporails_cli.core.platform.dto.events import EventRecord, RequestChain, RequestSize, TranscriptCursor
 from reporails_cli.core.platform.dto.message_size import ImageTokens, MessageSize
@@ -95,7 +96,7 @@ def _sizes(records: list[EventRecord]) -> list[RequestSize]:
 
 
 def _read(path: Path) -> tuple[list[EventRecord], TranscriptCursor]:
-    return read_transcript("claude", path, TranscriptCursor())
+    return read_transcript(RunContext(), "claude", path, TranscriptCursor())
 
 
 def test_fixture_rebuilds_each_request_by_part(tmp_path: Path) -> None:
@@ -150,10 +151,10 @@ def test_incremental_read_matches_one_read(tmp_path: Path) -> None:
     split = tmp_path / "split" / "s1.jsonl"
     split.parent.mkdir()
     _write(split, rows[:4])
-    first, cursor = read_transcript("claude", split, TranscriptCursor())
+    first, cursor = read_transcript(RunContext(), "claude", split, TranscriptCursor())
     with split.open("a", encoding="utf-8") as handle:
         handle.write("".join(json.dumps(row) + "\n" for row in rows[4:]))
-    second, _ = read_transcript("claude", split, cursor)
+    second, _ = read_transcript(RunContext(), "claude", split, cursor)
     assert _sizes(first + second) == _sizes(_read(whole)[0])
     assert len(_sizes(first + second)) == 2
 

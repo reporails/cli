@@ -116,7 +116,9 @@ def test_the_classifier_takes_the_decided_class_over_the_link_walk(tmp_path: Pat
     linked = files["prompts/linked.md"]
     exclusions = dataclasses.replace(with_named(no_exclusions(root), [linked]), unlisted=_decide(root, [linked]))
 
-    records = classify_files(root, [files["CLAUDE.md"], linked], [], generic_scanning=True, exclusions=exclusions)
+    records = classify_files(
+        root, [files["CLAUDE.md"], linked], [], RunContext(), generic_scanning=True, exclusions=exclusions
+    )
 
     [record] = [r for r in records if r.path == linked]
     assert record.file_type == "standalone"

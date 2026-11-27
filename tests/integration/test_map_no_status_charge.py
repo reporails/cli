@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
+
 _FIXTURE = """# Project rules
 
 - No console.log
@@ -44,7 +46,7 @@ def test_map_ruleset_separates_terse_prohibition_from_status_report(tmp_path: Pa
     target = tmp_path / "CLAUDE.md"
     target.write_text(_FIXTURE, encoding="utf-8")
 
-    ruleset = map_ruleset([target], models=no_models(), root=tmp_path, cache_dir=None)
+    ruleset = map_ruleset(RunContext(), [target], models=no_models(), root=tmp_path, cache_dir=None)
     charged = {a.text: a.charge_value for a in ruleset.atoms if a.kind != "heading"}
 
     missing = [text for text in _EXPECTED if text not in charged]

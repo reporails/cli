@@ -13,15 +13,19 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
+from functools import partial
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.discovery.agent_config import extract_patterns, extract_properties, scope_holding_pattern
 from reporails_cli.core.discovery.agent_discovery import is_eager_global, is_memory_recall_entry, is_nested
 from reporails_cli.core.discovery.plugin_roots import PLUGIN_SCOPE, matches_plugin_pattern, split_plugin_pattern
-from reporails_cli.core.platform.config.config import get_rules_path, iter_agent_configs
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue, as_object
 from reporails_cli.core.platform.dto.mapping import FileRead, FileTypeSpec, RegistryMatch, RegistryPicks, RegistryQuery
 from reporails_cli.core.platform.utils.utils import config_pattern_matches, read_frontmatter_file
+
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
 
 logger = logging.getLogger(__name__)
 
@@ -81,11 +85,11 @@ def _parse_frontmatter_globs(path: Path, key: str = "globs") -> tuple[str, ...]:
     return ()
 
 
-def path_filter_key(path: Path, root: Path) -> str | None:
+def path_filter_key(path: Path, root: Path, run: RunContext) -> str | None:
     """The frontmatter key the file's registry file type declares as its `path_key` (`globs` when it declares
     none); None for a file no file type claims."""
     rel = path.relative_to(root).as_posix() if path.is_relative_to(root) else path.as_posix()
-    match = _find_best_registry_match(rel.lower(), load_registry(), path, root)
+    match = _find_best_registry_match(rel.lower(), load_registry(run), run, path, root)
     return str(match[2].get("path_key", "globs")) if match else None
 
 
@@ -94,14 +98,11 @@ def _frontmatter_flag(path: Path, key: str) -> bool:
     return _frontmatter_data(path, lenient=True).get(key) is True
 
 
-def load_registry() -> dict[str, JsonObject]:
-    """Load all agent registry configs. Returns {agent: config_dict}."""
-    registry_dir = get_rules_path()
-    if not registry_dir.is_dir():
+def load_registry(run: RunContext) -> dict[str, JsonObject]:
+    """The agent registry configs under the run's rules root. Returns {agent: config_dict}."""
+    if not run.rules_root().is_dir():
         return {}
-    return {
-        agent: dict(data) for _, data in iter_agent_configs(registry_dir) if isinstance(agent := data.get("agent"), str)
-    }
+    return {agent: dict(data) for _, data in run.agent_configs() if isinstance(agent := data.get("agent"), str)}
 
 
 _ACTIVATION_KEYS = (
@@ -140,12 +141,19 @@ def _scope_activation(ft: JsonValue, pattern: str) -> JsonObject:
     return {k: scope_spec[k] for k in _ACTIVATION_KEYS if k in scope_spec}
 
 
-def _match_lower(rel: str, pattern: str) -> bool:
-    return config_pattern_matches(rel, pattern, ignore_case=True, anchor_loose_leaf=True)
+def _match_lower(run: RunContext, rel: str, pattern: str) -> bool:
+    return config_pattern_matches(
+        rel,
+        pattern,
+        home=run.home().user_home,
+        expand_user=run.expand_user,
+        ignore_case=True,
+        anchor_loose_leaf=True,
+    )
 
 
 def _plugin_match_specificity(
-    patterns: list[str], path: Path | None, root: Path | None, installed: Sequence[Path]
+    patterns: list[str], path: Path | None, root: Path | None, installed: Sequence[Path], run: RunContext
 ) -> int | None:
     """The best specificity among the plugin component patterns (`<marker>/...`) that match
     `path` from its plugin root (one under `root` or an `installed` one), or None when none does
@@ -156,7 +164,7 @@ def _plugin_match_specificity(
         len(split[1].split("*")[0])
         for pat in patterns
         if (split := split_plugin_pattern(pat)) is not None
-        and matches_plugin_pattern(path, root, pat, _match_lower, installed)
+        and matches_plugin_pattern(path, root, pat, partial(_match_lower, run), installed)
     ]
     return max(specificities, default=None)
 
@@ -180,10 +188,12 @@ def _outranks(
     return specificity == current[0] and bool(registry[agent_id].get("core")) and not registry[current[1]].get("core")
 
 
-def _scan_file_type(query: RegistryQuery, agent_id: str, type_name: str, ft: JsonValue, picks: RegistryPicks) -> None:
+def _scan_file_type(
+    query: RegistryQuery, agent_id: str, type_name: str, ft: JsonValue, picks: RegistryPicks, run: RunContext
+) -> None:
     """Match one registry file type against the file, recording what it wins in `picks`."""
     patterns, declared, props = _read_file_type(ft)
-    plugin_hit = _plugin_match_specificity(patterns, query.path, query.root, query.plugin_roots)
+    plugin_hit = _plugin_match_specificity(patterns, query.path, query.root, query.plugin_roots, run)
     if plugin_hit is not None and _beats(plugin_hit, picks.best):
         picks.best = (plugin_hit, agent_id, type_name, {**props, "precedence": PLUGIN_SCOPE})
     for pat in patterns:
@@ -196,6 +206,8 @@ def _scan_file_type(query: RegistryQuery, agent_id: str, type_name: str, ft: Jso
             query.rel_lower,
             pat,
             full_path=query.path.as_posix() if query.path is not None else None,
+            home=run.home().user_home,
+            expand_user=run.expand_user,
             ignore_case=True,
             anchor_loose_leaf=True,
         ):
@@ -217,6 +229,7 @@ def _scan_file_type(query: RegistryQuery, agent_id: str, type_name: str, ft: Jso
 def _find_best_registry_match(
     rel_lower: str,
     registry: dict[str, JsonObject],
+    run: RunContext,
     path: Path | None = None,
     root: Path | None = None,
     plugin_roots: Sequence[Path] = (),
@@ -239,7 +252,7 @@ def _find_best_registry_match(
     picks = RegistryPicks()
     for agent_id, config in registry.items():
         for type_name, ft in as_object(config.get("file_types")).items():
-            _scan_file_type(query, agent_id, type_name, ft, picks)
+            _scan_file_type(query, agent_id, type_name, ft, picks, run)
     found = picks.best or picks.below_root_copy
     if found is None:
         return None
@@ -337,6 +350,7 @@ def _detect_file_activation(
     path: Path,
     root: Path,
     registry: dict[str, JsonObject],
+    run: RunContext,
     plugin_roots: Sequence[Path] = (),
 ) -> tuple[str, str, tuple[str, ...], str, str, str]:
     """Determine loading/scope/globs/agent/type/activation for an instruction file.
@@ -351,7 +365,7 @@ def _detect_file_activation(
         config key
     """
     rel = path.relative_to(root).as_posix() if path.is_relative_to(root) else path.as_posix()
-    match = _find_best_registry_match(rel.lower(), registry, path, root, plugin_roots)
+    match = _find_best_registry_match(rel.lower(), registry, run, path, root, plugin_roots)
     if match is None:
         return "session_start", "global", (), "generic", "generic", "always"
 
@@ -367,10 +381,10 @@ def _detect_file_activation(
     return loading, scope, globs, agent_id, file_type, activation
 
 
-def file_type_of(path: Path, root: Path, registry: dict[str, JsonObject]) -> str:
+def file_type_of(path: Path, root: Path, registry: dict[str, JsonObject], run: RunContext) -> str:
     """The config key of the file type `path` matches, `generic` when it matches none."""
     rel = path.relative_to(root).as_posix() if path.is_relative_to(root) else path.as_posix()
-    match = _find_best_registry_match(rel.lower(), registry, path, root)
+    match = _find_best_registry_match(rel.lower(), registry, run, path, root)
     return match[1] if match is not None else "generic"
 
 
@@ -379,6 +393,7 @@ def file_read_by(
     path: Path,
     root: Path,
     registry: dict[str, JsonObject],
+    run: RunContext,
     plugin_roots: Sequence[Path] = (),
 ) -> FileRead | None:
     """The file type, loading and precedence `agent_id`'s own file types give `path`, None when none matches.
@@ -391,8 +406,8 @@ def file_read_by(
         return None
     own = {agent_id: config}
     rel = path.relative_to(root).as_posix() if path.is_relative_to(root) else path.as_posix()
-    match = _find_best_registry_match(rel.lower(), own, path, root, plugin_roots)
+    match = _find_best_registry_match(rel.lower(), own, run, path, root, plugin_roots)
     if match is None:
         return None
-    loading, _, _, _, file_type, _ = _detect_file_activation(path, root, own, plugin_roots)
+    loading, _, _, _, file_type, _ = _detect_file_activation(path, root, own, run, plugin_roots)
     return FileRead(file_type, loading, str(match[2].get("precedence", "")))

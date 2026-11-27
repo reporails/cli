@@ -11,6 +11,8 @@ from typing import Any
 
 import pytest
 
+from reporails_cli.core.platform.adapters.git_ignore import git_check_ignore
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.interfaces.mcp import server
 from tests.fake_models import no_models
 
@@ -51,7 +53,9 @@ def runs(monkeypatch: pytest.MonkeyPatch) -> list[int]:
 
 
 def _call(project: Path, full: bool = False) -> dict[str, Any]:
-    return asyncio.run(server._run_validate(str(project), full, None, project, no_models()))
+    return asyncio.run(
+        server._run_validate(str(project), full, None, project, no_models(), RunContext(git_check_ignore()))
+    )
 
 
 def _rewrite(path: Path, text: str) -> None:
@@ -219,7 +223,11 @@ def mapped(project: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[list[int], l
 
 
 def _call_path(path: Path, full: bool = False) -> dict[str, Any]:
-    return asyncio.run(server._run_validate(str(path), full, None, path if path.is_dir() else path.parent, no_models()))
+    return asyncio.run(
+        server._run_validate(
+            str(path), full, None, path if path.is_dir() else path.parent, no_models(), RunContext(git_check_ignore())
+        )
+    )
 
 
 @pytest.mark.unit
@@ -441,12 +449,12 @@ def test_funnel_envelope_names_retryable_and_retry_after() -> None:
     from reporails_cli.core.platform.dto.diagnostics import FunnelError
     from reporails_cli.interfaces.mcp.tools import _attach_funnel
 
-    busy = _attach_funnel({}, FunnelError(error="server_busy", reset_in=7))
+    busy = _attach_funnel({}, FunnelError(error="server_busy", reset_in=7), RunContext())
     assert busy["funnel"]["retryable"] is True and busy["funnel"]["retry_after"] == 7
     assert busy["server_error"]["retryable"] is True
-    bare = _attach_funnel({}, FunnelError(error="timeout"))
+    bare = _attach_funnel({}, FunnelError(error="timeout"), RunContext())
     assert bare["funnel"]["retry_after"] == 10
-    limit = _attach_funnel({}, FunnelError(error="rate_limit_exceeded"))
+    limit = _attach_funnel({}, FunnelError(error="rate_limit_exceeded"), RunContext())
     assert limit["funnel"]["retryable"] is False and limit["funnel"]["retry_after"] is None
 
 
@@ -459,7 +467,7 @@ def test_still_reaching_reply_is_not_cached_and_never_trips_the_breaker(
     from reporails_cli.interfaces.mcp.tools import _attach_funnel
 
     err = FunnelError(error="invalid_api_key", status=401, message=STILL_REACHING_MESSAGE)
-    pipeline_replies.extend(_attach_funnel({"files": {}, "stats": {}}, err) for _ in range(3))
+    pipeline_replies.extend(_attach_funnel({"files": {}, "stats": {}}, err, RunContext()) for _ in range(3))
     for _ in range(3):
         reply = _call(project)
         assert reply.get("error") is None
@@ -471,7 +479,6 @@ def test_still_reaching_reply_is_not_cached_and_never_trips_the_breaker(
 @pytest.mark.subsys_server
 def test_a_validate_target_no_file_was_checked_for_is_reported_with_its_reason(tmp_path: Path) -> None:
     """A folder of images, a folder a setting excludes and a non-markdown file each name their reason."""
-    from reporails_cli.core.platform.config.run_context import RunContext
     from reporails_cli.interfaces.mcp.validate_targets import read_target_context, validate_target_report
 
     (tmp_path / "CLAUDE.md").write_text("# P\n", encoding="utf-8")
@@ -496,7 +503,6 @@ def test_a_validate_target_no_file_was_checked_for_is_reported_with_its_reason(t
 @pytest.mark.subsys_server
 def test_a_validate_target_of_another_project_is_listed_as_that_projects_file(tmp_path: Path) -> None:
     """A settings file of a project outside the scan root is `other_project`; an image there stays `not_markdown`."""
-    from reporails_cli.core.platform.config.run_context import RunContext
     from reporails_cli.interfaces.mcp.validate_targets import read_target_context, validate_target_report
 
     here = tmp_path / "here"
@@ -519,7 +525,9 @@ def test_a_validate_target_of_another_project_is_listed_as_that_projects_file(tm
 
 
 def _validate(project: Path, targets: list[str]) -> dict[str, Any]:
-    return asyncio.run(server._run_validate(str(project), True, targets, project, no_models()))
+    return asyncio.run(
+        server._run_validate(str(project), True, targets, project, no_models(), RunContext(git_check_ignore()))
+    )
 
 
 def _recorded_map(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
@@ -548,7 +556,11 @@ def test_validate_of_a_file_path_still_checks_a_named_folder(project: Path, monk
         "# Guide\n\nAlways review the code carefully.\nSee [notes](notes.md).\n", encoding="utf-8"
     )
     loadings = _recorded_map(monkeypatch)
-    reply = asyncio.run(server._run_validate(str(project / "CLAUDE.md"), True, ["docs/"], project, no_models()))
+    reply = asyncio.run(
+        server._run_validate(
+            str(project / "CLAUDE.md"), True, ["docs/"], project, no_models(), RunContext(git_check_ignore())
+        )
+    )
     assert loadings.get("guide.md") == "standalone", loadings
     assert reply["not_evaluated"] == []
 

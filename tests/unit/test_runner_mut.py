@@ -21,6 +21,7 @@ from reporails_cli.core.lint.regex.runner import (
     _resolve_scan_targets,
     _scan_all_targets,
 )
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.lint import CheckKey, CompiledCheck
 from reporails_cli.core.platform.utils.utils import strip_frontmatter
 
@@ -114,7 +115,7 @@ def test_scan_emits_every_match(tmp_path: Path) -> None:
     f = tmp_path / "CLAUDE.md"
     f.write_text("alpha beta", encoding="utf-8")
 
-    sarif = _scan_all_targets([f], tmp_path, [check], {})
+    sarif = _scan_all_targets([f], tmp_path, [check], {}, RunContext().expand_user)
     results = sarif["runs"][0]["results"]
     assert sum(1 for r in results if r["ruleId"] == "M1") == 2
 

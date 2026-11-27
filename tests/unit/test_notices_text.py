@@ -16,7 +16,7 @@ from reporails_cli.formatters.text.notices import _notice_lines, print_notices
 def _printed(notices: list[Notice]) -> str:
     buf = io.StringIO()
     console = Console(file=buf, force_terminal=False, width=200, emoji=False, highlight=False)
-    print_notices(console, notices)
+    print_notices(console, notices, ascii_mode=False)
     return buf.getvalue()
 
 
@@ -33,7 +33,7 @@ def test_markup_in_text_prints_literally() -> None:
 def test_markup_in_text_carries_no_style_when_rendered() -> None:
     console = Console(force_terminal=True, color_system="standard", width=200, file=io.StringIO(), highlight=False)
     with console.capture() as cap:
-        print_notices(console, [Notice("a", "info", "[bold]loud[/bold]")])
+        print_notices(console, [Notice("a", "info", "[bold]loud[/bold]")], ascii_mode=False)
     assert "\x1b[1m" not in cap.get()
     assert "[bold]loud[/bold]" in cap.get()
 
@@ -116,7 +116,7 @@ def test_non_web_url_is_text_not_a_link() -> None:
 def test_a_long_notice_keeps_its_indent_on_every_wrapped_line_and_ends_without_spaces() -> None:
     buf = io.StringIO()
     console = Console(width=40, file=buf, force_terminal=False, highlight=False)
-    print_notices(console, [Notice("a", "warn", "Your payment failed and the plan ends soon " * 3)])
+    print_notices(console, [Notice("a", "warn", "Your payment failed and the plan ends soon " * 3)], ascii_mode=False)
     lines = buf.getvalue().splitlines()
     assert len(lines) > 2
     assert all(line.startswith("  ") for line in lines)
@@ -128,7 +128,11 @@ def test_a_long_notice_keeps_its_indent_on_every_wrapped_line_and_ends_without_s
 def test_a_long_link_stays_on_one_line() -> None:
     url = "https://example.test/billing/" + "x" * 50
     buf = io.StringIO()
-    print_notices(Console(width=30, file=buf, force_terminal=False, highlight=False), [Notice("a", "info", "Pay", url)])
+    print_notices(
+        Console(width=30, file=buf, force_terminal=False, highlight=False),
+        [Notice("a", "info", "Pay", url)],
+        ascii_mode=False,
+    )
     assert buf.getvalue().splitlines() == ["  Pay", f"  → {url}"]
 
 
@@ -137,7 +141,9 @@ def test_a_long_link_stays_on_one_line() -> None:
 def test_a_blank_line_prints_empty_and_an_emoji_code_prints_literally() -> None:
     buf = io.StringIO()
     print_notices(
-        Console(width=40, file=buf, force_terminal=False, highlight=False), [Notice("a", "info", "One\n\nTwo :smile:")]
+        Console(width=40, file=buf, force_terminal=False, highlight=False),
+        [Notice("a", "info", "One\n\nTwo :smile:")],
+        ascii_mode=False,
     )
     assert buf.getvalue().splitlines() == ["  One", "", "  Two :smile:"]
 
@@ -149,7 +155,7 @@ def _unlinked(out: str) -> str:
     return re.sub(r"\x1b\]8;[^\x1b]*\x1b\\", "", out)
 
 
-def _render(notices: list[Notice], *, ascii_mode: bool | None = None, **console_args: object) -> str:
+def _render(notices: list[Notice], *, ascii_mode: bool = False, **console_args: object) -> str:
     buf = io.StringIO()
     args = {"force_terminal": True, "width": 80, "emoji": False, "highlight": False}
     console = Console(file=buf, **{**args, **console_args})  # type: ignore[arg-type]

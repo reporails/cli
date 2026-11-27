@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -46,9 +46,10 @@ def context_of(usage: TokenUsage) -> int:
     return usage.input_tokens + usage.cache_creation_input_tokens + usage.cache_read_input_tokens
 
 
-def real_path(path: str, root: Path) -> str:
-    """The resolved path a shown or absolute path names, for comparing two names of one file."""
-    return str(safe_resolve(root / Path(path).expanduser()))
+def real_path(path: str, root: Path, expand_user: Callable[[str], str]) -> str:
+    """The resolved path a shown or absolute path names, for comparing two names of one file; a leading `~` is
+    written out by `expand_user`."""
+    return str(safe_resolve(root / expand_user(path)))
 
 
 def count_for(findings: Mapping[str, FindingTally], path: str, root: Path) -> FindingTally | None:

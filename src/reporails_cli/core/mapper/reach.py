@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 from collections import defaultdict
+from collections.abc import Callable
 from pathlib import Path
 
 from reporails_cli.core.mapper.imports import import_refs, import_target
@@ -27,11 +28,13 @@ def _candidates(text: str, tokens: list[str]) -> list[tuple[str, bool]]:
     return [(r, imp) for r, imp in refs if r]
 
 
-def _resolve(ref: str, imp: bool, file_path: Path, root: Path, root_real: Path) -> str | None:
+def _resolve(
+    ref: str, imp: bool, file_path: Path, root: Path, root_real: Path, expand_user: Callable[[str], str]
+) -> str | None:
     """The posix path (in `root`'s own form) `ref` names, or None when it names nothing inside `root`."""
     if "://" in ref or ref.startswith(("#", "mailto:")) or any(c in ref for c in "*?<>|{}\n\t ") or ref.startswith("~"):
         return None
-    options = [import_target(ref, file_path)] if imp else [file_path.parent / ref]
+    options = [import_target(ref, file_path, expand_user)] if imp else [file_path.parent / ref]
     if not os.path.isabs(ref):
         options.append(root / ref)
     for option in options:
@@ -47,7 +50,7 @@ def _resolve(ref: str, imp: bool, file_path: Path, root: Path, root_real: Path) 
     return None
 
 
-def file_reach(file_path: Path, root: Path, tokens: list[str]) -> tuple[str, ...]:
+def file_reach(file_path: Path, root: Path, tokens: list[str], expand_user: Callable[[str], str]) -> tuple[str, ...]:
     """Sorted, deduped paths of existing files and folders in `root` that `file_path` points at."""
     try:
         text = read_file_text(file_path)
@@ -57,12 +60,12 @@ def file_reach(file_path: Path, root: Path, tokens: list[str]) -> tuple[str, ...
     found = {
         hit
         for ref, imp in _candidates(text, tokens)
-        if (hit := _resolve(ref, imp, file_path, root, root_real)) is not None
+        if (hit := _resolve(ref, imp, file_path, root, root_real, expand_user)) is not None
     }
     return tuple(sorted(found))[:MAX_REACH]
 
 
-def record_reach(ruleset_map: RulesetMap, root: Path) -> None:
+def record_reach(ruleset_map: RulesetMap, root: Path, expand_user: Callable[[str], str]) -> None:
     """Record each file's `reach` in place, from its atoms' backticked tokens, its links and its imports."""
     if not ruleset_map.files:
         return
@@ -70,4 +73,4 @@ def record_reach(ruleset_map: RulesetMap, root: Path) -> None:
     for atom in ruleset_map.atoms:
         tokens[atom.file_path].extend(atom.named_tokens)
     for rec in ruleset_map.files:
-        rec.reach = file_reach(Path(rec.path), root, tokens.get(rec.path, []))
+        rec.reach = file_reach(Path(rec.path), root, tokens.get(rec.path, []), expand_user)

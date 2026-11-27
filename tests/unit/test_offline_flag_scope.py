@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 
 from reporails_cli.core.mapper import daemon
 from reporails_cli.core.platform.config.bootstrap import offline_requested, run_offline
+from reporails_cli.core.platform.config.run_context import RunContext
 
 
 @pytest.mark.unit
@@ -38,13 +39,26 @@ def test_a_preset_offline_value_is_put_back(monkeypatch: pytest.MonkeyPatch) -> 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 @pytest.mark.skipif(not hasattr(os, "fork"), reason="the mapper daemon runs only where processes fork")
-def test_a_daemon_forked_during_an_offline_run_is_not_offline(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_daemon_forked_during_an_offline_run_serves_with_the_run_it_prepared(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("AILS_OFFLINE", raising=False)
-    seen: list[str | None] = []
-    monkeypatch.setattr(daemon, "is_daemon_running", lambda: False)
+    seen: list[str] = []
+    served_with: list[RunContext] = []
+    parent_run, child_run = RunContext(), RunContext()
+
+    def prepare_child() -> RunContext:
+        seen.append("prepared")
+        return child_run
+
+    def become_daemon(_transport: object, _fetch: object, run: RunContext) -> None:
+        seen.append("serving")
+        served_with.append(run)
+
+    monkeypatch.setattr(daemon, "is_daemon_running", lambda _run: False)
     monkeypatch.setattr(daemon.os, "fork", lambda: 0)
-    monkeypatch.setattr(daemon, "_become_daemon", lambda _t, _f, _r: seen.append(os.environ.get("AILS_OFFLINE")))
-    monkeypatch.setattr(daemon, "socket_path", lambda: Path(os.devnull + ".none"))
+    monkeypatch.setattr(daemon, "_become_daemon", become_daemon)
+    monkeypatch.setattr(daemon, "socket_path", lambda _run: Path(os.devnull + ".none"))
     with run_offline(True):
-        daemon._fork_daemon(None, None, None)  # type: ignore[arg-type]
-    assert seen == [None]
+        daemon._fork_daemon(None, None, parent_run, prepare_child)  # type: ignore[arg-type]
+    assert seen == ["prepared", "serving"]
+    assert served_with == [child_run]
+    assert served_with[0] is not parent_run

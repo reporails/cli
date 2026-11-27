@@ -146,7 +146,7 @@ def _loaded_types(run: RunContext, target: Path, files: list[Path], agents: list
         scanned = [f for f in files or get_all_scannable_files(run, target, agents=agents) if is_markdown_file(f)]
         types: dict[Path, str] = {}
         for agent in importing:
-            typed = classify_files(target, scanned, load_file_types(agent, config=run.project_config(target)))
+            typed = classify_files(target, scanned, load_file_types(run, agent, config=run.project_config(target)), run)
             for cf in typed:
                 types.setdefault(cf.path, cf.file_type)
     return types
@@ -234,7 +234,7 @@ def _place_named(
         owner, kind, listed_path = found
         if explicit and owner != effective_agent:
             continue
-        _append_file(out, owner, kind, listed_path)
+        _append_file(run, out, owner, kind, listed_path)
     return out
 
 
@@ -248,12 +248,13 @@ def _unlisted_named(filtered: list[DetectedAgent], exclusions: RunExclusions) ->
     return sorted(p for p in exclusions.named if p not in held and (is_markdown_file(p) or leaves_out(bare, p)))
 
 
-def _append_file(agents: list[DetectedAgent], owner: str, kind: str, path: Path) -> None:
+def _append_file(run: RunContext, agents: list[DetectedAgent], owner: str, kind: str, path: Path) -> None:
     """Add `path` to the `kind` list of the agent `owner`, adding that agent when it is absent."""
 
     holder = next((a for a in agents if a.agent_type.id == owner), None)
-    if holder is None and owner in get_known_agents():
-        holder = DetectedAgent(get_known_agents()[owner])
+    known = get_known_agents(run)
+    if holder is None and owner in known:
+        holder = DetectedAgent(known[owner])
         agents.append(holder)
     if holder is not None:
         getattr(holder, kind).append(path)
@@ -297,37 +298,38 @@ def apply_generic_scan(
 
     No-op (``([], {})``) when generic scanning is off and the run is not targeted.
     """
+    home = run.home().user_home
     named = {
-        normalize_finding_path(str(f), target): cf.file_type
+        normalize_finding_path(str(f), target, home=home): cf.file_type
         for f, cf in named_classes(instruction_files, exclusions).items()
     }
     if not generic_scanning and not targeted:
         return [], named
 
     try:
-        file_types = load_file_types(agent, config=run.project_config(target))
+        file_types = load_file_types(run, agent, config=run.project_config(target))
         with shared_dir_listings():
             classified = classify_files(
-                target, list(instruction_files), file_types, generic_scanning=True, exclusions=exclusions
+                target, list(instruction_files), file_types, run, generic_scanning=True, exclusions=exclusions
             )
     except (OSError, ValueError) as err:
         logger.warning("Generic scanning skipped: %s", err)
         return [], named
 
     ft_by_path = {
-        normalize_finding_path(str(cf.path), target): cf.file_type
+        normalize_finding_path(str(cf.path), target, home=home): cf.file_type
         for cf in classified
         if generic_scanning or cf.file_type == GENERIC_TYPE_NAME
     }
     if not generic_scanning:
         ft_by_path = {**named, **ft_by_path}
-    seen = {normalize_finding_path(str(p), target) for p in instruction_files}
+    seen = {normalize_finding_path(str(p), target, home=home) for p in instruction_files}
     import_extra = [
         cf.path
         for cf in classified
         if generic_scanning
         and cf.file_type == GENERIC_TYPE_NAME
-        and normalize_finding_path(str(cf.path), target) not in seen
+        and normalize_finding_path(str(cf.path), target, home=home) not in seen
     ]
     return import_extra, ft_by_path
 
@@ -396,13 +398,13 @@ def stamp_file_agents(ruleset_map: RulesetMap, detected_agents: list[DetectedAge
             record.agent = owner
 
 
-def _apply_run_context(ruleset_map: RulesetMap, stamp: MapStamp, target: Path) -> None:
+def _apply_run_context(run: RunContext, ruleset_map: RulesetMap, stamp: MapStamp, target: Path) -> None:
     """Record skill membership for the run's agents, stamp each file's owning agent, and give each
     `standalone` file the loading of a file nothing loads."""
 
     agents = [a.agent_type.id for a in stamp.agents or () if a.agent_type.id != "generic"]
-    record_skills(ruleset_map, agents, target)
-    record_reach(ruleset_map, target)
+    record_skills(ruleset_map, agents, target, run)
+    record_reach(ruleset_map, target, run.expand_user)
     stamp_file_agents(ruleset_map, stamp.agents, target)
     for record in ruleset_map.files:
         if safe_resolve(target / record.path) not in stamp.standalone:
@@ -422,7 +424,7 @@ def map_instruction_files(
     instruction_files: list[Path],
     *,
     progress: Callable[[str], None] | None = None,
-    spawn_daemon: bool = True,
+    prepare_child: Callable[[], RunContext] | None = None,
     stamp: MapStamp,
     mapper: MapperConfig,
     daemon: DaemonTransport,
@@ -438,12 +440,11 @@ def map_instruction_files(
     state, "Loading tools...") so a caller can drive a spinner; it defaults to a no-op for
     headless surfaces like MCP.
 
-    ``spawn_daemon`` controls whether a cache-miss may fork a new daemon process. The CLI
-    (default ``True``) keeps its eager-warmup spawn behavior. A caller that must not fork from
-    inside its own process (the MCP server, running inside a multi-threaded asyncio event
-    loop) passes ``spawn_daemon=False``: it attaches to an already-running daemon when one
-    answers a ping, else maps in-process directly -- it never calls ``ensure_daemon`` /
-    ``start_daemon``.
+    ``prepare_child`` lets a cache-miss fork a new daemon process: the forked child calls it once
+    and serves with the run it returns. A caller that must not fork from inside its own process
+    (the MCP server, running inside a multi-threaded asyncio event loop) leaves it ``None``: it
+    attaches to an already-running daemon when one answers a ping, else maps in-process directly --
+    it never calls ``ensure_daemon`` / ``start_daemon``.
 
     ``stamp.agents`` is discovery's resolved per-agent file ownership (the same ``filtered``
     list ``resolve_agent_filters`` returns) -- when given, every returned file record's
@@ -456,20 +457,20 @@ def map_instruction_files(
         emit = progress if progress is not None else (lambda _msg: None)
 
         full_cache = FullMapCache(run.home().cache_dir)
-        identity = compute_identity(list(instruction_files), root=target, segmentation=mapper.segmentation)
+        identity = compute_identity(list(instruction_files), run, root=target, segmentation=mapper.segmentation)
         cached = full_cache.get(identity)
         if cached is not None:
-            _apply_run_context(cached, stamp, target)
+            _apply_run_context(run, cached, stamp, target)
             return cached
 
-        daemon_status = _resolve_daemon(run, daemon, emit, models.fetch, spawn_daemon=spawn_daemon)
+        daemon_status = _resolve_daemon(run, daemon, emit, models.fetch, prepare_child)
 
         ruleset_map = _map_via_daemon_or_process(
             run, daemon, daemon_status, list(instruction_files), target, models, mapper_cfg=mapper, emit=emit
         )
         if ruleset_map is not None:
             full_cache.put(identity, ruleset_map)  # the map as mapped; a later run with other agents decides again
-            _apply_run_context(ruleset_map, stamp, target)
+            _apply_run_context(run, ruleset_map, stamp, target)
         return ruleset_map
 
 
@@ -478,23 +479,22 @@ def _resolve_daemon(
     transport: DaemonTransport,
     emit: Callable[[str], None],
     fetch: HttpGet,
-    *,
-    spawn_daemon: bool = True,
+    prepare_child: Callable[[], RunContext] | None,
 ) -> DaemonStatus:
-    """Attach to (or, when allowed, start) the global mapper daemon; return its status.
+    """Attach to (or, when ``prepare_child`` is given, start) the global mapper daemon; return its status.
 
-    When ``spawn_daemon`` is False this only ever attaches to an already-running daemon
+    Without ``prepare_child`` this only ever attaches to an already-running daemon
     (a live ping) -- it never calls ``ensure_daemon``/``start_daemon``, so it cannot fork
     a child process from inside a caller (like the MCP server) that must not fork.
     """
-    if not spawn_daemon:
+    if prepare_child is None:
         try:
-            pong = ping(transport) if is_daemon_running() else None
+            pong = ping(transport, run) if is_daemon_running(run) else None
             attached = serves_this_code(pong)
             if pong is not None and not attached and runs_older_code(pong):
                 # Left over from an older version: retire it so it does not linger; the next
                 # check that may start a daemon starts this version's.
-                retire_daemon(transport, pong.get("pid"))
+                retire_daemon(transport, run, pong.get("pid"))
         except OSError:
             attached = False
         if not attached:
@@ -503,7 +503,7 @@ def _resolve_daemon(
         return DaemonStatus.ATTACHED
 
     try:
-        status = ensure_daemon(transport, fetch, run, emit=emit)
+        status = ensure_daemon(transport, fetch, run, prepare_child, emit=emit)
     except (ImportError, OSError):
         return DaemonStatus.UNAVAILABLE
 
@@ -537,18 +537,18 @@ def _map_via_daemon_or_process(
         # serves for this run. In-process stays the fallback below only when the daemon is
         # UNAVAILABLE or the round-trip returns None.
         ruleset_map: RulesetMap | None = map_ruleset_via_daemon(
-            transport, files, target, mapper_cfg.segmentation, progress=emit
+            transport, run, files, target, mapper_cfg.segmentation, progress=emit
         )
         if ruleset_map is not None:
             return ruleset_map
         emit("Restarting Reporails...")
 
     emit("Loading tools...")
-    return _map_in_process(run.home().cache_dir, files, target, mapper_cfg.segmentation, models, progress=emit)
+    return _map_in_process(run, files, target, mapper_cfg.segmentation, models, progress=emit)
 
 
 def _map_in_process(
-    cache_dir: Path,
+    run: RunContext,
     instruction_files: list[Path],
     root: Path,
     segmentation: str,
@@ -580,9 +580,10 @@ def _map_in_process(
 
         with quiet_loggers(noisy_loggers):
             return map_ruleset(
+                run,
                 list(instruction_files),
                 root=root,
-                cache_dir=cache_dir,
+                cache_dir=run.home().cache_dir,
                 segmentation=segmentation,
                 models=models,
                 progress=progress,

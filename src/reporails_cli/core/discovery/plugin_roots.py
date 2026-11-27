@@ -16,16 +16,18 @@ import json
 import os
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.discovery.walk import Pruner, child_real, list_dir
-from reporails_cli.core.platform.config.bootstrap import claude_plugins_dir
-from reporails_cli.core.platform.config.claude_settings import enabled_plugins
 from reporails_cli.core.platform.contract.errors import InstalledPluginsUnreadableError
 from reporails_cli.core.platform.contract.glob_pattern import escape_glob
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_object, pattern_list
 from reporails_cli.core.platform.dto.discovery import ListedEntry
 from reporails_cli.core.platform.utils.file_read import read_file_text
 from reporails_cli.core.platform.utils.utils import config_pattern_matches
+
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
 
 PLUGIN_SCOPE = "plugin"
 
@@ -167,22 +169,26 @@ def matches_plugin_pattern(
 
 
 def config_pattern_hits(
-    file_path: Path, rel: str, pattern: str, scan_root: Path, installed: Sequence[Path] = ()
+    run: RunContext, file_path: Path, rel: str, pattern: str, scan_root: Path, installed: Sequence[Path] = ()
 ) -> bool:
     """Whether a declared config pattern matches the file at `rel`; a plugin component pattern
     instead matches the file's path from the plugin root it sits under."""
 
     def match(subject: str, pat: str) -> bool:
-        return config_pattern_matches(subject, pat, full_path=file_path.as_posix())
+        return config_pattern_matches(
+            subject, pat, full_path=file_path.as_posix(), home=run.home().user_home, expand_user=run.expand_user
+        )
 
     plugin_hit = matches_plugin_pattern(file_path, scan_root, pattern, match, installed)
     return match(rel, pattern) if plugin_hit is None else plugin_hit
 
 
-def entry_pattern(path: Path, root: Path, patterns: list[str], installed: Sequence[Path] = ()) -> str | None:
+def entry_pattern(
+    run: RunContext, path: Path, root: Path, patterns: list[str], installed: Sequence[Path] = ()
+) -> str | None:
     """The first of `patterns` that `path` matches, anchored the way file-type `patterns` are; None when none does."""
     rel = path.relative_to(root).as_posix() if path.is_relative_to(root) else path.as_posix()
-    return next((p for p in patterns if config_pattern_hits(path, rel, p, root, installed)), None)
+    return next((p for p in patterns if config_pattern_hits(run, path, rel, p, root, installed)), None)
 
 
 def _install_records(registry: Path) -> dict[str, list[JsonObject]]:
@@ -225,13 +231,13 @@ def _enabled_by_default(plugin_root: Path) -> bool:
     return manifest.get("defaultEnabled") is not False
 
 
-def installed_plugin_roots(root: Path) -> list[tuple[str, Path]]:
+def installed_plugin_roots(run: RunContext, root: Path) -> list[tuple[str, Path]]:
     """`(plugin id, plugin root)` for each plugin installed for a session in `root` and enabled there, from
     Claude Code's `installed_plugins.json`; an install whose folder is gone is left out. A plugin no settings
     file names follows its manifest's `defaultEnabled`. A record that cannot be read raises
     `InstalledPluginsUnreadableError`."""
-    records = _install_records(claude_plugins_dir() / "installed_plugins.json")
-    switches = enabled_plugins(root)
+    records = _install_records(run.home().claude_plugins_dir / "installed_plugins.json")
+    switches = run.claude().enabled_plugins(root)
     found: list[tuple[str, Path]] = []
     for plugin_id, installs in sorted(records.items()):
         install = next((i for i in installs if _applies_to(i, root)), None)

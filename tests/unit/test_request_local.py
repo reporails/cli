@@ -103,7 +103,7 @@ class TestRequestWire:
 
         findings = [_finding("CORE:S:0007", "error", line=4), _finding("CORE:E:0006", "warning", line=2)]
         entries = local_entries(findings, frozenset(), frozenset(f.rule for f in findings), lambda rel: f"/p/{rel}")
-        fields = project_local(entries, ["a.md"], Path("/p"))
+        fields = project_local(entries, ["a.md"], Path("/p"), RunContext().home().user_home)
         decoded = msgpack.unpackb(encode_msgpack(fields)[1:], raw=False)
         assert [set(e) for e in decoded["local"]] == [{"r", "f", "l", "s", "k"}] * 2
         assert [e["r"] for e in decoded["local"]] == ["CORE:S:0007", "CORE:E:0006"]
@@ -114,7 +114,7 @@ class TestRequestWire:
         findings = [_finding("CORE:C:0005", "warning", line=n) for n in range(_MAX_LOCAL_ENTRIES + 2)]
         findings += [_finding("CORE:S:0056", "error", line=n) for n in (3, 4)]
         entries = local_entries(findings, frozenset(), frozenset(f.rule for f in findings), lambda rel: f"/p/{rel}")
-        sent = project_local(entries, ["/p/a.md"], Path("/p"))["local"]
+        sent = project_local(entries, ["/p/a.md"], Path("/p"), RunContext().home().user_home)["local"]
         assert len(sent) == _MAX_LOCAL_ENTRIES
         assert [e["l"] for e in sent if e["s"] == "error"] == [3, 4]
         assert sent[0]["s"] == "error"
@@ -196,7 +196,11 @@ class TestCodexOverLimit:
         )
 
         violations = run_mechanical_checks(
-            {"CODEX:E:0001": rule}, tmp_path, classified, exclusions=load_run_exclusions(RunContext(), tmp_path)
+            RunContext(),
+            {"CODEX:E:0001": rule},
+            tmp_path,
+            classified,
+            exclusions=load_run_exclusions(RunContext(), tmp_path),
         )
         assert len(violations) == 1
 
@@ -237,7 +241,11 @@ class TestCodexOverLimit:
         )
         assert (
             run_mechanical_checks(
-                {"CODEX:E:0001": rule}, tmp_path, classified, exclusions=load_run_exclusions(RunContext(), tmp_path)
+                RunContext(),
+                {"CODEX:E:0001": rule},
+                tmp_path,
+                classified,
+                exclusions=load_run_exclusions(RunContext(), tmp_path),
             )
             == []
         )

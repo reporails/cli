@@ -16,7 +16,7 @@ from reporails_cli.core.platform.dto.discovery import DetectedAgent
 def claimed_by_other(run: RunContext, path: Path, agent: str, target: Path) -> bool:
     """True when the file types of a known agent other than `agent` classify `path`."""
 
-    return is_listed_by(run, path, (other for other in get_known_agents() if other != agent), target)
+    return is_listed_by(run, path, (other for other in get_known_agents(run) if other != agent), target)
 
 
 def single_file_set(
@@ -34,7 +34,7 @@ def single_file_set(
         held = _held_spelling(agent, path, listed)
         if held is not None:
             return [held]
-    return [] if listing_agent(run, path, get_known_agents(), target) is not None else [path]
+    return [] if listing_agent(run, path, get_known_agents(run), target) is not None else [path]
 
 
 def loading_agent(run: RunContext, path: Path, target: Path) -> str | None:
@@ -42,7 +42,7 @@ def loading_agent(run: RunContext, path: Path, target: Path) -> str | None:
     known agent whose file types classify it, else None."""
 
     found = next((d.agent_type.id for d in detect_agents(run, target) if _holds(d, path)), None)
-    return found if found is not None else listing_agent(run, path, get_known_agents(), target)
+    return found if found is not None else listing_agent(run, path, get_known_agents(run), target)
 
 
 def _holds(agent: DetectedAgent, path: Path) -> bool:
@@ -66,14 +66,14 @@ def _held_spelling(agent: DetectedAgent, path: Path, prefer: Path) -> Path | Non
 def listed_spelling(run: RunContext, path: Path, target: Path) -> Path:
     """`path`, or the file it links to when only that file is listed by an agent."""
 
-    known = get_known_agents()
+    known = get_known_agents(run)
     return path if _listing_of(run, path, known, target) is not None else safe_resolve(path)
 
 
 def is_listed_file(run: RunContext, path: Path, target: Path) -> bool:
     """True when some known agent's file types classify `path` as an instruction, rule or config file under `target`."""
 
-    return is_listed_by(run, path, get_known_agents(), target)
+    return is_listed_by(run, path, get_known_agents(run), target)
 
 
 def is_listed_by(run: RunContext, path: Path, agents: Iterable[str], target: Path) -> bool:
@@ -124,8 +124,8 @@ def kind_of(run: RunContext, path: Path, agent: str, target: Path) -> str | None
 def _classified_kind(run: RunContext, path: Path, agent: str, target: Path) -> str | None:
     """Like `kind_of`, but raises OSError or ValueError when the agent's file types cannot be read."""
 
-    declarations = load_file_types(agent, config=run.project_config(target))
-    classified = classify_files(target, [path], declarations)
+    declarations = load_file_types(run, agent, config=run.project_config(target))
+    classified = classify_files(target, [path], declarations, run)
     if not classified:
         return None
     declaration = next((d for d in declarations if d.name == classified[0].file_type), None)

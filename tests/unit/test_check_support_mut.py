@@ -70,13 +70,18 @@ def test_generic_scan_passes_scanning_true(monkeypatch: pytest.MonkeyPatch) -> N
     captured: dict[str, object] = {}
 
     def fake_classify(
-        scan_root: Path, files: list[Path], file_types: list[object], generic_scanning: bool = False, exclusions=None
+        scan_root: Path,
+        files: list[Path],
+        file_types: list[object],
+        run: object,
+        generic_scanning: bool = False,
+        exclusions=None,
     ):
         captured["generic_scanning"] = generic_scanning
         return []
 
     monkeypatch.setattr("reporails_cli.core.pipeline.mapping.classify_files", fake_classify)
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.load_file_types", lambda agent, config: [])
+    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.load_file_types", lambda run, agent, config: [])
     apply_generic_scan(RunContext(), Path("/proj"), [], "claude", generic_scanning=True, targeted=False)
     assert captured["generic_scanning"] is True
 
@@ -94,9 +99,9 @@ def test_generic_scan_import_extra_filters(monkeypatch: pytest.MonkeyPatch) -> N
     ]
     monkeypatch.setattr(
         "reporails_cli.core.pipeline.mapping.classify_files",
-        lambda scan_root, files, file_types, generic_scanning=False, exclusions=None: classified,
+        lambda scan_root, files, file_types, run, generic_scanning=False, exclusions=None: classified,
     )
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.load_file_types", lambda agent, config: [])
+    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.load_file_types", lambda run, agent, config: [])
 
     import_extra, _ft_by_path = apply_generic_scan(
         RunContext(), target, instruction_files, "claude", generic_scanning=True, targeted=False

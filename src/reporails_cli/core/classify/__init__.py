@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.classify.content_format import detect_content_format
 from reporails_cli.core.classify.generic_type import STANDALONE_TYPE_NAME, make_generic_classified, named_classes
@@ -33,8 +34,12 @@ from reporails_cli.core.platform.dto.results import ProjectConfig
 from reporails_cli.core.platform.utils.file_read import read_file_text
 from reporails_cli.core.platform.utils.utils import is_loose_leaf_pattern
 
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
+
 
 def load_file_types(
+    run: RunContext,
     agent: str,
     rules_paths: list[Path] | None = None,
     config: ProjectConfig | None = None,
@@ -46,6 +51,7 @@ def load_file_types(
     `agents.<id>.fallback_filenames` into the matching FileTypeDeclarations.
 
     Args:
+        run: The run whose agent configs are read
         agent: Agent identifier (e.g., "claude")
         rules_paths: Optional rules directories to search first
         config: Optional project config whose surface overrides are merged in
@@ -53,7 +59,7 @@ def load_file_types(
     Returns:
         List of FileTypeDeclaration, empty if no config found
     """
-    file_types_data = load_config_file_types(agent, rules_paths)
+    file_types_data = load_config_file_types(run, agent, rules_paths)
     if file_types_data is None:
         return []
     decls = _parse_file_types(file_types_data)
@@ -193,6 +199,7 @@ def _classify_one(
     scan_root: Path,
     file_types: list[FileTypeDeclaration],
     ancestor_chain: set[Path],
+    run: RunContext,
     *,
     skills: Mapping[str, str] | None,
     ignored: frozenset[Path],
@@ -212,7 +219,7 @@ def _classify_one(
             (
                 pattern
                 for pattern in ft.patterns
-                if config_pattern_hits(file_path, rel, pattern, scan_root)
+                if config_pattern_hits(run, file_path, rel, pattern, scan_root)
                 and location_matches_mode(file_path, ft, ancestor_chain, pattern)
             ),
             None,
@@ -246,6 +253,7 @@ def _classify_unnamed(
     files: list[Path],
     scan_root: Path,
     file_types: list[FileTypeDeclaration],
+    run: RunContext,
     *,
     skills: Mapping[str, str] | None,
     ignored: frozenset[Path],
@@ -253,7 +261,7 @@ def _classify_unnamed(
     """The files that match a file type, each as its first match, in the order given."""
     ancestor_chain = _compute_ancestor_chain(scan_root)
     matches = (
-        _classify_one(file_path, scan_root, file_types, ancestor_chain, skills=skills, ignored=ignored)
+        _classify_one(file_path, scan_root, file_types, ancestor_chain, run, skills=skills, ignored=ignored)
         for file_path in files
     )
     return [cf for cf in matches if cf is not None]
@@ -263,6 +271,7 @@ def classify_files(
     scan_root: Path,
     files: list[Path],
     file_types: list[FileTypeDeclaration],
+    run: RunContext,
     *,
     generic_scanning: bool = False,
     skills: Mapping[str, str] | None = None,
@@ -289,6 +298,7 @@ def classify_files(
             ancestor-chain anchoring.
         files: Files to classify
         file_types: Type declarations from agent config
+        run: The run whose home folder and `~` expansion a `~` pattern is matched with
         generic_scanning: When True, extend with link-reachability pass
         skills: Skill folder of each file that sits in a skill, keyed by file path.
             When given, a file is typed `skills` only if it is a key, and carries its
@@ -311,7 +321,7 @@ def classify_files(
     named = named_classes(files, exclusions)
     ignored = ignored_paths(git_ignored, scan_root, files)
     classified = _classify_unnamed(
-        [f for f in files if f not in named], scan_root, file_types, skills=skills, ignored=ignored
+        [f for f in files if f not in named], scan_root, file_types, run, skills=skills, ignored=ignored
     )
     standalone = [cf for cf in named.values() if cf.file_type == STANDALONE_TYPE_NAME]
     loaded = classified + [cf for cf in named.values() if cf.file_type != STANDALONE_TYPE_NAME]

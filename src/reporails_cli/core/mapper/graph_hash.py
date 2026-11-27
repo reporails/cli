@@ -7,7 +7,6 @@ import json
 import threading
 from pathlib import Path
 
-from reporails_cli.core.platform.config.bootstrap import get_global_cache_dir
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue, as_object
 
 # ──────────────────────────────────────────────────────────────────
@@ -24,20 +23,20 @@ _SIDECAR_NAME = "fingerprint.json"
 _sidecar_lock = threading.RLock()
 
 
-def _sidecar_paths() -> list[Path]:
+def _sidecar_paths(cache_dir: Path) -> list[Path]:
     """Where the on-disk fingerprint sidecar lives: the user's global cache directory.
 
     Never the models directory: a run must not write into the installed package or a
     source checkout. The sidecar is keyed by each graph's full path, so one file serves
     every models location.
     """
-    return [get_global_cache_dir() / _SIDECAR_NAME]
+    return [cache_dir / _SIDECAR_NAME]
 
 
-def _load_sidecar() -> JsonObject:
+def _load_sidecar(cache_dir: Path) -> JsonObject:
     """Read the sidecar from disk; ``{}`` when no candidate path is readable."""
     with _sidecar_lock:
-        for path in _sidecar_paths():
+        for path in _sidecar_paths(cache_dir):
             try:
                 loaded: JsonValue = json.loads(path.read_text(encoding="utf-8"))
                 if isinstance(loaded, dict):
@@ -47,13 +46,13 @@ def _load_sidecar() -> JsonObject:
         return {}
 
 
-def _save_sidecar(sidecar: JsonObject) -> None:
+def _save_sidecar(cache_dir: Path, sidecar: JsonObject) -> None:
     """Best-effort persist of the sidecar — a perf cache only, never
     load-bearing for correctness (a write failure just costs the next process
     a re-hash)."""
     with _sidecar_lock:
         payload = json.dumps(sidecar)
-        for path in _sidecar_paths():
+        for path in _sidecar_paths(cache_dir):
             try:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(payload, encoding="utf-8")
@@ -67,8 +66,8 @@ def _hash_file_bytes(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def graph_content_hash(path: Path) -> str:
-    """sha256 hex digest of a graph/sidecar file's bytes.
+def graph_content_hash(path: Path, cache_dir: Path) -> str:
+    """sha256 hex digest of a graph/sidecar file's bytes, memoized in the sidecar under `cache_dir`.
 
     Memoized on disk: the on-disk sidecar (:func:`_load_sidecar` / :func:`_save_sidecar`) is
     keyed by (path, size, mtime), so the hash is computed once per install, not once per
@@ -80,11 +79,11 @@ def graph_content_hash(path: Path) -> str:
     st = path.stat()
     with _sidecar_lock:
         key = str(path)
-        sidecar = _load_sidecar()
+        sidecar = _load_sidecar(cache_dir)
         entry = as_object(sidecar.get(key))
         if entry and entry.get("size") == st.st_size and entry.get("mtime") == st.st_mtime:
             return str(entry["digest"])
         digest = _hash_file_bytes(path)
         sidecar[key] = {"size": st.st_size, "mtime": st.st_mtime, "digest": digest}
-        _save_sidecar(sidecar)
+        _save_sidecar(cache_dir, sidecar)
         return digest

@@ -197,7 +197,7 @@ def get_plan(file_path: Path) -> Plan | None:
 
 
 def check_conformance(
-    file_path: Path, ruleset_map: RulesetMap | None, new_text: str, scan_root: Path | None
+    file_path: Path, ruleset_map: RulesetMap | None, new_text: str, scan_root: Path | None, home: Path
 ) -> JsonObject | None:
     """The `conformance` block for `file_path`: its current `new_text` and `ruleset_map` judged
     against the plan its brief listed, `{ok, deviations}`. `None` when the file was never briefed."""
@@ -210,7 +210,7 @@ def check_conformance(
     found = check_plan(plan, {key: split_lines(snap.text)[0]}, {key: split_lines(new_text)[0]}, {key: atoms})
     deviations: list[JsonValue] = [
         {
-            "file": normalize_finding_path(d.file, scan_root) if scan_root is not None else d.file,
+            "file": normalize_finding_path(d.file, scan_root, home=home) if scan_root is not None else d.file,
             "line": d.line,
             "op": d.op,
             "rule": d.rule,

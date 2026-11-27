@@ -185,9 +185,10 @@ class XrayServer:
     def _build_view(self, session: XraySession, picked: SessionPick) -> XrayView:
         """The session's view of what it has read; the session hands back the view it built last while nothing it reads
         changed, so a poll that finds nothing new holds the lock for the time of that check only."""
+        run = RunContext()
         with self._view_lock:
-            session.refresh()
-            return session.view(RunContext(), self._findings, self._launch, picked)
+            session.refresh(run)
+            return session.view(run, self._findings, self._launch, picked)
 
     def _payload(self, session_id: str, view: XrayView) -> JsonObject:
         """The JSON of `view`, kept with the view it was made from, so a view handed out again is not turned to JSON
@@ -225,7 +226,7 @@ class XrayServer:
             if session_id == self._opened.transcript.stem:
                 transcript: Path | None = self._opened.transcript
             else:
-                transcript = known_session(self._root, session_id)
+                transcript = known_session(RunContext(), self._root, session_id)
             if transcript is None:
                 return None
             self._sessions[session_id] = XraySession(self._root, transcript)
@@ -239,7 +240,7 @@ class XrayServer:
         chosen = await self._session_of(request)
         if isinstance(chosen, JSONResponse):
             return chosen
-        entries = await run_in_threadpool(session_entries, self._root)
+        entries = await run_in_threadpool(session_entries, RunContext(), self._root)
         return JSONResponse(
             {"session": chosen[0], "sessions": [entry.to_json() for entry in entries]}, headers=NO_STORE
         )
@@ -428,7 +429,7 @@ class XrayServer:
             checked = self._check_path(str(target), run)
             if isinstance(checked, Refusal):
                 return _refused(400, checked.text)
-            found = file_findings(checked, target)
+            found = file_findings(checked, target, run.home().user_home)
             key = self._key(target)
             with self._view_lock:
                 self._findings[key] = tally_of(found)
@@ -458,18 +459,17 @@ class XrayServer:
     def _launch_outcome(self) -> tuple[XrayCheck, dict[str, FindingTally]]:
         """The launch check's state and the tally of every file it covers; a failed check is refused with its text,
         and neither the home folder nor a folder holding it is checked as a project."""
-        home = home_folder()
-        if home is not None and home.is_relative_to(self._root):
+        run = RunContext(git_check_ignore())
+        if home_folder(run.home().user_home).is_relative_to(self._root):
             return XrayCheck("refused", HOME_SKIPPED), {}
         try:
-            run = RunContext(git_check_ignore())
             refusal = server_gate(run, "xray", partial(handshake, tier=run.tier(), fetch=http_get))
             if refusal is not None:
                 return XrayCheck("refused", refusal.text), {}
             checked = self._check_path(str(self._root), run)
             if isinstance(checked, Refusal):
                 return XrayCheck("refused", checked.text), {}
-            return XrayCheck("done", None), tallies_by_file(checked)
+            return XrayCheck("done", None), tallies_by_file(checked, run.home().user_home)
         except Exception as err:  # pylint: disable=broad-exception-caught  # thread boundary: any failure lands as refused
             logger.warning("the launch check failed: %s", err)
             return XrayCheck("refused", str(err)), {}

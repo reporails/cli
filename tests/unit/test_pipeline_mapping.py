@@ -3,7 +3,7 @@
 Pins two behaviours:
 
   - the whole-map cache lookup must short-circuit BEFORE any daemon resolution
-    (a cache hit never touches `ensure_daemon`), and a caller that passes `spawn_daemon=False`
+    (a cache hit never touches `ensure_daemon`), and a caller that passes no `prepare_child`
     (the MCP server, which must never fork from inside a multi-threaded asyncio process)
     must never call `ensure_daemon`/`start_daemon` -- it only attaches to an already-running
     daemon or maps in-process.
@@ -97,6 +97,7 @@ def test_cache_hit_short_circuits_before_daemon_resolution(monkeypatch):
         [Path("/proj/CLAUDE.md")],
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
+        prepare_child=RunContext,
         models=no_models(),
         stamp=MapStamp(),
     )
@@ -107,10 +108,10 @@ def test_cache_hit_short_circuits_before_daemon_resolution(monkeypatch):
 @pytest.mark.unit
 @pytest.mark.subsys_map
 def test_mcp_path_never_spawns_a_daemon_when_none_is_running(monkeypatch):
-    """`spawn_daemon=False` with no daemon running maps in-process, never calling
+    """No `prepare_child` with no daemon running maps in-process, never calling
     `ensure_daemon`/`start_daemon` (the MCP server must not fork from its own process)."""
     _patch_config_and_cache(monkeypatch, cache_hit=None)
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda: False)
+    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda _run: False)
     monkeypatch.setattr("reporails_cli.core.pipeline.mapping.ensure_daemon", _boom)
     monkeypatch.setattr("reporails_cli.core.mapper.daemon.start_daemon", _boom)
     monkeypatch.setattr("reporails_cli.core.pipeline.mapping._map_in_process", lambda *_a, **_k: IN_PROCESS_MAP)
@@ -119,7 +120,6 @@ def test_mcp_path_never_spawns_a_daemon_when_none_is_running(monkeypatch):
         RunContext(),
         Path("/proj"),
         [Path("/proj/CLAUDE.md")],
-        spawn_daemon=False,
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
@@ -132,12 +132,14 @@ def test_mcp_path_never_spawns_a_daemon_when_none_is_running(monkeypatch):
 @pytest.mark.unit
 @pytest.mark.subsys_map
 def test_mcp_path_attaches_to_an_already_running_daemon(monkeypatch):
-    """`spawn_daemon=False` with a live daemon attaches and maps via it -- no spawn call."""
+    """No `prepare_child` with a live daemon attaches and maps via it -- no spawn call."""
     _patch_config_and_cache(monkeypatch, cache_hit=None)
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda: True)
+    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda _run: True)
     from reporails_cli.core.mapper.daemon import code_identity
 
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.ping", lambda _t: {"ok": True, "code": code_identity()})
+    monkeypatch.setattr(
+        "reporails_cli.core.pipeline.mapping.ping", lambda _t, _run: {"ok": True, "code": code_identity()}
+    )
     monkeypatch.setattr("reporails_cli.core.pipeline.mapping.ensure_daemon", _boom)
     monkeypatch.setattr("reporails_cli.core.pipeline.mapping.map_ruleset_via_daemon", lambda *_a, **_k: DAEMON_MAP)
 
@@ -145,7 +147,6 @@ def test_mcp_path_attaches_to_an_already_running_daemon(monkeypatch):
         RunContext(),
         Path("/proj"),
         [Path("/proj/CLAUDE.md")],
-        spawn_daemon=False,
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
@@ -169,9 +170,11 @@ def test_mcp_path_maps_in_process_beside_a_daemon_running_other_code(monkeypatch
     linger; a newer version's is left to that version."""
     _patch_config_and_cache(monkeypatch, cache_hit=None)
     stops: list[object] = []
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda: True)
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.retire_daemon", lambda _t, pid: bool(stops.append(pid)))
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.ping", lambda _t: pong)
+    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda _run: True)
+    monkeypatch.setattr(
+        "reporails_cli.core.pipeline.mapping.retire_daemon", lambda _t, _run, pid: bool(stops.append(pid))
+    )
+    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.ping", lambda _t, _run: pong)
     monkeypatch.setattr("reporails_cli.core.pipeline.mapping.map_ruleset_via_daemon", _boom)
     monkeypatch.setattr("reporails_cli.core.pipeline.mapping._map_in_process", lambda *_a, **_k: IN_PROCESS_MAP)
 
@@ -179,7 +182,6 @@ def test_mcp_path_maps_in_process_beside_a_daemon_running_other_code(monkeypatch
         RunContext(),
         Path("/proj"),
         [Path("/proj/CLAUDE.md")],
-        spawn_daemon=False,
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
@@ -201,14 +203,14 @@ def test_cli_path_replaces_a_daemon_left_by_an_older_version(monkeypatch, pong):
 
     running = [True]
     calls: list[str] = []
-    monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.is_daemon_running", lambda: running[-1])
+    monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.is_daemon_running", lambda _run: running[-1])
 
-    def _retire(_t: object, pid: object) -> bool:
+    def _retire(_t: object, _run: object, pid: object) -> bool:
         calls.append(f"retire {pid}")
         running.append(False)
         return True
 
-    def _start(_t: object, _fetch: object, _run: object) -> int:
+    def _start(_t: object, _fetch: object, _run: object, _prepare: object) -> int:
         calls.append("start")
         running.append(True)
         return 2
@@ -216,9 +218,11 @@ def test_cli_path_replaces_a_daemon_left_by_an_older_version(monkeypatch, pong):
     monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.retire_daemon", _retire)
     monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.start_daemon", _start)
     pongs = iter([pong])
-    monkeypatch.setattr(daemon_client, "ping", lambda _t: next(pongs, {"ok": True}))
+    monkeypatch.setattr(daemon_client, "ping", lambda _t, _run: next(pongs, {"ok": True}))
 
-    assert daemon_client.ensure_daemon(FakeDaemonTransport(), no_fetch, RunContext()) == DaemonStatus.STARTED
+    assert (
+        daemon_client.ensure_daemon(FakeDaemonTransport(), no_fetch, RunContext(), RunContext) == DaemonStatus.STARTED
+    )
     assert calls == [f"retire {pong.get('pid')}", "start"]
 
 
@@ -230,13 +234,16 @@ def test_cli_path_leaves_an_older_daemon_that_does_not_exit(monkeypatch):
     from reporails_cli.core.mapper import daemon_client
     from reporails_cli.core.mapper.daemon_client import DaemonStatus
 
-    monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.is_daemon_running", lambda: True)
-    monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.retire_daemon", lambda _t, _pid: False)
-    monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.daemon_pid", lambda: _OLDER[0]["pid"])
+    monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.is_daemon_running", lambda _run: True)
+    monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.retire_daemon", lambda _t, _run, _pid: False)
+    monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.daemon_pid", lambda _run: _OLDER[0]["pid"])
     monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.start_daemon", _boom)
-    monkeypatch.setattr(daemon_client, "ping", lambda _t: _OLDER[0])
+    monkeypatch.setattr(daemon_client, "ping", lambda _t, _run: _OLDER[0])
 
-    assert daemon_client.ensure_daemon(FakeDaemonTransport(), no_fetch, RunContext()) == DaemonStatus.UNAVAILABLE
+    assert (
+        daemon_client.ensure_daemon(FakeDaemonTransport(), no_fetch, RunContext(), RunContext)
+        == DaemonStatus.UNAVAILABLE
+    )
 
 
 @pytest.mark.unit
@@ -247,14 +254,16 @@ def test_cli_path_attaches_when_a_check_beside_it_already_replaced_the_older_dae
     from reporails_cli.core.mapper import daemon_client
     from reporails_cli.core.mapper.daemon_client import DaemonStatus
 
-    monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.is_daemon_running", lambda: True)
-    monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.retire_daemon", lambda _t, _pid: False)
-    monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.daemon_pid", lambda: 999)
-    monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.start_daemon", lambda _t, _f, _r: 999)
+    monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.is_daemon_running", lambda _run: True)
+    monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.retire_daemon", lambda _t, _run, _pid: False)
+    monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.daemon_pid", lambda _run: 999)
+    monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.start_daemon", lambda _t, _f, _r, _p: 999)
     pongs = iter([_OLDER[0]])
-    monkeypatch.setattr(daemon_client, "ping", lambda _t: next(pongs, {"ok": True}))
+    monkeypatch.setattr(daemon_client, "ping", lambda _t, _run: next(pongs, {"ok": True}))
 
-    assert daemon_client.ensure_daemon(FakeDaemonTransport(), no_fetch, RunContext()) == DaemonStatus.STARTED
+    assert (
+        daemon_client.ensure_daemon(FakeDaemonTransport(), no_fetch, RunContext(), RunContext) == DaemonStatus.STARTED
+    )
 
 
 @pytest.mark.unit
@@ -263,12 +272,15 @@ def test_cli_path_leaves_a_newer_version_s_daemon_to_that_version(monkeypatch):
     from reporails_cli.core.mapper import daemon_client
     from reporails_cli.core.mapper.daemon_client import DaemonStatus
 
-    monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.is_daemon_running", lambda: True)
+    monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.is_daemon_running", lambda _run: True)
     monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.retire_daemon", _boom)
     monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.start_daemon", _boom)
-    monkeypatch.setattr(daemon_client, "ping", lambda _t: _NEWER)
+    monkeypatch.setattr(daemon_client, "ping", lambda _t, _run: _NEWER)
 
-    assert daemon_client.ensure_daemon(FakeDaemonTransport(), no_fetch, RunContext()) == DaemonStatus.UNAVAILABLE
+    assert (
+        daemon_client.ensure_daemon(FakeDaemonTransport(), no_fetch, RunContext(), RunContext)
+        == DaemonStatus.UNAVAILABLE
+    )
 
 
 @pytest.mark.unit
@@ -279,11 +291,13 @@ def test_cli_path_queues_on_a_daemon_too_busy_to_answer_the_ping(monkeypatch):
     from reporails_cli.core.mapper import daemon_client
     from reporails_cli.core.mapper.daemon_client import DaemonStatus
 
-    monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.is_daemon_running", lambda: True)
+    monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.is_daemon_running", lambda _run: True)
     monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.start_daemon", _boom)
-    monkeypatch.setattr(daemon_client, "ping", lambda _t: None)
+    monkeypatch.setattr(daemon_client, "ping", lambda _t, _run: None)
 
-    assert daemon_client.ensure_daemon(FakeDaemonTransport(), no_fetch, RunContext()) == DaemonStatus.ATTACHED
+    assert (
+        daemon_client.ensure_daemon(FakeDaemonTransport(), no_fetch, RunContext(), RunContext) == DaemonStatus.ATTACHED
+    )
 
 
 @pytest.mark.unit
@@ -298,7 +312,7 @@ def test_a_map_from_a_daemon_running_other_code_is_refused(monkeypatch, code):
 
     assert (
         daemon_client.map_ruleset_via_daemon(
-            FakeDaemonTransport(reply), [Path("/proj/CLAUDE.md")], Path("/proj"), "legacy"
+            FakeDaemonTransport(reply), RunContext(), [Path("/proj/CLAUDE.md")], Path("/proj"), "legacy"
         )
         is None
     )
@@ -312,7 +326,7 @@ def test_daemon_ping_reports_the_code_it_maps_with() -> None:
     from reporails_cli.core.mapper.daemon import code_identity
     from reporails_cli.core.mapper.daemon_server import _dispatch
 
-    pong = _dispatch({"cmd": "ping"}, None, threading.Event())
+    pong = _dispatch({"cmd": "ping"}, None, RunContext(), threading.Event())
     assert pong["code"] == code_identity()
     assert code_identity().endswith(
         f"+map{__import__('reporails_cli.core.mapper.map_cache', fromlist=['x']).CACHE_VERSION}"
@@ -336,6 +350,7 @@ def test_daemon_round_trip_failure_falls_back_to_in_process(monkeypatch):
         [Path("/proj/CLAUDE.md")],
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
+        prepare_child=RunContext,
         models=no_models(),
         stamp=MapStamp(),
     )
@@ -362,6 +377,7 @@ def test_daemon_starting_routes_to_daemon(monkeypatch):
         [Path("/proj/CLAUDE.md")],
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
+        prepare_child=RunContext,
         models=no_models(),
         stamp=MapStamp(),
     )
@@ -389,6 +405,7 @@ def test_daemon_unavailable_maps_in_process(monkeypatch, status_name):
         [Path("/proj/CLAUDE.md")],
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
+        prepare_child=RunContext,
         models=no_models(),
         stamp=MapStamp(),
     )
@@ -405,9 +422,7 @@ def test_in_process_mapper_raises_returns_none_and_warns(monkeypatch, caplog):
     _fake_cache_dir(monkeypatch)
 
     with caplog.at_level(logging.WARNING, logger="reporails_cli.core.pipeline.mapping"):
-        result = mapping._map_in_process(
-            Path("/cache"), [Path("/proj/CLAUDE.md")], Path("/proj"), "legacy", no_models()
-        )
+        result = mapping._map_in_process(RunContext(), [Path("/proj/CLAUDE.md")], Path("/proj"), "legacy", no_models())
 
     assert result is None
     assert any("In-process mapper unavailable" in r.message for r in caplog.records)
@@ -427,9 +442,7 @@ def test_in_process_mapper_warning_never_repeats_exception_text(monkeypatch, cap
     _fake_cache_dir(monkeypatch)
 
     with caplog.at_level(logging.DEBUG, logger="reporails_cli.core.pipeline.mapping"):
-        result = mapping._map_in_process(
-            Path("/cache"), [Path("/proj/CLAUDE.md")], Path("/proj"), "legacy", no_models()
-        )
+        result = mapping._map_in_process(RunContext(), [Path("/proj/CLAUDE.md")], Path("/proj"), "legacy", no_models())
 
     assert result is None
     warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
@@ -452,7 +465,7 @@ def test_in_process_mapper_restores_logger_levels_after_success(monkeypatch):
     monkeypatch.setattr("reporails_cli.core.mapper.pipeline.map_ruleset", lambda *_a, **_k: MAP_RESULT)
     _fake_cache_dir(monkeypatch)
 
-    result = mapping._map_in_process(Path("/cache"), [Path("/proj/CLAUDE.md")], Path("/proj"), "legacy", no_models())
+    result = mapping._map_in_process(RunContext(), [Path("/proj/CLAUDE.md")], Path("/proj"), "legacy", no_models())
 
     assert result is MAP_RESULT
     assert quieted_logger.level == logging.DEBUG
@@ -461,7 +474,7 @@ def test_in_process_mapper_restores_logger_levels_after_success(monkeypatch):
 def _capture_in_process_map(monkeypatch, sink: dict) -> None:
     """Stand in for the real in-process `map_ruleset`, recording the kwargs it was handed."""
 
-    def _capture(paths: list[Path], **kwargs: object) -> str:
+    def _capture(_run: object, paths: list[Path], **kwargs: object) -> str:
         sink["paths"] = list(paths)
         sink.update(kwargs)
         return IN_PROCESS_MAP
@@ -482,7 +495,7 @@ def test_in_process_fallback_maps_against_the_project_root(monkeypatch):
     `validate` without a warm daemon and on every Windows run.
     """
     _patch_config_and_cache(monkeypatch, cache_hit=None)
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda: False)
+    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda _run: False)
     seen: dict = {}
     _capture_in_process_map(monkeypatch, seen)
 
@@ -491,7 +504,6 @@ def test_in_process_fallback_maps_against_the_project_root(monkeypatch):
         RunContext(),
         target,
         [target / ".cursor/rules/style.mdc"],
-        spawn_daemon=False,
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
@@ -517,21 +529,24 @@ def test_daemon_and_in_process_arms_receive_the_same_root(monkeypatch):
     _patch_config_and_cache(monkeypatch, cache_hit=None)
     daemon_roots: list[Path] = []
 
-    def _via_daemon(_transport: object, paths: list[Path], root: Path, segmentation: str, progress=None) -> str:
+    def _via_daemon(
+        _transport: object, _run: object, paths: list[Path], root: Path, segmentation: str, progress=None
+    ) -> str:
         daemon_roots.append(root)
         return DAEMON_MAP
 
     from reporails_cli.core.mapper.daemon import code_identity
 
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda: True)
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.ping", lambda _t: {"ok": True, "code": code_identity()})
+    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda _run: True)
+    monkeypatch.setattr(
+        "reporails_cli.core.pipeline.mapping.ping", lambda _t, _run: {"ok": True, "code": code_identity()}
+    )
     monkeypatch.setattr("reporails_cli.core.pipeline.mapping.map_ruleset_via_daemon", _via_daemon)
     assert (
         mapping.map_instruction_files(
             RunContext(),
             target,
             files,
-            spawn_daemon=False,
             mapper=MapperConfig(),
             daemon=FakeDaemonTransport(),
             models=no_models(),
@@ -540,7 +555,7 @@ def test_daemon_and_in_process_arms_receive_the_same_root(monkeypatch):
         is DAEMON_MAP
     )
 
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda: False)
+    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda _run: False)
     seen: dict = {}
     _capture_in_process_map(monkeypatch, seen)
     assert (
@@ -548,7 +563,6 @@ def test_daemon_and_in_process_arms_receive_the_same_root(monkeypatch):
             RunContext(),
             target,
             files,
-            spawn_daemon=False,
             mapper=MapperConfig(),
             daemon=FakeDaemonTransport(),
             models=no_models(),
@@ -570,10 +584,10 @@ def test_retire_daemon_leaves_a_daemon_started_since_the_ping(monkeypatch, tmp_p
 
     monkeypatch.setattr(daemon.sys, "platform", "linux")
     (tmp_path / "mapper.pid").write_text("200")
-    monkeypatch.setattr(daemon, "pid_path", lambda: tmp_path / "mapper.pid")
+    monkeypatch.setattr(daemon, "pid_path", lambda _run: tmp_path / "mapper.pid")
     transport = FakeDaemonTransport({"ok": True})
 
-    assert daemon.retire_daemon(transport, 100) is False
+    assert daemon.retire_daemon(transport, RunContext(), 100) is False
     assert transport.exchanges == []  # the daemon now holding the files was never asked
 
 
@@ -592,14 +606,14 @@ def test_retire_daemon_waits_for_the_answering_daemon_to_exit(monkeypatch, tmp_p
 
     monkeypatch.setattr(daemon.sys, "platform", "linux")
     (tmp_path / "mapper.pid").write_text("100")
-    monkeypatch.setattr(daemon, "pid_path", lambda: tmp_path / "mapper.pid")
-    monkeypatch.setattr(daemon, "socket_path", lambda: tmp_path / "mapper.sock")
+    monkeypatch.setattr(daemon, "pid_path", lambda _run: tmp_path / "mapper.pid")
+    monkeypatch.setattr(daemon, "socket_path", lambda _run: tmp_path / "mapper.sock")
     monkeypatch.setattr(daemon.os, "kill", _kill)
     monkeypatch.setattr(daemon.time, "sleep", lambda _s: None)
 
     transport = FakeDaemonTransport({"ok": True})
 
-    assert daemon.retire_daemon(transport, 100) is True
+    assert daemon.retire_daemon(transport, RunContext(), 100) is True
     assert transport.exchanges == [(tmp_path / "mapper.sock", {"cmd": "shutdown"})]
 
 
@@ -621,13 +635,13 @@ def test_daemon_start_reports_whose_daemon_holds_the_socket(monkeypatch, pong, r
 
     running = [True]
     starts: list[bool] = []
-    monkeypatch.setattr("reporails_cli.core.mapper.daemon.is_daemon_running", lambda: running[-1])
-    monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.ping", lambda _t: pong)
+    monkeypatch.setattr("reporails_cli.core.mapper.daemon.is_daemon_running", lambda _run: running[-1])
+    monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.ping", lambda _t, _run: pong)
     monkeypatch.setattr(
-        "reporails_cli.core.mapper.daemon.retire_daemon", lambda _t, _pid: bool(running.append(False)) or retired
+        "reporails_cli.core.mapper.daemon.retire_daemon", lambda _t, _run, _pid: bool(running.append(False)) or retired
     )
 
-    def _start(_t: object, _fetch: object, _run: object) -> int:
+    def _start(_t: object, _fetch: object, _run: object, _prepare: object) -> int:
         starts.append(True)
         running.append(True)
         return 3
@@ -660,8 +674,8 @@ def test_daemon_status_says_whose_daemon_is_running(monkeypatch, pong, says):
 
     from reporails_cli.interfaces.cli.daemon_cmd import daemon_app
 
-    monkeypatch.setattr("reporails_cli.core.mapper.daemon.is_daemon_running", lambda: True)
-    monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.ping", lambda _t: pong)
+    monkeypatch.setattr("reporails_cli.core.mapper.daemon.is_daemon_running", lambda _run: True)
+    monkeypatch.setattr("reporails_cli.core.mapper.daemon_client.ping", lambda _t, _run: pong)
 
     result = CliRunner().invoke(daemon_app, ["status"])
 
@@ -773,9 +787,9 @@ def test_daemon_status_of_this_version_s_daemon(monkeypatch):
     from reporails_cli.core.mapper.daemon import code_identity
     from reporails_cli.interfaces.cli.daemon_cmd import daemon_app
 
-    monkeypatch.setattr("reporails_cli.core.mapper.daemon.is_daemon_running", lambda: True)
+    monkeypatch.setattr("reporails_cli.core.mapper.daemon.is_daemon_running", lambda _run: True)
     monkeypatch.setattr(
-        "reporails_cli.core.mapper.daemon_client.ping", lambda _t: {"ok": True, "pid": 5, "code": code_identity()}
+        "reporails_cli.core.mapper.daemon_client.ping", lambda _t, _run: {"ok": True, "pid": 5, "code": code_identity()}
     )
 
     result = CliRunner().invoke(daemon_app, ["status"])
@@ -817,14 +831,13 @@ def test_the_cache_holds_the_map_as_mapped_before_membership_is_applied(monkeypa
     fake = _FakeFullMapCache(Path("/x"))
     fake.put = lambda _k, value: seen.append((value.files[0].type, value.files[0].skill))  # type: ignore[method-assign]
     monkeypatch.setattr("reporails_cli.core.pipeline.mapping.FullMapCache", lambda _d: fake)
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda: False)
+    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda _run: False)
     monkeypatch.setattr("reporails_cli.core.pipeline.mapping._map_in_process", lambda *_a, **_k: rmap)
 
     result = mapping.map_instruction_files(
         RunContext(),
         tmp_path,
         [Path(rec.path)],
-        spawn_daemon=False,
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
@@ -900,7 +913,6 @@ def test_two_threads_mapping_the_same_files_map_once(monkeypatch, tmp_path):
                 RunContext(),
                 project,
                 [project / "CLAUDE.md"],
-                spawn_daemon=False,
                 mapper=MapperConfig(),
                 daemon=FakeDaemonTransport(),
                 models=no_models(),
@@ -928,7 +940,7 @@ def test_explicit_agent_places_no_file_another_agent_owns(tmp_path, agent, other
     from reporails_cli.core.discovery.agents import get_known_agents
     from reporails_cli.core.platform.dto.discovery import DetectedAgent
 
-    known = get_known_agents()
+    known = get_known_agents(RunContext())
     cursor_file = tmp_path / "ext" / ".cursor" / "rules" / "r.mdc"
     cursor_file.parent.mkdir(parents=True)
     cursor_file.write_text("- Use uv.\n", encoding="utf-8")
@@ -958,7 +970,7 @@ def _unlisted_named_case(tmp_path, folder, rel):
     named.write_text("- Use uv.\n", encoding="utf-8")
     claude_md = tmp_path / "CLAUDE.md"
     claude_md.write_text("# P\n", encoding="utf-8")
-    detected = [DetectedAgent(get_known_agents()["claude"], [claude_md], [], [])]
+    detected = [DetectedAgent(get_known_agents(RunContext())["claude"], [claude_md], [], [])]
     return named, detected, with_named(parse_run_exclusions(tmp_path, [folder], ()), [named])
 
 
@@ -993,16 +1005,16 @@ def test_without_an_explicit_agent_an_unclassified_unlisted_file_is_an_instructi
 @pytest.mark.unit
 def test_an_agent_whose_file_types_cannot_be_read_claims_no_file(monkeypatch, tmp_path):
     real = mapping.load_file_types
-    others = [a for a in mapping.get_known_agents() if a != "claude"]
+    others = [a for a in mapping.get_known_agents(RunContext()) if a != "claude"]
     unreadable = others[0]
 
-    def load(agent, *args, **kwargs):
+    def load(run, agent, *args, **kwargs):
         if agent == unreadable:
             raise OSError("unreadable")
-        return real(agent, *args, **kwargs)
+        return real(run, agent, *args, **kwargs)
 
     monkeypatch.setattr(agent_listing, "load_file_types", load)
-    monkeypatch.setattr(mapping, "get_known_agents", lambda: {unreadable: object()})
+    monkeypatch.setattr(mapping, "get_known_agents", lambda _run: {unreadable: object()})
     path = tmp_path / "notes.md"
     path.write_text("x\n", encoding="utf-8")
     assert agent_listing.claimed_by_other(RunContext(), path, "claude", tmp_path) is False
@@ -1021,7 +1033,6 @@ def test_a_single_call_still_maps_once(monkeypatch, tmp_path):
         RunContext(),
         project,
         [project / "CLAUDE.md"],
-        spawn_daemon=False,
         mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
@@ -1038,9 +1049,11 @@ def test_a_daemon_that_does_not_answer_reads_as_no_ping_and_no_map(monkeypatch, 
     from reporails_cli.core.mapper import daemon, daemon_client
 
     (tmp_path / "mapper.pid").write_text("100")
-    monkeypatch.setattr(daemon, "pid_path", lambda: tmp_path / "mapper.pid")
+    monkeypatch.setattr(daemon, "pid_path", lambda _run: tmp_path / "mapper.pid")
     silent = FakeDaemonTransport()
 
-    assert daemon_client.ping(silent) is None
-    assert daemon_client.map_ruleset_via_daemon(silent, [Path("/p/CLAUDE.md")], Path("/p"), "legacy") is None
-    assert daemon.retire_daemon(silent, 100) is False
+    assert daemon_client.ping(silent, RunContext()) is None
+    assert (
+        daemon_client.map_ruleset_via_daemon(silent, RunContext(), [Path("/p/CLAUDE.md")], Path("/p"), "legacy") is None
+    )
+    assert daemon.retire_daemon(silent, RunContext(), 100) is False

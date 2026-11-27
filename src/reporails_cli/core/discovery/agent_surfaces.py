@@ -6,29 +6,30 @@ instruction file or path-scoped rule file, for path-only classifiers that hold n
 
 from __future__ import annotations
 
-import functools
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.discovery.agent_config import extract_patterns, load_config_file_types
 from reporails_cli.core.discovery.agents import get_known_agents
-from reporails_cli.core.platform.config.capabilities import legacy_main_files
 from reporails_cli.core.platform.contract.errors import BundledConfigMissingError
 from reporails_cli.core.platform.utils.utils import is_rooted_pattern
 
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
 
-@functools.lru_cache(maxsize=1)
-def agent_main_literal_paths() -> frozenset[str]:
+
+def agent_main_literal_paths(run: RunContext) -> frozenset[str]:
     """Relative paths every agent's `main` file type pins to one fixed location.
 
     A `main` scope pattern with no wildcard segment (Copilot's fixed
     `.github/copilot-instructions.md`) names an exact file, not a root-vs-nested
     choice — a path-depth heuristic tuned for Claude's bare-root `CLAUDE.md`
     otherwise reads that fixed, one-directory-deep location as a nested copy.
-    Derived once from the bundled `framework/rules/*/config.yml` so an agent
+    Derived from the bundled `framework/rules/*/config.yml` so an agent
     whose main file lives one directory in is recognized without a second edit.
     """
     literal: set[str] = set()
-    for agent_id in get_known_agents():
-        file_types = load_config_file_types(agent_id) or {}
+    for agent_id in get_known_agents(run):
+        file_types = load_config_file_types(run, agent_id) or {}
         main_spec = file_types.get("main")
         if not isinstance(main_spec, dict):
             continue
@@ -38,11 +39,10 @@ def agent_main_literal_paths() -> frozenset[str]:
     return frozenset(literal)
 
 
-@functools.lru_cache(maxsize=1)
-def agent_main_names() -> frozenset[str]:
+def agent_main_names(run: RunContext) -> frozenset[str]:
     """The file names every agent's `main` file type reads, wherever the file sits.
 
-    Derived once from the bundled `framework/rules/*/config.yml` scope patterns of each `main`
+    Derived from the bundled `framework/rules/*/config.yml` scope patterns of each `main`
     file type and of each `deprecated` single-file type (`.cursorrules`), plus the root files
     the capability matrix lists for cataloged agents (`.windsurfrules`), e.g. `CLAUDE.md`,
     `AGENTS.md`, `GEMINI.md`, `copilot-instructions.md`, so an agent whose main file is named
@@ -52,8 +52,8 @@ def agent_main_names() -> frozenset[str]:
     config declares a main file.
     """
     names: set[str] = set()
-    for agent_id in get_known_agents():
-        for ft_name, spec in (load_config_file_types(agent_id) or {}).items():
+    for agent_id in get_known_agents(run):
+        for ft_name, spec in (load_config_file_types(run, agent_id) or {}).items():
             if not isinstance(spec, dict) or not (ft_name == "main" or spec.get("deprecated") is True):
                 continue
             for pattern in extract_patterns(spec):
@@ -62,29 +62,28 @@ def agent_main_names() -> frozenset[str]:
                 name = pattern.rsplit("/", 1)[-1]
                 if name and "*" not in name:
                     names.add(name)
-    for file_names in legacy_main_files().values():
+    for file_names in run.legacy_main_files().values():
         names |= file_names
     if not names:
         raise BundledConfigMissingError("no bundled agent config declares a main instruction file")
     return frozenset(names)
 
 
-@functools.lru_cache(maxsize=1)
-def agent_rule_surface_markers() -> tuple[frozenset[str], tuple[str, ...]]:
+def agent_rule_surface_markers(run: RunContext) -> tuple[frozenset[str], tuple[str, ...]]:
     """Directory basenames and filename globs that mark a path-scoped rule file.
 
     A path-only classifier that only recognizes a literal `rules` directory with
     a `.md` file only covers Claude and Cursor's own convention — Copilot's
     path-scoped surface lives under `.github/instructions/` and Cursor's own
     rule files use the `.mdc` extension, so both would otherwise go unrecognized.
-    Derived once from every agent's own `scope: path_scoped` file type in the
+    Derived from every agent's own `scope: path_scoped` file type in the
     bundled config, so a rule surface named or extended differently from
     Claude's is still recognized the same way.
     """
     dir_names: set[str] = set()
     filename_globs: set[str] = set()
-    for agent_id in get_known_agents():
-        file_types = load_config_file_types(agent_id) or {}
+    for agent_id in get_known_agents(run):
+        file_types = load_config_file_types(run, agent_id) or {}
         for ft in file_types.values():
             if not isinstance(ft, dict) or ft.get("scope") != "path_scoped":
                 continue

@@ -94,7 +94,7 @@ def resolve_capability_spec(
             agent,
             project_root,
             name=name,
-            available=tuple(available_capabilities(agent, config)),
+            available=tuple(available_capabilities(run, agent, config)),
         )
     if not name:
         return set(list_capability_targets(run, agent, capability, project_root, exclusions)), []

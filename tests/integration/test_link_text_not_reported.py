@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
+
 _onnx_path = (
     Path(__file__).resolve().parents[2]
     / "src"
@@ -40,6 +42,6 @@ def test_tool_name_in_link_text_is_not_reported_but_a_bare_one_is(tmp_path: Path
         "Follow [the style guide](https://example.com/ruff/config) when editing.\n",
         encoding="utf-8",
     )
-    ruleset = map_ruleset([doc], models=no_models(), root=tmp_path, cache_dir=None)
+    ruleset = map_ruleset(RunContext(), [doc], models=no_models(), root=tmp_path, cache_dir=None)
     reported = {f.line for f in run_client_checks(ruleset) if f.check_id == "format"}
     assert reported == {7}

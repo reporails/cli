@@ -39,10 +39,10 @@ def target_tokens(targets: list[str] | None) -> tuple[str, ...]:
     return tuple(sorted({t.strip() for t in targets or () if t and t.strip()}))
 
 
-def folder_tokens(target: Path, project_root: Path, tokens: tuple[str, ...]) -> tuple[str, ...]:
+def folder_tokens(run: RunContext, target: Path, project_root: Path, tokens: tuple[str, ...]) -> tuple[str, ...]:
     """The tokens a `validate` call reads: its `tokens`, or the folder itself when `target` is a folder inside the
     project and no token is given, so the folder is read as `ails check <folder>` reads it."""
-    return tokens or ((str(target),) if is_folder_in_project(target, project_root) else ())
+    return tokens or ((str(target),) if is_folder_in_project(run, target, project_root) else ())
 
 
 def named_files(selection: TargetSelection | None) -> NamedPaths:
@@ -156,7 +156,12 @@ def resolve_validate_targets(
 
 
 def keep_target_locations(
-    payload: JsonObject, files: AbstractSet[Path], dirs: AbstractSet[Path], scan_root: Path, tokens: tuple[str, ...]
+    payload: JsonObject,
+    files: AbstractSet[Path],
+    dirs: AbstractSet[Path],
+    scan_root: Path,
+    tokens: tuple[str, ...],
+    home: Path,
 ) -> JsonObject:
     """`payload` narrowed to a targeted file (a file in `files`, or under one of `dirs`):
     `files` keeps only the entries keyed by a targeted path, and `cross_file` and
@@ -173,7 +178,7 @@ def keep_target_locations(
     whole-project."""
 
     def targeted(rel: str) -> bool:
-        path = resolve_from_root(rel, scan_root)
+        path = resolve_from_root(rel, scan_root, home)
         return path in files or any(path.is_relative_to(d) for d in dirs)
 
     workflow = payload.get("workflow")

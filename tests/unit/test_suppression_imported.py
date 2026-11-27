@@ -140,8 +140,10 @@ def test_alias_names_in_an_imported_directive_silence_the_finding(tmp_path: Path
 @pytest.mark.subsys_lint
 def test_heal_still_treats_the_import_line_as_annotated(tmp_path: Path) -> None:
     root = _project(tmp_path, a=_directive("CORE:C:0042"), c=_directive("CORE:E:0004"))
-    assert suppressed_lines(["CLAUDE.md"], root) == {"CLAUDE.md": {3}}
-    assert build_index(["CLAUDE.md"], root).imported == {
+    assert suppressed_lines(["CLAUDE.md"], root, RunContext().home().user_home, RunContext().expand_user) == {
+        "CLAUDE.md": {3}
+    }
+    assert build_index(["CLAUDE.md"], root, RunContext().home().user_home, RunContext().expand_user).imported == {
         ("CLAUDE.md", "docs/style.md", 3): {"CORE:C:0042"},
         ("CLAUDE.md", "docs/style.md", 7): {"CORE:E:0004"},
     }

@@ -27,7 +27,9 @@ import os
 import shutil
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.cache.hashing import content_hash
 from reporails_cli.core.discovery.walk import safe_resolve
@@ -45,6 +47,9 @@ from reporails_cli.core.platform.dto.ruleset import (
 from reporails_cli.core.platform.utils.directives import strip_directives
 from reporails_cli.core.platform.utils.file_read import read_file_text
 from reporails_cli.core.platform.utils.utils import compact_json
+
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
 
 logger = logging.getLogger(__name__)
 
@@ -74,9 +79,11 @@ def file_cache_key(
     return f"{chash}+{hashlib.sha256(signature.encode('utf-8')).hexdigest()[:16]}"
 
 
-def cache_key_for_path(path: Path, root: Path) -> str:
-    """The per-file cache key the mapper uses for `path`, its `@import`s read within `root`."""
-    expanded, line_map, origins = expand_imports_with_origins(read_file_text(path, errors="replace"), path, root)
+def cache_key_for_path(path: Path, root: Path, expand_user: Callable[[str], str]) -> str:
+    """The per-file cache key the mapper uses for `path`, its `@import`s read within `root` (`~` by `expand_user`)."""
+    expanded, line_map, origins = expand_imports_with_origins(
+        read_file_text(path, errors="replace"), path, root, expand_user
+    )
     return file_cache_key(path, content_hash(strip_directives(expanded)), line_map, origins)
 
 
@@ -148,11 +155,11 @@ class MapCache:
     per-run I/O is bounded by the mapped file set, not the total cache.
 
     Usage:
-        cache = MapCache(get_global_cache_dir())
+        cache = MapCache(run.home().cache_dir, run)
         cache.load()
         entry = cache.get("sha256:abc...")
         if entry is None:
-            atoms = tokenize(content)
+            atoms = tokenize(content, run)
             cache.put(content_hash, CachedFileEntry([...]))
         cache.enforce_cap()
         cache.save()
@@ -161,10 +168,12 @@ class MapCache:
     def __init__(
         self,
         cache_dir: Path,
+        run: RunContext,
         segmentation: str = "legacy",
         charge: str = "",
     ) -> None:
         self.cache_dir = cache_dir
+        self._run = run
         # Legacy monolith path — migration source only (see `load`).
         self.cache_path = cache_dir / "map-cache.json"
         self._model: str = EMBEDDING_MODEL
@@ -202,7 +211,7 @@ class MapCache:
             subdirs = [d for d in parent.iterdir() if d.is_dir()]
         except OSError:
             return
-        cutoff = time.time() - _STALE_IDENTITY_DAYS * 86400
+        cutoff = self._run.epoch_seconds() - _STALE_IDENTITY_DAYS * 86400
         for d in subdirs:
             if d.name != self._digest and not _used_since(d, cutoff):
                 with contextlib.suppress(OSError):
@@ -361,7 +370,7 @@ class MapCache:
     def description_embedding(self, path: Path, root: Path) -> tuple[int, ...] | None:
         """The description embedding stored with `path`'s per-file entry, or None."""
         try:
-            entry = self.get(cache_key_for_path(path, root))
+            entry = self.get(cache_key_for_path(path, root, self._run.expand_user))
         except OSError:
             return None
         if entry is None or entry.description_embedding is None:
@@ -374,7 +383,7 @@ class MapCache:
             if record.description_embedding is None:
                 continue
             try:
-                key = cache_key_for_path(Path(record.path), root)
+                key = cache_key_for_path(Path(record.path), root, self._run.expand_user)
             except OSError:
                 continue
             entry = self.get(key)

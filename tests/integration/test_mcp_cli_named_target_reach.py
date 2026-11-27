@@ -12,6 +12,7 @@ import pytest
 from typer.testing import CliRunner
 
 from reporails_cli.core.pipeline import check_one
+from reporails_cli.core.platform.adapters.git_ignore import git_check_ignore
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.pipeline import NamedPaths
 from reporails_cli.interfaces.cli.main import app
@@ -52,7 +53,11 @@ def test_named_file_shows_its_linked_files_on_cli_and_mcp(tmp_path: Path, monkey
     os.chdir(project)
     try:
         result = runner.invoke(app, ["check", "CLAUDE.md", "-f", "json", "--offline"])
-        mcp = asyncio.run(server._run_validate(str(project), True, ["CLAUDE.md"], project, no_models()))
+        mcp = asyncio.run(
+            server._run_validate(
+                str(project), True, ["CLAUDE.md"], project, no_models(), RunContext(git_check_ignore())
+            )
+        )
     finally:
         os.chdir(cwd)
     cli_files = set(json.loads(result.stdout)["files"])
@@ -115,7 +120,11 @@ def test_named_file_shows_its_imported_files_with_generic_scanning_off(
     try:
         whole = runner.invoke(app, ["check", ".", "-f", "json", "--offline"])
         named = runner.invoke(app, ["check", "CLAUDE.md", "-f", "json", "--offline"])
-        mcp = asyncio.run(server._run_validate(str(project), True, ["CLAUDE.md"], project, no_models()))
+        mcp = asyncio.run(
+            server._run_validate(
+                str(project), True, ["CLAUDE.md"], project, no_models(), RunContext(git_check_ignore())
+            )
+        )
     finally:
         os.chdir(cwd)
     whole_files = set(json.loads(whole.stdout)["files"])
@@ -143,7 +152,9 @@ def test_folder_path_reply_has_no_project_level_key(tmp_path: Path, monkeypatch:
     cwd = os.getcwd()
     os.chdir(project)
     try:
-        mcp = asyncio.run(server._run_validate(str(sub), True, None, project, no_models()))
+        mcp = asyncio.run(
+            server._run_validate(str(sub), True, None, project, no_models(), RunContext(git_check_ignore()))
+        )
     finally:
         os.chdir(cwd)
 
@@ -163,7 +174,9 @@ def test_targets_that_select_nothing_show_no_files(tmp_path: Path, monkeypatch: 
     os.chdir(project)
     try:
         cli = runner.invoke(app, ["check", "@skils", "-f", "json", "--offline"])
-        mcp = asyncio.run(server._run_validate(str(project), True, ["@skils"], project, no_models()))
+        mcp = asyncio.run(
+            server._run_validate(str(project), True, ["@skils"], project, no_models(), RunContext(git_check_ignore()))
+        )
     finally:
         os.chdir(cwd)
 

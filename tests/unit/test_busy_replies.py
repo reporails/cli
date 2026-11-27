@@ -10,6 +10,7 @@ from unittest.mock import patch
 import httpx
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FunnelError
 from reporails_cli.core.platform.dto.ruleset import FileRecord, RulesetMap, RulesetSummary
 from reporails_cli.core.platform.policy.preflight import parse_error_body
@@ -63,14 +64,16 @@ def _lint(post: Any) -> FunnelError:
         patch("reporails_cli.core.platform.adapters.api_client.project_payload", return_value=_payload()),
         patch("httpx.post", side_effect=post),
     ):
-        response = ails_client("https://example.test", tier="pro").lint(_map(), root=_ROOT)
+        response = ails_client("https://example.test", tier="pro").lint(
+            _map(), root=_ROOT, home=Path("/nonexistent-home")
+        )
     assert response.funnel_error is not None
     return response.funnel_error
 
 
 def _render(err: FunnelError) -> str:
     with display.console.capture() as cap:
-        display._render_funnel_cta(err)
+        display._render_funnel_cta(RunContext(), err)
     return cap.get()
 
 
@@ -129,8 +132,8 @@ def test_unexpected_500_keeps_the_bug_report_invitation() -> None:
 @pytest.mark.subsys_api
 def test_json_and_mcp_carry_the_same_message() -> None:
     for err, text in ((_busy_error(), BUSY), (_client_timeout_error(), SLOW)):
-        assert format_server_error(err)["message"] == text  # type: ignore[index]
-        assert _attach_funnel({"offline": True}, err)["funnel"]["message"] == text
+        assert format_server_error(err, RunContext())["message"] == text  # type: ignore[index]
+        assert _attach_funnel({"offline": True}, err, RunContext())["funnel"]["message"] == text
 
 
 @pytest.mark.unit

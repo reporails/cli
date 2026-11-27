@@ -73,7 +73,7 @@ def target_clash_notice(token: str, agent: str) -> Notice:
     )
 
 
-def _existing_target_root(token: str, project_root: Path, base: Path | None) -> Path | None:
+def _existing_target_root(run: RunContext, token: str, project_root: Path, base: Path | None) -> Path | None:
     """The scan root of a target token that names an existing file or folder, else None.
 
     A capability form (`@skills`, `skills:backlog`) and a word that names nothing on disk
@@ -87,7 +87,7 @@ def _existing_target_root(token: str, project_root: Path, base: Path | None) -> 
         path = safe_resolve(spelled if base is None or spelled.is_absolute() else base / spelled)
         if not path.exists():
             return None
-        return resolve_scan_target(path, project_root)[0]
+        return resolve_scan_target(run, path, project_root)[0]
     except OSError:
         return None
 
@@ -112,7 +112,7 @@ class _TargetReader:
 
     def read(self, token: str) -> None:
         """Read `token` as a capability, a capability the agent lacks, or a path."""
-        root = _existing_target_root(token, self.project_root, self.base) or self.project_root
+        root = _existing_target_root(self.run, token, self.project_root, self.base) or self.project_root
         if root not in self.sniffed:
             self.sniffed[root] = sniff_agent(self.run, self.agent, root)
         token_agent = self.sniffed[root]
@@ -188,7 +188,7 @@ def markdown_under_folders(folders: Iterable[Path], exclusions: RunExclusions) -
 def _file_reason(run: RunContext, path: Path, project_root: Path) -> NotEvaluatedReason:
     """Why a named non-markdown file no agent loads here was not checked: `other_project` when it sits in an
     agent folder of a project outside `project_root` that reads it as an agent's file, else `not_markdown`."""
-    agent_dir = None if path.is_relative_to(project_root) else outermost_agent_dir(path)
+    agent_dir = None if path.is_relative_to(project_root) else outermost_agent_dir(run, path)
     listed = agent_dir is not None and is_listed_file(run, path, agent_dir.parent)
     return "other_project" if listed else "not_markdown"
 

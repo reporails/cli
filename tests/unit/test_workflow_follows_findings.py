@@ -165,7 +165,7 @@ def test_a_finding_dropped_on_the_memory_surface_leaves_its_location_and_summary
     )
     items = [_item(E4, "CLAUDE.md"), _item(D3, mem)]
 
-    out = apply_surface_mutations(_result(items, wf), _memory_rules(), project_root=tmp_path)
+    out = apply_surface_mutations(RunContext(), _result(items, wf), _memory_rules(), project_root=tmp_path)
 
     assert [f.rule for f in out.findings] == [E4]
     assert [(loc.order, loc.kind) for loc in out.reply.workflow.locations] == [(1, "main")]
@@ -181,7 +181,7 @@ def test_a_finding_dropped_on_the_memory_surface_keeps_the_served_listed_count_w
     wf = _workflow([_loc(1, "main", "CLAUDE.md", [_row(E4, "CLAUDE.md")])], [_listed_entry(D3, 2)])
     items = [_item(E4, "CLAUDE.md"), _item(D3, "CLAUDE.md", 3), _item(D3, mem)]
 
-    out = apply_surface_mutations(_result(items, wf), _memory_rules(), project_root=tmp_path)
+    out = apply_surface_mutations(RunContext(), _result(items, wf), _memory_rules(), project_root=tmp_path)
 
     assert [(e.rule, e.count) for e in out.reply.workflow.listed] == [(D3, 2)]
 
@@ -193,7 +193,7 @@ def test_a_rule_dropped_everywhere_on_the_memory_surface_is_no_longer_listed(tmp
     wf = _workflow([_loc(1, "main", "CLAUDE.md", [_row(E4, "CLAUDE.md")])], [_listed_entry(D3, 2)])
     items = [_item(E4, "CLAUDE.md"), _item(D3, mem, 2), _item(D3, mem, 3)]
 
-    out = apply_surface_mutations(_result(items, wf), _memory_rules(), project_root=tmp_path)
+    out = apply_surface_mutations(RunContext(), _result(items, wf), _memory_rules(), project_root=tmp_path)
 
     assert out.reply.workflow.listed == ()
 
@@ -259,4 +259,4 @@ def test_a_surface_that_drops_nothing_leaves_the_workflow_untouched(tmp_path: Pa
     wf = _workflow([_loc(1, "main", "CLAUDE.md", [_row(D3, "CLAUDE.md")])], [_listed_entry(D3, 1)])
     result = _result([_item(D3, "CLAUDE.md")], wf)
 
-    assert apply_surface_mutations(result, _memory_rules(), project_root=tmp_path) is result
+    assert apply_surface_mutations(RunContext(), result, _memory_rules(), project_root=tmp_path) is result

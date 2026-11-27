@@ -31,9 +31,9 @@ from reporails_cli.core.platform.dto.results import ProjectConfig
 from reporails_cli.core.platform.utils.utils import is_rooted_pattern
 
 
-def available_capabilities(agent: str, config: ProjectConfig | None) -> list[str]:
+def available_capabilities(run: RunContext, agent: str, config: ProjectConfig | None) -> list[str]:
     """Return capability names the given agent declares in its config.yml, with the project's `config` applied."""
-    return [decl.name for decl in load_file_types(agent, config=config)]
+    return [decl.name for decl in load_file_types(run, agent, config=config)]
 
 
 def canonicalize_capability(run: RunContext, arg: str, agent: str, config: ProjectConfig | None) -> str | None:
@@ -53,7 +53,7 @@ def canonicalize_capability(run: RunContext, arg: str, agent: str, config: Proje
     vocab = run.capability_vocabulary()
     if arg in vocab.virtual:
         return "referenced"
-    decls = available_capabilities(agent, config)
+    decls = available_capabilities(run, agent, config)
     if arg in decls:
         return arg
     fold = vocab.fold.get(arg)
@@ -177,7 +177,7 @@ def capability_declared(run: RunContext, capability: str, agent: str, config: Pr
     vocab = run.capability_vocabulary()
     if capability in vocab.virtual:
         return True
-    decls = available_capabilities(agent, config)
+    decls = available_capabilities(run, agent, config)
     if capability in decls:
         return True
     fold = vocab.fold.get(capability)
@@ -223,7 +223,7 @@ def list_capability_targets(
     seen: set[Path] = set()
     config = run.project_config(project_root)
     for ft_name in _resolve_fold(run, agent, capability, config):
-        decl = _find_declaration(agent, ft_name, config)
+        decl = _find_declaration(run, agent, ft_name, config)
         if decl is None:
             continue
         if _is_user_scope_memory(ft_name, decl.patterns):
@@ -233,7 +233,7 @@ def list_capability_targets(
             paths = _glob_patterns(decl.patterns, project_root, exclusions, decl=decl)
             paths = [p for p in paths if not leaves_out(exclusions, p)]
             # A file the agent reads only under a condition is its target only then.
-            paths = apply_read_gate(agent, ft_name, paths, project_root)
+            paths = apply_read_gate(run, agent, ft_name, paths, project_root)
         for path in paths:
             resolved = safe_resolve(path)
             if resolved in seen:
@@ -256,11 +256,12 @@ def _list_referenced_targets(run: RunContext, agent: str, project_root: Path, ex
     if discovered is None:
         return []
     instruction_files = [f for f in discovered[0] if not leaves_out(exclusions, f)]
-    file_types = load_file_types(agent, config=run.project_config(project_root))
+    file_types = load_file_types(run, agent, config=run.project_config(project_root))
     classified = classify_files(
         project_root,
         instruction_files,
         file_types,
+        run,
         generic_scanning=True,
         exclusions=exclusions,
     )
@@ -269,7 +270,7 @@ def _list_referenced_targets(run: RunContext, agent: str, project_root: Path, ex
 
 def _resolve_fold(run: RunContext, agent: str, capability: str, config: ProjectConfig) -> tuple[str, ...]:
     """Return the fold tuple for `capability`, restricted to declared types."""
-    decls = available_capabilities(agent, config)
+    decls = available_capabilities(run, agent, config)
     fold = run.capability_vocabulary().fold.get(capability)
     if fold is None:
         return (capability,) if capability in decls else ()
@@ -327,11 +328,12 @@ def resolve_capability(
 
 
 def _find_declaration(
+    run: RunContext,
     agent: str,
     capability: str,
     config: ProjectConfig,
 ) -> FileTypeDeclaration | None:
-    for decl in load_file_types(agent, config=config):
+    for decl in load_file_types(run, agent, config=config):
         if decl.name == capability:
             return decl
     return None

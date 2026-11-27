@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.discovery.walk import safe_resolve
 from reporails_cli.core.lint.mechanical.checks import CheckArgs, annotation_entries, get_target_files
@@ -12,8 +13,12 @@ from reporails_cli.core.platform.dto.checks import CheckResult
 from reporails_cli.core.platform.dto.models import ClassifiedFile
 from reporails_cli.core.platform.utils.file_read import read_file_text
 
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
+
 
 def check_import_targets_exist(
+    run: RunContext,
     root: Path,
     args: CheckArgs,
     _classified_files: list[ClassifiedFile],
@@ -35,7 +40,7 @@ def check_import_targets_exist(
         if len(parts) != 3:
             continue
         src_rel, ref, line = parts
-        if not import_target(ref, root / src_rel).exists():
+        if not import_target(ref, root / src_rel, run.expand_user).exists():
             missing.setdefault(src_rel, []).append(ref)
             first_line.setdefault(src_rel, line)
     if missing:
@@ -63,6 +68,7 @@ def broken_link_message(target: str) -> str:
 
 
 def extract_markdown_links(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -106,6 +112,7 @@ def extract_markdown_links(
 
 
 def check_markdown_link_targets_exist(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     _classified_files: list[ClassifiedFile],

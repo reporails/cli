@@ -133,7 +133,7 @@ def test_entries_index_the_mapped_files_then_the_extra_files() -> None:
     local[1:] = [
         LocalEntry(rule=e.rule, file=e.file, line=e.line, severity=e.severity, type="config") for e in local[1:]
     ]
-    fields = project_local(local, [".claude/rules/x.md", "CLAUDE.md"], root)
+    fields = project_local(local, [".claude/rules/x.md", "CLAUDE.md"], root, Path("/nonexistent-home"))
     # Extra files ride relative too — never the absolute local path.
     assert fields["local_files"] == [".claude/settings.json"]
     assert fields["local_types"] == ["config"]

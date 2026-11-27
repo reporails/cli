@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.lint.mechanical.checks import frontmatter_key
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import ClassifiedFile
 from tests.unit.run_args import with_run_exclusions
 
@@ -23,12 +24,12 @@ def _skill(root: Path, text: str) -> list[ClassifiedFile]:
 
 def _name_check(root: Path, files: list[ClassifiedFile]) -> bool:
     args = {"key": "name", "max_length": 64, "value_pattern_absent": _RESERVED}
-    return frontmatter_key(root, with_run_exclusions(root, args), files).passed
+    return frontmatter_key(RunContext(), root, with_run_exclusions(root, args), files).passed
 
 
 def _description_check(root: Path, files: list[ClassifiedFile]) -> bool:
     args = {"key": "description", "max_length": 1024}
-    return frontmatter_key(root, with_run_exclusions(root, args), files).passed
+    return frontmatter_key(RunContext(), root, with_run_exclusions(root, args), files).passed
 
 
 @pytest.mark.unit

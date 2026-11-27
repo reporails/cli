@@ -11,6 +11,7 @@ import time
 from collections.abc import Callable
 from enum import Enum
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from packaging.version import InvalidVersion, Version
 
@@ -30,6 +31,9 @@ from reporails_cli.core.platform.contract.json_value import JsonObject, as_objec
 from reporails_cli.core.platform.dto.ports import DaemonTransport
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
 
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
+
 logger = logging.getLogger(__name__)
 
 
@@ -42,10 +46,10 @@ class DaemonStatus(str, Enum):
     UNAVAILABLE = "unavailable"  # Windows, fork failure, or process died
 
 
-def ping(transport: DaemonTransport) -> JsonObject | None:
+def ping(transport: DaemonTransport, run: RunContext) -> JsonObject | None:
     """Ping daemon. Returns response dict or None if unreachable."""
     try:
-        return transport.exchange(socket_path(), {"cmd": "ping"}, timeout=5.0, on_message=None)
+        return transport.exchange(socket_path(run), {"cmd": "ping"}, timeout=5.0, on_message=None)
     except PlatformUnavailableError:
         return None
 
@@ -104,6 +108,7 @@ def _forward_progress(progress: Callable[[str], None] | None) -> Callable[[JsonO
 
 def map_ruleset_via_daemon(
     transport: DaemonTransport,
+    run: RunContext,
     paths: list[Path],
     root: Path,
     segmentation: str,
@@ -125,7 +130,7 @@ def map_ruleset_via_daemon(
     # Matches the daemon-side connection timeout; covers a cold model load and the
     # first encode, plus mapping work, with headroom.
     try:
-        response = transport.exchange(socket_path(), request, timeout=300.0, on_message=_forward_progress(progress))
+        response = transport.exchange(socket_path(run), request, timeout=300.0, on_message=_forward_progress(progress))
     except PlatformUnavailableError:
         logger.debug("Daemon map_ruleset failed: no response")
         return None
@@ -149,15 +154,15 @@ def map_ruleset_via_daemon(
         return None
 
 
-def _reconcile_running_daemon(transport: DaemonTransport) -> DaemonStatus | None:
+def _reconcile_running_daemon(transport: DaemonTransport, run: RunContext) -> DaemonStatus | None:
     """Status decided by an already-running daemon, or None when this version must start its own."""
-    if not is_daemon_running():
+    if not is_daemon_running(run):
         return None
     # One busy mapping misses the ping; it is attached as before, and a map it returns from
     # other code is refused on arrival. A daemon that answers with other code is never used:
     # an older version's (left over from before an upgrade) is replaced by this version's
     # once it has exited, a newer version's is left to that version.
-    pong = ping(transport)
+    pong = ping(transport, run)
     if pong is None or serves_this_code(pong):
         return DaemonStatus.ATTACHED
     if not runs_older_code(pong):
@@ -165,13 +170,17 @@ def _reconcile_running_daemon(transport: DaemonTransport) -> DaemonStatus | None
     # Not retired because it is busy or slow to exit: leave it. Not retired because it is
     # already gone or replaced (a check running beside this one got there first): start or
     # attach to this version's below.
-    if not retire_daemon(transport, pong.get("pid")) and daemon_pid() == pong.get("pid"):
+    if not retire_daemon(transport, run, pong.get("pid")) and daemon_pid(run) == pong.get("pid"):
         return DaemonStatus.UNAVAILABLE
     return None
 
 
 def ensure_daemon(
-    transport: DaemonTransport, fetch: HttpGet, run: RunContext, emit: Callable[[str], None] | None = None
+    transport: DaemonTransport,
+    fetch: HttpGet,
+    run: RunContext,
+    prepare_child: Callable[[], RunContext],
+    emit: Callable[[str], None] | None = None,
 ) -> DaemonStatus:
     """Ensure global daemon is running. Start it if not.
 
@@ -181,29 +190,32 @@ def ensure_daemon(
     attached daemon (``STARTED``) from one whose socket is bound but whose
     model warmup is still in flight (``STARTING``).
 
+    ``prepare_child`` runs once in the forked daemon process before it starts serving and returns
+    the run the daemon serves with.
+
     When ``emit`` is given, reports the cold-start sub-phases (``Starting
     Reporails...`` → ``Loading tools...``) so a caller's spinner shows the start
     sequence; an already-running daemon (``ATTACHED``) emits nothing.
     """
     say = emit if emit is not None else (lambda _msg: None)
 
-    status = _reconcile_running_daemon(transport)
+    status = _reconcile_running_daemon(transport, run)
     if status is not None:
         return status
 
     say("Starting Reporails...")
     try:
-        start_daemon(transport, fetch, run)
+        start_daemon(transport, fetch, run, prepare_child)
     except OSError:
         return DaemonStatus.UNAVAILABLE
 
-    if not is_daemon_running():
+    if not is_daemon_running(run):
         return DaemonStatus.UNAVAILABLE
 
     say("Loading tools...")
     deadline = time.monotonic() + 1.0
     while time.monotonic() < deadline:
-        if ping(transport) is not None:
+        if ping(transport, run) is not None:
             return DaemonStatus.STARTED
         time.sleep(0.05)
     return DaemonStatus.STARTING

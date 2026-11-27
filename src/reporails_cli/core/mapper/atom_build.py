@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 from functools import lru_cache
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from reporails_cli.core.mapper.annotate import check_specificity
@@ -14,13 +15,15 @@ from reporails_cli.core.mapper.charge_floors import _classify_content
 from reporails_cli.core.mapper.classify import hedge_cue_words
 from reporails_cli.core.mapper.classify_phases import ChargeVerdict
 from reporails_cli.core.mapper.md_parser import replace_code_spans
-from reporails_cli.core.mapper.model_manifest import get_models_path
+from reporails_cli.core.mapper.model_manifest import EMBEDDER_SUBDIR, get_models_path
 from reporails_cli.core.mapper.word_spans import word_offsets
 from reporails_cli.core.platform.dto.mapping import AppearanceFields, SpecificityFields
 from reporails_cli.core.platform.dto.ruleset import Atom, AtomFormat, PlainPlacement, Specificity
 
 if TYPE_CHECKING:
     import tokenizers
+
+    from reporails_cli.core.platform.config.run_context import RunContext
 
 logger = logging.getLogger(__name__)
 
@@ -34,9 +37,9 @@ def _strip_backtick_delims(text: str) -> str:
     return replace_code_spans(text, lambda span: span.content)
 
 
-@lru_cache(maxsize=1)
-def _subword_tokenizer() -> tokenizers.Tokenizer | None:
-    """The bundled subword tokenizer, loaded once, or `None` when it is not on disk yet.
+@lru_cache(maxsize=4)
+def _subword_tokenizer(tokenizer_file: str) -> tokenizers.Tokenizer | None:
+    """The subword tokenizer in `tokenizer_file`, loaded once per file, or `None` when it is not on disk yet.
 
     Token counting needs only the fast tokenizer file, not the ONNX charge graphs, so
     it loads independently of encoder availability — a fresh install or an offline run
@@ -47,11 +50,11 @@ def _subword_tokenizer() -> tokenizers.Tokenizer | None:
         import tokenizers  # pylint: disable=import-outside-toplevel  # ML runtime loads on first model use
     except ImportError:  # a lean install without the tokenizers wheel counts words instead
         return None
-    path = get_models_path() / "minilm-l6-v2" / "tokenizer.json"
+    path = Path(tokenizer_file)
     if not path.is_file():
         return None
     try:
-        tok = tokenizers.Tokenizer.from_file(str(path))
+        tok = tokenizers.Tokenizer.from_file(tokenizer_file)
     except Exception as exc:  # pylint: disable=broad-exception-caught  # the tokenizers binding raises a bare Exception for any unreadable file
         logger.warning("Tokenizer file %s could not be loaded: %s", path, exc)
         return None
@@ -60,7 +63,7 @@ def _subword_tokenizer() -> tokenizers.Tokenizer | None:
     return tok
 
 
-def _count_tokens(text: str) -> int:
+def _count_tokens(text: str, run: RunContext) -> int:
     """The subword-token length of `text` — a backticked span counts its own tokens, not one.
 
     `text` is the instruction without its formatting (the parse's plain text), so an
@@ -71,7 +74,7 @@ def _count_tokens(text: str) -> int:
     (a lean wheel before its first model fetch), so counting a length never fails.
     """
     stripped = _strip_backtick_delims(text)
-    tok = _subword_tokenizer()
+    tok = _subword_tokenizer(str(get_models_path(run) / EMBEDDER_SUBDIR / "tokenizer.json"))
     if tok is None:
         return len(stripped.split())
     enc = tok.encode(stripped)
@@ -84,7 +87,7 @@ def _specificity_of(spec: str) -> Specificity:
     return "named" if spec == "named" else "abstract"
 
 
-def _specificity_fields(text: str, counted: str | None = None) -> SpecificityFields:
+def _specificity_fields(text: str, run: RunContext, counted: str | None = None) -> SpecificityFields:
     """Build specificity-related Atom fields from text.
 
     The length is counted on `counted` (the text without inline formatting) when given.
@@ -96,7 +99,7 @@ def _specificity_fields(text: str, counted: str | None = None) -> SpecificityFie
         "unformatted_code": unformatted,
         "italic_tokens": italic,
         "bold_tokens": bold,
-        "token_count": _count_tokens(text if counted is None else counted),
+        "token_count": _count_tokens(text if counted is None else counted, run),
     }
 
 
@@ -105,6 +108,7 @@ def _make_inline_atom(
     plain_text: str,
     fmt: AtomFormat,
     line: int,
+    run: RunContext,
     *,
     pos_idx: int,
     current_heading: str,
@@ -126,7 +130,7 @@ def _make_inline_atom(
         )
     )
     # A fenced line is counted as typed; every other line is counted without its formatting.
-    sf = _specificity_fields(md_text, md_text if fmt == "code_block" else plain_text)
+    sf = _specificity_fields(md_text, run, md_text if fmt == "code_block" else plain_text)
     # A fenced line's markdown is LITERAL, not rendered: a `**`/`*`/bare code token
     # is text the author typed INSIDE a code fence, so the rendered-appearance
     # fields (bold / italic / unformatted-code) must stay empty — else a fenced
@@ -224,6 +228,7 @@ def _atom_from_sentence(
     sent: str,
     atom: Atom,
     verdict: ChargeVerdict,
+    run: RunContext,
     *,
     plain_sent: str,
 ) -> Atom:
@@ -261,7 +266,7 @@ def _atom_from_sentence(
         scope_conditional=scope,
         format=atom.format,
         position_index=atom.position_index,
-        token_count=_count_tokens(sent if literal_markdown else plain),
+        token_count=_count_tokens(sent if literal_markdown else plain, run),
         heading_context=atom.heading_context,
         in_negative_section=atom.in_negative_section,
         list_depth=atom.list_depth,

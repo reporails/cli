@@ -12,6 +12,7 @@ import uvicorn
 from reporails_cli.core.discovery.walk import safe_resolve
 from reporails_cli.core.platform.adapters.programs import open_in_browser
 from reporails_cli.core.platform.config.bootstrap import parse_idle_timeout_env
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.xray import SessionPick
 from reporails_cli.core.xray.pages import HOST, forget_page, register_page
 from reporails_cli.interfaces.cli.xray_launch import RequestClock, bound_socket, run_until_idle, span
@@ -24,7 +25,9 @@ _DEFAULT_IDLE_S = 1800
 logger = logging.getLogger(__name__)
 
 
-def serve(root: Path, session_file: Path, picked: SessionPick, *, open_page: bool, launch: str | None) -> None:
+def serve(
+    run: RunContext, root: Path, session_file: Path, picked: SessionPick, *, open_page: bool, launch: str | None
+) -> None:
     """Serve the page opening on `session_file` until interrupted, or until no request has come for
     `AILS_XRAY_IDLE_S` seconds (30 minutes by default; 0 never stops); print its address and open it unless told
     not to. The project's page record names this process while it serves."""
@@ -46,7 +49,7 @@ def serve(root: Path, session_file: Path, picked: SessionPick, *, open_page: boo
     url = f"http://{HOST}:{port}/"
     recorded = False
     try:
-        register_page(safe_resolve(root), port, launch)
+        register_page(run, safe_resolve(root), port, launch)
         recorded = True
     except OSError as exc:
         logger.warning("the x-ray page will not be reused by a later `ails xray` or agent call: %s", exc)
@@ -58,4 +61,4 @@ def serve(root: Path, session_file: Path, picked: SessionPick, *, open_page: boo
         run_until_idle(server, sock, requests, idle_s)
     finally:
         if recorded:
-            forget_page(safe_resolve(root), launch)
+            forget_page(run, safe_resolve(root), launch)

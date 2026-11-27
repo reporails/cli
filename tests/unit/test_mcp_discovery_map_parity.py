@@ -129,7 +129,7 @@ def test_prepare_and_validate_map_the_same_files_for_a_named_left_out_file(monke
         seen.append((target, sorted(files)))
 
     monkeypatch.setattr(RunContext, "is_initialized", lambda _self: True)
-    monkeypatch.setattr(check_one, "model_refusal", lambda _fetch: None)
+    monkeypatch.setattr(check_one, "model_refusal", lambda _run, _fetch: None)
     monkeypatch.setattr(check_one, "map_instruction_files", capture)
     monkeypatch.setattr(check_one, "check_and_assemble", lambda *_a, **_k: (CombinedResult(), None))
     tokens = ("packages/x/CLAUDE.md",)
@@ -139,7 +139,7 @@ def test_prepare_and_validate_map_the_same_files_for_a_named_left_out_file(monke
             str(project), tokens, project, server.CircuitState(), no_models(), run=RunContext()
         )
     )
-    prepare_for_path(str(project), list(tokens), project, no_models())
+    prepare_for_path(RunContext(), str(project), list(tokens), project, no_models())
 
     assert len(seen) == 2
     assert seen[0] == seen[1]

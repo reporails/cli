@@ -12,6 +12,7 @@ import pytest
 
 from reporails_cli.core.discovery.agent_discovery import claude_project_dir
 from reporails_cli.core.platform.config import claude_settings
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.xray import XrayView
 from reporails_cli.core.platform.dto.xray_sources import HookDetail
 from reporails_cli.core.xray import session as xray_session
@@ -277,7 +278,7 @@ Spawned = list[Callable[[], None]]
 
 
 def _earlier_session(root: Path, name: str, command: str, tool: str = "Bash") -> None:
-    folder = claude_project_dir(root)
+    folder = claude_project_dir(RunContext(), root)
     folder.mkdir(parents=True, exist_ok=True)
     _fire(folder / f"{name}.jsonl", command, f"PreToolUse:{tool}")
 

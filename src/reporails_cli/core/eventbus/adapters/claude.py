@@ -17,7 +17,7 @@ Never read: `prompt`, the rest of `tool_input`, `tool_response`, `last_assistant
 
 from __future__ import annotations
 
-from reporails_cli.core.eventbus.port import PayloadRefused, utc_now
+from reporails_cli.core.eventbus.port import PayloadRefused
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_object, opt_str
 from reporails_cli.core.platform.dto.events import EventKind, EventRecord, ToolUse
 from reporails_cli.core.platform.policy.host_hooks import HEAL_TOOLS
@@ -40,7 +40,7 @@ class ClaudeAdapter:  # pylint: disable=too-few-public-methods  # an adapter is 
 
     agent = "claude"
 
-    def resolve(self, payload: JsonObject) -> list[EventRecord]:
+    def resolve(self, payload: JsonObject, time: str) -> list[EventRecord]:
         """The one record a hook payload carries; refuses an unknown event or a missing session id."""
         name = payload.get("hook_event_name")
         kind = _KINDS.get(name) if isinstance(name, str) else None
@@ -62,7 +62,7 @@ class ClaudeAdapter:  # pylint: disable=too-few-public-methods  # an adapter is 
                 agent=self.agent,
                 event=kind,
                 session_id=session_id,
-                time=utc_now(),
+                time=time,
                 subagent_id=opt_str(payload.get("agent_id")) or None,
                 cwd=opt_str(payload.get("cwd")) or None,
                 source=opt_str(payload.get("source")) or opt_str(payload.get("trigger")) or None,

@@ -36,7 +36,7 @@ def _make_rule(root: Path, name: str) -> Path:
 @pytest.mark.unit
 @pytest.mark.subsys_classify
 def test_available_capabilities_for_claude_contains_expected_keys() -> None:
-    caps = available_capabilities("claude", None)
+    caps = available_capabilities(RunContext(), "claude", None)
     assert "main" in caps
     assert "skills" in caps
     assert "rules" in caps

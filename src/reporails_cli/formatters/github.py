@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.platform.contract.json_value import as_str
 from reporails_cli.core.platform.dto.diagnostics import FindingSeverity, Notice
@@ -20,6 +21,9 @@ from reporails_cli.core.platform.dto.ruleset import RulesetMap
 from reporails_cli.core.platform.dto.targets import TargetReport
 from reporails_cli.formatters import json as json_formatter
 from reporails_cli.formatters.text.not_evaluated import unevaluated_target_lines
+
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
 
 
 def _escape_workflow_property(value: str) -> str:
@@ -71,9 +75,10 @@ def _finding_annotation(command: str, file_val: str, line: int, title: str, mess
 
 
 def format_combined_annotations(
+    run: RunContext,
     result: CombinedResult,
+    project_root: Path,
     ruleset_map: RulesetMap | None = None,
-    project_root: Path | None = None,
     file_type_by_path: dict[str, str] | None = None,
     *,
     elapsed_ms: float | None = None,
@@ -88,9 +93,10 @@ def format_combined_annotations(
     discovery context is missing.
 
     Args:
+        run: The run's context: its home folder and credential
         result: CombinedResult from merger
+        project_root: Root to relativize paths against
         ruleset_map: Optional RulesetMap for accurate file counts
-        project_root: Root to relativize regime keys against (defaults to cwd)
         file_type_by_path: Generic-scan file types, so surface_health routes
             @-imports to the Imported surface consistently with the text view
         elapsed_ms: Scan duration, when the caller has one to attach — matches the
@@ -101,7 +107,7 @@ def format_combined_annotations(
     """
 
     lines: list[str] = []
-    server_error = json_formatter.format_server_error(result.reply.server_error)
+    server_error = json_formatter.format_server_error(result.reply.server_error, run)
     if server_error is not None:
         title = _escape_workflow_property(f"reporails: server {as_str(server_error['error'])}")
         message = escape_workflow_data(as_str(server_error["message"]))
@@ -109,7 +115,7 @@ def format_combined_annotations(
     lines.extend(_notice_annotations((*result.reply.notices, *targets.notices)))
     lines.extend(
         f"::warning title=reporails::{escape_workflow_data(line)}"
-        for line in unevaluated_target_lines(targets.unevaluated)
+        for line in unevaluated_target_lines(targets.unevaluated, run)
     )
     for f in result.findings:
         command = _finding_command(f.severity)
@@ -121,9 +127,10 @@ def format_combined_annotations(
 
     # JSON summary
     data = json_formatter.format_combined_result(
+        run,
         result,
+        project_root,
         ruleset_map=ruleset_map,
-        project_root=project_root,
         file_type_by_path=file_type_by_path,
         targets=targets,
     )

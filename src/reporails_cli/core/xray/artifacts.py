@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
 
 from reporails_cli.core.discovery.exclusions import exclusion_hits
@@ -65,7 +65,9 @@ def _loaded_file(item: JsonObject, kind: ArtifactKind) -> ArtifactFile:
     )
 
 
-def unlisted_loads(records: Sequence[EventRecord], known: Collection[str], root: Path) -> list[ArtifactFile]:
+def unlisted_loads(
+    records: Sequence[EventRecord], known: Collection[str], root: Path, expand_user: Callable[[str], str]
+) -> list[ArtifactFile]:
     """The instruction and memory files the records show loaded that the listing leaves out, first load of each,
     with the kind the load's memory type gives; `known` holds the real paths of the files already listed."""
     seen = set(known)
@@ -73,7 +75,7 @@ def unlisted_loads(records: Sequence[EventRecord], known: Collection[str], root:
     for record in records:
         if record.event != "instruction_load" or record.load is None:
             continue
-        resolved = real_path(record.load.path, root)
+        resolved = real_path(record.load.path, root, expand_user)
         if resolved in seen:
             continue
         seen.add(resolved)
@@ -136,11 +138,12 @@ def runnable_paths(files: Sequence[ArtifactFile]) -> dict[str, str]:
     return {label: item.path for label, item in winners(files, RUNNABLE_ARTIFACT_KINDS).items()}
 
 
-def agent_file_sizes(files: Sequence[ArtifactFile], root: Path) -> dict[str, int]:
+def agent_file_sizes(files: Sequence[ArtifactFile], root: Path, expand_user: Callable[[str], str]) -> dict[str, int]:
     """The size in bytes of the definition file each listed agent type stands for; a type whose file is unreadable
     is left out."""
     sizes = {
-        label: file_size(real_path(item.path, root)) for label, item in winners(files, AGENT_ARTIFACT_KINDS).items()
+        label: file_size(real_path(item.path, root, expand_user))
+        for label, item in winners(files, AGENT_ARTIFACT_KINDS).items()
     }
     return {label: size for label, size in sizes.items() if size is not None}
 
@@ -175,12 +178,12 @@ def advertised_files(files: Sequence[ArtifactFile], records: Sequence[EventRecor
     return found
 
 
-def is_actionable(item: ArtifactFile, root: Path) -> bool:
+def is_actionable(item: ArtifactFile, root: Path, expand_user: Callable[[str], str]) -> bool:
     """True for a file of the project that exists, whose real location is inside the project too, and that is not a
     hook config: the files the page may check or fix."""
     if item.kind == "hook":
         return False
-    real = Path(real_path(item.path, root))
+    real = Path(real_path(item.path, root, expand_user))
     return Path(item.path).is_relative_to(root) and real.is_file() and real.is_relative_to(safe_resolve(root))
 
 
@@ -194,20 +197,20 @@ def left_out_files(run: RunContext, files: Sequence[ArtifactFile], root: Path) -
     found: dict[str, FileLeftOut] = {}
     for item in inside:
         path = Path(item.path)
-        real = Path(real_path(item.path, root))
+        real = Path(real_path(item.path, root, run.expand_user))
         outside = None
         if real.exists() and not real.is_relative_to(base):
-            outside = relative_wire_path(str(real), root)
+            outside = relative_wire_path(str(real), root, run.home().user_home)
         found[item.path] = FileLeftOut(hits[path], outside)
     return found
 
 
-def rule_scopes(item: ArtifactFile, root: Path) -> tuple[str, ...]:
+def rule_scopes(item: ArtifactFile, root: Path, expand_user: Callable[[str], str]) -> tuple[str, ...]:
     """The path patterns a rule file's frontmatter lists; none for any other kind of file, a file with no such
     key or one that cannot be read."""
     if item.kind != "rule":
         return ()
-    read = read_frontmatter_file(Path(real_path(item.path, root)), lenient=True)
+    read = read_frontmatter_file(Path(real_path(item.path, root, expand_user)), lenient=True)
     if read is None or read.data is None:
         return ()
     return tuple(pattern_list(read.data.get(RULE_SCOPE_KEY, [])))
@@ -223,9 +226,10 @@ def build_artifacts(
 ) -> tuple[XrayArtifact, ...]:
     """The artifact list: each listed file with its size and findings; `advertised` is keyed by the file's path."""
     left_out = left_out_files(run, files, root)
+    home = run.home().user_home
     return tuple(
         XrayArtifact(
-            path=relative_wire_path(item.path, root),
+            path=relative_wire_path(item.path, root, home),
             kind=item.kind,
             scope=item.scope,
             plugin=item.plugin,
@@ -233,10 +237,10 @@ def build_artifacts(
             memory_type=item.memory_type,
             linked=item.linked,
             findings=count_for(findings, item.path, root),
-            actionable=is_actionable(item, root),
-            tokens_est=tokens_est_of(size := file_size(real_path(item.path, root))),
+            actionable=is_actionable(item, root, run.expand_user),
+            tokens_est=tokens_est_of(size := file_size(real_path(item.path, root, run.expand_user))),
             advertised=advertised.get(item.path),
-            scopes=rule_scopes(item, root),
+            scopes=rule_scopes(item, root, run.expand_user),
             excluded=left_out.get(item.path, FileLeftOut()),
             chars=size,
         )
@@ -244,10 +248,10 @@ def build_artifacts(
     )
 
 
-def peek_text(item: ArtifactFile, root: Path) -> XrayPeek | None:
+def peek_text(item: ArtifactFile, root: Path, expand_user: Callable[[str], str]) -> XrayPeek | None:
     """The text of a listed file cut at `PEEK_LIMIT` characters, whether it was cut, and the text split into its
     frontmatter block and what follows; None when the path is not a readable file."""
-    path = Path(real_path(item.path, root))
+    path = Path(real_path(item.path, root, expand_user))
     try:
         if not path.is_file():
             return None

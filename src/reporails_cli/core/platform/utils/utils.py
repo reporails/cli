@@ -11,7 +11,7 @@ import logging
 import math
 import os
 import re
-from collections.abc import Hashable
+from collections.abc import Callable, Hashable
 from pathlib import Path
 from typing import ClassVar
 
@@ -258,33 +258,28 @@ def _home_spellings(written: str) -> tuple[Path, ...]:
     return (resolved,) if resolved == home else (resolved, home)
 
 
-def home_spellings() -> tuple[Path, ...]:
-    """The user's home folder as it resolves, then as the environment spells it when that differs (a Windows
-    short `RUNNER~1` folder name, a symlinked home); empty when no home folder can be determined."""
-    try:
-        written = Path.home()
-    except RuntimeError:
-        return ()
-    return _home_spellings(str(written))
+def home_spellings(home: Path) -> tuple[Path, ...]:
+    """The home folder `home` as it resolves, then as written when that differs (a Windows short `RUNNER~1`
+    folder name, a symlinked home)."""
+    return _home_spellings(str(home))
 
 
-def home_folder() -> Path | None:
-    """The user's home folder, resolved where it can be; None when it cannot be determined."""
-    spellings = home_spellings()
-    return spellings[0] if spellings else None
+def home_folder(home: Path) -> Path:
+    """The home folder `home`, resolved where it can be."""
+    return home_spellings(home)[0]
 
 
-def home_relative(path: Path) -> str | None:
-    """`path` relative to the user's home folder, `/`-separated, whichever way the home is spelled in it;
+def home_relative(path: Path, home: Path) -> str | None:
+    """`path` relative to the home folder `home`, `/`-separated, whichever way the home is spelled in it;
     None when it is not under it."""
-    for home in home_spellings():
-        if path.is_relative_to(home):
-            return path.relative_to(home).as_posix()
+    for spelling in home_spellings(home):
+        if path.is_relative_to(spelling):
+            return path.relative_to(spelling).as_posix()
     return None
 
 
-def relative_wire_path(path: str, root: Path) -> str:
-    """`path` relative to the project or the home folder, as it rides the wire. `root` is the checked
+def relative_wire_path(path: str, root: Path, home: Path) -> str:
+    """`path` relative to the project or the home folder `home`, as it rides the wire. `root` is the checked
     project's root, never a root guessed from the mapped files themselves (that guess collapses to the wrong
     directory whenever the mapped set doesn't happen to span down from the real root —
     a single mapped file, or a `.claude/rules/`-only project).
@@ -303,35 +298,27 @@ def relative_wire_path(path: str, root: Path) -> str:
     p = Path(path)
     if p.is_relative_to(root):
         return p.relative_to(root).as_posix()
-    under_home = home_relative(p)
+    under_home = home_relative(p, home)
     if under_home is not None:
         return "~/" + under_home
     return path
 
 
-def expand_home_pattern(pattern: str) -> tuple[str, ...]:
-    """A glob pattern with a leading `~` written out once per spelling of the home folder, the resolved one first.
+def expand_home_pattern(pattern: str, home: Path, expand_user: Callable[[str], str]) -> tuple[str, ...]:
+    """A glob pattern with a leading `~` written out once per spelling of the home folder `home`, the resolved
+    one first.
 
     Lets a pattern be compared against a file outside the scan root, whose relative path falls back to
     its absolute path string, however that path spells the home folder. A pattern with no leading `~`
-    is its own only spelling; a `~user` pattern expands as the system does.
+    is its own only spelling; a `~user` pattern is `expand_user` of it.
     """
     if not pattern.startswith("~"):
         return (pattern,)
-    homes = home_spellings()
-    if not homes or pattern[1:2] not in ("", "/"):
-        return (Path(pattern).expanduser().as_posix(),)
-    return tuple((home / pattern[2:]).as_posix() if pattern[2:] else home.as_posix() for home in homes)
-
-
-def expand_home(text: str, home: Path) -> Path:
-    """`text` as a path with a leading `~` or `~/` written as `home`; any other text, a `~user` form included, is
-    the path as written. Pure: `home` is the caller's, nothing is read from the machine."""
-    if text == "~":
-        return home
-    if text.startswith(("~/", f"~{os.sep}")):
-        return home / text[2:]
-    return Path(text)
+    if pattern[1:2] not in ("", "/"):
+        return (Path(expand_user(pattern)).as_posix(),)
+    return tuple(
+        (spelling / pattern[2:]).as_posix() if pattern[2:] else spelling.as_posix() for spelling in home_spellings(home)
+    )
 
 
 def is_rooted_pattern(pattern: str) -> bool:
@@ -357,6 +344,8 @@ def config_pattern_matches(
     pattern: str,
     *,
     full_path: str | None = None,
+    home: Path,
+    expand_user: Callable[[str], str],
     ignore_case: bool = False,
     anchor_loose_leaf: bool = False,
 ) -> bool:
@@ -364,15 +353,15 @@ def config_pattern_matches(
 
     A leading `./` is dropped; a trailing-slash directory
     pattern (`.claude/agent-memory/*/`) matches the `.md` files inside the directories it
-    matches; a `~` pattern is resolved to the home directory and matched against `full_path`
-    (a file outside the scan root has no useful relative path) when given. The pattern is
+    matches; a `~` pattern is resolved to the home folder `home` (a `~user` one by `expand_user`) and matched
+    against `full_path` (a file outside the scan root has no useful relative path) when given. The pattern is
     anchored at the scan root unless it is a loose leaf and `anchor_loose_leaf` is False.
     `ignore_case` lower-cases both sides.
     """
     clean = pattern.removeprefix("./")
     subject = full_path if full_path is not None and clean.startswith("~") else rel
     anchored = anchor_loose_leaf or not is_loose_leaf_pattern(clean)
-    for expanded in expand_home_pattern(clean + "**/*.md" if clean.endswith("/") else clean):
+    for expanded in expand_home_pattern(clean + "**/*.md" if clean.endswith("/") else clean, home, expand_user):
         if ignore_case:
             subject, expanded = subject.lower(), expanded.lower()
         if glob_matches(subject, expanded, anchored=anchored):
@@ -380,13 +369,11 @@ def config_pattern_matches(
     return False
 
 
-def matches_any_glob(path: Path, patterns: list[str], target: Path, *, root_anchored: bool = False) -> bool:
+def matches_any_glob(path: Path, patterns: list[str], target: Path) -> bool:
     """Check whether path matches any glob pattern relative to target.
 
     Pure function. Tries the target-relative path first, then the absolute
-    path, so patterns may include or omit the project-root prefix. With `root_anchored`
-    each pattern is a glob anchored at `target` and only the target-relative path is
-    tried: a bare name (`CLAUDE.md`) matches only at the root, `**/CLAUDE.md` at any depth.
+    path, so patterns may include or omit the project-root prefix.
     """
     if not patterns:
         return False
@@ -394,9 +381,27 @@ def matches_any_glob(path: Path, patterns: list[str], target: Path, *, root_anch
         rel = path.relative_to(target).as_posix()
     except ValueError:
         rel = path.as_posix()
-    if root_anchored:
-        return any(config_pattern_matches(rel, p, anchor_loose_leaf=True) for p in patterns)
     return any(glob_matches(rel, pattern) or glob_matches(path.as_posix(), pattern) for pattern in patterns)
+
+
+def matches_any_root_glob(
+    path: Path, patterns: list[str], target: Path, *, home: Path, expand_user: Callable[[str], str]
+) -> bool:
+    """Check whether path matches any glob pattern anchored at target.
+
+    Pure function. Each pattern is a glob anchored at `target` and only the target-relative path is
+    tried: a bare name (`CLAUDE.md`) matches only at the root, `**/CLAUDE.md` at any depth. A `~`
+    pattern is resolved as `config_pattern_matches` does, with `home` and `expand_user`.
+    """
+    if not patterns:
+        return False
+    try:
+        rel = path.relative_to(target).as_posix()
+    except ValueError:
+        rel = path.as_posix()
+    return any(
+        config_pattern_matches(rel, p, home=home, expand_user=expand_user, anchor_loose_leaf=True) for p in patterns
+    )
 
 
 def json_object(text: str) -> JsonObject:

@@ -149,13 +149,13 @@ def _folder_markdown(state: CheckState) -> set[Path]:
     return markdown_under_folders(folders, exclusions)
 
 
-def scan_scope(single_path: Path | None, project_root: Path) -> tuple[Path | None, Path, Path | None]:
+def scan_scope(run: RunContext, single_path: Path | None, project_root: Path) -> tuple[Path | None, Path, Path | None]:
     """The `(subtree, scan_root, single_file)` of a lone path target, read as `.` when there is no target:
     the scan root and file the shared target rule picks, and the folder target narrower than the root
     (None for a file or the whole project)."""
     target = project_root if single_path is None else single_path
-    scan_root, single_file = resolve_scan_target(target, project_root)
-    narrower = is_folder_in_project(target, project_root)
+    scan_root, single_file = resolve_scan_target(run, target, project_root)
+    narrower = is_folder_in_project(run, target, project_root)
     return (target if narrower else None), scan_root, single_file
 
 
@@ -204,6 +204,7 @@ def _emit_json(
 ) -> None:
     """Print the result as one JSON object, with the run's elapsed time and any named paths."""
     data = json_formatter.format_combined_result(
+        context.run,
         result,
         ruleset_map=ruleset_map,
         project_root=context.project_root,
@@ -246,6 +247,7 @@ def _dispatch_output(
     if output_format == "github":
         print(
             github_formatter.format_combined_annotations(
+                context.run,
                 result_for_output,
                 ruleset_map=ruleset_map,
                 project_root=context.project_root,
@@ -315,12 +317,13 @@ def _run_heal_pass(
         # A line the author annotated with an `ails-disable-line` directive is reviewed —
         # heal must not mechanically rewrite it. Key the suppressed lines by resolved path
         # so they match the atom files regardless of path form.
-        suppressed = suppressed_by_path(scope.instruction_files, target)
+        suppressed = suppressed_by_path(scope.instruction_files, target, run.home().user_home, run.expand_user)
         # The mechanical pass writes only within the scoped `instruction_files` set — it
         # cannot rewrite a mapped file outside scope. Section suggestions never write.
         if show and ruleset_map is not None and workflow is not None:
             console.print("[bold]Applying fixes...[/bold]")
         keyed = _apply_keyed_fixes(
+            run,
             ruleset_map,
             run.configured_root(target),
             workflow,
@@ -366,6 +369,8 @@ def _should_exit_strict(
     project_root: Path,
     result: CombinedResult,
     funnel_error: FunnelError | None = None,
+    *,
+    home: Path,
 ) -> bool:
     if not strict:
         return False
@@ -378,7 +383,7 @@ def _should_exit_strict(
         # user-scope paths (`~/.claude/...`), so a strict run on such a target could
         # exit 0 while the display showed errors for it.
 
-        rel_keys = {normalize_finding_path(str(p), project_root) for p in capability_paths}
+        rel_keys = {normalize_finding_path(str(p), project_root, home=home) for p in capability_paths}
         return any(f.file in rel_keys for f in result.findings)
     return bool(result.findings)
 

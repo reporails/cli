@@ -20,6 +20,7 @@ from unittest.mock import patch
 
 import pytest
 
+from reporails_cli.core.platform.adapters.git_ignore import git_check_ignore
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.pipeline import NO_NAMED_PATHS
 from tests.fake_models import no_models
@@ -86,7 +87,11 @@ def _bounded_reply(path: Path) -> dict[str, Any]:
     the text view, so the wiring tests read the payload the view is rendered from."""
     from reporails_cli.interfaces.mcp.server import _run_validate
 
-    return _run_async(_run_validate(str(path), False, None, path if path.is_dir() else path.parent, no_models()))
+    return _run_async(
+        _run_validate(
+            str(path), False, None, path if path.is_dir() else path.parent, no_models(), RunContext(git_check_ignore())
+        )
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -402,7 +407,9 @@ class TestValidateTargets:
     def test_a_capability_target_keeps_only_its_locations(self, project: Path) -> None:
         from reporails_cli.interfaces.mcp import server
 
-        data = _run_async(server._run_validate(str(project), True, ["skills"], project, no_models()))
+        data = _run_async(
+            server._run_validate(str(project), True, ["skills"], project, no_models(), RunContext(git_check_ignore()))
+        )
         wf = data["workflow"]
         assert [(loc["order"], loc["element"]) for loc in wf["locations"]] == [
             (1, "the `backlog` skill"),
@@ -418,9 +425,17 @@ class TestValidateTargets:
     def test_one_element_and_a_typed_word_read_like_ails_check(self, project: Path) -> None:
         from reporails_cli.interfaces.mcp import server
 
-        one = _run_async(server._run_validate(str(project), True, ["skill:release"], project, no_models()))
+        one = _run_async(
+            server._run_validate(
+                str(project), True, ["skill:release"], project, no_models(), RunContext(git_check_ignore())
+            )
+        )
         assert [loc["element"] for loc in one["workflow"]["locations"]] == ["the `release` skill"]
-        path = _run_async(server._run_validate(str(project), True, [".claude/agents"], project, no_models()))
+        path = _run_async(
+            server._run_validate(
+                str(project), True, [".claude/agents"], project, no_models(), RunContext(git_check_ignore())
+            )
+        )
         assert [loc["element"] for loc in path["workflow"]["locations"]] == ["the `reviewer` agent"]
 
     @pytest.mark.e2e
@@ -430,7 +445,9 @@ class TestValidateTargets:
     def test_remedy_brief_reads_the_targeted_view_and_the_whole_view_keeps_its_numbering(self, project: Path) -> None:
         from reporails_cli.interfaces.mcp import server
 
-        _run_async(server._run_validate(str(project), True, ["skills"], project, no_models()))
+        _run_async(
+            server._run_validate(str(project), True, ["skills"], project, no_models(), RunContext(git_check_ignore()))
+        )
         brief = server._serve_remedy_brief(
             str(project), 1, ["skills"], has_guide=True, project_root=project, models=no_models()
         )
@@ -441,7 +458,7 @@ class TestValidateTargets:
             ]
             == "no_workflow"
         )
-        _run_async(server._run_validate(str(project), True, None, project, no_models()))
+        _run_async(server._run_validate(str(project), True, None, project, no_models(), RunContext(git_check_ignore())))
         assert (
             server._serve_remedy_brief(str(project), 1, has_guide=True, project_root=project, models=no_models())[
                 "location"
@@ -461,7 +478,11 @@ class TestValidateTargets:
     def test_a_target_that_names_nothing_is_a_structured_error(self, project: Path) -> None:
         from reporails_cli.interfaces.mcp import server
 
-        missing = _run_async(server._run_validate(str(project), True, ["skills:nope"], project, no_models()))
+        missing = _run_async(
+            server._run_validate(
+                str(project), True, ["skills:nope"], project, no_models(), RunContext(git_check_ignore())
+            )
+        )
         assert missing["error"] == "target_not_found"
         assert "nope" in missing["message"]
 
@@ -860,7 +881,9 @@ class TestCircuitBreaker:
         claude_md.write_text("# Project\n")
 
         def validate() -> dict:
-            return _run_async(server._run_validate(str(tmp_path), False, None, tmp_path, no_models()))
+            return _run_async(
+                server._run_validate(str(tmp_path), False, None, tmp_path, no_models(), RunContext(git_check_ignore()))
+            )
 
         # Round 1: 6 validate calls, each with a file edit so no unchanged-repeat trips first.
         for i in range(6):

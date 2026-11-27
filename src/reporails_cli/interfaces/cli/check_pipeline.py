@@ -31,6 +31,7 @@ from reporails_cli.interfaces.cli.check_notices import _agent_is_pinned
 from reporails_cli.interfaces.cli.check_orchestration import logger
 from reporails_cli.interfaces.cli.helpers import console
 from reporails_cli.interfaces.cli.output_formats import MACHINE_READABLE_CHECK_FORMATS
+from reporails_cli.interfaces.daemon_child import prepare_child
 
 if TYPE_CHECKING:
     from rich.status import Status
@@ -91,6 +92,7 @@ def _flow_pipeline(state: CheckState) -> None:
                 mapper=state.run.project_config(state.targets.target).mapper,
                 daemon=UnixDaemonSocket(),
                 models=state.models,
+                prepare_child=prepare_child,
             )
         except (ImportError, RuntimeError) as exc:
             logger.warning("Mapper unavailable: %s. Content checks skipped.", exc)
@@ -159,7 +161,11 @@ def _flow_server_lint(state: CheckState, spinner: Status | None) -> None:
     else:
         local, structural_required = lint_request_local(state.run, _assemble_inputs(state))
         response = AilsClient(state.run.tier()).lint(
-            state.pipeline.ruleset_map, local, structural_required, root=state.targets.target
+            state.pipeline.ruleset_map,
+            local,
+            structural_required,
+            root=state.targets.target,
+            home=state.run.home().user_home,
         )
     state.pipeline.lint_result = response.result if response else None
     state.pipeline.funnel_error = response.funnel_error if response else None
@@ -213,7 +219,9 @@ def _flow_assemble(state: CheckState) -> None:
             state.scope.imported,
             state.scope.file_type_by_path,
         )
-        state.render.display_result = filter_result_to_paths(state.render.result, visible, state.targets.target)
+        state.render.display_result = filter_result_to_paths(
+            state.render.result, visible, state.targets.target, state.run.home().user_home
+        )
         state.render.display_map = filter_ruleset_map_to_paths(
             state.pipeline.ruleset_map, visible, state.targets.target
         )

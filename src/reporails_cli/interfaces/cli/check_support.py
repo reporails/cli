@@ -36,7 +36,7 @@ def _heal_authed(run: RunContext, funnel_error: object) -> bool:
     return heal_signed_in(run, funnel_error.error if isinstance(funnel_error, FunnelError) else None)
 
 
-def _ensure_model_or_exit() -> bool:
+def _ensure_model_or_exit(run: RunContext) -> bool:
     """Make the model set available before the files are mapped; exit 2 if that fails.
 
     Returns whether the model is on disk (false only when it is not and the run goes on without it).
@@ -50,7 +50,7 @@ def _ensure_model_or_exit() -> bool:
 
     remaining = _pause_check_timeout()
     try:
-        model_dir = ensure_models_available(http_get)
+        model_dir = ensure_models_available(http_get, run)
         if model_dir is None:
             print(
                 "No model is on disk and downloads are off (AILS_MODEL_OFFLINE or --offline); "

@@ -53,7 +53,12 @@ def test_supporting_markdown_files_are_discovered_and_scripts_are_not(project: P
 @pytest.mark.subsys_lint
 def test_supporting_files_are_classified_as_the_skills_type(project: Path) -> None:
     files = get_all_scannable_files(RunContext(), project)
-    classified = classify_files(project, files, load_file_types("claude", config=RunContext().project_config(project)))
+    classified = classify_files(
+        project,
+        files,
+        load_file_types(RunContext(), "claude", config=RunContext().project_config(project)),
+        RunContext(),
+    )
 
     assert len(classified) == len(files)
     assert {c.path.name: c.file_type for c in classified if "skills" in c.path.parts} == {
@@ -80,7 +85,13 @@ def test_frontmatter_checks_of_a_skill_skip_its_supporting_files(project: Path) 
     skill = project / ".claude" / "skills" / "api"
     files = [skill / "SKILL.md", skill / "reference.md", skill / "examples" / "a.md"]
 
-    findings = run_checks(rules_from_checks(ymls), project, instruction_files=files, git_ignored=None)
+    findings = run_checks(
+        rules_from_checks(ymls),
+        project,
+        instruction_files=files,
+        git_ignored=None,
+        expand_user=RunContext().expand_user,
+    )
 
     # SKILL.md carries both fields; reference.md and a.md carry no frontmatter and must not be asked for it.
     assert findings == []
@@ -101,6 +112,7 @@ def test_a_check_without_path_filters_reports_every_scanned_file(tmp_path: Path)
         tmp_path,
         instruction_files=[tmp_path / "a.md", tmp_path / "b.md"],
         git_ignored=None,
+        expand_user=RunContext().expand_user,
     )
 
     assert sorted(f.file for f in findings) == ["a.md", "b.md"]

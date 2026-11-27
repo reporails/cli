@@ -14,9 +14,12 @@ from pathlib import Path
 
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FindingSeverity, FunnelError
 from reporails_cli.core.platform.dto.platform import CombinedResult, CombinedStats, ServerReply
 from reporails_cli.formatters import github as github_formatter
+
+_ROOT = Path("/proj")
 
 
 class TestSeverityMapping:
@@ -101,7 +104,7 @@ class TestCombinedAnnotationsServerError:
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_no_server_error_no_warning_line(self) -> None:
-        output = github_formatter.format_combined_annotations(_combined_result())
+        output = github_formatter.format_combined_annotations(RunContext(), _combined_result(), _ROOT)
         lines = output.strip().split("\n")
         # Only the trailing JSON summary line — no findings, no server_error.
         assert len(lines) == 1
@@ -114,7 +117,7 @@ class TestCombinedAnnotationsServerError:
             error="payload_too_large", tier="free", upgrade_url="https://reporails.com/account", status=413
         )
         output = github_formatter.format_combined_annotations(
-            _combined_result(reply=ServerReply(server_error=server_error))
+            RunContext(), _combined_result(reply=ServerReply(server_error=server_error)), _ROOT
         )
         lines = output.strip().split("\n")
         assert lines[0].startswith("::warning ")
@@ -128,7 +131,7 @@ class TestCombinedAnnotationsServerError:
     def test_transport_failure_emits_warning(self) -> None:
         server_error = FunnelError(error="network_error", message="Could not reach the diagnostics server")
         output = github_formatter.format_combined_annotations(
-            _combined_result(reply=ServerReply(server_error=server_error))
+            RunContext(), _combined_result(reply=ServerReply(server_error=server_error)), _ROOT
         )
         lines = output.strip().split("\n")
         assert lines[0].startswith("::warning ")
@@ -148,7 +151,7 @@ class TestCombinedAnnotationsServerError:
             error="rate_limit_exceeded", tier="free", limit=5, upgrade_url="https://reporails.com/account", status=429
         )
         output = github_formatter.format_combined_annotations(
-            _combined_result(reply=ServerReply(server_error=server_error))
+            RunContext(), _combined_result(reply=ServerReply(server_error=server_error)), _ROOT
         )
         annotation_line = output.strip().split("\n")[0]
         assert "[link=" not in annotation_line
@@ -199,9 +202,9 @@ class TestCombinedAnnotationsJsonSummary:
             )
         )
 
-        gh_output = github_formatter.format_combined_annotations(result, ruleset_map=ruleset, project_root=tmp_path)
+        gh_output = github_formatter.format_combined_annotations(RunContext(), result, tmp_path, ruleset_map=ruleset)
         gh_json = json.loads(gh_output.strip().split("\n")[-1])
-        js_json = json_formatter.format_combined_result(result, ruleset_map=ruleset, project_root=tmp_path)
+        js_json = json_formatter.format_combined_result(RunContext(), result, tmp_path, ruleset_map=ruleset)
 
         assert gh_json["surface_health"] == js_json["surface_health"]
         # The denominator is the discovered file list, not "files that had findings".
@@ -226,7 +229,7 @@ class TestInfoSeverityAnnotation:
             stats=CombinedStats(total_findings=3, errors=1, warnings=1, infos=1),
         )
 
-        lines = github_formatter.format_combined_annotations(result).strip().split("\n")
+        lines = github_formatter.format_combined_annotations(RunContext(), result, _ROOT).strip().split("\n")
 
         assert sum(1 for line in lines if line.startswith("::error ")) == 1
         assert sum(1 for line in lines if line.startswith("::warning ")) == 1
@@ -250,7 +253,7 @@ class TestFileLevelAnnotationLine:
             stats=CombinedStats(total_findings=1, errors=1, warnings=0, infos=0),
         )
 
-        line = github_formatter.format_combined_annotations(result).strip().split("\n")[0]
+        line = github_formatter.format_combined_annotations(RunContext(), result, _ROOT).strip().split("\n")[0]
 
         assert line.startswith("::error file=CLAUDE.md,title=")
         assert "line=0" not in line
@@ -266,7 +269,7 @@ class TestFileLevelAnnotationLine:
             stats=CombinedStats(total_findings=1, errors=0, warnings=1, infos=0),
         )
 
-        line = github_formatter.format_combined_annotations(result).strip().split("\n")[0]
+        line = github_formatter.format_combined_annotations(RunContext(), result, _ROOT).strip().split("\n")[0]
 
         assert "line=45" in line
 
@@ -277,14 +280,16 @@ class TestTrailingJsonElapsedMs:
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_elapsed_ms_rides_the_trailer_when_the_caller_has_one(self) -> None:
-        output = github_formatter.format_combined_annotations(_combined_result(), elapsed_ms=14158.23)
+        output = github_formatter.format_combined_annotations(
+            RunContext(), _combined_result(), _ROOT, elapsed_ms=14158.23
+        )
         data = json.loads(output.strip().split("\n")[-1])
         assert data["elapsed_ms"] == 14158.2
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_no_elapsed_ms_key_when_the_caller_passes_none(self) -> None:
-        output = github_formatter.format_combined_annotations(_combined_result())
+        output = github_formatter.format_combined_annotations(RunContext(), _combined_result(), _ROOT)
         data = json.loads(output.strip().split("\n")[-1])
         assert "elapsed_ms" not in data
 
@@ -301,7 +306,9 @@ class TestCombinedAnnotationsNotices:
             Notice("pay", "warn", "Payment failed\nfix it 100%", "https://example.test/pay"),
             Notice("pro", "info", "Pro ends soon", ""),
         )
-        output = github_formatter.format_combined_annotations(_combined_result(reply=ServerReply(notices=notices)))
+        output = github_formatter.format_combined_annotations(
+            RunContext(), _combined_result(reply=ServerReply(notices=notices)), _ROOT
+        )
         lines = output.split("\n")
         assert lines[0] == "::warning title=reporails::Payment failed%0Afix it 100%25 https://example.test/pay"
         assert lines[1] == "::notice title=reporails::Pro ends soon"
@@ -316,7 +323,9 @@ class TestCombinedAnnotationsNotices:
             Notice("ad2", "warn", "Loud", kind="promo"),
             Notice("pro", "info", "Pro ends soon", ""),
         )
-        output = github_formatter.format_combined_annotations(_combined_result(reply=ServerReply(notices=notices)))
+        output = github_formatter.format_combined_annotations(
+            RunContext(), _combined_result(reply=ServerReply(notices=notices)), _ROOT
+        )
         lines = output.split("\n")
         assert lines[0] == "::notice title=reporails::Pro ends soon"
         assert [line for line in lines if line.startswith("::")] == [lines[0]]

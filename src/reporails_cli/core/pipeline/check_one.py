@@ -68,24 +68,25 @@ def rules_missing_message(run: RunContext) -> str:
     )
 
 
-def resolve_scan_target(target: Path, project_root: Path) -> tuple[Path, Path | None]:
+def resolve_scan_target(run: RunContext, target: Path, project_root: Path) -> tuple[Path, Path | None]:
     """Map a target to `(scan_root, single_file)` for a run in `project_root`.
 
     A file inside `project_root` is checked in that project; a file outside it roots at its own folder.
     A folder outside `project_root`, or `project_root` itself, roots at itself; a folder inside it stays
     in the project, scoped to that folder by the caller. A linked file named inside the project or under
     a user-level agent folder keeps its own path as the `single_file` (its content is read through the
-    link); a linked file named elsewhere is the file it links to.
+    link); a linked file named elsewhere is the file it links to. The user-level agent folders are the ones
+    under `run`'s home folder.
     """
 
     if target.is_file() and target.is_symlink():
         in_place = [
             p
             for p in own_name_spellings(target)
-            if p.is_relative_to(project_root) or user_level_agent_dir(p) is not None
+            if p.is_relative_to(project_root) or user_level_agent_dir(run, p) is not None
         ]
         target = in_place[0] if in_place else safe_resolve(target)
-    user_dir = user_level_agent_dir(target)
+    user_dir = user_level_agent_dir(run, target)
     if user_dir is not None:
         return user_dir, target if target.is_file() else None
     if target.is_file():
@@ -93,11 +94,11 @@ def resolve_scan_target(target: Path, project_root: Path) -> tuple[Path, Path | 
     return (project_root if target != project_root and target.is_relative_to(project_root) else target), None
 
 
-def is_folder_in_project(target: Path, project_root: Path) -> bool:
+def is_folder_in_project(run: RunContext, target: Path, project_root: Path) -> bool:
     """True when `target` names an existing folder inside `project_root` other than the project itself: a run on
     it stays in the project and covers the folder alone."""
 
-    scan_root, single_file = resolve_scan_target(target, project_root)
+    scan_root, single_file = resolve_scan_target(run, target, project_root)
     return target.is_dir() and single_file is None and target != scan_root and target.is_relative_to(scan_root)
 
 
@@ -143,7 +144,7 @@ def discover_files(
 
     config = run.project_config(target)
     normalized_agent = (config.default_agent or "").lower().strip()
-    if normalized_agent and normalized_agent not in get_known_agents():
+    if normalized_agent and normalized_agent not in get_known_agents(run):
         return Refusal("unknown_agent", f"Unknown agent: {normalized_agent}", agent=normalized_agent)
 
     # A `single_file` target always resolves (its own existence is checked by the caller); only
@@ -227,7 +228,6 @@ def build_map(
                 run,
                 target,
                 list(instruction_files),
-                spawn_daemon=False,
                 stamp=MapStamp(filter_agents, standalone),
                 mapper=mapper,
                 daemon=daemon,
@@ -257,7 +257,7 @@ def build_scope_map(
     )
 
 
-def model_refusal(fetch: HttpGet) -> Refusal | None:
+def model_refusal(run: RunContext, fetch: HttpGet) -> Refusal | None:
     """Make the model set available (downloading it once); a `Refusal` if it is not.
 
     While a download already runs in this process (the server's launch-time fetch), answer
@@ -271,15 +271,15 @@ def model_refusal(fetch: HttpGet) -> Refusal | None:
         ensure_models_available,
     )
 
-    if models_present(get_models_path()):
+    if models_present(get_models_path(run)):
         return None
-    if model_fetch.download_in_progress():
+    if model_fetch.download_in_progress(run):
         return Refusal(
             "model_downloading",
             "The model files are still downloading; try again shortly.",
         )
     try:
-        ensure_models_available(fetch)
+        ensure_models_available(fetch, run)
     except ModelFetchError as exc:
         return Refusal("model_unavailable", str(exc))
     return None
@@ -341,15 +341,15 @@ def scope_for_path(
     target = given if given.is_file() and given.is_symlink() else given.resolve()
     if not target.exists():
         return Refusal("path_not_found", f"Path not found: {target}")
-    scan_root, single_file = resolve_scan_target(target, project_root)
+    scan_root, single_file = resolve_scan_target(run, target, project_root)
     if single_file is not None:
         single_file = listed_spelling(run, single_file, scan_root)
-    in_folder = is_folder_in_project(target, project_root)
+    in_folder = is_folder_in_project(run, target, project_root)
     narrows = in_folder or (single_file is None and bool(named.narrow))
     discovery = discover_files(run, scan_root, single_file=single_file, named=named, follow_links=not narrows)
     if isinstance(discovery, Refusal):
         return discovery
-    model_error = model_refusal(fetch)
+    model_error = model_refusal(run, fetch)
     if model_error is not None:
         return model_error
     if narrows:
@@ -361,7 +361,9 @@ def scope_for_path(
     return Scope(scan_root, single_file, *discovery, targeted=targeted)
 
 
-def display_score(result: CombinedResult, target: Path | None = None, scan_root: Path | None = None) -> float | None:
+def display_score(
+    result: CombinedResult, target: Path | None = None, scan_root: Path | None = None, *, home: Path
+) -> float | None:
     """A single-file run's own per-file display score: the `per_file_analysis` entry whose normalized path
     IS `target`, falling back to the run's aggregate quality score only when `target` has no entry (never
     the first entry blindly: with `generic_scanning` on, `@`-imported files join the scored set, so entry 0
@@ -370,8 +372,10 @@ def display_score(result: CombinedResult, target: Path | None = None, scan_root:
 
     per_file = result.per_file_analysis
     if target is not None:
-        target_key = normalize_finding_path(str(target), scan_root)
-        match = next((fa for fa in per_file if normalize_finding_path(fa.file, scan_root) == target_key), None)
+        target_key = normalize_finding_path(str(target), scan_root, home=home)
+        match = next(
+            (fa for fa in per_file if normalize_finding_path(fa.file, scan_root, home=home) == target_key), None
+        )
         if match is not None and match.display_score is not None:
             return float(match.display_score)
     elif per_file and per_file[0].display_score is not None:
@@ -443,7 +447,7 @@ def _server_lint(run: RunContext, inputs: AssembleInputs, lint: LintService) -> 
     if not inputs.ruleset_map:
         return None
     local, structural_required = lint_request_local(run, inputs)
-    return lint.lint(inputs.ruleset_map, local, structural_required, root=inputs.scan_root)
+    return lint.lint(inputs.ruleset_map, local, structural_required, root=inputs.scan_root, home=run.home().user_home)
 
 
 def _server_lint_result(
@@ -538,14 +542,20 @@ def check_scope(run: RunContext, scope: Scope, lint: LintService, daemon: Daemon
 
     ruleset_map, mapper_error = build_scope_map(run, scope, daemon, models)
     result, funnel_error = check_and_assemble(run, scope, ruleset_map, lint=lint)
-    file_score = display_score(result, scope.single_file, scope.scan_root) if scope.single_file is not None else None
+    file_score = (
+        display_score(result, scope.single_file, scope.scan_root, home=run.home().user_home)
+        if scope.single_file is not None
+        else None
+    )
     return CheckRun(result, funnel_error, ruleset_map, mapper_error, file_score, scope)
 
 
-def file_findings(run: CheckRun, file: Path) -> tuple[FindingItem, ...]:
-    """The findings a run reports for `file`."""
-    key = normalize_finding_path(str(file), run.scope.scan_root)
-    return tuple(f for f in run.result.findings if normalize_finding_path(f.file, run.scope.scan_root) == key)
+def file_findings(run: CheckRun, file: Path, home: Path) -> tuple[FindingItem, ...]:
+    """The findings a run reports for `file`; `home` is the home folder a `~/` path is relative to."""
+    key = normalize_finding_path(str(file), run.scope.scan_root, home=home)
+    return tuple(
+        f for f in run.result.findings if normalize_finding_path(f.file, run.scope.scan_root, home=home) == key
+    )
 
 
 def check_path(

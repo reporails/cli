@@ -7,6 +7,7 @@ import json
 import re
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.eventbus.adapters.claude_calls import HANDBACK_TOOL
 from reporails_cli.core.eventbus.adapters.claude_hooks import HOOK_NOTE_ATTACHMENTS, STOP_HOOK_SUMMARY
@@ -16,7 +17,6 @@ from reporails_cli.core.eventbus.port import (
     TranscriptAdapter,
     get_transcript_adapter,
     register_transcript,
-    utc_now,
 )
 from reporails_cli.core.eventbus.stop_firings import one_stop_firing_per_handler
 from reporails_cli.core.eventbus.tail import read_appended_lines
@@ -31,6 +31,9 @@ from reporails_cli.core.platform.dto.events import (
 from reporails_cli.core.platform.dto.transcript import CallDetail, SummarySpan
 from reporails_cli.core.platform.dto.workflows import WorkflowRefused, WorkflowRun
 from reporails_cli.core.platform.dto.xray_graph import OutputSource
+
+if TYPE_CHECKING:  # annotation only
+    from reporails_cli.core.platform.config.run_context import RunContext
 
 _SUBAGENT_PREFIX = "agent-"
 _WORKFLOWS = "workflows"
@@ -128,23 +131,24 @@ def opens_with_clear(agent: str, session_file: Path) -> bool:
 
 
 def read_transcript(
-    agent: str, session_file: Path, offsets: TranscriptCursor, *, hooks_only: bool = False
+    run: RunContext, agent: str, session_file: Path, offsets: TranscriptCursor, *, hooks_only: bool = False
 ) -> tuple[list[EventRecord], TranscriptCursor]:
     """The records the transcript and its subagent files hold past `offsets`, and the cursor to pass next.
 
     Each file is read through `read_appended_lines`, so a torn last line waits. An undecodable line is
-    skipped; a row the adapter refuses becomes one `refusal` record. With `hooks_only`, only the hook firings are
-    returned: each file is scanned whole, line by line, and a line that names no hook row is not parsed, so the read
-    costs the bytes it scans and the hook rows it resolves."""
+    skipped; a row the adapter refuses becomes one `refusal` record stamped with the time of the read. With
+    `hooks_only`, only the hook firings are returned: each file is scanned whole, line by line, and a line that names
+    no hook row is not parsed, so the read costs the bytes it scans and the hook rows it resolves."""
     session_id = session_file.stem
+    at = run.now().isoformat()
     adapter = get_transcript_adapter(agent)
     if adapter is None:
-        return [_refusal(agent, session_id, f"unknown agent: {agent}")], offsets
+        return [_refusal(agent, session_id, at, f"unknown agent: {agent}")], offsets
     records: list[EventRecord] = []
     cursor = offsets
     for subagent_id, path in _files(session_file):
         before = cursor.of(subagent_id) or FileCursor(subagent_id)
-        fresh, after = _read_file(adapter, agent, session_id, path, before=before, hooks_only=hooks_only)
+        fresh, after = _read_file(adapter, agent, session_id, at, path, before=before, hooks_only=hooks_only)
         records.extend(fresh)
         cursor = cursor.with_file(after)
     return records, cursor
@@ -439,6 +443,7 @@ def _read_file(
     adapter: TranscriptAdapter,
     agent: str,
     session_id: str,
+    at: str,
     path: Path,
     *,
     before: FileCursor,
@@ -452,11 +457,11 @@ def _read_file(
     run = (
         None
         if hooks_only or before.run_settled or before.subagent_id is None
-        else _run_record(adapter, agent, session_id, path, before=before, rows=rows)
+        else _run_record(adapter, agent, session_id, at, path, before=before, rows=rows)
     )
     if run is not None:
         records.append(run)
-    resolved_records, last_id, blocked = _resolve_rows(adapter, agent, session_id, path, before=before, rows=rows)
+    resolved_records, last_id, blocked = _resolve_rows(adapter, agent, session_id, at, path, before=before, rows=rows)
     records.extend([r for r in resolved_records if r.hook is not None] if hooks_only else resolved_records)
     return records, FileCursor(
         before.subagent_id,
@@ -469,7 +474,14 @@ def _read_file(
 
 
 def _resolve_rows(
-    adapter: TranscriptAdapter, agent: str, session_id: str, path: Path, *, before: FileCursor, rows: list[JsonObject]
+    adapter: TranscriptAdapter,
+    agent: str,
+    session_id: str,
+    at: str,
+    path: Path,
+    *,
+    before: FileCursor,
+    rows: list[JsonObject],
 ) -> tuple[list[EventRecord], str | None, tuple[str | None, ...]]:
     """The records of the rows of one file, a refused row a refusal record and a reply already recorded dropped, the
     last message id seen and the blocked Stop handlers still waiting for their summary."""
@@ -480,7 +492,7 @@ def _resolve_rows(
         try:
             resolved = adapter.resolve_row(row, before.subagent_id, before.requests)
         except PayloadRefused as err:
-            records.append(_refusal(agent, session_id, f"{path.name}: {err.reason}"))
+            records.append(_refusal(agent, session_id, at, f"{path.name}: {err.reason}"))
             continue
         resolved, blocked = one_stop_firing_per_handler(resolved, blocked)
         for record in resolved:
@@ -493,7 +505,14 @@ def _resolve_rows(
 
 
 def _run_record(
-    adapter: TranscriptAdapter, agent: str, session_id: str, path: Path, *, before: FileCursor, rows: list[JsonObject]
+    adapter: TranscriptAdapter,
+    agent: str,
+    session_id: str,
+    at: str,
+    path: Path,
+    *,
+    before: FileCursor,
+    rows: list[JsonObject],
 ) -> EventRecord | None:
     """The `subagent_run` record of a subagent file, the refusal the adapter raises for its meta file, or
     None while the first row or the meta file is not there yet or not yet whole JSON."""
@@ -507,7 +526,7 @@ def _run_record(
     try:
         return adapter.resolve_subagent(before.subagent_id or "", meta, first_row, _workflow_of(path))
     except PayloadRefused as err:
-        return _refusal(agent, session_id, err.reason)
+        return _refusal(agent, session_id, at, err.reason)
 
 
 def _rows(lines: list[bytes]) -> list[JsonObject]:
@@ -573,5 +592,5 @@ def _find_call_rows(
     return call, None
 
 
-def _refusal(agent: str, session_id: str, reason: str) -> EventRecord:
-    return EventRecord(agent=agent, event="refusal", session_id=session_id, time=utc_now(), refusal=reason)
+def _refusal(agent: str, session_id: str, at: str, reason: str) -> EventRecord:
+    return EventRecord(agent=agent, event="refusal", session_id=session_id, time=at, refusal=reason)

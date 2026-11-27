@@ -50,7 +50,7 @@ class _LoopbackDaemon:
 
         if request.get("cmd") == "ping":
             return {"ok": True, "code": code_identity()}
-        return daemon_server._handle_map_ruleset(request, None)
+        return daemon_server._handle_map_ruleset(request, None, RunContext())
 
     def serve(self, address, handle, *, idle_timeout):
         raise AssertionError("not served in this test")
@@ -122,7 +122,6 @@ def test_in_process_and_daemon_arms_attribute_files_identically(
         RunContext(),
         project,
         list(files),
-        spawn_daemon=False,
         mapper=MapperConfig(),
         daemon=loopback,
         models=no_models(),
@@ -142,7 +141,6 @@ def test_in_process_and_daemon_arms_attribute_files_identically(
         RunContext(),
         project,
         list(files),
-        spawn_daemon=False,
         mapper=MapperConfig(),
         daemon=loopback,
         models=no_models(),
@@ -193,7 +191,7 @@ def test_whole_map_cache_entry_is_not_shared_across_project_roots(
         atoms=(),
         summary=RulesetSummary(n_atoms=0, n_charged=0, n_neutral=0),
     )
-    cache.put(compute_identity([rule], root=project), stored)
+    cache.put(compute_identity([rule], RunContext(), root=project), stored)
 
-    assert cache.get(compute_identity([rule], root=project)) is not None
-    assert cache.get(compute_identity([rule], root=nested)) is None
+    assert cache.get(compute_identity([rule], RunContext(), root=project)) is not None
+    assert cache.get(compute_identity([rule], RunContext(), root=nested)) is None

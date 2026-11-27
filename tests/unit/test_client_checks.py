@@ -8,6 +8,7 @@ from reporails_cli.core.heal.mechanical_fixers import fix_unformatted_code
 from reporails_cli.core.lint.client_checks import _check_unformatted_code, run_client_checks, running_sentences
 from reporails_cli.core.mapper import bio_pipeline
 from reporails_cli.core.mapper.parse import tokenize
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.ruleset import Atom, AtomSlots, FileRecord, RulesetMap, RulesetSummary
 from tests.fake_models import no_models
 
@@ -146,7 +147,7 @@ class TestLibraryNameInRealMarkdown:
     @pytest.mark.subsys_lint
     def test_a_name_the_file_backticks_elsewhere_is_reported_and_wrapped(self) -> None:
         lines = self._WITH.splitlines(keepends=True)
-        atoms = tokenize(self._WITH)
+        atoms = tokenize(self._WITH, RunContext())
         assert [f.message.split("'")[1] for f in _check_unformatted_code(atoms, "a.md", lines)] == ["FastAPI"]
         assert len(fix_unformatted_code(atoms, lines)) == 1
         assert lines[0] == "The service is built with `FastAPI` for streaming.\n"
@@ -155,7 +156,7 @@ class TestLibraryNameInRealMarkdown:
     @pytest.mark.subsys_lint
     def test_a_name_the_file_never_backticks_is_neither_reported_nor_wrapped(self) -> None:
         lines = self._WITHOUT.splitlines(keepends=True)
-        atoms = tokenize(self._WITHOUT)
+        atoms = tokenize(self._WITHOUT, RunContext())
         assert _check_unformatted_code(atoms, "a.md", lines) == []
         assert fix_unformatted_code(atoms, lines) == []
 
@@ -276,7 +277,9 @@ class TestBroadScopeRiskyWording:
     @staticmethod
     def _scope_findings(text: str) -> list:
         atoms = [
-            a for a in bio_pipeline.apply_multislot(list(tokenize(text + "\n")), no_models()) if a.scope_conditional
+            a
+            for a in bio_pipeline.apply_multislot(list(tokenize(text + "\n", RunContext())), no_models(), RunContext())
+            if a.scope_conditional
         ]
         return [f for f in run_client_checks(_make_map(atoms)) if f.rule == "CORE:C:0060"]
 
@@ -328,14 +331,14 @@ class TestSentenceEndsOnAWrappedLine:
         ],
     )
     def test_the_next_line_starts_a_new_sentence(self, text: str) -> None:
-        sentences = running_sentences(tokenize(text))
+        sentences = running_sentences(tokenize(text, RunContext()))
         assert [[a.line for a in s] for s in sentences] == [[1], [2]]
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_a_line_with_no_sentence_mark_continues_on_the_next(self) -> None:
         text = "Wait for the build to finish\nthen run `pytest` before you commit.\n"
-        sentences = running_sentences(tokenize(text))
+        sentences = running_sentences(tokenize(text, RunContext()))
         assert [[a.line for a in s] for s in sentences] == [[1, 2]]
 
 
@@ -349,7 +352,9 @@ class TestBroadScopeOpeners:
     def test_an_opener_beyond_when_and_if_is_checked(self, opener: str) -> None:
         text = f"{opener} external services are slow, retry the request."
         atoms = [
-            a for a in bio_pipeline.apply_multislot(list(tokenize(text + "\n")), no_models()) if a.scope_conditional
+            a
+            for a in bio_pipeline.apply_multislot(list(tokenize(text + "\n", RunContext())), no_models(), RunContext())
+            if a.scope_conditional
         ]
         assert atoms, "the mapper must read the sentence as a conditional frame"
         findings = [f for f in run_client_checks(_make_map(atoms)) if f.rule == "CORE:C:0060"]
