@@ -370,7 +370,7 @@ def _drop_ignored_sources(
         return
     held = [pair for pair in matched_pairs if pair[0].rule_id in committed_rules]
     sources = {pair[1]: target / pair[1] for pair in held}
-    ignored = git_ignored.ignored(target, list(sources.values())) if sources else frozenset()
+    ignored = git_ignored(target, list(sources.values())) if sources else frozenset()
     for pair in held:
         if sources[pair[1]] in ignored:
             matched_pairs.discard(pair)

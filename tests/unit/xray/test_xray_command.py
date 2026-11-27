@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from reporails_cli.core.eventbus.transcript import session_transcript
+from reporails_cli.core.eventbus.session_lookup import session_transcript
 from reporails_cli.interfaces.cli.main import app
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]

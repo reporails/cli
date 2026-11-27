@@ -8,7 +8,6 @@ import re
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
-from reporails_cli.core.discovery.agent_discovery import claude_project_dir, claude_projects_dir
 from reporails_cli.core.eventbus.adapters.claude_calls import HANDBACK_TOOL
 from reporails_cli.core.eventbus.adapters.claude_hooks import HOOK_NOTE_ATTACHMENTS, STOP_HOOK_SUMMARY
 from reporails_cli.core.eventbus.adapters.claude_transcript import ClaudeTranscriptAdapter
@@ -20,7 +19,6 @@ from reporails_cli.core.eventbus.port import (
     utc_now,
 )
 from reporails_cli.core.eventbus.stop_firings import one_stop_firing_per_handler
-from reporails_cli.core.eventbus.store import UNSAFE_ID_CHARS
 from reporails_cli.core.eventbus.tail import read_appended_lines
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_object
 from reporails_cli.core.platform.dto.events import (
@@ -37,8 +35,6 @@ from reporails_cli.core.platform.dto.xray_graph import OutputSource
 _SUBAGENT_PREFIX = "agent-"
 _WORKFLOWS = "workflows"
 _JOURNAL = "journal.jsonl"
-# How many of a project's transcripts the session listing keeps.
-RECENT_SESSIONS = 20
 # How many characters of a call's input and of its result a call lookup returns.
 CALL_INPUT_CHARS = 4000
 CALL_RESULT_CHARS = 4000
@@ -54,47 +50,6 @@ def adapter_for(agent: str) -> TranscriptAdapter:
     if adapter is None:
         raise PayloadRefused(f"unknown agent: {agent}")
     return adapter
-
-
-def session_transcript(project_root: Path, session_id: str) -> Path:
-    """The transcript file of one session of the project."""
-    return claude_project_dir(project_root) / f"{session_id}.jsonl"
-
-
-def known_session(project_root: Path, session_id: str) -> Path | None:
-    """The transcript of session `session_id` of the project; None unless the id holds only letters, digits,
-    `_` and `-` and its transcript is a file."""
-    if not session_id or UNSAFE_ID_CHARS.search(session_id):
-        return None
-    path = session_transcript(project_root, session_id)
-    return path if path.is_file() else None
-
-
-def session_anywhere(session_id: str) -> Path | None:
-    """The transcript of session `session_id` in any project folder of the agent; None unless the id holds only
-    letters, digits, `_` and `-` and a folder holds its transcript."""
-    if not session_id or UNSAFE_ID_CHARS.search(session_id):
-        return None
-    try:
-        return next((path for path in claude_projects_dir().glob(f"*/{session_id}.jsonl") if path.is_file()), None)
-    except OSError:
-        # Best-effort lookup: an unreadable session folder means no session.
-        return None
-
-
-def recent_sessions(project_root: Path) -> list[Path]:
-    """The project's transcripts, the most recently written first, at most `RECENT_SESSIONS`."""
-    try:
-        files = [path for path in claude_project_dir(project_root).glob("*.jsonl") if path.is_file()]
-    except OSError:
-        return []
-    written = {path: last_write(path) or 0.0 for path in files}
-    return sorted(files, key=lambda path: written[path], reverse=True)[:RECENT_SESSIONS]
-
-
-def newest_session(project_root: Path) -> Path | None:
-    """The most recently written transcript of the project, or None when it has none."""
-    return next(iter(recent_sessions(project_root)), None)
 
 
 def subagent_count(session_file: Path) -> int:

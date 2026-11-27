@@ -78,7 +78,7 @@ def xray_command(
     if background:
         _show_in_background(picked.root, picked.transcript.stem, picked.picked, open_page=not no_open)
         return
-    from reporails_cli.interfaces.cli.xray_server import (  # pylint: disable=import-outside-toplevel  # startup: the web server loads when the command runs
+    from reporails_cli.interfaces.cli.xray_serve import (  # pylint: disable=import-outside-toplevel  # startup: the web server loads when the command runs
         serve,
     )
 

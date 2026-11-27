@@ -93,7 +93,7 @@ def check(options: CheckOptions) -> None:
         Models,
     )
     from reporails_cli.core.platform.adapters.git_ignore import (  # pylint: disable=import-outside-toplevel  # startup: loads when the command runs
-        GitCheckIgnore,
+        git_check_ignore,
     )
     from reporails_cli.core.platform.adapters.http_get import (  # pylint: disable=import-outside-toplevel  # startup: loads when the command runs
         http_get,
@@ -118,7 +118,7 @@ def check(options: CheckOptions) -> None:
     _validate_output_format(options.output_format)
     _arm_check_timeout()  # wall-clock backstop against a runaway/hung check (POSIX)
     state = CheckState(
-        run=RunContext(GitCheckIgnore()),
+        run=RunContext(git_check_ignore()),
         models=Models(http_get),
         inputs=CheckInputs(
             targets=options.targets,

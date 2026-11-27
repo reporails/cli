@@ -398,7 +398,9 @@ def frontmatter_valid_glob(
         if resolved in seen:
             continue
         seen.add(resolved)
-        result = _validate_file_globs(f, names.get(resolved, f), root, require_matches, lenient, unresolved)
+        result = _validate_file_globs(
+            f, names.get(resolved, f), root, require_matches, lenient=lenient, unresolved=unresolved
+        )
         if result is not None:
             return result
     if unresolved:
@@ -419,6 +421,7 @@ def _validate_file_globs(
     shown: Path,
     root: Path,
     require_matches: bool,
+    *,
     lenient: bool,
     unresolved: list[tuple[str, str]],
 ) -> CheckResult | None:

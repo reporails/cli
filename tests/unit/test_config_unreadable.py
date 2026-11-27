@@ -248,7 +248,7 @@ def test_mcp_preflight_returns_the_structured_error(
 def test_mcp_remedy_brief_returns_the_structured_error(
     tmp_path: Path, global_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from reporails_cli.interfaces.mcp import server
+    from reporails_cli.interfaces.mcp import remedy_reply, server
 
     root = _project(tmp_path, "config.yml")
     problem = ConfigUnreadableError(f"{root / '.ails' / 'config.yml'}: line 1")
@@ -256,7 +256,7 @@ def test_mcp_remedy_brief_returns_the_structured_error(
     def unreadable(*_args: object, **_kwargs: object) -> None:
         raise problem
 
-    monkeypatch.setattr(server, "build_remedy_brief", unreadable)
+    monkeypatch.setattr(remedy_reply, "build_remedy_brief", unreadable)
     server.validate_states.clear()
     server.validate_states[server.state_key(str(root), root, ())] = server.CircuitState(
         full_payload={"workflow": {"preservation_contract": "x", "locations": [{"order": 1}]}}, scan_root=root

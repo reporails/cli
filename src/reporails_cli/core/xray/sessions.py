@@ -5,14 +5,16 @@ from __future__ import annotations
 from pathlib import Path
 
 from reporails_cli.core.eventbus.port import get_transcript_adapter
-from reporails_cli.core.eventbus.transcript import (
-    first_row_time,
+from reporails_cli.core.eventbus.session_lookup import (
     known_session,
-    last_write,
     newest_session,
-    opens_with_clear,
     recent_sessions,
     session_anywhere,
+)
+from reporails_cli.core.eventbus.transcript import (
+    first_row_time,
+    last_write,
+    opens_with_clear,
     session_cwd,
     session_start,
     subagent_count,

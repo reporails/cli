@@ -17,11 +17,11 @@ from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from reporails_cli.core.mapper.model_manifest import ModelFetchError
 from reporails_cli.core.mapper.models import Models
 from reporails_cli.core.pipeline.check_one import resolve_scan_target
-from reporails_cli.core.platform.adapters.git_ignore import GitCheckIgnore
+from reporails_cli.core.platform.adapters.git_ignore import git_check_ignore
 from reporails_cli.core.platform.adapters.http_get import http_get
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.errors import ConfigUnreadableError
-from reporails_cli.core.platform.contract.json_value import JsonObject, as_list, as_str
+from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
 from reporails_cli.core.platform.dto.targets import TargetSelection
 from reporails_cli.core.platform.observability.log_levels import configure_logging
@@ -37,7 +37,7 @@ from reporails_cli.interfaces.mcp.idle_release import lifespan_releasing, touch_
 from reporails_cli.interfaces.mcp.prepare import prepare_for_path
 from reporails_cli.interfaces.mcp.preservation import breaker_reply, with_preservation
 from reporails_cli.interfaces.mcp.project_folder import ProjectFolder, ToolContext, resolve_project_folder
-from reporails_cli.interfaces.mcp.remedy_brief import build_remedy_brief
+from reporails_cli.interfaces.mcp.remedy_reply import stored_workflow_brief
 from reporails_cli.interfaces.mcp.rule_tools import explain_tool, preflight_tool
 from reporails_cli.interfaces.mcp.scan_fingerprint import (
     combine_scan_inputs,
@@ -86,80 +86,9 @@ def _serve_remedy_brief(
 ) -> JsonObject:
     """`remedy_brief`'s reply; an unreadable config file answers `config_unreadable` naming the file and line."""
     try:
-        return _remedy_brief_reply(path, location, targets, has_guide, project_root, models=models)
+        return stored_workflow_brief(path, location, targets, has_guide, project_root, models=models)
     except ConfigUnreadableError as exc:
         return _config_unreadable(exc)
-
-
-def _unbriefable(no_location: bool, location: int, count: int) -> JsonObject:
-    """The error reply for a stored workflow a brief cannot be built from: no such location, or no
-    preservation contract (a brief without it holds the rewrite to no rules)."""
-    if no_location:
-        return {
-            "error": "location_not_found",
-            "message": f"The workflow has no location {location}; it has {count}.",
-        }
-    return {
-        "error": "contract_missing",
-        "message": (
-            "This path's last validate carried no preservation contract, so a brief would hold the rewrite "
-            "to no rules. Call validate again; if it stays missing, the server reply lacks it."
-        ),
-    }
-
-
-def _remedy_brief_reply(
-    path: str, location: int, targets: list[str] | None, has_guide: bool, project_root: Path, *, models: Models
-) -> JsonObject:
-    """`remedy_brief(path, location, targets, has_guide)`'s body: a caller without the rewrite
-    guide (`has_guide` false) is refused with `plugin_update_required` before anything else. Reads
-    the last `validate(path, targets)`'s stored workflow and scan root and builds the location's
-    rewrite brief, never running `validate`'s pipeline. A served brief resets the path's
-    `call_count` so a multi-round pass survives past `MAX_CALLS`; `consecutive_unchanged` is untouched.
-
-    An unpaid or offline caller's `validate` never carries a `workflow` key at all (a
-    DIFFERENT cause from never having called `validate`): `workflow_requires_pro` names that
-    real cause, never "call validate first" — which would send the agent straight back into
-    `validate`'s own circuit breaker, with no way to learn the brief is what it actually lacks.
-    """
-    if not has_guide:
-        return {
-            "error": "plugin_update_required",
-            "message": (
-                "This version of reporails needs the reporails plugin 0.6.2 or later. "
-                "Update the plugin, then run heal again."
-            ),
-        }
-    state = validate_states.get(state_key(path, project_root, target_tokens(targets)))
-    if state is None or not state.full_payload:
-        return {
-            "error": "no_workflow",
-            "message": "Call validate for this path (and these targets) first; remedy_brief reads its workflow.",
-        }
-    if "workflow" not in state.full_payload:
-        return {
-            "error": "workflow_requires_pro",
-            "message": (
-                "The rewrite brief is a Pro feature. This path's last validate carried no rewrite "
-                "workflow to brief from — calling validate again will not produce one."
-            ),
-        }
-    workflow = state.full_payload.get("workflow")
-    if not isinstance(workflow, dict):
-        return {
-            "error": "no_workflow",
-            "message": "Call validate for this path (and these targets) first; remedy_brief reads its workflow.",
-        }
-    locations = as_list(workflow.get("locations"))
-    loc = next((entry for entry in locations if isinstance(entry, dict) and entry.get("order") == location), None)
-    contract = as_str(workflow.get("preservation_contract"))
-    if loc is None or not contract:
-        return _unbriefable(loc is None, location, len(locations))
-    scan_root = state.scan_root or Path(path).resolve()
-    reply = build_remedy_brief(loc, scan_root, state.last_ruleset_map, preservation_contract=contract, models=models)
-    if "error" not in reply:
-        state.call_count = 0
-    return reply
 
 
 def _with_feedback(payload: JsonObject, target: Path, scan_root: Path, project_root: Path) -> JsonObject:
@@ -206,7 +135,6 @@ async def _fresh_validate_payload(
         run=run,
         models=models,
         report=partial(validate_target_report, run, scan_root, context=context) if context is not None else None,
-        narrow=selection.files | selection.dirs if selection is not None else frozenset(),
         keep_shown=partial(keep_target_locations, dirs=selection.dirs, scan_root=scan_root, tokens=tokens)
         if selection is not None
         else None,
@@ -268,7 +196,7 @@ async def _run_validate(
     """The `validate` payload; an unreadable config file answers `config_unreadable` naming the file and line."""
     try:
         # A refusal or a model not ready yet is not a validate attempt: answer before the counters move.
-        run = RunContext(GitCheckIgnore())  # this call's one read of the project, shared by every step below
+        run = RunContext(git_check_ignore())  # this call's one read of the project, shared by every step below
         model_error = await asyncio.to_thread(unserved_or_model_not_ready_error, run)
         if model_error is not None:
             return model_error

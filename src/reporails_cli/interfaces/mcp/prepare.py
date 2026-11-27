@@ -9,7 +9,7 @@ from pathlib import Path
 from reporails_cli.core.mapper.models import Models
 from reporails_cli.core.pipeline.check_one import build_scope_map, resolve_scan_target, scope_for_path
 from reporails_cli.core.platform.adapters.daemon_socket import UnixDaemonSocket
-from reporails_cli.core.platform.adapters.git_ignore import GitCheckIgnore
+from reporails_cli.core.platform.adapters.git_ignore import git_check_ignore
 from reporails_cli.core.platform.adapters.http_get import http_get
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject
@@ -26,9 +26,8 @@ def prepare_for_path(path: str, targets: list[str] | None, project_root: Path, m
     cannot be built.
     """
     try:
-        run = RunContext(GitCheckIgnore())
+        run = RunContext(git_check_ignore())
         named: NamedPaths = NO_NAMED_PATHS
-        narrow: frozenset[Path] = frozenset()
         tokens = target_tokens(targets)
         target = Path(path).resolve()
         if tokens and target.exists():
@@ -36,8 +35,7 @@ def prepare_for_path(path: str, targets: list[str] | None, project_root: Path, m
             if isinstance(resolved, dict):
                 return resolved
             named = named_files(resolved)
-            narrow = resolved.files | resolved.dirs
-        scope = scope_for_path(path, project_root, named, narrow, run=run, fetch=http_get)
+        scope = scope_for_path(path, project_root, named, run=run, fetch=http_get)
         if isinstance(scope, Refusal):
             return {"files": 0} if scope.kind == "empty_project" else refusal_payload(scope)
         ruleset_map, mapper_error = build_scope_map(scope, UnixDaemonSocket(), models)

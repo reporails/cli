@@ -36,3 +36,5 @@
 ### Removed
 
 ### Internal
+
+- Structural lint limits hold again on the 0.6.10 code.

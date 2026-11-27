@@ -12,7 +12,7 @@ def ignored_paths(git_ignored: GitIgnored | None, project_root: Path, paths: Seq
     """The `paths` git ignores in the project at `project_root`; none when there is no `git_ignored` to ask."""
     if git_ignored is None or not paths:
         return frozenset()
-    return git_ignored.ignored(project_root, paths)
+    return git_ignored(project_root, paths)
 
 
 def default_vcs(path: Path, project_root: Path, ignored: frozenset[Path]) -> str:

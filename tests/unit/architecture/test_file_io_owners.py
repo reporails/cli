@@ -78,6 +78,7 @@ _FILE_OWNERS: dict[str, str] = {
     "mapper/daemon.py": "the daemon's runtime files: pid, lock, socket path",
     "eventbus/store.py": "session logs",
     "eventbus/tail.py": "session logs",
+    "eventbus/session_lookup.py": "transcripts",
     "eventbus/transcript.py": "transcripts",
     "xray/pages.py": "page records",
     "platform/config/config.py": "user config",

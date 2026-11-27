@@ -32,7 +32,7 @@ from reporails_cli.core.heal.transforms import atoms_at
 from reporails_cli.core.lint.content_queries import atoms_for_file
 from reporails_cli.core.lint.rule_pages import EXAMPLE_KINDS, load_rule_examples
 from reporails_cli.core.mapper.models import Models
-from reporails_cli.core.platform.adapters.git_ignore import GitCheckIgnore
+from reporails_cli.core.platform.adapters.git_ignore import git_check_ignore
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_int, as_list, opt_int, str_list
 from reporails_cli.core.platform.dto.diagnostics import subtree_tier_rank, walk_findings
@@ -129,7 +129,7 @@ def _build_files(location: JsonObject, scan_root: Path, models: Models) -> list[
     it is skipped, so the location's real files still brief. When EVERY file is such a directory,
     the error names that cause once. Snapshotting stays the caller's job: this builds every real
     file first, so a reply that is never delivered never commits a partial set of snapshots."""
-    run = RunContext(GitCheckIgnore())
+    run = RunContext(git_check_ignore())
     built: list[_BuiltFile] = []
     directories: list[str] = []
     for rel in str_list(location.get("files")):

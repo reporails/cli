@@ -12,6 +12,7 @@ from pathlib import Path
 from reporails_cli.core.discovery.plugin_roots import installed_plugin_roots
 from reporails_cli.core.discovery.project_root import resolve_project_root
 from reporails_cli.core.eventbus.context_text import context_text
+from reporails_cli.core.eventbus.session_lookup import recent_sessions
 from reporails_cli.core.eventbus.transcript import (
     call_detail,
     compact_summary,
@@ -20,7 +21,6 @@ from reporails_cli.core.eventbus.transcript import (
     last_write,
     prompt_text,
     read_transcript,
-    recent_sessions,
     scan_compact_summaries,
     subagent_brief,
     subagent_output,
@@ -64,6 +64,7 @@ from reporails_cli.core.platform.dto.xray_sources import (
     EarlierFiring,
     EarlierFirings,
     FindingTally,
+    WalkedListing,
     XrayPeek,
 )
 from reporails_cli.core.platform.utils.utils import relative_wire_path
@@ -253,11 +254,7 @@ class XraySession:
         self._content: XrayView | None = None
         self._built: tuple[tuple[object, ...], XrayView] | None = None
         self._shown: dict[str, ArtifactFile] | None = None
-        self._walked: (
-            tuple[tuple[tuple[int, int, int] | None, ...], float, tuple[ArtifactFile, ...], tuple[str, ...]] | None
-        ) = None
-        self._settings: tuple[Path, ...] = ()
-        self._plugins: list[tuple[str, Path]] = []
+        self._walked: WalkedListing | None = None
         self._findings: dict[str, FindingTally] = {}
         self._check = XrayCheck("running", None)
         self.version = 0
@@ -279,8 +276,8 @@ class XraySession:
         with leaving_out_unreadable_cache():
             stamp = _listing_stamp(self._root)
         now = time.monotonic()
-        if self._walked is not None and self._walked[0] == stamp and now - self._walked[1] < LISTING_MAX_AGE_S:
-            return self._walked[2]
+        if self._walked is not None and self._walked.stamp == stamp and now - self._walked.at < LISTING_MAX_AGE_S:
+            return self._walked.files
         problems: list[str] = []
         with leaving_out_unreadable_cache() as cache_problems:
             try:
@@ -288,11 +285,10 @@ class XraySession:
             except InstalledPluginsUnreadableError as exc:
                 plugins = []
                 problems.append(str(exc))
-            self._plugins = plugins
             files = artifact_files(run, self._root, plugins)
-            self._settings = claude_settings_files(self._root)
+            settings = claude_settings_files(self._root)
         problems.extend(f"{problem}; {_CACHE_MAY_DIFFER}" for problem in dict.fromkeys(cache_problems))
-        self._walked = (stamp, now, files, tuple(problems))
+        self._walked = WalkedListing(stamp, now, files, tuple(problems), settings, plugins)
         return files
 
     def _shown_as(self, run: RunContext, path: str) -> ArtifactFile | None:
@@ -444,10 +440,10 @@ class XraySession:
         files = self._listing(run)
         written = last_write(self._file)
         live = written is not None and time.time() - written <= LIVE_WINDOW_S
-        inputs = self._inputs(files, picked, earlier, written, live)
+        inputs = self._inputs(files, picked, earlier, written=written, live=live)
         if self._built is not None and self._built[0] == inputs:
             return self._built[1]
-        built = self._build(run, files, picked, earlier, live)
+        built = self._build(run, files, picked, earlier=earlier, live=live)
         self._built = (inputs, built)
         return built
 
@@ -456,6 +452,7 @@ class XraySession:
         files: tuple[ArtifactFile, ...],
         picked: SessionPick,
         earlier: EarlierFirings,
+        *,
         written: float | None,
         live: bool,
     ) -> tuple[object, ...]:
@@ -465,8 +462,11 @@ class XraySession:
         sessions' firings, the listing (walked again when a config file, a settings file or a listing folder changed,
         or after `LISTING_MAX_AGE_S`), the change time and size of each listed file and settings file, the MCP
         files, and the mode of each hook script and its folder."""
-        mcp = mcp_config_files(self._root, self._plugins)
-        scripts = hook_script_paths(files, self._root, self._settings)
+        walked = self._walked
+        plugins = walked.plugins if walked is not None else []
+        settings = walked.settings if walked is not None else ()
+        mcp = mcp_config_files(self._root, plugins)
+        scripts = hook_script_paths(files, self._root, settings)
         return (
             len(self._transcript),
             written,
@@ -475,16 +475,22 @@ class XraySession:
             self._check,
             picked,
             earlier,
-            None if self._walked is None else self._walked[1],
+            None if walked is None else walked.at,
             tuple(_stat_of(Path(item.path)) for item in files),
-            tuple(_stat_of(path) for path in (*self._settings, *mcp)),
+            tuple(_stat_of(path) for path in (*settings, *mcp)),
             mcp,
             scripts,
             tuple(_stat_of(path) for path in scripts),
         )
 
     def _build(
-        self, run: RunContext, files: tuple[ArtifactFile, ...], picked: SessionPick, earlier: EarlierFirings, live: bool
+        self,
+        run: RunContext,
+        files: tuple[ArtifactFile, ...],
+        picked: SessionPick,
+        *,
+        earlier: EarlierFirings,
+        live: bool,
     ) -> XrayView:
         """The view of the records read so far."""
         records = [record for record in self._transcript if record.event != "refusal"]
@@ -536,6 +542,9 @@ class XraySession:
         """The clock zero, project root, finding tallies and runnable paths the derivations read; `live` is whether
         the session was written to within `LIVE_WINDOW_S`."""
         timed = _timed(records)
+        walked = self._walked
+        plugins = walked.plugins if walked is not None else []
+        settings = walked.settings if walked is not None else ()
         return Frame(
             timed[0][0] if timed else 0.0,
             self._root,
@@ -543,9 +552,9 @@ class XraySession:
             runnable_paths(files),
             agent_file_sizes(files, self._root),
             live,
-            mcp_declarations(self._root, self._plugins),
+            mcp_declarations(self._root, plugins),
             mcp_turned_off(self._root),
-            self._settings,
+            settings,
             self._summaries(records),
         )
 
@@ -575,7 +584,7 @@ class XraySession:
     def _gaps(self, window: XrayWindow | None) -> XrayGaps:
         """The refusals the records and the plugin listing hold, and what the view could not read."""
         refusals = [r.refusal for r in self._transcript if r.event == "refusal" and r.refusal]
-        refusals.extend(() if self._walked is None else self._walked[3])
+        refusals.extend(() if self._walked is None else self._walked.problems)
         return XrayGaps(
             refusals=tuple(dict.fromkeys(refusals)),
             not_known=(_NO_WINDOW,) if window is None else (),

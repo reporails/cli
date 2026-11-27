@@ -33,12 +33,9 @@ class LintService(Protocol):
         """`notices` without the ones a user opted out of seeing."""
 
 
-class GitIgnored(Protocol):
-    """Which files of a project the project's git ignores."""
-
-    def ignored(self, root: Path, paths: Sequence[Path]) -> frozenset[Path]:
-        """The `paths` under `root` that git ignores, as they were given; none when `root` is not in a git
-        repository or git cannot answer. A path git tracks is not ignored."""
+# Which of the `paths` under `root` the project's git ignores, as they were given; none when `root` is not in a git
+# repository or git cannot answer. A path git tracks is not ignored.
+GitIgnored = Callable[[Path, Sequence[Path]], frozenset[Path]]
 
 
 class DaemonTransport(Protocol):

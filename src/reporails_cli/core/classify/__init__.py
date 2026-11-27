@@ -193,6 +193,7 @@ def _classify_one(
     scan_root: Path,
     file_types: list[FileTypeDeclaration],
     ancestor_chain: set[Path],
+    *,
     skills: Mapping[str, str] | None,
     ignored: frozenset[Path],
 ) -> ClassifiedFile | None:
@@ -239,6 +240,23 @@ def _classify_one(
             path=file_path, file_type=ft.name, properties=with_default_vcs(props, file_path, scan_root, ignored)
         )  # first valid match wins
     return None
+
+
+def _classify_unnamed(
+    files: list[Path],
+    scan_root: Path,
+    file_types: list[FileTypeDeclaration],
+    *,
+    skills: Mapping[str, str] | None,
+    ignored: frozenset[Path],
+) -> list[ClassifiedFile]:
+    """The files that match a file type, each as its first match, in the order given."""
+    ancestor_chain = _compute_ancestor_chain(scan_root)
+    matches = (
+        _classify_one(file_path, scan_root, file_types, ancestor_chain, skills=skills, ignored=ignored)
+        for file_path in files
+    )
+    return [cf for cf in matches if cf is not None]
 
 
 def classify_files(
@@ -290,18 +308,11 @@ def classify_files(
     if not scan_root.is_dir():
         scan_root = scan_root.parent
 
-    ancestor_chain = _compute_ancestor_chain(scan_root)
-
     named = named_classes(files, exclusions)
     ignored = ignored_paths(git_ignored, scan_root, files)
-    classified: list[ClassifiedFile] = []
-    for file_path in files:
-        if file_path in named:
-            continue
-        cf = _classify_one(file_path, scan_root, file_types, ancestor_chain, skills, ignored)
-        if cf is not None:
-            classified.append(cf)
-
+    classified = _classify_unnamed(
+        [f for f in files if f not in named], scan_root, file_types, skills=skills, ignored=ignored
+    )
     standalone = [cf for cf in named.values() if cf.file_type == STANDALONE_TYPE_NAME]
     loaded = classified + [cf for cf in named.values() if cf.file_type != STANDALONE_TYPE_NAME]
     if generic_scanning:

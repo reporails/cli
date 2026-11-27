@@ -13,6 +13,7 @@ from typer.testing import CliRunner
 
 from reporails_cli.core.pipeline import check_one
 from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.dto.pipeline import NamedPaths
 from reporails_cli.interfaces.cli.main import app
 from reporails_cli.interfaces.mcp import server, tools
 from reporails_cli.interfaces.mcp.validate_targets import keep_target_locations
@@ -80,10 +81,10 @@ def test_targeted_run_reads_the_link_reach_once(tmp_path: Path, monkeypatch: pyt
     payload, _map, _score = tools.run_pipeline_for_path(
         str(project),
         True,
+        NamedPaths(narrow=named),
         project_root=project,
         run=RunContext(),
         models=no_models(),
-        narrow=named,
         keep_shown=partial(keep_target_locations, dirs=frozenset(), scan_root=project, tokens=("CLAUDE.md",)),
     )
 

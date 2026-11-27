@@ -124,10 +124,12 @@ class CheckRun:
 
 
 class NamedPaths(NamedTuple):
-    """The paths a run names: every named file (`files`) and the ones of them a capability target lists (`listing`)."""
+    """The paths a run names: every named file (`files`), the ones of them a capability target lists (`listing`) and
+    the named files and folders a directory run covers alone (`narrow`)."""
 
     files: frozenset[Path] = frozenset()
     listing: frozenset[Path] = frozenset()
+    narrow: frozenset[Path] = frozenset()
 
 
 NO_NAMED_PATHS = NamedPaths()

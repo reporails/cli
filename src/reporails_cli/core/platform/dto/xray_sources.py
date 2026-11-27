@@ -4,7 +4,8 @@ as numbers, names and paths. Never prompt, tool or file text beyond a peek the u
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Literal, TypeGuard, get_args
+from pathlib import Path
+from typing import Literal, NamedTuple, TypeGuard, get_args
 
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue
 from reporails_cli.core.platform.dto.diagnostics import FindingSeverity
@@ -380,6 +381,18 @@ class ArtifactFile:
     label: str
     memory_type: str | None
     linked: bool | None
+
+
+class WalkedListing(NamedTuple):
+    """One walk of the files the page lists: what the walk read (`stamp`), when it ran (`at`, a monotonic time), the
+    files it found, the problems it met, the settings files it read and the installed plugins' roots."""
+
+    stamp: tuple[tuple[int, int, int] | None, ...]
+    at: float
+    files: tuple[ArtifactFile, ...]
+    problems: tuple[str, ...]
+    settings: tuple[Path, ...]
+    plugins: list[tuple[str, Path]]
 
 
 @dataclass(frozen=True)

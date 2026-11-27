@@ -46,9 +46,11 @@ def folder_tokens(target: Path, project_root: Path, tokens: tuple[str, ...]) -> 
 
 
 def named_files(selection: TargetSelection | None) -> NamedPaths:
-    """The files a resolved target selection names directly, and those of them a capability target lists (none for
-    no selection)."""
-    return NamedPaths(selection.files, selection.listing) if selection is not None else NO_NAMED_PATHS
+    """The files a resolved target selection names directly, those of them a capability target lists, and the files
+    and folders a run covers alone (none for no selection)."""
+    if selection is None:
+        return NO_NAMED_PATHS
+    return NamedPaths(selection.files, selection.listing, selection.files | selection.dirs)
 
 
 class TargetContext(NamedTuple):

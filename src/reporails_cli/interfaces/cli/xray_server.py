@@ -18,8 +18,6 @@ from functools import partial
 from pathlib import Path
 from typing import NamedTuple, get_args
 
-import typer
-import uvicorn
 from starlette.applications import Starlette
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
@@ -33,19 +31,17 @@ from starlette.staticfiles import StaticFiles
 from reporails_cli.bundled import get_xray_path
 from reporails_cli.core.discovery.walk import safe_resolve
 from reporails_cli.core.eventbus.port import PayloadRefused
-from reporails_cli.core.eventbus.transcript import known_session
+from reporails_cli.core.eventbus.session_lookup import known_session
 from reporails_cli.core.heal.apply import heal_one, resolved_within
 from reporails_cli.core.mapper.models import Models
 from reporails_cli.core.pipeline.check_one import check_path, file_findings
 from reporails_cli.core.pipeline.server_gate import server_gate
 from reporails_cli.core.platform.adapters.daemon_socket import UnixDaemonSocket
-from reporails_cli.core.platform.adapters.git_ignore import GitCheckIgnore
+from reporails_cli.core.platform.adapters.git_ignore import git_check_ignore
 from reporails_cli.core.platform.adapters.http_get import http_get
 from reporails_cli.core.platform.adapters.key_check import handshake
-from reporails_cli.core.platform.adapters.programs import open_in_browser
 from reporails_cli.core.platform.adapters.project_environment import LocalProjectEnvironment
 from reporails_cli.core.platform.adapters.server_lint import ServerLint
-from reporails_cli.core.platform.config.bootstrap import parse_idle_timeout_env
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.errors import ConfigUnreadableError
 from reporails_cli.core.platform.contract.json_value import JsonObject
@@ -53,7 +49,7 @@ from reporails_cli.core.platform.dto.pipeline import CheckRun, Refusal
 from reporails_cli.core.platform.dto.xray import PickedSession, SessionPick, XrayCheck, XrayView
 from reporails_cli.core.platform.dto.xray_sources import FindingTally, XrayPeek
 from reporails_cli.core.platform.utils.utils import home_folder
-from reporails_cli.core.xray.pages import HOST, code_change_watch, forget_page, register_page
+from reporails_cli.core.xray.pages import HOST, code_change_watch
 from reporails_cli.core.xray.session import XraySession
 from reporails_cli.core.xray.sessions import session_entries
 from reporails_cli.core.xray.tally import tallies_by_file, tally_of
@@ -66,8 +62,7 @@ from reporails_cli.interfaces.cli.xray_fields import (
     in_context_fields,
     text_fields,
 )
-from reporails_cli.interfaces.cli.xray_launch import RequestClock, bound_socket, mark_requests, run_until_idle, span
-from reporails_cli.interfaces.cli.xray_line import xray_line
+from reporails_cli.interfaces.cli.xray_launch import RequestClock, mark_requests
 
 TOKEN_HEADER = "x-xray-token"
 TOKEN_PLACEHOLDER = "__XRAY_TOKEN__"
@@ -81,8 +76,6 @@ PAGE_HEADERS = {
 NO_STORE = {"Cache-Control": "no-store"}
 HOME_SKIPPED = "The project check was skipped: this is the home folder, not a project."
 CHANGED_MESSAGE = "ails changed since this page started; run `ails xray` again to open a current page"
-# Seconds with no request after which a page stops: an open tab asks at least once a minute, a closed one never.
-_DEFAULT_IDLE_S = 1800
 _PICKS: tuple[SessionPick, ...] = get_args(SessionPick)
 
 logger = logging.getLogger(__name__)
@@ -431,7 +424,7 @@ class XrayServer:
 
     def _check(self, target: Path) -> JSONResponse:
         with self._work_lock:
-            run = RunContext(GitCheckIgnore())
+            run = RunContext(git_check_ignore())
             checked = self._check_path(str(target), run)
             if isinstance(checked, Refusal):
                 return _refused(400, checked.text)
@@ -469,7 +462,7 @@ class XrayServer:
         if home is not None and home.is_relative_to(self._root):
             return XrayCheck("refused", HOME_SKIPPED), {}
         try:
-            run = RunContext(GitCheckIgnore())
+            run = RunContext(git_check_ignore())
             refusal = server_gate("xray", partial(handshake, tier=run.tier(), fetch=http_get))
             if refusal is not None:
                 return XrayCheck("refused", refusal.text), {}
@@ -490,7 +483,7 @@ class XrayServer:
 
     def _heal(self, target: Path) -> JSONResponse:
         with self._work_lock:
-            run = RunContext(GitCheckIgnore())
+            run = RunContext(git_check_ignore())
             outcome = heal_one(
                 str(target),
                 self._root,
@@ -575,40 +568,3 @@ def build_app(
             Middleware(mark_requests, requests=requests),
         ],
     )
-
-
-def serve(root: Path, session_file: Path, picked: SessionPick, *, open_page: bool, launch: str | None) -> None:
-    """Serve the page opening on `session_file` until interrupted, or until no request has come for
-    `AILS_XRAY_IDLE_S` seconds (30 minutes by default; 0 never stops); print its address and open it unless told
-    not to. The project's page record names this process while it serves."""
-    sock = bound_socket()
-    port = sock.getsockname()[1]
-    launch = launch or secrets.token_urlsafe(16)
-    requests = RequestClock()
-    app = build_app(
-        root,
-        session_file,
-        picked=picked,
-        token=secrets.token_urlsafe(32),
-        launch=launch,
-        port=port,
-        requests=requests,
-    )
-    server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
-    idle_s = parse_idle_timeout_env("AILS_XRAY_IDLE_S", _DEFAULT_IDLE_S)
-    url = f"http://{HOST}:{port}/"
-    recorded = False
-    try:
-        register_page(safe_resolve(root), port, launch)
-        recorded = True
-    except OSError as exc:
-        logger.warning("the x-ray page will not be reused by a later `ails xray` or agent call: %s", exc)
-    try:
-        stops = "" if idle_s is None else f"; it stops after {span(idle_s)} with no request"
-        typer.echo(f"{xray_line(session_file.stem, url, picked)}  (Ctrl-C to stop{stops})")
-        if open_page:
-            open_in_browser(url)
-        run_until_idle(server, sock, requests, idle_s)
-    finally:
-        if recorded:
-            forget_page(safe_resolve(root), launch)

@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from reporails_cli.core.platform.adapters.programs import run_program
+from reporails_cli.core.platform.dto.ports import GitIgnored
 from reporails_cli.core.platform.utils.git import git_root
 
 logger = logging.getLogger(__name__)
@@ -16,51 +17,51 @@ _TIMEOUT = 30.0
 _ANSWERED = (0, 1)
 
 
-class GitCheckIgnore:
+def git_check_ignore() -> GitIgnored:
     """`git check-ignore` over the working tree of a project. Implements `dto.ports.GitIgnored`.
 
     A path asked about once is answered from memory afterwards; build one per run.
     """
+    answers: dict[tuple[Path, Path], bool] = {}
 
-    def __init__(self) -> None:
-        self._answers: dict[tuple[Path, Path], bool] = {}
-
-    def ignored(self, root: Path, paths: Sequence[Path]) -> frozenset[Path]:
+    def ignored(root: Path, paths: Sequence[Path]) -> frozenset[Path]:
         """The `paths` under `root` that git ignores, as they were given. A path behind a linked folder is ignored
         when git ignores the link itself or git ignores the path the link leads to inside `root`."""
         pending: dict[str, list[Path]] = {}
         in_repository = git_root(root) is not None
         for path in paths:
-            if (root, path) in self._answers:
+            if (root, path) in answers:
                 continue
-            self._answers[(root, path)] = False
+            answers[(root, path)] = False
             if not in_repository:
                 continue
             for relative in (_relative_to_root(root, path), _resolved_inside_root(root, path)):
                 if relative is not None and path not in pending.setdefault(relative.as_posix(), []):
                     pending[relative.as_posix()].append(path)
-        for name in self._query(root, list(pending)):
+        for name in _query(root, list(pending)):
             for path in pending.get(name, ()):
-                self._answers[(root, path)] = True
-        return frozenset(path for path in paths if self._answers[(root, path)])
+                answers[(root, path)] = True
+        return frozenset(path for path in paths if answers[(root, path)])
 
-    @staticmethod
-    def _query(root: Path, names: list[str]) -> set[str]:
-        """The `names` (relative to `root`) git lists as ignored, one process for all of them."""
-        if not names:
-            return set()
-        result = run_program(
-            ["git", "check-ignore", "-z", "--stdin"],
-            timeout=_TIMEOUT,
-            cwd=root,
-            stdin_text="".join(f"{name}\0" for name in names),
-        )
-        if result is None:
-            return set()
-        if result.returncode not in _ANSWERED:
-            logger.warning("git check-ignore failed (%s): %s", result.returncode, result.stderr.strip())
-            return set()
-        return {name for name in result.stdout.split("\0") if name}
+    return ignored
+
+
+def _query(root: Path, names: list[str]) -> set[str]:
+    """The `names` (relative to `root`) git lists as ignored, one process for all of them."""
+    if not names:
+        return set()
+    result = run_program(
+        ["git", "check-ignore", "-z", "--stdin"],
+        timeout=_TIMEOUT,
+        cwd=root,
+        stdin_text="".join(f"{name}\0" for name in names),
+    )
+    if result is None:
+        return set()
+    if result.returncode not in _ANSWERED:
+        logger.warning("git check-ignore failed (%s): %s", result.returncode, result.stderr.strip())
+        return set()
+    return {name for name in result.stdout.split("\0") if name}
 
 
 def _resolved_inside_root(root: Path, path: Path) -> Path | None:

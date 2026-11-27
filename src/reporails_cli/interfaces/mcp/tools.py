@@ -221,7 +221,6 @@ def run_pipeline_for_path(
     run: RunContext,
     models: Models,
     report: Callable[[list[Path]], TargetReport] | None = None,
-    narrow: frozenset[Path] = frozenset(),
     keep_shown: Callable[[JsonObject, set[Path]], JsonObject] | None = None,
 ) -> tuple[JsonObject, RulesetMap | None, float | None]:
     """Check `path` (directory or file); returns `(payload, ruleset_map, file_score)`. `ruleset_map` and
@@ -229,7 +228,7 @@ def run_pipeline_for_path(
     `"needs_install"` in the payload. A file `path` narrows the validated set to that single file, unless
     `named` holds other files, when the project is checked and the reply keeps the named ones;
     `file_score` is that single file's own display score (`None` for a directory or an unscored file).
-    `project_root` roots the check, `named` holds files the caller named for a directory `path`, `narrow` the
+    `project_root` roots the check, `named` holds files the caller named for a directory `path` and the
     named files and folders the run covers alone, and `run` is this tool call's own. `report` reads the named
     targets from the files the check covered; a run that covered none still lists each of them with its reason.
     `keep_shown` narrows the reply to the files a targeted run shows: the `narrow` files and those the run
@@ -243,7 +242,6 @@ def run_pipeline_for_path(
         path,
         project_root,
         named,
-        narrow,
         lint=ServerLint(run.tier()),
         run=run,
         fetch=http_get,
@@ -258,5 +256,5 @@ def run_pipeline_for_path(
     payload = format_run(checked, full=full, targets=targets)
     if keep_shown is not None and "files" in payload:
         scope = checked.scope
-        payload = keep_shown(payload, shown_paths(scope.scan_root, narrow, (), scope.file_type_by_path))
+        payload = keep_shown(payload, shown_paths(scope.scan_root, named.narrow, (), scope.file_type_by_path))
     return payload, checked.ruleset_map, checked.file_score

@@ -115,7 +115,7 @@ class _Ignores:
     def __init__(self, *ignored: Path) -> None:
         self._ignored = frozenset(ignored)
 
-    def ignored(self, root: Path, paths: Sequence[Path]) -> frozenset[Path]:
+    def __call__(self, root: Path, paths: Sequence[Path]) -> frozenset[Path]:
         return self._ignored & set(paths)
 
 

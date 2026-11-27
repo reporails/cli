@@ -18,7 +18,8 @@ from typing import NoReturn
 import pytest
 
 from reporails_cli.core.discovery.agent_discovery import claude_project_dir
-from reporails_cli.core.eventbus.transcript import first_prompt_text, session_transcript
+from reporails_cli.core.eventbus.session_lookup import session_transcript
+from reporails_cli.core.eventbus.transcript import first_prompt_text
 from reporails_cli.core.platform.adapters.programs import launch_detached
 from reporails_cli.core.platform.config import bootstrap
 from reporails_cli.core.platform.contract.errors import PlatformUnavailableError, XrayPageError

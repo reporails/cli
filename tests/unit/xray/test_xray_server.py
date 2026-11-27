@@ -35,7 +35,7 @@ from reporails_cli.core.platform.rules.rules_query import rule_category, rule_ti
 from reporails_cli.core.xray import session as xray_session
 from reporails_cli.formatters.mcp_view import render_heal_receipt
 from reporails_cli.formatters.text.rule_meta import rule_docs_url
-from reporails_cli.interfaces.cli import xray_launch, xray_server
+from reporails_cli.interfaces.cli import xray_launch, xray_serve, xray_server
 from reporails_cli.interfaces.cli.xray_fields import finding_fields
 from tests.fake_daemon import FakeDaemonTransport
 from tests.fake_models import no_models
@@ -1120,11 +1120,11 @@ def test_a_page_whose_record_cannot_be_written_still_serves_and_forgets_nothing(
         def run(self, **_: object) -> None:
             served.append(True)
 
-    monkeypatch.setattr(xray_server, "register_page", refuse)
-    monkeypatch.setattr(xray_server, "forget_page", lambda *_: forgotten.append("x"))
-    monkeypatch.setattr(xray_server.uvicorn, "Server", FakeServer)
+    monkeypatch.setattr(xray_serve, "register_page", refuse)
+    monkeypatch.setattr(xray_serve, "forget_page", lambda *_: forgotten.append("x"))
+    monkeypatch.setattr(xray_serve.uvicorn, "Server", FakeServer)
     with caplog.at_level("WARNING"):
-        xray_server.serve(project, tmp_path / "session" / "session.jsonl", "newest", open_page=False, launch=None)
+        xray_serve.serve(project, tmp_path / "session" / "session.jsonl", "newest", open_page=False, launch=None)
     assert served == [True] and forgotten == []
     assert any("will not be reused" in r.getMessage() for r in caplog.records)
 

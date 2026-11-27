@@ -318,10 +318,15 @@ def run_rule(
             result.cases_run.append(label[len("case ") :])
         if kind == "fail" and not violation_found:
             result.status = HarnessStatus.FAILED
-            what = "Fail fixture" if label == "fail" else f"Case {label[len('case ') :]}"
-            result.messages.append(f"{what}: no check detected a violation")
+            result.messages.append(_missed_violation_message(label))
 
     return result
+
+
+def _missed_violation_message(label: str) -> str:
+    """The line for a fail fixture (`label` `fail`, else `case <name>`) no check detected a violation in."""
+    what = "Fail fixture" if label == "fail" else f"Case {label[len('case ') :]}"
+    return f"{what}: no check detected a violation"
 
 
 def _misnamed_message(rule: RuleInfo, check: Check) -> str:

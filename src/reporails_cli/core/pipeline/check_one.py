@@ -281,11 +281,43 @@ def model_refusal(fetch: HttpGet) -> Refusal | None:
     return None
 
 
+def _narrow_discovery(
+    run: RunContext, discovery: Discovered, scan_root: Path, target: Path, narrow: frozenset[Path]
+) -> Discovered | Refusal:
+    """`discovery` cut to the instruction files under `target` (and under one of the `narrow` paths when there are
+    any), plus the files they import; the refusal when none is left."""
+    inside = [
+        f
+        for f in discovery.instruction_files
+        if (target == scan_root or file_under_target(f, target))
+        and (not narrow or any(file_under_target(f, n) for n in narrow))
+    ]
+    if not inside:
+        return Refusal("empty_project", f"No instruction files found in {target}", target, discovery.left_out.record)
+    import_extra, file_type_by_path = apply_generic_scan(
+        run,
+        scan_root,
+        inside,
+        discovery.effective_agent,
+        generic_scanning=discovery.config.generic_scanning,
+        targeted=True,
+        exclusions=discovery.left_out.exclusions,
+    )
+    inside = inside + [f for f in import_extra if f not in inside]
+    return Discovered(
+        discovery.filter_agents,
+        discovery.effective_agent,
+        inside,
+        file_type_by_path,
+        discovery.left_out,
+        discovery.config,
+    )
+
+
 def scope_for_path(
     path: str,
     project_root: Path,
     named: NamedPaths = NO_NAMED_PATHS,
-    narrow: frozenset[Path] = frozenset(),
     *,
     run: RunContext,
     fetch: HttpGet,
@@ -295,8 +327,8 @@ def scope_for_path(
     A `path` inside `project_root` is checked in that folder's
     project, a directory narrowing it to the files under it. A `path` outside it roots at itself (a
     directory) or at its own folder (a file). For a directory `path`, `named` holds files the caller named,
-    which are checked whatever is excluded; for a file `path` it is ignored. `narrow` holds the named files and
-    folders a directory run covers alone, as `ails check <paths>` covers only them. The refusal is `rules_missing`,
+    which are checked whatever is excluded; for a file `path` it is ignored. `named.narrow` holds the named files
+    and folders a directory run covers alone, as `ails check <paths>` covers only them. The refusal is `rules_missing`,
     `path_not_found`, `unknown_agent`, `empty_project` or a model set that is not ready.
     """
     if not is_initialized():
@@ -309,7 +341,7 @@ def scope_for_path(
     if single_file is not None:
         single_file = listed_spelling(run, single_file, scan_root)
     in_folder = is_folder_in_project(target, project_root)
-    narrows = in_folder or (single_file is None and bool(narrow))
+    narrows = in_folder or (single_file is None and bool(named.narrow))
     discovery = discover_files(run, scan_root, single_file=single_file, named=named, follow_links=not narrows)
     if isinstance(discovery, Refusal):
         return discovery
@@ -317,35 +349,10 @@ def scope_for_path(
     if model_error is not None:
         return model_error
     if narrows:
-        inside = [
-            f
-            for f in discovery.instruction_files
-            if (target == scan_root or file_under_target(f, target))
-            and (not narrow or any(file_under_target(f, n) for n in narrow))
-        ]
-        if not inside:
-            return Refusal(
-                "empty_project", f"No instruction files found in {target}", target, discovery.left_out.record
-            )
-        import_extra, file_type_by_path = apply_generic_scan(
-            run,
-            scan_root,
-            inside,
-            discovery.effective_agent,
-            generic_scanning=discovery.config.generic_scanning,
-            targeted=True,
-            exclusions=discovery.left_out.exclusions,
-        )
-        inside = inside + [f for f in import_extra if f not in inside]
-        discovery = Discovered(
-            discovery.filter_agents,
-            discovery.effective_agent,
-            inside,
-            file_type_by_path,
-            discovery.left_out,
-            discovery.config,
-        )
-    narrowed = single_file is None and (in_folder or bool(narrow) or bool(named.files))
+        discovery = _narrow_discovery(run, discovery, scan_root, target, named.narrow)
+        if isinstance(discovery, Refusal):
+            return discovery
+    narrowed = single_file is None and (in_folder or bool(named.narrow) or bool(named.files))
     targeted = is_targeted_run(scan_root, project_root, single_file=single_file, narrowed=narrowed)
     return Scope(scan_root, single_file, *discovery, targeted=targeted)
 
@@ -541,7 +548,6 @@ def check_path(
     path: str,
     project_root: Path,
     named: NamedPaths = NO_NAMED_PATHS,
-    narrow: frozenset[Path] = frozenset(),
     *,
     lint: LintService,
     run: RunContext,
@@ -551,11 +557,11 @@ def check_path(
 ) -> CheckRun | Refusal:
     """Check `path` (directory or file): the `CheckRun`, or the `Refusal` saying why nothing was checked.
 
-    A file `path` narrows the checked set to that single file. `named` and `narrow` are read as in `scope_for_path`. A
+    A file `path` narrows the checked set to that single file. `named` is read as in `scope_for_path`. A
     missing file, a bad value or a runtime failure while checking is a `failed` refusal carrying its text.
     """
     try:
-        scope = scope_for_path(path, project_root, named, narrow, run=run, fetch=fetch)
+        scope = scope_for_path(path, project_root, named, run=run, fetch=fetch)
         if isinstance(scope, Refusal):
             return scope
         return check_scope(run, scope, lint, daemon, models)

@@ -105,10 +105,9 @@ def test_scope_with_named_paths_covers_only_those_files_as_ails_check_does(
     scope = check_one.scope_for_path(
         str(project),
         project,
-        NamedPaths(frozenset({review})),
+        NamedPaths(frozenset({review}), narrow=frozenset({review})),
         run=RunContext(),
         fetch=_no_fetch,
-        narrow=frozenset({review}),
     )
 
     assert isinstance(scope, Scope)

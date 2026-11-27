@@ -21,6 +21,7 @@ from unittest.mock import patch
 import pytest
 
 from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.dto.pipeline import NO_NAMED_PATHS
 from tests.fake_models import no_models
 
 # ---------------------------------------------------------------------------
@@ -387,8 +388,8 @@ class TestValidateTargets:
         monkeypatch.setattr(
             server,
             "run_pipeline_for_path",
-            lambda path, full=False, named=frozenset(), narrow=frozenset(), keep_shown=None, **_k: (
-                keep_shown(self._PAYLOAD, set(narrow)) if keep_shown is not None else self._PAYLOAD,
+            lambda path, full=False, named=NO_NAMED_PATHS, keep_shown=None, **_k: (
+                keep_shown(self._PAYLOAD, set(named.narrow)) if keep_shown is not None else self._PAYLOAD,
                 None,
                 None,
             ),

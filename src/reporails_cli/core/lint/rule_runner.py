@@ -246,6 +246,7 @@ def _files_by_first_agent(
     project_dir: Path,
     config: ProjectConfig,
     pairs: list[tuple[str, list[Path]]],
+    *,
     skills: Mapping[str, str] | None,
     exclusions: RunExclusions,
 ) -> dict[Path, tuple[str, ClassifiedFile]]:
@@ -281,7 +282,7 @@ def _project_wide_findings(
     """
     project = run.configured_root(project_dir)
     rules = load_rules(project=project, agent="")
-    seen = _files_by_first_agent(run, project_dir, project.config, pairs, skills, exclusions)
+    seen = _files_by_first_agent(run, project_dir, project.config, pairs, skills=skills, exclusions=exclusions)
     replaced_by = _replaced_core_rules(project, [agent_id for agent_id, _ in pairs if agent_id], rules)
     groups: dict[frozenset[str], dict[str, Rule]] = {}
     for rule_id, rule in rules.items():
