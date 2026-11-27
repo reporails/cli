@@ -107,7 +107,16 @@ def _idle_start(view: dict) -> None:
     main["breaks"] = [{"start": 0.0, "end": 60.0}, {"start": 1250.0, "end": 1500.0}, *main["breaks"]]
 
 
+def _hook_load_and_stretch(view: dict) -> None:
+    main = next(s for s in view["stations"] if s["node"] == "main")
+    main["loads"] = [
+        ld for ld in main["loads"] if ld["source"] not in ("hook:PreToolUse:Edit", "hook:PostToolUse:Edit")
+    ]
+    main["hooks"] = [{**main["hooks"][0], "first": 5006.0, "last": 5010.0, "count": 3, "segment": 1}]
+
+
 CHANGES = {
+    "a hook stretch and a hook load sit within the merge gap": _hook_load_and_stretch,
     "the main agent was idle for its first minute": _idle_start,
     "the reviewer subagent ran for only four seconds": _short_run,
     "its calls used fourteen tools": _fourteen_tools,
@@ -350,3 +359,16 @@ def step_no_peak(context):
     if seen is None:
         return
     assert "0 of work" not in seen["output"] and "work is not known" in seen["output"], seen["output"]
+
+
+@then("the merged pill names one hook load and three firings and no pill says station")
+def step_merged_names_what_it_holds(context):
+    from steps.xray_steps import _page
+
+    seen = _page(context, "p4stations")
+    if seen is None:
+        return
+    merged = [s for s in seen["stations"] if s["kind"] == "merged"]
+    assert len(merged) == 1 and merged[0]["text"] == "1 hook load \u00b7 3 firings", seen["stations"]
+    assert merged[0]["label"].startswith("1 hook load \u00b7 3 firings: "), merged[0]
+    assert not [s for s in seen["stations"] if "station" in s["text"].lower()], seen["stations"]

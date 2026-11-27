@@ -304,6 +304,24 @@ function selectedPills(env, c, p, edge, ys, ye, outcome) {
 const STATION_CLEAR = 12;
 const shownSource = (env, sid) => { const k = kindOfSource(env.ix, sid); return !k || env.state.layers[k.key]; };
 
+// A kind's label in lower case and singular ("Hooks" is "hook"): what a pill's members are.
+const nounOf = k => (k ? k.label.toLowerCase().replace(/s$/, '') : 'source');
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const sharedNoun = ms => (new Set(ms.map(m => m.noun)).size === 1 ? `${ms[0].noun} ` : '');
+
+// What a merged pill holds, in the page's words: "3 hook loads", "1 hook load · 3 firings".
+function mergedLabel(members) {
+  const loads = members.filter(m => m.type === 'load'), stretches = members.filter(m => m.type === 'hook');
+  const parts = [];
+  if (loads.length) parts.push(plural(loads.length, `${sharedNoun(loads)}load`));
+  if (stretches.length) {
+    const n = stretches.reduce((sum, m) => sum + m.calls, 0);
+    const bare = loads.length && sharedNoun(members);
+    parts.push(plural(n, `${bare ? '' : sharedNoun(stretches)}firing`));
+  }
+  return parts.join(' · ');
+}
+
 // Hooks stay on the spine: a one-off hook load is a station and a repeated stretch of firings is one pill at its middle.
 function stationItems(env, cur, scale, folded) {
   const { ix } = env;
@@ -324,7 +342,7 @@ function stationItems(env, cur, scale, folded) {
     const s = ix.sources.get(l.source);
     const k = kindOfSource(ix, l.source);
     items.push({
-      type: 'load', source: l.source, name: s ? s.label : l.source, when: ix.triggers.get(l.trigger) || l.trigger, y: clear(scale.y(l.t ?? cur.start), l.segment), small: l.small, letter: k ? k.letter : '?',
+      type: 'load', source: l.source, noun: nounOf(k), name: s ? s.label : l.source, when: ix.triggers.get(l.trigger) || l.trigger, y: clear(scale.y(l.t ?? cur.start), l.segment), small: l.small, letter: k ? k.letter : '?',
       tokens: l.tokens_est, find: !!(s && s.findings && s.findings.count > 0),
       title: `${k ? k.label : 'Source'} · ${s ? s.label : l.source} · ${l.tokens_est == null ? 'size unknown' : tk(l.tokens_est, true) + ' loaded (estimated)'}` +
         ` · ${l.t == null ? 'time unknown, shown at the start' : 'at ' + clock(l.t)} · ${ix.triggers.get(l.trigger) || l.trigger}${l.event ? ' ' + l.event : ''}` +
@@ -336,7 +354,7 @@ function stationItems(env, cur, scale, folded) {
     const k = kindOfSource(ix, h.source);
     const s = ix.sources.get(h.source);
     items.push({
-      type: 'hook', source: h.source, y: clear(scale.y((h.first + h.last) / 2), h.segment), letter: k ? k.letter : '?', calls: h.count, tokens: h.tokens_est,
+      type: 'hook', source: h.source, noun: nounOf(k), y: clear(scale.y((h.first + h.last) / 2), h.segment), letter: k ? k.letter : '?', calls: h.count, tokens: h.tokens_est,
       name: s ? s.label : h.source,
       title: `${s ? s.label : h.source} · ${h.count} firing${h.count === 1 ? '' : 's'} ${clock(h.first)}–${clock(h.last)} · ${tk(h.tokens_est, true)} loaded (estimated)`,
     });
@@ -486,8 +504,7 @@ function stationPill(env, cl) {
   b.dataset.sources = cl.members.map(m => m.source).join(' ');
   b.dataset.station = many ? 'merged' : it.type;
   if (many) {
-    const word = cl.members.every(m => m.type === 'load') ? 'hook loads' : 'stations';
-    const label = `${cl.members.length} ${word}`;
+    const label = mergedLabel(cl.members);
     b.title = cl.members.map(m => [m.name, m.tokens == null ? 'size unknown' : tk(m.tokens, true), m.when].filter(Boolean).join(' · ')).join('\n');
     b.setAttribute('aria-label', `${label}: ${cl.members.map(m => m.name).join(', ')}`);
     b.append(label);
