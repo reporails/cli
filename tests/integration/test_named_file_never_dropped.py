@@ -268,3 +268,24 @@ def test_a_listed_link_named_beside_another_file_is_checked_as_a_run_naming_only
 
     assert "AGENTS.md" not in batch["files"]
     assert _rules(batch, "CLAUDE.md") == _rules(single, "CLAUDE.md") != []
+
+
+@pytest.mark.e2e
+@pytest.mark.subsys_cli_ux
+@pytest.mark.requires_model
+@pytest.mark.parametrize("shape", ["cli whole project", "mcp project"])
+def test_a_link_whose_name_sorts_before_its_file_reports_under_the_file(project: Path, shape: str) -> None:
+    rules = project / ".claude" / "rules"
+    rules.mkdir(parents=True)
+    (rules / "api.md").write_text(
+        '---\npaths: ["nope/**/*.py"]\n---\n\n# API rules\n\nUse `httpx` for every outbound call.\n'
+        "See [the guide](../../docs/missing.md).\n",
+        encoding="utf-8",
+    )
+    (rules / "api-copy.md").symlink_to("api.md")
+
+    payload = _cli(".") if shape == "cli whole project" else _mcp(project, str(project))
+
+    assert ".claude/rules/api-copy.md" not in payload["files"]
+    assert _rules(payload, ".claude/rules/api.md").count("CORE:S:0056") == 1
+    assert _rules(payload, ".claude/rules/api.md").count("CLAUDE:S:0012") == 1

@@ -51,6 +51,21 @@ class TestDedupeWithAliases:
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
+    @pytest.mark.skipif(sys.platform == "win32", reason="symlinks require admin on Windows")
+    def test_the_real_file_is_kept_over_a_link_whose_name_sorts_first(self, tmp_path: Path) -> None:
+        """`api-copy.md -> api.md`: the real file represents, the link is its alias."""
+        real = tmp_path / "api.md"
+        real.write_text("# api\n")
+        link = tmp_path / "api-copy.md"
+        link.symlink_to("api.md")
+
+        canonical, aliases = dedupe_with_aliases([link, real])
+
+        assert canonical == [real]
+        assert aliases == {real: [link]}
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
     def test_duplicate_identical_paths_collapse_without_self_alias(self, tmp_path: Path) -> None:
         """Same path discovered by multiple agents must not appear as its own alias."""
         f = tmp_path / "AGENTS.md"

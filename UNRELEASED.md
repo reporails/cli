@@ -31,6 +31,7 @@
 - MCP `validate` on a file that is not markdown and that no agent loads (a linked `.toml` file, say) lists it as not evaluated (`not_markdown`), as `ails check` does, instead of reporting a "No matching files found" finding.
 - A rule that expects text to be present now counts that text when it sits in a file the instruction file imports. For a rule that checks committed files only, an imported file git ignores does not count.
 - With `generic_scanning` on, `ails check` and MCP `validate` no longer report a "No matching files found" (`CORE:S:0039`) entry for the project when imported files are checked on their own.
+- A symlinked instruction file inside your project has its findings reported under the file it links to, also when the link's name sorts first.
 
 ### Removed
 

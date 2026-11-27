@@ -28,9 +28,22 @@ def has_same_text(first: Path, second: Path) -> bool:
         return False
 
 
-def _dedupe_symlinks(paths: list[Path]) -> tuple[list[Path], dict[Path, list[Path]]]:
-    """Group paths by `Path.resolve()` and pick the alphabetically-first per group.
+def symlinks_through(path: Path) -> int:
+    """How many of `path` and its folders are symlinks; an unreadable one counts as not a link."""
+    count = 0
+    for spelling in (path, *path.parents):
+        try:
+            count += spelling.is_symlink()
+        except OSError:
+            continue
+    return count
 
+
+def _dedupe_symlinks(paths: list[Path]) -> tuple[list[Path], dict[Path, list[Path]]]:
+    """Group paths by `Path.resolve()` and keep one spelling per group.
+
+    The kept spelling is the one the fewest symlinks lead through, so a real file wins over a link to it
+    whatever the names; ties keep the alphabetically first. The other spellings are its aliases, sorted.
     Identical path strings inside a group (the same file discovered by multiple
     agents) collapse to one entry — they would otherwise show up as `+self`
     aliases of themselves in the display. A path whose symlinks loop names no file and is dropped.
@@ -46,9 +59,10 @@ def _dedupe_symlinks(paths: list[Path]) -> tuple[list[Path], dict[Path, list[Pat
     aliases: dict[Path, list[Path]] = {}
     for group in by_canonical.values():
         unique = sorted(set(group))
-        representatives.append(unique[0])
         if len(unique) > 1:
-            aliases[unique[0]] = unique[1:]
+            unique.sort(key=symlinks_through)
+            aliases[unique[0]] = sorted(unique[1:])
+        representatives.append(unique[0])
     return representatives, aliases
 
 
@@ -67,7 +81,8 @@ def dedupe_with_aliases(paths: Iterable[Path]) -> tuple[list[Path], dict[Path, l
     handles those via `compute_same_dir_content_aliases` instead.
 
     Returns (canonical_paths, aliases). `aliases[canonical]` lists the dropped
-    symlinked paths that resolve to the same inode as `canonical`.
+    spellings that resolve to the same inode as `canonical`; `canonical` is the
+    one the fewest symlinks lead through.
     """
     representatives, aliases = _dedupe_symlinks(list(paths))
     return sorted(representatives), aliases

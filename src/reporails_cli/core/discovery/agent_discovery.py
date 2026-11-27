@@ -21,6 +21,7 @@ from reporails_cli.core.discovery.agent_config import (
 )
 from reporails_cli.core.discovery.exclusions import covers
 from reporails_cli.core.discovery.external_patterns import external_anchor, resolve_external_pattern
+from reporails_cli.core.discovery.file_aliases import symlinks_through
 from reporails_cli.core.discovery.plugin_roots import expand_plugin_patterns
 from reporails_cli.core.discovery.project_root import resolve_project_root, user_level_agent_dir
 from reporails_cli.core.discovery.read_gates import apply_read_gate
@@ -545,14 +546,16 @@ def _dedupe_by_canonical(paths: list[Path], root: Path) -> list[Path]:
     Naive `set(paths)` keeps both because path equality compares strings.
     Canonicalizing via `Path.resolve(strict=True)` collapses symlinks; of the
     paths that share a target, one inside `root` stands for it over one outside,
-    then the one with the fewest path parts below `root`, then the first in sort order.
+    then the one the fewest symlinks lead through, then the one with the fewest path parts
+    below `root`, then the first in sort order.
     """
-    best: dict[Path, tuple[bool, int, Path]] = {}
+    best: dict[Path, tuple[bool, int, int, Path]] = {}
     for p in sorted(set(paths)):
         canonical = _canonical_path(p)
         inside = p.is_relative_to(root)
-        rank = (not inside, len(p.relative_to(root).parts) if inside else len(p.parts), p)
+        parts = len(p.relative_to(root).parts) if inside else len(p.parts)
+        rank = (not inside, symlinks_through(p), parts, p)
         kept = best.get(canonical)
-        if kept is None or rank[:2] < kept[:2]:
+        if kept is None or rank[:3] < kept[:3]:
             best[canonical] = rank
-    return sorted(rank[2] for rank in best.values())
+    return sorted(rank[3] for rank in best.values())
