@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 
 import pytest
 from typer.testing import CliRunner
 
+from reporails_cli.core.cache import removal
 from reporails_cli.interfaces.cli.main import app
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_caching]
@@ -136,3 +137,18 @@ def test_a_folder_that_vanishes_during_the_clear_is_not_an_error(cache: Path, mo
     result = runner.invoke(app, ["cache", "clear"])
     assert result.exit_code == 0, result.output
     assert not shard.exists() and not (cache / "full-map").exists()
+
+
+@pytest.mark.parametrize(
+    "root", [PurePosixPath("/cache/full-map"), PureWindowsPath("C:\\cache\\full-map")], ids=["posix", "windows"]
+)
+def test_a_locked_file_is_named_once_not_again_for_each_folder_above_it(
+    root: PurePath, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    error = PermissionError(13, "Permission denied")
+    monkeypatch.setattr(removal, "_remove_folder_entry", lambda _folder: error)
+    shard = root / "ab"
+    left = [removal._left_message(shard / "map.bin", error)]  # type: ignore[arg-type]
+    removal._note_folder(shard, left)  # type: ignore[arg-type]
+    removal._note_folder(root, left)  # type: ignore[arg-type]
+    assert len(left) == 1

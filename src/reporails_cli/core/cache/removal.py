@@ -69,7 +69,10 @@ def _remove_folder(folder: Path) -> tuple[int, list[str]]:
 def _note_folder(folder: Path, left: list[str]) -> None:
     """Remove a folder; when it stays, add a message unless an entry inside it already explains why."""
     error = _remove_folder_entry(folder)
-    if error is None or any(message.startswith(f"Could not remove {folder}/") for message in left):
+    if error is None:
+        return
+    inside = f"Could not remove {str(folder / 'x').removesuffix('x')}"
+    if any(message.startswith(inside) for message in left):
         return
     left.append(_left_message(folder, error))
 
