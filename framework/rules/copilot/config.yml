@@ -10,7 +10,7 @@
 #   - Org instructions: GitHub org settings, web-managed
 #   - GitHub MCP via web UI: not local file
 #   - Copilot Extensions: cloud-hosted GitHub Apps
-#   - chat.* / github.copilot.* settings (covered by `config` file_type at .vscode/settings.json)
+#   - chat.* / github.copilot.* settings (covered by `editor_settings` file_type at .vscode/settings.json)
 
 agent: copilot
 version: "0.5.0"
@@ -165,9 +165,25 @@ file_types:
         vcs: external
         maintainer: human
 
+  editor_settings:
+    # VS Code settings (chat.* and github.copilot.* namespaces). The editor reads them
+    # for chat and agent behaviour; Copilot loads no hooks from this file, so the hook
+    # rules do not select it.
+    source: https://code.visualstudio.com/docs/copilot/reference/copilot-settings
+    format: schema_validated
+    scope: global
+    cardinality: singleton
+    lifecycle: static
+    loading: session_start
+    scopes:
+      project:
+        patterns: [".vscode/settings.json"]
+        precedence: project
+        vcs: committed
+        maintainer: human
+
   config:
-    # VS Code settings (chat.* and github.copilot.* namespaces), plus the Copilot
-    # settings files that carry a top-level `hooks` field. Declared before `hooks`:
+    # The Copilot settings files that carry a top-level `hooks` field. Declared before `hooks`:
     # the classifier takes the first matching declaration, and the settings file is a
     # config surface (see claude/config.yml).
     source: https://code.visualstudio.com/docs/copilot/reference/copilot-settings
@@ -178,7 +194,7 @@ file_types:
     loading: session_start
     scopes:
       project:
-        patterns: [".vscode/settings.json", ".github/copilot/settings.json"]
+        patterns: [".github/copilot/settings.json"]
         # https://docs.github.com/en/copilot/reference/hooks-configuration#hooks-locations: "the hooks field at the top level of .github/copilot/settings.json (Git committed)"
         precedence: project
         vcs: committed
