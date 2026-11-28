@@ -24,9 +24,9 @@ from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.discovery import DetectedAgent, RunExclusions, SurfaceScan
 from reporails_cli.core.platform.dto.hooks import HookConfig
 from reporails_cli.core.platform.dto.results import DetectedFeatures, HookEntry
-from reporails_cli.core.platform.runtime.merger import normalize_finding_path
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.utils.hook_config import hook_sites, read_hook_config
-from reporails_cli.core.platform.utils.utils import home_relative, is_rooted_pattern, matches_any_glob
+from reporails_cli.core.platform.utils.utils import home_key, is_rooted_pattern, matches_any_glob, path_key
 
 logger = logging.getLogger(__name__)
 
@@ -248,19 +248,21 @@ def _agent_hook_files(run: RunContext, target: Path, agent_id: str, scan: Surfac
     return counted
 
 
-def _hook_file_label(path: Path, target: Path, home: Path) -> str:
-    """A hook file as shown to the user: project-relative, `~/`-relative in the home folder, else absolute."""
-    resolved, root = safe_resolve(path), safe_resolve(target)
-    if not resolved.is_relative_to(root) and home_relative(resolved, home) is None:
-        return path.as_posix()
-    return normalize_finding_path(resolved.as_posix(), root, home=home)
+def _hook_file_label(path: Path, anchors: PathAnchors) -> str:
+    """A hook file as shown to the user: project-relative, `~/`-relative in the home folder, else absolute. The
+    root of `anchors` is the resolved project root."""
+    resolved = safe_resolve(path)
+    if resolved.is_relative_to(anchors.root) or home_key(resolved, anchors) is not None:
+        return path_key(resolved.as_posix(), anchors)
+    return path.as_posix()
 
 
 def _agent_hook_entries(run: RunContext, target: Path, agent_id: str, scan: SurfaceScan) -> list[HookEntry]:
     """Every hook handler in every file of `agent_id`'s hooks surface, in every scope it models."""
     entries: list[HookEntry] = []
+    anchors = run.home().anchors(safe_resolve(target))
     for scope, path in _hook_scope_matches(run, target, agent_id, scan, repo_only=False):
-        label = _hook_file_label(path, target, run.home().user_home)
+        label = _hook_file_label(path, anchors)
         config = scan_hook_config(scan, path)
         entries.extend(
             HookEntry(agent_id, site.event, site.matcher, scope, label)

@@ -24,42 +24,34 @@ class TestStampLocalTiers:
     @pytest.mark.subsys_diagnostic
     def test_a_row_grade_lands_on_the_finding_at_its_file_rule_and_line(self) -> None:
         result = CombinedResult(findings=(_f("a.md", "CORE:C:0011", 4), _f("a.md", "CORE:C:0011", 9)))
-        out = stamp_local_tiers(
-            result, (_row("a.md", "CORE:C:0011", 9, "conditional"),), None, home=RunContext().home().user_home
-        )
+        out = stamp_local_tiers(result, (_row("a.md", "CORE:C:0011", 9, "conditional"),), None)
         assert [f.impact_tier for f in out.findings] == ["", "conditional"]
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_a_whole_file_row_grades_the_same_rule_at_any_line(self) -> None:
         result = CombinedResult(findings=(_f("a.md", "CORE:C:0011", 1), _f("a.md", "CORE:C:0034", 1)))
-        out = stamp_local_tiers(
-            result, (_row("a.md", "CORE:C:0011", 0, "cosmetic"),), None, home=RunContext().home().user_home
-        )
+        out = stamp_local_tiers(result, (_row("a.md", "CORE:C:0011", 0, "cosmetic"),), None)
         assert [f.impact_tier for f in out.findings] == ["cosmetic", ""]
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_a_finding_without_a_row_keeps_no_grade(self) -> None:
         result = CombinedResult(findings=(_f("a.md", "CORE:C:0011"), _f("b.md", "CORE:C:0034")))
-        out = stamp_local_tiers(
-            result, (_row("a.md", "CORE:C:0042", 1, "gate_mover"),), None, home=RunContext().home().user_home
-        )
+        out = stamp_local_tiers(result, (_row("a.md", "CORE:C:0042", 1, "gate_mover"),), None)
         assert [f.impact_tier for f in out.findings] == ["", ""]
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_no_rows_stamps_nothing(self) -> None:
         result = CombinedResult(findings=(_f("a.md", "CORE:C:0011"),))
-        assert stamp_local_tiers(result, (), None, home=RunContext().home().user_home).findings == result.findings
+        assert stamp_local_tiers(result, (), None).findings == result.findings
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_a_finding_that_already_has_a_grade_keeps_it(self) -> None:
         result = CombinedResult(findings=(_f("a.md", "CORE:C:0011", tier="cosmetic"),))
-        out = stamp_local_tiers(
-            result, (_row("a.md", "CORE:C:0011", 1, "gate_mover"),), None, home=RunContext().home().user_home
-        )
+        out = stamp_local_tiers(result, (_row("a.md", "CORE:C:0011", 1, "gate_mover"),), None)
         assert out.findings[0].impact_tier == "cosmetic"
 
     @pytest.mark.unit
@@ -67,7 +59,7 @@ class TestStampLocalTiers:
     def test_an_absolute_row_path_matches_a_relative_finding(self, tmp_path) -> None:
         result = CombinedResult(findings=(_f("CLAUDE.md", "CORE:C:0011"),))
         rows = (_row(str(tmp_path / "CLAUDE.md"), "CORE:C:0011", 1, "conditional"),)
-        out = stamp_local_tiers(result, rows, tmp_path, home=RunContext().home().user_home)
+        out = stamp_local_tiers(result, rows, RunContext().home().anchors(tmp_path))
         assert out.findings[0].impact_tier == "conditional"
 
 

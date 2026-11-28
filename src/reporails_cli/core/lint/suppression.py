@@ -51,11 +51,12 @@ from reporails_cli.core.platform.dto.diagnostics import (
 from reporails_cli.core.platform.dto.discovery import AgentSurfaceTables
 from reporails_cli.core.platform.dto.models import Rule
 from reporails_cli.core.platform.dto.platform import CombinedResult
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.rules.rules_query import rule_slug
-from reporails_cli.core.platform.runtime.merger import drop_findings, normalize_finding_path, rebuild_cross_file_stats
+from reporails_cli.core.platform.runtime.merger import drop_findings, rebuild_cross_file_stats
 from reporails_cli.core.platform.utils.directives import parse_directives
 from reporails_cli.core.platform.utils.file_read import read_file_text
-from reporails_cli.core.platform.utils.utils import home_folder, matches_any_root_glob
+from reporails_cli.core.platform.utils.utils import matches_any_root_glob, path_key
 
 
 class SuppressionIndex(dict[tuple[str, int], set[str]]):
@@ -115,8 +116,7 @@ def _index_file(
 
 def build_index(
     finding_files: Iterable[str],
-    project_root: Path,
-    home: Path,
+    anchors: PathAnchors,
     expand_user: Callable[[str], str],
 ) -> SuppressionIndex:
     """Scan each finding-bearing file for directives and key them by (file, line).
@@ -131,16 +131,13 @@ def build_index(
     """
     index = SuppressionIndex()
     for rel in set(finding_files):
-        path = resolve_finding_path(rel, project_root, home)
-        if path is not None:
-            _index_file(index, rel, path, project_root, expand_user)
+        _index_file(index, rel, resolve_finding_path(rel, anchors), anchors.root, expand_user)
     return index
 
 
 def suppressed_lines(
     finding_files: Iterable[str],
-    project_root: Path,
-    home: Path,
+    anchors: PathAnchors,
     expand_user: Callable[[str], str],
 ) -> dict[str, set[int]]:
     """Per-file set of lines carrying any suppression directive (for the heal write path).
@@ -150,7 +147,7 @@ def suppressed_lines(
     by the same source-line coordinate space the atoms use.
     """
     out: dict[str, set[int]] = {}
-    index = build_index(finding_files, project_root, home, expand_user)
+    index = build_index(finding_files, anchors, expand_user)
     for rel, lineno in (*index, *index.import_lines):
         out.setdefault(rel, set()).add(lineno)
     return out
@@ -234,9 +231,9 @@ def _surviving(f: LocationFinding, gone: Callable[[LocationFinding], bool]) -> l
     return [replace(f, members=members)]
 
 
-def _row_coordinate(f: LocationFinding | FindingItem, norm: Callable[[str], str]) -> tuple[str, str, int, int | None]:
+def _row_coordinate(f: LocationFinding | FindingItem, anchors: PathAnchors | None) -> tuple[str, str, int, int | None]:
     """The (file, rule, line, instruction) a finding or served row is told apart by."""
-    return (norm(f.file), f.rule, f.line, f.pi)
+    return (path_key(f.file, anchors), f.rule, f.line, f.pi)
 
 
 def _listed_without(
@@ -256,7 +253,7 @@ def _pruned_location(
     loc: WorkflowLocation,
     gone: Callable[[LocationFinding], bool],
     relation_gone: Callable[[LocationRelation], bool] | None,
-    norm: Callable[[str], str],
+    anchors: PathAnchors | None,
 ) -> WorkflowLocation | None:
     """`loc` without the rows `gone` and the relations `relation_gone` name, a file it listed
     only for them dropped; `loc` itself when nothing is removed, `None` when nothing is left."""
@@ -267,15 +264,15 @@ def _pruned_location(
     findings = tuple(sorted(rows, key=_row_key))
     if not findings and not relations:
         return None
-    still = {norm(x) for x in _location_files(replace(loc, findings=findings, relations=relations))}
-    files = tuple(x for x in loc.files if norm(x) in still)
+    still = {path_key(x, anchors) for x in _location_files(replace(loc, findings=findings, relations=relations))}
+    files = tuple(x for x in loc.files if path_key(x, anchors) in still)
     return replace(loc, findings=findings, relations=relations, files=files)
 
 
 def prune_workflow(
     workflow: RemediationWorkflow,
     gone: Callable[[LocationFinding], bool],
-    norm: Callable[[str], str],
+    anchors: PathAnchors | None,
     *,
     dropped: Sequence[FindingItem | ListedFinding] = (),
     kept_findings: Sequence[FindingItem] = (),
@@ -293,7 +290,7 @@ def prune_workflow(
     changed = False
     kept: list[WorkflowLocation] = []
     for loc in workflow.locations:
-        pruned = _pruned_location(loc, gone, relation_gone, norm)
+        pruned = _pruned_location(loc, gone, relation_gone, anchors)
         changed = changed or pruned is not loc
         if pruned is not None:
             kept.append(pruned)
@@ -309,13 +306,13 @@ def prune_workflow(
 CONFIG_LISTED_REASON = "config-file"
 
 
-def _is_config_location(tables: AgentSurfaceTables, loc: WorkflowLocation, norm: Callable[[str], str]) -> bool:
+def _is_config_location(tables: AgentSurfaceTables, loc: WorkflowLocation, anchors: PathAnchors | None) -> bool:
     files = _location_files(loc) or set(loc.files)
-    return bool(files) and all(finding_surface(tables, norm(x)) == "config" for x in files)
+    return bool(files) and all(finding_surface(tables, path_key(x, anchors)) == "config" for x in files)
 
 
 def list_config_locations(
-    tables: AgentSurfaceTables, workflow: RemediationWorkflow, norm: Callable[[str], str]
+    tables: AgentSurfaceTables, workflow: RemediationWorkflow, anchors: PathAnchors | None
 ) -> RemediationWorkflow:
     """`workflow` with each location made only of config-format files moved into `listed`.
 
@@ -323,7 +320,7 @@ def list_config_locations(
     is listed once with its summed row count (added to an entry the rule already has), the
     kept locations are numbered again from 1 and the summary is written for them.
     """
-    moved = [loc for loc in workflow.locations if _is_config_location(tables, loc, norm)]
+    moved = [loc for loc in workflow.locations if _is_config_location(tables, loc, anchors)]
     if not moved:
         return workflow
     counts: dict[str, int] = {}
@@ -345,20 +342,20 @@ HEAL_EXCLUDED_REASON = "excluded"
 
 
 def list_heal_excluded(
-    workflow: RemediationWorkflow, excluded: Callable[[str], bool], norm: Callable[[str], str]
+    workflow: RemediationWorkflow, excluded: Callable[[str], bool], anchors: PathAnchors | None
 ) -> RemediationWorkflow:
     """`workflow` with the findings and relations on `excluded` files moved into `listed`.
 
     The rows leave their location (`prune_workflow`: a location left with nothing is dropped,
     the rest are numbered again from 1). Each rule that fired on an excluded file is listed once
-    with its row count and the files it fired on (the project-relative paths `norm` gives).
+    with its row count and the files it fired on (the project-relative paths `path_key` gives).
     """
     counts: dict[str, int] = {}
     files_of: dict[str, list[str]] = {}
     for loc in workflow.locations:
         rows = (*((f.file, f.rule) for f in walk_findings(loc.findings)), *((r.file, r.rule) for r in loc.relations))
         for file, rule in rows:
-            rel = norm(file)
+            rel = path_key(file, anchors)
             if not excluded(rel):
                 continue
             counts[rule] = counts.get(rule, 0) + 1
@@ -367,7 +364,10 @@ def list_heal_excluded(
     if not counts:
         return workflow
     pruned = prune_workflow(
-        workflow, lambda f: excluded(norm(f.file)), norm, relation_gone=lambda r: excluded(norm(r.file))
+        workflow,
+        lambda f: excluded(path_key(f.file, anchors)),
+        anchors,
+        relation_gone=lambda r: excluded(path_key(r.file, anchors)),
     )
     listed = (
         *pruned.listed,
@@ -388,26 +388,22 @@ def apply_config_listing(
     if workflow is None:
         return result
 
-    home = run.home().user_home
-
-    def norm(file: str) -> str:
-        return normalize_finding_path(file, project_root, home=home)
-
-    projected = list_config_locations(agent_surface_tables(run), workflow, norm)
+    anchors = run.home().anchors(project_root)
+    projected = list_config_locations(agent_surface_tables(run), workflow, anchors)
     patterns = list(heal_exclude)
     if patterns:
         projected = list_heal_excluded(
             projected,
             lambda rel: matches_any_root_glob(
-                project_root / rel, patterns, project_root, home=home, expand_user=run.expand_user
+                project_root / rel, patterns, project_root, home=run.home().user_home, expand_user=run.expand_user
             ),
-            norm,
+            anchors,
         )
     return result if projected is workflow else replace(result, reply=replace(result.reply, workflow=projected))
 
 
-def _workflow_files(workflow: RemediationWorkflow, norm: Callable[[str], str]) -> list[str]:
-    return [norm(f.file) for loc in workflow.locations for f in walk_findings(loc.findings)]
+def _workflow_files(workflow: RemediationWorkflow, anchors: PathAnchors) -> list[str]:
+    return [path_key(f.file, anchors) for loc in workflow.locations for f in walk_findings(loc.findings)]
 
 
 def apply_suppressions(
@@ -422,18 +418,14 @@ def apply_suppressions(
     under its locations.
     """
 
-    home = run.home().user_home
-
-    def norm(file: str) -> str:
-        return normalize_finding_path(file, project_root, home=home)
-
+    anchors = run.home().anchors(project_root)
     workflow = result.reply.workflow
     if not result.findings and workflow is None:
         return result
     files = [f.file for f in result.findings]
     if workflow is not None:
-        files += _workflow_files(workflow, norm)
-    index = build_index(files, project_root, home, run.expand_user)
+        files += _workflow_files(workflow, anchors)
+    index = build_index(files, anchors, run.expand_user)
     if not index:
         return result
     kept_list: list[FindingItem] = []
@@ -444,9 +436,9 @@ def apply_suppressions(
     if workflow is not None:
 
         def _gone(f: LocationFinding) -> bool:
-            return is_suppressed(run, replace(f, file=norm(f.file)), index, imported, f.pi)
+            return is_suppressed(run, replace(f, file=path_key(f.file, anchors)), index, imported, f.pi)
 
-        workflow = prune_workflow(workflow, _gone, norm, dropped=dropped, kept_findings=kept)
+        workflow = prune_workflow(workflow, _gone, anchors, dropped=dropped, kept_findings=kept)
     if len(kept) == len(result.findings) and (workflow is None or workflow is result.reply.workflow):
         return result
     result = drop_findings(result, kept)
@@ -460,9 +452,7 @@ def apply_rule_set(
     result: CombinedResult,
     resolved: Collection[str],
     known: Collection[str],
-    project_root: Path | None = None,
-    *,
-    home: Path,
+    anchors: PathAnchors | None = None,
 ) -> CombinedResult:
     """Return `result` without the findings of a rule the run does not report.
 
@@ -495,14 +485,11 @@ def apply_rule_set(
     if workflow is None:
         return result
 
-    def norm(file: str) -> str:
-        return normalize_finding_path(file, project_root, home=home)
-
     listed_out = [entry for entry in workflow.listed if out(entry.rule)]
     pruned = prune_workflow(
         workflow,
         lambda row: out(row.rule),
-        norm,
+        anchors,
         dropped=[*dropped, *listed_out],
         kept_findings=kept,
         relation_gone=lambda relation: out(relation.rule),
@@ -572,26 +559,21 @@ def apply_surface_mutations(
     kept = tuple(kept_list)
     workflow = result.reply.workflow
     if workflow is not None:
-        home = run.home().user_home
-
-        def norm(file: str) -> str:
-            return normalize_finding_path(file, project_root, home=home)
-
-        gone_rows = {_row_coordinate(f, norm) for f in dropped}
+        anchors = None if project_root is None else run.home().anchors(project_root)
+        gone_rows = {_row_coordinate(f, anchors) for f in dropped}
         workflow = prune_workflow(
-            workflow, lambda row: _row_coordinate(row, norm) in gone_rows, norm, dropped=dropped, kept_findings=kept
+            workflow,
+            lambda row: _row_coordinate(row, anchors) in gone_rows,
+            anchors,
+            dropped=dropped,
+            kept_findings=kept,
         )
     result = drop_findings(result, kept)
     return replace(result, reply=replace(result.reply, workflow=workflow))
 
 
-def resolve_finding_path(rel: str, project_root: Path | None, home: Path) -> Path | None:
-    """Reconstruct an absolute path from a normalized finding path; a `~/` path is under the home folder `home`."""
+def resolve_finding_path(rel: str, anchors: PathAnchors) -> Path:
+    """Reconstruct an absolute path from a finding's key; a `~/` key is under the home folder."""
     if rel.startswith("~/"):
-        return home_folder(home) / rel[2:]
-    p = Path(rel)
-    if p.is_absolute():
-        return p
-    if project_root is None:
-        return p
-    return project_root / p
+        return anchors.home / rel[2:]
+    return anchors.root / rel

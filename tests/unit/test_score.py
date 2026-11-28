@@ -17,6 +17,7 @@ from reporails_cli.core.discovery.file_tags import agent_surface_tables
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FileAnalysis, FindingItem, QualityResult
 from reporails_cli.core.platform.dto.platform import CombinedResult
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.formatters.text.score import score_color
 from reporails_cli.formatters.text.scorecard import compute_score
 from tests.fake_surfaces import item_scores, surface_scores
@@ -243,8 +244,7 @@ class TestLinkedFileSurfaces:
         groups = build_file_groups(
             agent_surface_tables(RunContext()),
             result,
-            _ROOT,
-            _HOME,
+            PathAnchors(_ROOT, (_HOME,)),
             file_type_by_path={"docs/imp.md": "generic", "docs/ref.md": "referenced"},
         )
         assert "imported" in groups

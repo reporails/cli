@@ -50,7 +50,8 @@ from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.ports import DaemonTransport, LintService
 from reporails_cli.core.platform.dto.results import ProjectConfig
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
-from reporails_cli.core.platform.runtime.merger import normalize_finding_path
+from reporails_cli.core.platform.dto.run import PathAnchors
+from reporails_cli.core.platform.utils.utils import path_key
 
 logger = logging.getLogger(__name__)
 
@@ -359,7 +360,7 @@ def scope_for_path(
 
 
 def display_score(
-    result: CombinedResult, target: Path | None = None, scan_root: Path | None = None, *, home: Path
+    result: CombinedResult, target: Path | None = None, anchors: PathAnchors | None = None
 ) -> float | None:
     """A single-file run's own per-file display score: the `per_file_analysis` entry whose normalized path
     IS `target`, falling back to the run's aggregate quality score only when `target` has no entry (never
@@ -369,10 +370,8 @@ def display_score(
 
     per_file = result.per_file_analysis
     if target is not None:
-        target_key = normalize_finding_path(str(target), scan_root, home=home)
-        match = next(
-            (fa for fa in per_file if normalize_finding_path(fa.file, scan_root, home=home) == target_key), None
-        )
+        target_key = path_key(str(target), anchors)
+        match = next((fa for fa in per_file if path_key(fa.file, anchors) == target_key), None)
         if match is not None and match.display_score is not None:
             return float(match.display_score)
     elif per_file and per_file[0].display_score is not None:
@@ -444,7 +443,7 @@ def _server_lint(run: RunContext, inputs: AssembleInputs, lint: LintService) -> 
     if not inputs.ruleset_map:
         return None
     local, structural_required = lint_request_local(run, inputs)
-    return lint.lint(inputs.ruleset_map, local, structural_required, root=inputs.scan_root, home=run.home().user_home)
+    return lint.lint(inputs.ruleset_map, local, structural_required, anchors=run.home().anchors(inputs.scan_root))
 
 
 def _server_lint_result(
@@ -540,19 +539,17 @@ def check_scope(run: RunContext, scope: Scope, lint: LintService, daemon: Daemon
     ruleset_map, mapper_error = build_scope_map(run, scope, daemon, models)
     result, funnel_error = check_and_assemble(run, scope, ruleset_map, lint=lint)
     file_score = (
-        display_score(result, scope.single_file, scope.scan_root, home=run.home().user_home)
+        display_score(result, scope.single_file, run.home().anchors(scope.scan_root))
         if scope.single_file is not None
         else None
     )
     return CheckRun(result, funnel_error, ruleset_map, mapper_error, file_score, scope)
 
 
-def file_findings(run: CheckRun, file: Path, home: Path) -> tuple[FindingItem, ...]:
-    """The findings a run reports for `file`; `home` is the home folder a `~/` path is relative to."""
-    key = normalize_finding_path(str(file), run.scope.scan_root, home=home)
-    return tuple(
-        f for f in run.result.findings if normalize_finding_path(f.file, run.scope.scan_root, home=home) == key
-    )
+def file_findings(run: CheckRun, file: Path, anchors: PathAnchors) -> tuple[FindingItem, ...]:
+    """The findings a run reports for `file`, keyed against `anchors` (the run's scan root and the home folder)."""
+    key = path_key(str(file), anchors)
+    return tuple(f for f in run.result.findings if path_key(f.file, anchors) == key)
 
 
 def check_path(

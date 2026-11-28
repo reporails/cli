@@ -17,6 +17,7 @@ import pytest
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import Level
 from reporails_cli.core.platform.dto.platform import Omissions, ServerReply
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.formatters.text.health import SurfaceHealth
 from reporails_cli.formatters.text.scorecard import (
     ScopeInfo,
@@ -34,8 +35,9 @@ from tests.fake_surfaces import namer, surface_scores
 
 _ROOT = Path("/proj")
 _HOME = Path("/home/user")
+_ANCHORS = PathAnchors(_ROOT, (_HOME,))
 
-_DETAIL = ScorecardDetail(project_root=_ROOT)
+_DETAIL = ScorecardDetail(anchors=_ANCHORS)
 
 
 def _run(*, keyed: bool) -> RunContext:
@@ -252,7 +254,7 @@ class TestCrossFileCounts:
             stats=_Stats(cross_file_repetitions=2),
             cross_file=(_Cross("repetition"), _Cross("repetition")),
         )
-        out = _capture(_render_cross_file_counts, RunContext(), result, _ROOT)
+        out = _capture(_render_cross_file_counts, result, _ANCHORS)
         assert "2 cross-file repetitions" in out
 
     @pytest.mark.unit
@@ -260,7 +262,7 @@ class TestCrossFileCounts:
     def test_count_survives_without_detailed_rows(self) -> None:
         # Aggregate-only run: no detailed rows, count still rendered.
         result = _Result(stats=_Stats(cross_file_repetitions=16))
-        out = _capture(_render_cross_file_counts, RunContext(), result, _ROOT)
+        out = _capture(_render_cross_file_counts, result, _ANCHORS)
         assert "16 cross-file repetitions" in out
 
     @pytest.mark.unit
@@ -268,14 +270,14 @@ class TestCrossFileCounts:
     def test_singular_repetition_not_pluralized(self) -> None:
         # Exactly one repetition -> singular; `!= -> ==` would pluralize it.
         result = _Result(stats=_Stats(cross_file_repetitions=1), cross_file=(_Cross("repetition"),))
-        out = _capture(_render_cross_file_counts, RunContext(), result, _ROOT)
+        out = _capture(_render_cross_file_counts, result, _ANCHORS)
         assert "1 cross-file repetition" in out
         assert "repetitions" not in out  # kills the `!= -> ==` pluralization mutant
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_zero_repetitions_prints_nothing(self) -> None:
-        out = _capture(_render_cross_file_counts, RunContext(), _Result(), _ROOT)
+        out = _capture(_render_cross_file_counts, _Result(), _ANCHORS)
         assert out == ""
 
     @pytest.mark.unit
@@ -289,9 +291,8 @@ class TestCrossFileCounts:
         )
         out = _capture(
             _render_cross_file_counts,
-            RunContext(),
             _Result(stats=_Stats(cross_file_overlaps=5), cross_file=rows),
-            _ROOT,
+            _ANCHORS,
         )
         assert out == (
             "5 element pairs overlap in topic \u2014 keep each topic in one file "
@@ -329,7 +330,9 @@ class TestCrossFileCounts:
         ]
         rows = tuple(_Cross("overlap", str(tmp_path / x), str(tmp_path / y)) for x, y, n in pairs for _ in range(n))
         result = _Result(stats=_Stats(cross_file_overlaps=7), cross_file=rows)
-        out = _capture(_render_cross_file_counts, RunContext(), result, tmp_path, namer(_Map(files), tmp_path, _HOME))
+        out = _capture(
+            _render_cross_file_counts, result, PathAnchors(tmp_path, (_HOME,)), namer(_Map(files), tmp_path, _HOME)
+        )
         assert out == (
             "6 element pairs overlap in topic \u2014 keep each topic in one file "
             "audit-checks (skill) \u2194 tighten-language, write-rule, lead (agent) "
@@ -343,7 +346,7 @@ class TestCrossFileCounts:
     def test_overlap_pairs_are_named_relative_to_the_project(self, tmp_path) -> None:
         rows = (_Cross("overlap", str(tmp_path / "CLAUDE.md"), str(tmp_path / ".claude/skills/qa/SKILL.md")),)
         result = _Result(stats=_Stats(cross_file_overlaps=1), cross_file=rows)
-        out = _capture(_render_cross_file_counts, RunContext(), result, tmp_path)
+        out = _capture(_render_cross_file_counts, result, PathAnchors(tmp_path, (_HOME,)))
         assert out.endswith(".claude/skills/qa/SKILL.md \u2194 CLAUDE.md")
 
     @pytest.mark.unit
@@ -353,7 +356,7 @@ class TestCrossFileCounts:
         # must not name them a second time in another path form.
         coords = (_Cross("overlap", "a.md", "b.md"),)
         result = _Result(stats=_Stats(cross_file_overlaps=1), cross_file_coordinates=coords)
-        out = _capture(_render_cross_file_counts, RunContext(), result, _ROOT)
+        out = _capture(_render_cross_file_counts, result, _ANCHORS)
         assert out == "1 element pair overlaps in topic \u2014 keep each topic in one file"
 
     @pytest.mark.unit
@@ -362,9 +365,8 @@ class TestCrossFileCounts:
         rows = (_Cross("overlap", "a.md", "b.md"),)
         out = _capture(
             _render_cross_file_counts,
-            RunContext(),
             _Result(stats=_Stats(cross_file_overlaps=1), cross_file=rows),
-            _ROOT,
+            _ANCHORS,
         )
         assert "1 element pair overlaps in topic" in out
         assert "more" not in out
@@ -392,7 +394,7 @@ class TestPrintScorecardGating:
             RunContext(),
             _full_result(),
             scope=ScopeInfo(type_str="2 files"),
-            detail=ScorecardDetail(project_root=_ROOT, surface_health=surfaces),
+            detail=ScorecardDetail(anchors=_ANCHORS, surface_health=surfaces),
         )
         assert "Imported files" not in out  # kills L573 == -> !=
 
@@ -411,7 +413,7 @@ class TestPrintScorecardGating:
             RunContext(),
             _Result(stats=_Stats(total_findings=0)),
             scope=ScopeInfo(type_str="2 files"),
-            detail=ScorecardDetail(project_root=_ROOT, surface_health=surfaces),
+            detail=ScorecardDetail(anchors=_ANCHORS, surface_health=surfaces),
         )
         assert "capabilities" in out  # kills L564 and -> or
         # multi_surface is False here, so the surface bars must NOT render; the
@@ -433,7 +435,7 @@ class TestPrintScorecardGating:
             RunContext(),
             _full_result(),
             scope=ScopeInfo(type_str="2 files"),
-            detail=ScorecardDetail(project_root=_ROOT, surface_health=surfaces),
+            detail=ScorecardDetail(anchors=_ANCHORS, surface_health=surfaces),
         )
         assert "capabilities" not in out  # kills L567 or -> and
 
@@ -455,7 +457,7 @@ class TestPrintScorecardGating:
                 RunContext(),
                 _Result(stats=_Stats(total_findings=0)),
                 scope=ScopeInfo(type_str="2 files"),
-                detail=ScorecardDetail(project_root=_ROOT, item_health=items),
+                detail=ScorecardDetail(anchors=_ANCHORS, item_health=items),
             )
         assert "itemalpha" not in icap.get()  # kills L565 and L575 and -> or
 
@@ -665,7 +667,7 @@ class TestElementIdentity:
             ),
         )
         result = _Result(stats=_Stats(cross_file_overlaps=1), cross_file=rows)
-        out = _capture(_render_cross_file_counts, RunContext(), result, tmp_path, namer(rmap, tmp_path, _HOME))
+        out = _capture(_render_cross_file_counts, result, PathAnchors(tmp_path, (_HOME,)), namer(rmap, tmp_path, _HOME))
         assert out == ""
 
     @pytest.mark.unit
@@ -678,7 +680,7 @@ class TestElementIdentity:
             ),
         )
         result = _Result(stats=_Stats(cross_file_overlaps=1), cross_file=rows)
-        out = _capture(_render_cross_file_counts, RunContext(), result, tmp_path, namer(rmap, tmp_path, _HOME))
+        out = _capture(_render_cross_file_counts, result, PathAnchors(tmp_path, (_HOME,)), namer(rmap, tmp_path, _HOME))
         assert out == (
             "1 element pair overlaps in topic \u2014 keep each topic in one file "
             "foo (skill, .agents/skills/foo) \u2194 foo (skill, .claude/skills/foo)"
@@ -698,7 +700,7 @@ class TestSummaryLineShape:
         )
         result = _Result(stats=_Stats(cross_file_overlaps=5), cross_file=rows)
         with console.capture() as cap:
-            _render_cross_file_counts(RunContext(), result, tmp_path, namer(rmap, tmp_path, _HOME))
+            _render_cross_file_counts(result, PathAnchors(tmp_path, (_HOME,)), namer(rmap, tmp_path, _HOME))
         assert cap.get().splitlines()[1] == "    a (skill) \u2194 bb, c, d, +2 more"
 
     @pytest.mark.unit
@@ -708,5 +710,5 @@ class TestSummaryLineShape:
         rmap = _Map(tuple(_FileRec(m, "memory") for m in mem))
         rows = (_Cross("overlap", mem[0], mem[1]), _Cross("overlap", mem[0], mem[2]))
         result = _Result(stats=_Stats(cross_file_overlaps=2), cross_file=rows)
-        out = _capture(_render_cross_file_counts, RunContext(), result, tmp_path, namer(rmap, tmp_path, _HOME))
+        out = _capture(_render_cross_file_counts, result, PathAnchors(tmp_path, (_HOME,)), namer(rmap, tmp_path, _HOME))
         assert out.endswith("MEMORY.md (memory index) \u2194 feedback_a (memory) feedback_a (memory) \u2194 feedback_b")

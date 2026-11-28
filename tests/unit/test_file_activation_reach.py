@@ -172,11 +172,11 @@ def test_wire_carries_act_and_reach_but_no_text(tmp_path: Path) -> None:
     m = _map(tmp_path, {"CLAUDE.md": "Secret prose `src`.\n"}, {"CLAUDE.md": ["src"]})
     m.files[0].activation = "always"
     record_reach(m, tmp_path, RunContext().expand_user)
-    files = project_payload(m, tmp_path, RunContext().home().user_home)["files"]
+    files = project_payload(m, RunContext().home().anchors(tmp_path))["files"]
     assert files[0]["act"] == "always"
     assert files[0]["reach"] == ["src"]
     assert "Secret prose" not in repr(files)
     bare = _map(tmp_path, {"b/CLAUDE.md": "x\n"})
     bare.files[0].activation = ""
-    out = project_payload(bare, tmp_path, RunContext().home().user_home)["files"][0]
+    out = project_payload(bare, RunContext().home().anchors(tmp_path))["files"][0]
     assert "act" not in out and "reach" not in out

@@ -22,6 +22,7 @@ from reporails_cli.core.platform.dto.pipeline import MapStamp, Refusal
 from reporails_cli.core.platform.dto.ports import DaemonTransport, LintService
 from reporails_cli.core.platform.dto.results import ConfiguredRoot
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.utils.utils import matches_any_root_glob
 
 HEAL_PRO_REQUIRED = "Applying fixes needs a Pro account."
@@ -125,10 +126,10 @@ def heal_scope_files(files: Iterable[Path], scope: Path, project_root: Path) -> 
 
 
 def suppressed_by_path(
-    files: Iterable[Path], target: Path, home: Path, expand_user: Callable[[str], str]
+    files: Iterable[Path], anchors: PathAnchors, expand_user: Callable[[str], str]
 ) -> dict[Path, set[int]]:
     """The lines each file annotated with an `ails-disable-line` directive, keyed by resolved path."""
-    raw = suppressed_lines([str(f) for f in files], target, home, expand_user)
+    raw = suppressed_lines([str(f) for f in files], anchors, expand_user)
     return {safe_resolve(Path(k)): v for k, v in raw.items()}
 
 
@@ -206,7 +207,7 @@ def heal_workflow_within(
         root,
         workflow,
         dry_run=False,
-        scope=WriteScope(files, suppressed_by_path(files, root.root, run.home().user_home, run.expand_user)),
+        scope=WriteScope(files, suppressed_by_path(files, run.home().anchors(root.root), run.expand_user)),
         environment_for=environment_for,
         remap=remap,
     )

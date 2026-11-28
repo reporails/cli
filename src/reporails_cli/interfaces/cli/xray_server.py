@@ -48,7 +48,6 @@ from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.pipeline import CheckRun, Refusal
 from reporails_cli.core.platform.dto.xray import PickedSession, SessionPick, XrayCheck, XrayView
 from reporails_cli.core.platform.dto.xray_sources import FindingTally, XrayPeek
-from reporails_cli.core.platform.utils.utils import home_folder
 from reporails_cli.core.xray.pages import HOST, code_change_watch
 from reporails_cli.core.xray.session import XraySession
 from reporails_cli.core.xray.sessions import session_entries
@@ -432,7 +431,7 @@ class XrayServer:
             checked = self._check_path(str(target), run)
             if isinstance(checked, Refusal):
                 return _refused(400, checked.text)
-            found = file_findings(checked, target, run.home().user_home)
+            found = file_findings(checked, target, run.home().anchors(checked.scope.scan_root))
             key = self._key(target)
             with self._view_lock:
                 self._findings[key] = tally_of(found)
@@ -463,7 +462,7 @@ class XrayServer:
         """The launch check's state and the tally of every file it covers; a failed check is refused with its text,
         and neither the home folder nor a folder holding it is checked as a project."""
         run = RunContext(git_check_ignore())
-        if home_folder(run.home().user_home).is_relative_to(self._root):
+        if run.home().anchors(self._root).home.is_relative_to(self._root):
             return XrayCheck("refused", HOME_SKIPPED), {}
         try:
             refusal = server_gate(
@@ -474,7 +473,7 @@ class XrayServer:
             checked = self._check_path(str(self._root), run)
             if isinstance(checked, Refusal):
                 return XrayCheck("refused", checked.text), {}
-            return XrayCheck("done", None), tallies_by_file(checked, run.home().user_home)
+            return XrayCheck("done", None), tallies_by_file(checked, run.home().anchors(checked.scope.scan_root))
         except Exception as err:  # pylint: disable=broad-exception-caught  # thread boundary: any failure lands as refused
             logger.warning("the launch check failed: %s", err)
             return XrayCheck("refused", str(err)), {}

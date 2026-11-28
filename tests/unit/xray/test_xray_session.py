@@ -24,7 +24,7 @@ from reporails_cli.core.platform.dto.events import EventRecord, InstructionLoad,
 from reporails_cli.core.platform.dto.xray import SessionPick, XrayCheck, XrayView
 from reporails_cli.core.platform.dto.xray_build import Frame
 from reporails_cli.core.platform.dto.xray_sources import ArtifactFile, FindingTally, HookDetail
-from reporails_cli.core.platform.utils.utils import relative_wire_path
+from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.core.xray import session as xray_session
 from reporails_cli.core.xray.artifacts import PEEK_LIMIT, agent_file_sizes, artifact_files, build_artifacts
 from reporails_cli.core.xray.derive import BYTES_PER_TOKEN
@@ -319,9 +319,10 @@ def test_the_source_list_carries_user_and_plugin_files_with_their_label_and_kind
 
 def test_a_path_shows_relative_to_the_project_or_the_home_folder(tmp_path: Path) -> None:
     home = Path.home()
-    assert relative_wire_path(str(tmp_path / "a" / "b.md"), tmp_path, home) == "a/b.md"
-    assert relative_wire_path(str(home / ".claude" / "x.md"), tmp_path, home) == "~/.claude/x.md"
-    assert relative_wire_path("/elsewhere/x.md", tmp_path, home) == "/elsewhere/x.md"
+    anchors = RunContext().home().anchors(tmp_path)
+    assert path_key(str(tmp_path / "a" / "b.md"), anchors) == "a/b.md"
+    assert path_key(str(home / ".claude" / "x.md"), anchors) == "~/.claude/x.md"
+    assert path_key("/elsewhere/x.md", anchors) == "/elsewhere/x.md"
 
 
 def test_a_session_peeks_only_a_listed_file_that_is_not_a_hook_config(tmp_path: Path) -> None:
@@ -781,7 +782,7 @@ def test_the_settings_files_are_read_once_for_a_view_however_many_hook_configs_i
     for config in configs:
         config.write_text(json.dumps(hooks))
     frame = Frame(
-        0.0, root, {}, {}, {}, False, RunContext().home().user_home, RunContext().expand_user, settings_files=configs
+        0.0, RunContext().home().anchors(root), {}, {}, {}, False, RunContext().expand_user, settings_files=configs
     )
     reads: Counter[Path] = Counter()
     real_read = claude_settings._read_json

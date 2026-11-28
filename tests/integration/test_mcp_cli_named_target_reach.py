@@ -93,9 +93,8 @@ def test_targeted_run_reads_the_link_reach_once(tmp_path: Path, monkeypatch: pyt
         keep_shown=partial(
             keep_target_locations,
             dirs=frozenset(),
-            scan_root=project,
+            anchors=RunContext().home().anchors(project),
             tokens=("CLAUDE.md",),
-            home=RunContext().home().user_home,
         ),
     )
 

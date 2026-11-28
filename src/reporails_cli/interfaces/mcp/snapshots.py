@@ -22,7 +22,8 @@ from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValu
 from reporails_cli.core.platform.dto.heal import Snapshot
 from reporails_cli.core.platform.dto.heal_plan import Plan
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
-from reporails_cli.core.platform.runtime.merger import normalize_finding_path
+from reporails_cli.core.platform.dto.run import PathAnchors
+from reporails_cli.core.platform.utils.utils import path_key
 
 logger = logging.getLogger(__name__)
 
@@ -197,7 +198,7 @@ def get_plan(file_path: Path) -> Plan | None:
 
 
 def check_conformance(
-    file_path: Path, ruleset_map: RulesetMap | None, new_text: str, scan_root: Path | None, home: Path
+    file_path: Path, ruleset_map: RulesetMap | None, new_text: str, anchors: PathAnchors | None
 ) -> JsonObject | None:
     """The `conformance` block for `file_path`: its current `new_text` and `ruleset_map` judged
     against the plan its brief listed, `{ok, deviations}`. `None` when the file was never briefed."""
@@ -210,7 +211,7 @@ def check_conformance(
     found = check_plan(plan, {key: split_lines(snap.text)[0]}, {key: split_lines(new_text)[0]}, {key: atoms})
     deviations: list[JsonValue] = [
         {
-            "file": normalize_finding_path(d.file, scan_root, home=home) if scan_root is not None else d.file,
+            "file": path_key(d.file, anchors),
             "line": d.line,
             "op": d.op,
             "rule": d.rule,

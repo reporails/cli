@@ -29,7 +29,8 @@ from reporails_cli.core.platform.dto.discovery import AgentSurfaceTables
 from reporails_cli.core.platform.dto.heal import HealRegression
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.ruleset import Atom, RulesetMap
-from reporails_cli.core.platform.runtime.merger import normalize_finding_path
+from reporails_cli.core.platform.dto.run import PathAnchors
+from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.formatters.text.display_constants import (
     FILE_PANEL_ORDER,
     HRULE,
@@ -92,8 +93,7 @@ def _render_group_header(
     gkey: str,
     group_files: list[tuple[str, list[FindingItem]]],
     ruleset_map: RulesetMap | None,
-    project_root: Path,
-    home: Path,
+    anchors: PathAnchors,
     *,
     atoms_by_path: dict[str, list[Atom]] | None = None,
     skill_of: dict[str, str] | None = None,
@@ -105,10 +105,10 @@ def _render_group_header(
     surface row states), else the items in the group that carry findings.
     """
 
-    group_atoms = get_group_atoms(group_files, ruleset_map, project_root, home, atoms_by_path)
+    group_atoms = get_group_atoms(group_files, ruleset_map, anchors, atoms_by_path)
     stats = f"  [dim]{group_stats_line(group_atoms)}[/dim]" if group_atoms else ""
     label = _GROUP_LABELS.get(gkey, gkey.title())
-    norms = [normalize_finding_path(fp, project_root, home=home) for fp, _ in group_files]
+    norms = [path_key(fp, anchors) for fp, _ in group_files]
     n_items = scanned_items if scanned_items is not None else len({(skill_of or {}).get(norm, norm) for norm in norms})
     console.print(f"  [dim]\u250c\u2500[/dim] [bold]{label}[/bold] [dim]({n_items})[/dim]{stats}")
 
@@ -116,13 +116,11 @@ def _render_group_header(
 def _render_one_group(gkey: str, group_files: list[tuple[str, list[FindingItem]]], ctx: CardContext) -> None:
     """Render a single file group: header, file cards, footer."""
 
-    home = ctx.run.home().user_home
     _render_group_header(
         gkey,
         group_files,
         ctx.ruleset_map,
-        ctx.project_root,
-        home,
+        ctx.anchors,
         atoms_by_path=ctx.index.atoms_by_path,
         skill_of=ctx.skill_of,
         scanned_items=ctx.scanned_items.get(_GROUP_LABELS.get(gkey, gkey.title())),
@@ -138,7 +136,7 @@ def _render_one_group(gkey: str, group_files: list[tuple[str, list[FindingItem]]
             filepath,
             findings,
             ctx,
-            ctx.index.regime_by_file.get(normalize_finding_path(filepath, ctx.project_root, home=home)),
+            ctx.index.regime_by_file.get(path_key(filepath, ctx.anchors)),
             ctx.index.hints_by_file.get(filepath),
         )
 
@@ -171,7 +169,7 @@ def _render_detail_cta(run: RunContext) -> None:
 
 
 def _render_cross_file_coordinates(
-    run: RunContext, result: CombinedResult, sev_icons: dict[str, str], verbose: bool = False
+    run: RunContext, result: CombinedResult, anchors: PathAnchors, sev_icons: dict[str, str], verbose: bool = False
 ) -> None:
     """Render the cross-file coordinates section (free tier).
 
@@ -182,14 +180,13 @@ def _render_cross_file_coordinates(
     if not result.cross_file_coordinates:
         return
     console.print(f"  [dim]\u2500\u2500 Cross-file {HRULE}[/dim]\n")
-    home = run.home().user_home
     ranked = sorted(result.cross_file_coordinates, key=lambda c: -c.count)
     named, hidden = (ranked, 0) if verbose else (ranked[:NAMED_OVERLAP_PAIRS], len(ranked[NAMED_OVERLAP_PAIRS:]))
     for coord in named:
         icon = sev_icons.get("warning", "\u25cf")
         s = "s" if coord.count != 1 else ""
-        short_1 = short_path(coord.file_1, home)
-        short_2 = short_path(coord.file_2, home)
+        short_1 = short_path(coord.file_1, anchors)
+        short_2 = short_path(coord.file_2, anchors)
         console.print(f"  {icon}  {short_1} \u2194 {short_2} \u2014 {coord.count} {coord.finding_type}{s}")
     if hidden:
         console.print(f"  [dim]{more_pairs_line(hidden)}[/dim]")
@@ -203,8 +200,7 @@ def _render_cross_file_coordinates(
 def _collect_files_and_scope(
     result: CombinedResult,
     ruleset_map: RulesetMap | None,
-    project_root: Path,
-    home: Path,
+    anchors: PathAnchors,
 ) -> tuple[set[str], ScopeInfo]:
     """Collect all file paths and instruction scope breakdown.
 
@@ -217,12 +213,12 @@ def _collect_files_and_scope(
         # the idempotent call is cheap (~#findings) and avoids betting the display on
         # an unenforced single-producer invariant. The O(atoms x files) render hot loop
         # is fixed in the atoms-side index (see display_constants), not here.
-        all_files.update(normalize_finding_path(f.file, project_root, home=home) for f in result.findings)
+        all_files.update(path_key(f.file, anchors) for f in result.findings)
 
     scope = ScopeInfo()
     try:
         if isinstance(ruleset_map, RulesetMap):
-            all_files.update(normalize_finding_path(fr.path, project_root, home=home) for fr in ruleset_map.files)
+            all_files.update(path_key(fr.path, anchors) for fr in ruleset_map.files)
             scope = _count_atoms(ruleset_map.atoms)
     except (ImportError, NameError):
         pass
@@ -362,10 +358,10 @@ def print_text_result(
     """
 
     extras = extras or TextExtras()
-    home = run.home().user_home
-    all_files, scope = _collect_files_and_scope(result, ruleset_map, project_root, home)
+    anchors = run.home().anchors(project_root)
+    all_files, scope = _collect_files_and_scope(result, ruleset_map, anchors)
     tier = _detect_tier(result, result.quality is not None)
-    skill_of = skill_lookup(run, ruleset_map, project_root, home)
+    skill_of = skill_lookup(run, ruleset_map, anchors)
     tables = agent_surface_tables(run)
     scope.type_str = (
         file_type_summary(tables, all_files, skill_of, extras.file_type_by_path or {}) if all_files else "0 files"
@@ -386,7 +382,7 @@ def print_text_result(
         ruleset_map,
         flags=_TextRender(ascii_mode=ascii_mode, verbose=verbose, surface_tables=tables),
         summary=_SummaryInputs(scope=scope, tier=tier, elapsed_ms=elapsed_ms),
-        project_root=project_root,
+        anchors=anchors,
         extras=extras,
         skill_of=skill_of,
     )
@@ -414,8 +410,7 @@ class _SummaryInputs:
 def _element_lookups(
     result: CombinedResult,
     ruleset_map: RulesetMap | None,
-    project_root: Path,
-    home: Path,
+    anchors: PathAnchors,
     skill_of: dict[str, str] | None,
 ) -> tuple[Callable[[str], Element] | None, Callable[[str], list[str]] | None]:
     """The element and partner lookups, built once per run and only when an overlap line or a
@@ -425,33 +420,29 @@ def _element_lookups(
     )
     if not names_elements:
         return None, None
-    return element_namer(ruleset_map, project_root, home, skill_of), partner_lookup(result, project_root, home)
+    return element_namer(ruleset_map, anchors, skill_of), partner_lookup(result, anchors)
 
 
 def _build_card_context(
     run: RunContext,
     result: CombinedResult,
     ruleset_map: RulesetMap | None,
-    project_root: Path,
+    anchors: PathAnchors,
     *,
     flags: _TextRender,
     extras: TextExtras,
     skill_of: dict[str, str] | None,
 ) -> tuple[CardContext, list[SurfaceHealth]]:
     """The per-run card context and the per-surface scores its group headers quote."""
-    home = run.home().user_home
-    element_of, partners_of = _element_lookups(result, ruleset_map, project_root, home, skill_of)
+    element_of, partners_of = _element_lookups(result, ruleset_map, anchors, skill_of)
     atoms_by_path = (
-        index_atoms_by_norm_path(ruleset_map.atoms, project_root, home)
-        if ruleset_map is not None and ruleset_map.atoms
-        else {}
+        index_atoms_by_norm_path(ruleset_map.atoms, anchors) if ruleset_map is not None and ruleset_map.atoms else {}
     )
-    aliases_by_file = build_aliases_by_file(project_root, home, result, extras.aliases or {})
+    aliases_by_file = build_aliases_by_file(anchors, result, extras.aliases or {})
     surfaces = compute_surface_scores(
         flags.surface_tables,
         result,
-        project_root,
-        home,
+        anchors,
         ruleset_map=ruleset_map,
         file_type_by_path=extras.file_type_by_path or {},
         skill_of=skill_of,
@@ -461,12 +452,12 @@ def _build_card_context(
         surface_tables=flags.surface_tables,
         sev_icons=get_sev_icons(flags.ascii_mode),
         verbose=flags.verbose,
-        project_root=project_root,
+        anchors=anchors,
         ruleset_map=ruleset_map,
         index=FileIndex(
-            hints_by_file=build_hints_by_file(result.hints, project_root, home, aliases_by_file),
+            hints_by_file=build_hints_by_file(result.hints, anchors, aliases_by_file),
             aliases_by_file=aliases_by_file,
-            regime_by_file=build_regime_by_file(result, project_root, home),
+            regime_by_file=build_regime_by_file(result, anchors),
             atoms_by_path=atoms_by_path,
         ),
         skill_of=skill_of,
@@ -484,7 +475,7 @@ def _render_findings_and_scorecard(
     *,
     flags: _TextRender,
     summary: _SummaryInputs,
-    project_root: Path,
+    anchors: PathAnchors,
     extras: TextExtras,
     skill_of: dict[str, str] | None,
 ) -> None:
@@ -496,33 +487,23 @@ def _render_findings_and_scorecard(
     a single item shows neither — the top `Score:` covers it.
     """
 
-    home = run.home().user_home
     ctx, surfaces = _build_card_context(
-        run,
-        result,
-        ruleset_map,
-        project_root,
-        flags=flags,
-        extras=extras,
-        skill_of=skill_of,
+        run, result, ruleset_map, anchors, flags=flags, extras=extras, skill_of=skill_of
     )
     groups = build_file_groups(
         flags.surface_tables,
         result,
-        project_root,
-        home,
+        anchors,
         file_type_by_path=extras.file_type_by_path or {},
         skill_of=skill_of,
         aliases_by_file=ctx.index.aliases_by_file,
     )
     _render_file_groups(groups, ctx)
-    _render_cross_file_coordinates(run, result, ctx.sev_icons, flags.verbose)
+    _render_cross_file_coordinates(run, result, anchors, ctx.sev_icons, flags.verbose)
 
     item_health = None
     if len(surfaces) == 1 and surfaces[0].item_count > 1:
-        item_health = compute_item_scores(
-            result, ruleset_map=ruleset_map, project_root=project_root, home=home, skill_of=skill_of
-        )
+        item_health = compute_item_scores(result, ruleset_map=ruleset_map, anchors=anchors, skill_of=skill_of)
 
     print_scorecard(
         run,
@@ -533,7 +514,7 @@ def _render_findings_and_scorecard(
         scope=summary.scope,
         verbose=flags.verbose,
         detail=ScorecardDetail(
-            project_root=project_root,
+            anchors=anchors,
             surface_health=surfaces,
             item_health=item_health,
             element_of=ctx.element_of,

@@ -8,7 +8,7 @@ All file paths are normalized to project-relative before dedup and output.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import get_args
@@ -29,49 +29,15 @@ from reporails_cli.core.platform.dto.diagnostics import (
 )
 from reporails_cli.core.platform.dto.models import LocalFinding
 from reporails_cli.core.platform.dto.platform import CombinedResult, CombinedStats, ServerReply, SeverityCounts
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.rules.rules_query import rule_title
-from reporails_cli.core.platform.utils.utils import home_relative
-
-
-def normalize_finding_path(file_path: str, project_root: Path | None = None, *, home: Path) -> str:
-    """Normalize a finding's file path to project-relative.
-
-    Handles absolute paths, relative paths, and external paths (~/.claude/...).
-    Ensures all three sources (m_probe, client_check, server) produce the same
-    path for the same file, so dedup and display grouping work correctly.
-
-    Priority: project-relative > relative to the home folder `home` > as-is.
-    """
-    p = Path(file_path)
-
-    # Without project_root, return paths as-is (no resolution)
-    if project_root is None:
-        return p.as_posix()
-
-    # Resolve to absolute for comparison
-    resolved = project_root / p if not p.is_absolute() else p
-
-    # Project-relative first — paths within the project get short relative form
-    if project_root is not None:
-        try:
-            return resolved.relative_to(project_root).as_posix()
-        except ValueError:
-            pass  # Not within project — fall through
-
-    # External paths (outside project) — shorten with ~/
-    if resolved.is_absolute():
-        under_home = home_relative(resolved, home)
-        if under_home is not None:
-            return "~/" + under_home
-
-    # Already relative or fallback
-    return p.as_posix()
+from reporails_cli.core.platform.utils.utils import path_key
 
 
 def _collect_server_diagnostics(
     run: RunContext,
     server_report: RulesetReport,
-    norm_fn: Callable[[str], str],
+    anchors: PathAnchors | None,
 ) -> tuple[list[FindingItem], set[tuple[str, int, str]]]:
     """Extract server diagnostics as FindingItems and build dedup key set.
 
@@ -90,7 +56,7 @@ def _collect_server_diagnostics(
         for diag in fa.diagnostics:
             if not diag.message:
                 diag = replace(diag, message=rule_title(run, diag.rule))
-            norm_file = norm_fn(diag.file)
+            norm_file = path_key(diag.file, anchors)
             server_keys.add((norm_file, diag.line, diag.rule))
             same = (
                 norm_file,
@@ -128,7 +94,7 @@ def _merge_local_findings(
     local_findings: list[LocalFinding],
     server_keys: set[tuple[str, int, str]],
     source: str,
-    norm_fn: Callable[[str], str],
+    anchors: PathAnchors | None,
 ) -> tuple[list[FindingItem], int]:
     """Convert local findings to FindingItems, deduplicating against server keys.
 
@@ -137,7 +103,7 @@ def _merge_local_findings(
     items: list[FindingItem] = []
     reported: set[tuple[str, int, str, str, str, str]] = set()
     for finding in local_findings:
-        norm_file = norm_fn(finding.file)
+        norm_file = path_key(finding.file, anchors)
         key = (norm_file, finding.line, finding.rule)
         # An identical finding reached through two passes over the same file is one finding.
         identity = (norm_file, finding.line, finding.rule, finding.check_id, finding.message, finding.signature)
@@ -249,7 +215,7 @@ def collapse_same_secret(result: CombinedResult) -> CombinedResult:
 
 
 def _served_tiers(
-    workflow: RemediationWorkflow, project_root: Path | None, home: Path
+    workflow: RemediationWorkflow, anchors: PathAnchors | None
 ) -> tuple[dict[tuple[str, str, int], str], dict[tuple[str, str], str]]:
     """The tiers a workflow serves, by (file, rule, line) and, for a line-0 row, by (file, rule)."""
     exact: dict[tuple[str, str, int], str] = {}
@@ -258,7 +224,7 @@ def _served_tiers(
         for served in walk_findings(location.findings):
             if not served.impact_tier:
                 continue
-            file = normalize_finding_path(served.file, project_root, home=home)
+            file = path_key(served.file, anchors)
             if served.line == 0:
                 whole_file.setdefault((file, served.rule), served.impact_tier)
             else:
@@ -266,7 +232,7 @@ def _served_tiers(
     return exact, whole_file
 
 
-def stamp_served_tiers(result: CombinedResult, project_root: Path | None = None, *, home: Path) -> CombinedResult:
+def stamp_served_tiers(result: CombinedResult, anchors: PathAnchors | None) -> CombinedResult:
     """Give each local finding the tier its workflow row carries, so the file list and the workflow agree.
 
     A finding is matched on its normalized file, rule and line, walking the workflow's owners and
@@ -276,7 +242,7 @@ def stamp_served_tiers(result: CombinedResult, project_root: Path | None = None,
     """
     if result.reply.workflow is None:
         return result
-    exact, whole_file = _served_tiers(result.reply.workflow, project_root, home)
+    exact, whole_file = _served_tiers(result.reply.workflow, anchors)
     stamped = tuple(
         replace(f, impact_tier=tier)
         if not f.impact_tier and (tier := exact.get((f.file, f.rule, f.line)) or whole_file.get((f.file, f.rule)))
@@ -300,9 +266,7 @@ def stamp_conventions(result: CombinedResult, check_ids: frozenset[str]) -> Comb
     )
 
 
-def stamp_local_tiers(
-    result: CombinedResult, rows: Sequence[LocalTier], project_root: Path | None = None, *, home: Path
-) -> CombinedResult:
+def stamp_local_tiers(result: CombinedResult, rows: Sequence[LocalTier], anchors: PathAnchors | None) -> CombinedResult:
     """Give each local finding the grade the reply's row at its coordinates carries.
 
     A finding is matched on its normalized file, rule and line. A row at line 0 stands for its
@@ -315,7 +279,7 @@ def stamp_local_tiers(
     for row in rows:
         if not row.impact_tier:
             continue
-        file = normalize_finding_path(row.file, project_root, home=home)
+        file = path_key(row.file, anchors)
         if row.line == 0:
             whole_file.setdefault((file, row.rule), row.impact_tier)
         else:
@@ -418,7 +382,7 @@ def _merged_items(
     m_probe_findings: list[LocalFinding],
     client_check_findings: list[LocalFinding],
     server_report: RulesetReport | None,
-    norm_fn: Callable[[str], str],
+    anchors: PathAnchors | None,
 ) -> tuple[list[FindingItem], int, int]:
     """Every finding as one sorted list, with the M-probe and client-check counts.
 
@@ -427,9 +391,9 @@ def _merged_items(
     items: list[FindingItem] = []
     server_keys: set[tuple[str, int, str]] = set()
     if server_report is not None:
-        items, server_keys = _collect_server_diagnostics(run, server_report, norm_fn)
-    m_items, m_count = _merge_local_findings(m_probe_findings, server_keys, "m_probe", norm_fn)
-    c_items, c_count = _merge_local_findings(client_check_findings, server_keys, "client_check", norm_fn)
+        items, server_keys = _collect_server_diagnostics(run, server_report, anchors)
+    m_items, m_count = _merge_local_findings(m_probe_findings, server_keys, "m_probe", anchors)
+    c_items, c_count = _merge_local_findings(client_check_findings, server_keys, "client_check", anchors)
     items.extend(m_items)
     items.extend(c_items)
     items.sort(key=lambda f: (f.file, SEVERITY_RANK.get(f.severity, 9), f.line))
@@ -463,17 +427,15 @@ def merge_results(
     through, so no downstream renderer needs its own filter.
     """
 
-    def _norm(fp: str) -> str:
-        return normalize_finding_path(fp, project_root, home=run.home().user_home)
-
-    items, m_count, c_count = _merged_items(run, m_probe_findings, client_check_findings, server_report, _norm)
+    anchors = None if project_root is None else run.home().anchors(project_root)
+    items, m_count, c_count = _merged_items(run, m_probe_findings, client_check_findings, server_report, anchors)
     cross_file = tuple(
-        replace(cf, file_1=_norm(cf.file_1), file_2=_norm(cf.file_2))
+        replace(cf, file_1=path_key(cf.file_1, anchors), file_2=path_key(cf.file_2, anchors))
         for cf in (server_report.cross_file if server_report else ())
         if cf.finding_type != "conflict"
     )
     cross_file_coordinates = tuple(
-        replace(c, file_1=_norm(c.file_1), file_2=_norm(c.file_2))
+        replace(c, file_1=path_key(c.file_1, anchors), file_2=path_key(c.file_2, anchors))
         for c in cross_file_coordinates
         if c.finding_type != "conflict"
     )

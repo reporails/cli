@@ -10,7 +10,6 @@ import json
 import logging
 from collections.abc import Sequence
 from dataclasses import replace
-from pathlib import Path
 
 import httpx
 
@@ -54,6 +53,7 @@ from reporails_cli.core.platform.dto.diagnostics import (
 )
 from reporails_cli.core.platform.dto.models import LocalEntry
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.dto.sign_in import Surface
 from reporails_cli.core.platform.policy.preflight import parse_error_body, preflight_oversized
 from reporails_cli.core.platform.utils.version import installed_version
@@ -112,23 +112,22 @@ class AilsClient:
         local: Sequence[LocalEntry] = (),
         structural_required: int = 0,
         *,
-        root: Path,
-        home: Path,
+        anchors: PathAnchors,
     ) -> LintResponse:
         """Run diagnostics on a ruleset map via the API.
 
-        `root` is the checked project's own root — the same root the rest of the run
+        The root of `anchors` is the checked project's own root — the same root the rest of the run
         resolves local paths against — and every
         wire `path` / `local_files` entry rides relative to it, never the terminal's working
         directory. The caller always has it; there is no default.
-        `home` is the user home a path under it is written relative to on the wire.
+        A path under the home folder of `anchors` is written `~/`-relative on the wire.
         `local` holds one entry per reported local finding, and `structural_required`
         is the count of structural rule classes the project is subject to.
         Returns LintResponse — `.result` on 2xx, `.funnel_error` on a tier-aware 4xx or
         local preflight rejection, both None on network failure. When local checks only were
         asked for, no request is made and `.funnel_error` is `offline_requested`.
         """
-        return offline_reply() or self._lint_remote(ruleset_map, local, structural_required, root=root, home=home)
+        return offline_reply() or self._lint_remote(ruleset_map, local, structural_required, anchors=anchors)
 
     def _lint_remote(
         self,
@@ -136,13 +135,12 @@ class AilsClient:
         local: Sequence[LocalEntry],
         structural_required: int,
         *,
-        root: Path,
-        home: Path,
+        anchors: PathAnchors,
     ) -> LintResponse:
         """POST the projected RulesetMap to the diagnostic backend."""
-        payload = project_payload(ruleset_map, root, home)
+        payload = project_payload(ruleset_map, anchors)
         if local:
-            payload.update(project_local(local, mapped_paths(payload), root, home))
+            payload.update(project_local(local, mapped_paths(payload), anchors))
         if structural_required:
             payload["structural_required"] = structural_required
         if not payload.get("files"):

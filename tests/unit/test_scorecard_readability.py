@@ -18,6 +18,7 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FindingItem
 from reporails_cli.core.platform.dto.models import Level
 from reporails_cli.core.platform.dto.platform import CombinedStats, Omissions, ServerReply
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.formatters.text import item_scorecard, scorecard
 from reporails_cli.formatters.text.health import SurfaceHealth
 from reporails_cli.formatters.text.scorecard import (
@@ -30,6 +31,7 @@ from reporails_cli.formatters.text.scorecard import (
 )
 
 _ROOT = Path("/proj")
+_ANCHORS = PathAnchors(_ROOT, (Path("/home/user"),))
 
 
 @dataclass
@@ -183,7 +185,7 @@ class TestProLineNumber:
     def test_nouns_agree_with_their_counts(self, count: int, errors: int, warnings: int, expected: str) -> None:
         result = _result([], hints=(_Hint(count=count, error_count=errors, warning_count=warnings),))
         with scorecard.console.capture() as cap:
-            scorecard._render_results_summary(RunContext(), result, _ROOT)
+            scorecard._render_results_summary(result, _ANCHORS)
         assert expected in _plain(cap.get())
 
 
@@ -266,7 +268,7 @@ class TestFitsTerminal:
                     result,
                     tier="free",
                     scope=ScopeInfo(type_str="61 files"),
-                    detail=ScorecardDetail(project_root=_ROOT, surface_health=surfaces),
+                    detail=ScorecardDetail(anchors=_ANCHORS, surface_health=surfaces),
                 )
         finally:
             scorecard.console.width = None

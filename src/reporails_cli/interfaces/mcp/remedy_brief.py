@@ -38,19 +38,20 @@ from reporails_cli.core.platform.contract.json_value import JsonObject, as_int, 
 from reporails_cli.core.platform.dto.diagnostics import subtree_tier_rank, walk_findings
 from reporails_cli.core.platform.dto.heal_plan import Edit, HealOp, Plan, PlanOp
 from reporails_cli.core.platform.dto.ruleset import Atom, RulesetMap
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.rules.rules_query import find_rule_by_id, rule_title
 from reporails_cli.formatters.mcp import LOCATION_INDEX_KEYS, remedy_brief_payload
 from reporails_cli.interfaces.mcp import snapshots
 from reporails_cli.interfaces.mcp.tools import run_pipeline_for_path
 
 
-def resolve_from_root(rel: str, scan_root: Path, home: Path) -> Path:
-    """Resolve a `validate`-payload path (project-relative, or `~/…` under `home`) back to an absolute
-    path against `scan_root` — the mirror of `normalize_finding_path`."""
+def resolve_from_root(rel: str, anchors: PathAnchors) -> Path:
+    """Resolve a `validate`-payload path (project-relative, or `~/…` under the home folder) back to an absolute
+    path against the project root of `anchors` — the mirror of `path_key`."""
     if rel.startswith("~/"):
-        return (home / rel[2:]).resolve()
+        return (anchors.home / rel[2:]).resolve()
     p = Path(rel)
-    return p if p.is_absolute() else (scan_root / p).resolve()
+    return p if p.is_absolute() else (anchors.root / p).resolve()
 
 
 def _finding_sort_key(f: JsonObject) -> tuple[int, str, int]:
@@ -103,13 +104,13 @@ class _BuiltFile:
     text: str
 
 
-def _build_file(rel: str, scan_root: Path, models: Models, run: RunContext) -> _BuiltFile | str:
+def _build_file(rel: str, anchors: PathAnchors, models: Models, run: RunContext) -> _BuiltFile | str:
     """The built file for `rel`, or the reason its pipeline run produced no map — the underlying
     cause, never a bare sentinel."""
 
-    abs_file = resolve_from_root(rel, scan_root, run.home().user_home)
+    abs_file = resolve_from_root(rel, anchors)
     payload, ruleset_map, score = run_pipeline_for_path(
-        str(abs_file), True, project_root=scan_root, run=run, models=models
+        str(abs_file), True, project_root=anchors.root, run=run, models=models
     )
     if ruleset_map is None:
         return _pipeline_failure_reason(payload)
@@ -123,7 +124,7 @@ def _build_file(rel: str, scan_root: Path, models: Models, run: RunContext) -> _
 
 
 def _build_files(
-    run: RunContext, location: JsonObject, scan_root: Path, models: Models
+    run: RunContext, location: JsonObject, anchors: PathAnchors, models: Models
 ) -> list[_BuiltFile] | JsonObject:
     """Every real file of the location built — or the structured `brief_unavailable` error naming
     the file, when any of them yields no map. A `files[]` entry that names a directory — a folder
@@ -134,10 +135,10 @@ def _build_files(
     built: list[_BuiltFile] = []
     directories: list[str] = []
     for rel in str_list(location.get("files")):
-        if resolve_from_root(rel, scan_root, run.home().user_home).is_dir():
+        if resolve_from_root(rel, anchors).is_dir():
             directories.append(rel)
             continue
-        result = _build_file(rel, scan_root, models, run)
+        result = _build_file(rel, anchors, models, run)
         if isinstance(result, str):
             return {"error": "brief_unavailable", "message": _brief_unavailable_message(rel, result)}
         built.append(result)
@@ -153,20 +154,18 @@ def _build_files(
     return built
 
 
-def _location_ops(
-    location: JsonObject, scan_root: Path, files: list[str], home: Path
-) -> tuple[list[PlanOp], dict[str, str]]:
+def _location_ops(location: JsonObject, anchors: PathAnchors, files: list[str]) -> tuple[list[PlanOp], dict[str, str]]:
     """One `PlanOp` per finding (owners and members alike, `together` skipped) and per relation of
     the location that names an op, with the file as an absolute path; and each op file's
     project-relative display name. A repeat of one rule, place and op is one op."""
     ops: dict[tuple[str, str, int, int | None, HealOp], PlanOp] = {}
     names: dict[str, str] = {}
-    resolve = mapped_path_resolver(files, scan_root)
+    resolve = mapped_path_resolver(files, anchors.root)
     findings = [f for f in as_list(location.get("findings")) if isinstance(f, dict)]
     for row in [*walk_findings(findings), *as_list(location.get("relations"))]:
         if not isinstance(row, dict):
             continue
-        plan_op = _plan_op(row, scan_root, home, resolve)
+        plan_op = _plan_op(row, anchors, resolve)
         if plan_op is None:
             continue
         names[plan_op.file] = str(row["file"])
@@ -174,7 +173,7 @@ def _location_ops(
     return list(ops.values()), names
 
 
-def _plan_op(row: JsonObject, scan_root: Path, home: Path, resolve: Callable[[object], str | None]) -> PlanOp | None:
+def _plan_op(row: JsonObject, anchors: PathAnchors, resolve: Callable[[object], str | None]) -> PlanOp | None:
     """The `PlanOp` a finding or relation `row` names, its file as an absolute path; None when the row names
     no op or no file."""
     rule = str(row.get("rule") or "")
@@ -184,11 +183,11 @@ def _plan_op(row: JsonObject, scan_root: Path, home: Path, resolve: Callable[[ob
         return None
     raw = row.get("expect")
     expect = resolve_expect(raw, resolve) if isinstance(raw, dict) else {}
-    abs_name = str(resolve_from_root(rel, scan_root, home))
+    abs_name = str(resolve_from_root(rel, anchors))
     return PlanOp(rule, abs_name, as_int(row.get("line"), 0), opt_int(row.get("pi")), op, expect)
 
 
-def _partner_atoms(ops: list[PlanOp], scan_root: Path, maps: list[RulesetMap], home: Path) -> dict[PartnerKey, Atom]:
+def _partner_atoms(ops: list[PlanOp], anchors: PathAnchors, maps: list[RulesetMap]) -> dict[PartnerKey, Atom]:
     """The atom each dedupe or keep-cut op's `expect["keep"]` names, looked up in `maps` (the
     project map first)."""
 
@@ -201,7 +200,7 @@ def _partner_atoms(ops: list[PlanOp], scan_root: Path, maps: list[RulesetMap], h
             file, line = str(keep[0]), int(str(keep[1]))
         except ValueError:
             continue
-        abs_name = str(resolve_from_root(file, scan_root, home))
+        abs_name = str(resolve_from_root(file, anchors))
         for ruleset_map in maps:
             found = atoms_at(atoms_for_file(ruleset_map, abs_name), line, None)
             if found:
@@ -312,21 +311,20 @@ def _file_edit_entries(
     return out
 
 
-def _coordinate(value: object, scan_root: Path, home: Path) -> tuple[str, int] | None:
+def _coordinate(value: object, anchors: PathAnchors) -> tuple[str, int] | None:
     """An `expect` `[file, line]` pair with the file as an absolute path; None when it is not one."""
     if not isinstance(value, list) or len(value) < 2 or not isinstance(value[0], str) or not isinstance(value[1], int):
         return None
-    return str(resolve_from_root(value[0], scan_root, home)), value[1]
+    return str(resolve_from_root(value[0], anchors)), value[1]
 
 
 def _slot_entries(
     plan: Plan,
     names: dict[str, str],
     ops: list[PlanOp],
-    scan_root: Path,
+    anchors: PathAnchors,
     *,
     lines_by_file: dict[str, list[str]],
-    home: Path,
 ) -> list[JsonObject]:
     """The plan's slots. A slot whose op names a target (`expect["to"]`) or a partner
     (`expect["also"]`) carries them as `to` (absolute path) and `also` (`[absolute path, line]`). A slot's
@@ -351,7 +349,7 @@ def _slot_entries(
     ]
     for entry, slot in zip(out, plan.slots, strict=True):
         expect = expects.get((slot.rule, slot.file, slot.line, slot.pi, slot.op), {})
-        to, also = _coordinate(expect.get("to"), scan_root, home), _coordinate(expect.get("also"), scan_root, home)
+        to, also = _coordinate(expect.get("to"), anchors), _coordinate(expect.get("also"), anchors)
         if slot.change:
             entry["change"] = slot.change
         if to:
@@ -412,9 +410,9 @@ def _commit_snapshots(built: list[_BuiltFile], held: dict[str, tuple[str, Plan]]
         )
 
 
-def _annotated_lines(run: RunContext, built: list[_BuiltFile], scan_root: Path) -> dict[str, set[int]]:
+def _annotated_lines(run: RunContext, built: list[_BuiltFile], anchors: PathAnchors) -> dict[str, set[int]]:
     """Each briefed file's lines its author marked with an `ails-disable-line` directive."""
-    annotated = suppressed_by_path([f.abs_file for f in built], scan_root, run.home().user_home, run.expand_user)
+    annotated = suppressed_by_path([f.abs_file for f in built], anchors, run.expand_user)
     return {str(f.abs_file): annotated.get(safe_resolve(f.abs_file), set()) for f in built}
 
 
@@ -422,18 +420,17 @@ def _brief_plan(
     built: list[_BuiltFile],
     ops: list[PlanOp],
     project_map: RulesetMap | None,
-    scan_root: Path,
+    anchors: PathAnchors,
     *,
     held: dict[str, tuple[str, Plan]],
     suppressed: dict[str, set[int]],
     lines_by_file: dict[str, list[str]],
-    home: Path,
 ) -> Plan:
     """The plan of the ops of files not already briefed, less what an `ails-disable-line` directive covers, with
     the held plans of the files already briefed. A dedupe or keep-cut op finds its partner line in `project_map`
     or the briefed files' maps."""
     partners = _partner_atoms(
-        ops, scan_root, [m for m in (project_map, *(f.ruleset_map for f in built)) if m is not None], home
+        ops, anchors, [m for m in (project_map, *(f.ruleset_map for f in built)) if m is not None]
     )
     atoms_by_file = {str(f.abs_file): atoms_for_file(f.ruleset_map, str(f.abs_file)) for f in built}
     return _with_held_plans(
@@ -467,12 +464,12 @@ def build_remedy_brief(
     `file` names resolve against; every edit and slot carries its file's absolute `path` beside the
     relative `file`. A rewrite or a `validate(path=<file>)` check must use `path`, never `file`."""
 
-    home = run.home().user_home
-    built = _build_files(run, location, scan_root, models)
+    anchors = run.home().anchors(scan_root)
+    built = _build_files(run, location, anchors, models)
     if isinstance(built, dict):
         return built
-    suppressed = _annotated_lines(run, built, scan_root)
-    ops, names = _location_ops(location, scan_root, [str(f.abs_file) for f in built], home)
+    suppressed = _annotated_lines(run, built, anchors)
+    ops, names = _location_ops(location, anchors, [str(f.abs_file) for f in built])
     ops = drop_suppressed_ops(ops, suppressed)
     # A file already briefed and edited since keeps its stored baseline and plan, shown against the text
     # they were made from.
@@ -483,11 +480,10 @@ def build_remedy_brief(
         built,
         ops,
         project_map,
-        scan_root,
+        anchors,
         held=held,
         suppressed=suppressed,
         lines_by_file=lines_by_file,
-        home=home,
     )
     names.update({str(f.abs_file): f.rel for f in built})
     _commit_snapshots(built, held, plan)
@@ -495,7 +491,7 @@ def build_remedy_brief(
     return remedy_brief_payload(
         location={**{k: location[k] for k in LOCATION_INDEX_KEYS if k in location}, "root": str(scan_root)},
         edits=_edit_entries(plan, lines_by_file, names),
-        slots=_slot_entries(plan, names, ops, scan_root, lines_by_file=lines_by_file, home=home),
+        slots=_slot_entries(plan, names, ops, anchors, lines_by_file=lines_by_file),
         guides=_guides(run, {s.rule for s in plan.slots}),
         ops={**op_lines({s.op for s in plan.slots}), **change_lines({s.change for s in plan.slots if s.change})},
         refused=_refused_entries(plan, names),

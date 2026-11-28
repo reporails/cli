@@ -26,6 +26,7 @@ from reporails_cli.core.platform.dto.diagnostics import (
 )
 from reporails_cli.core.platform.dto.platform import CombinedResult, CombinedStats, ServerReply
 from reporails_cli.core.platform.dto.ruleset import Atom, FileRecord, RulesetMap
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.formatters.text import display, file_groups
 from reporails_cli.formatters.text.display import (
     _count_atoms,
@@ -43,6 +44,8 @@ from reporails_cli.formatters.text.path_filter import (
     filter_ruleset_map_to_paths,
 )
 from reporails_cli.formatters.text.triage_view import CardContext
+
+_ANCHORS = PathAnchors(Path("/proj"), (Path("/home/user"),))
 
 
 def _rmap(*records: FileRecord, atoms: tuple[Atom, ...] = ()) -> RulesetMap:
@@ -123,7 +126,7 @@ class TestFilterResultCrossFile:
         )
         result = CombinedResult(findings=(), cross_file=cross, stats=CombinedStats())
 
-        filtered = filter_result_to_paths(result, {a, b}, tmp_path, tmp_path)
+        filtered = filter_result_to_paths(result, {a, b}, PathAnchors(tmp_path, (tmp_path,)))
 
         # All three have file_1=a in scope; with `or->and`, cf_az (file_2 out) is dropped.
         assert len(filtered.cross_file) == 3  # kills the `or -> and` scoping mutant
@@ -142,7 +145,7 @@ class TestFilterResultCrossFile:
         )
         result = CombinedResult(findings=(), cross_file=cross, stats=CombinedStats(cross_file_overlaps=2))
 
-        filtered = filter_result_to_paths(result, {a, b}, tmp_path, tmp_path)
+        filtered = filter_result_to_paths(result, {a, b}, PathAnchors(tmp_path, (tmp_path,)))
 
         assert filtered.stats.cross_file_overlaps == 1
 
@@ -202,7 +205,9 @@ class TestFilterQuality:
                 RunContext(),
                 combined,
                 scope=ScopeInfo(type_str="2 files"),
-                detail=ScorecardDetail(project_root=Path("/nonexistent-project-root")),
+                detail=ScorecardDetail(
+                    anchors=PathAnchors(Path("/nonexistent-project-root"), (Path("/nonexistent-home"),))
+                ),
             )
         assert "n/a" in cap.get()
 
@@ -246,7 +251,7 @@ class TestRenderOneGroupCap:
         ctx = CardContext(
             sev_icons=get_sev_icons(True),
             verbose=False,
-            project_root=tmp_path,
+            anchors=RunContext().home().anchors(tmp_path),
             run=RunContext(),
             surface_tables=agent_surface_tables(RunContext()),
         )
@@ -266,7 +271,7 @@ class TestRenderOneGroupCap:
         ctx = CardContext(
             sev_icons=get_sev_icons(True),
             verbose=False,
-            project_root=tmp_path,
+            anchors=RunContext().home().anchors(tmp_path),
             run=RunContext(),
             surface_tables=agent_surface_tables(RunContext()),
         )
@@ -285,7 +290,7 @@ class TestCrossFileCoordinatesPlural:
         coord = SimpleNamespace(count=2, file_1="a.md", file_2="b.md", finding_type="repetition")
         result = SimpleNamespace(cross_file_coordinates=(coord,))
         with display.console.capture() as cap:
-            _render_cross_file_coordinates(RunContext(), result, get_sev_icons(True))
+            _render_cross_file_coordinates(RunContext(), result, _ANCHORS, get_sev_icons(True))
         # count=2 -> "repetitions"; `!= -> ==` drops the plural to "repetition".
         assert "repetitions" in cap.get()  # kills L136 `!= -> ==`
 
@@ -295,7 +300,7 @@ class TestCrossFileCoordinatesPlural:
         coord = SimpleNamespace(count=1, file_1="a.md", file_2="b.md", finding_type="repetition")
         result = SimpleNamespace(cross_file_coordinates=(coord,))
         with display.console.capture() as cap:
-            _render_cross_file_coordinates(RunContext(), result, get_sev_icons(True))
+            _render_cross_file_coordinates(RunContext(), result, _ANCHORS, get_sev_icons(True))
         out = cap.get()
         assert "1 repetition" in out and "1 repetitions" not in out
 
@@ -314,7 +319,7 @@ class TestDetailCta:
         coord = SimpleNamespace(count=2, file_1="a.md", file_2="b.md", finding_type="repetition")
         result = SimpleNamespace(cross_file_coordinates=(coord,))
         with display.console.capture() as cap:
-            _render_cross_file_coordinates(run, result, get_sev_icons(True))
+            _render_cross_file_coordinates(run, result, _ANCHORS, get_sev_icons(True))
         out = cap.get()
         assert "ails login" in out
         assert "reporails.com/account" not in out
@@ -327,7 +332,7 @@ class TestDetailCta:
         coord = SimpleNamespace(count=2, file_1="a.md", file_2="b.md", finding_type="repetition")
         result = SimpleNamespace(cross_file_coordinates=(coord,))
         with display.console.capture() as cap:
-            _render_cross_file_coordinates(run, result, get_sev_icons(True))
+            _render_cross_file_coordinates(run, result, _ANCHORS, get_sev_icons(True))
         out = cap.get()
         assert "Upgrade to Pro" in out
         assert "reporails.com/account" in out
@@ -491,7 +496,7 @@ class TestBuildFileGroupsRoot:
         # normalization root is `project_root` (not cwd) -> routes into the "imported" group.
         ft_by_path = {"x.md": "generic"}
         groups = build_file_groups(
-            agent_surface_tables(RunContext()), result, tmp_path, tmp_path, file_type_by_path=ft_by_path
+            agent_surface_tables(RunContext()), result, PathAnchors(tmp_path, (tmp_path,)), file_type_by_path=ft_by_path
         )
         # `or -> and` makes root=cwd; the absolute path then normalizes off "x.md" and the
         # generic routing is lost, so the file lands outside "imported".
@@ -628,9 +633,9 @@ class TestItemHealthGating:
                     ascii_mode=True, verbose=False, surface_tables=agent_surface_tables(RunContext())
                 ),
                 summary=display._SummaryInputs(scope=ScopeInfo(), tier="free", elapsed_ms=0),
-                project_root=tmp_path,
+                anchors=RunContext().home().anchors(tmp_path),
                 extras=display.TextExtras(file_type_by_path={}),
-                skill_of=skill_lookup(RunContext(), rmap, tmp_path, RunContext().home().user_home),
+                skill_of=skill_lookup(RunContext(), rmap, RunContext().home().anchors(tmp_path)),
             )
         out = cap.get()
         # Both per-item rows render only when item_health is computed (the guard holds).
@@ -714,7 +719,8 @@ class TestAliasFilesRenderOneCard:
 
         hint = {"diagnostic_type": "CORE:C:0044", "count": 1, "severity": "warning", "warning_count": 1}
         hints = [Hint(file="AGENTS.md", **hint), Hint(file="CLAUDE.md", **hint)]
-        folded = file_groups.build_hints_by_file(hints, tmp_path, tmp_path, {"AGENTS.md": ["CLAUDE.md"]})
+        anchors = PathAnchors(tmp_path, (tmp_path,))
+        folded = file_groups.build_hints_by_file(hints, anchors, {"AGENTS.md": ["CLAUDE.md"]})
         assert list(folded) == ["AGENTS.md"]
         assert len(folded["AGENTS.md"]) == 1
 
@@ -745,7 +751,7 @@ class TestGroupHeaderStatesScannedCount:
     def test_header_without_scanned_set_counts_files_with_findings(self, tmp_path) -> None:
         group = [("a.md", [_finding("a.md")]), ("b.md", [_finding("b.md")])]
         with display.console.capture() as cap:
-            display._render_group_header("file", group, None, tmp_path, tmp_path)
+            display._render_group_header("file", group, None, PathAnchors(tmp_path, (tmp_path,)))
         assert "(2)" in cap.get()
 
 
@@ -761,7 +767,7 @@ class TestCrossFileListIsCapped:
     @pytest.mark.subsys_cli_ux
     def test_names_the_highest_counts_and_counts_the_rest(self) -> None:
         with display.console.capture() as cap:
-            _render_cross_file_coordinates(RunContext(), self._result(6), get_sev_icons(True))
+            _render_cross_file_coordinates(RunContext(), self._result(6), _ANCHORS, get_sev_icons(True))
         out = cap.get()
         assert out.count("↔") == 3
         assert "a5.md" in out and "a4.md" in out and "a3.md" in out  # counts 6, 5, 4
@@ -773,7 +779,7 @@ class TestCrossFileListIsCapped:
     @pytest.mark.subsys_cli_ux
     def test_verbose_names_every_pair(self) -> None:
         with display.console.capture() as cap:
-            _render_cross_file_coordinates(RunContext(), self._result(6), get_sev_icons(True), verbose=True)
+            _render_cross_file_coordinates(RunContext(), self._result(6), _ANCHORS, get_sev_icons(True), verbose=True)
         out = cap.get()
         assert out.count("↔") == 6
         assert "more pair" not in out

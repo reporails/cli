@@ -22,6 +22,7 @@ from yaml.resolver import Resolver
 from reporails_cli.core.platform.contract.glob_pattern import glob_matches
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue
 from reporails_cli.core.platform.dto.frontmatter import Frontmatter, FrontmatterBlock, FrontmatterProblem
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.utils.file_read import read_file_text
 
 logger = logging.getLogger(__name__)
@@ -249,7 +250,7 @@ def read_frontmatter_file(path: Path, *, lenient: bool = False) -> Frontmatter |
 
 
 @functools.lru_cache(maxsize=8)
-def _home_spellings(written: str) -> tuple[Path, ...]:
+def _spelled(written: str) -> tuple[Path, ...]:
     home = Path(written)
     try:
         resolved = home.resolve()
@@ -258,50 +259,37 @@ def _home_spellings(written: str) -> tuple[Path, ...]:
     return (resolved,) if resolved == home else (resolved, home)
 
 
-def home_spellings(home: Path) -> tuple[Path, ...]:
+def spell_home(home: Path) -> tuple[Path, ...]:
     """The home folder `home` as it resolves, then as written when that differs (a Windows short `RUNNER~1`
-    folder name, a symlinked home)."""
-    return _home_spellings(str(home))
+    folder name, a symlinked home). I/O function: it resolves the folder."""
+    return _spelled(str(home))
 
 
-def home_folder(home: Path) -> Path:
-    """The home folder `home`, resolved where it can be."""
-    return home_spellings(home)[0]
-
-
-def home_relative(path: Path, home: Path) -> str | None:
-    """`path` relative to the home folder `home`, `/`-separated, whichever way the home is spelled in it;
-    None when it is not under it."""
-    for spelling in home_spellings(home):
+def home_key(path: Path, anchors: PathAnchors) -> str | None:
+    """`path` as `~/` and its `/`-separated path under the home folder, whichever way the home is spelled in
+    it; None when it is not under it."""
+    for spelling in anchors.homes:
         if path.is_relative_to(spelling):
-            return path.relative_to(spelling).as_posix()
+            return "~/" + path.relative_to(spelling).as_posix()
     return None
 
 
-def relative_wire_path(path: str, root: Path, home: Path) -> str:
-    """`path` relative to the project or the home folder `home`, as it rides the wire. `root` is the checked
-    project's root, never a root guessed from the mapped files themselves (that guess collapses to the wrong
-    directory whenever the mapped set doesn't happen to span down from the real root —
-    a single mapped file, or a `.claude/rules/`-only project).
+def path_key(path: str, anchors: PathAnchors | None) -> str:
+    """The key `path` is reported under, `/`-separated: relative to the project when it sits in it (a
+    relative `path` is the project's own), else `~/` and its path under the home folder, else `path` as given.
+    With no `anchors` (no project to name a path against) `path` as given.
 
-    Three forms, decided by where `path` actually sits, each one mapping back to the
-    same local file when the response is read:
-
-    * inside `root`: the project-relative posix path.
-    * outside `root` but inside the user's home directory (a user-level
-      `~/.claude/CLAUDE.md`, an agent-memory file) — `~/`-relative, so the home
-      directory and the username never ride the wire, only the literal `~`.
-    * neither: `path` unchanged. This only reaches a file the CLI itself resolved
-      outside both the project and the home directory, which carries no home-directory
-      component to begin with.
+    The root is the checked project's, never a root guessed from the mapped files (that guess collapses to
+    the wrong folder when the mapped set does not span down from the real root: a single mapped file, or a
+    project of `.claude/rules/` only). The home folder and the user name never ride a key, only the literal `~`.
+    Pure: the home spellings were resolved when `anchors` was built.
     """
     p = Path(path)
-    if p.is_relative_to(root):
-        return p.relative_to(root).as_posix()
-    under_home = home_relative(p, home)
-    if under_home is not None:
-        return "~/" + under_home
-    return path
+    if anchors is None:
+        return p.as_posix()
+    if p.is_absolute() and not p.is_relative_to(anchors.root):
+        return home_key(p, anchors) or p.as_posix()
+    return (anchors.root / p).relative_to(anchors.root).as_posix()
 
 
 def expand_home_pattern(pattern: str, home: Path, expand_user: Callable[[str], str]) -> tuple[str, ...]:
@@ -317,7 +305,7 @@ def expand_home_pattern(pattern: str, home: Path, expand_user: Callable[[str], s
     if pattern[1:2] not in ("", "/"):
         return (Path(expand_user(pattern)).as_posix(),)
     return tuple(
-        (spelling / pattern[2:]).as_posix() if pattern[2:] else spelling.as_posix() for spelling in home_spellings(home)
+        (spelling / pattern[2:]).as_posix() if pattern[2:] else spelling.as_posix() for spelling in spell_home(home)
     )
 
 

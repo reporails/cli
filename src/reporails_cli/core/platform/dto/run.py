@@ -41,3 +41,26 @@ class HomePaths:
     xray_pages_dir: Path  # ~/.reporails/xray-pages
     claude_plugins_dir: Path  # CLAUDE_CODE_PLUGIN_CACHE_DIR, else ~/.claude/plugins
     global_config_path: Path  # ~/.reporails/config.yml
+    user_home_spellings: tuple[Path, ...]  # `user_home` as it resolves, then as written when that differs
+
+    def anchors(self, root: Path) -> PathAnchors:
+        """The anchors a path is named against: the project at `root` and this machine's home folder."""
+        return PathAnchors(root, self.user_home_spellings)
+
+
+@dataclass(frozen=True, slots=True)
+class PathAnchors:
+    """The two places a finding path is named against: the project root and the user's home folder.
+
+    `homes` spells the home folder as it resolves, then as written when that differs (a Windows short
+    `RUNNER~1` folder name, a symlinked home). It is resolved when the record is built, so reading it
+    touches no file system.
+    """
+
+    root: Path
+    homes: tuple[Path, ...]
+
+    @property
+    def home(self) -> Path:
+        """The home folder, resolved where it can be."""
+        return self.homes[0]

@@ -32,6 +32,7 @@ from reporails_cli.core.platform.dto.ruleset import (
     RulesetMap,
     RulesetSummary,
 )
+from reporails_cli.core.platform.dto.run import PathAnchors
 
 
 def _min_atom(**overrides: object) -> Atom:
@@ -65,7 +66,7 @@ def _ruleset(atom: Atom) -> RulesetMap:
 @pytest.mark.subsys_server
 def test_default_scope_conditional_ships_false() -> None:
     atom = _min_atom()  # scope_conditional omitted -> default
-    proj = project_payload(_ruleset(atom), Path("/p"), Path("/nonexistent-home"))
+    proj = project_payload(_ruleset(atom), PathAnchors(Path("/p"), (Path("/nonexistent-home"),)))
     # `False -> True` would ship "sc": True for every unflagged atom.
     assert proj["atoms"][0]["sc"] is False
 
@@ -75,7 +76,7 @@ def test_default_scope_conditional_ships_false() -> None:
 @pytest.mark.subsys_server
 def test_default_ambiguous_omits_payload_key() -> None:
     atom = _min_atom()  # ambiguous omitted -> default
-    proj = project_payload(_ruleset(atom), Path("/p"), Path("/nonexistent-home"))
+    proj = project_payload(_ruleset(atom), PathAnchors(Path("/p"), (Path("/nonexistent-home"),)))
     # `if a.ambiguous: d["a"] = True` — `False -> True` would emit "a" for every
     # unflagged atom.
     assert "a" not in proj["atoms"][0]

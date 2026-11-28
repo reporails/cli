@@ -22,7 +22,8 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import SEVERITY_RANK, FindingItem, FindingSeverity, Hint
 from reporails_cli.core.platform.dto.discovery import AgentSurfaceTables
 from reporails_cli.core.platform.dto.ruleset import Atom, RulesetMap
-from reporails_cli.core.platform.runtime.merger import normalize_finding_path
+from reporails_cli.core.platform.dto.run import PathAnchors
+from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.formatters.text.display_constants import (
     AGG_ORDER,
     AGGREGATE_LABELS,
@@ -65,7 +66,7 @@ class CardContext:
     verbose: bool
     run: RunContext = field(kw_only=True)
     surface_tables: AgentSurfaceTables = field(kw_only=True)
-    project_root: Path
+    anchors: PathAnchors
     ruleset_map: RulesetMap | None = None
     index: FileIndex = field(default_factory=FileIndex)
     skill_of: dict[str, str] | None = None
@@ -370,8 +371,7 @@ def _overlap_partners(
     filepath: str,
     partners_of: Callable[[str], list[str]] | None,
     *,
-    project_root: Path,
-    home: Path,
+    anchors: PathAnchors,
 ) -> dict[Element, int | None]:
     """Each partner element the overlap findings name, with the highest share any of them gives it.
 
@@ -380,9 +380,7 @@ def _overlap_partners(
     best: dict[Element, int | None] = {}
     for f in findings:
         if f.partner_file:
-            partner = _overlap_partner(
-                normalize_finding_path(f.partner_file, project_root, home=home), filepath, element_of
-            )
+            partner = _overlap_partner(path_key(f.partner_file, anchors), filepath, element_of)
             old, pct = best.get(partner), f.overlap_pct
             best[partner] = pct if old is None else (old if pct is None else max(old, pct))
     if not best:
@@ -399,9 +397,8 @@ def _render_file_overlaps(findings: list[FindingItem], border: str, ctx: CardCon
     reply's cross-file rows and read `overlaps with <partner>`."""
     if not findings:
         return
-    home = ctx.run.home().user_home
-    element_of = ctx.element_of or element_namer(None, ctx.project_root, home, None)
-    best = _overlap_partners(findings, element_of, filepath, ctx.partners_of, project_root=ctx.project_root, home=home)
+    element_of = ctx.element_of or element_namer(None, ctx.anchors, None)
+    best = _overlap_partners(findings, element_of, filepath, ctx.partners_of, anchors=ctx.anchors)
     label = element_labels(best)
     ranked = sorted(best.items(), key=lambda kv: (-1 if kv[1] is None else -kv[1], label[kv[0].key]))
     texts = [f"overlaps {f'{pct}% ' if pct is not None else ''}with {label[e.key]}" for e, pct in ranked]
@@ -467,7 +464,7 @@ def _format_alias_suffix(canonical: str, aliases: list[str]) -> str:
 def _card_name(filepath: str, ctx: CardContext) -> str:
     """The file's name on its card: skill-relative inside a skill folder, with its alias suffix."""
     skill_of = ctx.skill_of
-    norm = normalize_finding_path(filepath, ctx.project_root, home=ctx.run.home().user_home)
+    norm = path_key(filepath, ctx.anchors)
     skill_dir = (skill_of or {}).get(norm)
     if skill_dir:
         name = friendly_name(norm, path_tag(ctx.surface_tables, filepath, skill_of, norm), skill_dir)
@@ -490,15 +487,13 @@ def print_file_card(
 
     name = _card_name(filepath, ctx)
     verbose = ctx.verbose
-    stats = per_file_stats(
-        filepath, ctx.ruleset_map, ctx.project_root, ctx.run.home().user_home, ctx.index.atoms_by_path
-    )
+    stats = per_file_stats(filepath, ctx.ruleset_map, ctx.anchors, ctx.index.atoms_by_path)
     border = "│"
     msg_width = get_term_width() - 35
 
     console.print(f"  [dim]{border}[/dim] [bold]{name}[/bold]{f'  [dim]{stats}[/dim]' if stats else ''}")
     if verbose:
-        short = short_path(filepath, ctx.run.home().user_home)
+        short = short_path(filepath, ctx.anchors)
         if short != name:
             console.print(f"  [dim]{border}   {short}[/dim]")
 

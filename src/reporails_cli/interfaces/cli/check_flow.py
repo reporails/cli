@@ -547,9 +547,8 @@ def run_check_flow(state: CheckState) -> None:
     if _should_exit_strict(
         state.inputs.strict,
         state.render.capability_paths,
-        state.targets.target,
+        state.run.home().anchors(state.targets.target),
         state.render.result,
         state.pipeline.funnel_error,
-        home=state.run.home().user_home,
     ):
         raise typer.Exit(1)

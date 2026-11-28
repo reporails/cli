@@ -15,15 +15,13 @@ from reporails_cli.core.platform.contract.json_value import as_int
 from reporails_cli.core.platform.dto.diagnostics import FileAnalysis, QualityResult
 from reporails_cli.core.platform.dto.platform import CombinedResult, CombinedStats
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
-from reporails_cli.core.platform.runtime.merger import (
-    count_cross_file_overlaps,
-    count_cross_file_repetitions,
-    normalize_finding_path,
-)
+from reporails_cli.core.platform.dto.run import PathAnchors
+from reporails_cli.core.platform.runtime.merger import count_cross_file_overlaps, count_cross_file_repetitions
+from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.formatters.text.health import mean_display_score
 
 
-def filter_result_to_paths(result: CombinedResult, paths: set[Path], project_root: Path, home: Path) -> CombinedResult:
+def filter_result_to_paths(result: CombinedResult, paths: set[Path], anchors: PathAnchors) -> CombinedResult:
     """Return a CombinedResult containing only rows for `paths`.
 
     Filters findings, cross-file pairs, per-file analysis, AND the
@@ -35,12 +33,12 @@ def filter_result_to_paths(result: CombinedResult, paths: set[Path], project_roo
     def _in_scope(path: str) -> bool:
         # `findings` are already project-relative; server `per_file` / `cross_file`
         # carry absolute paths, so normalize before the membership test.
-        return normalize_finding_path(path, project_root, home=home) in rel_keys
+        return path_key(path, anchors) in rel_keys
 
     # Normalize keys through the same function as findings so out-of-tree
     # targets (e.g. `~/.claude/...` memory) match — `_relativize` falls back to
-    # the absolute path while `normalize_finding_path` yields the `~/` form.
-    rel_keys = {normalize_finding_path(str(p), project_root, home=home) for p in paths}
+    # the absolute path while `path_key` yields the `~/` form.
+    rel_keys = {path_key(str(p), anchors) for p in paths}
     findings = tuple(f for f in result.findings if _in_scope(f.file))
     cross = tuple(cf for cf in result.cross_file if _in_scope(cf.file_1) or _in_scope(cf.file_2))
     # The aggregate form is scoped by the same rule, so the narrowed view's

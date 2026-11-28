@@ -163,8 +163,7 @@ def _flow_server_lint(state: CheckState, spinner: Status | None) -> None:
             state.pipeline.ruleset_map,
             local,
             structural_required,
-            root=state.targets.target,
-            home=state.run.home().user_home,
+            anchors=state.run.home().anchors(state.targets.target),
         )
     state.pipeline.lint_result = response.result if response else None
     state.pipeline.funnel_error = response.funnel_error if response else None
@@ -219,7 +218,7 @@ def _flow_assemble(state: CheckState) -> None:
             state.scope.file_type_by_path,
         )
         state.render.display_result = filter_result_to_paths(
-            state.render.result, visible, state.targets.target, state.run.home().user_home
+            state.render.result, visible, state.run.home().anchors(state.targets.target)
         )
         state.render.display_map = filter_ruleset_map_to_paths(
             state.pipeline.ruleset_map, visible, state.targets.target

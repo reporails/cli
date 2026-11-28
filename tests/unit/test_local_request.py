@@ -20,6 +20,7 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import LocalEntry, LocalFinding
 from reporails_cli.core.platform.dto.pipeline import AssembleInputs
 from reporails_cli.core.platform.dto.ruleset import FileRecord, RulesetMap
+from reporails_cli.core.platform.dto.run import PathAnchors
 
 _MAIN = (
     "# Project\n\nRun `pytest tests/` before committing a parser change.\n\n"
@@ -133,7 +134,7 @@ def test_entries_index_the_mapped_files_then_the_extra_files() -> None:
     local[1:] = [
         LocalEntry(rule=e.rule, file=e.file, line=e.line, severity=e.severity, type="config") for e in local[1:]
     ]
-    fields = project_local(local, [".claude/rules/x.md", "CLAUDE.md"], root, Path("/nonexistent-home"))
+    fields = project_local(local, [".claude/rules/x.md", "CLAUDE.md"], PathAnchors(root, (Path("/nonexistent-home"),)))
     # Extra files ride relative too — never the absolute local path.
     assert fields["local_files"] == [".claude/settings.json"]
     assert fields["local_types"] == ["config"]

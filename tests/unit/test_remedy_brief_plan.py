@@ -75,7 +75,7 @@ def _conformance(file: Path, root: Path) -> dict[str, Any]:
     payload, ruleset_map, score = tools.run_pipeline_for_path(
         str(file), True, project_root=root, run=RunContext(), models=no_models()
     )
-    return with_preservation(payload, file, ruleset_map, score, scan_root=root, home=Path("/nonexistent-home"))[
+    return with_preservation(payload, file, ruleset_map, score, anchors=RunContext().home().anchors(root))[
         "conformance"
     ]
 
@@ -302,7 +302,7 @@ def test_a_unicode_line_separator_does_not_shift_the_plan_or_its_check(tmp_path:
         models=no_models(),
         stamp=MapStamp(),
     )
-    assert snapshots.check_conformance(file, fresh, text, tmp_path, RunContext().home().user_home) == {
+    assert snapshots.check_conformance(file, fresh, text, RunContext().home().anchors(tmp_path)) == {
         "ok": True,
         "deviations": [],
     }

@@ -18,7 +18,7 @@ from reporails_cli.core.platform.config.endpoints import DEFAULT_SERVER_URL
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FunnelError
 from tests.conftest import ails_client
-from tests.unit.test_api_client import _make_map, _payload_with_file
+from tests.unit.test_api_client import _ANCHORS, _make_map, _payload_with_file
 
 pytestmark = pytest.mark.usefixtures("server_reachable")
 
@@ -78,7 +78,7 @@ def _lint(
         patch("reporails_cli.core.platform.adapters.api_client.project_payload", return_value=_payload_with_file()),
         patch("httpx.post", return_value=reply),
     ):
-        return ails_client(base_url, api_key=key).lint(_make_map(), root=_ROOT, home=Path("/nonexistent-home"))
+        return ails_client(base_url, api_key=key).lint(_make_map(), anchors=_ANCHORS)
 
 
 def _stored(path: Path) -> dict[str, str]:

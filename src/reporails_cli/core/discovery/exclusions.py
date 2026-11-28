@@ -14,7 +14,7 @@ from reporails_cli.core.platform.dto.discovery import RunExclusions
 from reporails_cli.core.platform.dto.exclusion import EXCLUSION_SETTINGS, ExclusionHit, ExclusionSetting, FolderValue
 from reporails_cli.core.platform.dto.targets import NotEvaluatedReason
 from reporails_cli.core.platform.policy.exclusion import parse_folder_value
-from reporails_cli.core.platform.utils.utils import matches_any_glob, matches_any_root_glob, relative_wire_path
+from reporails_cli.core.platform.utils.utils import matches_any_glob, matches_any_root_glob, path_key
 
 
 def _roots_of(root: Path) -> tuple[Path, ...]:
@@ -151,8 +151,9 @@ def exclusion_hits(run: RunContext, root: Path, paths: Iterable[Path]) -> dict[P
     """
     effective = run.project_config(root)
     tests: list[tuple[ExclusionHit, Callable[[Path], bool]]] = []
+    anchors = run.home().anchors(root)
     for config_path, data in run.config_documents(root):
-        label = relative_wire_path(str(config_path), root, run.home().user_home)
+        label = path_key(str(config_path), anchors)
         tests.extend(
             (ExclusionHit(setting, value, label), _setting_test(run, root, setting, value))
             for setting in EXCLUSION_SETTINGS

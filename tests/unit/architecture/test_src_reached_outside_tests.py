@@ -29,64 +29,40 @@ the reason a violation is accepted; it starts empty.
 from __future__ import annotations
 
 import ast
+import sys
 import time
 import tomllib
 from collections import defaultdict
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from mypy import build
-from mypy.main import process_options
-from mypy.nodes import (
-    ARG_NAMED_OPT,
-    ARG_OPT,
-    FUNC_NO_INFO,
-    ClassDef,
-    Decorator,
-    Expression,
-    FuncDef,
-    MemberExpr,
-    Node,
-    OverloadedFuncDef,
-    TypeInfo,
-    Var,
-)
-from mypy.traverser import NameAndMemberCollector
-from mypy.types import (
-    AnyType,
-    CallableType,
-    Instance,
-    Overloaded,
-    TupleType,
-    Type,
-    TypeType,
-    UnionType,
-    get_proper_type,
-)
+from mypy.nodes import ARG_NAMED_OPT, ARG_OPT, FUNC_NO_INFO, FuncDef, TypeInfo, Var
 
 ROOT = Path(__file__).resolve().parent.parent.parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from call_shape import (  # noqa: E402
+    MODULE_BODY,
+    Context,
+    Facts,
+    TypedBuild,
+    collect_facts,
+    methods,
+    scripts_dir,
+    top_contexts,
+    typed_build,
+    under,
+)
+
 PKG = ROOT / "src" / "reporails_cli"
 TESTS = ROOT / "tests"
 PYPROJECT = ROOT / "pyproject.toml"
-CACHE_DIR = "core/cache/"
 
 _ALLOWLIST: dict[str, str] = {}
 
 _ENTRY_DECORATORS = ("command", "callback", "tool", "resource", "prompt")
-_WHOLESALE_FUNCS = {
-    "dataclasses.asdict",
-    "dataclasses.astuple",
-    "dataclasses.fields",
-    "dataclasses.replace",
-    "builtins.vars",
-}
-_WHOLESALE_MEMBERS = {"model_dump", "model_dump_json", "_asdict", "__dict__"}
-
-Context = tuple[str, str]
-Position = tuple[int, int, int | None, int | None]
-MODULE_BODY = "<module>"
 
 
 @dataclass(frozen=True)
@@ -277,19 +253,9 @@ def _script_roots(pyproject: Path | None) -> set[Context]:
     return roots
 
 
-def _scripts_dir(pkg_root: Path) -> Path:
-    """The maintainer/release scripts folder: `<repo root>/scripts`, the repo root being the parent of `src/`."""
-    return pkg_root.parent.parent / "scripts"
-
-
-def _script_files(pkg_root: Path) -> list[Path]:
-    folder = _scripts_dir(pkg_root)
-    return sorted(folder.glob("*.py")) if folder.is_dir() else []
-
-
 def _script_refs(index: _Index, pkg_root: Path) -> set[Context]:
     """Src defs the maintainer scripts reference: scripts are callers, never scanned for their own defs."""
-    folder = _scripts_dir(pkg_root)
+    folder = scripts_dir(pkg_root)
     out: set[Context] = set()
     if folder.is_dir():
         for script in _load(folder, folder, False).values():
@@ -352,29 +318,6 @@ def unreached_definitions(pkg_root: Path, tests_root: Path | None, pyproject: Pa
 # ---- B2 / B3: typed reach ------------------------------------------------------------------
 
 
-def _instances(typ: Type) -> Iterator[Instance]:
-    proper = get_proper_type(typ)
-    if isinstance(proper, UnionType):
-        for item in proper.items:
-            yield from _instances(item)
-    elif isinstance(proper, Instance):
-        yield proper
-    elif isinstance(proper, TupleType):
-        yield proper.partial_fallback
-    elif isinstance(proper, TypeType):
-        yield from _instances(proper.item)
-
-
-def _top_contexts(tree: Node) -> Iterator[tuple[str, Node]]:
-    for node in tree.defs:  # type: ignore[attr-defined]
-        if isinstance(node, (FuncDef, ClassDef, OverloadedFuncDef)):
-            yield node.name, node
-        elif isinstance(node, Decorator):
-            yield node.func.name, node
-        else:
-            yield MODULE_BODY, node
-
-
 def _entry_functions(tree: ast.Module, modname: str) -> set[str]:
     """Fully qualified names of entry-decorated functions and methods in a module."""
     out: set[str] = set()
@@ -388,148 +331,6 @@ def _entry_functions(tree: ast.Module, modname: str) -> set[str]:
     return out
 
 
-def _definition_name(expr: Expression, types: dict[Expression, Type]) -> str | None:
-    """Fully qualified name of the function or class a name/member expression denotes."""
-    node = getattr(expr, "node", None)
-    if isinstance(node, Decorator):
-        return node.func.fullname
-    if isinstance(node, (FuncDef, OverloadedFuncDef, TypeInfo)):
-        return node.fullname
-    typ = get_proper_type(types[expr]) if expr in types else None
-    if isinstance(typ, CallableType) and typ.definition is not None:
-        return typ.definition.fullname
-    if isinstance(typ, Overloaded) and typ.items and typ.items[0].definition is not None:
-        return typ.items[0].definition.fullname
-    return None
-
-
-@dataclass
-class _Facts:
-    """What reached contexts do with records and callables, as mypy sees it."""
-
-    field_reads: set[tuple[str, str]]
-    wholesale: set[str]
-    passed: dict[str, set[str]]
-    called: set[str]
-    escapes: set[str]
-    splat: set[str]
-    own: set[str]
-
-
-def _collect_facts(
-    graph: dict[str, object], pkg_root: Path, reached: set[Context], types: dict[Expression, Type]
-) -> _Facts:
-    own = {name for name, state in graph.items() if _under(Path(state.xpath), pkg_root)}  # type: ignore[attr-defined]
-    facts = _Facts(set(), set(), defaultdict(set), set(), set(), set(), own)
-    scripts = _scripts_dir(pkg_root)
-    for modname, state in graph.items():
-        tree = getattr(state, "tree", None)
-        xpath = Path(state.xpath)  # type: ignore[attr-defined]
-        is_script = tree is not None and _under(xpath, scripts)
-        if tree is None or not (modname in own or is_script):
-            continue
-        in_cache = modname in own and xpath.resolve().relative_to(pkg_root.resolve()).as_posix().startswith(CACHE_DIR)
-        pyast = ast.parse(Path(state.xpath).read_text(encoding="utf-8"))  # type: ignore[attr-defined]
-        stores: set[Position] = set()
-        calls_at: dict[Position, ast.Call] = {}
-        for node in ast.walk(pyast):
-            if isinstance(node, ast.Attribute) and isinstance(node.ctx, (ast.Store, ast.Del)):
-                stores.add((node.lineno, node.col_offset, node.end_lineno, node.end_col_offset))
-            if isinstance(node, ast.Call):
-                f = node.func
-                calls_at[(f.lineno, f.col_offset, f.end_lineno, f.end_col_offset)] = node
-        for ctx_name, ctx_node in _top_contexts(tree):
-            if is_script or (modname, ctx_name) in reached:
-                _scan_context(facts, ctx_node, types, stores, calls_at, in_cache)
-    return facts
-
-
-def _under(path: Path, root: Path) -> bool:
-    return root.resolve() in path.resolve().parents
-
-
-def _arg_infos(
-    arg: ast.expr, by_pos: Mapping[Position, Expression], types: Mapping[Expression, Type]
-) -> Iterator[TypeInfo]:
-    """Classes an argument expression evaluates to: a typed name/member, or a call of a class/function."""
-    if isinstance(arg, ast.Call):
-        callee = by_pos.get((arg.func.lineno, arg.func.col_offset, arg.func.end_lineno, arg.func.end_col_offset))
-        node = getattr(callee, "node", None)
-        if isinstance(node, TypeInfo):
-            yield node
-        elif callee is not None and callee in types:
-            ret = get_proper_type(types[callee])
-            if isinstance(ret, CallableType):
-                for inst in _instances(ret.ret_type):
-                    yield inst.type
-        return
-    expr = by_pos.get((arg.lineno, arg.col_offset, arg.end_lineno, arg.end_col_offset))
-    if expr is not None and expr in types:
-        for inst in _instances(types[expr]):
-            yield inst.type
-
-
-def _scan_context(
-    facts: _Facts,
-    ctx_node: Node,
-    types: dict[Expression, Type],
-    stores: set[Position],
-    calls_at: dict[Position, ast.Call],
-    in_cache: bool,
-) -> None:
-    visitor = NameAndMemberCollector()
-    ctx_node.accept(visitor)
-    by_pos = {(e.line, e.column, e.end_line, e.end_column): e for e in [*visitor.member_exprs, *visitor.name_exprs]}
-
-    for pos, expr in by_pos.items():
-        if isinstance(expr, MemberExpr) and pos not in stores and expr.expr in types:
-            _record_member_read(facts, expr, types, in_cache)
-        target = _definition_name(expr, types)
-        if target is None:
-            continue
-        call = calls_at.get(pos)
-        if call is None:
-            facts.escapes.add(target)
-            continue
-        _record_call(facts, target, call)
-        if not call.args or in_cache:
-            continue
-        if target in _WHOLESALE_FUNCS:
-            for info in _arg_infos(call.args[0], by_pos, types):
-                facts.wholesale.update(b.fullname for b in info.mro if b.module_name in facts.own)
-        elif target == "builtins.getattr" and len(call.args) >= 2:
-            _record_getattr(facts, call, list(_arg_infos(call.args[0], by_pos, types)))
-
-
-def _record_member_read(facts: _Facts, expr: MemberExpr, types: dict[Expression, Type], in_cache: bool) -> None:
-    if isinstance(get_proper_type(types[expr.expr]), AnyType):
-        facts.field_reads.add(("<any>", expr.name))
-    for inst in _instances(types[expr.expr]):
-        for base in inst.type.mro:
-            facts.field_reads.add((base.fullname, expr.name))
-            if expr.name in _WHOLESALE_MEMBERS and not in_cache and base.module_name in facts.own:
-                facts.wholesale.add(base.fullname)
-
-
-def _record_call(facts: _Facts, target: str, call: ast.Call) -> None:
-    facts.called.add(target)
-    if any(isinstance(a, ast.Starred) for a in call.args) or any(k.arg is None for k in call.keywords):
-        facts.splat.add(target)
-    facts.passed[target].add(f"#pos{len(call.args)}")
-    facts.passed[target].update(k.arg for k in call.keywords if k.arg)
-
-
-def _record_getattr(facts: _Facts, call: ast.Call, subjects: list[TypeInfo]) -> None:
-    name_arg = call.args[1]
-    constant = isinstance(name_arg, ast.Constant) and isinstance(name_arg.value, str)
-    for info in subjects:
-        for base in info.mro:
-            if constant:
-                facts.field_reads.add((base.fullname, str(getattr(name_arg, "value", ""))))
-            elif base.module_name in facts.own:
-                facts.wholesale.add(base.fullname)
-
-
 def _is_record(info: TypeInfo) -> bool:
     return (
         "dataclass" in info.metadata
@@ -539,11 +340,11 @@ def _is_record(info: TypeInfo) -> bool:
     )
 
 
-def _unread_fields(graph: dict[str, object], pkg_root: Path, reached: set[Context], facts: _Facts) -> list[Violation]:
+def _unread_fields(typed: TypedBuild, pkg_root: Path, reached: set[Context], facts: Facts) -> list[Violation]:
     out: list[Violation] = []
-    for modname, state in graph.items():
-        tree = getattr(state, "tree", None)
-        if tree is None or not _under(Path(state.xpath), pkg_root):  # type: ignore[attr-defined]
+    for modname, state in typed.graph.items():
+        tree = state.tree
+        if tree is None or not under(Path(state.xpath), pkg_root):
             continue
         for name, symbol in tree.names.items():
             info = symbol.node
@@ -563,19 +364,6 @@ def _unread_fields(graph: dict[str, object], pkg_root: Path, reached: set[Contex
     return out
 
 
-def _methods(node: Node) -> Iterator[FuncDef]:
-    if isinstance(node, FuncDef):
-        yield node
-    elif isinstance(node, Decorator):
-        yield node.func
-    elif isinstance(node, ClassDef):
-        for item in node.defs.body:
-            if isinstance(item, FuncDef):
-                yield item
-            elif isinstance(item, Decorator):
-                yield item.func
-
-
 def _call_keys(func: FuncDef, is_method: bool) -> set[str]:
     """The call targets that pass `func`'s arguments: itself, and for a written `__init__` its class
     (`Conn(...)`). Empty for a dataclass's generated `__init__`: it takes the fields, whose defaults B2 owns."""
@@ -587,19 +375,17 @@ def _call_keys(func: FuncDef, is_method: bool) -> set[str]:
     return {func.fullname, func.info.fullname}
 
 
-def _unpassed_parameters(
-    graph: dict[str, object], pkg_root: Path, reached: set[Context], facts: _Facts
-) -> list[Violation]:
+def _unpassed_parameters(typed: TypedBuild, pkg_root: Path, reached: set[Context], facts: Facts) -> list[Violation]:
     out: list[Violation] = []
-    for modname, state in graph.items():
-        tree = getattr(state, "tree", None)
-        if tree is None or not _under(Path(state.xpath), pkg_root):  # type: ignore[attr-defined]
+    for modname, state in typed.graph.items():
+        tree = state.tree
+        if tree is None or not under(Path(state.xpath), pkg_root):
             continue
-        entries = _entry_functions(ast.parse(Path(state.xpath).read_text(encoding="utf-8")), modname)  # type: ignore[attr-defined]
-        for ctx_name, ctx_node in _top_contexts(tree):
+        entries = _entry_functions(ast.parse(Path(state.xpath).read_text(encoding="utf-8")), modname)
+        for ctx_name, ctx_node in top_contexts(tree):
             if (modname, ctx_name) not in reached:
                 continue
-            for func in _methods(ctx_node):
+            for func in methods(ctx_node):
                 is_method = func.info is not FUNC_NO_INFO and isinstance(func.info, TypeInfo) and not func.is_static
                 keys = _call_keys(func, is_method)
                 if not keys or func.fullname in entries or keys & facts.escapes or keys & facts.splat:
@@ -622,20 +408,12 @@ def _unpassed_parameters(
 
 
 def typed_reach_violations(
-    pkg_root: Path, reached: set[Context], config_file: Path
+    typed: TypedBuild, pkg_root: Path, reached: set[Context]
 ) -> tuple[list[Violation], list[Violation]]:
     """B2 and B3 over one mypy build of `pkg_root`: (unread record fields, never-passed parameters)."""
-    targets = [str(pkg_root), *map(str, _script_files(pkg_root))]
-    files, options = process_options(["--config-file", str(config_file), *targets], require_targets=True)
-    options.export_types = True
-    options.incremental = False
-    options.preserve_asts = True
-    result = build.build(files, options)
-    graph: dict[str, object] = {**result.graph}
-    types = result.types
-    facts = _collect_facts(graph, pkg_root, reached, types)
-    fields = sorted(_unread_fields(graph, pkg_root, reached, facts), key=lambda v: v.key)
-    params = sorted(_unpassed_parameters(graph, pkg_root, reached, facts), key=lambda v: v.key)
+    facts = collect_facts(typed, pkg_root, lambda module, name: (module, name) in reached)
+    fields = sorted(_unread_fields(typed, pkg_root, reached, facts), key=lambda v: v.key)
+    params = sorted(_unpassed_parameters(typed, pkg_root, reached, facts), key=lambda v: v.key)
     return fields, params
 
 
@@ -654,11 +432,11 @@ def _allowed(violations: list[Violation]) -> list[Violation]:
 
 
 @pytest.fixture(scope="module")
-def real_typed_scan() -> tuple[list[Violation], list[Violation], float]:
-    """One mypy build of the real package, shared by the B2 and B3 tests."""
+def real_typed_scan(real_typed_build: TypedBuild) -> tuple[list[Violation], list[Violation], float]:
+    """The typed scan of the real package, shared by the B2 and B3 tests."""
     start = time.time()
     reached = reached_contexts(PKG, PYPROJECT)
-    fields, params = typed_reach_violations(PKG, reached, PYPROJECT)
+    fields, params = typed_reach_violations(real_typed_build, PKG, reached)
     return _allowed(fields), _allowed(params), time.time() - start
 
 
@@ -812,7 +590,7 @@ def plant(tmp_path_factory: pytest.TempPathFactory) -> _Plant:
 def plant_typed(plant: _Plant) -> tuple[set[str], set[str]]:
     """Keys of the B2 and B3 violations of the planted package (one small mypy build)."""
     reached = reached_contexts(plant.pkg, plant.pyproject)
-    fields, params = typed_reach_violations(plant.pkg, reached, plant.config)
+    fields, params = typed_reach_violations(typed_build(plant.pkg, plant.config), plant.pkg, reached)
     return {v.key for v in fields}, {v.key for v in params}
 
 
@@ -888,7 +666,7 @@ def test_b2_same_named_attribute_on_an_unrelated_class_is_not_a_read(tmp_path: P
     config = tmp_path / "mypy.ini"
     config.write_text(_PLANT_MYPY_INI, encoding="utf-8")
     reached = reached_contexts(pkg)
-    fields, _ = typed_reach_violations(pkg, reached, config)
+    fields, _ = typed_reach_violations(typed_build(pkg, config), pkg, reached)
     assert {v.key for v in fields} == {"B2 pkg.m.Rec.b"}
     (pkg / "m.py").write_text(
         "from dataclasses import dataclass\n"
@@ -898,7 +676,7 @@ def test_b2_same_named_attribute_on_an_unrelated_class_is_not_a_read(tmp_path: P
         "main()\n",
         encoding="utf-8",
     )
-    fields, _ = typed_reach_violations(pkg, reached, config)
+    fields, _ = typed_reach_violations(typed_build(pkg, config), pkg, reached)
     assert fields == []
 
 

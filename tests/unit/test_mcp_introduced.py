@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.interfaces.mcp import remedy_brief
 from reporails_cli.interfaces.mcp.preservation import with_preservation
 from tests.fake_models import no_models
@@ -43,7 +44,8 @@ def _brief(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *rules: str) -> Path
 
 def _after(file: Path, tmp_path: Path, *rules: str) -> dict[str, Any]:
     stand_in = fake_map()
-    return with_preservation(_payload(*rules), file, stand_in, 5.0, scan_root=tmp_path, home=tmp_path)["preservation"]
+    anchors = PathAnchors(tmp_path, (tmp_path,))
+    return with_preservation(_payload(*rules), file, stand_in, 5.0, anchors=anchors)["preservation"]
 
 
 @pytest.mark.unit
@@ -71,8 +73,9 @@ def test_the_file_reply_carries_accepted_and_a_lower_score_refuses_it(monkeypatc
     file = _brief(monkeypatch, tmp_path)
     stand_in = fake_map()
 
-    kept = with_preservation(_payload(), file, stand_in, 5.0, scan_root=tmp_path, home=tmp_path)
-    lowered = with_preservation(_payload(), file, stand_in, 1.0, scan_root=tmp_path, home=tmp_path)
+    anchors = PathAnchors(tmp_path, (tmp_path,))
+    kept = with_preservation(_payload(), file, stand_in, 5.0, anchors=anchors)
+    lowered = with_preservation(_payload(), file, stand_in, 1.0, anchors=anchors)
 
     assert kept["preservation"]["ok"] is True
     assert kept["accepted"] is True

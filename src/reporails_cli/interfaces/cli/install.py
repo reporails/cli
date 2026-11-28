@@ -457,11 +457,9 @@ def install(
     from reporails_cli.core.platform.config.run_context import (  # pylint: disable=import-outside-toplevel  # startup: loads when the command runs
         RunContext,
     )
-    from reporails_cli.core.platform.utils.utils import (  # pylint: disable=import-outside-toplevel  # startup: loads when the command runs
-        home_folder,
-    )
 
-    if project and Path.cwd().resolve() == home_folder(RunContext().home().user_home):
+    here = Path.cwd().resolve()
+    if project and here == RunContext().home().anchors(here).home:
         console.print("[red]Error:[/red] --project needs a project folder; run it inside one, not the home folder.")
         raise typer.Exit(2)
 

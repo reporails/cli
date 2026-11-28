@@ -20,9 +20,11 @@ from reporails_cli.core.platform.dto.discovery import AgentSurfaceTables
 from reporails_cli.core.platform.dto.models import CATEGORY_CODES
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.policy.levels import LEVEL_LABELS
 from reporails_cli.core.platform.rules.rules_query import rule_title
-from reporails_cli.core.platform.runtime.merger import normalize_finding_path, overlapping_pairs
+from reporails_cli.core.platform.runtime.merger import overlapping_pairs
+from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.formatters.text.display_constants import (
     HEALTH_BAR_WIDTH,
     HRULE,
@@ -120,8 +122,7 @@ def _surface_key(
 def _surface_paths(
     tables: AgentSurfaceTables,
     ruleset_map: RulesetMap | None,
-    root: Path,
-    home: Path,
+    anchors: PathAnchors,
     *,
     ft_by_path: dict[str, str],
     skill_of: dict[str, str] | None,
@@ -131,7 +132,7 @@ def _surface_paths(
     if ruleset_map is not None:
         try:
             for fr in ruleset_map.files:
-                rel = normalize_finding_path(fr.path, root, home=home)
+                rel = path_key(fr.path, anchors)
                 surface_paths.setdefault(_surface_key(tables, rel, ft_by_path, skill_of), set()).add(rel)
         except (AttributeError, TypeError):
             pass
@@ -141,8 +142,7 @@ def _surface_paths(
 def _group_by_surface[T: (FindingItem, FileAnalysis)](
     tables: AgentSurfaceTables,
     items: Iterable[T],
-    root: Path,
-    home: Path,
+    anchors: PathAnchors,
     *,
     ft_by_path: dict[str, str],
     skill_of: dict[str, str] | None,
@@ -154,7 +154,7 @@ def _group_by_surface[T: (FindingItem, FileAnalysis)](
     """
     grouped: dict[str, list[T]] = {}
     for it in items:
-        key = _surface_key(tables, normalize_finding_path(it.file, root, home=home), ft_by_path, skill_of)
+        key = _surface_key(tables, path_key(it.file, anchors), ft_by_path, skill_of)
         grouped.setdefault(key, []).append(it)
     return grouped
 
@@ -165,16 +165,13 @@ def _surface_health(
     analyses: list[FileAnalysis],
     *,
     known_paths: set[str] | None,
-    root: Path,
-    home: Path,
+    anchors: PathAnchors,
     skill_of: dict[str, str] | None,
 ) -> SurfaceHealth:
     """Health record of one surface from its findings, analyses and discovered files."""
     by_severity = Counter(f.severity for f in findings)
     # Files: prefer mapper discovery, fall back to the files findings/analysis name.
-    paths = known_paths or {
-        normalize_finding_path(p, root, home=home) for p in [*(f.file for f in findings), *(a.file for a in analyses)]
-    }
+    paths = known_paths or {path_key(p, anchors) for p in [*(f.file for f in findings), *(a.file for a in analyses)]}
     return SurfaceHealth(
         name=_SURFACE_NAMES.get(key, key.title()),
         # Mean of the reported per-file display scores over the surface's files.
@@ -190,8 +187,7 @@ def _surface_health(
 def compute_surface_scores(
     tables: AgentSurfaceTables,
     result: CombinedResult,
-    project_root: Path,
-    home: Path,
+    anchors: PathAnchors,
     *,
     ruleset_map: RulesetMap | None = None,
     file_type_by_path: dict[str, str] | None = None,
@@ -202,7 +198,7 @@ def compute_surface_scores(
     When ruleset_map is provided, file counts come from the mapper's
     discovery (all scanned files), not just files with findings.
 
-    `project_root` is used to relativize `ruleset_map.files` paths before
+    The project root of `anchors` is used to relativize `ruleset_map.files` paths before
     classification — `classify_file` distinguishes `main` (root-level) from
     `nested` (subdirectory copies) by path-component count, which only works
     on relative paths. `result.findings` and `result.per_file_analysis`
@@ -213,12 +209,10 @@ def compute_surface_scores(
     # files) routes `@`-import-reached files to the Imported surface.
     ft_by_path = file_type_by_path or {}
 
-    surface_paths = _surface_paths(tables, ruleset_map, project_root, home, ft_by_path=ft_by_path, skill_of=skill_of)
-    surface_findings = _group_by_surface(
-        tables, result.findings, project_root, home, ft_by_path=ft_by_path, skill_of=skill_of
-    )
+    surface_paths = _surface_paths(tables, ruleset_map, anchors, ft_by_path=ft_by_path, skill_of=skill_of)
+    surface_findings = _group_by_surface(tables, result.findings, anchors, ft_by_path=ft_by_path, skill_of=skill_of)
     surface_analysis = _group_by_surface(
-        tables, result.per_file_analysis, project_root, home, ft_by_path=ft_by_path, skill_of=skill_of
+        tables, result.per_file_analysis, anchors, ft_by_path=ft_by_path, skill_of=skill_of
     )
 
     # Collect all surfaces from any source
@@ -229,8 +223,7 @@ def compute_surface_scores(
             surface_findings.get(key, []),
             surface_analysis.get(key, []),
             known_paths=surface_paths.get(key),
-            root=project_root,
-            home=home,
+            anchors=anchors,
             skill_of=skill_of,
         )
         for key in SURFACE_BAR_ORDER
@@ -344,7 +337,7 @@ def _render_overlap_groups(groups: list[tuple[str, list[str]]], n_pairs: int) ->
 
 
 def _render_cross_file_counts(
-    run: RunContext, result: CombinedResult, project_root: Path, element_of: Callable[[str], Element] | None = None
+    result: CombinedResult, anchors: PathAnchors, element_of: Callable[[str], Element] | None = None
 ) -> None:
     """Render the cross-file repetition and topic-overlap counts.
     With detailed rows the headline counts the element pairs named below; else the `stats` count stands.
@@ -358,7 +351,7 @@ def _render_cross_file_counts(
         return
     groups: list[tuple[str, list[str]]] = []
     if pairs := overlapping_pairs(result.cross_file):
-        element_of = element_of or element_namer(None, project_root, run.home().user_home, None)
+        element_of = element_of or element_namer(None, anchors, None)
         groups = group_element_pairs([(element_of(file_1), element_of(file_2)) for file_1, file_2 in pairs])
         n_pairs = sum(len(partners) for _head, partners in groups)
         if not n_pairs:
@@ -469,9 +462,8 @@ def _render_top_rules(run: RunContext, result: CombinedResult, verbose: bool = T
 
 
 def _render_results_summary(
-    run: RunContext,
     result: CombinedResult,
-    project_root: Path,
+    anchors: PathAnchors,
     element_of: Callable[[str], Element] | None = None,
 ) -> None:
     """Render pro diagnostics + cross-file counts.
@@ -491,7 +483,7 @@ def _render_results_summary(
         pro_detail = f" ({' \u00b7 '.join(pro_parts)})" if pro_parts else ""
         console.print(f"  [dim]+ {counted(pro_total, 'Pro diagnostic')}{pro_detail}[/dim]")
 
-    _render_cross_file_counts(run, result, project_root, element_of)
+    _render_cross_file_counts(result, anchors, element_of)
 
 
 # ── Scorecard ─────────────────────────────────────────────────────────
@@ -501,7 +493,7 @@ def _render_results_summary(
 class ScorecardDetail:
     """What the summary lists beneath the verdict: health bars and the path context for findings."""
 
-    project_root: Path
+    anchors: PathAnchors
     surface_health: list[SurfaceHealth] | None = None
     item_health: list[SurfaceHealth] | None = None
     element_of: Callable[[str], Element] | None = None
@@ -591,7 +583,7 @@ def print_scorecard(
 
     _render_top_rules(run, result, verbose)
 
-    _render_results_summary(run, result, detail.project_root, detail.element_of)
+    _render_results_summary(result, detail.anchors, detail.element_of)
 
     _render_tier_footer(run, result, tier)
 

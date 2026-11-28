@@ -10,6 +10,7 @@ from typing import NamedTuple
 
 from reporails_cli.core.platform.dto.events import EventRecord, HarnessEntry, HarnessKind
 from reporails_cli.core.platform.dto.mcp import McpDeclaration
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.dto.transcript import SummarySpan
 from reporails_cli.core.platform.dto.workflows import WorkflowAgent, WorkflowRefused, WorkflowRun, WorkflowStatus
 from reporails_cli.core.platform.dto.xray import AdapterVocabulary
@@ -36,7 +37,8 @@ class Frame:
     how a `~` path is written out."""
 
     t0: float
-    root: Path
+    # The project root and the user's home folder, which a path is named against.
+    anchors: PathAnchors
     findings: Mapping[str, FindingTally]
     # Absolute path of the skill or command file each run name stands for.
     runnable: Mapping[str, str]
@@ -44,8 +46,7 @@ class Frame:
     agent_files: Mapping[str, int]
     # Whether the session's transcript was written recently enough that the session is still going.
     live: bool
-    # The user's home folder, and how a leading `~` of a path is written out.
-    home: Path
+    # How a leading `~` of a path is written out.
     expand_user: Callable[[str], str]
     # The MCP servers the configuration declares, and the entries `~/.claude.json` turns off for the project.
     mcp: tuple[McpDeclaration, ...] = ()
@@ -55,6 +56,11 @@ class Frame:
     # The compaction summaries of a node's transcript by the id of the boundary row each follows, by subagent id
     # ("" for the main session).
     summaries: Mapping[str, Mapping[str, SummarySpan]] = field(default_factory=dict)
+
+    @property
+    def root(self) -> Path:
+        """The project root."""
+        return self.anchors.root
 
 
 @dataclass(frozen=True)

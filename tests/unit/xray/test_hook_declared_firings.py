@@ -25,12 +25,11 @@ def _declare(root: Path, hooks: dict[str, list[dict[str, object]]]) -> Frame:
     settings.write_text(json.dumps({"hooks": hooks}))
     return Frame(
         0.0,
-        root,
+        RunContext().home().anchors(root),
         {},
         {},
         {},
         False,
-        RunContext().home().user_home,
         RunContext().expand_user,
         settings_files=(settings,),
     )

@@ -36,10 +36,11 @@ from reporails_cli.core.platform.dto.diagnostics import AUTH_REJECTED_ERRORS, Fu
 from reporails_cli.core.platform.dto.discovery import RunExclusions
 from reporails_cli.core.platform.dto.heal import HealRegression, WriteScope
 from reporails_cli.core.platform.dto.platform import CombinedResult
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.dto.targets import TargetReport
 from reporails_cli.core.platform.observability.log_levels import quiet_loggers
 from reporails_cli.core.platform.observability.stage_timer import Stopwatch, get_stage_timer
-from reporails_cli.core.platform.runtime.merger import normalize_finding_path
+from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.formatters import github as github_formatter
 from reporails_cli.formatters import json as json_formatter
 from reporails_cli.formatters.text.display import TextExtras, print_text_result
@@ -317,7 +318,7 @@ def _run_heal_pass(
         # A line the author annotated with an `ails-disable-line` directive is reviewed —
         # heal must not mechanically rewrite it. Key the suppressed lines by resolved path
         # so they match the atom files regardless of path form.
-        suppressed = suppressed_by_path(scope.instruction_files, target, run.home().user_home, run.expand_user)
+        suppressed = suppressed_by_path(scope.instruction_files, run.home().anchors(target), run.expand_user)
         # The mechanical pass writes only within the scoped `instruction_files` set — it
         # cannot rewrite a mapped file outside scope. Section suggestions never write.
         if show and ruleset_map is not None and workflow is not None:
@@ -365,11 +366,9 @@ def _run_heal_pass(
 def _should_exit_strict(
     strict: bool,
     capability_paths: set[Path],
-    project_root: Path,
+    anchors: PathAnchors,
     result: CombinedResult,
     funnel_error: FunnelError | None = None,
-    *,
-    home: Path,
 ) -> bool:
     if not strict:
         return False
@@ -378,11 +377,11 @@ def _should_exit_strict(
         return True
     if capability_paths:
         # Key the scope set with the SAME normalization the display filter uses
-        # (`normalize_finding_path`), not a plain relative path. The two diverge for
+        # (`path_key`), not a plain relative path. The two diverge for
         # user-scope paths (`~/.claude/...`), so a strict run on such a target could
         # exit 0 while the display showed errors for it.
 
-        rel_keys = {normalize_finding_path(str(p), project_root, home=home) for p in capability_paths}
+        rel_keys = {path_key(str(p), anchors) for p in capability_paths}
         return any(f.file in rel_keys for f in result.findings)
     return bool(result.findings)
 

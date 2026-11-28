@@ -20,7 +20,7 @@ def test_symlink_in_project_pointing_outside_keeps_written_path(tmp_path: Path) 
     outside.write_text("{}")
     link = proj / "linked.json"
     link.symlink_to(outside)
-    assert _hook_file_label(link, proj, RunContext().home().user_home) == link.as_posix()
+    assert _hook_file_label(link, RunContext().home().anchors(proj.resolve())) == link.as_posix()
 
 
 @pytest.mark.unit
@@ -33,7 +33,7 @@ def test_outside_symlink_keeps_written_path(tmp_path: Path) -> None:
     real.write_text("{}")
     link = tmp_path / "out" / "lnk.json"
     link.symlink_to(real)
-    assert _hook_file_label(link, proj, RunContext().home().user_home) == link.as_posix()
+    assert _hook_file_label(link, RunContext().home().anchors(proj.resolve())) == link.as_posix()
 
 
 @pytest.mark.unit
@@ -42,4 +42,4 @@ def test_project_file_is_project_relative(tmp_path: Path) -> None:
     f = tmp_path / "proj" / ".claude" / "settings.json"
     f.parent.mkdir(parents=True)
     f.write_text("{}")
-    assert _hook_file_label(f, tmp_path / "proj", RunContext().home().user_home) == ".claude/settings.json"
+    assert _hook_file_label(f, RunContext().home().anchors((tmp_path / "proj").resolve())) == ".claude/settings.json"

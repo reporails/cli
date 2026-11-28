@@ -413,7 +413,7 @@ def test_keep_target_locations_narrows_files_and_cross_file(tmp_path):
     target_file = tmp_path / "skills" / "target" / "SKILL.md"
 
     out = validate_targets.keep_target_locations(
-        payload, {target_file}, set(), tmp_path, ("skills:target",), home=Path.home()
+        payload, {target_file}, set(), RunContext().home().anchors(tmp_path), ("skills:target",)
     )
 
     assert set(out["files"]) == {"skills/target/SKILL.md"}
@@ -430,7 +430,7 @@ def test_keep_target_locations_narrows_files_and_cross_file_without_workflow(tmp
     target_file = tmp_path / "skills" / "target" / "SKILL.md"
 
     out = validate_targets.keep_target_locations(
-        payload, {target_file}, set(), tmp_path, ("skills:target",), home=Path.home()
+        payload, {target_file}, set(), RunContext().home().anchors(tmp_path), ("skills:target",)
     )
 
     assert set(out["files"]) == {"skills/target/SKILL.md"}
@@ -447,7 +447,7 @@ def test_keep_target_locations_leaves_untargeted_keys_whole(tmp_path):
     target_file = tmp_path / "skills" / "target" / "SKILL.md"
 
     out = validate_targets.keep_target_locations(
-        payload, {target_file}, set(), tmp_path, ("skills:target",), home=Path.home()
+        payload, {target_file}, set(), RunContext().home().anchors(tmp_path), ("skills:target",)
     )
 
     assert out["stats"] == payload["stats"]
@@ -466,7 +466,7 @@ def test_keep_target_locations_narrows_cross_file_coordinates(tmp_path):
     target_file = tmp_path / "skills" / "target" / "SKILL.md"
 
     out = validate_targets.keep_target_locations(
-        payload, {target_file}, set(), tmp_path, ("skills:target",), home=Path.home()
+        payload, {target_file}, set(), RunContext().home().anchors(tmp_path), ("skills:target",)
     )
 
     assert out["cross_file_coordinates"] == [payload["cross_file_coordinates"][0]]
@@ -481,7 +481,7 @@ def test_keep_target_locations_leaves_the_aggregate_pro_block_whole(tmp_path):
     target_file = tmp_path / "skills" / "target" / "SKILL.md"
 
     out = validate_targets.keep_target_locations(
-        payload, {target_file}, set(), tmp_path, ("skills:target",), home=Path.home()
+        payload, {target_file}, set(), RunContext().home().anchors(tmp_path), ("skills:target",)
     )
 
     assert out["pro"] == payload["pro"]
@@ -518,7 +518,7 @@ def test_keep_target_locations_keeps_kept_locations_other_files(tmp_path):
     target_file = tmp_path / "a" / "SKILL.md"
 
     out = validate_targets.keep_target_locations(
-        payload, {target_file}, set(), tmp_path, ("skills:a",), home=Path.home()
+        payload, {target_file}, set(), RunContext().home().anchors(tmp_path), ("skills:a",)
     )
 
     assert set(out["files"]) == {"a/SKILL.md", "a/ref.md"}

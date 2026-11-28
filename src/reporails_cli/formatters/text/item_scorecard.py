@@ -17,7 +17,8 @@ from reporails_cli.core.mapper.labels import skill_name
 from reporails_cli.core.platform.dto.diagnostics import FileAnalysis, FindingItem
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
-from reporails_cli.core.platform.runtime.merger import normalize_finding_path
+from reporails_cli.core.platform.dto.run import PathAnchors
+from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.formatters.text.display_constants import HEALTH_BAR_WIDTH
 from reporails_cli.formatters.text.health import SurfaceHealth, count_tag, mean_display_score
 from reporails_cli.formatters.text.score import score_color
@@ -29,8 +30,7 @@ console = Console()
 def compute_item_scores(
     result: CombinedResult,
     ruleset_map: RulesetMap | None,
-    project_root: Path,
-    home: Path,
+    anchors: PathAnchors,
     skill_of: dict[str, str] | None,
 ) -> list[SurfaceHealth]:
     """Per-item health scores — name + bar per skill folder or per other scanned file.
@@ -47,12 +47,10 @@ def compute_item_scores(
 
     findings_by_file: dict[str, list[FindingItem]] = {}
     for f in result.findings:
-        findings_by_file.setdefault(normalize_finding_path(f.file, project_root, home=home), []).append(f)
+        findings_by_file.setdefault(path_key(f.file, anchors), []).append(f)
     # Server per-file paths are absolute; normalize to the same project-relative
     # key space as `rel` so the per-file display_score lookup matches.
-    analysis_by_file: dict[str, FileAnalysis] = {
-        normalize_finding_path(fa.file, project_root, home=home): fa for fa in result.per_file_analysis
-    }
+    analysis_by_file: dict[str, FileAnalysis] = {path_key(fa.file, anchors): fa for fa in result.per_file_analysis}
 
     try:
         files = list(ruleset_map.files)
@@ -62,7 +60,7 @@ def compute_item_scores(
     # skill folder shares one key.
     members: dict[str, dict[str, None]] = {}
     for fr in files:
-        rel = normalize_finding_path(str(fr.path), project_root, home=home)
+        rel = path_key(str(fr.path), anchors)
         members.setdefault((skill_of or {}).get(rel, rel), {})[rel] = None
     names = _item_names(members, skill_of or {})
 

@@ -183,7 +183,7 @@ class TestClassifiedDisplay:
             file_type="main",
             properties={"precedence": "project"},
         )
-        assert _classified_display(cf, tmp_path, RunContext().home().user_home) == "CLAUDE.md"
+        assert _classified_display(cf, RunContext().home().anchors(tmp_path)) == "CLAUDE.md"
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -194,7 +194,7 @@ class TestClassifiedDisplay:
             file_type="main",
             properties={"precedence": "user"},
         )
-        assert _classified_display(cf, tmp_path, RunContext().home().user_home) == "~/.claude/CLAUDE.md"
+        assert _classified_display(cf, RunContext().home().anchors(tmp_path)) == "~/.claude/CLAUDE.md"
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -203,7 +203,7 @@ class TestClassifiedDisplay:
         # don't synthesize a `~/` prefix; fall back to basename.
         path = Path.home() / "some-other-file.md"
         cf = ClassifiedFile(path=path, file_type="main", properties={})
-        assert _classified_display(cf, tmp_path, RunContext().home().user_home) == "some-other-file.md"
+        assert _classified_display(cf, RunContext().home().anchors(tmp_path)) == "some-other-file.md"
 
 
 # ── _first_classified_path ────────────────────────────────────────────
@@ -218,7 +218,7 @@ class TestFirstClassifiedPath:
         project_main = tmp_path / "CLAUDE.md"
         project_main.write_text("# project\n")
         cf = ClassifiedFile(path=project_main, file_type="main", properties={})
-        result = _first_classified_path([cf], tmp_path, RunContext().home().user_home, "main")
+        result = _first_classified_path([cf], RunContext().home().anchors(tmp_path), "main")
         assert result == "CLAUDE.md"
 
     @pytest.mark.unit
@@ -227,7 +227,7 @@ class TestFirstClassifiedPath:
         # User-scope path lives under ~/.claude/ — not under tmp_path.
         user_main = Path.home() / ".claude" / "CLAUDE.md"
         cf = ClassifiedFile(path=user_main, file_type="main", properties={})
-        result = _first_classified_path([cf], tmp_path, RunContext().home().user_home, "main")
+        result = _first_classified_path([cf], RunContext().home().anchors(tmp_path), "main")
         assert result is None
 
     @pytest.mark.unit
@@ -240,7 +240,7 @@ class TestFirstClassifiedPath:
             ClassifiedFile(path=user_main, file_type="main", properties={}),
             ClassifiedFile(path=project_main, file_type="main", properties={}),
         ]
-        result = _first_classified_path(cfs, tmp_path, RunContext().home().user_home, "main")
+        result = _first_classified_path(cfs, RunContext().home().anchors(tmp_path), "main")
         assert result == "CLAUDE.md"
 
     @pytest.mark.unit
@@ -251,7 +251,7 @@ class TestFirstClassifiedPath:
             file_type="skills",
             properties={},
         )
-        result = _first_classified_path([cf], tmp_path, RunContext().home().user_home, "main")
+        result = _first_classified_path([cf], RunContext().home().anchors(tmp_path), "main")
         assert result is None
 
 

@@ -11,6 +11,7 @@ import pytest
 from reporails_cli.core.platform.adapters.key_check import handshake
 from reporails_cli.core.platform.adapters.server_lint import ServerLint
 from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.interfaces.mcp import server
 from tests.fake_models import no_models
 from tests.unit.test_key_check import _FakeGet, _handshake_reply
@@ -47,7 +48,9 @@ def test_handshake_and_lint_request_send_the_key_the_run_memoized(
         ),
         patch("httpx.post") as post,
     ):
-        ServerLint(run.tier(), run.diagnostics_api_key()).lint(_map(), (), 0, root=tmp_path, home=tmp_path / "nowhere")
+        ServerLint(run.tier(), run.diagnostics_api_key()).lint(
+            _map(), (), 0, anchors=PathAnchors(tmp_path, (tmp_path / "nowhere",))
+        )
 
     assert "Authorization" not in get.seen["headers"]
     assert "Authorization" not in post.call_args.kwargs["headers"]

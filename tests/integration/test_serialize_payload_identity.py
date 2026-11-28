@@ -69,7 +69,8 @@ def test_daemon_style_round_trip_preserves_the_v4_payload(tmp_path: Path) -> Non
     # not a cache hit masquerading as one.
     cold_map = map_ruleset(RunContext(), [f_a, f_b], models=models, root=tmp_path, cache_dir=None)
 
-    cold_payload = project_payload(cold_map, tmp_path, Path("/nonexistent-home"))
+    anchors = RunContext().home().anchors(tmp_path)
+    cold_payload = project_payload(cold_map, anchors)
     n_so = sum(1 for a in cold_payload["atoms"] if "so" in a)
     assert n_so > 0, "fixture must exercise the multi-slot span decode — a vacuous comparison otherwise"
 
@@ -78,9 +79,9 @@ def test_daemon_style_round_trip_preserves_the_v4_payload(tmp_path: Path) -> Non
     reloaded_map = load_ruleset_map(roundtrip_path)
 
     cold_bytes = encode_msgpack(cold_payload)
-    reloaded_bytes = encode_msgpack(project_payload(reloaded_map, tmp_path, Path("/nonexistent-home")))
+    reloaded_bytes = encode_msgpack(project_payload(reloaded_map, anchors))
 
     assert reloaded_bytes == cold_bytes
 
     in_memory = ruleset_map_from_json(json.loads(json.dumps(ruleset_map_json(cold_map))))
-    assert encode_msgpack(project_payload(in_memory, tmp_path, Path("/nonexistent-home"))) == cold_bytes
+    assert encode_msgpack(project_payload(in_memory, anchors)) == cold_bytes

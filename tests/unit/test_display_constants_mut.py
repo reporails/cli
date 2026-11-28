@@ -17,7 +17,8 @@ import pytest
 
 from reporails_cli.core.discovery.file_tags import agent_surface_tables, classify_file
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.runtime.merger import normalize_finding_path
+from reporails_cli.core.platform.dto.run import PathAnchors
+from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.formatters.text.display_constants import (
     friendly_name,
     group_stats_line,
@@ -30,6 +31,9 @@ from reporails_cli.formatters.text.display_constants import (
 
 def _tables():
     return agent_surface_tables(RunContext())
+
+
+_ANCHORS = PathAnchors(Path("/proj"), (Path("/home/user"),))
 
 
 # --- truncate: `<=` boundary (L205) ---------------------------------------
@@ -119,7 +123,7 @@ def test_friendly_name_uses_parent_dir_when_present() -> None:
 @pytest.mark.subsys_cli_ux
 def test_short_path_ignores_uppercase_non_md_component() -> None:
     # `and`->`or` would slice at the uppercase non-.md "Foo/" component.
-    assert short_path("Foo/bar.txt", Path("/home/user")) == "bar.txt"
+    assert short_path("Foo/bar.txt", _ANCHORS) == "bar.txt"
 
 
 # --- index_atoms_by_norm_path: memo `is None` gate (L322) ------------------
@@ -127,7 +131,7 @@ def test_short_path_ignores_uppercase_non_md_component() -> None:
 @pytest.mark.subsys_cli_ux
 def test_index_atoms_groups_by_normalized_path() -> None:
     atoms = [SimpleNamespace(file_path="src/a.md"), SimpleNamespace(file_path="src/a.md")]
-    result = index_atoms_by_norm_path(atoms, Path("/proj"), Path("/home/user"))
+    result = index_atoms_by_norm_path(atoms, _ANCHORS)
     # `is`->`is not` skips the compute so every atom groups under a None key.
     assert None not in result
     assert result["src/a.md"] == atoms
@@ -137,12 +141,10 @@ def test_index_atoms_groups_by_normalized_path() -> None:
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 def test_per_file_stats_short_filepath_returns_empty() -> None:
-    root = Path("/proj")
     atom = SimpleNamespace(charge_value=1, ambiguous=False)
-    home = Path("/home/user")
-    index = {normalize_finding_path("ab", root, home=home): [atom]}
+    index = {path_key("ab", _ANCHORS): [atom]}
     # len("ab") < 3 must short-circuit to ""; `or`->`and` would compute stats.
-    assert per_file_stats("ab", object(), root, home, index) == ""
+    assert per_file_stats("ab", object(), _ANCHORS, index) == ""
 
 
 # --- group_stats_line: charge counters (L407/L408) ------------------------

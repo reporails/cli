@@ -60,7 +60,7 @@ def test_check_text_output_shows_the_rule_title(monkeypatch: pytest.MonkeyPatch)
             False,
             run=RunContext(),
             surface_tables=agent_surface_tables(RunContext()),
-            project_root=Path("/proj"),
+            anchors=RunContext().home().anchors(Path("/proj")),
         ),
     )
     assert TITLE in "\n".join(lines)
@@ -125,7 +125,7 @@ def _overlap_lines(monkeypatch: pytest.MonkeyPatch, diag: dict, partners: list[s
             partners_of=(lambda _f: partners) if partners else None,
             run=RunContext(),
             surface_tables=agent_surface_tables(RunContext()),
-            project_root=Path("/proj"),
+            anchors=RunContext().home().anchors(Path("/proj")),
         ),
     )
     return "\n".join(lines)
@@ -152,11 +152,13 @@ def test_partner_lookup_reads_cross_file_rows(tmp_path: object) -> None:
     from types import SimpleNamespace
 
     from reporails_cli.core.platform.dto.diagnostics import CrossFileFinding
+    from reporails_cli.core.platform.dto.run import PathAnchors
     from reporails_cli.formatters.text.display_constants import partner_lookup
 
     row = CrossFileFinding(file_1="AGENTS.md", file_2="docs/GUIDE.md", line_1=1, line_2=2, finding_type="overlap")
     lookup = partner_lookup(
-        SimpleNamespace(cross_file=(row,), cross_file_coordinates=()), Path(str(tmp_path)), Path(str(tmp_path)) / "home"
+        SimpleNamespace(cross_file=(row,), cross_file_coordinates=()),
+        PathAnchors(Path(str(tmp_path)), (Path(str(tmp_path)) / "home",)),
     )
     assert lookup("AGENTS.md") == ["docs/GUIDE.md"] and lookup("docs/GUIDE.md") == ["AGENTS.md"]
 

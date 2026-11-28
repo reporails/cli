@@ -12,6 +12,7 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_list, as_object, as_str, pattern_list
 from reporails_cli.core.platform.dto.events import EventRecord, HarnessKind
 from reporails_cli.core.platform.dto.exclusion import FileLeftOut
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.dto.xray_sources import (
     AGENT_ARTIFACT_KINDS,
     ARTIFACT_KIND_OF_FILE_TYPE,
@@ -29,8 +30,8 @@ from reporails_cli.core.platform.dto.xray_sources import (
 from reporails_cli.core.platform.utils.file_read import read_file_text
 from reporails_cli.core.platform.utils.utils import (
     frontmatter_block,
+    path_key,
     read_frontmatter_file,
-    relative_wire_path,
     strip_frontmatter,
 )
 from reporails_cli.core.xray.derive import count_for, file_size, real_path, tokens_est_of
@@ -187,10 +188,11 @@ def is_actionable(item: ArtifactFile, root: Path, expand_user: Callable[[str], s
     return Path(item.path).is_relative_to(root) and real.is_file() and real.is_relative_to(safe_resolve(root))
 
 
-def left_out_files(run: RunContext, files: Sequence[ArtifactFile], root: Path) -> dict[str, FileLeftOut]:
+def left_out_files(run: RunContext, files: Sequence[ArtifactFile], anchors: PathAnchors) -> dict[str, FileLeftOut]:
     """For each file of the project that is no hook config (by its path), what keeps it out of a project-wide check
     or fix and, for a file whose real location is outside the project, where that location is, named as the page
     shows paths."""
+    root = anchors.root
     inside = [item for item in files if item.kind != "hook" and Path(item.path).is_relative_to(root)]
     hits = exclusion_hits(run, root, [Path(item.path) for item in inside])
     base = safe_resolve(root)
@@ -200,7 +202,7 @@ def left_out_files(run: RunContext, files: Sequence[ArtifactFile], root: Path) -
         real = Path(real_path(item.path, root, run.expand_user))
         outside = None
         if real.exists() and not real.is_relative_to(base):
-            outside = relative_wire_path(str(real), root, run.home().user_home)
+            outside = path_key(str(real), anchors)
         found[item.path] = FileLeftOut(hits[path], outside)
     return found
 
@@ -225,11 +227,11 @@ def build_artifacts(
     advertised: Mapping[str, bool | None],
 ) -> tuple[XrayArtifact, ...]:
     """The artifact list: each listed file with its size and findings; `advertised` is keyed by the file's path."""
-    left_out = left_out_files(run, files, root)
-    home = run.home().user_home
+    anchors = run.home().anchors(root)
+    left_out = left_out_files(run, files, anchors)
     return tuple(
         XrayArtifact(
-            path=relative_wire_path(item.path, root, home),
+            path=path_key(item.path, anchors),
             kind=item.kind,
             scope=item.scope,
             plugin=item.plugin,

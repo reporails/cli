@@ -10,6 +10,7 @@ from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.diagnostics import LintResponse, Notice
 from reporails_cli.core.platform.dto.models import LocalEntry
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.dto.sign_in import Handshake, Surface
 
 # Asks the server whether it serves a caller on `Surface`: its verdict, or why there is none.
@@ -25,11 +26,10 @@ class LintService(Protocol):
         local: Sequence[LocalEntry],
         structural_required: int,
         *,
-        root: Path,
-        home: Path,
+        anchors: PathAnchors,
     ) -> LintResponse:
-        """The server's reply to `ruleset_map` and the reported `local` findings; wire paths are relative to `root`, or
-        to `home` for a file under it."""
+        """The server's reply to `ruleset_map` and the reported `local` findings; wire paths are keyed against
+        `anchors`: relative to its root, or `~/` for a file under its home folder."""
 
     def visible_notices(self, notices: tuple[Notice, ...]) -> tuple[Notice, ...]:
         """`notices` without the ones a user opted out of seeing."""

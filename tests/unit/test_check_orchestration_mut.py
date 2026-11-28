@@ -126,7 +126,7 @@ def test_fold_with_declared_member_is_declared(monkeypatch, tmp_path):
 def test_should_exit_strict_false_when_not_strict(tmp_path):
     """Not-strict must always be False (L298 `return False`)."""
     result = SimpleNamespace(findings=[SimpleNamespace(file="a.md")])
-    assert orch._should_exit_strict(False, set(), tmp_path, result, home=tmp_path) is False
+    assert orch._should_exit_strict(False, set(), RunContext().home().anchors(tmp_path), result) is False
 
 
 # --- L253: _emit_stage_timing gate ---

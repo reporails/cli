@@ -64,7 +64,7 @@ from reporails_cli.core.platform.dto.ports import DaemonTransport
 from reporails_cli.core.platform.dto.results import MapperConfig
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
 from reporails_cli.core.platform.observability.log_levels import quiet_loggers
-from reporails_cli.core.platform.runtime.merger import normalize_finding_path
+from reporails_cli.core.platform.utils.utils import path_key
 
 logger = logging.getLogger(__name__)
 
@@ -298,11 +298,8 @@ def apply_generic_scan(
 
     No-op (``([], {})``) when generic scanning is off and the run is not targeted.
     """
-    home = run.home().user_home
-    named = {
-        normalize_finding_path(str(f), target, home=home): cf.file_type
-        for f, cf in named_classes(instruction_files, exclusions).items()
-    }
+    anchors = run.home().anchors(target)
+    named = {path_key(str(f), anchors): cf.file_type for f, cf in named_classes(instruction_files, exclusions).items()}
     if not generic_scanning and not targeted:
         return [], named
 
@@ -317,19 +314,17 @@ def apply_generic_scan(
         return [], named
 
     ft_by_path = {
-        normalize_finding_path(str(cf.path), target, home=home): cf.file_type
+        path_key(str(cf.path), anchors): cf.file_type
         for cf in classified
         if generic_scanning or cf.file_type == GENERIC_TYPE_NAME
     }
     if not generic_scanning:
         ft_by_path = {**named, **ft_by_path}
-    seen = {normalize_finding_path(str(p), target, home=home) for p in instruction_files}
+    seen = {path_key(str(p), anchors) for p in instruction_files}
     import_extra = [
         cf.path
         for cf in classified
-        if generic_scanning
-        and cf.file_type == GENERIC_TYPE_NAME
-        and normalize_finding_path(str(cf.path), target, home=home) not in seen
+        if generic_scanning and cf.file_type == GENERIC_TYPE_NAME and path_key(str(cf.path), anchors) not in seen
     ]
     return import_extra, ft_by_path
 

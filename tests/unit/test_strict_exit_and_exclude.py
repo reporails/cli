@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+from reporails_cli.core.platform.dto.run import PathAnchors
+
 
 @dataclass
 class _Finding:
@@ -25,7 +27,7 @@ class TestStrictExitPathNormalization:
     @pytest.mark.subsys_cli_ux
     def test_strict_exits_on_user_scope_target_with_displayed_error(self, tmp_path: Path) -> None:
         """Regression: `_should_exit_strict` keyed `capability_paths` with `_relativize_paths`
-        while the display filter used `normalize_finding_path`. For a user-scope (`~/...`)
+        while the display filter used `path_key`. For a user-scope (`~/...`)
         target the two diverged, so a strict run could exit 0 despite a displayed error.
         The membership must use the same normalization the finding path carries."""
         from reporails_cli.interfaces.cli.check_orchestration import _should_exit_strict
@@ -35,7 +37,7 @@ class TestStrictExitPathNormalization:
         finding = _Finding(file="~/.claude/subagent_memory.md")
         result = _Result(findings=(finding,))
 
-        assert _should_exit_strict(True, {user_file}, tmp_path, result, home=Path.home()) is True
+        assert _should_exit_strict(True, {user_file}, PathAnchors(tmp_path, (Path.home(),)), result) is True
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
@@ -44,7 +46,7 @@ class TestStrictExitPathNormalization:
 
         user_file = Path.home() / ".claude" / "subagent_memory.md"
         result = _Result(findings=(_Finding(file="other.md"),))
-        assert _should_exit_strict(True, {user_file}, tmp_path, result, home=Path.home()) is False
+        assert _should_exit_strict(True, {user_file}, PathAnchors(tmp_path, (Path.home(),)), result) is False
 
 
 class TestStrictExitOnRejectedKey:
@@ -61,7 +63,7 @@ class TestStrictExitOnRejectedKey:
         result = _Result(findings=())
         rejected = FunnelError(error="invalid_api_key", status=401)
 
-        assert _should_exit_strict(True, set(), tmp_path, result, rejected, home=Path.home()) is True
+        assert _should_exit_strict(True, set(), PathAnchors(tmp_path, (Path.home(),)), result, rejected) is True
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
@@ -74,7 +76,7 @@ class TestStrictExitOnRejectedKey:
         result = _Result(findings=())
         rejected = FunnelError(error="invalid_api_key", status=401)
 
-        assert _should_exit_strict(False, set(), tmp_path, result, rejected, home=Path.home()) is False
+        assert _should_exit_strict(False, set(), PathAnchors(tmp_path, (Path.home(),)), result, rejected) is False
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
@@ -87,7 +89,7 @@ class TestStrictExitOnRejectedKey:
         result = _Result(findings=())
         rate_limited = FunnelError(error="rate_limit_exceeded", status=429)
 
-        assert _should_exit_strict(True, set(), tmp_path, result, rate_limited, home=Path.home()) is False
+        assert _should_exit_strict(True, set(), PathAnchors(tmp_path, (Path.home(),)), result, rate_limited) is False
 
 
 class TestExcludeFilesDropsLinkWalked:

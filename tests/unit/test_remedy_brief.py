@@ -420,10 +420,9 @@ def test_the_brief_carries_the_root_and_each_file_s_absolute_path(monkeypatch, t
 @pytest.mark.subsys_server
 def test_resolve_from_root_handles_relative_and_home_paths(tmp_path: Path) -> None:
     home = Path.home()
-    assert remedy_brief.resolve_from_root("CLAUDE.md", tmp_path, home) == (tmp_path / "CLAUDE.md").resolve()
-    assert (
-        remedy_brief.resolve_from_root("~/.claude/CLAUDE.md", tmp_path, home) == (home / ".claude/CLAUDE.md").resolve()
-    )
+    anchors = RunContext().home().anchors(tmp_path)
+    assert remedy_brief.resolve_from_root("CLAUDE.md", anchors) == (tmp_path / "CLAUDE.md").resolve()
+    assert remedy_brief.resolve_from_root("~/.claude/CLAUDE.md", anchors) == (home / ".claude/CLAUDE.md").resolve()
 
 
 # ---------------------------------------------------------------------------

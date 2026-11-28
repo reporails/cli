@@ -21,10 +21,11 @@ from reporails_cli.core.platform.dto.discovery import RunExclusions
 from reporails_cli.core.platform.dto.lint import parent_rule_id
 from reporails_cli.core.platform.dto.models import Check, ClassifiedFile, Rule, Violation
 from reporails_cli.core.platform.policy.matching import match_files
-from reporails_cli.core.platform.utils.utils import home_relative
+from reporails_cli.core.platform.utils.utils import home_key
 
 if TYPE_CHECKING:
     from reporails_cli.core.platform.config.run_context import RunContext
+    from reporails_cli.core.platform.dto.run import PathAnchors
 
 logger = logging.getLogger(__name__)
 
@@ -229,35 +230,35 @@ def _run_mechanical_checks(
     return violations
 
 
-def _classified_display(cf: ClassifiedFile, root: Path | None, home: Path) -> str:
+def _classified_display(cf: ClassifiedFile, anchors: PathAnchors | None) -> str:
     """Render a classified file's path for display.
 
-    Project-scope files render relative to `root`. Files the classifier
+    Project-scope files render relative to the project root of `anchors`. Files the classifier
     marked `precedence: user` (per the matching pattern in
     `framework/rules/<agent>/config.yml`) render with a `~/` prefix when
-    rooted under the home folder `home`. Everything else falls back to basename.
+    rooted under the home folder. Everything else falls back to basename.
     """
-    if root is not None:
-        try:
-            return cf.path.relative_to(root).as_posix()
-        except ValueError:
-            pass
+    if anchors is None:
+        return cf.path.name
+    try:
+        return cf.path.relative_to(anchors.root).as_posix()
+    except ValueError:
+        pass
     if cf.properties.get("precedence") == "user" and cf.path.is_absolute():
-        under_home = home_relative(cf.path, home)
+        under_home = home_key(cf.path, anchors)
         if under_home is not None:
-            return "~/" + under_home
+            return under_home
     return cf.path.name
 
 
 def _first_classified_path(
     classified_files: list[ClassifiedFile],
-    root: Path | None,
-    home: Path,
+    anchors: PathAnchors | None,
     *type_names: str,
 ) -> str | None:
     """Return first relative path from classified files matching any type name.
 
-    Only return project-scope files (under `root`). User-scope and
+    Only return project-scope files (under the root of `anchors`). User-scope and
     managed-scope files are not viable attribution points for project-wide
     findings — attributing `Total instruction size exceeds limit` to
     `~/.claude/CLAUDE.md` is misleading when the project itself has no
@@ -267,8 +268,8 @@ def _first_classified_path(
         for cf in classified_files:
             if cf.file_type != type_name:
                 continue
-            if root is None or _is_under_root(cf.path, root):
-                return _classified_display(cf, root, home)
+            if anchors is None or _is_under_root(cf.path, anchors.root):
+                return _classified_display(cf, anchors)
     return None
 
 
@@ -297,15 +298,14 @@ def resolve_location(
     Returns:
         Location string (e.g., "CLAUDE.md:0" or ".:0")
     """
-    path = _resolve_location_path(rule, classified_files, root, run.home().user_home)
+    path = _resolve_location_path(rule, classified_files, None if root is None else run.home().anchors(root))
     return f"{path}:0" if path else ".:0"
 
 
 def _resolve_location_path(
     rule: Rule,
     classified_files: list[ClassifiedFile],
-    root: Path | None,
-    home: Path,
+    anchors: PathAnchors | None,
 ) -> str | None:
     """Find the best file path for violation attribution. Returns None for project root."""
     if rule.match is None:
@@ -313,29 +313,29 @@ def _resolve_location_path(
 
     # For explicit "main" match type, only look for main files
     if rule.match.type == "main":
-        return _first_classified_path(classified_files, root, home, "main")
+        return _first_classified_path(classified_files, anchors, "main")
 
     # For typed matches, find a file of that type
     if rule.match.type:
         type_names = rule.match.type if isinstance(rule.match.type, list) else [rule.match.type]
-        return _first_classified_path(classified_files, root, home, *type_names)
+        return _first_classified_path(classified_files, anchors, *type_names)
 
     # Wildcard match (type is None) — prefer main file, then any project-scope file
-    path = _first_classified_path(classified_files, root, home, "main")
-    return path or _first_project_scope_path(classified_files, root, home)
+    path = _first_classified_path(classified_files, anchors, "main")
+    return path or _first_project_scope_path(classified_files, anchors)
 
 
-def _first_project_scope_path(classified_files: list[ClassifiedFile], root: Path | None, home: Path) -> str | None:
-    """Display path of the first project-scope file (under root); None when there is none.
+def _first_project_scope_path(classified_files: list[ClassifiedFile], anchors: PathAnchors | None) -> str | None:
+    """Display path of the first project-scope file (under the root of `anchors`); None when there is none.
 
     Skips user-scope and managed-scope files so project-wide rules don't misattribute
     findings to `~/.claude/CLAUDE.md` when the project has no project-scope main.
     """
     if not classified_files:
         return None
-    if root is None:
-        return _classified_display(classified_files[0], root, home)
+    if anchors is None:
+        return _classified_display(classified_files[0], anchors)
     for cf in classified_files:
-        if _is_under_root(cf.path, root):
-            return _classified_display(cf, root, home)
+        if _is_under_root(cf.path, anchors.root):
+            return _classified_display(cf, anchors)
     return None

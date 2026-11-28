@@ -86,7 +86,7 @@ def _drop_suppressed(run: RunContext, findings: list[LocalFinding], target: Path
     line — the same suppression the main report already honors.
     """
 
-    index = build_index((f.file for f in findings), target, run.home().user_home, run.expand_user)
+    index = build_index((f.file for f in findings), run.home().anchors(target), run.expand_user)
     if not index:
         return findings
     return [f for f in findings if not is_suppressed(run, f, index)]

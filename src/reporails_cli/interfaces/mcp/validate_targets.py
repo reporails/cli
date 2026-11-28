@@ -30,6 +30,7 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue, as_list, as_object, as_str, str_list
 from reporails_cli.core.platform.dto.discovery import RunExclusions
 from reporails_cli.core.platform.dto.pipeline import NO_NAMED_PATHS, NamedPaths
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.dto.targets import TargetReading, TargetReport, TargetSelection
 from reporails_cli.interfaces.mcp.remedy_brief import resolve_from_root
 
@@ -159,10 +160,8 @@ def keep_target_locations(
     payload: JsonObject,
     files: AbstractSet[Path],
     dirs: AbstractSet[Path],
-    scan_root: Path,
+    anchors: PathAnchors,
     tokens: tuple[str, ...],
-    *,
-    home: Path,
 ) -> JsonObject:
     """`payload` narrowed to a targeted file (a file in `files`, or under one of `dirs`):
     `files` keeps only the entries keyed by a targeted path, and `cross_file` and
@@ -179,7 +178,7 @@ def keep_target_locations(
     whole-project."""
 
     def targeted(rel: str) -> bool:
-        path = resolve_from_root(rel, scan_root, home)
+        path = resolve_from_root(rel, anchors)
         return path in files or any(path.is_relative_to(d) for d in dirs)
 
     workflow = payload.get("workflow")

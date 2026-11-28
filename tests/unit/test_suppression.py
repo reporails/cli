@@ -158,17 +158,14 @@ class TestBuildIndex:
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_missing_file_skipped(self, tmp_path: Path) -> None:
-        assert (
-            build_index(["does-not-exist.md"], tmp_path, RunContext().home().user_home, RunContext().expand_user) == {}
-        )
+        assert build_index(["does-not-exist.md"], RunContext().home().anchors(tmp_path), RunContext().expand_user) == {}
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_directive_in_non_utf8_file_is_indexed(self, tmp_path: Path) -> None:
         (tmp_path / "CLAUDE.md").write_bytes(b"caf\xe9 here <!-- ails-disable-line CORE:C:0049 -->\n")
-        assert build_index(["CLAUDE.md"], tmp_path, RunContext().home().user_home, RunContext().expand_user) == {
-            ("CLAUDE.md", 1): {"CORE:C:0049"}
-        }
+        index = build_index(["CLAUDE.md"], RunContext().home().anchors(tmp_path), RunContext().expand_user)
+        assert index == {("CLAUDE.md", 1): {"CORE:C:0049"}}
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -191,7 +188,7 @@ class TestBuildIndex:
         expanded_line = next(i for i, line in enumerate(expanded.splitlines(), start=1) if "ails-disable-line" in line)
         assert expanded_line != 2, "import expansion did not move the directive off its source line"
 
-        index = build_index(["CLAUDE.md"], tmp_path, RunContext().home().user_home, RunContext().expand_user)
+        index = build_index(["CLAUDE.md"], RunContext().home().anchors(tmp_path), RunContext().expand_user)
 
         assert ("CLAUDE.md", 2) in index, f"directive not keyed at its own source line: {index}"
         assert index[("CLAUDE.md", 2)] == {"CORE:C:0049"}

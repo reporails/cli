@@ -13,6 +13,7 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FileAnalysis, FindingItem, QualityResult
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.ruleset import FileRecord, RulesetMap
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.formatters.text import display, file_groups, item_scorecard, scorecard, triage_view
 from reporails_cli.formatters.text.display_constants import file_type_summary, skill_lookup
 from reporails_cli.formatters.text.item_scorecard import _display_name_for_path
@@ -185,7 +186,7 @@ class TestRecordSkills:
             _rec(tmp_path, ".claude/skills/tool/agents/reviewer.md", "agents"),
         ]
         rmap = _map(tmp_path, *recs)
-        assert skill_lookup(RunContext(), rmap, tmp_path, _HOME) == {
+        assert skill_lookup(RunContext(), rmap, PathAnchors(tmp_path, (_HOME,))) == {
             ".claude/skills/tool/SKILL.md": ".claude/skills/tool"
         }
         surfaces = surface_scores(CombinedResult(quality=QualityResult()), tmp_path, _HOME, ruleset_map=rmap)
@@ -261,11 +262,11 @@ class TestSkillFolderCounting:
     @pytest.mark.subsys_cli_ux
     def test_a_skill_md_the_agent_does_not_read_is_a_plain_file_not_a_skill(self, tmp_path: Path) -> None:
         rmap = _map(tmp_path, *_skill(tmp_path, ".claude/skills/group/child", "ref.md"))
-        skill_of = skill_lookup(RunContext(), rmap, tmp_path, _HOME)
+        skill_of = skill_lookup(RunContext(), rmap, PathAnchors(tmp_path, (_HOME,)))
         rel = ".claude/skills/group/child/SKILL.md"
         assert skill_of == {}
         assert _surface_key(_tables(), rel, {}, skill_of) != "skills"
-        assert file_groups.group_key(_tables(), rel, {}, tmp_path, _HOME, skill_of=skill_of) != "skills"
+        assert file_groups.group_key(_tables(), rel, {}, PathAnchors(tmp_path, (_HOME,)), skill_of=skill_of) != "skills"
         assert "skill" not in file_type_summary(_tables(), {rel}, skill_of, {})
         assert _display_name_for_path(rel, skill_of) == rel
         surfaces = surface_scores(CombinedResult(quality=QualityResult()), tmp_path, _HOME, ruleset_map=rmap)
@@ -277,7 +278,7 @@ class TestSkillFolderCounting:
                 triage_view.CardContext(
                     {},
                     False,
-                    project_root=tmp_path,
+                    anchors=RunContext().home().anchors(tmp_path),
                     skill_of=skill_of,
                     run=RunContext(),
                     surface_tables=agent_surface_tables(RunContext()),
@@ -289,23 +290,24 @@ class TestSkillFolderCounting:
     @pytest.mark.subsys_cli_ux
     def test_without_a_map_the_path_tag_decides(self, tmp_path: Path) -> None:
         rel = ".claude/skills/foo/SKILL.md"
-        assert skill_lookup(RunContext(), None, tmp_path, _HOME) is None
+        assert skill_lookup(RunContext(), None, PathAnchors(tmp_path, (_HOME,))) is None
         assert _surface_key(_tables(), rel, {}, None) == "skills"
-        assert file_groups.group_key(_tables(), rel, {}, tmp_path, _HOME, skill_of=None) == "skills"
+        assert file_groups.group_key(_tables(), rel, {}, PathAnchors(tmp_path, (_HOME,)), skill_of=None) == "skills"
         assert file_type_summary(_tables(), {rel}, None, {}) == "1 skill"
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
     def test_a_docs_folder_skill_md_typed_generic_is_not_on_skills(self, tmp_path: Path) -> None:
         rmap = _map(tmp_path, _rec(tmp_path, "docs/skills/guide/SKILL.md", "generic", "generic"))
-        skill_of = skill_lookup(RunContext(), rmap, tmp_path, _HOME)
+        skill_of = skill_lookup(RunContext(), rmap, PathAnchors(tmp_path, (_HOME,)))
         rel = "docs/skills/guide/SKILL.md"
         result = CombinedResult(findings=(_finding(rel),), quality=QualityResult())
         assert skill_of == {}
         assert all(s.name != "Skills" for s in surface_scores(result, tmp_path, _HOME, ruleset_map=rmap))
-        assert list(
-            file_groups.build_file_groups(_tables(), result, tmp_path, _HOME, file_type_by_path={}, skill_of=skill_of)
-        ) != ["skills"]
+        groups = file_groups.build_file_groups(
+            _tables(), result, PathAnchors(tmp_path, (_HOME,)), file_type_by_path={}, skill_of=skill_of
+        )
+        assert list(groups) != ["skills"]
         assert "skill" not in file_type_summary(_tables(), {rel}, skill_of, {})
 
     @pytest.mark.unit
@@ -317,7 +319,7 @@ class TestSkillFolderCounting:
         (tmp_path / "outside.md").write_text("# Outside\n")
         os.symlink(tmp_path / "outside.md", skill / "link.md")
         rmap = _map(tmp_path, *_skill(tmp_path, ".claude/skills/foo", "link.md"))
-        assert skill_lookup(RunContext(), rmap, tmp_path, _HOME) == {
+        assert skill_lookup(RunContext(), rmap, PathAnchors(tmp_path, (_HOME,))) == {
             ".claude/skills/foo/SKILL.md": ".claude/skills/foo",
             ".claude/skills/foo/link.md": ".claude/skills/foo",
         }
@@ -327,13 +329,14 @@ class TestSkillFolderCounting:
     @pytest.mark.parametrize("file_type", ["referenced", "generic"])
     def test_a_supporting_file_also_linked_or_imported_stays_in_its_skill(self, tmp_path: Path, file_type: str) -> None:
         rmap = _map(tmp_path, *_skill(tmp_path, ".claude/skills/foo", "ref.md"))
-        skill_of = skill_lookup(RunContext(), rmap, tmp_path, _HOME)
+        skill_of = skill_lookup(RunContext(), rmap, PathAnchors(tmp_path, (_HOME,)))
         rel = ".claude/skills/foo/ref.md"
         ft = {rel: file_type}
         result = CombinedResult(findings=(_finding(rel),), quality=QualityResult())
-        assert list(
-            file_groups.build_file_groups(_tables(), result, tmp_path, _HOME, file_type_by_path=ft, skill_of=skill_of)
-        ) == ["skills"]
+        groups = file_groups.build_file_groups(
+            _tables(), result, PathAnchors(tmp_path, (_HOME,)), file_type_by_path=ft, skill_of=skill_of
+        )
+        assert list(groups) == ["skills"]
         surfaces = surface_scores(result, tmp_path, _HOME, ruleset_map=rmap, file_type_by_path=ft)
         assert [(s.name, s.item_count, s.finding_count) for s in surfaces] == [("Skills", 1, 1)]
         assert file_type_summary(_tables(), {rel, ".claude/skills/foo/SKILL.md"}, skill_of, {}) == "1 skill"
@@ -349,10 +352,10 @@ class TestSkillFolderCounting:
     @pytest.mark.subsys_cli_ux
     def test_group_header_counts_a_skill_once(self, tmp_path: Path) -> None:
         rmap = _map(tmp_path, *_skill(tmp_path, ".claude/skills/foo", "a.md", "b.md"))
-        skill_of = skill_lookup(RunContext(), rmap, tmp_path, _HOME)
+        skill_of = skill_lookup(RunContext(), rmap, PathAnchors(tmp_path, (_HOME,)))
         group = [((tmp_path / p).as_posix(), []) for p in skill_of]  # raw, absolute finding paths
         with display.console.capture() as cap:
-            display._render_group_header("skills", group, rmap, tmp_path, _HOME, skill_of=skill_of)
+            display._render_group_header("skills", group, rmap, PathAnchors(tmp_path, (_HOME,)), skill_of=skill_of)
         assert "(1)" in cap.get() and "(3)" not in cap.get()
 
     @pytest.mark.unit
@@ -362,10 +365,9 @@ class TestSkillFolderCounting:
         groups = file_groups.build_file_groups(
             _tables(),
             CombinedResult(findings=(_finding(".claude/skills/foo/ref.md"),), quality=QualityResult()),
-            tmp_path,
-            _HOME,
+            PathAnchors(tmp_path, (_HOME,)),
             file_type_by_path={},
-            skill_of=skill_lookup(RunContext(), rmap, tmp_path, _HOME),
+            skill_of=skill_lookup(RunContext(), rmap, PathAnchors(tmp_path, (_HOME,))),
         )
         assert list(groups) == ["skills"]
 
@@ -376,7 +378,7 @@ class TestSkillFolderCounting:
         manifest.parent.mkdir(parents=True)
         manifest.write_text("{}")
         rmap = _map(tmp_path, *_skill(tmp_path, "plugins/reporails/skills/ails", "workflows/heal.md"))
-        skill_of = skill_lookup(RunContext(), rmap, tmp_path, _HOME)
+        skill_of = skill_lookup(RunContext(), rmap, PathAnchors(tmp_path, (_HOME,)))
         assert skill_of
         for rel, expected in (
             ("plugins/reporails/skills/ails/workflows/heal.md", "ails/workflows/heal.md"),
@@ -389,7 +391,7 @@ class TestSkillFolderCounting:
                     triage_view.CardContext(
                         {},
                         False,
-                        project_root=tmp_path,
+                        anchors=RunContext().home().anchors(tmp_path),
                         skill_of=skill_of,
                         run=RunContext(),
                         surface_tables=agent_surface_tables(RunContext()),
@@ -405,7 +407,7 @@ class TestSkillFolderCounting:
                 triage_view.CardContext(
                     {},
                     False,
-                    project_root=tmp_path,
+                    anchors=RunContext().home().anchors(tmp_path),
                     skill_of=skill_of,
                     run=RunContext(),
                     surface_tables=agent_surface_tables(RunContext()),
@@ -424,7 +426,7 @@ class TestSkillFolderCounting:
     @pytest.mark.subsys_cli_ux
     def test_a_skill_md_inside_a_skill_folder_is_named_by_its_path_not_as_the_skill(self, tmp_path: Path) -> None:
         rmap = _map(tmp_path, *_skill(tmp_path, ".claude/skills/tool"), *_skill(tmp_path, ".claude/skills/tool/inner"))
-        skill_of = skill_lookup(RunContext(), rmap, tmp_path, _HOME)
+        skill_of = skill_lookup(RunContext(), rmap, PathAnchors(tmp_path, (_HOME,)))
         heads = {}
         for rel in (".claude/skills/tool/SKILL.md", ".claude/skills/tool/inner/SKILL.md"):
             with triage_view.console.capture() as cap:
@@ -434,7 +436,7 @@ class TestSkillFolderCounting:
                     triage_view.CardContext(
                         {},
                         False,
-                        project_root=tmp_path,
+                        anchors=RunContext().home().anchors(tmp_path),
                         skill_of=skill_of,
                         run=RunContext(),
                         surface_tables=agent_surface_tables(RunContext()),
@@ -448,7 +450,7 @@ class TestSkillFolderCounting:
     @pytest.mark.subsys_cli_ux
     def test_file_type_summary_counts_a_skill_once(self, tmp_path: Path) -> None:
         rmap = _map(tmp_path, *_skill(tmp_path, ".claude/skills/foo", "a.md", "b.md"))
-        skill_of = skill_lookup(RunContext(), rmap, tmp_path, _HOME)
+        skill_of = skill_lookup(RunContext(), rmap, PathAnchors(tmp_path, (_HOME,)))
         assert file_type_summary(_tables(), set(skill_of), skill_of, {}) == "1 skill"
 
     @pytest.mark.unit
@@ -468,9 +470,9 @@ class TestSkillFolderCounting:
                         ascii_mode=True, verbose=False, surface_tables=agent_surface_tables(RunContext())
                     ),
                     summary=display._SummaryInputs(scope=scorecard.ScopeInfo(), tier="free", elapsed_ms=0),
-                    project_root=tmp_path,
+                    anchors=RunContext().home().anchors(tmp_path),
                     extras=display.TextExtras(file_type_by_path={}),
-                    skill_of=skill_lookup(RunContext(), rmap, tmp_path, RunContext().home().user_home),
+                    skill_of=skill_lookup(RunContext(), rmap, RunContext().home().anchors(tmp_path)),
                 )
             assert ("foo:" in cap.get()) is shown
 
@@ -480,9 +482,10 @@ class TestSkillRecordConsumers:
     @pytest.mark.subsys_map
     def test_skill_lookup_reads_the_recorded_skill_and_decides_nothing(self, tmp_path: Path) -> None:
         rec = _rec(tmp_path, ".claude/skills/foo/SKILL.md")
-        assert skill_lookup(RunContext(), _raw_map(rec), tmp_path, _HOME) == {}  # nothing recorded: no skill
+        anchors = PathAnchors(tmp_path, (_HOME,))
+        assert skill_lookup(RunContext(), _raw_map(rec), anchors) == {}  # nothing recorded: no skill
         rec.skill = (tmp_path / ".claude/skills/foo").as_posix()
-        assert skill_lookup(RunContext(), _raw_map(rec), tmp_path, _HOME) == {
+        assert skill_lookup(RunContext(), _raw_map(rec), anchors) == {
             ".claude/skills/foo/SKILL.md": ".claude/skills/foo"
         }
 
@@ -502,7 +505,8 @@ class TestSkillRecordConsumers:
         from reporails_cli.core.platform.adapters.payload import project_payload
 
         rmap = _map(tmp_path, *_skill(tmp_path, ".claude/skills/foo", "ref.md"), _rec(tmp_path, "docs/n.md", "generic"))
-        files = {f["path"]: f for f in project_payload(rmap, tmp_path, Path("/nonexistent-home"))["files"]}
+        sent = project_payload(rmap, PathAnchors(tmp_path, (Path("/nonexistent-home"),)))
+        files = {f["path"]: f for f in sent["files"]}
         assert files[".claude/skills/foo/ref.md"]["skill"] == ".claude/skills/foo"
         assert "skill" not in files["docs/n.md"]
 
@@ -660,7 +664,7 @@ class TestSkillSlotFolders:
     @pytest.mark.subsys_map
     def test_slot_folder_reaches_the_skills_surface(self, tmp_path: Path) -> None:
         rmap = self._tree(tmp_path)
-        skill_of = skill_lookup(RunContext(), rmap, tmp_path, _HOME)
+        skill_of = skill_lookup(RunContext(), rmap, PathAnchors(tmp_path, (_HOME,)))
         assert skill_of is not None
         assert _surface_key(_tables(), ".claude/skills/broken", {}, skill_of) == "skills"
         assert _surface_key(_tables(), ".claude/skills/broken/notes.md", {}, skill_of) != "skills"

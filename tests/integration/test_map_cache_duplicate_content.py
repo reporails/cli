@@ -86,7 +86,8 @@ def test_cold_and_warm_payload_bytes_match_for_duplicate_content(tmp_path: Path)
     # calls this test makes on purpose.
     cold_map.generated_at = warm_map.generated_at = "1970-01-01T00:00:00+00:00"
 
-    cold_bytes = encode_msgpack(project_payload(cold_map, tmp_path, Path("/nonexistent-home")))
-    warm_bytes = encode_msgpack(project_payload(warm_map, tmp_path, Path("/nonexistent-home")))
+    anchors = RunContext().home().anchors(tmp_path)
+    cold_bytes = encode_msgpack(project_payload(cold_map, anchors))
+    warm_bytes = encode_msgpack(project_payload(warm_map, anchors))
 
     assert warm_bytes == cold_bytes

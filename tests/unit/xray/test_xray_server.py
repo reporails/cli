@@ -29,6 +29,7 @@ from reporails_cli.core.platform.dto.diagnostics import FindingItem
 from reporails_cli.core.platform.dto.heal import HealOutcome, KeyedResult
 from reporails_cli.core.platform.dto.pipeline import MapStamp, Refusal
 from reporails_cli.core.platform.dto.ports import DaemonTransport, LintService
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.dto.xray import XrayView
 from reporails_cli.core.platform.rules.rules_query import rule_category, rule_title
 from reporails_cli.core.xray import session as xray_session
@@ -225,11 +226,11 @@ def test_check_reports_a_refusal_as_400_and_a_file_as_its_findings(
     assert calls.checked == [str((project / "CLAUDE.md").resolve())]
 
     class Run:
-        pass
+        scope = SimpleNamespace(scan_root=project)
 
     finding = FindingItem(file="CLAUDE.md", line=3, severity="warning", rule="CORE:C:0053", message="Say it plainly")
     monkeypatch.setattr(xray_server, "check_path", lambda path, root, *, lint, run, fetch, daemon, models: Run())
-    monkeypatch.setattr(xray_server, "file_findings", lambda run, file, home: (finding,))
+    monkeypatch.setattr(xray_server, "file_findings", lambda run, file, anchors: (finding,))
     reply = client.post("/check", json={"path": "CLAUDE.md"}, headers={"X-Xray-Token": TOKEN, "Origin": ORIGIN})
     assert reply.json()["findings"] == 1
     assert reply.json()["fix_command"] == "ails check CLAUDE.md --heal"
@@ -310,21 +311,21 @@ def _resolutions_of_one_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, r
         root, newer, picked="newest", token=TOKEN, launch=LAUNCH, port=PORT, requests=xray_launch.RequestClock()
     )
     seen = {"count": 0}
-    resolve, wire = derive.safe_resolve, session.relative_wire_path
+    resolve, wire = derive.safe_resolve, session.path_key
 
     def counting_resolve(path: Path) -> Path:
         seen["count"] += 1
         return resolve(path)
 
-    def counting_wire(path: str, folder: Path, home: Path) -> str:
+    def counting_wire(path: str, anchors: PathAnchors | None) -> str:
         seen["count"] += 1
-        return wire(path, folder, home)
+        return wire(path, anchors)
 
     last = f".claude/rules/r{rules - 1:02}.md"
     headers = {"X-Xray-Token": TOKEN, "Origin": ORIGIN}
     with monkeypatch.context() as patch, TestClient(app, base_url=ORIGIN) as client:
         patch.setattr(derive, "safe_resolve", counting_resolve)
-        patch.setattr(session, "relative_wire_path", counting_wire)
+        patch.setattr(session, "path_key", counting_wire)
         _get(client, "/view", {})
         _get(client, "/view", {"session": "older"})
         assert client.post("/check", json={"path": last}, headers=headers).status_code == 400
@@ -923,13 +924,13 @@ def test_a_heal_ordered_after_the_launch_check_keeps_its_dropped_tally(
     tallies_of = xray_server.tallies_by_file
     healers: list[threading.Thread] = []
 
-    def tallies_with_a_heal_arriving(checked: Any, home: Path) -> Any:
+    def tallies_with_a_heal_arriving(checked: Any, anchors: PathAnchors) -> Any:
         # A heal arrives as the launch check turns its run into tallies, and gets as far as the lock lets it.
         healer = threading.Thread(target=server._heal, args=(RunContext(), project.resolve() / "CLAUDE.md"))
         healers.append(healer)
         healer.start()
         healer.join(0.3)
-        return tallies_of(checked, home)
+        return tallies_of(checked, anchors)
 
     monkeypatch.setattr(xray_server, "tallies_by_file", tallies_with_a_heal_arriving)
     server.launch_check()

@@ -32,9 +32,10 @@ from reporails_cli.core.platform.dto.claude_modes import (
 from reporails_cli.core.platform.dto.discovery import AliasFile, RunExclusions, SkippedFile
 from reporails_cli.core.platform.dto.mapping import FileRead
 from reporails_cli.core.platform.dto.results import ProjectConfig
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.utils.file_read import read_file_text
 from reporails_cli.core.platform.utils.hook_config import hook_sites, read_hook_config
-from reporails_cli.core.platform.utils.utils import relative_wire_path, strip_frontmatter
+from reporails_cli.core.platform.utils.utils import path_key, strip_frontmatter
 
 AGENT = "claude"
 
@@ -139,6 +140,7 @@ def _loaded_files(
     files: list[JsonValue] = []
     read_instructions: dict[Path, str] = {}
     switched_off: dict[Path, str] = {}
+    anchors = run.home().anchors(root)
     for path in sorted(p for p in instruction | rules if not leaves_out(exclusions, p)):
         read = file_read_by(AGENT, path, root, registry, run)
         if read is None or _is_blank(path):
@@ -153,11 +155,11 @@ def _loaded_files(
             continue
         if path in instruction:
             read_instructions[path] = read.loading
-        files.append(_loaded_entry(run, path, root, read))
+        files.append(_loaded_entry(run, path, anchors, read))
     return files, read_instructions, switched_off
 
 
-def _loaded_entry(run: RunContext, path: Path, root: Path, read: FileRead) -> JsonObject:
+def _loaded_entry(run: RunContext, path: Path, anchors: PathAnchors, read: FileRead) -> JsonObject:
     """One loaded file: its type, loading, precedence and label; a memory topic file also carries
     its type and whether `MEMORY.md` links it."""
     topic = is_memory_recall_entry(read.file_type, path.name)
@@ -167,9 +169,7 @@ def _loaded_entry(run: RunContext, path: Path, root: Path, read: FileRead) -> Js
         "file_type": read.file_type,
         "loading": read.loading,
         "precedence": read.precedence,
-        "label": file_label(
-            read.file_type, path, relative_wire_path(str(path), root, run.home().user_home), memory_type=declared
-        ),
+        "label": file_label(read.file_type, path, path_key(str(path), anchors), memory_type=declared),
     }
     if topic:
         entry["memory_type"] = declared
@@ -200,6 +200,7 @@ def _invocable_files(
     the user, the managed settings folder and every installed, enabled plugin, each with its precedence, plugin
     id and label."""
     roots = [plugin_root for _, plugin_root in plugins]
+    anchors = run.home().anchors(root)
     entries = _skill_entry_patterns(run, root)
     found: dict[Path, JsonValue] = {}
     for file_type in SESSION_INVOCABLE_TYPES:
@@ -224,13 +225,14 @@ def _invocable_files(
             if read is None:
                 continue
             plugin = next((plugin_id for plugin_id, plugin_root in plugins if path.is_relative_to(plugin_root)), None)
-            wire = relative_wire_path(str(path), root, run.home().user_home)
             found[path] = {
                 "path": str(path),
                 "file_type": file_type,
                 "precedence": read.precedence,
                 "plugin": plugin,
-                "label": file_label(file_type, path, wire, plugin=plugin, scope=read.precedence),
+                "label": file_label(
+                    file_type, path, path_key(str(path), anchors), plugin=plugin, scope=read.precedence
+                ),
             }
     return [found[path] for path in sorted(found)]
 

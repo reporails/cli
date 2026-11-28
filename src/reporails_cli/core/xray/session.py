@@ -54,7 +54,7 @@ from reporails_cli.core.platform.dto.xray_sources import (
     WalkedListing,
     XrayPeek,
 )
-from reporails_cli.core.platform.utils.utils import relative_wire_path
+from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.core.xray.artifacts import (
     advertised_files,
     agent_file_sizes,
@@ -288,8 +288,9 @@ class XraySession:
             known = {real_path(item.path, self._root, run.expand_user) for item in listing}
             loads = unlisted_loads(self._transcript, known, self._root, run.expand_user)
             self._shown = {}
+            anchors = run.home().anchors(self._root)
             for item in (*listing, *loads):
-                self._shown.setdefault(relative_wire_path(item.path, self._root, run.home().user_home), item)
+                self._shown.setdefault(path_key(item.path, anchors), item)
         return self._shown.get(path)
 
     def acts_on(self, run: RunContext, path: str) -> bool:
@@ -536,12 +537,11 @@ class XraySession:
         settings = walked.settings if walked is not None else ()
         return Frame(
             timed[0][0] if timed else 0.0,
-            self._root,
+            run.home().anchors(self._root),
             self._findings,
             runnable_paths(files),
             agent_file_sizes(files, self._root, run.expand_user),
             live,
-            run.home().user_home,
             run.expand_user,
             run.claude().mcp_declarations(self._root, plugins),
             run.claude().mcp_turned_off(self._root),

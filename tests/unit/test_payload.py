@@ -25,9 +25,11 @@ from reporails_cli.core.platform.dto.ruleset import (
     RulesetMap,
     RulesetSummary,
 )
+from reporails_cli.core.platform.dto.run import PathAnchors
 
 _ROOT = Path("/tmp/reporails-test-root")
 _HOME = Path("/tmp/reporails-test-home")
+_ANCHORS = PathAnchors(_ROOT, (_HOME,))
 
 
 def _atom(idx: int, charge: int = 1, has_emb: bool = True) -> Atom:
@@ -90,7 +92,7 @@ class TestProjectionShape:
     @pytest.mark.subsys_server
     def test_text_fields_dropped(self) -> None:
         rm = _ruleset(n_atoms=2)
-        proj = project_payload(rm, _ROOT, _HOME)
+        proj = project_payload(rm, _ANCHORS)
         for atom in proj["atoms"]:
             assert "text" not in atom
             assert "plain_text" not in atom
@@ -103,7 +105,7 @@ class TestProjectionShape:
         # Clustering is retired: the wire ships no per-atom cluster id (`k`) and
         # no clusters block.
         rm = _ruleset(n_atoms=3)
-        proj = project_payload(rm, _ROOT, _HOME)
+        proj = project_payload(rm, _ANCHORS)
         assert "clusters" not in proj
         for atom in proj["atoms"]:
             assert "k" not in atom
@@ -112,7 +114,7 @@ class TestProjectionShape:
     @pytest.mark.subsys_server
     def test_inline_tokens_become_counts(self) -> None:
         rm = _ruleset(n_atoms=3)
-        proj = project_payload(rm, _ROOT, _HOME)
+        proj = project_payload(rm, _ANCHORS)
         for atom in proj["atoms"]:
             assert "il" not in atom
             assert isinstance(atom.get("nb"), int)
@@ -124,7 +126,7 @@ class TestProjectionShape:
     @pytest.mark.subsys_server
     def test_inline_counts_match_source(self) -> None:
         rm = _ruleset(n_atoms=4)
-        proj = project_payload(rm, _ROOT, _HOME)
+        proj = project_payload(rm, _ANCHORS)
         for src, atom in zip(rm.atoms, proj["atoms"], strict=True):
             assert atom["nb"] == len(src.named_tokens)
             assert atom["ib"] == len(src.italic_tokens)
@@ -137,7 +139,7 @@ class TestProjectionShape:
         # The per-atom int8 topic vector rides the wire as `e` (unsigned bytes,
         # one per dim — 384). Prototype cosine (`ps`) is not projected.
         rm = _ruleset(n_atoms=1)
-        proj = project_payload(rm, _ROOT, _HOME)
+        proj = project_payload(rm, _ANCHORS)
         assert isinstance(proj["atoms"][0]["e"], bytes)
         assert len(proj["atoms"][0]["e"]) == 384
         assert "ps" not in proj["atoms"][0]
@@ -150,14 +152,14 @@ class TestProjectionShape:
         # ships no `e` field, so the projected key and the size estimate agree.
         rm = _ruleset(n_atoms=1)
         rm.atoms[0].embedding_int8 = empty  # type: ignore[assignment]
-        proj = project_payload(rm, _ROOT, _HOME)
+        proj = project_payload(rm, _ANCHORS)
         assert "e" not in proj["atoms"][0]
 
     @pytest.mark.unit
     @pytest.mark.subsys_server
     def test_schema_version_is_the_current_wire_version(self) -> None:
         rm = _ruleset()
-        proj = project_payload(rm, _ROOT, _HOME)
+        proj = project_payload(rm, _ANCHORS)
         assert proj["schema_version"] == str(WIRE_SCHEMA_VERSION)
 
 
@@ -184,7 +186,7 @@ class TestNegativeSectionKey:
         )
         read_negative_headings(list(atoms))
         rm.atoms = atoms
-        return project_payload(rm, _ROOT, _HOME)["atoms"]
+        return project_payload(rm, _ANCHORS)["atoms"]
 
     @pytest.mark.unit
     @pytest.mark.subsys_server
@@ -217,7 +219,7 @@ class TestWirePayloadPrivacy:
     @pytest.mark.subsys_server
     def test_description_never_crosses_the_wire(self) -> None:
         rm = _ruleset(n_atoms=1, n_files=2)
-        proj = project_payload(rm, _ROOT, _HOME)
+        proj = project_payload(rm, _ANCHORS)
         assert proj["files"], "fixture produced no file records"
         for fd in proj["files"]:
             assert "description" not in fd
@@ -251,7 +253,7 @@ class TestWirePayloadPrivacy:
             atoms=(),
             summary=RulesetSummary(n_atoms=0, n_charged=0, n_neutral=0),
         )
-        proj = project_payload(rm, Path("/home/user/project"), Path("/home/user"))
+        proj = project_payload(rm, PathAnchors(Path("/home/user/project"), (Path("/home/user"),)))
         paths = [fd["path"] for fd in proj["files"]]
         assert paths == ["CLAUDE.md", ".claude/agents/foo.md", "tests/CLAUDE.md"]
         for p in paths:
@@ -280,7 +282,7 @@ class TestWirePayloadPrivacy:
             atoms=(),
             summary=RulesetSummary(n_atoms=0, n_charged=0, n_neutral=0),
         )
-        proj = project_payload(rm, Path("/home/user/project"), Path("/home/user"))
+        proj = project_payload(rm, PathAnchors(Path("/home/user/project"), (Path("/home/user"),)))
         assert proj["files"][0]["path"] == "CLAUDE.md"
 
     @pytest.mark.unit
@@ -310,7 +312,7 @@ class TestWirePayloadPrivacy:
             atoms=(),
             summary=RulesetSummary(n_atoms=0, n_charged=0, n_neutral=0),
         )
-        proj = project_payload(rm, Path("/home/user/project"), Path("/home/user"))
+        proj = project_payload(rm, PathAnchors(Path("/home/user/project"), (Path("/home/user"),)))
         paths = [fd["path"] for fd in proj["files"]]
         assert paths == [".claude/rules/a.md", ".claude/rules/b.md"]
 
@@ -339,7 +341,7 @@ class TestWirePayloadPrivacy:
             atoms=(),
             summary=RulesetSummary(n_atoms=0, n_charged=0, n_neutral=0),
         )
-        proj = project_payload(rm, Path("/home/user/project"), Path("/home/user"))
+        proj = project_payload(rm, PathAnchors(Path("/home/user/project"), (Path("/home/user"),)))
         path = proj["files"][0]["path"]
         assert path == "~/.claude/CLAUDE.md"
         assert "user" not in path  # the literal `~` stands in for the home directory, never the username
@@ -370,7 +372,7 @@ class TestWirePayloadPrivacy:
             summary=RulesetSummary(n_atoms=0, n_charged=0, n_neutral=0),
         )
         root = Path("/home/user/project")
-        mapped = [fd["path"] for fd in project_payload(rm, root, _HOME)["files"]]
+        mapped = [fd["path"] for fd in project_payload(rm, PathAnchors(root, (_HOME,)))["files"]]
         local = [
             LocalEntry(
                 rule="CORE:G:0005",
@@ -385,7 +387,7 @@ class TestWirePayloadPrivacy:
                 severity="warning",
             ),
         ]
-        fields = project_local(local, mapped, root, _HOME)
+        fields = project_local(local, mapped, PathAnchors(root, (_HOME,)))
         # Names an already-mapped file: reuses that file's index rather than a fresh
         # local_files slot — the two must stay one file, not become two.
         assert fields["local"][0]["f"] == 1
@@ -423,7 +425,7 @@ class TestWirePayloadPrivacy:
             atoms=(),
             summary=RulesetSummary(n_atoms=0, n_charged=0, n_neutral=0),
         )
-        mapped = [fd["path"] for fd in project_payload(rm, root, _HOME)["files"]]
+        mapped = [fd["path"] for fd in project_payload(rm, PathAnchors(root, (_HOME,)))["files"]]
         assert mapped == ["CLAUDE.md", "tests/CLAUDE.md"]
         local = [
             LocalEntry(
@@ -433,7 +435,7 @@ class TestWirePayloadPrivacy:
                 severity="error",
             ),
         ]
-        fields = project_local(local, mapped, root, _HOME)
+        fields = project_local(local, mapped, PathAnchors(root, (_HOME,)))
         assert fields["local"][0]["f"] == 1  # `tests/CLAUDE.md`, never index 0 (`CLAUDE.md`)
         assert "local_files" not in fields  # the file is already mapped — no new slot
 
@@ -455,7 +457,7 @@ class TestEncoding:
     @pytest.mark.subsys_server
     def test_leading_version_byte(self) -> None:
         rm = _ruleset(n_atoms=1)
-        encoded = encode_msgpack(project_payload(rm, _ROOT, _HOME))
+        encoded = encode_msgpack(project_payload(rm, _ANCHORS))
         assert encoded[0] == 5
         assert encoded[0] == WIRE_SCHEMA_VERSION
 
@@ -463,7 +465,7 @@ class TestEncoding:
     @pytest.mark.subsys_server
     def test_round_trip_decode(self) -> None:
         rm = _ruleset(n_atoms=2, n_files=1)
-        proj = project_payload(rm, _ROOT, _HOME)
+        proj = project_payload(rm, _ANCHORS)
         encoded = encode_msgpack(proj)
         decoded = msgpack.unpackb(encoded[1:], raw=False)
         assert decoded["schema_version"] == "5"
@@ -475,23 +477,23 @@ class TestEncoding:
 
 class TestRootHasNoCwdFallback:
     """`project_payload`/`project_local` never fall back to `Path.cwd()` — a caller that
-    forgets `root` gets a loud `TypeError`, not a silent wrong-root payload."""
+    forgets `anchors` gets a loud `TypeError`, not a silent wrong-root payload."""
 
     @pytest.mark.unit
     @pytest.mark.subsys_server
-    def test_project_payload_root_is_a_required_argument(self) -> None:
+    def test_project_payload_anchors_is_a_required_argument(self) -> None:
         import inspect
 
         sig = inspect.signature(project_payload)
-        assert sig.parameters["root"].default is inspect.Parameter.empty
+        assert sig.parameters["anchors"].default is inspect.Parameter.empty
 
     @pytest.mark.unit
     @pytest.mark.subsys_server
-    def test_project_local_root_is_a_required_argument(self) -> None:
+    def test_project_local_anchors_is_a_required_argument(self) -> None:
         import inspect
 
         sig = inspect.signature(project_local)
-        assert sig.parameters["root"].default is inspect.Parameter.empty
+        assert sig.parameters["anchors"].default is inspect.Parameter.empty
 
     @pytest.mark.unit
     @pytest.mark.subsys_server
@@ -527,7 +529,7 @@ class TestLeadInKey:
             a.file_path = "CLAUDE.md"
         rm = _ruleset(0)
         rm.atoms = tuple(atoms)
-        wire = project_payload(rm, _ROOT, _HOME)["atoms"]
+        wire = project_payload(rm, _ANCHORS)["atoms"]
         return [(a.text, bool(w.get("li"))) for a, w in zip(atoms, wire, strict=True)]
 
     @pytest.mark.unit
@@ -614,7 +616,7 @@ def test_file_projection_scalar_fields_snapshot() -> None:
         atoms=(),
         summary=RulesetSummary(n_atoms=0, n_charged=0, n_neutral=0),
     )
-    entry = project_payload(rmap, _ROOT, _HOME)["files"][0]
+    entry = project_payload(rmap, _ANCHORS)["files"][0]
     assert entry == {
         "path": "a.md",
         "content_hash": "sha256:ab",

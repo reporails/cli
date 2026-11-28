@@ -19,6 +19,7 @@ from reporails_cli.core.mapper.parse import tokenize
 from reporails_cli.core.platform.adapters.payload import project_payload
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.ruleset import LIST_OBJECT_ROLE, Atom, FileRecord, RulesetMap
+from reporails_cli.core.platform.dto.run import PathAnchors
 from tests.fake_models import no_models
 
 _CHARGE = {1: "DIRECTIVE", -1: "CONSTRAINT", 0: "NEUTRAL"}
@@ -186,4 +187,5 @@ def test_the_charge_stage_reads_a_lead_in_and_its_list_as_one_instruction() -> N
         files=(FileRecord(path="/p/a.md", content_hash="sha256:x"),),
         atoms=tuple(atoms),
     )
-    assert [a["line"] for a in project_payload(ruleset_map, Path("/p"), Path("/nonexistent-home"))["atoms"]] == [1, 7]
+    sent = project_payload(ruleset_map, PathAnchors(Path("/p"), (Path("/nonexistent-home"),)))
+    assert [a["line"] for a in sent["atoms"]] == [1, 7]

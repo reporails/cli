@@ -1,0 +1,94 @@
+"""The key a finding path is reported under: project-relative, then `~/` under any home spelling, then as given."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.dto.run import PathAnchors
+from reporails_cli.core.platform.utils.utils import home_key, path_key
+
+pytestmark = [pytest.mark.unit, pytest.mark.subsys_classify]
+
+
+@pytest.fixture
+def home_and_alias(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
+    """`(resolved home, written home)`: a home folder the environment spells through a symlink."""
+    real = (tmp_path / "real").resolve()
+    (real / "home").mkdir(parents=True)
+    alias = tmp_path / "alias"
+    alias.symlink_to(real, target_is_directory=True)
+    monkeypatch.setenv("HOME", str(alias / "home"))
+    monkeypatch.setenv("USERPROFILE", str(alias / "home"))
+    return real / "home", alias / "home"
+
+
+def _anchors(root: Path) -> PathAnchors:
+    return RunContext().home().anchors(root)
+
+
+def test_the_anchors_hold_the_root_and_the_home_spelled_resolved_first(home_and_alias: tuple[Path, Path]) -> None:
+    home, written = home_and_alias
+    anchors = _anchors(Path("/proj"))
+    assert anchors.root == Path("/proj")
+    assert anchors.homes == (home, written)
+
+
+def test_a_path_in_the_project_is_named_relative_to_it(tmp_path: Path) -> None:
+    anchors = _anchors(tmp_path)
+    assert path_key(str(tmp_path / ".claude" / "rules" / "a.md"), anchors) == ".claude/rules/a.md"
+    assert path_key(str(tmp_path), anchors) == "."
+
+
+def test_a_relative_path_is_named_as_a_project_path(tmp_path: Path) -> None:
+    anchors = _anchors(tmp_path)
+    assert path_key("CLAUDE.md", anchors) == "CLAUDE.md"
+    assert path_key("./sub//a.md", anchors) == "sub/a.md"
+
+
+@pytest.mark.parametrize("spelling", ["resolved", "written"])
+def test_a_path_in_the_home_folder_is_named_with_a_tilde_whichever_way_it_is_spelled(
+    tmp_path: Path, home_and_alias: tuple[Path, Path], spelling: str
+) -> None:
+    home = dict(zip(("resolved", "written"), home_and_alias, strict=True))[spelling]
+    anchors = _anchors(tmp_path / "project")
+    assert path_key(str(home / ".claude" / "CLAUDE.md"), anchors) == "~/.claude/CLAUDE.md"
+    assert home_key(home / ".claude" / "CLAUDE.md", anchors) == "~/.claude/CLAUDE.md"
+
+
+def test_the_project_wins_over_the_home_folder_it_sits_in(home_and_alias: tuple[Path, Path]) -> None:
+    home, _written = home_and_alias
+    anchors = _anchors(home / "project")
+    assert path_key(str(home / "project" / "CLAUDE.md"), anchors) == "CLAUDE.md"
+    assert home_key(home / "project" / "CLAUDE.md", anchors) == "~/project/CLAUDE.md"
+
+
+def test_a_path_outside_the_project_and_the_home_folder_is_named_as_given(
+    tmp_path: Path, home_and_alias: tuple[Path, Path]
+) -> None:
+    home, _written = home_and_alias
+    anchors = _anchors(tmp_path / "project")
+    elsewhere = str(home.parent / "elsewhere.md")
+    assert path_key(elsewhere, anchors) == elsewhere
+    assert path_key("~/x", anchors) == "~/x"
+    assert path_key("/elsewhere/x.md", anchors) == "/elsewhere/x.md"
+    assert home_key(home.parent / "elsewhere.md", anchors) is None
+
+
+def test_a_path_with_no_project_is_named_as_written(tmp_path: Path) -> None:
+    assert path_key(str(tmp_path / "a.md"), None) == (tmp_path / "a.md").as_posix()
+    assert path_key("./sub//a.md", None) == "sub/a.md"
+
+
+def test_the_key_of_a_path_makes_no_file_system_call(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    anchors = _anchors(tmp_path)
+
+    def refuse(self: Path, strict: bool = False) -> Path:
+        raise AssertionError("the path key resolved a path")
+
+    monkeypatch.setattr(Path, "resolve", refuse)
+    assert path_key(str(tmp_path / "a.md"), anchors) == "a.md"
+    assert path_key("/elsewhere/a.md", anchors) == "/elsewhere/a.md"
+    assert home_key(tmp_path / "a.md", anchors) is None

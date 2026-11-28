@@ -374,9 +374,8 @@ def test_a_finding_on_an_imported_instruction_names_its_file_and_line(tmp_path: 
             ),
         )
     )
-    messages = [
-        d.message for d in name_imported_instructions(RunContext(), report, rmap, tmp_path).per_file[0].diagnostics
-    ]
+    named = name_imported_instructions(RunContext(), report, rmap, RunContext().home().anchors(tmp_path))
+    messages = [d.message for d in named.per_file[0].diagnostics]
     assert messages == [
         brief,
         f'{brief} (from docs/style.md:3: "Use `pnpm` for installs.")',

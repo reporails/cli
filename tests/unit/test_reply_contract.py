@@ -16,6 +16,7 @@ from reporails_cli.core.platform.dto.diagnostics import FindingItem, RulesetRepo
 from reporails_cli.core.platform.dto.models import LocalEntry
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.policy.local_entries import local_entries
 from reporails_cli.core.platform.runtime.merger import merge_results
 from reporails_cli.formatters import json as json_formatter
@@ -228,7 +229,7 @@ def test_blank_impact_tier_carries_no_leverage_key(tmp_path: Path) -> None:
 @pytest.mark.subsys_api
 def test_request_carries_no_summary() -> None:
     ruleset_map = RulesetMap(schema_version="4", embedding_model="m", generated_at="t", files=(), atoms=())
-    payload = project_payload(ruleset_map, Path("/proj"), Path("/nonexistent-home"))
+    payload = project_payload(ruleset_map, PathAnchors(Path("/proj"), (Path("/nonexistent-home"),)))
     assert "summary" not in payload
 
 

@@ -1126,7 +1126,7 @@ class TestDisplayScoreHelper:
             quality=None,
         )
 
-        assert display_score(result, target, tmp_path, home=RunContext().home().user_home) == 4.2
+        assert display_score(result, target, RunContext().home().anchors(tmp_path)) == 4.2
 
     @pytest.mark.e2e
     @pytest.mark.subsys_server
@@ -1142,7 +1142,7 @@ class TestDisplayScoreHelper:
             quality=SimpleNamespace(display_score=6.5),
         )
 
-        assert display_score(result, target, tmp_path, home=RunContext().home().user_home) == 6.5
+        assert display_score(result, target, RunContext().home().anchors(tmp_path)) == 6.5
 
 
 # ---------------------------------------------------------------------------

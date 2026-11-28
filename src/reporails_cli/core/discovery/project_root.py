@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 from reporails_cli.core.discovery.agent_config import bundled_file_types
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_object, pattern_list
-from reporails_cli.core.platform.utils.utils import home_folder, is_rooted_pattern
+from reporails_cli.core.platform.utils.utils import is_rooted_pattern
 
 if TYPE_CHECKING:
     from reporails_cli.core.platform.config.run_context import RunContext
@@ -87,4 +87,4 @@ def user_level_agent_dir(run: RunContext, target: Path) -> Path | None:
     outermost = outermost_agent_dir(run, target)
     if outermost is None:
         return None
-    return outermost if outermost.parent.resolve() == home_folder(run.home().user_home) else None
+    return outermost if outermost.parent.resolve() == run.home().anchors(target).home else None

@@ -2,8 +2,9 @@
 
 Two rules, pure `ast`, over every `src/reporails_cli/core/**/*.py` outside `core/platform/adapters/`:
 
-- F1 stray file I/O: a content, tree-change or listing call in a module not in `_FILE_OWNERS`.
-- F2 stale owner: a `_FILE_OWNERS` module (or a missing file) with no such call.
+- F1 stray file I/O: a content, tree-change or listing call in a module not in `FILE_OWNERS`
+  (the table lives in `scripts/call_shape.py`).
+- F2 stale owner: a `FILE_OWNERS` module (or a missing file) with no such call.
 
 Detected calls:
 
@@ -38,8 +39,8 @@ follow (`_o = open` is seen at the assignment, a later `_o(p)` is not a separate
 `p.open`, `p.glob` or `p.walk` referenced without a call.
 
 The floor checks which module a call is in, not what the call touches: file I/O inside a module listed in
-`_FILE_OWNERS` is not checked against that owner's file family. Owners do I/O by design, and the
-`_FILE_OWNERS` value is documentation, not a constraint.
+`FILE_OWNERS` is not checked against that owner's file family. Owners do I/O by design, and the
+`FILE_OWNERS` value is documentation, not a constraint.
 
 No exception list beyond the owner table. The scanners take the source files and their root, so the
 planted tests below run the same code on tmp files.
@@ -48,6 +49,7 @@ planted tests below run the same code on tmp files.
 from __future__ import annotations
 
 import ast
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -58,40 +60,13 @@ from tests.unit.architecture._module_aliases import module_names
 pytestmark = pytest.mark.architecture
 
 ROOT = Path(__file__).resolve().parent.parent.parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from call_shape import FILE_OWNERS  # noqa: E402
+
 SRC = ROOT / "src" / "reporails_cli"
 CORE = SRC / "core"
 ADAPTERS = "platform/adapters/"
-
-# "<path under core/>" -> "<the file family it owns>"
-_FILE_OWNERS: dict[str, str] = {
-    "discovery/walk.py": "listing the project tree: walks, globs, directory entries",
-    "platform/utils/file_read.py": "a file's text, bytes or head",
-    "platform/utils/utils.py": "JSON written atomically",
-    "heal/file_io.py": "heal's reads and writes of project files",
-    "heal/record.py": "heal records",
-    "cache/removal.py": "the global cache folder",
-    "mapper/map_cache.py": "map cache files",
-    "mapper/full_map_cache.py": "full map cache files",
-    "mapper/graph_hash.py": "graph hash files",
-    "mapper/serialize.py": "map files",
-    "mapper/model_fetch.py": "the model set on disk: staging, swap, locks",
-    "mapper/daemon.py": "the daemon's runtime files: pid, lock, socket path",
-    "eventbus/store.py": "session logs",
-    "eventbus/tail.py": "session logs",
-    "eventbus/session_lookup.py": "transcripts",
-    "eventbus/transcript.py": "transcripts",
-    "xray/pages.py": "page records",
-    "platform/config/config.py": "user config",
-    "platform/config/credentials.py": "credentials",
-    "platform/config/claude_settings.py": "Claude Code settings",
-    "platform/rules/registry.py": "the rules tree",
-    "platform/rules/rules_query.py": "the rules tree",
-    "classify/stopwords_sync.py": "rule word-list files",
-    "lint/rule_scaffold.py": "new rule folders",
-    "lint/harness.py": "the `ails test` fixture workspace",
-    "install/self_update.py": "installed distribution metadata",
-    "platform/utils/version.py": "installed distribution metadata",
-}
 
 _CONTENT_ATTRS = {"open", "read_text", "read_bytes", "write_text", "write_bytes"}
 _TREE_ATTRS = {"mkdir", "unlink", "rmdir", "touch", "rename", "symlink_to", "hardlink_to", "chmod"}
@@ -242,16 +217,16 @@ def _core_files() -> list[Path]:
 
 
 def test_file_io_only_in_the_named_owners() -> None:
-    """F1: no content, tree-change or listing call under core/ outside `_FILE_OWNERS`."""
-    found = stray_io_violations(_core_files(), CORE, _FILE_OWNERS)
+    """F1: no content, tree-change or listing call under core/ outside `FILE_OWNERS`."""
+    found = stray_io_violations(_core_files(), CORE, FILE_OWNERS)
     lines = [f"{len(found)} F1 violation(s): move the call into its file family's owner"]
     lines.extend(f"  {v.detail}" for v in found)
     assert not found, "\n".join(lines)
 
 
 def test_every_file_owner_still_does_file_io() -> None:
-    """F2: every `_FILE_OWNERS` module holds a file-I/O call."""
-    found = stale_owner_violations(_core_files(), CORE, _FILE_OWNERS)
+    """F2: every `FILE_OWNERS` module holds a file-I/O call."""
+    found = stale_owner_violations(_core_files(), CORE, FILE_OWNERS)
     lines = [f"{len(found)} F2 violation(s): drop the stale owner row"]
     lines.extend(f"  {v.detail}" for v in found)
     assert not found, "\n".join(lines)

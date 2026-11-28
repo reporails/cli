@@ -32,7 +32,7 @@ from reporails_cli.core.platform.utils.hook_config import (
     hook_sites,
     read_hook_config,
 )
-from reporails_cli.core.platform.utils.utils import relative_wire_path
+from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.core.xray.derive import frame_time, real_path, tokens_of
 from reporails_cli.core.xray.vocabulary import HOOK_STATUS_TEXT
 
@@ -97,10 +97,10 @@ def _declared_hooks(run: RunContext, artifacts: Sequence[XrayArtifact], frame: F
     turned_off: Callable[[Path], Path | None] | None = None
     for path, real, config in _hook_configs(artifacts, frame.root, frame.expand_user, frame.settings_files):
         turned_off = turned_off or run.claude().hooks_switch(frame.root)
-        wire = relative_wire_path(path, frame.root, frame.home)
+        wire = path_key(path, frame.anchors)
         plugin = _plugin_root(real)
         off = turned_off(real)
-        off_wire = None if off is None else relative_wire_path(str(off), frame.root, frame.home)
+        off_wire = None if off is None else path_key(str(off), frame.anchors)
         for site in hook_sites(config.data):
             command = as_str(site.handler.get("command"))
             if command:

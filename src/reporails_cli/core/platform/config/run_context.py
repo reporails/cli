@@ -40,6 +40,7 @@ from reporails_cli.core.platform.dto.discovery import DetectedAgent
 from reporails_cli.core.platform.dto.ports import GitIgnored
 from reporails_cli.core.platform.dto.results import ConfiguredRoot, GlobalConfig, ProjectConfig
 from reporails_cli.core.platform.dto.run import HomePaths, RunEnvironment
+from reporails_cli.core.platform.utils.utils import spell_home
 
 # Seconds the mapper daemon idles before it stops when `AILS_DAEMON_IDLE_S` names none.
 _DEFAULT_DAEMON_IDLE_S = 1800
@@ -120,8 +121,9 @@ class RunContext:
     def home(self) -> HomePaths:
         """The user's home folder and the folders the run keeps files under, read on first use."""
         if self._home is None:
+            user_home = get_user_home()
             self._home = HomePaths(
-                user_home=get_user_home(),
+                user_home=user_home,
                 reporails_home=get_reporails_home(),
                 cache_dir=get_global_cache_dir(),
                 daemon_dir=get_daemon_dir(),
@@ -130,6 +132,7 @@ class RunContext:
                 xray_pages_dir=get_xray_pages_dir(),
                 claude_plugins_dir=claude_plugins_dir(),
                 global_config_path=get_global_config_path(),
+                user_home_spellings=spell_home(user_home),
             )
         return self._home
 

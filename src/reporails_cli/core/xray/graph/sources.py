@@ -19,7 +19,7 @@ from reporails_cli.core.platform.dto.xray_sources import (
     SourceEntry,
     XrayArtifact,
 )
-from reporails_cli.core.platform.utils.utils import relative_wire_path
+from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.core.xray.artifacts import is_actionable, left_out_files, unlisted_loads, winners
 from reporails_cli.core.xray.derive import count_for, file_size, real_path, tokens_est_of
 from reporails_cli.core.xray.graph.hook_sources import hook_sources
@@ -63,10 +63,10 @@ def _unlisted_loads(
     """A source for each loaded instruction file the listing does not hold; one inside the project can be checked,
     and carries the config values that keep it out of a project-wide check."""
     items = unlisted_loads(records, known, frame.root, frame.expand_user)
-    left_out = left_out_files(run, items, frame.root)
+    left_out = left_out_files(run, items, frame.anchors)
     return [
         SourceEntry(
-            wire := relative_wire_path(item.path, frame.root, frame.home),
+            wire := path_key(item.path, frame.anchors),
             SOURCE_KIND_OF_ARTIFACT[item.kind],
             wire,
             wire,

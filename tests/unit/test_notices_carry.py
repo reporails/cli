@@ -28,6 +28,7 @@ from reporails_cli.core.platform.dto.pipeline import AssembleInputs, LeftOut, Sc
 from reporails_cli.core.platform.dto.platform import CombinedResult, ServerReply
 from reporails_cli.core.platform.dto.results import ProjectConfig
 from reporails_cli.core.platform.dto.ruleset import RulesetMap, RulesetSummary
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.formatters import json as json_formatter
 from reporails_cli.interfaces.cli.main import app
 from reporails_cli.interfaces.mcp import tools
@@ -89,7 +90,7 @@ def _lint(status: int, body: Any, headers: dict[str, str], *, key: str = "") -> 
     ):
         client = ails_client("https://example.test", tier="pro")
         client.api_key = key
-        return client.lint(_map(), root=Path("/tmp/notices-carry-root"), home=Path("/nonexistent-home"))
+        return client.lint(_map(), anchors=PathAnchors(Path("/tmp/notices-carry-root"), (Path("/nonexistent-home"),)))
 
 
 def _ok_body() -> dict[str, Any]:

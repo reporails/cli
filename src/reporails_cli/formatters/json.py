@@ -27,8 +27,9 @@ from reporails_cli.core.platform.dto.heal import HealRegression
 from reporails_cli.core.platform.dto.models import CATEGORY_CODES, Level
 from reporails_cli.core.platform.dto.platform import CombinedResult, Omissions
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.dto.targets import TargetReport, UnevaluatedTarget
-from reporails_cli.core.platform.runtime.merger import normalize_finding_path
+from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.formatters.text.display_constants import skill_lookup
 from reporails_cli.formatters.text.funnel_cta import plain_cta
 from reporails_cli.formatters.text.scorecard import compute_surface_scores
@@ -61,7 +62,7 @@ def _category_for_rule(rule_id: str) -> str:
     return category.value if category else ""
 
 
-def _regime_by_file(result: CombinedResult, project_root: Path, home: Path) -> dict[str, JsonObject]:
+def _regime_by_file(result: CombinedResult, anchors: PathAnchors) -> dict[str, JsonObject]:
     """Build a file-keyed map of the per-file triage tier token.
 
     Keyed by project-relative path; empty for offline runs.
@@ -73,7 +74,7 @@ def _regime_by_file(result: CombinedResult, project_root: Path, home: Path) -> d
         if regime is not None:
             # Key by the same project-relative form the `files` dict uses
             # (findings are already normalized; server `per_file` is absolute).
-            out[normalize_finding_path(fa.file, project_root, home=home)] = {
+            out[path_key(fa.file, anchors)] = {
                 "triage_tier": regime.tier.value,
             }
     return out
@@ -96,7 +97,7 @@ def _file_entry(findings: list[JsonValue], regime: JsonObject | None) -> JsonObj
     return entry
 
 
-def _format_workflow(wf: RemediationWorkflow, project_root: Path, home: Path) -> JsonObject:
+def _format_workflow(wf: RemediationWorkflow, anchors: PathAnchors) -> JsonObject:
     """Serialize the remediation location index for agent consumption.
 
     Each location is a harness element (the root main file, a skill dir, an agent file, a
@@ -114,7 +115,7 @@ def _format_workflow(wf: RemediationWorkflow, project_root: Path, home: Path) ->
     """
 
     def _rel(path: str) -> str:
-        return normalize_finding_path(path, project_root, home=home) if path else path
+        return path_key(path, anchors) if path else path
 
     def _expect(expect: JsonObject) -> JsonObject:
         return {
@@ -239,7 +240,7 @@ class _NotStated(Enum):
 _MAP_NOT_STATED = _NotStated.MAP_NOT_STATED
 
 
-def _finding_entry(f: FindingItem, project_root: Path, home: Path) -> JsonObject:
+def _finding_entry(f: FindingItem, anchors: PathAnchors) -> JsonObject:
     """One finding as its per-file JSON entry.
 
     `leverage` is additive (raw `severity` is unchanged — the machine baseline); it appears only
@@ -268,7 +269,7 @@ def _finding_entry(f: FindingItem, project_root: Path, home: Path) -> JsonObject
     if f.convention:
         entry["convention"] = True
     if f.partner_file:
-        entry["partner_file"] = normalize_finding_path(f.partner_file, project_root, home=home)
+        entry["partner_file"] = path_key(f.partner_file, anchors)
     if f.partner_line is not None:
         entry["partner_line"] = f.partner_line
     if f.overlap_pct is not None:
@@ -302,20 +303,18 @@ def _surface_health(
     run: RunContext,
     result: CombinedResult,
     ruleset_map: RulesetMap | None,
-    root: Path,
+    anchors: PathAnchors,
     file_type_by_path: dict[str, str] | None,
 ) -> list[JsonValue]:
     """The per-surface score rows of a combined result."""
 
-    home = run.home().user_home
     surfaces = compute_surface_scores(
         agent_surface_tables(run),
         result,
-        root,
-        home,
+        anchors,
         ruleset_map=ruleset_map,
         file_type_by_path=file_type_by_path,
-        skill_of=skill_lookup(run, ruleset_map, root, home),
+        skill_of=skill_lookup(run, ruleset_map, anchors),
     )
     return [
         {
@@ -346,12 +345,12 @@ def _not_evaluated_items(
     return items
 
 
-def _files_block(result: CombinedResult, project_root: Path, home: Path) -> JsonObject:
+def _files_block(result: CombinedResult, anchors: PathAnchors) -> JsonObject:
     """Findings grouped by file for agent consumption (agents work file-by-file), most findings first."""
     by_file: dict[str, list[JsonValue]] = {}
     for f in result.findings:
-        by_file.setdefault(f.file, []).append(_finding_entry(f, project_root, home))
-    regime_by_file = _regime_by_file(result, project_root, home)
+        by_file.setdefault(f.file, []).append(_finding_entry(f, anchors))
+    regime_by_file = _regime_by_file(result, anchors)
     return {
         fp: _file_entry(findings, regime_by_file.get(fp))
         for fp, findings in sorted(by_file.items(), key=lambda x: -len(x[1]))
@@ -386,7 +385,7 @@ def format_combined_result(
         Dict with findings, stats, compliance, tier, category info.
     """
 
-    home = run.home().user_home
+    anchors = run.home().anchors(project_root)
 
     # A project with no instruction files (level L0) has nothing to map: that is an empty run,
     # not a failed one.
@@ -420,14 +419,14 @@ def format_combined_result(
             {"file": r.file, "score_before": r.score_before, "score_after": r.score_after, "rules": dict(r.rules)}
             for r in heal_regressions
         ],
-        "file_scores": dict(file_scores(result, project_root, home).items()),
-        "files": _files_block(result, project_root, home),
+        "file_scores": dict(file_scores(result, anchors).items()),
+        "files": _files_block(result, anchors),
         "stats": {k: v for k, v in asdict(result.stats).items() if k != "agents"},  # `agents` is text-summary only
     }
     data.update(_cross_file_blocks(result))
     if result.hints:
         data["pro"] = _pro_summary(result.hints)
-    surfaces = _surface_health(run, result, mapped, project_root, file_type_by_path)
+    surfaces = _surface_health(run, result, mapped, anchors, file_type_by_path)
     if surfaces:
         data["surface_health"] = surfaces
     data["top_rules"] = _aggregate_top_rules(result.findings)
@@ -437,7 +436,7 @@ def format_combined_result(
     # paid result ("nothing to rewrite"), not the absence of the paid feature.
     workflow = result.reply.workflow
     if workflow is not None:
-        data["workflow"] = _format_workflow(workflow, project_root, home)
+        data["workflow"] = _format_workflow(workflow, anchors)
     return data
 
 

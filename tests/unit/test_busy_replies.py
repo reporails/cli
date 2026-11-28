@@ -13,6 +13,7 @@ import pytest
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FunnelError
 from reporails_cli.core.platform.dto.ruleset import FileRecord, RulesetMap, RulesetSummary
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.policy.preflight import parse_error_body
 from reporails_cli.formatters.json import format_server_error
 from reporails_cli.formatters.text import display
@@ -65,7 +66,7 @@ def _lint(post: Any) -> FunnelError:
         patch("httpx.post", side_effect=post),
     ):
         response = ails_client("https://example.test", tier="pro").lint(
-            _map(), root=_ROOT, home=Path("/nonexistent-home")
+            _map(), anchors=PathAnchors(_ROOT, (Path("/nonexistent-home"),))
         )
     assert response.funnel_error is not None
     return response.funnel_error

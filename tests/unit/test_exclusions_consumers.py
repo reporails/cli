@@ -158,8 +158,8 @@ def _route_fixture(tmp_path: Path) -> tuple[Path, int, int]:
     )
     return (
         project,
-        len(project_payload(with_ext, project, Path("/nonexistent-home"))["atoms"]),
-        len(project_payload(alone, project, Path("/nonexistent-home"))["atoms"]),
+        len(project_payload(with_ext, RunContext().home().anchors(project))["atoms"]),
+        len(project_payload(alone, RunContext().home().anchors(project))["atoms"]),
     )
 
 
@@ -180,7 +180,7 @@ def test_route_names_the_folder_whose_exclusion_brings_the_next_run_under_the_ca
         models=no_models(),
         stamp=MapStamp(),
     )
-    err = preflight.preflight_oversized(project_payload(both, project, Path("/nonexistent-home")), has_api_key=False)
+    err = preflight.preflight_oversized(project_payload(both, RunContext().home().anchors(project)), has_api_key=False)
     assert err is not None
     assert err.exclude_route == ("ext",)
     # The next run, with `ext` left out, checks CLAUDE.md alone (the import still counts inside it).
@@ -193,7 +193,9 @@ def test_route_names_the_folder_whose_exclusion_brings_the_next_run_under_the_ca
         stamp=MapStamp(),
     )
     assert (
-        preflight.preflight_oversized(project_payload(next_run, project, Path("/nonexistent-home")), has_api_key=False)
+        preflight.preflight_oversized(
+            project_payload(next_run, RunContext().home().anchors(project)), has_api_key=False
+        )
         is None
     )
 
@@ -212,6 +214,6 @@ def test_spliced_bulk_alone_over_the_cap_names_no_folder(tmp_path: Path, monkeyp
         models=no_models(),
         stamp=MapStamp(),
     )
-    err = preflight.preflight_oversized(project_payload(alone, project, Path("/nonexistent-home")), has_api_key=False)
+    err = preflight.preflight_oversized(project_payload(alone, RunContext().home().anchors(project)), has_api_key=False)
     assert err is not None
     assert err.exclude_route == ()

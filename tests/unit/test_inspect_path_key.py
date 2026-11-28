@@ -20,6 +20,7 @@ from reporails_cli.core.mapper.inspect import (
 from reporails_cli.core.platform.adapters.payload import MAX_FILE_GLOBS, project_payload
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.ruleset import FileRecord, RulesetMap, RulesetSummary
+from reporails_cli.core.platform.dto.run import PathAnchors
 
 
 def _write(root: Path, rel: str, text: str) -> Path:
@@ -148,7 +149,7 @@ def test_payload_caps_file_globs():
         atoms=(),
         summary=RulesetSummary(n_atoms=0, n_charged=0, n_neutral=0, n_topic_clusters=0),
     )
-    sent = project_payload(ruleset_map, Path("/p"), Path("/nonexistent-home"))["files"][0]
+    sent = project_payload(ruleset_map, PathAnchors(Path("/p"), (Path("/nonexistent-home"),)))["files"][0]
     assert sent["globs"] == list(globs[:MAX_FILE_GLOBS])
     assert sent["type"] == "rules"
 

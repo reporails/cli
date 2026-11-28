@@ -144,9 +144,8 @@ async def _fresh_validate_payload(
         keep_shown=partial(
             keep_target_locations,
             dirs=selection.dirs,
-            scan_root=scan_root,
+            anchors=run.home().anchors(scan_root),
             tokens=tokens,
-            home=run.home().user_home,
         )
         if selection is not None
         else None,
@@ -251,7 +250,7 @@ async def _validate_reply(
     )
 
     if state.call_count > MAX_CALLS or state.consecutive_unchanged >= MAX_UNCHANGED:
-        return await breaker_reply(state, target, scan_root, run.home().user_home)
+        return await breaker_reply(state, target, run.home().anchors(scan_root))
 
     if not target.exists():
         return {"error": "path_not_found", "message": f"Path not found: {target}"}
@@ -287,8 +286,7 @@ async def _validate_reply(
         target,
         ruleset_map,
         score,
-        scan_root=scan_root,
-        home=run.home().user_home,
+        anchors=run.home().anchors(scan_root),
     )
     payload = await asyncio.to_thread(_with_feedback, run, payload, target, scan_root, project_root)
     if target.is_dir():

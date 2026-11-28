@@ -13,8 +13,8 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_int, as_object, as_str, opt_float
 from reporails_cli.core.platform.dto.heal import HealedFile, HealRegression
 from reporails_cli.core.platform.dto.platform import CombinedResult
-from reporails_cli.core.platform.runtime.merger import normalize_finding_path
-from reporails_cli.core.platform.utils.utils import SCORE_DECIMALS
+from reporails_cli.core.platform.dto.run import PathAnchors
+from reporails_cli.core.platform.utils.utils import SCORE_DECIMALS, path_key
 
 logger = logging.getLogger(__name__)
 
@@ -96,10 +96,10 @@ def count_rules(rules: Iterable[str]) -> dict[str, int]:
     return dict(Counter(rules))
 
 
-def file_scores(result: CombinedResult, root: Path, home: Path) -> dict[str, float]:
-    """The 0-10 score of each scored file of `result` by its path relative to `root`; empty offline."""
+def file_scores(result: CombinedResult, anchors: PathAnchors) -> dict[str, float]:
+    """The 0-10 score of each scored file of `result` by its path key; empty offline."""
     return {
-        normalize_finding_path(fa.file, root, home=home): float(fa.display_score)
+        path_key(fa.file, anchors): float(fa.display_score)
         for fa in result.per_file_analysis
         if fa.display_score is not None
     }
@@ -111,10 +111,9 @@ def heal_regressions(result: CombinedResult, root: Path, run: RunContext) -> tup
     record = read_record(root, run)
     if not record:
         return ()
+    anchors = run.home().anchors(root)
     rules_of: dict[str, list[str]] = {}
     for finding in result.findings:
-        rules_of.setdefault(normalize_finding_path(finding.file, root, home=run.home().user_home), []).append(
-            finding.rule
-        )
+        rules_of.setdefault(path_key(finding.file, anchors), []).append(finding.rule)
     counts = {name: count_rules(rules) for name, rules in rules_of.items()}
-    return regressions(record, file_scores(result, root, run.home().user_home), counts)
+    return regressions(record, file_scores(result, anchors), counts)

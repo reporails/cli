@@ -10,7 +10,7 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue, as_list, as_object
 from reporails_cli.core.platform.dto.diagnostics import walk_findings
 from reporails_cli.core.platform.rules.rules_query import rule_title
-from reporails_cli.core.platform.runtime.merger import normalize_finding_path
+from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.interfaces.mcp.remedy_brief import _sorted_findings
 
 # An agent iterating a single file wants its remaining findings, not the whole file
@@ -141,7 +141,7 @@ def file_feedback(
     `stored` is the whole-project `validate` reply stored for `scan_root` (`None` when there is none);
     A path under the user home is written relative to it.
     """
-    rel = normalize_finding_path(str(target), scan_root, home=run.home().user_home)
+    rel = path_key(str(target), run.home().anchors(scan_root))
     known_pairs = _project_workflow_rule_files(stored)
 
     def _counted(rule: JsonValue) -> bool:

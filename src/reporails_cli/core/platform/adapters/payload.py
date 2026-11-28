@@ -9,7 +9,6 @@ from __future__ import annotations
 import logging
 import os
 from collections.abc import Sequence
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import msgpack
@@ -27,10 +26,11 @@ from reporails_cli.core.platform.dto.ruleset import (
     file_record_scalars,
     int8_bytes,
 )
-from reporails_cli.core.platform.utils.utils import relative_wire_path
+from reporails_cli.core.platform.utils.utils import path_key
 
 if TYPE_CHECKING:
     from reporails_cli.core.platform.dto.ruleset import RulesetMap
+    from reporails_cli.core.platform.dto.run import PathAnchors
 
 logger = logging.getLogger(__name__)
 
@@ -116,21 +116,21 @@ def _project_atom(a: Atom, file_idx: dict[str, int]) -> WireObject:
     return d
 
 
-def _project_files(ruleset_map: RulesetMap, root: Path, home: Path) -> list[WireObject]:
+def _project_files(ruleset_map: RulesetMap, anchors: PathAnchors) -> list[WireObject]:
     """Project file records to the wire shape — path relative to the scan root, never the frontmatter
     `description` prose (only its embedding, `de`, is projected)."""
     out: list[WireObject] = []
     for f in ruleset_map.files:
         fd: WireObject = {
-            "path": relative_wire_path(f.path, root, home),
+            "path": path_key(f.path, anchors),
             **file_record_scalars(f),
         }
         if f.skill:
-            fd["skill"] = relative_wire_path(f.skill, root, home)
+            fd["skill"] = path_key(f.skill, anchors)
         if f.activation:
             fd["act"] = f.activation
         if f.reach:
-            fd["reach"] = [relative_wire_path(r, root, home) for r in f.reach]
+            fd["reach"] = [path_key(r, anchors) for r in f.reach]
         if f.globs:
             fd["globs"] = [*f.globs[:MAX_FILE_GLOBS]]
         if f.description_embedding:
@@ -139,8 +139,8 @@ def _project_files(ruleset_map: RulesetMap, root: Path, home: Path) -> list[Wire
     return out
 
 
-def project_payload(ruleset_map: RulesetMap, root: Path, home: Path) -> WireObject:
-    """Build the payload dict (pre-encoding). `root` is the scan root every wire path
+def project_payload(ruleset_map: RulesetMap, anchors: PathAnchors) -> WireObject:
+    """Build the payload dict (pre-encoding). The root of `anchors` is the scan root every wire path
     rides relative to — the same root the rest of the run resolves local paths against.
     Required: there is no current-directory fallback, so a payload can never silently
     ride relative to wherever the process happens to be running from."""
@@ -149,7 +149,7 @@ def project_payload(ruleset_map: RulesetMap, root: Path, home: Path) -> WireObje
         "schema_version": str(WIRE_SCHEMA_VERSION),
         "embedding_model": ruleset_map.embedding_model,
         "generated_at": ruleset_map.generated_at,
-        "files": [*_project_files(ruleset_map, root, home)],
+        "files": [*_project_files(ruleset_map, anchors)],
         # A list item read as its instruction's object is part of that instruction, not an atom of its own.
         "atoms": [_project_atom(a, file_idx) for a in ruleset_map.atoms if a.role != LIST_OBJECT_ROLE],
     }
@@ -181,15 +181,15 @@ def _within_bound(local: Sequence[LocalEntry]) -> list[LocalEntry]:
     return (errors + others)[:_MAX_LOCAL_ENTRIES]
 
 
-def project_local(local: Sequence[LocalEntry], mapped: list[str], root: Path, home: Path) -> WireObject:
+def project_local(local: Sequence[LocalEntry], mapped: list[str], anchors: PathAnchors) -> WireObject:
     """The request's `local` entries, and the `local_files` they name beyond the mapped files with
-    each one's type in `local_types`. `local_files` rides `root`-relative too, via the exact same
-    `relative_wire_path` rule `mapped` was built from — a local entry's absolute file matches a mapped
+    each one's type in `local_types`. `local_files` rides root-relative too, via the exact same
+    `path_key` rule `mapped` was built from — a local entry's absolute file matches a mapped
     file by exact string equality on that shared wire form, never by a path-suffix guess (a
     suffix match attributes `tests/CLAUDE.md` to a mapped root `CLAUDE.md`, since `tests/CLAUDE.md`
     ends with `/CLAUDE.md` too).
 
-    Each entry's `f` indexes the mapped files first, then `local_files`. `root` is required, like
+    Each entry's `f` indexes the mapped files first, then `local_files`. `anchors` is required, like
     `project_payload`'s — the caller always has the real one.
     """
     local = _within_bound(local)
@@ -201,7 +201,7 @@ def project_local(local: Sequence[LocalEntry], mapped: list[str], root: Path, ho
     for e in local:
         key = _path_key(e.file)
         if key not in resolved:
-            wire = relative_wire_path(e.file, root, home)
+            wire = path_key(e.file, anchors)
             i = mapped_index.get(wire)
             if i is not None:
                 resolved[key] = i

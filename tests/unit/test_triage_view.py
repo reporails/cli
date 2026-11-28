@@ -9,6 +9,7 @@ import pytest
 from reporails_cli.core.discovery.file_tags import agent_surface_tables
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FindingItem
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.formatters.text import triage_view
 from reporails_cli.formatters.triage import classify_regime
 from tests.fake_surfaces import namer
@@ -67,7 +68,7 @@ def _render(monkeypatch: pytest.MonkeyPatch, findings: list[FindingItem], regime
         triage_view.CardContext(
             sev_icons=sev_icons,
             verbose=verbose,
-            project_root=_ROOT,
+            anchors=RunContext().home().anchors(_ROOT),
             run=RunContext(),
             surface_tables=agent_surface_tables(RunContext()),
         ),
@@ -470,7 +471,7 @@ class TestFileLevelOverlap:
             triage_view.CardContext(
                 sev_icons={},
                 verbose=True,
-                project_root=tmp_path,
+                anchors=RunContext().home().anchors(tmp_path),
                 element_of=namer(rmap, tmp_path, _HOME),
                 run=RunContext(),
                 surface_tables=agent_surface_tables(RunContext()),
@@ -528,7 +529,7 @@ class TestFileLevelOverlap:
             triage_view.CardContext(
                 sev_icons={},
                 verbose=True,
-                project_root=tmp_path,
+                anchors=RunContext().home().anchors(tmp_path),
                 element_of=namer(rmap, tmp_path, _HOME),
                 run=RunContext(),
                 surface_tables=agent_surface_tables(RunContext()),
@@ -569,7 +570,7 @@ class TestFileLevelOverlap:
             triage_view.CardContext(
                 sev_icons={},
                 verbose=True,
-                project_root=tmp_path,
+                anchors=RunContext().home().anchors(tmp_path),
                 element_of=namer(rmap, tmp_path, _HOME),
                 run=RunContext(),
                 surface_tables=agent_surface_tables(RunContext()),
@@ -590,7 +591,7 @@ class TestFileLevelOverlap:
             triage_view.CardContext(
                 sev_icons={"warning": "!"},
                 verbose=verbose,
-                project_root=tmp_path,
+                anchors=RunContext().home().anchors(tmp_path),
                 element_of=namer(rmap, tmp_path, _HOME) if rmap is not None else None,
                 run=RunContext(),
                 surface_tables=agent_surface_tables(RunContext()),
@@ -711,9 +712,9 @@ class TestFileLevelOverlap:
             triage_view.CardContext(
                 sev_icons={},
                 verbose=True,
-                project_root=tmp_path,
+                anchors=RunContext().home().anchors(tmp_path),
                 element_of=namer(rmap, tmp_path, _HOME),
-                partners_of=partner_lookup(cross, tmp_path, _HOME),
+                partners_of=partner_lookup(cross, PathAnchors(tmp_path, (_HOME,))),
                 run=RunContext(),
                 surface_tables=agent_surface_tables(RunContext()),
             ),
@@ -750,7 +751,7 @@ class TestFileLevelOverlap:
             triage_view.CardContext(
                 sev_icons={},
                 verbose=True,
-                project_root=tmp_path,
+                anchors=RunContext().home().anchors(tmp_path),
                 element_of=namer(rmap, tmp_path, _HOME),
                 run=RunContext(),
                 surface_tables=agent_surface_tables(RunContext()),
