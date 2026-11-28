@@ -2,16 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
-from typing import TYPE_CHECKING
+from collections.abc import Iterable, Mapping
 
 from rich.console import Console
 from rich.markup import escape
 
 from reporails_cli.core.platform.dto.targets import NotEvaluatedReason, UnevaluatedTarget
-
-if TYPE_CHECKING:
-    from reporails_cli.core.platform.config.run_context import RunContext
 
 RUN_IN_ITS_PROJECT = "run ails check in that project's folder"
 
@@ -58,11 +54,13 @@ def print_not_evaluated(console: Console, pairs: Iterable[tuple[str, str]]) -> N
             console.print(f"  {line}", soft_wrap=True)
 
 
-def unevaluated_target_sentence(target: str, reason: NotEvaluatedReason, run: RunContext, agent: str = "") -> str:
-    """`<target> not checked: <reason>`, plain text; an `other_agent` reason names the `agent` (an id) that loads it."""
+def unevaluated_target_sentence(
+    target: str, reason: NotEvaluatedReason, names: Mapping[str, str], agent: str = ""
+) -> str:
+    """`<target> not checked: <reason>`, plain text; an `other_agent` reason names the `agent` (an id) that loads it
+    by its display name in `names`."""
     if reason == "other_agent" and agent:
-        name = run.rules().config(agent).name or agent
-        return f"{target} not checked: loaded by {name}; check it with --agent {agent}"
+        return f"{target} not checked: loaded by {names.get(agent, agent)}; check it with --agent {agent}"
     return f"{target} not checked: {_REASON_TEXT[reason]}"
 
 
@@ -71,6 +69,6 @@ def target_reason(value: str) -> NotEvaluatedReason | None:
     return next((reason for reason in _REASON_TEXT if reason == value), None)
 
 
-def unevaluated_target_lines(targets: Iterable[UnevaluatedTarget], run: RunContext) -> list[str]:
-    """One plain line per target the run did not check."""
-    return [unevaluated_target_sentence(t.target, t.reason, run, t.agent) for t in targets]
+def unevaluated_target_lines(targets: Iterable[UnevaluatedTarget], names: Mapping[str, str]) -> list[str]:
+    """One plain line per target the run did not check; `names` holds each agent's display name by its id."""
+    return [unevaluated_target_sentence(t.target, t.reason, names, t.agent) for t in targets]

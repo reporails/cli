@@ -69,8 +69,9 @@ class Models:
                         reload_after_repair,
                     )
 
-                    enc_a = reload_after_repair(lambda: _BioEncoder(_enc_a_path(run), run), self.fetch, run)
-                    enc_b = reload_after_repair(lambda: _BioEncoder(_enc_b_path(run), run), self.fetch, run)
+                    cache_dir = run.home().cache_dir
+                    enc_a = reload_after_repair(lambda: _BioEncoder(_enc_a_path(cache_dir), run), self.fetch, run)
+                    enc_b = reload_after_repair(lambda: _BioEncoder(_enc_b_path(cache_dir), run), self.fetch, run)
                     self._charge = (enc_a, enc_b)
         return self._charge
 
@@ -87,7 +88,7 @@ class Models:
                     reload_after_repair,
                 )
 
-                session = reload_after_repair(lambda: _build_head_session(key, run), self.fetch, run)
+                session = reload_after_repair(lambda: _build_head_session(key, run.environment()), self.fetch, run)
                 self._heads[key] = session
         return session
 

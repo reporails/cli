@@ -54,8 +54,8 @@ def expected_loads(run: RunContext, target: Path, plugins: Sequence[tuple[str, P
         now=run.epoch_seconds(),
         cleanup_days=run.claude().claude_cleanup_period_days,
     )
-    exclusions = load_run_exclusions(run, root)
     project_config = run.project_config(root)
+    exclusions = load_run_exclusions(project_config, root)
     registry = load_registry(run)
     mode = run.claude().claude_instruction_files_mode(root)
     with shared_dir_listings():
@@ -155,11 +155,13 @@ def _loaded_files(
             continue
         if path in instruction:
             read_instructions[path] = read.loading
-        files.append(_loaded_entry(run, path, anchors, read))
+        files.append(_loaded_entry(run.memory_links, path, anchors, read))
     return files, read_instructions, switched_off
 
 
-def _loaded_entry(run: RunContext, path: Path, anchors: PathAnchors, read: FileRead) -> JsonObject:
+def _loaded_entry(
+    memory_links: dict[tuple[str, int], frozenset[str]], path: Path, anchors: PathAnchors, read: FileRead
+) -> JsonObject:
     """One loaded file: its type, loading, precedence and label; a memory topic file also carries
     its type and whether `MEMORY.md` links it."""
     topic = is_memory_recall_entry(read.file_type, path.name)
@@ -173,7 +175,7 @@ def _loaded_entry(run: RunContext, path: Path, anchors: PathAnchors, read: FileR
     }
     if topic:
         entry["memory_type"] = declared
-        entry["linked"] = is_linked(run, path)
+        entry["linked"] = is_linked(memory_links, path)
     return entry
 
 
@@ -181,9 +183,11 @@ def _skill_entry_patterns(run: RunContext, root: Path) -> list[str]:
     """The skill entry patterns of Claude's config, those of the synced skills narrowed to the signed-in account's
     folder (none when no account is signed in)."""
     declared = extract_patterns(
-        as_object(as_object(load_config_file_types(run, AGENT)).get("skills")), "entry_patterns"
+        as_object(as_object(load_config_file_types(run.rules().file_type_documents(AGENT))).get("skills")),
+        "entry_patterns",
     )
-    resolved = (resolve_external_pattern(run, pattern, claude_project_folder_name(root)) for pattern in declared)
+    account = run.claude().claude_synced_account_folder()
+    resolved = (resolve_external_pattern(pattern, claude_project_folder_name(root), account) for pattern in declared)
     return [pattern for pattern in resolved if pattern is not None]
 
 

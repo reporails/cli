@@ -34,5 +34,5 @@ def keyed_fixes(
         dry_run=dry_run,
         scope=WriteScope(allowed_files, suppressed),
         environment_for=LocalProjectEnvironment,
-        remap=heal_remap(run, configured, FakeDaemonTransport(), no_models(), frozenset()),
+        remap=heal_remap(run, configured.root, FakeDaemonTransport(), no_models(), frozenset()),
     )

@@ -69,12 +69,12 @@ def ensure_models_available(fetch: HttpGet, run: RunContext) -> Path | None:
     and no set is on disk (the caller runs without the model and says so).
     Raises ``ModelFetchError`` when the download fails.
     """
-    path = model_manifest.get_models_path(run)
+    path = model_manifest.get_models_path(run.home().cache_dir)
     if model_manifest.models_present(path):
         if not model_manifest.in_package_tree_present():
             _repair_if_damaged(path, fetch, run)
         return path
-    if model_fetch.model_downloads_off(run):
+    if model_fetch.model_downloads_off(run.environment()):
         return None
     return model_fetch.ensure_models_present(fetch, run, model_manifest.MODEL_VERSION)
 
@@ -157,13 +157,13 @@ def _repair_once(version: str, fetch: HttpGet, run: RunContext) -> bool:
     return retry
 
 
-def _cache_fingerprint(version: str, run: RunContext) -> _Fingerprint:
+def _cache_fingerprint(version: str, cache_dir: Path) -> _Fingerprint:
     """Size and modification time of every required file of *version*'s cache.
 
     A missing file is ``None``. Two equal fingerprints mean no required file was
     replaced, truncated or rewritten between them, so a verdict reached for one holds
     for the other without hashing the files again."""
-    root = model_manifest.cache_models_dir(run, version)
+    root = model_manifest.cache_models_dir(cache_dir, version)
     out: list[tuple[str, int, int] | None] = []
     for rel in model_manifest.REQUIRED_RELPATHS:
         try:
@@ -182,15 +182,15 @@ def _verify_and_repair(version: str, fetch: HttpGet, run: RunContext) -> bool:
     sound is not hashed again while its files are unchanged, and a repair that failed
     is not tried again until a file changes or the short wait after the failure has passed.
     """
-    if model_fetch.model_downloads_off(run):
+    if model_fetch.model_downloads_off(run.environment()):
         return False
-    fingerprint = _cache_fingerprint(version, run)
+    fingerprint = _cache_fingerprint(version, run.home().cache_dir)
     if _known_sound.get(version) == fingerprint:
         return False
     failed = _known_unrepairable.get(version)
     if failed is not None and failed[0] == fingerprint and time.monotonic() - failed[2] < REPAIR_RETRY_WAIT_SECONDS:
         raise model_manifest.ModelFetchError(failed[1])
-    if not model_fetch.cache_damaged(run, version):
+    if not model_fetch.cache_damaged(run.home().cache_dir, version):
         if None not in fingerprint:
             _known_sound[version] = fingerprint
         return False

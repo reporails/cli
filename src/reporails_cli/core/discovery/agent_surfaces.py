@@ -29,7 +29,7 @@ def agent_main_literal_paths(run: RunContext) -> frozenset[str]:
     """
     literal: set[str] = set()
     for agent_id in get_known_agents(run):
-        file_types = load_config_file_types(run, agent_id) or {}
+        file_types = load_config_file_types(run.rules().file_type_documents(agent_id)) or {}
         main_spec = file_types.get("main")
         if not isinstance(main_spec, dict):
             continue
@@ -53,7 +53,7 @@ def agent_main_names(run: RunContext) -> frozenset[str]:
     """
     names: set[str] = set()
     for agent_id in get_known_agents(run):
-        for ft_name, spec in (load_config_file_types(run, agent_id) or {}).items():
+        for ft_name, spec in (load_config_file_types(run.rules().file_type_documents(agent_id)) or {}).items():
             if not isinstance(spec, dict) or not (ft_name == "main" or spec.get("deprecated") is True):
                 continue
             for pattern in extract_patterns(spec):
@@ -83,7 +83,7 @@ def agent_rule_surface_markers(run: RunContext) -> tuple[frozenset[str], tuple[s
     dir_names: set[str] = set()
     filename_globs: set[str] = set()
     for agent_id in get_known_agents(run):
-        file_types = load_config_file_types(run, agent_id) or {}
+        file_types = load_config_file_types(run.rules().file_type_documents(agent_id)) or {}
         for ft in file_types.values():
             if not isinstance(ft, dict) or ft.get("scope") != "path_scoped":
                 continue

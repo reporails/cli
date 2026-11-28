@@ -159,10 +159,9 @@ def detect_agents(run: RunContext, target: Path) -> list[DetectedAgent]:
     if cached is not None:
         return cached
 
-    exclusions = load_run_exclusions(run, target)
-
     # Load project config for per-surface include/exclude + fallback filenames
     project_config = run.project_config(target)
+    exclusions = load_run_exclusions(project_config, target)
 
     known = get_known_agents(run)
     detected = [
@@ -181,7 +180,7 @@ def detect_agents(run: RunContext, target: Path) -> list[DetectedAgent]:
         is not None
     ]
 
-    detected = _disambiguate_codex_generic(run, detected, target, project_config)
+    detected = _disambiguate_codex_generic(run.home().user_home, detected, target, project_config)
     detected = _disambiguate_shared_files(detected, target)
 
     run.agents[target] = detected
@@ -201,12 +200,13 @@ def detect_single_agent(
     if not agent_type:
         return None
 
+    project_config = run.project_config(target)
     config_result = discover_from_config(
         run,
         target,
         agent_id,
-        load_run_exclusions(run, target),
-        project_config=run.project_config(target),
+        load_run_exclusions(project_config, target),
+        project_config=project_config,
         repo_scoped=True,
     )
     if config_result is None:
@@ -231,19 +231,18 @@ def agent_for_named_file(run: RunContext, target: Path, file: Path, agent: str) 
     if agent or detect_agents(run, target):
         return agent
     wanted = file.resolve()
-    exclusions = load_run_exclusions(run, target)
+    project_config = run.project_config(target)
+    exclusions = load_run_exclusions(project_config, target)
     held = set()
     for agent_id in get_known_agents(run):
-        found = discover_from_config(
-            run, target, agent_id, exclusions, project_config=run.project_config(target), repo_scoped=True
-        )
+        found = discover_from_config(run, target, agent_id, exclusions, project_config=project_config, repo_scoped=True)
         if found is not None and wanted in {f.resolve() for files in found for f in files}:
             held.add(agent_id)
     return next(iter(held)) if len(held) == 1 else agent
 
 
 def _disambiguate_codex_generic(
-    run: RunContext, detected: list[DetectedAgent], target: Path, project_config: ProjectConfig | None = None
+    user_home: Path, detected: list[DetectedAgent], target: Path, project_config: ProjectConfig | None = None
 ) -> list[DetectedAgent]:
     """Resolve codex/generic ambiguity when both match on AGENTS.md.
 
@@ -260,16 +259,16 @@ def _disambiguate_codex_generic(
     codex_confirmed = (
         any(f.name == "AGENTS.override.md" for f in codex.instruction_files)  # Tier 1
         or bool(codex.config_files)  # Tier 2
-        or _codex_global_heuristic(run, target)  # Tier 3
+        or _codex_global_heuristic(user_home, target)  # Tier 3
         or config_names_agent("codex", project_config)  # Tier 4
     )
     drop = "generic" if codex_confirmed else "codex"
     return [a for a in detected if a.agent_type.id != drop]
 
 
-def _codex_global_heuristic(run: RunContext, target: Path) -> bool:
+def _codex_global_heuristic(user_home: Path, target: Path) -> bool:
     """Tier 3: ~/.codex/config.toml exists AND .gitignore mentions codex patterns."""
-    if not (run.home().user_home / ".codex" / "config.toml").exists():
+    if not (user_home / ".codex" / "config.toml").exists():
         return False
     gitignore = target / ".gitignore"
     if not gitignore.exists():
@@ -515,7 +514,7 @@ def get_all_instruction_files(run: RunContext, target: Path, agents: list[Detect
         raw.extend(detected.instruction_files)
         raw.extend(detected.rule_files)
     canonical, aliases = dedupe_with_aliases(raw, target)
-    store_alias_cache(run, target, aliases)
+    store_alias_cache(run.aliases, target, aliases)
     return canonical
 
 
@@ -527,5 +526,5 @@ def get_all_scannable_files(run: RunContext, target: Path, agents: list[Detected
         raw.extend(detected.rule_files)
         raw.extend(detected.config_files)
     canonical, aliases = dedupe_with_aliases(raw, target)
-    store_alias_cache(run, target, aliases)
+    store_alias_cache(run.aliases, target, aliases)
     return canonical

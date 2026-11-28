@@ -64,14 +64,14 @@ def _claude_file_folder(claude_file: Path) -> Path:
     return parent.parent if parent.name.lower() == ".claude" else parent
 
 
-def _user_claude_md(run: RunContext) -> Path:
-    return safe_resolve(run.home().user_home / ".claude" / "CLAUDE.md")
+def _user_claude_md(user_home: Path) -> Path:
+    return safe_resolve(user_home / ".claude" / "CLAUDE.md")
 
 
-def claude_file_at_or_above(run: RunContext, root: Path) -> Path | None:
+def claude_file_at_or_above(user_file: Path, root: Path) -> Path | None:
     """The `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` nearest `root`, looking in `root`
-    and then each directory above it, other than the user's own `~/.claude/CLAUDE.md`; None when there is none."""
-    user_file = _user_claude_md(run)
+    and then each directory above it, other than `user_file`, the user's own `~/.claude/CLAUDE.md`; None when there
+    is none."""
     start = safe_resolve(root)
     for directory in (start, *start.parents):
         found = _claude_file_in(directory, user_file)
@@ -109,8 +109,8 @@ def claude_agents_md_reads(
     kept: list[Path] = []
     skipped: list[SkippedFile] = []
     aliases: list[AliasFile] = []
-    claude_above = claude_file_at_or_above(run, root) if mode == MODE_CLAUDE_MD_OR_AGENTS_MD else None
-    user_file = _user_claude_md(run)
+    user_file = _user_claude_md(run.home().user_home)
+    claude_above = claude_file_at_or_above(user_file, root) if mode == MODE_CLAUDE_MD_OR_AGENTS_MD else None
     claude_files = {} if mode in MODES_WITHOUT_LAUNCH_INSTRUCTIONS else _claude_files_by_identity(read or {}, root)
     for path in found:
         skip = _skip_reason(path, root, mode, claude_above=claude_above, user_file=user_file)

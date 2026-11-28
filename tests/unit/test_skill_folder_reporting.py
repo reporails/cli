@@ -40,7 +40,7 @@ def _raw_map(*records: FileRecord) -> RulesetMap:
 def _map(root: Path, *records: FileRecord, agents: tuple[str, ...] | None = None) -> RulesetMap:
     """A map with membership recorded for the run's agents (default: the records' own agents)."""
     rmap = _raw_map(*records)
-    record_skills(rmap, agents if agents is not None else {r.agent for r in records}, root, RunContext())
+    record_skills(rmap.files, agents if agents is not None else {r.agent for r in records}, root, RunContext())
     return rmap
 
 
@@ -145,7 +145,7 @@ class TestRecordSkills:
             globs=("src/**",),
         )
         ref = FileRecord(path=(tmp_path / ".claude/skills/a/ref.md").as_posix(), content_hash="h2", type="generic")
-        record_skills(_raw_map(entry, ref), ["claude"], tmp_path, RunContext())
+        record_skills(_raw_map(entry, ref).files, ["claude"], tmp_path, RunContext())
         assert (ref.type, ref.loading, ref.scope, ref.globs, ref.agent) == (
             "skills",
             "on_invocation",
@@ -164,9 +164,9 @@ class TestRecordSkills:
             _rec(tmp_path, "docs/note.md", "skills"),
         ]
         rmap = _raw_map(*recs)
-        record_skills(rmap, ["claude"], tmp_path, RunContext())
+        record_skills(rmap.files, ["claude"], tmp_path, RunContext())
         once = [r.model_dump() for r in rmap.files]
-        record_skills(rmap, ["claude"], tmp_path, RunContext())
+        record_skills(rmap.files, ["claude"], tmp_path, RunContext())
         assert [r.model_dump() for r in rmap.files] == once
 
     @pytest.mark.unit
@@ -305,7 +305,7 @@ class TestSkillFolderCounting:
         assert skill_of == {}
         assert all(s.name != "Skills" for s in surface_scores(result, tmp_path, _HOME, ruleset_map=rmap))
         groups = file_groups.build_file_groups(
-            _tables(), result, PathAnchors(tmp_path, (_HOME,)), file_type_by_path={}, skill_of=skill_of
+            _tables(), result.findings, PathAnchors(tmp_path, (_HOME,)), file_type_by_path={}, skill_of=skill_of
         )
         assert list(groups) != ["skills"]
         assert "skill" not in file_type_summary(_tables(), {rel}, skill_of, {})
@@ -334,7 +334,7 @@ class TestSkillFolderCounting:
         ft = {rel: file_type}
         result = CombinedResult(findings=(_finding(rel),), quality=QualityResult())
         groups = file_groups.build_file_groups(
-            _tables(), result, PathAnchors(tmp_path, (_HOME,)), file_type_by_path=ft, skill_of=skill_of
+            _tables(), result.findings, PathAnchors(tmp_path, (_HOME,)), file_type_by_path=ft, skill_of=skill_of
         )
         assert list(groups) == ["skills"]
         surfaces = surface_scores(result, tmp_path, _HOME, ruleset_map=rmap, file_type_by_path=ft)
@@ -364,7 +364,7 @@ class TestSkillFolderCounting:
         rmap = _map(tmp_path, *_skill(tmp_path, ".claude/skills/foo", "ref.md"))
         groups = file_groups.build_file_groups(
             _tables(),
-            CombinedResult(findings=(_finding(".claude/skills/foo/ref.md"),), quality=QualityResult()),
+            (_finding(".claude/skills/foo/ref.md"),),
             PathAnchors(tmp_path, (_HOME,)),
             file_type_by_path={},
             skill_of=skill_lookup(RunContext(), rmap, PathAnchors(tmp_path, (_HOME,))),
@@ -641,8 +641,8 @@ class TestSkillSlotFolders:
 
         rmap = self._tree(tmp_path)
         broken = tmp_path / ".claude/skills/broken"
-        assert skill_slot_folders(rmap, tmp_path, RunContext()) == {broken}
-        members = {**(skill_membership(rmap) or {}), **skill_slot_membership(rmap, tmp_path, RunContext())}
+        assert skill_slot_folders(rmap.files, tmp_path, RunContext()) == {broken}
+        members = {**(skill_membership(rmap) or {}), **skill_slot_membership(rmap.files, tmp_path, RunContext())}
         assert members[broken.as_posix()] == broken.as_posix()
         assert (broken / "notes.md").as_posix() not in members
         assert str(broken) not in (skill_membership(rmap) or {})
@@ -655,7 +655,10 @@ class TestSkillSlotFolders:
         rmap = self._tree(tmp_path)
         folders = {
             Path(f)
-            for f in {**(skill_membership(rmap) or {}), **skill_slot_membership(rmap, tmp_path, RunContext())}.values()
+            for f in {
+                **(skill_membership(rmap) or {}),
+                **skill_slot_membership(rmap.files, tmp_path, RunContext()),
+            }.values()
         }
         assert skill_type("generic", tmp_path / ".claude/skills/broken", folders) == "skills"
         assert _state(rmap, tmp_path)[".claude/skills/broken/notes.md"] == ("generic", "")
@@ -676,4 +679,4 @@ class TestSkillSlotFolders:
 
         (tmp_path / "docs/other").mkdir(parents=True)
         rmap = _map(tmp_path, _rec(tmp_path, "docs/other/a.md", type_="generic"))
-        assert skill_slot_folders(rmap, tmp_path, RunContext()) == set()
+        assert skill_slot_folders(rmap.files, tmp_path, RunContext()) == set()

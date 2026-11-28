@@ -50,7 +50,7 @@ class TestNestedFileUnderAPinnedPatternIsNotTheProjectMain:
         project = tmp_path / "proj"
         nested = _write(project / "pkg" / ".claude" / "CLAUDE.md")
 
-        file_types = load_file_types(RunContext(), "claude")
+        file_types = load_file_types(RunContext().rules().file_type_documents("claude"), "claude")
         classified = classify_files(project, [nested], file_types, RunContext())
 
         assert len(classified) == 1
@@ -65,7 +65,7 @@ class TestNestedFileUnderAPinnedPatternIsNotTheProjectMain:
         project = tmp_path / "proj"
         nested = _write(project / "pkg" / ".claude" / "CLAUDE.md")
 
-        file_types = load_file_types(RunContext(), "claude")
+        file_types = load_file_types(RunContext().rules().file_type_documents("claude"), "claude")
         classified = classify_files(project, [nested], file_types, RunContext())
         loading, scope, _globs, agent, file_type = _detect_file_activation(
             nested, project, load_registry(RunContext()), RunContext()
@@ -85,7 +85,7 @@ class TestRootPinnedPatternStillMatchesItsOwnFile:
         project = tmp_path / "proj"
         root_file = _write(project / ".claude" / "CLAUDE.md")
 
-        file_types = load_file_types(RunContext(), "claude")
+        file_types = load_file_types(RunContext().rules().file_type_documents("claude"), "claude")
         classified = classify_files(project, [root_file], file_types, RunContext())
 
         assert len(classified) == 1
@@ -99,7 +99,7 @@ class TestRootPinnedPatternStillMatchesItsOwnFile:
         project = tmp_path / "proj"
         root_file = _write(project / ".claude" / "CLAUDE.md")
 
-        file_types = load_file_types(RunContext(), "claude")
+        file_types = load_file_types(RunContext().rules().file_type_documents("claude"), "claude")
         classified = classify_files(project, [root_file], file_types, RunContext())
         loading, scope, _globs, agent, file_type = _detect_file_activation(
             root_file, project, load_registry(RunContext()), RunContext()
@@ -122,7 +122,7 @@ class TestHomeRootedPatternWinsOverAProjectPattern:
         project.mkdir()
         user_file = _write(home / ".claude" / "CLAUDE.md")
 
-        file_types = load_file_types(RunContext(), "claude")
+        file_types = load_file_types(RunContext().rules().file_type_documents("claude"), "claude")
         classified = classify_files(project, [user_file], file_types, RunContext())
 
         assert len(classified) == 1
@@ -137,7 +137,7 @@ class TestHomeRootedPatternWinsOverAProjectPattern:
         project.mkdir()
         user_file = _write(home / ".claude" / "CLAUDE.md")
 
-        file_types = load_file_types(RunContext(), "claude")
+        file_types = load_file_types(RunContext().rules().file_type_documents("claude"), "claude")
         classified = classify_files(project, [user_file], file_types, RunContext())
         loading, scope, _globs, agent, file_type = _detect_file_activation(
             user_file, project, load_registry(RunContext()), RunContext()
@@ -173,7 +173,11 @@ class TestDoubleStarSpansNestedFolders:
         classified = classify_files(
             tmp_path,
             [path],
-            load_file_types(RunContext(), "claude", config=RunContext().project_config(tmp_path)),
+            load_file_types(
+                RunContext().rules().file_type_documents("claude"),
+                "claude",
+                config=RunContext().project_config(tmp_path),
+            ),
             RunContext(),
         )
         assert [c.file_type for c in classified] == [expected]
@@ -187,7 +191,11 @@ class TestDoubleStarSpansNestedFolders:
             classify_files(
                 tmp_path,
                 [path],
-                load_file_types(RunContext(), "claude", config=RunContext().project_config(tmp_path)),
+                load_file_types(
+                    RunContext().rules().file_type_documents("claude"),
+                    "claude",
+                    config=RunContext().project_config(tmp_path),
+                ),
                 RunContext(),
             )
             == []

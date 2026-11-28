@@ -384,7 +384,7 @@ def test_whole_line_quotation_stays_one_atom_under_structure_aware_tokenize() ->
     from reporails_cli.core.mapper.prose_split import SEGMENTATION_STRUCTURE_AWARE
 
     text = f"# T\n\n## Contract\n\n{_QUOTE_LINE}\n\nRun `pytest` before every commit in this repository.\n"
-    on_line = [a for a in tokenize(text, RunContext(), SEGMENTATION_STRUCTURE_AWARE) if a.line == 5]
+    on_line = [a for a in tokenize(text, RunContext().home().cache_dir, SEGMENTATION_STRUCTURE_AWARE) if a.line == 5]
     assert len(on_line) == 1
     assert on_line[0].charge_value == 0
 
@@ -396,7 +396,9 @@ def test_quotation_followed_by_text_still_splits_under_structure_aware() -> None
     from reporails_cli.core.mapper.prose_split import SEGMENTATION_STRUCTURE_AWARE
 
     text = '# T\n\n"Use the cache." Then run the tests.\n'
-    assert len([a for a in tokenize(text, RunContext(), SEGMENTATION_STRUCTURE_AWARE) if a.line == 3]) > 1
+    assert (
+        len([a for a in tokenize(text, RunContext().home().cache_dir, SEGMENTATION_STRUCTURE_AWARE) if a.line == 3]) > 1
+    )
 
 
 @pytest.mark.subsys_map

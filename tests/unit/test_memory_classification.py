@@ -55,12 +55,15 @@ class TestMemoryClassification:
         receive file_type=subagent_memory, NOT generic.
         """
         result = discover_from_config(
-            RunContext(), memory_fixture, "claude", load_run_exclusions(RunContext(), memory_fixture)
+            RunContext(),
+            memory_fixture,
+            "claude",
+            load_run_exclusions(RunContext().project_config(memory_fixture), memory_fixture),
         )
         assert result is not None
         instruction, _rule, _config = result
 
-        fts = load_config_file_types(RunContext(), "claude")
+        fts = load_config_file_types(RunContext().rules().file_type_documents("claude"))
         assert fts is not None
         file_types = _parse_file_types(fts)
         classified = classify_files(memory_fixture, instruction, file_types, RunContext(), generic_scanning=True)
@@ -84,12 +87,15 @@ class TestMemoryClassification:
     def test_main_still_classifies_to_main(self, memory_fixture: Path) -> None:
         """CLAUDE.md at project root still gets file_type=main — fix did not regress main routing."""
         result = discover_from_config(
-            RunContext(), memory_fixture, "claude", load_run_exclusions(RunContext(), memory_fixture)
+            RunContext(),
+            memory_fixture,
+            "claude",
+            load_run_exclusions(RunContext().project_config(memory_fixture), memory_fixture),
         )
         assert result is not None
         instruction, _rule, _config = result
 
-        fts = load_config_file_types(RunContext(), "claude")
+        fts = load_config_file_types(RunContext().rules().file_type_documents("claude"))
         assert fts is not None
         file_types = _parse_file_types(fts)
         classified = classify_files(memory_fixture, instruction, file_types, RunContext(), generic_scanning=False)
@@ -116,10 +122,12 @@ class TestMemoryClassification:
         (mem / "topic.md").write_text("# a recalled topic\n")
         (tmp_path / "CLAUDE.md").write_text("# Project\n")
 
-        result = discover_from_config(RunContext(), tmp_path, "claude", load_run_exclusions(RunContext(), tmp_path))
+        result = discover_from_config(
+            RunContext(), tmp_path, "claude", load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
+        )
         assert result is not None
         instruction, _rule, _config = result
-        fts = load_config_file_types(RunContext(), "claude")
+        fts = load_config_file_types(RunContext().rules().file_type_documents("claude"))
         assert fts is not None
         classified = classify_files(tmp_path, instruction, _parse_file_types(fts), RunContext(), generic_scanning=False)
 

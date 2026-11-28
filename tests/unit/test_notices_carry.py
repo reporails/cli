@@ -245,7 +245,7 @@ def test_key_rejected_within_two_minutes_of_sign_in_reads_as_a_delay(server_reac
     assert err is not None
     assert err.error == "invalid_api_key"
     assert STILL_REACHING in err.message
-    assert STILL_REACHING in plain_cta(err, RunContext())
+    assert STILL_REACHING in plain_cta(err, False)
 
 
 @pytest.mark.unit

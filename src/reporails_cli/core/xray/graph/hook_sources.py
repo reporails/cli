@@ -6,7 +6,6 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import replace
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from reporails_cli.core.platform.contract.json_value import as_str
 from reporails_cli.core.platform.dto.events import EventRecord, HookFiring, is_note_kind
@@ -15,6 +14,7 @@ from reporails_cli.core.platform.dto.xray_build import Frame
 from reporails_cli.core.platform.dto.xray_sources import (
     ArtifactFile,
     DeclaredHook,
+    EarlierFiring,
     EarlierFirings,
     HookCommand,
     HookDetail,
@@ -35,9 +35,6 @@ from reporails_cli.core.platform.utils.hook_config import (
 from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.core.xray.derive import frame_time, real_path, tokens_of
 from reporails_cli.core.xray.vocabulary import HOOK_STATUS_TEXT
-
-if TYPE_CHECKING:  # annotation only
-    from reporails_cli.core.platform.config.run_context import RunContext
 
 # The firings of one hook the page lists, the latest first kept.
 FIRINGS_SHOWN = 100
@@ -90,13 +87,13 @@ def _hook_configs(
             yield path, Path(real), config
 
 
-def _declared_hooks(run: RunContext, artifacts: Sequence[XrayArtifact], frame: Frame) -> list[DeclaredHook]:
+def _declared_hooks(
+    turned_off: Callable[[Path], Path | None], artifacts: Sequence[XrayArtifact], frame: Frame
+) -> list[DeclaredHook]:
     """Each hook handler the hook configs declare: the listed hook config files and the settings files, each read
-    once, and the settings files that can turn hooks off read once for all of them."""
+    once; `turned_off` names, for the file a hook is declared in, the settings file that turns hooks off."""
     found: list[DeclaredHook] = []
-    turned_off: Callable[[Path], Path | None] | None = None
     for path, real, config in _hook_configs(artifacts, frame.root, frame.expand_user, frame.settings_files):
-        turned_off = turned_off or run.claude().hooks_switch(frame.root)
         wire = path_key(path, frame.anchors)
         plugin = _plugin_root(real)
         off = turned_off(real)
@@ -245,12 +242,16 @@ class _HookName:
 
 
 def hook_sources(
-    run: RunContext, records: Sequence[EventRecord], artifacts: Sequence[XrayArtifact], frame: Frame
+    turned_off: Callable[[Path], Path | None],
+    records: Sequence[EventRecord],
+    artifacts: Sequence[XrayArtifact],
+    frame: Frame,
 ) -> list[SourceEntry]:
     """A source for each hook name the records show firing, its size that of its largest note, and one for each
-    declared hook none of those firings ran. A hook that did not fire reads as still checking the other sessions;
+    declared hook none of those firings ran; `turned_off` names, for the file a hook is declared in, the settings
+    file that turns hooks off. A hook that did not fire reads as still checking the other sessions;
     `with_earlier_firings` settles it."""
-    declared = _declared_hooks(run, artifacts, frame)
+    declared = _declared_hooks(turned_off, artifacts, frame)
     names: dict[str, _HookName] = {}
     ran: set[int] = set()
     for record in records:
@@ -262,7 +263,7 @@ def hook_sources(
             firing = record.hook
             hook_run = HookRun(
                 firing.id,
-                frame_time(frame, record),
+                frame_time(frame.t0, record.time),
                 firing.decision,
                 firing.exit_code,
                 firing.duration_ms,
@@ -294,13 +295,14 @@ def _unfired_sources(declared: Sequence[DeclaredHook], ran: set[int], frame: Fra
     return sources
 
 
-def _earlier_firing(detail: HookDetail, earlier: EarlierFirings) -> HookEarlier | None:
-    """The latest firing in another session of the handler a declared hook's detail describes; None when none ran it."""
+def _earlier_firing(detail: HookDetail, firings: Sequence[EarlierFiring]) -> HookEarlier | None:
+    """The latest of `firings`, in other sessions, of the handler a declared hook's detail describes; None when none
+    ran it."""
     if detail.event is None or not detail.commands:
         return None
     command = detail.commands[0].command
     latest = max(
-        (item for item in earlier.firings if _fits(detail.event, detail.matcher, command, item.firing)),
+        (item for item in firings if _fits(detail.event, detail.matcher, command, item.firing)),
         key=lambda item: item.moment,
         default=None,
     )
@@ -316,7 +318,7 @@ def with_earlier_firings(entries: Sequence[SourceEntry], earlier: EarlierFirings
         if not isinstance(detail, HookDetail) or detail.firing_count or detail.event is None:
             settled.append(entry)
             continue
-        found = _earlier_firing(detail, earlier)
+        found = _earlier_firing(detail, earlier.firings)
         status, _ = _status((), detail.health.cannot_fire, found, checking=earlier.checking)
         settled.append(replace(entry, detail=replace(detail, status=status, earlier=found, checking=earlier.checking)))
     return tuple(settled)

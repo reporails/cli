@@ -72,7 +72,9 @@ def _entry(agent: str, event: str, matcher: str) -> HookEntry:
     ],
 )
 def test_intercepted_tools(agent: str, event: str, matcher: str, tools: tuple[str, ...]) -> None:
-    assert intercepted_tools(_entry(agent, event, matcher), RunContext().rules().config(agent)) == tools
+    assert (
+        intercepted_tools(_entry(agent, event, matcher), RunContext().rules().config(agent).intercept_events) == tools
+    )
 
 
 @pytest.mark.unit
@@ -118,7 +120,7 @@ def test_a_claude_user_level_hook_is_listed_but_does_not_raise_the_level(
     project = tmp_path / "proj"
     _write(project, "CLAUDE.md", "# Project\n")
     features = detect_features_filesystem(RunContext(), project, agents=detect_agents(RunContext(), project))
-    data = host_hooks_field(features.hooks, RunContext())
+    data = _field(features.hooks)
     assert [(h["agent"], h["scope"], h["file"], h["tools"]) for h in data["host_hooks"]] == [
         ("claude", "user", "~/.claude/settings.json", ["Edit"])
     ]
@@ -149,12 +151,18 @@ def _combined(root: Path) -> CombinedResult:
     return CombinedResult(hooks=_hooks(root))
 
 
+def _field(hooks: list[HookEntry]) -> dict[str, Any]:
+    """The `host_hooks` reply field of `hooks`, each hook's agent config read from the run."""
+    run = RunContext()
+    return host_hooks_field(hooks, {hook.agent: run.rules().config(hook.agent) for hook in hooks})
+
+
 @pytest.mark.unit
 @pytest.mark.subsys_gates
 def test_validate_names_the_hub_hooks_that_can_intercept_reads_and_writes(tmp_path: Path) -> None:
     _write(tmp_path, "CLAUDE.md", "# Project\n")
     _write(tmp_path, ".claude/settings.json", HUB_SETTINGS)
-    data = host_hooks_field(_combined(tmp_path).hooks, RunContext())
+    data = _field(_combined(tmp_path).hooks)
     assert [(h["event"], h["matcher"], h["tools"]) for h in data["host_hooks"]] == [
         ("PreToolUse", "Edit|Write", ["Edit", "Write"]),
         ("PreToolUse", "Read", ["Read"]),
@@ -181,21 +189,21 @@ def test_cursor_pre_tool_hook_with_empty_matcher_covers_all_three_tools(tmp_path
     _write(
         tmp_path, ".cursor/hooks.json", {"version": 1, "hooks": {"preToolUse": [{"command": "./g.sh", "matcher": ""}]}}
     )
-    (hook,) = host_hooks_field(_combined(tmp_path).hooks, RunContext())["host_hooks"]
+    (hook,) = _field(_combined(tmp_path).hooks)["host_hooks"]
     assert (hook["agent"], hook["tools"]) == ("cursor", ["Read", "Edit", "Write"])
 
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
 def test_host_hooks_key_is_omitted_when_no_hook_intercepts(tmp_path: Path) -> None:
-    assert host_hooks_field(CombinedResult().hooks, RunContext()) == {}
+    assert _field(CombinedResult().hooks) == {}
     _write(tmp_path, "CLAUDE.md", "# Project\n")
     _write(
         tmp_path,
         ".claude/settings.json",
         {"hooks": {"PostToolUse": [{"matcher": "Edit", "hooks": [{"command": "f"}]}]}},
     )
-    assert host_hooks_field(_combined(tmp_path).hooks, RunContext()) == {}
+    assert _field(_combined(tmp_path).hooks) == {}
 
 
 @pytest.mark.unit
@@ -205,7 +213,7 @@ def test_facts_are_unconfirmed_when_the_agent_config_has_none(tmp_path: Path) ->
     _write(
         tmp_path, ".cursor/hooks.json", {"version": 1, "hooks": {"preToolUse": [{"command": "./g.sh", "matcher": ""}]}}
     )
-    first = host_hooks_field(_combined(tmp_path).hooks, RunContext())["host_hooks"][0]
+    first = _field(_combined(tmp_path).hooks)["host_hooks"][0]
     assert (first["fires_in_subagents"], first["identity_fields"], first["opt_out"]) == (
         "unconfirmed",
         [],
@@ -317,7 +325,7 @@ def test_discovery_parses_each_hook_file_once(tmp_path: Path, monkeypatch: pytes
 def test_a_cursor_before_read_file_hook_is_listed_with_the_read_tool(tmp_path: Path) -> None:
     _write(tmp_path, ".cursor/rules/a.mdc", "---\nalwaysApply: true\n---\nBe brief.\n")
     _write(tmp_path, ".cursor/hooks.json", {"version": 1, "hooks": {"beforeReadFile": [{"command": "g.sh"}]}})
-    data = host_hooks_field(_hooks(tmp_path), RunContext())
+    data = _field(_hooks(tmp_path))
     assert [(h["event"], h["tools"]) for h in data["host_hooks"]] == [("beforeReadFile", ["Read"])]
 
 
@@ -341,7 +349,7 @@ def test_the_agent_config_is_read_once_per_agent_for_many_hooks(
     hooks = [_entry(agent, "PreToolUse", m) for agent in ("claude", "codex") for m in ("Read", "Edit", "Write")]
     from reporails_cli.formatters import host_hooks
 
-    host_hooks.host_hooks_field(hooks, run)
+    host_hooks.host_hooks_field(hooks, {hook.agent: run.rules().config(hook.agent) for hook in hooks})
     assert sorted(t for t in parsed if "CLAUDEX" in t or "CODEXX" in t) == sorted(
         ["prefix: CLAUDEX\n", "prefix: CODEXX\n"]
     )

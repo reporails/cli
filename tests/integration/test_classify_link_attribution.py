@@ -26,7 +26,7 @@ def _walk_md_files(root: Path) -> list[Path]:
 def _classify(case: str) -> tuple[Path, list[ClassifiedFile]]:
     scan_root = FIXTURE_ROOT / case
     files = _walk_md_files(scan_root)
-    file_types = load_file_types(RunContext(), "claude")
+    file_types = load_file_types(RunContext().rules().file_type_documents("claude"), "claude")
     classified = classify_files(scan_root, files, file_types, RunContext(), generic_scanning=True)
     return scan_root, classified
 

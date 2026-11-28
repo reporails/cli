@@ -216,7 +216,8 @@ def test_cli_path_replaces_a_daemon_left_by_an_older_version(monkeypatch, pong):
     monkeypatch.setattr(daemon_client, "ping", lambda _t, _run: next(pongs, {"ok": True}))
 
     assert (
-        daemon_client.ensure_daemon(FakeDaemonTransport(), no_fetch, RunContext(), RunContext) == DaemonStatus.STARTED
+        daemon_client.ensure_daemon(FakeDaemonTransport(), no_fetch, RunContext().home().daemon_dir, RunContext)
+        == DaemonStatus.STARTED
     )
     assert calls == [f"retire {pong.get('pid')}", "start"]
 
@@ -236,7 +237,7 @@ def test_cli_path_leaves_an_older_daemon_that_does_not_exit(monkeypatch):
     monkeypatch.setattr(daemon_client, "ping", lambda _t, _run: _OLDER[0])
 
     assert (
-        daemon_client.ensure_daemon(FakeDaemonTransport(), no_fetch, RunContext(), RunContext)
+        daemon_client.ensure_daemon(FakeDaemonTransport(), no_fetch, RunContext().home().daemon_dir, RunContext)
         == DaemonStatus.UNAVAILABLE
     )
 
@@ -257,7 +258,8 @@ def test_cli_path_attaches_when_a_check_beside_it_already_replaced_the_older_dae
     monkeypatch.setattr(daemon_client, "ping", lambda _t, _run: next(pongs, {"ok": True}))
 
     assert (
-        daemon_client.ensure_daemon(FakeDaemonTransport(), no_fetch, RunContext(), RunContext) == DaemonStatus.STARTED
+        daemon_client.ensure_daemon(FakeDaemonTransport(), no_fetch, RunContext().home().daemon_dir, RunContext)
+        == DaemonStatus.STARTED
     )
 
 
@@ -273,7 +275,7 @@ def test_cli_path_leaves_a_newer_version_s_daemon_to_that_version(monkeypatch):
     monkeypatch.setattr(daemon_client, "ping", lambda _t, _run: _NEWER)
 
     assert (
-        daemon_client.ensure_daemon(FakeDaemonTransport(), no_fetch, RunContext(), RunContext)
+        daemon_client.ensure_daemon(FakeDaemonTransport(), no_fetch, RunContext().home().daemon_dir, RunContext)
         == DaemonStatus.UNAVAILABLE
     )
 
@@ -291,7 +293,8 @@ def test_cli_path_queues_on_a_daemon_too_busy_to_answer_the_ping(monkeypatch):
     monkeypatch.setattr(daemon_client, "ping", lambda _t, _run: None)
 
     assert (
-        daemon_client.ensure_daemon(FakeDaemonTransport(), no_fetch, RunContext(), RunContext) == DaemonStatus.ATTACHED
+        daemon_client.ensure_daemon(FakeDaemonTransport(), no_fetch, RunContext().home().daemon_dir, RunContext)
+        == DaemonStatus.ATTACHED
     )
 
 
@@ -307,7 +310,11 @@ def test_a_map_from_a_daemon_running_other_code_is_refused(monkeypatch, code):
 
     assert (
         daemon_client.map_ruleset_via_daemon(
-            FakeDaemonTransport(reply), RunContext(), [Path("/proj/CLAUDE.md")], Path("/proj"), segmentation="legacy"
+            FakeDaemonTransport(reply),
+            RunContext().home().daemon_dir,
+            [Path("/proj/CLAUDE.md")],
+            Path("/proj"),
+            segmentation="legacy",
         )
         is None
     )
@@ -576,7 +583,7 @@ def test_retire_daemon_leaves_a_daemon_started_since_the_ping(monkeypatch, tmp_p
     monkeypatch.setattr(daemon, "pid_path", lambda _run: tmp_path / "mapper.pid")
     transport = FakeDaemonTransport({"ok": True})
 
-    assert daemon.retire_daemon(transport, RunContext(), 100) is False
+    assert daemon.retire_daemon(transport, RunContext().home().daemon_dir, 100) is False
     assert transport.exchanges == []  # the daemon now holding the files was never asked
 
 
@@ -602,7 +609,7 @@ def test_retire_daemon_waits_for_the_answering_daemon_to_exit(monkeypatch, tmp_p
 
     transport = FakeDaemonTransport({"ok": True})
 
-    assert daemon.retire_daemon(transport, RunContext(), 100) is True
+    assert daemon.retire_daemon(transport, RunContext().home().daemon_dir, 100) is True
     assert transport.exchanges == [(tmp_path / "mapper.sock", {"cmd": "shutdown"})]
 
 
@@ -704,7 +711,7 @@ def test_stamp_file_agents_corrects_shared_marker_misattribution():
     ruleset_map = _ruleset_map_with_agent("/proj/AGENTS.md", "antigravity")
     codex = _detected("codex", ["/proj/AGENTS.md"])
 
-    mapping.stamp_file_agents(ruleset_map, [codex], Path("/proj"))
+    mapping.stamp_file_agents(ruleset_map.files, [codex], Path("/proj"))
 
     assert ruleset_map.files[0].agent == "codex"
 
@@ -715,7 +722,7 @@ def test_stamp_file_agents_noop_without_filtered_agents():
     """No `filtered_agents` -- nothing to stamp from -- leaves every record untouched."""
     ruleset_map = _ruleset_map_with_agent("/proj/AGENTS.md", "antigravity")
 
-    mapping.stamp_file_agents(ruleset_map, None, Path("/proj"))
+    mapping.stamp_file_agents(ruleset_map.files, None, Path("/proj"))
 
     assert ruleset_map.files[0].agent == "antigravity"
 
@@ -728,7 +735,7 @@ def test_stamp_file_agents_leaves_unclaimed_records_alone():
     ruleset_map = _ruleset_map_with_agent("/proj/other.md", "antigravity")
     codex = _detected("codex", ["/proj/AGENTS.md"])
 
-    mapping.stamp_file_agents(ruleset_map, [codex], Path("/proj"))
+    mapping.stamp_file_agents(ruleset_map.files, [codex], Path("/proj"))
 
     assert ruleset_map.files[0].agent == "antigravity"
 
@@ -995,10 +1002,10 @@ def test_an_agent_whose_file_types_cannot_be_read_claims_no_file(monkeypatch, tm
     others = [a for a in mapping.get_known_agents(RunContext()) if a != "claude"]
     unreadable = others[0]
 
-    def load(run, agent, *args, **kwargs):
+    def load(documents, agent, *args, **kwargs):
         if agent == unreadable:
             raise OSError("unreadable")
-        return real(run, agent, *args, **kwargs)
+        return real(documents, agent, *args, **kwargs)
 
     monkeypatch.setattr(agent_listing, "load_file_types", load)
     monkeypatch.setattr(mapping, "get_known_agents", lambda _run: {unreadable: object()})
@@ -1035,14 +1042,15 @@ def test_a_daemon_that_does_not_answer_reads_as_no_ping_and_no_map(monkeypatch, 
     from reporails_cli.core.mapper import daemon, daemon_client
 
     (tmp_path / "mapper.pid").write_text("100")
-    monkeypatch.setattr(daemon, "pid_path", lambda _run: tmp_path / "mapper.pid")
+    monkeypatch.setattr(daemon, "pid_path", lambda _daemon_dir: tmp_path / "mapper.pid")
     silent = FakeDaemonTransport()
+    daemon_dir = RunContext().home().daemon_dir
 
-    assert daemon_client.ping(silent, RunContext()) is None
+    assert daemon_client.ping(silent, daemon_dir) is None
     assert (
         daemon_client.map_ruleset_via_daemon(
-            silent, RunContext(), [Path("/p/CLAUDE.md")], Path("/p"), segmentation="legacy"
+            silent, daemon_dir, [Path("/p/CLAUDE.md")], Path("/p"), segmentation="legacy"
         )
         is None
     )
-    assert daemon.retire_daemon(silent, RunContext(), 100) is False
+    assert daemon.retire_daemon(silent, RunContext().home().daemon_dir, 100) is False

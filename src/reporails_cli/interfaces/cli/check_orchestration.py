@@ -146,7 +146,10 @@ def _folder_markdown(state: CheckState) -> set[Path]:
     if not folders:
         return set()
     exclusions = load_run_exclusions(
-        state.run, state.targets.target, state.inputs.exclude_dirs, state.inputs.exclude_files
+        state.run.project_config(state.targets.target),
+        state.targets.target,
+        state.inputs.exclude_dirs,
+        state.inputs.exclude_files,
     )
     return markdown_under_folders(folders, exclusions)
 
@@ -332,7 +335,9 @@ def _run_heal_pass(
             dry_run=dry_run,
             scope=WriteScope(scope.instruction_files, suppressed),
             environment_for=LocalProjectEnvironment,
-            remap=heal_remap(run, root, UnixDaemonSocket(), scope.models, standalone_files(scope.exclusions)),
+            remap=heal_remap(
+                run, root.root, UnixDaemonSocket(), scope.models, standalone_files(scope.exclusions.unlisted)
+            ),
         )
         suggested = _collect_section_suggestions(
             run,

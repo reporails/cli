@@ -7,6 +7,7 @@ import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 
 from reporails_cli.core.discovery.plugin_roots import installed_plugin_roots
@@ -33,12 +34,11 @@ from reporails_cli.core.platform.dto.events import EventRecord, TranscriptCursor
 from reporails_cli.core.platform.dto.transcript import CallDetail, SummarySpan
 from reporails_cli.core.platform.dto.workflows import WorkflowRefused, WorkflowRun
 from reporails_cli.core.platform.dto.xray import (
-    AdapterVocabulary,
-    Graph,
     SessionPick,
     XrayCheck,
     XrayGaps,
     XraySessionInfo,
+    XraySourceKindInfo,
     XrayVerdict,
     XrayView,
     XrayWindow,
@@ -53,6 +53,7 @@ from reporails_cli.core.platform.dto.xray_sources import (
     FindingTally,
     WalkedListing,
     XrayPeek,
+    XraySource,
 )
 from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.core.xray.artifacts import (
@@ -141,9 +142,9 @@ class _FileReads:
         self._cursor = TranscriptCursor()
         self._found: dict[str | None, tuple[int, dict[str, SummarySpan]]] = {}
 
-    def records(self, run: RunContext, file: Path) -> list[EventRecord]:
-        """The records the transcript gained since the last read."""
-        records, self._cursor = read_transcript(run, AGENT, file, self._cursor)
+    def records(self, now: datetime, file: Path) -> list[EventRecord]:
+        """The records the transcript gained since the last read; a row the agent refuses is stamped `now`."""
+        records, self._cursor = read_transcript(now, AGENT, file, self._cursor)
         return records
 
     def summaries(self, file: Path, owner: str | None) -> Mapping[str, SummarySpan]:
@@ -161,10 +162,10 @@ def _in_background(job: Callable[[], None]) -> None:
     threading.Thread(target=job, daemon=True).start()
 
 
-def _latest_firings(run: RunContext, session_file: Path) -> tuple[EarlierFiring, ...]:
+def _latest_firings(now: datetime, session_file: Path) -> tuple[EarlierFiring, ...]:
     """The latest firing of each hook name and command a session's transcript records, read with the one transcript
     reader for its hook rows only, whole."""
-    records, _ = read_transcript(run, AGENT, session_file, TranscriptCursor(), hooks_only=True)
+    records, _ = read_transcript(now, AGENT, session_file, TranscriptCursor(), hooks_only=True)
     latest: dict[tuple[str, str, str | None], EarlierFiring] = {}
     for record in records:
         moment = epoch(record.time)
@@ -214,13 +215,15 @@ class _EarlierSessions:
         """Read each listed session not read yet and forget the ones the list lost; a session folder that cannot be
         read leaves what was read."""
         try:
-            listed = [path for path in recent_sessions(run, self._root) if path.stem != self._own][:EARLIER_SESSIONS]
+            listed = [path for path in recent_sessions(run.home().user_home, self._root) if path.stem != self._own][
+                :EARLIER_SESSIONS
+            ]
             names = {path.stem for path in listed}
             fresh = [path for path in listed if path.stem not in self._read]
             if fresh:
                 self._publish(checking=True)
             for path in fresh:
-                self._read[path.stem] = _latest_firings(run, path)
+                self._read[path.stem] = _latest_firings(run.now(), path)
             self._read = {name: found for name, found in self._read.items() if name in names}
         except OSError:
             logger.warning("the earlier sessions of %s could not all be read", self._root, exc_info=True)
@@ -247,9 +250,10 @@ class XraySession:
         self._check = XrayCheck("running", None)
         self.version = 0
 
-    def refresh(self, run: RunContext) -> bool:
-        """Read what the transcript gained since the last read; True when anything new arrived."""
-        records = self._reads.records(run, self._file)
+    def refresh(self, now: datetime) -> bool:
+        """Read what the transcript gained since the last read, a row the agent refuses stamped `now`; True when
+        anything new arrived."""
+        records = self._reads.records(now, self._file)
         if not records:
             return False
         self._transcript.extend(records)
@@ -304,7 +308,7 @@ class XraySession:
         unless the page lists it as an instruction, memory, skill or agent file that exists, or the session
         recorded it as loaded. The text is not kept."""
         item = self._shown_as(run, path)
-        return None if item is None or item.kind == "hook" else peek_text(item, self._root, run.expand_user)
+        return None if item is None or item.kind == "hook" else peek_text(item.path, self._root, run.expand_user)
 
     def brief(self, subagent_id: str) -> str | None:
         """The brief of a subagent the records name; None for any other id. Raises `PayloadRefused` when the
@@ -505,7 +509,7 @@ class XraySession:
         self._reads.own = {
             node.id: node.detail.in_context.own for node in graph.nodes if node.detail.in_context is not None
         }
-        window = window_of(replies_of(main_records(records)))
+        window = window_of(replies_of(main_records(records)).points)
         content = XrayView(
             version=0,
             info=self._info(records, picked),
@@ -521,7 +525,7 @@ class XraySession:
             tracks=graph.tracks,
             session_cost=graph.session_cost,
             gaps=self._gaps(window),
-            verdict=self._verdict(table, graph, records, vocabulary),
+            verdict=self._verdict(table, graph.sources, records, vocabulary.source_kinds),
         )
         if content != self._content:
             self.version += 1
@@ -556,13 +560,17 @@ class XraySession:
         return {owner or "": self._reads.summaries(self._file, owner) for owner in owners}
 
     def _verdict(
-        self, table: SourceTable, graph: Graph, records: list[EventRecord], vocabulary: AdapterVocabulary
+        self,
+        table: SourceTable,
+        graph_sources: tuple[XraySource, ...],
+        records: list[EventRecord],
+        source_kinds: tuple[XraySourceKindInfo, ...],
     ) -> XrayVerdict:
         """The funnel and headline facts over the sources and the graph, with the state of the launch check."""
-        kinds = [item.key for item in vocabulary.source_kinds]
-        funnel = build_funnel(table, graph.sources, kinds, ran_sources(records, table))
-        definitions = frozenset(item.key for item in vocabulary.source_kinds if item.definitions)
-        facts = build_facts(table.entries, graph.sources, funnel, kinds, definitions)
+        kinds = [item.key for item in source_kinds]
+        funnel = build_funnel(table, graph_sources, kinds, ran_sources(records, table.by_run))
+        definitions = frozenset(item.key for item in source_kinds if item.definitions)
+        facts = build_facts(table.entries, graph_sources, funnel, kinds, definitions)
         return XrayVerdict(funnel, facts, self._check)
 
     def _info(self, records: list[EventRecord], picked: SessionPick) -> XraySessionInfo:

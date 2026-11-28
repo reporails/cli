@@ -35,7 +35,11 @@ def _inputs(root: Path) -> AssembleInputs:
     files = get_all_instruction_files(RunContext(), root)
     return AssembleInputs(
         m_findings=run_m_probes(
-            RunContext(), root, files, agent="claude", exclusions=load_run_exclusions(RunContext(), root)
+            RunContext(),
+            root,
+            files,
+            agent="claude",
+            exclusions=load_run_exclusions(RunContext().project_config(root), root),
         ),
         content_findings=[],
         client_findings=[],

@@ -117,7 +117,7 @@ def _classify_for_suggestions(
     """
 
     root = run.configured_root(target)
-    file_types = load_file_types(run, agent or "generic")
+    file_types = load_file_types(run.rules().file_type_documents(agent or "generic"), agent or "generic")
     classified = classify_files(
         target,
         instruction_files,

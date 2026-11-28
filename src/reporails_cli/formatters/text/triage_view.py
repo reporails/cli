@@ -349,9 +349,9 @@ def _render_triaged(
 _FILE_OVERLAP_RULE = "CORE:C:0044"
 
 
-def _is_file_overlap(f: FindingItem) -> bool:
-    """Whether a finding is the file-pair topic overlap: it concerns the whole file, whatever line it is pinned to."""
-    return bool(f.rule == _FILE_OVERLAP_RULE)
+def _is_file_overlap(rule: str) -> bool:
+    """Whether a rule is the file-pair topic overlap: it concerns the whole file, whatever line it is pinned to."""
+    return rule == _FILE_OVERLAP_RULE
 
 
 def _overlap_partner(full: str, filepath: str, element_of: Callable[[str], Element]) -> Element:
@@ -493,12 +493,12 @@ def print_file_card(
 
     console.print(f"  [dim]{border}[/dim] [bold]{name}[/bold]{f'  [dim]{stats}[/dim]' if stats else ''}")
     if verbose:
-        short = short_path(filepath, ctx.anchors)
+        short = short_path(filepath, ctx.anchors.homes)
         if short != name:
             console.print(f"  [dim]{border}   {short}[/dim]")
 
     findings, conventions = split_conventions(findings, verbose)
-    overlaps = [f for f in findings if _is_file_overlap(f)]
+    overlaps = [f for f in findings if _is_file_overlap(f.rule)]
     _render_file_overlaps(overlaps, border, ctx, filepath)
     _render_card_body([f for f in findings if f not in overlaps], ctx, regime, border, msg_width)
     if conventions:

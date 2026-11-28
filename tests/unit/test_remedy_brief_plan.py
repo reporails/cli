@@ -152,7 +152,7 @@ def test_the_text_view_lists_conformance() -> None:
         },
     }
 
-    lines = render_text_view(RunContext(), payload).splitlines()
+    lines = render_text_view({}, payload).splitlines()
 
     assert "conformance.ok: false" in lines
     assert [line for line in lines if line.startswith("conformance.deviation:")] == [

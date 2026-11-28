@@ -140,7 +140,7 @@ def test_corpus_sample_drops_no_words() -> None:
             content = path.read_text(encoding="utf-8")
         except OSError:
             continue
-        atoms = tokenize(content, RunContext())
+        atoms = tokenize(content, RunContext().home().cache_dir)
         texts, plan = _decode_plan(atoms)
         for entry in plan:
             if not isinstance(entry, SentEntry):

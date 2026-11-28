@@ -49,7 +49,7 @@ def _show_in_background(run: RunContext, root: Path, session_id: str, picked: Se
         xray_line,
     )
 
-    url = page_url(_start_page(run, root, session_id), session_id, picked)
+    url = page_url(_start_page(run, root, session_id).port, session_id, picked)
     typer.echo(xray_line(session_id, url, picked))
     if open_page:
         open_in_browser(url)

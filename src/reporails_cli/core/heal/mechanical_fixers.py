@@ -179,9 +179,9 @@ def read_prose(lines: list[str]) -> Prose:
     return Prose(lines, paragraph_lines(content), line_spans(content))
 
 
-def _is_code(prose: Prose, line: int, col: int) -> bool:
-    """Whether the character at `line`, `col` sits in a code span."""
-    return in_any_span(col, _spans_at(prose.spans, line).code)
+def _is_code(spans: list[LineSpans], line: int, col: int) -> bool:
+    """Whether the character at `line`, `col` sits in a code span of `spans`."""
+    return in_any_span(col, _spans_at(spans, line).code)
 
 
 def _flatten(prose: Prose, lo: int, hi: int) -> tuple[str, list[tuple[int, int]]] | None:
@@ -262,7 +262,7 @@ def _locate_sentence(atom: Atom, prose: Prose) -> Located | None:
     on_line = [i for i, (n, _) in enumerate(where) if n == atom.line - 1]
     if not on_line:
         return None
-    in_code = [_is_code(prose, n, col) for n, col in where]
+    in_code = [_is_code(prose.spans, n, col) for n, col in where]
     found = _find_atom_text(flat, atom.text, (on_line[0], on_line[-1] + 1))
     sentences = _sentence_spans(flat, in_code)
     if found is None:

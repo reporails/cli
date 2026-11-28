@@ -2,31 +2,25 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
-from typing import TYPE_CHECKING
+from collections.abc import Iterable, Mapping
 
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue
 from reporails_cli.core.platform.dto.results import AgentConfig, HookEntry
 from reporails_cli.core.platform.policy.host_hooks import intercepted_tools
 
-if TYPE_CHECKING:
-    from reporails_cli.core.platform.config.run_context import RunContext
 
-
-def host_hooks_field(hooks: Iterable[HookEntry], run: RunContext) -> JsonObject:
-    """`{"host_hooks": [...]}` for the reply, or nothing when no hook can intercept."""
-    entries = _entries(hooks, run)
+def host_hooks_field(hooks: Iterable[HookEntry], configs: Mapping[str, AgentConfig]) -> JsonObject:
+    """`{"host_hooks": [...]}` for the reply, or nothing when no hook can intercept. `configs` holds each hook
+    agent's config by agent name."""
+    entries = _entries(hooks, configs)
     return {"host_hooks": entries} if entries else {}
 
 
-def _entries(hooks: Iterable[HookEntry], run: RunContext) -> list[JsonValue]:
+def _entries(hooks: Iterable[HookEntry], configs: Mapping[str, AgentConfig]) -> list[JsonValue]:
     """One entry per hook that intercepts Read, Edit or Write, with what its agent's docs say about sub-agents."""
     entries: list[JsonValue] = []
-    configs: dict[str, AgentConfig] = {}
     for hook in hooks:
-        if hook.agent not in configs:
-            configs[hook.agent] = run.rules().config(hook.agent)
-        tools = intercepted_tools(hook, configs[hook.agent])
+        tools = intercepted_tools(hook, configs[hook.agent].intercept_events)
         if not tools:
             continue
         facts = configs[hook.agent].subagent_hooks

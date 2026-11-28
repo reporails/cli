@@ -290,7 +290,7 @@ class TestCrossFileCoordinatesPlural:
         coord = SimpleNamespace(count=2, file_1="a.md", file_2="b.md", finding_type="repetition")
         result = SimpleNamespace(cross_file_coordinates=(coord,))
         with display.console.capture() as cap:
-            _render_cross_file_coordinates(RunContext(), result, _ANCHORS, get_sev_icons(True))
+            _render_cross_file_coordinates(False, result.cross_file_coordinates, _ANCHORS.homes, get_sev_icons(True))
         # count=2 -> "repetitions"; `!= -> ==` drops the plural to "repetition".
         assert "repetitions" in cap.get()  # kills L136 `!= -> ==`
 
@@ -300,7 +300,7 @@ class TestCrossFileCoordinatesPlural:
         coord = SimpleNamespace(count=1, file_1="a.md", file_2="b.md", finding_type="repetition")
         result = SimpleNamespace(cross_file_coordinates=(coord,))
         with display.console.capture() as cap:
-            _render_cross_file_coordinates(RunContext(), result, _ANCHORS, get_sev_icons(True))
+            _render_cross_file_coordinates(False, result.cross_file_coordinates, _ANCHORS.homes, get_sev_icons(True))
         out = cap.get()
         assert "1 repetition" in out and "1 repetitions" not in out
 
@@ -313,26 +313,22 @@ class TestDetailCta:
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
-    def test_keyless_user_gets_the_login_cta(self, monkeypatch) -> None:
-        run = RunContext()
-        monkeypatch.setattr(run, "has_api_key", lambda: False)
+    def test_keyless_user_gets_the_login_cta(self) -> None:
         coord = SimpleNamespace(count=2, file_1="a.md", file_2="b.md", finding_type="repetition")
         result = SimpleNamespace(cross_file_coordinates=(coord,))
         with display.console.capture() as cap:
-            _render_cross_file_coordinates(run, result, _ANCHORS, get_sev_icons(True))
+            _render_cross_file_coordinates(False, result.cross_file_coordinates, _ANCHORS.homes, get_sev_icons(True))
         out = cap.get()
         assert "ails login" in out
         assert "reporails.com/account" not in out
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
-    def test_keyed_user_gets_the_upgrade_cta(self, monkeypatch) -> None:
-        run = RunContext()
-        monkeypatch.setattr(run, "has_api_key", lambda: True)
+    def test_keyed_user_gets_the_upgrade_cta(self) -> None:
         coord = SimpleNamespace(count=2, file_1="a.md", file_2="b.md", finding_type="repetition")
         result = SimpleNamespace(cross_file_coordinates=(coord,))
         with display.console.capture() as cap:
-            _render_cross_file_coordinates(run, result, _ANCHORS, get_sev_icons(True))
+            _render_cross_file_coordinates(True, result.cross_file_coordinates, _ANCHORS.homes, get_sev_icons(True))
         out = cap.get()
         assert "Upgrade to Pro" in out
         assert "reporails.com/account" in out
@@ -496,7 +492,10 @@ class TestBuildFileGroupsRoot:
         # normalization root is `project_root` (not cwd) -> routes into the "imported" group.
         ft_by_path = {"x.md": "generic"}
         groups = build_file_groups(
-            agent_surface_tables(RunContext()), result, PathAnchors(tmp_path, (tmp_path,)), file_type_by_path=ft_by_path
+            agent_surface_tables(RunContext()),
+            result.findings,
+            PathAnchors(tmp_path, (tmp_path,)),
+            file_type_by_path=ft_by_path,
         )
         # `or -> and` makes root=cwd; the absolute path then normalizes off "x.md" and the
         # generic routing is lost, so the file lands outside "imported".
@@ -616,7 +615,7 @@ class TestItemHealthGating:
             FileRecord(path=".claude/skills/alpha/SKILL.md", content_hash="sha256:a", type="skills", agent="claude"),
             FileRecord(path=".claude/skills/beta/SKILL.md", content_hash="sha256:b", type="skills", agent="claude"),
         )
-        record_skills(rmap, ["claude"], tmp_path, RunContext())
+        record_skills(rmap.files, ["claude"], tmp_path, RunContext())
         per_file = (
             FileAnalysis(file=".claude/skills/alpha/SKILL.md", display_score=8.0, stats={"atoms": 5}),
             FileAnalysis(file=".claude/skills/beta/SKILL.md", display_score=4.0, stats={"atoms": 5}),
@@ -767,7 +766,9 @@ class TestCrossFileListIsCapped:
     @pytest.mark.subsys_cli_ux
     def test_names_the_highest_counts_and_counts_the_rest(self) -> None:
         with display.console.capture() as cap:
-            _render_cross_file_coordinates(RunContext(), self._result(6), _ANCHORS, get_sev_icons(True))
+            _render_cross_file_coordinates(
+                False, self._result(6).cross_file_coordinates, _ANCHORS.homes, get_sev_icons(True)
+            )
         out = cap.get()
         assert out.count("↔") == 3
         assert "a5.md" in out and "a4.md" in out and "a3.md" in out  # counts 6, 5, 4
@@ -779,7 +780,9 @@ class TestCrossFileListIsCapped:
     @pytest.mark.subsys_cli_ux
     def test_verbose_names_every_pair(self) -> None:
         with display.console.capture() as cap:
-            _render_cross_file_coordinates(RunContext(), self._result(6), _ANCHORS, get_sev_icons(True), verbose=True)
+            _render_cross_file_coordinates(
+                False, self._result(6).cross_file_coordinates, _ANCHORS.homes, get_sev_icons(True), verbose=True
+            )
         out = cap.get()
         assert out.count("↔") == 6
         assert "more pair" not in out

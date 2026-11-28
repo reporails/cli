@@ -33,18 +33,18 @@ class TestResolveLeverage:
     @pytest.mark.subsys_diagnostic
     @pytest.mark.parametrize("tier", list(LeverageTier))
     def test_reads_each_grade_the_reply_carries(self, tier: LeverageTier) -> None:
-        assert resolve_leverage(_finding("CORE:C:0042", impact_tier=tier.value)) is tier
+        assert resolve_leverage(_finding("CORE:C:0042", impact_tier=tier.value).impact_tier) is tier
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     @pytest.mark.parametrize("rule", ["CORE:C:0042", "bold", "CORE:S:0010", "format"])
     def test_finding_without_a_grade_has_none(self, rule: str) -> None:
-        assert resolve_leverage(_finding(rule)) is None
+        assert resolve_leverage(_finding(rule).impact_tier) is None
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_unrecognized_grade_is_none(self) -> None:
-        assert resolve_leverage(_finding("CORE:C:0042", impact_tier="bogus")) is None
+        assert resolve_leverage(_finding("CORE:C:0042", impact_tier="bogus").impact_tier) is None
 
 
 class TestRegimeClassification:

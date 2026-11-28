@@ -61,8 +61,7 @@ from reporails_cli.core.platform.contract.http_get import HttpGet
 from reporails_cli.core.platform.dto.discovery import DetectedAgent, RunExclusions
 from reporails_cli.core.platform.dto.pipeline import NO_NAMED_PATHS, MapStamp, NamedPaths, ScopeDiscovery
 from reporails_cli.core.platform.dto.ports import DaemonTransport
-from reporails_cli.core.platform.dto.results import MapperConfig
-from reporails_cli.core.platform.dto.ruleset import RulesetMap
+from reporails_cli.core.platform.dto.ruleset import FileRecord, RulesetMap
 from reporails_cli.core.platform.observability.log_levels import quiet_loggers
 from reporails_cli.core.platform.utils.utils import path_key
 
@@ -92,7 +91,9 @@ def discover_scope(
     keeps every pattern the user set. A pass that lists no files records nothing.
     """
 
-    exclusions = with_named(load_run_exclusions(run, target, exclude_dirs, exclude_files), named.files)
+    exclusions = with_named(
+        load_run_exclusions(run.project_config(target), target, exclude_dirs, exclude_files), named.files
+    )
     detected, resolved, files = _scan(run, target, agent, exclusions, scan_files)
     exclusions = _with_named_classes(
         run, target, exclusions, named, lambda: _loaded_types(run, target, files, resolved[3])
@@ -146,8 +147,8 @@ def _loaded_types(run: RunContext, target: Path, files: list[Path], agents: list
         scanned = [f for f in files or get_all_scannable_files(run, target, agents=agents) if is_markdown_file(f)]
         types: dict[Path, str] = {}
         for agent in importing:
-            typed = classify_files(target, scanned, load_file_types(run, agent, config=run.project_config(target)), run)
-            for cf in typed:
+            declared = load_file_types(run.rules().file_type_documents(agent), agent, config=run.project_config(target))
+            for cf in classify_files(target, scanned, declared, run):
                 types.setdefault(cf.path, cf.file_type)
     return types
 
@@ -304,7 +305,7 @@ def apply_generic_scan(
         return [], named
 
     try:
-        file_types = load_file_types(run, agent, config=run.project_config(target))
+        file_types = load_file_types(run.rules().file_type_documents(agent), agent, config=run.project_config(target))
         with shared_dir_listings():
             classified = classify_files(
                 target, list(instruction_files), file_types, run, generic_scanning=True, exclusions=exclusions
@@ -369,7 +370,7 @@ def agent_file_pairs(
     return list(pairs.items())
 
 
-def stamp_file_agents(ruleset_map: RulesetMap, detected_agents: list[DetectedAgent] | None, target: Path) -> None:
+def stamp_file_agents(files: tuple[FileRecord, ...], detected_agents: list[DetectedAgent] | None, target: Path) -> None:
     """Correct each file record's ``agent`` to the file's DISTINCTIVE native owner, or to
     ``"generic"`` when no currently-distinctive agent natively owns it.
 
@@ -387,7 +388,7 @@ def stamp_file_agents(ruleset_map: RulesetMap, detected_agents: list[DetectedAge
     if not detected_agents:
         return
     owner_by_path = partition_by_native_owner(detected_agents, target)
-    for record in ruleset_map.files:
+    for record in files:
         owner = owner_by_path.get(record.path)
         if owner is not None:
             record.agent = owner
@@ -398,9 +399,9 @@ def _apply_run_context(run: RunContext, ruleset_map: RulesetMap, stamp: MapStamp
     `standalone` file the loading of a file nothing loads."""
 
     agents = [a.agent_type.id for a in stamp.agents or () if a.agent_type.id != "generic"]
-    record_skills(ruleset_map, agents, target, run)
+    record_skills(ruleset_map.files, agents, target, run)
     record_reach(ruleset_map, target, run.expand_user)
-    stamp_file_agents(ruleset_map, stamp.agents, target)
+    stamp_file_agents(ruleset_map.files, stamp.agents, target)
     for record in ruleset_map.files:
         if safe_resolve(target / record.path) not in stamp.standalone:
             continue
@@ -451,7 +452,6 @@ def map_instruction_files(
     with _MAP_LOCK:
         emit = progress if progress is not None else (lambda _msg: None)
         mapper = run.project_config(target).mapper
-
         full_cache = FullMapCache(run.home().cache_dir)
         identity = compute_identity(list(instruction_files), run, root=target, segmentation=mapper.segmentation)
         cached = full_cache.get(identity)
@@ -459,10 +459,17 @@ def map_instruction_files(
             _apply_run_context(run, cached, stamp, target)
             return cached
 
-        daemon_status = _resolve_daemon(run, daemon, emit, models.fetch, new_daemon_run)
+        daemon_status = _resolve_daemon(run.home().daemon_dir, daemon, emit, models.fetch, new_daemon_run)
 
         ruleset_map = _map_via_daemon_or_process(
-            run, daemon, daemon_status, list(instruction_files), target, models=models, mapper_cfg=mapper, emit=emit
+            run,
+            daemon,
+            daemon_status,
+            list(instruction_files),
+            target,
+            models=models,
+            segmentation=mapper.segmentation,
+            emit=emit,
         )
         if ruleset_map is not None:
             full_cache.put(identity, ruleset_map)  # the map as mapped; a later run with other agents decides again
@@ -471,7 +478,7 @@ def map_instruction_files(
 
 
 def _resolve_daemon(
-    run: RunContext,
+    daemon_dir: Path,
     transport: DaemonTransport,
     emit: Callable[[str], None],
     fetch: HttpGet,
@@ -485,12 +492,12 @@ def _resolve_daemon(
     """
     if new_daemon_run is None:
         try:
-            pong = ping(transport, run) if is_daemon_running(run) else None
+            pong = ping(transport, daemon_dir) if is_daemon_running(daemon_dir) else None
             attached = serves_this_code(pong)
             if pong is not None and not attached and runs_older_code(pong):
                 # Left over from an older version: retire it so it does not linger; the next
                 # check that may start a daemon starts this version's.
-                retire_daemon(transport, run, pong.get("pid"))
+                retire_daemon(transport, daemon_dir, pong.get("pid"))
         except OSError:
             attached = False
         if not attached:
@@ -499,7 +506,7 @@ def _resolve_daemon(
         return DaemonStatus.ATTACHED
 
     try:
-        status = ensure_daemon(transport, fetch, run, new_daemon_run, emit=emit)
+        status = ensure_daemon(transport, fetch, daemon_dir, new_daemon_run, emit=emit)
     except (ImportError, OSError):
         return DaemonStatus.UNAVAILABLE
 
@@ -520,7 +527,7 @@ def _map_via_daemon_or_process(
     target: Path,
     *,
     models: Models,
-    mapper_cfg: MapperConfig,
+    segmentation: str,
     emit: Callable[[str], None],
 ) -> RulesetMap | None:
     """Map via the daemon when attached, else in-process with sub-logger noise quieted."""
@@ -533,14 +540,14 @@ def _map_via_daemon_or_process(
         # serves for this run. In-process stays the fallback below only when the daemon is
         # UNAVAILABLE or the round-trip returns None.
         ruleset_map: RulesetMap | None = map_ruleset_via_daemon(
-            transport, run, files, target, segmentation=mapper_cfg.segmentation, progress=emit
+            transport, run.home().daemon_dir, files, target, segmentation=segmentation, progress=emit
         )
         if ruleset_map is not None:
             return ruleset_map
         emit("Restarting Reporails...")
 
     emit("Loading tools...")
-    return _map_in_process(run, files, target, mapper_cfg.segmentation, models, progress=emit)
+    return _map_in_process(run, files, target, segmentation, models, progress=emit)
 
 
 def _map_in_process(

@@ -127,7 +127,7 @@ def kind_of(run: RunContext, path: Path, agent: str, target: Path) -> str | None
 def _classified_kind(run: RunContext, path: Path, agent: str, target: Path) -> str | None:
     """Like `kind_of`, but raises OSError or ValueError when the agent's file types cannot be read."""
 
-    declarations = load_file_types(run, agent, config=run.project_config(target))
+    declarations = load_file_types(run.rules().file_type_documents(agent), agent, config=run.project_config(target))
     classified = classify_files(target, [path], declarations, run)
     if not classified:
         return None

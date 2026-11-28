@@ -22,7 +22,7 @@ def _texts(atoms, fmt: str) -> list[str]:
 @pytest.mark.subsys_map
 def test_prose_splits_into_whole_sentences() -> None:
     md = "Read the file before editing. Do not skip this step. Always verify the result."
-    atoms = tokenize(md, RunContext(), "structure-aware")
+    atoms = tokenize(md, RunContext().home().cache_dir, "structure-aware")
     assert _texts(atoms, "prose") == [
         "Read the file before editing.",
         "Do not skip this step.",
@@ -34,7 +34,7 @@ def test_prose_splits_into_whole_sentences() -> None:
 @pytest.mark.subsys_map
 def test_prose_does_not_fragment_at_dash_or_colon() -> None:
     md = "Do not skip this step — it is required: never omit it."
-    prose = _texts(tokenize(md, RunContext(), "structure-aware"), "prose")
+    prose = _texts(tokenize(md, RunContext().home().cache_dir, "structure-aware"), "prose")
     assert prose == ["Do not skip this step — it is required: never omit it."]
 
 
@@ -44,7 +44,7 @@ def test_list_items_kept_whole() -> None:
     # A SAME-charge compound list item is not fragmented — only a charge-sign
     # flip splits, so two prohibitions stay one atom.
     md = "- Never commit secrets, and never push credentials\n- Use the pipeline\n"
-    items = _texts(tokenize(md, RunContext(), "structure-aware"), "list")
+    items = _texts(tokenize(md, RunContext().home().cache_dir, "structure-aware"), "list")
     assert items == [
         "Never commit secrets, and never push credentials",
         "Use the pipeline",
@@ -60,7 +60,9 @@ def test_list_item_splits_at_charge_flip() -> None:
     md = "- Never commit without running the tests, and always check the output first\n"
     atoms = [
         a
-        for a in bio_pipeline.apply_multislot(tokenize(md, RunContext(), "structure-aware"), no_models(), RunContext())
+        for a in bio_pipeline.apply_multislot(
+            tokenize(md, RunContext().home().cache_dir, "structure-aware"), no_models(), RunContext()
+        )
         if a.kind != "heading"
     ]
     assert sorted(a.charge_value for a in atoms) == [-1, 1]
@@ -70,7 +72,7 @@ def test_list_item_splits_at_charge_flip() -> None:
 @pytest.mark.subsys_map
 def test_numbered_items_kept_whole_across_semicolon_and_comma() -> None:
     md = "1. First install the deps; then run the build\n2. Configure the token, the region, and the endpoint\n"
-    items = _texts(tokenize(md, RunContext(), "numbered"), "numbered")
+    items = _texts(tokenize(md, RunContext().home().cache_dir, "numbered"), "numbered")
     assert items == [
         "First install the deps; then run the build",
         "Configure the token, the region, and the endpoint",
@@ -82,7 +84,9 @@ def test_numbered_items_kept_whole_across_semicolon_and_comma() -> None:
 def test_legacy_is_the_default_mode() -> None:
     # No mode arg resolves to the legacy segmentation path.
     md = "Read the file. Do not skip this — always verify."
-    assert _texts(tokenize(md, RunContext()), "prose") == _texts(tokenize(md, RunContext(), "legacy"), "prose")
+    assert _texts(tokenize(md, RunContext().home().cache_dir), "prose") == _texts(
+        tokenize(md, RunContext().home().cache_dir, "legacy"), "prose"
+    )
 
 
 @pytest.mark.unit
@@ -94,7 +98,9 @@ def test_charge_flip_recovered_in_both_modes() -> None:
     for mode in ("legacy", "structure-aware"):
         atoms = [
             a
-            for a in bio_pipeline.apply_multislot(tokenize(md, RunContext(), mode), no_models(), RunContext())
+            for a in bio_pipeline.apply_multislot(
+                tokenize(md, RunContext().home().cache_dir, mode), no_models(), RunContext()
+            )
             if a.kind != "heading"
         ]
         signs = sorted(a.charge_value for a in atoms)
@@ -116,7 +122,7 @@ def test_body_yaml_block_stripped() -> None:
         "---\n\n"
         "Verify the result.\n"
     )
-    texts = [a.text for a in tokenize(md, RunContext(), "structure-aware")]
+    texts = [a.text for a in tokenize(md, RunContext().home().cache_dir, "structure-aware")]
     assert "Use tabs for indentation." in texts
     assert "Verify the result." in texts
     assert not any("progressive_disclosure" in t or "entry_point" in t for t in texts)
@@ -128,7 +134,7 @@ def test_divider_and_setext_are_not_yaml_blocks() -> None:
     # A lone --- (thematic break) and a text/--- setext heading must survive — only
     # a --- whose first content line is a YAML key opens a strippable block.
     md = "Prose before.\n\n---\n\nSetext Heading\n---\nBody after.\n"
-    texts = [a.text for a in tokenize(md, RunContext(), "structure-aware")]
+    texts = [a.text for a in tokenize(md, RunContext().home().cache_dir, "structure-aware")]
     assert "Setext Heading" in texts
     assert "Body after." in texts
 
@@ -150,7 +156,7 @@ def test_cursor_heading_led_frontmatter_stripped() -> None:
         "---\n\n"
         "Use parameterized queries.\n"
     )
-    texts = [a.text for a in tokenize(md, RunContext(), "structure-aware")]
+    texts = [a.text for a in tokenize(md, RunContext().home().cache_dir, "structure-aware")]
     assert "Use parameterized queries." in texts
     assert not any("description" in t or "globs" in t or "SQL conventions" in t for t in texts)
 
@@ -160,7 +166,7 @@ def test_cursor_heading_led_frontmatter_stripped() -> None:
 def test_trailing_empty_key_block_stripped() -> None:
     # A dangling description:/globs: tail at EOF (no closing ---) is config residue.
     md = "Prefer explicit imports.\n\ndescription:\nglobs:\n"
-    texts = [a.text for a in tokenize(md, RunContext(), "structure-aware")]
+    texts = [a.text for a in tokenize(md, RunContext().home().cache_dir, "structure-aware")]
     assert "Prefer explicit imports." in texts
     assert not any(t.strip() in {"description:", "globs:"} for t in texts)
 
@@ -178,7 +184,7 @@ def test_repo_dump_file_header_stripped() -> None:
         "======================\n\n"
         "Keep functions small.\n"
     )
-    texts = [a.text for a in tokenize(md, RunContext(), "structure-aware")]
+    texts = [a.text for a in tokenize(md, RunContext().home().cache_dir, "structure-aware")]
     assert "Follow the style guide." in texts
     assert "Keep functions small." in texts
     assert not any("rules/python.mdc" in t or t.startswith("File:") for t in texts)
@@ -190,7 +196,7 @@ def test_inline_triple_backtick_mention_survives() -> None:
     # Over-strip guard: an instruction that names ``` inline is a real instruction,
     # not a fenced block. It must survive the config/scaffolding strips.
     md = "Do not use triple backticks (```) to enclose the code.\n"
-    texts = [a.text for a in tokenize(md, RunContext(), "structure-aware")]
+    texts = [a.text for a in tokenize(md, RunContext().home().cache_dir, "structure-aware")]
     assert any("triple backticks" in t for t in texts)
 
 
@@ -207,7 +213,7 @@ def test_escaped_code_fence_reads_as_code_not_prose() -> None:
         "\\`\\`\\`\n\n"
         "Use the server client instead.\n"
     )
-    atoms = [a for a in tokenize(md, RunContext(), "structure-aware") if a.format != "code_block"]
+    atoms = [a for a in tokenize(md, RunContext().home().cache_dir, "structure-aware") if a.format != "code_block"]
     texts = [a.text for a in atoms]
     assert "Never generate this pattern:" in texts
     assert "Use the server client instead." in texts
@@ -228,7 +234,7 @@ def test_unclosed_yaml_block_at_eof_stripped() -> None:
         "    when_to_use:\n"
         '      - "When testing web apps"\n'
     )
-    texts = [a.text for a in tokenize(md, RunContext(), "structure-aware")]
+    texts = [a.text for a in tokenize(md, RunContext().home().cache_dir, "structure-aware")]
     assert not any("progressive_disclosure" in t or "entry_point" in t or "when_to_use" in t for t in texts)
 
 
@@ -239,6 +245,6 @@ def test_real_divider_then_list_to_eof_survives() -> None:
     # real bullet list to EOF must survive — it opens no block (first line is a list
     # item, not a YAML key), so its items are not mistaken for config.
     md = "Setup steps.\n\n---\n\n- Install the toolchain.\n- Run the migration.\n"
-    texts = [a.text for a in tokenize(md, RunContext(), "structure-aware")]
+    texts = [a.text for a in tokenize(md, RunContext().home().cache_dir, "structure-aware")]
     assert "Install the toolchain." in texts
     assert "Run the migration." in texts

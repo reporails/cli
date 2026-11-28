@@ -10,6 +10,7 @@ the models but on no other harness module.
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -17,7 +18,7 @@ from reporails_cli.core.classify import classify_files, load_file_types
 from reporails_cli.core.discovery.walk import list_dir
 from reporails_cli.core.lint.harness_models import _FIXTURE_EXCLUDES
 from reporails_cli.core.lint.regex.compiler import is_own_check
-from reporails_cli.core.platform.contract.json_value import JsonObject, as_str
+from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue, as_str
 from reporails_cli.core.platform.dto.lint import RuleInfo, parent_rule_id
 from reporails_cli.core.platform.dto.models import (
     Check,
@@ -35,25 +36,26 @@ logger = logging.getLogger(__name__)
 
 
 def load_agent_config(
-    run: RunContext,
-    rules_root: Path,
     agent: str,
+    config_path: Path,
+    documents: Iterable[Mapping[str, JsonValue]],
+    excludes: list[str],
 ) -> tuple[list[FileTypeDeclaration], list[str]]:
-    """Load agent config.yml and return (file_types, excludes).
+    """Read the file types of an agent config and return (file_types, excludes).
 
     Args:
-        run: The run whose agent config reader is used.
-        rules_root: Rules repository root directory.
         agent: Agent name (e.g., "claude").
+        config_path: Where the agent's `config.yml` is expected.
+        documents: The agent's `config.yml` mappings the file types are read from.
+        excludes: The exclude patterns the agent's config declares.
 
     Returns:
-        Tuple of (file_type declarations, exclude_patterns).
+        Tuple of (file_type declarations, exclude_patterns); both empty when `config_path` does not exist.
     """
-    config_path = run.rules().config_path(agent, rules_root)
     if not config_path.exists():
         logger.warning("Agent config not found: %s", config_path)
         return [], []
-    return load_file_types(run, agent, [rules_root]), run.rules().config_at(config_path).excludes
+    return load_file_types(documents, agent), excludes
 
 
 def _classify_fixture(
@@ -82,14 +84,14 @@ def _sorted_subdirs(folder: Path) -> list[Path]:
     return [Path(e.path) for e in sorted(list_dir(str(folder)) or (), key=lambda e: e.name) if e.is_dir]
 
 
-def _build_prefix_to_agent_map(run: RunContext, rules_root: Path) -> dict[str, str]:
-    """Build NAMESPACE_PREFIX → agent_name map from agent configs.
+def _build_prefix_to_agent_map(configs: tuple[tuple[Path, Mapping[str, JsonValue]], ...]) -> dict[str, str]:
+    """Build NAMESPACE_PREFIX → agent_name map from agent configs, each as `(folder, parsed mapping)`.
 
     Reads the ``prefix`` field of each agent config.
     Returns mapping like ``{"CLAUDE": "claude", "CODEX": "codex"}``.
     """
     prefixes: dict[str, str] = {}
-    for _, data in run.rules().configs_under(rules_root):
+    for _, data in configs:
         prefix, agent = as_str(data.get("prefix")), as_str(data.get("agent"))
         if prefix and agent:
             prefixes[prefix] = agent
@@ -114,8 +116,8 @@ def _rule_matches_exclude(rule_id: str, patterns: list[str]) -> bool:
     return False
 
 
-def _scan_root(run: RunContext, root: Path, agent: str | None = None) -> list[Path]:
-    """Find rule directories under a single root.
+def _scan_root(agent_folders: Iterable[Path], root: Path, agent: str | None = None) -> list[Path]:
+    """Find rule directories under a single root, given the agent folders found under it.
 
     Layout: core/{slug}/ for core rules, {agent}/{slug}/ for each agent folder.
     """
@@ -125,7 +127,7 @@ def _scan_root(run: RunContext, root: Path, agent: str | None = None) -> list[Pa
     if core_dir.exists():
         dirs.extend(_sorted_subdirs(core_dir))
 
-    for folder, _ in run.rules().configs_under(root):
+    for folder in agent_folders:
         if folder.name == "core" or (agent and folder.name != agent):
             continue
         dirs.extend(d for d in _sorted_subdirs(folder) if d.name != "tests")
@@ -134,32 +136,27 @@ def _scan_root(run: RunContext, root: Path, agent: str | None = None) -> list[Pa
 
 
 def discover_rules(
-    run: RunContext,
-    rules_root: Path,
+    agent_folders: Mapping[Path, Iterable[Path]],
     *,
     filter_path: str | None = None,
     filter_rule: str | None = None,
-    package_roots: list[Path] | None = None,
     excludes: list[str] | None = None,
     agent: str | None = None,
 ) -> list[RuleInfo]:
     """Discover rules by walking core/ and agents/*/rules/ directories.
 
     Args:
-        run: The run whose agent config reader is used.
-        rules_root: Primary rules repository root.
+        agent_folders: Each rules root to scan, the primary one first, with the agent folders found under it.
         filter_path: Optional path prefix filter.
         filter_rule: Optional rule coordinate filter (e.g., "CORE:S:0001").
-        package_roots: Additional package roots to scan.
         excludes: Rule ID patterns to exclude.
         agent: Agent name filter for agent-specific rules.
     """
     excludes = excludes or []
-    all_roots = [rules_root] + (package_roots or [])
     loaded = (
         _load_rule(root, slug_dir, filter_path, filter_rule, excludes)
-        for root in all_roots
-        for slug_dir in _scan_root(run, root, agent)
+        for root, folders in agent_folders.items()
+        for slug_dir in _scan_root(folders, root, agent)
     )
     return [rule for rule in loaded if rule is not None]
 
@@ -221,24 +218,6 @@ def _load_rule(
     )
 
 
-def discover_agent_rules(
-    run: RunContext,
-    rules_root: Path,
-    agent: str,
-    *,
-    package_roots: list[Path] | None = None,
-) -> list[RuleInfo]:
-    """Discover the rules of one agent: its own rules plus core, minus what its config excludes."""
-    _, excludes = load_agent_config(run, rules_root, agent)
-    return discover_rules(
-        run,
-        rules_root,
-        package_roots=package_roots,
-        excludes=excludes,
-        agent=agent,
-    )
-
-
 def apply_check_inheritance(rules: list[RuleInfo]) -> None:
     """Merge a parent's checks into every rule that `supersedes:` or `inherited:` it.
 
@@ -286,9 +265,9 @@ def misnamed_checks(rule: RuleInfo, ancestors: frozenset[str]) -> list[Check]:
     ]
 
 
-def misnamed_message(rule: RuleInfo, check: Check) -> str:
+def misnamed_message(rule: RuleInfo, check_id: str) -> str:
     """The refusal of a check whose id the rule does not own: the file, the check id and the prefix it needs."""
     prefix = rule.rule_id.replace(":", ".") + "."
     file = "checks.yml" if (rule.rule_dir / "checks.yml").exists() else "rule.md"
     where = Path(rule.rule_md_label).with_name(file).as_posix() if rule.rule_md_label else str(rule.rule_dir / file)
-    return f"{where}: check '{check.id}' must start with '{prefix}'; `ails check` does not run it under {rule.rule_id}"
+    return f"{where}: check '{check_id}' must start with '{prefix}'; `ails check` does not run it under {rule.rule_id}"

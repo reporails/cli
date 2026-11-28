@@ -524,7 +524,7 @@ class TestLeadInKey:
     @staticmethod
     def _projected(markdown: str) -> list[tuple[str, bool]]:
         """Each projected atom's text and whether it carries `li`, for real markdown through the parse."""
-        atoms = tokenize(markdown, RunContext())
+        atoms = tokenize(markdown, RunContext().home().cache_dir)
         for a in atoms:
             a.file_path = "CLAUDE.md"
         rm = _ruleset(0)
@@ -588,7 +588,7 @@ class TestLeadInKey:
     @pytest.mark.unit
     @pytest.mark.subsys_server
     def test_a_lead_in_survives_the_map_and_atom_cache_round_trips(self, tmp_path: Path) -> None:
-        atoms = tokenize("Run these:\n\n- alpha\n- bravo", RunContext())
+        atoms = tokenize("Run these:\n\n- alpha\n- bravo", RunContext().home().cache_dir)
         rm = _ruleset(0)
         rm.atoms = tuple(atoms)
         save_ruleset_map(rm, tmp_path / "map.json")

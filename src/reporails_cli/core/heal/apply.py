@@ -34,23 +34,23 @@ HEAL_REQUIRES_PRO = "heal_requires_pro"
 HEAL_NO_FIXES_CODE = "heal_no_fixes"
 
 
-def heal_signed_in(run: RunContext, error: str | None) -> bool:
-    """True when `run` has a key and the server did not reject it in this same run (`error` is the
+def heal_signed_in(has_api_key: bool, error: str | None) -> bool:
+    """True when the run has a key and the server did not reject it in this same run (`error` is the
     run's server error token, if any)."""
-    return run.has_api_key() and error not in AUTH_REJECTED_ERRORS
+    return has_api_key and error not in AUTH_REJECTED_ERRORS
 
 
 def heal_withheld_for_run(
-    run: RunContext, *, error: str | None, tier: str | None, funnel_tier: str | None, server_replied: bool
+    has_api_key: bool, *, error: str | None, tier: str | None, funnel_tier: str | None, server_replied: bool
 ) -> tuple[str, str]:
-    """`(code, message)` for a run that wrote nothing, from what the run returned: its server error
-    token, the reply's tier and the server error's tier, and whether the server sent a reply.
+    """`(code, message)` for a run that wrote nothing, from whether it has a key and what it returned: its
+    server error token, the reply's tier and the server error's tier, and whether the server sent a reply.
 
     Only a reply whose tier is known not to be paid reads as "needs a Pro account"; a paid or
     unnamed tier with no fixes reads as "the server sent no fixes".
     """
     return heal_withheld(
-        signed_in=heal_signed_in(run, error), server_replied=server_replied and tiers_unpaid(tier, funnel_tier)
+        signed_in=heal_signed_in(has_api_key, error), server_replied=server_replied and tiers_unpaid(tier, funnel_tier)
     )
 
 
@@ -134,15 +134,15 @@ def suppressed_by_path(
 
 
 def heal_remap(
-    run: RunContext, root: ConfiguredRoot, daemon: DaemonTransport, models: Models, standalone: frozenset[Path]
+    run: RunContext, root: Path, daemon: DaemonTransport, models: Models, standalone: frozenset[Path]
 ) -> Callable[[list[Path]], RulesetMap | None]:
-    """The re-map a heal run checks each written file with: the files mapped under `root`'s mapper config,
-    the `standalone` ones (resolved paths) as the check mapped them."""
+    """The re-map a heal run checks each written file with: the files mapped under the project `root`'s mapper
+    config, the `standalone` ones (resolved paths) as the check mapped them."""
 
     def remap(files: list[Path]) -> RulesetMap | None:
         return map_instruction_files(
             run,
-            root.root,
+            root,
             files,
             daemon=daemon,
             models=models,
@@ -175,7 +175,7 @@ def apply_keyed_heal(
     return keyed_heal(
         ruleset_map,
         target,
-        workflow,
+        workflow.locations,
         dry_run=dry_run,
         scope=WriteScope(allowed_set(run, target, scope.allowed_files, config.heal_exclude), scope.suppressed),
         remap=remap,
@@ -240,7 +240,7 @@ def heal_one(
             mapped=checked.ruleset_map is not None, offline=checked.result.offline, rejected=error is not None
         )
         _, message = heal_withheld_for_run(
-            run,
+            run.has_api_key(),
             error=error.error if error else None,
             tier=checked.result.reply.tier,
             funnel_tier=error.tier if error else None,
@@ -256,10 +256,10 @@ def heal_one(
         environment_for=environment_for,
         remap=heal_remap(
             run,
-            run.configured_root(checked.scope.scan_root),
+            checked.scope.scan_root,
             daemon,
             models,
-            standalone_files(checked.scope.left_out.exclusions),
+            standalone_files(checked.scope.left_out.exclusions.unlisted),
         ),
     )
     return HealOutcome(written, "", checked.scope.scan_root)

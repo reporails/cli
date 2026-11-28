@@ -74,7 +74,7 @@ def _lint(post: Any) -> FunnelError:
 
 def _render(err: FunnelError) -> str:
     with display.console.capture() as cap:
-        display._render_funnel_cta(RunContext(), err)
+        display._render_funnel_cta(False, err)
     return cap.get()
 
 
@@ -133,7 +133,7 @@ def test_unexpected_500_keeps_the_bug_report_invitation() -> None:
 @pytest.mark.subsys_api
 def test_json_and_mcp_carry_the_same_message() -> None:
     for err, text in ((_busy_error(), BUSY), (_client_timeout_error(), SLOW)):
-        assert format_server_error(err, RunContext())["message"] == text  # type: ignore[index]
+        assert format_server_error(err, False)["message"] == text  # type: ignore[index]
         assert _attach_funnel({"offline": True}, err, RunContext())["funnel"]["message"] == text
 
 

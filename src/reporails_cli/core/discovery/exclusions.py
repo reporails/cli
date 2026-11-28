@@ -12,6 +12,7 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import str_list
 from reporails_cli.core.platform.dto.discovery import RunExclusions
 from reporails_cli.core.platform.dto.exclusion import EXCLUSION_SETTINGS, ExclusionHit, ExclusionSetting, FolderValue
+from reporails_cli.core.platform.dto.results import ProjectConfig
 from reporails_cli.core.platform.dto.targets import NotEvaluatedReason
 from reporails_cli.core.platform.policy.exclusion import parse_folder_value
 from reporails_cli.core.platform.utils.utils import matches_any_glob, matches_any_root_glob, path_key
@@ -121,10 +122,9 @@ def _hit(
 
 
 def load_run_exclusions(
-    run: RunContext, target: Path, flag_dirs: list[str] | None = None, flag_files: list[str] | None = None
+    config: ProjectConfig, target: Path, flag_dirs: list[str] | None = None, flag_files: list[str] | None = None
 ) -> RunExclusions:
-    """The run's exclusions at `target`: command-line patterns joined with the config `run` read."""
-    config = run.project_config(target)
+    """The run's exclusions at `target`: command-line patterns joined with the project `config`'s."""
     return parse_run_exclusions(
         target, (*(flag_dirs or ()), *config.exclude_dirs), (*(flag_files or ()), *config.exclude_files)
     )

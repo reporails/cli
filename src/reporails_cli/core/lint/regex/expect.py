@@ -58,7 +58,9 @@ def _check_findings(check: CompiledCheck, outcome: ScanOutcome) -> list[LocalFin
     """The findings of one check: every forbidden match, or every scanned file lacking the expected pattern."""
     rule_id = check.rule_id
     fix_text = outcome.fix_by_rule.get(rule_id, "")
-    applicable = [f for f in outcome.scanned_files if _entry_ok(check, f, outcome.scan_root, outcome.skill_entries)]
+    applicable = [
+        f for f in outcome.scanned_files if _entry_ok(check.entry_only, f, outcome.scan_root, outcome.skill_entries)
+    ]
     for f in applicable:
         if (check.key, f) in outcome.not_evaluated and _applies_to(check, f, outcome.scan_root):
             record_not_evaluated(rule_id, f)
@@ -68,12 +70,16 @@ def _check_findings(check: CompiledCheck, outcome: ScanOutcome) -> list[LocalFin
         imported = sorted(
             fp for key, fp in outcome.matched_pairs if key == check.key and fp not in outcome.scanned_files
         )
-        return _forbidden_findings(check, rule_id, fix_text, [*scanned, *imported], outcome)
+        return _forbidden_findings(check, rule_id, fix_text, [*scanned, *imported], outcome.match_details)
     return _missing_findings(check, rule_id, fix_text, scanned, outcome)
 
 
 def _forbidden_findings(
-    check: CompiledCheck, rule_id: str, fix_text: str, files: list[str], outcome: ScanOutcome
+    check: CompiledCheck,
+    rule_id: str,
+    fix_text: str,
+    files: list[str],
+    match_details: dict[tuple[CheckKey, str], list[tuple[int, str, str]]],
 ) -> list[LocalFinding]:
     """One finding per matched line of a check that forbids something."""
     return [
@@ -89,7 +95,7 @@ def _forbidden_findings(
             signature=snippet,
         )
         for file_path in files
-        for line, match_msg, snippet in outcome.match_details.get((check.key, file_path), ())
+        for line, match_msg, snippet in match_details.get((check.key, file_path), ())
     ]
 
 
@@ -129,9 +135,9 @@ def _applies_to(check: CompiledCheck, rel_path: str, scan_root: Path | None) -> 
     )
 
 
-def _entry_ok(check: CompiledCheck, rel_path: str, scan_root: Path | None, entries: set[Path] | None) -> bool:
-    """Whether `check` applies to `rel_path`: an `entry_only` check skips a file that is no skill's entry file."""
-    if not check.entry_only or entries is None:
+def _entry_ok(entry_only: bool, rel_path: str, scan_root: Path | None, entries: set[Path] | None) -> bool:
+    """Whether a check applies to `rel_path`: an `entry_only` check skips a file that is no skill's entry file."""
+    if not entry_only or entries is None:
         return True
     return safe_resolve((scan_root or Path()) / rel_path) in entries
 

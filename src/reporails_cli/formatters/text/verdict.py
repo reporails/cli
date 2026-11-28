@@ -16,7 +16,7 @@ from rich.table import Table
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FindingItem
 from reporails_cli.core.platform.dto.models import SEVERITY_ORDER, Severity
-from reporails_cli.core.platform.dto.platform import CombinedResult
+from reporails_cli.core.platform.dto.platform import CombinedResult, Omissions
 from reporails_cli.core.platform.rules.rules_query import rule_severity
 from reporails_cli.formatters.text.display_constants import (
     conventions_phrase,
@@ -109,7 +109,7 @@ def _render_verdict_block(
     """
     elapsed_s = f"  [dim]({elapsed_ms / 1000:.1f}s)[/dim]" if elapsed_ms else ""
     score = _render_quality_line(result, has_quality, elapsed_s)
-    render_excluded_line(result, scored=score is not None)
+    render_excluded_line(result.omissions, scored=score is not None)
 
     findings = list(result.findings or [])
     visible_errors = [f for f in findings if f.severity == "error"]
@@ -119,10 +119,9 @@ def _render_verdict_block(
     _render_findings_line(len(listed), verbose, len(conventions))
 
 
-def render_excluded_line(result: CombinedResult, *, scored: bool) -> None:
+def render_excluded_line(omissions: Omissions, *, scored: bool) -> None:
     """The folders and files the user left out of the run, under the Quality line; nothing when none were."""
 
-    omissions = result.omissions
     phrase = excluded_phrase(
         omissions.excluded_dirs,
         omissions.excluded_files,
@@ -161,7 +160,7 @@ def _top_error_rule(run: RunContext, errors: list[FindingItem]) -> tuple[str, in
     for f in errors:
         rule = f.rule or ""
         counts[rule] += 1
-        tier = resolve_leverage(f)
+        tier = resolve_leverage(f.impact_tier)
         grade[rule] = min(grade.get(rule, _UNGRADED_RANK), _GRADE_RANK[tier] if tier else _UNGRADED_RANK)
     rule = min(counts, key=lambda r: (-counts[r], grade[r], _severity_rank(run, r), r))
     return rule, counts[rule]

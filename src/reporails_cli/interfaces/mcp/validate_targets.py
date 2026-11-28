@@ -68,7 +68,7 @@ class TargetContext(NamedTuple):
 def read_target_context(run: RunContext, tokens: tuple[str, ...], scan_root: Path) -> TargetContext:
     """`tokens` read the way `ails check` reads its targets (a relative path against `scan_root`), with the
     exclusions and agents they are read under."""
-    exclusions = load_run_exclusions(run, scan_root)
+    exclusions = load_run_exclusions(run.project_config(scan_root), scan_root)
     effective_agent, _assumed, mixed, filtered = resolve_agent_filters(
         run,
         run.project_config(scan_root).default_agent,

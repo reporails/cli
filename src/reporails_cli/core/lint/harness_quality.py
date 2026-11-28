@@ -10,17 +10,12 @@ the harness split.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
 
-from reporails_cli.core.lint.harness_discovery import discover_agent_rules
 from reporails_cli.core.lint.harness_models import has_cases, has_fail_fixture, has_pass_fixture
 from reporails_cli.core.lint.regex.compiler import is_own_check
 from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.lint import BaselineEntry, CoverageGap, LintError, RuleInfo
 from reporails_cli.core.platform.dto.models import CATEGORY_CODES, Category
-
-if TYPE_CHECKING:
-    from reporails_cli.core.platform.config.run_context import RunContext
 
 # ── Rule lint ───────────────────────────────────────────────────────
 
@@ -171,55 +166,28 @@ def lint_rules(rules: list[RuleInfo]) -> list[LintError]:
 # ── Coverage baseline ──────────────────────────────────────────────
 
 
-def export_baseline(
-    run: RunContext,
-    rules_root: Path,
-    *,
-    package_roots: list[Path] | None = None,
-    agent: str = "claude",
-) -> list[BaselineEntry]:
-    """Export all discovered rule coordinates as a baseline.
-
-    Args:
-        run: The run whose agent config reader is used.
-        rules_root: Primary rules repository root.
-        package_roots: Additional package roots to scan.
-        agent: Agent config for var resolution.
-    """
-    rules = discover_agent_rules(run, rules_root, agent, package_roots=package_roots)
-
+def export_baseline(rules: list[RuleInfo]) -> list[BaselineEntry]:
+    """Export the coordinates of the discovered `rules` as a baseline."""
     return [
         BaselineEntry(
             rule_id=r.rule_id,
             slug=r.slug,
-            has_fixtures=has_pass_fixture(r) or has_fail_fixture(r) or has_cases(r),
+            has_fixtures=has_pass_fixture(r.rule_dir) or has_fail_fixture(r.rule_dir) or has_cases(r.rule_dir),
         )
         for r in rules
     ]
 
 
-def check_coverage(
-    run: RunContext,
-    rules_root: Path,
-    baseline: list[JsonObject],
-    *,
-    package_roots: list[Path] | None = None,
-    agent: str = "claude",
-) -> list[CoverageGap]:
-    """Check current rules against an expected-rules baseline.
+def check_coverage(rules: list[RuleInfo], baseline: list[JsonObject]) -> list[CoverageGap]:
+    """Check the discovered `rules` against an expected-rules baseline.
 
     Args:
-        run: The run whose agent config reader is used.
-        rules_root: Primary rules repository root.
+        rules: The rules found now.
         baseline: List of baseline entries (dicts with rule_id, slug, has_fixtures).
-        package_roots: Additional package roots to scan.
-        agent: Agent config for var resolution.
 
     Returns:
         List of gaps (missing rules or rules without fixtures).
     """
-    rules = discover_agent_rules(run, rules_root, agent, package_roots=package_roots)
-
     current_ids = {r.rule_id for r in rules}
     current_map = {r.rule_id: r for r in rules}
 
@@ -231,9 +199,9 @@ def check_coverage(
         if rule_id not in current_ids:
             gaps.append(CoverageGap(rule_id=rule_id, reason="missing"))
         elif entry.get("has_fixtures") and not (
-            has_pass_fixture(current_map[rule_id])
-            or has_fail_fixture(current_map[rule_id])
-            or has_cases(current_map[rule_id])
+            has_pass_fixture(current_map[rule_id].rule_dir)
+            or has_fail_fixture(current_map[rule_id].rule_dir)
+            or has_cases(current_map[rule_id].rule_dir)
         ):
             gaps.append(CoverageGap(rule_id=rule_id, reason="fixtures removed"))
 

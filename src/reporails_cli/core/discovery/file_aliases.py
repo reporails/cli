@@ -14,7 +14,6 @@ from pathlib import Path
 
 from reporails_cli.core.cache.hashing import file_bytes_digest
 from reporails_cli.core.discovery.walk import has_symlink_loop, safe_resolve
-from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.utils.file_read import read_file_bytes
 
 logger = logging.getLogger(__name__)
@@ -132,12 +131,12 @@ def compute_same_dir_content_aliases(paths: Iterable[Path]) -> dict[Path, list[P
     return aliases
 
 
-def store_alias_cache(run: RunContext, target: Path, aliases: dict[Path, list[Path]]) -> None:
-    """Remember aliases on `run`, keyed by the resolved project root."""
-    run.aliases[safe_resolve(target)] = aliases
+def store_alias_cache(cache: dict[Path, dict[Path, list[Path]]], target: Path, aliases: dict[Path, list[Path]]) -> None:
+    """Remember aliases in `cache`, keyed by the resolved project root."""
+    cache[safe_resolve(target)] = aliases
 
 
-def get_file_aliases(run: RunContext, target: Path) -> dict[Path, list[Path]]:
+def get_file_aliases(cache: dict[Path, dict[Path, list[Path]]], target: Path) -> dict[Path, list[Path]]:
     """Return the file-alias map produced by the most recent discovery for `target`.
 
     Maps a canonical instruction-file path (absolute) to the list of duplicate
@@ -145,4 +144,4 @@ def get_file_aliases(run: RunContext, target: Path) -> dict[Path, list[Path]]:
     same directory (manual copy). Display layer queries this to render
     `name (+alias, +alias)` labels for deduplicated entries.
     """
-    return run.aliases.get(safe_resolve(target), {})
+    return cache.get(safe_resolve(target), {})

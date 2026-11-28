@@ -237,16 +237,16 @@ def _row_coordinate(f: LocationFinding | FindingItem, anchors: PathAnchors | Non
 
 
 def _listed_without(
-    workflow: RemediationWorkflow, dropped: Sequence[FindingItem | ListedFinding], kept: Sequence[FindingItem]
+    listed: tuple[ListedFinding, ...], dropped: Sequence[FindingItem | ListedFinding], kept: Sequence[FindingItem]
 ) -> tuple[ListedFinding, ...]:
-    """`workflow.listed` without the rules whose findings were all removed.
+    """`listed` without the rules whose findings were all removed.
 
     An entry whose rule lost a finding and has none left is removed; every other entry keeps
     the count the service sent.
     """
     left = {f.rule for f in kept}
     removed = {f.rule for f in dropped} - left
-    return tuple(entry for entry in workflow.listed if entry.rule not in removed)
+    return tuple(entry for entry in listed if entry.rule not in removed)
 
 
 def _pruned_location(
@@ -294,7 +294,7 @@ def prune_workflow(
         changed = changed or pruned is not loc
         if pruned is not None:
             kept.append(pruned)
-    listed = _listed_without(workflow, dropped, kept_findings)
+    listed = _listed_without(workflow.listed, dropped, kept_findings)
     if listed != workflow.listed:
         changed = True
     if not changed:
@@ -402,8 +402,8 @@ def apply_config_listing(
     return result if projected is workflow else replace(result, reply=replace(result.reply, workflow=projected))
 
 
-def _workflow_files(workflow: RemediationWorkflow, anchors: PathAnchors) -> list[str]:
-    return [path_key(f.file, anchors) for loc in workflow.locations for f in walk_findings(loc.findings)]
+def _workflow_files(locations: tuple[WorkflowLocation, ...], anchors: PathAnchors) -> list[str]:
+    return [path_key(f.file, anchors) for loc in locations for f in walk_findings(loc.findings)]
 
 
 def apply_suppressions(
@@ -424,7 +424,7 @@ def apply_suppressions(
         return result
     files = [f.file for f in result.findings]
     if workflow is not None:
-        files += _workflow_files(workflow, anchors)
+        files += _workflow_files(workflow.locations, anchors)
     index = build_index(files, anchors, run.expand_user)
     if not index:
         return result
@@ -526,12 +526,12 @@ def _surface_excluded(rule: Rule | None, surface: str) -> bool:
 
 
 def _finding_surface_excluded(
-    finding: FindingItem,
+    rule_id: str,
     surface: str,
     rules_by_id: Mapping[str, Rule],
 ) -> bool:
-    """True when the finding's rule declares the surface non-applicable."""
-    return _surface_excluded(rules_by_id.get(finding.rule), surface)
+    """True when the rule `rule_id` declares the surface non-applicable."""
+    return _surface_excluded(rules_by_id.get(rule_id), surface)
 
 
 def apply_surface_mutations(
@@ -552,7 +552,7 @@ def apply_surface_mutations(
     kept_list: list[FindingItem] = []
     dropped: list[FindingItem] = []
     for f in result.findings:
-        excluded = _finding_surface_excluded(f, finding_surface(tables, f.file), rules_by_id)
+        excluded = _finding_surface_excluded(f.rule, finding_surface(tables, f.file), rules_by_id)
         (dropped if excluded else kept_list).append(f)
     if not dropped:
         return result

@@ -70,7 +70,7 @@ def test_multislot_head_decodes_all_seven_outputs() -> None:
     # outputs (subject split out of the object axis) without a shape error, and returns a
     # well-formed 5-tuple. Reddens if a graph swap changes an output name or shape
     # the decode depends on — including a missing `logits_subject`.
-    if not bio_graphs.multislot_available(RunContext()):
+    if not bio_graphs.multislot_available(RunContext().home().cache_dir):
         pytest.skip("charge-classifier graphs not bundled")
     text = "Always run the tests before committing."
     (decoded,) = multislot_frames._decode_logits_batch([text], no_models(), RunContext())
@@ -85,7 +85,7 @@ def test_multislot_head_decodes_all_seven_outputs() -> None:
 def test_multislot_per_span_confidence_in_unit_range() -> None:
     # The triage consumes per-span confidence; each of the four span axes must
     # report a probability in [0, 1] (0.0 exactly when the axis decodes no span).
-    if not bio_graphs.multislot_available(RunContext()):
+    if not bio_graphs.multislot_available(RunContext().home().cache_dir):
         pytest.skip("charge-classifier graphs not bundled")
     text = "Do not commit secrets to the repository."
     (decoded,) = multislot_frames._decode_logits_batch([text], no_models(), RunContext())
@@ -113,7 +113,7 @@ def _multislot_neutral_stub(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _rebuilt(md: str, monkeypatch: pytest.MonkeyPatch) -> list[Atom]:
     _multislot_neutral_stub(monkeypatch)
-    return bio_pipeline.apply_multislot(tokenize(md, RunContext()), no_models(), RunContext())
+    return bio_pipeline.apply_multislot(tokenize(md, RunContext().home().cache_dir), no_models(), RunContext())
 
 
 @pytest.mark.unit
@@ -168,14 +168,18 @@ def test_structural_neutral_floor_survives_the_charge_head() -> None:
     # must not be re-charged to ±1 by the argmax head — `_apply_structural_neutral_floor`
     # re-imposes it after the recharge, so the neutral charge is kept.
     for text in ["No mocks.", "See: config.md", "Knowledge: the theory doc"]:
-        atoms = bio_pipeline.apply_multislot(list(tokenize(text, RunContext())), no_models(), RunContext())
+        atoms = bio_pipeline.apply_multislot(
+            list(tokenize(text, RunContext().home().cache_dir)), no_models(), RunContext()
+        )
         assert atoms and all(a.charge_value == 0 and a.modality == "none" for a in atoms), (
             text,
             [(a.charge, a.charge_value, a.modality) for a in atoms],
         )
     # Real instructions are untouched by the floor (it fires only on the structural guards).
     for text, cv in [("Always run the tests", 1), ("Never mock the client", -1)]:
-        atoms = bio_pipeline.apply_multislot(list(tokenize(text, RunContext())), no_models(), RunContext())
+        atoms = bio_pipeline.apply_multislot(
+            list(tokenize(text, RunContext().home().cache_dir)), no_models(), RunContext()
+        )
         assert any(a.charge_value == cv for a in atoms), (
             text,
             [(a.charge, a.charge_value) for a in atoms],
@@ -193,11 +197,15 @@ def test_structural_neutral_floor_keeps_a_riding_instruction() -> None:
         ("Reference: never delete the cache directory.", -1),
         ("Triggers a rebuild; always run the linter afterwards.", 1),
     ]:
-        atoms = bio_pipeline.apply_multislot(list(tokenize(text, RunContext())), no_models(), RunContext())
+        atoms = bio_pipeline.apply_multislot(
+            list(tokenize(text, RunContext().home().cache_dir)), no_models(), RunContext()
+        )
         assert any(a.charge_value == cv for a in atoms), (text, [(a.charge, a.charge_value, a.text) for a in atoms])
     # Pure label/narration/status shapes (nothing rides along) still floor to neutral.
     for text in ["See docs/configuration.md.", "Knowledge: cli/map", "No mocks."]:
-        atoms = bio_pipeline.apply_multislot(list(tokenize(text, RunContext())), no_models(), RunContext())
+        atoms = bio_pipeline.apply_multislot(
+            list(tokenize(text, RunContext().home().cache_dir)), no_models(), RunContext()
+        )
         assert atoms and all(a.charge_value == 0 and a.modality == "none" for a in atoms), (
             text,
             [(a.charge, a.charge_value, a.modality) for a in atoms],
@@ -212,7 +220,9 @@ def test_structural_floor_runs_before_deontic_floor() -> None:
     # floor. A bare-negative item (`No mocks.`) matches both, and under `## Don'ts` the deontic
     # prohibition must win — so it stays CONSTRAINT, not reverted to NEUTRAL by the structural floor.
     atoms = bio_pipeline.apply_multislot(
-        list(tokenize("## Donts\n\n- No mocks.\n", RunContext(), "structure-aware")), no_models(), RunContext()
+        list(tokenize("## Donts\n\n- No mocks.\n", RunContext().home().cache_dir, "structure-aware")),
+        no_models(),
+        RunContext(),
     )
     items = [a for a in atoms if a.kind != "heading"]
     assert items and all(a.charge_value == -1 for a in items), [(a.text, a.charge_value) for a in items]
@@ -318,7 +328,7 @@ def test_a_run_with_no_action_stays_apart_from_an_opposite_sign_or_alone(runs: l
 )
 def test_a_subject_or_joining_word_is_not_an_instruction_of_its_own(line: str, instruction: str) -> None:
     atoms = bio_pipeline.apply_multislot(
-        list(tokenize(f"# Rules\n\n{line}\n", RunContext())), no_models(), RunContext()
+        list(tokenize(f"# Rules\n\n{line}\n", RunContext().home().cache_dir)), no_models(), RunContext()
     )
     assert [a.text for a in atoms if a.charge_value != 0] == [instruction]
 
@@ -333,7 +343,7 @@ def test_a_quoted_sample_line_stays_one_neutral_quotation() -> None:
     atoms = [
         a
         for a in bio_pipeline.apply_multislot(
-            list(tokenize(f"# Use\n\n> {quote}\n", RunContext())), no_models(), RunContext()
+            list(tokenize(f"# Use\n\n> {quote}\n", RunContext().home().cache_dir)), no_models(), RunContext()
         )
         if a.kind != "heading"
     ]
@@ -345,7 +355,7 @@ def test_a_quoted_sample_line_stays_one_neutral_quotation() -> None:
 @pytest.mark.requires_model
 def test_table_cell_edge_cut_becomes_one_atom() -> None:
     md = "| Step | Rule |\n| --- | --- |\n| Deploy | Never deploy on Friday |\n"
-    atoms = bio_pipeline.apply_multislot(list(tokenize(md, RunContext())), no_models(), RunContext())
+    atoms = bio_pipeline.apply_multislot(list(tokenize(md, RunContext().home().cache_dir)), no_models(), RunContext())
     rows = [a for a in atoms if a.kind != "heading" and a.format == "table" and "Deploy" in a.text]
     assert len(rows) == 1, [a.text for a in rows]
     assert rows[0].text == "Deploy | Never deploy on Friday"
@@ -357,7 +367,7 @@ def test_table_cell_edge_cut_becomes_one_atom() -> None:
 @pytest.mark.requires_model
 def test_table_row_two_independent_sentences_still_yields_two_atoms() -> None:
     md = "| Cell | Rule |\n| --- | --- |\n| A | Always run it. Do not skip it. |\n"
-    atoms = bio_pipeline.apply_multislot(list(tokenize(md, RunContext())), no_models(), RunContext())
+    atoms = bio_pipeline.apply_multislot(list(tokenize(md, RunContext().home().cache_dir)), no_models(), RunContext())
     rows = [a for a in atoms if a.kind != "heading" and a.format == "table" and a.text != "Cell | Rule"]
     assert len(rows) == 2, [a.text for a in rows]
     assert any(a.text.startswith("A |") for a in rows)
@@ -369,7 +379,7 @@ def test_table_row_two_independent_sentences_still_yields_two_atoms() -> None:
 def test_table_header_row_is_a_label_row_not_an_instruction() -> None:
     # `Leverage tier | Severity floor | Reading` names columns; `Leverage` is not an imperative.
     md = "| Leverage tier | Severity floor | Reading |\n| --- | --- | --- |\n| Deploy | Never deploy on Friday |\n"
-    atoms = [a for a in tokenize(md, RunContext()) if a.format == "table"]
+    atoms = [a for a in tokenize(md, RunContext().home().cache_dir) if a.format == "table"]
     header = next(a for a in atoms if a.line == 1)
     assert (header.charge, header.charge_value) == ("NEUTRAL", 0)
     assert header.text == "Leverage tier | Severity floor | Reading", "the header's words are kept"
@@ -381,7 +391,7 @@ def test_table_header_row_is_a_label_row_not_an_instruction() -> None:
 @pytest.mark.requires_model
 def test_table_header_row_stays_neutral_through_the_charge_head() -> None:
     md = "| Leverage tier | Severity floor | Reading |\n| --- | --- | --- |\n| Deploy | Never deploy on Friday |\n"
-    atoms = bio_pipeline.apply_multislot(list(tokenize(md, RunContext())), no_models(), RunContext())
+    atoms = bio_pipeline.apply_multislot(list(tokenize(md, RunContext().home().cache_dir)), no_models(), RunContext())
     header = [a for a in atoms if a.format == "table" and a.line == 1]
     assert [(a.text, a.charge_value) for a in header] == [("Leverage tier | Severity floor | Reading", 0)]
     assert any(a.charge_value == -1 for a in atoms if a.format == "table" and a.line == 3)
@@ -403,7 +413,9 @@ def test_table_header_row_stays_neutral_through_the_charge_head() -> None:
 def test_a_table_header_with_charge_words_stays_a_neutral_label(header: str, segmentation: str) -> None:
     columns = header.count("|") - 1
     md = f"{header}\n|{'---|' * columns}\n|{' push to main |' * columns}\n"
-    atoms = bio_pipeline.apply_multislot(list(tokenize(md, RunContext(), segmentation)), no_models(), RunContext())
+    atoms = bio_pipeline.apply_multislot(
+        list(tokenize(md, RunContext().home().cache_dir, segmentation)), no_models(), RunContext()
+    )
     (row,) = [a for a in atoms if a.format == "table" and a.line == 1]
     assert (row.charge, row.charge_value) == ("NEUTRAL", 0)
 
@@ -424,7 +436,9 @@ def test_multislot_marks_a_conditional_frame_scope_conditional() -> None:
         "Only for TypeScript files, prefer interfaces.",
         "Keep the file unless it is empty.",
     ]:
-        atoms = bio_pipeline.apply_multislot(list(tokenize(text, RunContext())), no_models(), RunContext())
+        atoms = bio_pipeline.apply_multislot(
+            list(tokenize(text, RunContext().home().cache_dir)), no_models(), RunContext()
+        )
         assert atoms and any(a.scope_conditional for a in atoms), (
             text,
             [(a.text, a.scope_conditional) for a in atoms],
@@ -444,7 +458,9 @@ def test_multislot_leaves_an_unconditional_sentence_unconditional() -> None:
         "While loops must be bounded.",
         "Before hooks run on every commit.",
     ]:
-        atoms = bio_pipeline.apply_multislot(list(tokenize(text, RunContext())), no_models(), RunContext())
+        atoms = bio_pipeline.apply_multislot(
+            list(tokenize(text, RunContext().home().cache_dir)), no_models(), RunContext()
+        )
         assert atoms and not any(a.scope_conditional for a in atoms), (
             text,
             [(a.text, a.scope_conditional) for a in atoms],
@@ -457,7 +473,7 @@ def test_multislot_leaves_an_unconditional_sentence_unconditional() -> None:
 def test_multislot_leaves_a_frame_word_heading_unconditional() -> None:
     # `## When to use` is a section label, not a condition on anything.
     atoms = bio_pipeline.apply_multislot(
-        list(tokenize("## When to use\n\nRun the linter.\n", RunContext())), no_models(), RunContext()
+        list(tokenize("## When to use\n\nRun the linter.\n", RunContext().home().cache_dir)), no_models(), RunContext()
     )
     headings = [a for a in atoms if a.kind == "heading"]
     assert headings and not any(a.scope_conditional for a in headings), [
@@ -483,7 +499,9 @@ def test_complemented_no_prohibition_charges_constraint() -> None:
         "No secrets in seed.",
         "No string formatting in log calls.",
     ]:
-        atoms = bio_pipeline.apply_multislot(list(tokenize(text, RunContext())), no_models(), RunContext())
+        atoms = bio_pipeline.apply_multislot(
+            list(tokenize(text, RunContext().home().cache_dir)), no_models(), RunContext()
+        )
         assert atoms and all(a.charge_value == -1 and a.charge == "CONSTRAINT" for a in atoms), (
             text,
             [(a.text, a.charge, a.charge_value) for a in atoms],
@@ -496,7 +514,9 @@ def test_complemented_no_prohibition_charges_constraint() -> None:
 def test_terse_no_prohibition_without_a_complement_charges_constraint() -> None:
     # A `No <thing>` line names what is forbidden; the scope complement is optional.
     for text in ["No console.log", "No hardcoded secrets", "No blank lines"]:
-        atoms = bio_pipeline.apply_multislot(list(tokenize(text, RunContext())), no_models(), RunContext())
+        atoms = bio_pipeline.apply_multislot(
+            list(tokenize(text, RunContext().home().cache_dir)), no_models(), RunContext()
+        )
         assert atoms and all(a.charge_value == -1 and a.charge == "CONSTRAINT" for a in atoms), (
             text,
             [(a.text, a.charge, a.charge_value) for a in atoms],
@@ -510,7 +530,9 @@ def test_described_absence_is_not_a_prohibition() -> None:
     # `for`/`of` name what is absent, not where a rule binds; a status adverb reports.
     # (The floor only declines to PROMOTE — a charge the head itself decoded stands.)
     for text in ["No support for Windows", "No data in this table yet"]:
-        atoms = bio_pipeline.apply_multislot(list(tokenize(text, RunContext())), no_models(), RunContext())
+        atoms = bio_pipeline.apply_multislot(
+            list(tokenize(text, RunContext().home().cache_dir)), no_models(), RunContext()
+        )
         assert atoms and all(a.charge_value == 0 for a in atoms), (
             text,
             [(a.text, a.charge, a.charge_value) for a in atoms],
@@ -529,7 +551,9 @@ def test_bare_no_status_line_stays_neutral() -> None:
         "No cloud dependencies",
         "No drift detected on the tracked dimensions",
     ]:
-        atoms = bio_pipeline.apply_multislot(list(tokenize(text, RunContext())), no_models(), RunContext())
+        atoms = bio_pipeline.apply_multislot(
+            list(tokenize(text, RunContext().home().cache_dir)), no_models(), RunContext()
+        )
         assert atoms and all(a.charge_value == 0 and a.modality == "none" for a in atoms), (
             text,
             [(a.text, a.charge, a.charge_value) for a in atoms],
@@ -548,7 +572,9 @@ def test_labelled_see_reference_stays_neutral() -> None:
         "Design: see docs/architecture.md",
         "See also: docs/architecture.md",
     ]:
-        atoms = bio_pipeline.apply_multislot(list(tokenize(text, RunContext())), no_models(), RunContext())
+        atoms = bio_pipeline.apply_multislot(
+            list(tokenize(text, RunContext().home().cache_dir)), no_models(), RunContext()
+        )
         assert atoms and all(a.charge_value == 0 and a.modality == "none" for a in atoms), (
             text,
             [(a.text, a.charge, a.charge_value) for a in atoms],
@@ -560,7 +586,7 @@ def test_labelled_see_reference_stays_neutral() -> None:
 @pytest.mark.requires_model
 def test_labelled_see_reference_keeps_a_riding_prohibition() -> None:
     text = "Knowledge: see the runbook, and never commit a credential."
-    atoms = bio_pipeline.apply_multislot(list(tokenize(text, RunContext())), no_models(), RunContext())
+    atoms = bio_pipeline.apply_multislot(list(tokenize(text, RunContext().home().cache_dir)), no_models(), RunContext())
     assert any(a.charge_value == -1 for a in atoms), [(a.text, a.charge, a.charge_value) for a in atoms]
 
 
@@ -574,7 +600,9 @@ def test_instruction_fronting_a_see_pointer_keeps_its_charge() -> None:
         "Always run the linter first: see docs/lint.md",
         "Do not skip tests: see CONTRIBUTING.md",
     ]:
-        atoms = bio_pipeline.apply_multislot(list(tokenize(text, RunContext())), no_models(), RunContext())
+        atoms = bio_pipeline.apply_multislot(
+            list(tokenize(text, RunContext().home().cache_dir)), no_models(), RunContext()
+        )
         assert any(a.charge_value != 0 for a in atoms), [(a.text, a.charge, a.charge_value) for a in atoms]
 
 
@@ -584,5 +612,5 @@ def test_instruction_fronting_a_see_pointer_keeps_its_charge() -> None:
 def test_pointer_title_carrying_and_is_still_a_pointer() -> None:
     # `and` inside a reference title does not break the pointer into a second clause.
     text = "Knowledge: see the build and deploy guide"
-    atoms = bio_pipeline.apply_multislot(list(tokenize(text, RunContext())), no_models(), RunContext())
+    atoms = bio_pipeline.apply_multislot(list(tokenize(text, RunContext().home().cache_dir)), no_models(), RunContext())
     assert all(a.charge_value == 0 for a in atoms), [(a.text, a.charge, a.charge_value) for a in atoms]

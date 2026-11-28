@@ -42,7 +42,7 @@ def test_slot_finding_wire_type_is_skills_and_its_file_is_generic(tmp_path: Path
         )
     )
     rmap = RulesetMap(schema_version="1", embedding_model="", generated_at="2026-01-01T00:00:00Z", files=recs, atoms=())
-    record_skills(rmap, ["claude"], tmp_path, RunContext())
+    record_skills(rmap.files, ["claude"], tmp_path, RunContext())
     typed = _local_finding_type_resolver(
         RunContext(), SimpleNamespace(ruleset_map=rmap, scan_root=tmp_path), load_registry(RunContext())
     )  # type: ignore[arg-type]

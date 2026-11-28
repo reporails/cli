@@ -51,7 +51,7 @@ def _record(firing: HookFiring) -> EventRecord:
 
 
 def _unfired(records: list[EventRecord], frame: Frame) -> list[str]:
-    entries = hook_sources(RunContext(), records, [], frame)
+    entries = hook_sources(RunContext().claude().hooks_switch(frame.root), records, [], frame)
     return [e.name for e in entries if isinstance(e.detail, HookDetail) and not e.detail.firing_count]
 
 
@@ -72,7 +72,7 @@ def test_a_stop_hook_summary_marks_the_declaration_of_each_command_it_lists(tmp_
     }
     session = tmp_path / "s.jsonl"
     session.write_text(json.dumps(row) + "\n")
-    records, _ = read_transcript(RunContext(), "claude", session, TranscriptCursor())
+    records, _ = read_transcript(RunContext().now(), "claude", session, TranscriptCursor())
     assert [r.hook.command for r in records if r.hook] == ["./one.sh", "sh ./two.sh"]
     frame = _declare(tmp_path / "p", {"Stop": [_group(None, "./one.sh", "sh ./two.sh", "./three.sh")]})
     assert [label.endswith("three.sh") for label in _unfired(records, frame)] == [True]
@@ -115,10 +115,11 @@ def test_firings_without_a_time_never_read_as_never_fired(tmp_path: Path) -> Non
     }
     session = tmp_path / "s.jsonl"
     session.write_text(json.dumps(row) + "\n")
-    records, _ = read_transcript(RunContext(), "claude", session, TranscriptCursor())
+    records, _ = read_transcript(RunContext().now(), "claude", session, TranscriptCursor())
     assert [r.hook.command for r in records if r.hook] == ["./bash.sh"]
     frame = _declare(tmp_path / "p", {"PreToolUse": [_group("Bash", "./bash.sh")]})
-    details = [e.detail for e in hook_sources(RunContext(), records, [], frame) if isinstance(e.detail, HookDetail)]
+    sources = hook_sources(RunContext().claude().hooks_switch(frame.root), records, [], frame)
+    details = [e.detail for e in sources if isinstance(e.detail, HookDetail)]
     assert [d.firing_count for d in details] == [1]
     assert all("never" not in d.status for d in details)
     assert all("1\u00d7" in d.status for d in details)
@@ -126,7 +127,7 @@ def test_firings_without_a_time_never_read_as_never_fired(tmp_path: Path) -> Non
 
 def test_an_earlier_session_firing_naming_no_command_settles_every_handler_it_selects(tmp_path: Path) -> None:
     frame = _declare(tmp_path, {"PreToolUse": [_group("Bash", "./bash.sh"), _group("Edit", "./edit.sh")]})
-    entries = hook_sources(RunContext(), [], [], frame)
+    entries = hook_sources(RunContext().claude().hooks_switch(frame.root), [], [], frame)
     earlier = EarlierFirings(False, (EarlierFiring("old", TIME, 1.0, _firing("PreToolUse:Bash", "PreToolUse", None)),))
     settled = [
         e.name.endswith("bash.sh")
@@ -160,12 +161,12 @@ def test_a_blocking_stop_hook_is_one_firing_when_the_stop_summary_lists_it_again
     }
     session = tmp_path / "s.jsonl"
     session.write_text(json.dumps(blocking) + "\n" + json.dumps(summary) + "\n")
-    records, _ = read_transcript(RunContext(), "claude", session, TranscriptCursor())
+    records, _ = read_transcript(RunContext().now(), "claude", session, TranscriptCursor())
     firings = [(r.hook.command, r.hook.decision) for r in records if r.hook]
     assert firings == [(command, "blocked"), ("./other.sh", "ran")]
     session.write_text(json.dumps(blocking) + "\n")
-    first, cursor = read_transcript(RunContext(), "claude", session, TranscriptCursor())
+    first, cursor = read_transcript(RunContext().now(), "claude", session, TranscriptCursor())
     with session.open("a") as handle:
         handle.write(json.dumps(summary) + "\n")
-    later, _ = read_transcript(RunContext(), "claude", session, cursor)
+    later, _ = read_transcript(RunContext().now(), "claude", session, cursor)
     assert [r.hook.command for r in [*first, *later] if r.hook] == [command, "./other.sh"]

@@ -165,7 +165,7 @@ class TestGetAllInstructionFilesIntegration:
 
         run = RunContext()
         files = get_all_instruction_files(run, tmp_path)
-        aliases = get_file_aliases(run, tmp_path)
+        aliases = get_file_aliases(run.aliases, tmp_path)
 
         skill_paths = [f for f in files if f.name == "SKILL.md"]
         assert len(skill_paths) == 1, f"Expected 1 SKILL.md after dedup, got {skill_paths}"

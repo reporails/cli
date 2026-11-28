@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import logging
 import shutil
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -58,12 +58,11 @@ from reporails_cli.core.platform.dto.checks import CheckResult
 from reporails_cli.core.platform.dto.lint import (
     CheckRun,
     CompiledCheck,
-    CompiledRuleSet,
     HarnessResult,
     RuleInfo,
     parent_rule_id,
 )
-from reporails_cli.core.platform.dto.models import Check, ClassifiedFile, FileTypeDeclaration, Rule
+from reporails_cli.core.platform.dto.models import Check, ClassifiedFile, FileMatch, FileTypeDeclaration, Rule
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
 from reporails_cli.core.platform.policy.matching import deterministic_targets
 from reporails_cli.core.platform.rules.registry import RuleReadError, read_rule
@@ -127,7 +126,7 @@ def _run_deterministic_check(
     if isinstance(platform_rule, str):
         return False, 0, platform_rule
     if not targets:
-        return False, 0, _nothing_selected(platform_rule)
+        return False, 0, _nothing_selected(platform_rule.match)
 
     compiled = compile_check(check, platform_rule.id)
 
@@ -144,7 +143,7 @@ def _count_findings(
 ) -> int:
     """How many findings the compiled check reports on `targets`."""
     sarif = scan_ruleset(
-        CompiledRuleSet(checks=[compiled]),
+        [compiled],
         fixture_root,
         targets,
         expand_user,
@@ -278,12 +277,12 @@ def run_rule(
         title=rule.title,
         status=HarnessStatus.PASSED,
     )
-    result.cases_not_run = fixture_cases(rule)[1]
+    result.cases_not_run = fixture_cases(rule.rule_dir)[1]
 
     if _stopped_before_fixtures(rule, ancestors, result):
         return result
 
-    fixtures = fixtures_of(rule)
+    fixtures = fixtures_of(rule.rule_dir)
     if not fixtures:
         result.status = HarnessStatus.NO_FIXTURES
         result.messages.append("No test fixtures (tests/pass/, tests/fail/ or tests/cases/ empty)")
@@ -313,7 +312,7 @@ def _stopped_before_fixtures(rule: RuleInfo, ancestors: frozenset[str], result: 
         return True
     if misnamed := misnamed_checks(rule, ancestors):
         result.status = HarnessStatus.FAILED
-        result.messages.extend(misnamed_message(rule, check) for check in misnamed)
+        result.messages.extend(misnamed_message(rule, check.id) for check in misnamed)
         return True
     if not rule.has_checks:
         result.status = HarnessStatus.NOT_IMPLEMENTED
@@ -409,9 +408,9 @@ def _fixture_check_runner(
     )
 
 
-def _nothing_selected(platform_rule: Rule) -> str:
+def _nothing_selected(rule_match: FileMatch | None) -> str:
     """Why a fixture runs no deterministic check: the rule's `match` selects none of its files."""
-    match = platform_rule.match.model_dump(exclude_none=True) if platform_rule.match else {}
+    match = rule_match.model_dump(exclude_none=True) if rule_match else {}
     return f"no file in the fixture is selected by the rule's match {match}; place a file it selects there"
 
 
@@ -480,19 +479,6 @@ def _check_fixture_for_violation(
 # ── Batch runner ────────────────────────────────────────────────────
 
 
-def _build_agent_cache(
-    run: RunContext,
-    rules_root: Path,
-    default_agent: str,
-    prefix_map: dict[str, str],
-) -> dict[str, tuple[list[FileTypeDeclaration], list[str]]]:
-    """Load configs for all agents into a cache keyed by agent name."""
-    cache: dict[str, tuple[list[FileTypeDeclaration], list[str]]] = {}
-    for agent_name in {default_agent} | set(prefix_map.values()):
-        cache[agent_name] = load_agent_config(run, rules_root, agent_name)
-    return cache
-
-
 def _get_rule_agent(rule_id: str, prefix_map: dict[str, str]) -> str | None:
     """Determine which agent owns a rule based on its prefix.
 
@@ -502,6 +488,24 @@ def _get_rule_agent(rule_id: str, prefix_map: dict[str, str]) -> str | None:
     if prefix in prefix_map:
         return prefix_map[prefix]
     return None
+
+
+def _discover_and_select(
+    agent_folders: Mapping[Path, Iterable[Path]],
+    filter_path: str | None,
+    filter_rule: str | None,
+    excludes: list[str],
+) -> tuple[list[RuleInfo], set[Path] | None]:
+    """The rules across ALL agents under `agent_folders`, and the folders of the ones the filters select (None
+    with no filter). A filter selects the rules to run, never the rules they replace: the whole set is
+    discovered so a selected rule still carries its parent's checks."""
+    rules = discover_rules(agent_folders, excludes=excludes, agent=None)
+    if not (filter_path or filter_rule):
+        return rules, None
+    chosen = discover_rules(
+        agent_folders, filter_path=filter_path, filter_rule=filter_rule, excludes=excludes, agent=None
+    )
+    return rules, {rule.rule_dir for rule in chosen}
 
 
 def run_harness(
@@ -530,25 +534,27 @@ def run_harness(
         models: The models the fixtures are mapped with.
     """
     # Build prefix→agent mapping and per-agent config cache
-    prefix_map = _build_prefix_to_agent_map(run, rules_root)
-    agent_cache = _build_agent_cache(run, rules_root, agent, prefix_map)
+    prefix_map = _build_prefix_to_agent_map(run.rules().configs_under(rules_root))
+    agent_cache: dict[str, tuple[list[FileTypeDeclaration], list[str]]] = {}
+    for agent_name in {agent} | set(prefix_map.values()):
+        config_path = run.rules().config_path(agent_name, rules_root)
+        agent_cache[agent_name] = load_agent_config(
+            agent_name,
+            config_path,
+            run.rules().file_type_documents(agent_name, [rules_root]),
+            run.rules().config_at(config_path).excludes,
+        )
     default_file_types, default_excludes = agent_cache[agent]
 
-    # Discover rules across ALL agents (agent=None). A filter selects the rules to run, never the
-    # rules they replace: the whole set is discovered so a selected rule still carries its parent's checks.
-    rules = discover_rules(run, rules_root, package_roots=package_roots, excludes=default_excludes, agent=None)
-    selected = None
-    if filter_path or filter_rule:
-        chosen = discover_rules(
-            run,
-            rules_root,
-            filter_path=filter_path,
-            filter_rule=filter_rule,
-            package_roots=package_roots,
-            excludes=default_excludes,
-            agent=None,
-        )
-        selected = {rule.rule_dir for rule in chosen}
+    rules, selected = _discover_and_select(
+        {
+            root: [folder for folder, _ in run.rules().configs_under(root)]
+            for root in [rules_root, *(package_roots or [])]
+        },
+        filter_path,
+        filter_rule,
+        default_excludes,
+    )
     # Runner-only: merge inherited (`supersedes:`/`inherited:`) checks into
     # each successor rule so its fixtures exercise the same check set `ails
     # check` runs at runtime. `lint_rules` discovers rules separately and

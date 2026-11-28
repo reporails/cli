@@ -852,7 +852,7 @@ class TestItalicWrapReadsTheParsedParagraph:
 def _tokenized(md: str) -> list[Atom]:
     from reporails_cli.core.mapper.parse import tokenize
 
-    atoms = tokenize(md, RunContext())
+    atoms = tokenize(md, RunContext().home().cache_dir)
     for a in atoms:
         a.file_path = "CLAUDE.md"
     return atoms

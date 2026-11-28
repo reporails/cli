@@ -1344,7 +1344,7 @@ def test_instruction_atoms_for_file_leaves_out_list_objects() -> None:
         return SimpleNamespace(line=line, role=role, file_path=path)
 
     rm = _new_map((atom(1, ""), atom(2, LIST_OBJECT_ROLE), atom(3, "", "b.md")))
-    assert [a.line for a in instruction_atoms_for_file(rm, "a.md")] == [1]
+    assert [a.line for a in instruction_atoms_for_file(rm.atoms_by_file, "a.md")] == [1]
 
 
 @pytest.mark.unit

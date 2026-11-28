@@ -64,7 +64,10 @@ def _readers(rules_root: Path, path: Path) -> list[tuple[Callable[[], object], o
     return [
         (_guarded(lambda: agent_config_at(get_agent_config_path("claude", rules_root))), AgentConfig()),
         (_guarded(lambda: list(iter_agent_configs(rules_root))), []),
-        (_guarded(lambda: load_config_file_types(RunContext(), "claude", [rules_root])), None),
+        (
+            _guarded(lambda: load_config_file_types(RunContext().rules().file_type_documents("claude", [rules_root]))),
+            None,
+        ),
         (_guarded(lambda: _settings_patterns(rules_root)), {}),
     ]
 

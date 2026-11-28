@@ -135,7 +135,7 @@ def test_heal_remap_keeps_the_standalone_loading_of_a_named_file(tmp_path: Path)
     prompt.write_text(_PROMPT, encoding="utf-8")
     root = RunContext().configured_root(tmp_path)
 
-    remapped = heal_remap(RunContext(), root, FakeDaemonTransport(), no_models(), frozenset({prompt.resolve()}))(
+    remapped = heal_remap(RunContext(), root.root, FakeDaemonTransport(), no_models(), frozenset({prompt.resolve()}))(
         [prompt]
     )
 

@@ -28,6 +28,7 @@ from reporails_cli.core.platform.contract.http_get import HttpGet
 
 if TYPE_CHECKING:
     from reporails_cli.core.platform.config.run_context import RunContext
+    from reporails_cli.core.platform.dto.run import RunEnvironment
 
 # Fixed settings of the bundled embedder
 _HIDDEN_DIM = 384
@@ -36,9 +37,9 @@ _BUCKET_SIZE = 16  # atoms encoded together
 _DEFAULT_MODEL_SUBDIR = "minilm-l6-v2"
 
 
-def _fetch_hint(run: RunContext) -> str:
+def _fetch_hint(environment: RunEnvironment) -> str:
     """How to get a missing model: run online, naming what has downloads off when something does."""
-    cause = model_downloads_off_cause(run)
+    cause = model_downloads_off_cause(environment)
     if cause:
         return f"Downloads are off ({cause}); run `ails check` online once to fetch it."
     return "Run `ails check` online once to fetch it."
@@ -52,17 +53,18 @@ class OnnxEmbedder(_OnnxEncoderSession):
     """
 
     def __init__(self, fetch: HttpGet, run: RunContext) -> None:
-        self._workers = encode_pool_workers(run)
-        model_dir = get_models_path(run) / _DEFAULT_MODEL_SUBDIR
+        environment = run.environment()
+        self._workers = encode_pool_workers(environment.encode_workers)
+        model_dir = get_models_path(run.home().cache_dir) / _DEFAULT_MODEL_SUBDIR
 
         onnx_path = model_dir / "onnx" / "model.onnx"
         tokenizer_path = model_dir / "tokenizer.json"
         if not onnx_path.is_file():
-            raise RuntimeError(f"reporails model not found at {onnx_path}. {_fetch_hint(run)}")
+            raise RuntimeError(f"reporails model not found at {onnx_path}. {_fetch_hint(environment)}")
         if not tokenizer_path.is_file():
-            raise RuntimeError(f"reporails model tokenizer not found at {tokenizer_path}. {_fetch_hint(run)}")
+            raise RuntimeError(f"reporails model tokenizer not found at {tokenizer_path}. {_fetch_hint(environment)}")
 
-        reload_after_repair(lambda: self._init_session(onnx_path, tokenizer_path, _MAX_LENGTH, run), fetch, run)
+        reload_after_repair(lambda: self._init_session(onnx_path, tokenizer_path, _MAX_LENGTH, environment), fetch, run)
 
     def encode(self, texts: list[str]) -> npt.NDArray[np.float32]:
         """Encode ``texts`` to L2-normalised float32 embeddings.

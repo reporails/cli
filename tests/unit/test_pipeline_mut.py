@@ -32,9 +32,8 @@ def _finding(sev):
 def test_warn_finding_logs_warning_not_error(monkeypatch, caplog):
     """A 'warning' finding logs at WARNING, never ERROR (L121/L123 `==`)."""
     monkeypatch.setattr(pl, "validate_atoms", lambda atoms: [_finding("warning")])
-    ruleset = SimpleNamespace(atoms=())
     with caplog.at_level("WARNING"):
-        pl._validate_and_log(ruleset)  # no error findings -> no raise
+        pl._validate_and_log(())  # no error findings -> no raise
     levels = {r.levelname for r in caplog.records}
     assert "WARNING" in levels
     assert "ERROR" not in levels
@@ -45,9 +44,8 @@ def test_warn_finding_logs_warning_not_error(monkeypatch, caplog):
 def test_error_finding_raises(monkeypatch):
     """An 'error' finding must raise ValueError (L125 `== "error"`)."""
     monkeypatch.setattr(pl, "validate_atoms", lambda atoms: [_finding("error")])
-    ruleset = SimpleNamespace(atoms=())
     with pytest.raises(ValueError):
-        pl._validate_and_log(ruleset)
+        pl._validate_and_log(())
 
 
 @pytest.mark.unit
@@ -55,7 +53,7 @@ def test_error_finding_raises(monkeypatch):
 def test_warn_only_does_not_raise(monkeypatch):
     """Warn-only findings must NOT raise (guards L125)."""
     monkeypatch.setattr(pl, "validate_atoms", lambda atoms: [_finding("warning")])
-    pl._validate_and_log(SimpleNamespace(atoms=()))  # must not raise
+    pl._validate_and_log(())  # must not raise
 
 
 # --- L195: _open_map_cache None guard ---
@@ -260,7 +258,7 @@ def test_a_skills_supporting_file_takes_the_skill_s_type(monkeypatch, tmp_path):
         segmentation="legacy",
     )
     assert {r.path: r.type for r in records}[intake.as_posix()] == "generic"  # mapped as the file type says
-    record_skills(SimpleNamespace(files=records), ["claude"], tmp_path, RunContext())
+    record_skills(records, ["claude"], tmp_path, RunContext())
 
     types = {r.path: r.type for r in records}
     assert types[skill_md.as_posix()] == "skills"
@@ -296,7 +294,7 @@ def test_a_retyped_skill_supporting_file_inherits_the_skill_s_loading_and_scope(
     records, _atoms, _embed = pl._classify_all_files(
         [skill_md, reference, other], tmp_path, None, load_registry(RunContext()), RunContext(), segmentation="legacy"
     )
-    record_skills(SimpleNamespace(files=records), ["claude"], tmp_path, RunContext())
+    record_skills(records, ["claude"], tmp_path, RunContext())
 
     by_path = {r.path: r for r in records}
     skill_rec = by_path[skill_md.as_posix()]

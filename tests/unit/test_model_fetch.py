@@ -247,7 +247,10 @@ def test_swap_yields_to_concurrent_peer(tmp_path):
 @pytest.mark.subsys_map
 def test_env_override_wins_over_default_host(monkeypatch):
     monkeypatch.setenv("AILS_MODEL_URL", "https://cdn.example/models/")
-    assert model_fetch._base_url(RunContext(), model_fetch.MODEL_VERSION) == "https://cdn.example/models"
+    assert (
+        model_fetch._base_url(RunContext().environment().model_url, model_fetch.MODEL_VERSION)
+        == "https://cdn.example/models"
+    )
 
 
 @pytest.mark.unit
@@ -255,9 +258,11 @@ def test_env_override_wins_over_default_host(monkeypatch):
 def test_default_host_used_when_no_override(monkeypatch):
     # The dev script's variable does not redirect the runtime fetch.
     monkeypatch.setenv("AILS_MODEL_BUCKET_URL", "https://bucket.example/models")
-    assert model_fetch._base_url(RunContext(), "m9") == "https://models.reporails.com/m9"
+    assert model_fetch._base_url(RunContext().environment().model_url, "m9") == "https://models.reporails.com/m9"
     assert (
-        model_fetch._remote_url(model_fetch._base_url(RunContext(), "m1"), "sample/onnx/model.onnx")
+        model_fetch._remote_url(
+            model_fetch._base_url(RunContext().environment().model_url, "m1"), "sample/onnx/model.onnx"
+        )
         == "https://models.reporails.com/m1/sample__onnx__model.onnx"
     )
 
@@ -435,7 +440,7 @@ def test_cache_damaged_true_for_a_missing_required_file(tmp_path, monkeypatch):
     root = _cache_at(monkeypatch, tmp_path / "models" / model_fetch.MODEL_VERSION)
     _populate(root)
     (root / "charge_encoder_encB.onnx").unlink()
-    assert model_fetch.cache_damaged(RunContext()) is True
+    assert model_fetch.cache_damaged(RunContext().home().cache_dir) is True
 
 
 @pytest.mark.unit
@@ -450,7 +455,7 @@ def test_cache_damaged_true_for_a_same_size_corrupted_file(tmp_path, monkeypatch
     good = (root / "charge_encoder_encA.onnx").read_bytes()
     (root / "charge_encoder_encA.onnx").write_bytes(bytes(b ^ 0xFF for b in good))
 
-    assert model_fetch.cache_damaged(RunContext()) is True
+    assert model_fetch.cache_damaged(RunContext().home().cache_dir) is True
 
 
 @pytest.mark.unit
@@ -463,7 +468,7 @@ def test_cache_damaged_false_when_every_pinned_file_matches(tmp_path, monkeypatc
     monkeypatch.delenv("AILS_OFFLINE", raising=False)
     model_fetch.ensure_models_present(_served_get, RunContext())
 
-    assert model_fetch.cache_damaged(RunContext()) is False
+    assert model_fetch.cache_damaged(RunContext().home().cache_dir) is False
 
 
 # ─── repair_cache re-verifies after the lock, skipping an already-fixed set ─
@@ -482,7 +487,7 @@ def test_repair_cache_skips_the_swap_when_already_valid_after_the_lock(tmp_path,
     fake = _FakeClient()
     _use_fake(monkeypatch, fake)
     model_fetch.ensure_models_present(_served_get, RunContext())
-    assert model_fetch.cache_damaged(RunContext()) is False  # nothing is actually wrong
+    assert model_fetch.cache_damaged(RunContext().home().cache_dir) is False  # nothing is actually wrong
 
     called = {"n": 0}
     real_download_all = model_fetch._download_all
@@ -590,7 +595,7 @@ def test_resolver_prefers_dev_tree(tmp_path, monkeypatch, _bundled):
     monkeypatch.setattr(model_manifest, "get_bundled_path", lambda: tmp_path / "pkg")
     monkeypatch.setattr(model_fetch, "ensure_models_present", _no_fetch)
 
-    assert model_manifest.get_models_path(RunContext()) == tree
+    assert model_manifest.get_models_path(RunContext().home().cache_dir) == tree
 
 
 @pytest.mark.unit
@@ -601,7 +606,7 @@ def test_resolver_never_downloads(tmp_path, monkeypatch, _bundled):
     cache = _cache_at(monkeypatch, tmp_path / "cache" / "models" / model_fetch.MODEL_VERSION)
     monkeypatch.setattr(model_fetch, "ensure_models_present", _no_fetch)
 
-    assert model_manifest.get_models_path(RunContext()) == cache
+    assert model_manifest.get_models_path(RunContext().home().cache_dir) == cache
 
 
 @pytest.mark.unit
@@ -846,11 +851,11 @@ def test_download_in_another_process_is_reported_in_progress(tmp_path, monkeypat
     )
     try:
         assert peer.stdout is not None and peer.stdout.readline().strip() == "held"
-        assert model_fetch.download_in_progress(RunContext())
+        assert model_fetch.download_in_progress(RunContext().home().cache_dir)
     finally:
         peer.kill()
         peer.wait(timeout=10)
-    assert not model_fetch.download_in_progress(RunContext())
+    assert not model_fetch.download_in_progress(RunContext().home().cache_dir)
 
 
 # ─── repair keeps valid files ─────────────────────────────────────────
@@ -1003,7 +1008,7 @@ def test_fetch_works_where_file_locking_is_unsupported(tmp_path, monkeypatch, re
 
     assert model_fetch.ensure_models_present(_served_get, RunContext()) == root
     assert model_fetch.models_present(root)
-    assert not model_fetch.download_in_progress(RunContext())
+    assert not model_fetch.download_in_progress(RunContext().home().cache_dir)
     assert [str(w.message) for w in recwarn] == []
 
 

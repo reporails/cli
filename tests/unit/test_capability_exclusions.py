@@ -77,7 +77,7 @@ def _names(state: CheckState) -> set[str]:
 @pytest.mark.unit
 @pytest.mark.subsys_classify
 def test_listing_leaves_out_a_flag_file_glob(project: Path) -> None:
-    exclusions = load_run_exclusions(RunContext(), project, None, [BACKLOG_GLOB])
+    exclusions = load_run_exclusions(RunContext().project_config(project), project, None, [BACKLOG_GLOB])
     listed = list_capability_targets(RunContext(), "claude", "skills", project, exclusions)
     assert [p.parent.name for p in listed] == ["other"]
     spec, _ = resolve_capability_spec(RunContext(), "skills", "", "claude", project_root=project, exclusions=exclusions)
@@ -91,13 +91,21 @@ def test_listing_with_no_run_args_honors_config_exclude_files(project: Path) -> 
     assert [
         p.parent.name
         for p in list_capability_targets(
-            RunContext(), "claude", "skills", project, load_run_exclusions(RunContext(), project)
+            RunContext(),
+            "claude",
+            "skills",
+            project,
+            load_run_exclusions(RunContext().project_config(project), project),
         )
     ] == ["other"]
     assert [
         p.parent.name
         for p in list_capability_targets(
-            RunContext(), "claude", "skills", project, load_run_exclusions(RunContext(), project)
+            RunContext(),
+            "claude",
+            "skills",
+            project,
+            load_run_exclusions(RunContext().project_config(project), project),
         )
     ] == ["other"]
 
@@ -112,14 +120,18 @@ def test_listing_leaves_out_a_flag_folder_and_a_config_folder(project: Path) -> 
             "claude",
             "skills",
             project,
-            load_run_exclusions(RunContext(), project, ["backlog"]),
+            load_run_exclusions(RunContext().project_config(project), project, ["backlog"]),
         )
     ] == ["other"]
     _config(project, "exclude_dirs:\n  - backlog\n")
     assert [
         p.parent.name
         for p in list_capability_targets(
-            RunContext(), "claude", "skills", project, load_run_exclusions(RunContext(), project)
+            RunContext(),
+            "claude",
+            "skills",
+            project,
+            load_run_exclusions(RunContext().project_config(project), project),
         )
     ] == ["other"]
 
@@ -214,7 +226,7 @@ def test_a_preloaded_skill_the_exclusions_leave_out_is_dropped_without_a_missing
     agent = project / ".claude" / "agents" / "writer.md"
     agent.parent.mkdir(parents=True)
     agent.write_text("---\nname: writer\ndescription: Writes.\nskills:\n  - backlog\n  - other\n---\n\n# w\n", "utf-8")
-    exclusions = load_run_exclusions(RunContext(), project, ["backlog"])
+    exclusions = load_run_exclusions(RunContext().project_config(project), project, ["backlog"])
     paths, unresolved = resolve_capability_spec(
         RunContext(), "agents", "writer", "claude", project_root=project, exclusions=exclusions
     )
@@ -301,7 +313,7 @@ def test_rules_capabilities_count_matches_what_check_skills_checks(
     _config(project, f"exclude_files:\n  - {BACKLOG_GLOB}\n")
     monkeypatch.chdir(project)
     listed = list_capability_targets(
-        RunContext(), "claude", "skills", project, load_run_exclusions(RunContext(), project)
+        RunContext(), "claude", "skills", project, load_run_exclusions(RunContext().project_config(project), project)
     )
     state = _scope(project, ["skills"])
     assert state is not None
@@ -324,7 +336,7 @@ def test_referenced_listing_honors_a_flag_folder(project: Path) -> None:
         "claude",
         "referenced",
         project,
-        load_run_exclusions(RunContext(), project, ["ext"]),
+        load_run_exclusions(RunContext().project_config(project), project, ["ext"]),
     )
     assert all("ext" not in p.parts for p in kept)
     assert [
@@ -334,7 +346,7 @@ def test_referenced_listing_honors_a_flag_folder(project: Path) -> None:
             "claude",
             "referenced",
             project,
-            load_run_exclusions(RunContext(), project),
+            load_run_exclusions(RunContext().project_config(project), project),
         )
     ] == ["x.md"]
 

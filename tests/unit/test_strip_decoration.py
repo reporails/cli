@@ -80,7 +80,7 @@ def test_a_pictograph_alone_leaves_an_empty_string() -> None:
 
 
 def _headings(md: str) -> list:
-    return [a for a in tokenize(md, RunContext(), "structure-aware") if a.format == "heading"]
+    return [a for a in tokenize(md, RunContext().home().cache_dir, "structure-aware") if a.format == "heading"]
 
 
 @pytest.mark.unit

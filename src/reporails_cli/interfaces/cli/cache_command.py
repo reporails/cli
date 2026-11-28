@@ -48,8 +48,9 @@ def clear() -> None:
 
     run = RunContext()
     cache_dir = run.home().cache_dir
-    if is_daemon_running(run):
-        if not retire_daemon(UnixDaemonSocket(), run, daemon_pid(run)):
+    daemon_dir = run.home().daemon_dir
+    if is_daemon_running(daemon_dir):
+        if not retire_daemon(UnixDaemonSocket(), daemon_dir, daemon_pid(daemon_dir)):
             console.print(
                 "[red]The analysis daemon is still running[/red] (a check may be using it): nothing was removed. "
                 "Run `ails cache clear` again once it has finished."

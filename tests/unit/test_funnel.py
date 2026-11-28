@@ -9,7 +9,6 @@ from typing import ClassVar
 
 import pytest
 
-from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import (
     ENTITLED_TIERS,
     UNENTITLED_TIERS,
@@ -38,23 +37,16 @@ from reporails_cli.formatters.text.funnel_cta import (
 )
 
 
-def _run_with_key(monkeypatch: pytest.MonkeyPatch, held: bool) -> RunContext:
-    """A run whose API-key answer is `held`, independent of the machine's credentials."""
-    run = RunContext()
-    monkeypatch.setattr(run, "has_api_key", lambda: held)
-    return run
+@pytest.fixture
+def no_key() -> bool:
+    """The API-key answer of a keyless caller."""
+    return False
 
 
 @pytest.fixture
-def no_key(monkeypatch: pytest.MonkeyPatch) -> RunContext:
-    """A run for rendering CTAs as a keyless caller, independent of the machine's credentials."""
-    return _run_with_key(monkeypatch, False)
-
-
-@pytest.fixture
-def held_key(monkeypatch: pytest.MonkeyPatch) -> RunContext:
-    """A run for rendering CTAs as a caller holding an API key, independent of the machine's credentials."""
-    return _run_with_key(monkeypatch, True)
+def held_key() -> bool:
+    """The API-key answer of a caller holding an API key."""
+    return True
 
 
 @pytest.mark.unit
@@ -198,7 +190,7 @@ class TestParseErrorBody:
         body = json.dumps({"error": "file_cap_exceeded", "tier": "anonymous", "files": 501, "limit": 500})
         err = parse_error_body(413, body)
         assert err is not None
-        assert plain_cta(err, RunContext()).startswith("Project has 501 files, over the 500-file cap")
+        assert plain_cta(err, False).startswith("Project has 501 files, over the 500-file cap")
 
     @pytest.mark.unit
     @pytest.mark.subsys_funnel
@@ -215,7 +207,7 @@ class TestParseErrorBody:
         err = parse_error_body(413, body)
         assert err is not None
         assert err.error == "scoring_limit_exceeded"
-        text = plain_cta(err, RunContext())
+        text = plain_cta(err, False)
         assert text.startswith("Too large to score in one request")
         assert "one file that holds too many instructions" in text
         assert "split the largest file into smaller ones" in text
@@ -473,7 +465,7 @@ class TestFunnelErrorResetPhrase:
 class TestFormatCta:
     @pytest.mark.unit
     @pytest.mark.subsys_funnel
-    def test_anonymous_rate_limit_no_url(self, no_key: RunContext) -> None:
+    def test_anonymous_rate_limit_no_url(self, no_key: bool) -> None:
         # In 0.5.6 the anonymous CTA emits no URL — `ails login` is the
         # action and lives in the message. Renderer must omit the arrow.
         err = FunnelError(error="rate_limit_exceeded", tier="anonymous", limit=5)
@@ -486,7 +478,7 @@ class TestFormatCta:
 
     @pytest.mark.unit
     @pytest.mark.subsys_funnel
-    def test_anonymous_rate_limit_with_reset_in(self, no_key: RunContext) -> None:
+    def test_anonymous_rate_limit_with_reset_in(self, no_key: bool) -> None:
         # Server reset_in surfaces as a human retry hint between the limit
         # blurb and the upgrade CTA.
         err = FunnelError(error="rate_limit_exceeded", tier="anonymous", limit=5, reset_in=1800)
@@ -497,7 +489,7 @@ class TestFormatCta:
 
     @pytest.mark.unit
     @pytest.mark.subsys_funnel
-    def test_anonymous_cta_names_login_then_pro_with_their_limits(self, no_key: RunContext) -> None:
+    def test_anonymous_cta_names_login_then_pro_with_their_limits(self, no_key: bool) -> None:
         # Signing in raises the hourly limit to 100; Pro raises it to 1,200.
         # The anonymous rate message names both steps in that order; the payload
         # message names the 5 MB signed-in step, then Pro's 20 MB.
@@ -522,7 +514,7 @@ class TestFormatCta:
     @pytest.mark.subsys_funnel
     def test_pro_rate_limit_with_reset_in(self) -> None:
         err = FunnelError(error="rate_limit_exceeded", tier="pro", limit=200, reset_in=120)
-        cta = format_cta(err, RunContext())
+        cta = format_cta(err, False)
         assert "Hit your hourly limit" in cta
         assert "Try again in ~2 min" in cta
 
@@ -535,7 +527,7 @@ class TestFormatCta:
             limit=200,
             upgrade_url="https://reporails.com/contact/rate-limit",
         )
-        cta = format_cta(err, RunContext())
+        cta = format_cta(err, False)
         assert "Hit your hourly limit" in cta
         assert "File an issue" in cta
         assert "200/hr" in cta
@@ -543,7 +535,7 @@ class TestFormatCta:
 
     @pytest.mark.unit
     @pytest.mark.subsys_funnel
-    def test_atom_cap_acknowledges_cap_unchanged(self, no_key: RunContext) -> None:
+    def test_atom_cap_acknowledges_cap_unchanged(self, no_key: bool) -> None:
         err = FunnelError(
             error="atom_cap_exceeded",
             tier="anonymous",
@@ -567,14 +559,14 @@ class TestFormatCta:
             message="Custom server-provided message",
             upgrade_url="https://reporails.com/contact/rate-limit",
         )
-        cta = format_cta(err, RunContext())
+        cta = format_cta(err, False)
         assert "Custom server-provided message" in cta
         # The default template should not appear when message is set.
         assert "Hit your hourly limit" not in cta
 
     @pytest.mark.unit
     @pytest.mark.subsys_funnel
-    def test_no_url_renders_without_arrow(self, no_key: RunContext) -> None:
+    def test_no_url_renders_without_arrow(self, no_key: bool) -> None:
         err = FunnelError(error="rate_limit_exceeded", tier="anonymous", limit=5)
         cta = format_cta(err, no_key)
         assert "→" not in cta
@@ -589,7 +581,7 @@ class TestFileCapCta:
         not apply to a universal, tier-blind cap."""
         err = preflight_oversized({"files": [{}] * (WIRE_MAX_FILES + 1), "atoms": []}, has_api_key=True)
         assert err is not None
-        cta = format_cta(err, RunContext())
+        cta = format_cta(err, False)
         assert "500" in cta and "501" in cta
         assert "20 MB" not in cta
         assert "upgrade" not in cta.lower()
@@ -604,8 +596,8 @@ class TestFileCapCta:
         keyed = preflight_oversized({"files": [{}] * (WIRE_MAX_FILES + 1), "atoms": []}, has_api_key=True)
         assert keyless is not None
         assert keyed is not None
-        assert format_cta(keyless, RunContext()) == format_cta(keyed, RunContext())
-        assert "/contact/" not in format_cta(keyed, RunContext())
+        assert format_cta(keyless, False) == format_cta(keyed, False)
+        assert "/contact/" not in format_cta(keyed, False)
 
 
 class TestFreeTierCta:
@@ -617,7 +609,7 @@ class TestFreeTierCta:
 
     @pytest.mark.unit
     @pytest.mark.subsys_funnel
-    def test_free_rate_limit_is_upgrade_not_login(self, held_key: RunContext) -> None:
+    def test_free_rate_limit_is_upgrade_not_login(self, held_key: bool) -> None:
         err = FunnelError(error="rate_limit_exceeded", tier="free", limit=5)
         cta = format_cta(err, held_key)
         assert "Upgrade to Pro" in cta
@@ -628,7 +620,7 @@ class TestFreeTierCta:
 
     @pytest.mark.unit
     @pytest.mark.subsys_funnel
-    def test_held_key_not_wire_tier_selects_the_cta(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_held_key_not_wire_tier_selects_the_cta(self) -> None:
         # SEAM: one wire tier (`free`), two callers. The CLI keys the CTA on the
         # key it holds: a
         # keyed caller must never be sent to a login they already completed, and
@@ -636,8 +628,8 @@ class TestFreeTierCta:
         # selection goes back to reading `err.tier` alone.
         err = FunnelError(error="rate_limit_exceeded", tier="free", limit=5)
 
-        keyed = format_cta(err, _run_with_key(monkeypatch, True))
-        keyless = format_cta(err, _run_with_key(monkeypatch, False))
+        keyed = format_cta(err, True)
+        keyless = format_cta(err, False)
 
         assert keyed != keyless
         assert "Upgrade to Pro" in keyed
@@ -648,7 +640,7 @@ class TestFreeTierCta:
 
     @pytest.mark.unit
     @pytest.mark.subsys_funnel
-    def test_free_rate_limit_includes_reset_hint(self, held_key: RunContext) -> None:
+    def test_free_rate_limit_includes_reset_hint(self, held_key: bool) -> None:
         err = FunnelError(error="rate_limit_exceeded", tier="free", limit=5, reset_in=1800)
         cta = format_cta(err, held_key)
         assert "Try again in ~30 min" in cta
@@ -656,7 +648,7 @@ class TestFreeTierCta:
 
     @pytest.mark.unit
     @pytest.mark.subsys_funnel
-    def test_free_payload_too_large_is_upgrade_not_login(self, held_key: RunContext) -> None:
+    def test_free_payload_too_large_is_upgrade_not_login(self, held_key: bool) -> None:
         err = FunnelError(error="payload_too_large", tier="free", limit=5 * 1024 * 1024)
         cta = format_cta(err, held_key)
         assert "5 MB cap" in cta
@@ -667,7 +659,7 @@ class TestFreeTierCta:
 
     @pytest.mark.unit
     @pytest.mark.subsys_funnel
-    def test_free_atom_cap_is_honest_no_login_no_upgrade_link(self, held_key: RunContext) -> None:
+    def test_free_atom_cap_is_honest_no_login_no_upgrade_link(self, held_key: bool) -> None:
         # The atom cap is universal — no tier moves it — so the free copy makes
         # no upgrade promise and appends no misleading link.
         err = FunnelError(error="atom_cap_exceeded", tier="free", limit=10_000, size=12_396)
@@ -679,7 +671,7 @@ class TestFreeTierCta:
 
     @pytest.mark.unit
     @pytest.mark.subsys_funnel
-    def test_free_upgrade_url_defaults_to_subscribe_only_where_it_helps(self, held_key: RunContext) -> None:
+    def test_free_upgrade_url_defaults_to_subscribe_only_where_it_helps(self, held_key: bool) -> None:
         # SEAM: the URL resolver defaults free rate-limit / payload to the
         # subscribe form, gives the universal atom cap no default, and always
         # prefers a server-provided upgrade_url.
@@ -693,7 +685,7 @@ class TestFreeTierCta:
 
     @pytest.mark.unit
     @pytest.mark.subsys_funnel
-    def test_free_lapsed_trial_server_message_and_url_win(self, held_key: RunContext) -> None:
+    def test_free_lapsed_trial_server_message_and_url_win(self, held_key: bool) -> None:
         # A lapsed legacy trial winds down to keyed `free` and the server sends
         # its own message + upgrade_url; the CLI renders them verbatim, never the
         # login CTA.
@@ -723,7 +715,7 @@ class TestServerMessageIsSafeToRender:
         from rich.markup import render as render_markup
 
         err = FunnelError(error="unknown_error", tier="free", message="Server said [/bold] oops")
-        cta = format_cta(err, RunContext())
+        cta = format_cta(err, False)
         # Must not raise rich.errors.MarkupError.
         rendered = render_markup(cta).plain
         assert "Server said [/bold] oops" in rendered
@@ -732,13 +724,13 @@ class TestServerMessageIsSafeToRender:
     @pytest.mark.subsys_funnel
     def test_emoji_shortcode_stays_literal_in_plain_cta(self) -> None:
         err = FunnelError(error="unknown_error", tier="free", message="Uh oh :smile: try again")
-        assert ":smile:" in plain_cta(err, RunContext())
+        assert ":smile:" in plain_cta(err, False)
 
     @pytest.mark.unit
     @pytest.mark.subsys_funnel
     def test_plain_cta_strips_terminal_markup(self) -> None:
         err = FunnelError(error="rate_limit_exceeded", tier="free", limit=5, upgrade_url="https://x/upgrade")
-        plain = plain_cta(err, RunContext())
+        plain = plain_cta(err, False)
         assert "[link=" not in plain
         assert "[bold]" not in plain
         assert "[/bold]" not in plain
@@ -850,7 +842,7 @@ class TestAtomCapRoute:
 
     @pytest.mark.unit
     @pytest.mark.subsys_funnel
-    def test_root_files_alone_over_the_cap_have_no_route(self, no_key: RunContext) -> None:
+    def test_root_files_alone_over_the_cap_have_no_route(self, no_key: bool) -> None:
         payload = _dense_payload([("ROOT.md", UNIVERSAL_ATOM_CAP + 1)])
         err = preflight_oversized(payload, has_api_key=False)
         assert err is not None
@@ -861,7 +853,7 @@ class TestAtomCapRoute:
 
     @pytest.mark.unit
     @pytest.mark.subsys_funnel
-    def test_anonymous_and_pro_copy_carry_the_command_and_caveat(self, no_key: RunContext) -> None:
+    def test_anonymous_and_pro_copy_carry_the_command_and_caveat(self, no_key: bool) -> None:
         payload = _dense_payload(self._SPEC)
         for has_key in (False, True):
             err = preflight_oversized(payload, has_api_key=has_key)
@@ -921,7 +913,7 @@ class TestAtomCapRoute:
     def test_command_line_copy_adds_flags_to_the_same_command(self) -> None:
         err = preflight_oversized(_dense_payload(self._SPEC), has_api_key=False)
         assert err is not None
-        text = funnel_cta_module.format_cta(err, RunContext())
+        text = funnel_cta_module.format_cta(err, False)
         assert "Run the same command with `--exclude-dirs api --exclude-dirs tests` added to get under the cap." in text
         assert "ails check" not in text
         assert "Excluded folders are not checked." in text
@@ -965,14 +957,14 @@ class TestAtomCapRoute:
             status=413,
             upgrade_url="https://reporails.com/contact/atoms",
         )
-        cta = plain_cta(err, RunContext())
+        cta = plain_cta(err, False)
         assert cta.startswith("Project exceeds 10,000-atom cap (12,000 atoms). Let us know your use case. \u2192 ")
         assert cta.endswith("reporails.com/contact/atoms")
         assert "Leave these out" not in cta
 
     @pytest.mark.unit
     @pytest.mark.subsys_funnel
-    def test_server_atom_cap_refusal_for_anonymous_is_unchanged(self, no_key: RunContext) -> None:
+    def test_server_atom_cap_refusal_for_anonymous_is_unchanged(self, no_key: bool) -> None:
         err = FunnelError(error="atom_cap_exceeded", tier="anonymous", limit=10_000, size=12_000, status=413)
         assert "use case" not in plain_cta(err, no_key)
 
@@ -1000,7 +992,7 @@ class TestFileBudgetExceeded:
 
     @pytest.mark.unit
     @pytest.mark.subsys_funnel
-    def test_text_names_hourly_budget_and_reset_without_bug_link(self, no_key: RunContext) -> None:
+    def test_text_names_hourly_budget_and_reset_without_bug_link(self, no_key: bool) -> None:
         """The reason names the hourly file budget and its reset even with a server message, no bug link."""
         err = parse_error_body(429, self.BODY)
         assert err is not None
@@ -1015,7 +1007,7 @@ class TestFileBudgetExceeded:
 
     @pytest.mark.unit
     @pytest.mark.subsys_funnel
-    def test_json_carries_token(self, no_key: RunContext) -> None:
+    def test_json_carries_token(self, no_key: bool) -> None:
         """The JSON form carries the token, not retryable."""
         from reporails_cli.formatters.json import format_server_error
 

@@ -281,7 +281,7 @@ Spawned = list[Callable[[], None]]
 
 
 def _earlier_session(root: Path, name: str, command: str, tool: str = "Bash") -> None:
-    folder = claude_project_dir(RunContext(), root)
+    folder = claude_project_dir(RunContext().home().user_home, root)
     folder.mkdir(parents=True, exist_ok=True)
     _fire(folder / f"{name}.jsonl", command, f"PreToolUse:{tool}")
 

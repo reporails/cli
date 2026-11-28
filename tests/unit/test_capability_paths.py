@@ -36,7 +36,7 @@ def _make_rule(root: Path, name: str) -> Path:
 @pytest.mark.unit
 @pytest.mark.subsys_classify
 def test_available_capabilities_for_claude_contains_expected_keys() -> None:
-    caps = available_capabilities(RunContext(), "claude", None)
+    caps = available_capabilities(RunContext().rules().file_type_documents("claude"), "claude", None)
     assert "main" in caps
     assert "skills" in caps
     assert "rules" in caps
@@ -85,7 +85,7 @@ def test_list_capability_targets_globs_skills(tmp_path: Path) -> None:
     _make_skill(tmp_path, "alpha")
     _make_skill(tmp_path, "beta")
     targets = list_capability_targets(
-        RunContext(), "claude", "skills", tmp_path, load_run_exclusions(RunContext(), tmp_path)
+        RunContext(), "claude", "skills", tmp_path, load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
     )
     names = sorted(p.parent.name for p in targets)
     assert names == ["alpha", "beta"]
@@ -97,7 +97,7 @@ def test_list_capability_targets_globs_rules(tmp_path: Path) -> None:
     _make_rule(tmp_path, "git")
     _make_rule(tmp_path, "testing")
     targets = list_capability_targets(
-        RunContext(), "claude", "rules", tmp_path, load_run_exclusions(RunContext(), tmp_path)
+        RunContext(), "claude", "rules", tmp_path, load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
     )
     stems = sorted(p.stem for p in targets)
     assert stems == ["git", "testing"]
@@ -133,7 +133,11 @@ def test_resolve_capability_missing_returns_none(tmp_path: Path) -> None:
 def test_list_capability_targets_unknown_capability_returns_empty(tmp_path: Path) -> None:
     assert (
         list_capability_targets(
-            RunContext(), "claude", "no-such-cap", tmp_path, load_run_exclusions(RunContext(), tmp_path)
+            RunContext(),
+            "claude",
+            "no-such-cap",
+            tmp_path,
+            load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
         )
         == []
     )
@@ -178,7 +182,11 @@ def test_list_referenced_enumerates_link_reached_files(tmp_path: Path) -> None:
     (tmp_path / ".ails" / "config.yml").write_text("generic_scanning: true\n", encoding="utf-8")
 
     targets = list_capability_targets(
-        RunContext(), "claude", "referenced", tmp_path, load_run_exclusions(RunContext(), tmp_path)
+        RunContext(),
+        "claude",
+        "referenced",
+        tmp_path,
+        load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
     )
     names = {p.name for p in targets}
     # arch.md was reached via markdown link → classified `referenced` → listed
@@ -197,7 +205,11 @@ def test_list_referenced_empty_when_no_links(tmp_path: Path) -> None:
 
     assert (
         list_capability_targets(
-            RunContext(), "claude", "referenced", tmp_path, load_run_exclusions(RunContext(), tmp_path)
+            RunContext(),
+            "claude",
+            "referenced",
+            tmp_path,
+            load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
         )
         == []
     )
@@ -216,7 +228,7 @@ def test_main_fold_excludes_nested_child_instruction(tmp_path: Path) -> None:
     (nested / "CLAUDE.md").write_text("# Nested\n", encoding="utf-8")
 
     targets = list_capability_targets(
-        RunContext(), "claude", "main", tmp_path, load_run_exclusions(RunContext(), tmp_path)
+        RunContext(), "claude", "main", tmp_path, load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
     )
     rels = sorted(p.relative_to(tmp_path).as_posix() for p in targets)
     assert "CLAUDE.md" in rels
@@ -233,7 +245,11 @@ def test_child_instruction_capability_still_enumerates_nested(tmp_path: Path) ->
     (nested / "CLAUDE.md").write_text("# Nested\n", encoding="utf-8")
 
     targets = list_capability_targets(
-        RunContext(), "claude", "child_instruction", tmp_path, load_run_exclusions(RunContext(), tmp_path)
+        RunContext(),
+        "claude",
+        "child_instruction",
+        tmp_path,
+        load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
     )
     rels = sorted(p.relative_to(tmp_path).as_posix() for p in targets)
     assert "subdir/CLAUDE.md" in rels
@@ -247,7 +263,7 @@ def test_main_fold_includes_override_when_present(tmp_path: Path) -> None:
     (tmp_path / "CLAUDE.local.md").write_text("# Local override\n", encoding="utf-8")
 
     targets = list_capability_targets(
-        RunContext(), "claude", "main", tmp_path, load_run_exclusions(RunContext(), tmp_path)
+        RunContext(), "claude", "main", tmp_path, load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
     )
     rels = sorted(p.relative_to(tmp_path).as_posix() for p in targets)
     assert "CLAUDE.md" in rels
@@ -264,11 +280,15 @@ def test_capability_targets_skip_vendored_folders(tmp_path: Path) -> None:
     vendored.mkdir(parents=True)
     (vendored / "CLAUDE.md").write_text("Never touch this vendored file.\n", encoding="utf-8")
     nested = list_capability_targets(
-        RunContext(), "claude", "child_instruction", tmp_path, load_run_exclusions(RunContext(), tmp_path)
+        RunContext(),
+        "claude",
+        "child_instruction",
+        tmp_path,
+        load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
     )
     assert [p.relative_to(tmp_path).as_posix() for p in nested] == ["sub/CLAUDE.md"]
     everything = list_capability_targets(
-        RunContext(), "claude", "main", tmp_path, load_run_exclusions(RunContext(), tmp_path)
+        RunContext(), "claude", "main", tmp_path, load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
     )
     assert all("node_modules" not in p.parts for p in everything)
 
@@ -284,7 +304,7 @@ def test_symlinked_declared_folder_is_listed(tmp_path: Path) -> None:
     except OSError:
         pytest.skip("symlinks cannot be created here")
     targets = list_capability_targets(
-        RunContext(), "claude", "skills", tmp_path, load_run_exclusions(RunContext(), tmp_path)
+        RunContext(), "claude", "skills", tmp_path, load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
     )
     assert [t.relative_to(tmp_path).as_posix() for t in targets] == [".claude/skills/foo/SKILL.md"]
 

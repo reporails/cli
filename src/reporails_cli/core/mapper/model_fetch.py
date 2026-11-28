@@ -48,6 +48,7 @@ from reporails_cli.core.platform.contract.http_get import HttpGet, HttpReply
 
 if TYPE_CHECKING:
     from reporails_cli.core.platform.config.run_context import RunContext
+    from reporails_cli.core.platform.dto.run import RunEnvironment
 
 # ─── Host ───────────────────────────────────────────────────
 
@@ -84,9 +85,8 @@ _CI_CACHE_HINT = (
 _STALE_STAGING_S = 6 * 3600
 
 
-def model_downloads_off_cause(run: RunContext) -> str:
+def model_downloads_off_cause(environment: RunEnvironment) -> str:
     """Why the model is never downloaded, worded for a message ("" when downloads are on)."""
-    environment = run.environment()
     if environment.model_offline:
         return "AILS_MODEL_OFFLINE is set"
     if environment.offline:
@@ -94,9 +94,9 @@ def model_downloads_off_cause(run: RunContext) -> str:
     return ""
 
 
-def model_downloads_off(run: RunContext) -> bool:
+def model_downloads_off(environment: RunEnvironment) -> bool:
     """True when the model is never downloaded: `AILS_MODEL_OFFLINE` is set, or local checks only were asked for."""
-    return bool(model_downloads_off_cause(run))
+    return bool(model_downloads_off_cause(environment))
 
 
 # One fetch at a time: concurrent first uses in one process (e.g. MCP worker threads) wait
@@ -201,11 +201,11 @@ def _staged_bytes(cache_dir: Path, version: str) -> int:
     return total
 
 
-def download_in_progress(run: RunContext) -> bool:
-    """Whether a download of the model version is running now, in this process or another."""
+def download_in_progress(cache_dir: Path) -> bool:
+    """Whether a download of the model version into `cache_dir` is running now, in this process or another."""
     if _FETCH_LOCK.locked():
         return True
-    lock_path = _lock_path(cache_models_dir(run, MODEL_VERSION).parent, MODEL_VERSION)
+    lock_path = _lock_path(cache_models_dir(cache_dir, MODEL_VERSION).parent, MODEL_VERSION)
     if not lock_path.exists():
         return False
     lock = _file_lock_class()(str(lock_path))
@@ -226,7 +226,7 @@ def ensure_models_present(fetch: HttpGet, run: RunContext, version: str = MODEL_
     partial cache triggers a one-time download. A fetch failure raises
     :class:`ModelFetchError` and never leaves a partial artifact behind.
     """
-    root = cache_models_dir(run, version)
+    root = cache_models_dir(run.home().cache_dir, version)
     if models_present(root):
         return root
     try:
@@ -248,13 +248,13 @@ def repair_cache(fetch: HttpGet, run: RunContext, version: str = MODEL_VERSION) 
     is detected and nothing is downloaded or swapped — the one that loses the lock never
     redoes the swap. ``AILS_MODEL_OFFLINE`` means never download here either: raises first.
     """
-    cause = model_downloads_off_cause(run)
+    cause = model_downloads_off_cause(run.environment())
     if cause:
         raise ModelFetchError(
             f"the model cache is damaged and {cause}, so it cannot be repaired: "
             "run online, or restore the file yourself."
         )
-    root = cache_models_dir(run, version)
+    root = cache_models_dir(run.home().cache_dir, version)
     try:
         with _fetch_lock(root.parent, version):
             if _verified_files(root) != frozenset(FETCH_SHA256):
@@ -264,14 +264,14 @@ def repair_cache(fetch: HttpGet, run: RunContext, version: str = MODEL_VERSION) 
     return root
 
 
-def cache_damaged(run: RunContext, version: str = MODEL_VERSION) -> bool:
+def cache_damaged(cache_dir: Path, version: str = MODEL_VERSION) -> bool:
     """Whether *version*'s persistent cache has a missing or corrupted pinned file.
 
     True is exactly the shape :func:`repair_cache` fixes: a required file absent, or
     present but failing its pinned sha256. False means every required file matches its
     pin, so a load failure has a different cause that re-fetching the same bytes cannot
     repair (an incompatible ONNX Runtime, a missing dependency, an out-of-memory kill)."""
-    root = cache_models_dir(run, version)
+    root = cache_models_dir(cache_dir, version)
     verified = _verified_files(root)
     return any(rel not in verified for rel in REQUIRED_RELPATHS)
 
@@ -279,15 +279,14 @@ def cache_damaged(run: RunContext, version: str = MODEL_VERSION) -> bool:
 # ─── URL builder ──────────────────────────────────────────────────────
 
 
-def _base_url(run: RunContext, version: str) -> str:
-    """Resolved host base URL: the run's model host override if set, else the default host."""
-    override = run.environment().model_url
-    if override:
-        return override.rstrip("/")
+def _base_url(model_url: str, version: str) -> str:
+    """Resolved host base URL: the `model_url` host override if set, else the default host."""
+    if model_url:
+        return model_url.rstrip("/")
     return _DEFAULT_BASE.format(version=version)
 
 
-def _auth_headers(run: RunContext, base: str, version: str) -> dict[str, str]:
+def _auth_headers(server_api_key: str | None, base: str, version: str) -> dict[str, str]:
     """The user's API key as a bearer header when *base* is the default host.
 
     Empty for any other base — a mirror never receives the key — and when no
@@ -295,8 +294,7 @@ def _auth_headers(run: RunContext, base: str, version: str) -> dict[str, str]:
     """
     if base != _DEFAULT_BASE.format(version=version):
         return {}
-    key = run.server_api_key()
-    return {"Authorization": f"Bearer {key}"} if key else {}
+    return {"Authorization": f"Bearer {server_api_key}"} if server_api_key else {}
 
 
 def asset_name(rel: str) -> str:
@@ -395,13 +393,13 @@ def _download_all(root: Path, version: str, fetch: HttpGet, run: RunContext, *, 
     though *root* looks complete by size — a same-size content corruption the presence
     check cannot see, which is exactly what a forced repair is fixing.
     """
-    base = _base_url(run, version)
+    base = _base_url(run.environment().model_url, version)
     total = len(FETCH_RELPATHS)
     parent = root.parent
     staging: Path | None = None
     try:
         parent.mkdir(parents=True, exist_ok=True)
-        _sweep_stale_staging(run, parent, version)
+        _sweep_stale_staging(run.epoch_seconds(), parent, version)
         kept = _verified_files(root)
         if kept:
             _print(f"Repairing reporails model ({len(kept)} of {len(FETCH_SHA256)} checked files still valid)…")
@@ -410,7 +408,7 @@ def _download_all(root: Path, version: str, fetch: HttpGet, run: RunContext, *, 
         if run.environment().in_github_actions:
             _print(_CI_CACHE_HINT)
         staging = Path(tempfile.mkdtemp(prefix=f".{version}.staging.", dir=parent))
-        headers = _auth_headers(run, base, version)
+        headers = _auth_headers(run.server_api_key(), base, version)
         for i, rel in enumerate(FETCH_RELPATHS, start=1):
             if rel in kept:
                 _print(f"  [{i}/{total}] {rel} (kept)")
@@ -492,9 +490,9 @@ def _prune_old_versions(parent: Path, version: str) -> None:
         shutil.rmtree(d, ignore_errors=True)
 
 
-def _sweep_stale_staging(run: RunContext, parent: Path, version: str) -> None:
-    """Remove staging dirs a killed run left behind (older than ``_STALE_STAGING_S``)."""
-    cutoff = run.epoch_seconds() - _STALE_STAGING_S
+def _sweep_stale_staging(epoch_seconds: float, parent: Path, version: str) -> None:
+    """Remove staging dirs a killed run left behind (older than ``_STALE_STAGING_S`` before `epoch_seconds`)."""
+    cutoff = epoch_seconds - _STALE_STAGING_S
     for d in parent.glob(f".{version}.staging.*"):
         try:
             if d.is_dir() and d.stat().st_mtime < cutoff:

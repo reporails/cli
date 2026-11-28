@@ -136,20 +136,22 @@ class HarnessSlot:
 
 @dataclass(frozen=True)
 class SourceTable:
-    """The sources in listing order, with the lookups from a file path or a skill or command name to its id and the
-    kinds whose loads the session does not record."""
+    """The sources in listing order, with the lookups from a file path or a skill or command name to its id, from an
+    id to its source (the first of the listing when two share it) and the kinds whose loads the session does not
+    record."""
 
     entries: tuple[SourceEntry, ...]
     root: Path
     expand_user: Callable[[str], str]
     by_real: Mapping[str, str]
     by_run: Mapping[str, str]
+    by_id: Mapping[str, SourceEntry]
     # The kinds whose loads the session records nowhere: nothing can be said of whether a source of one loaded.
     unrecorded: frozenset[SourceKind] = frozenset()
 
     def get(self, source_id: str) -> SourceEntry | None:
         """The source with id `source_id`, or None when the session has none."""
-        return next((entry for entry in self.entries if entry.id == source_id), None)
+        return self.by_id.get(source_id)
 
 
 @dataclass(frozen=True)

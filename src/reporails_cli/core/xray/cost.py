@@ -90,11 +90,12 @@ def load_price_list() -> PriceList:
     return PriceList(info, models)
 
 
-def prices_for(model: str | None, prices: PriceList) -> ModelPrices | None:
-    """The row whose id is `model` or `model` less a `-YYYYMMDD` snapshot suffix; None for an unknown model."""
+def prices_for(model: str | None, rows: Sequence[ModelPrices]) -> ModelPrices | None:
+    """The row of `rows` whose id is `model` or `model` less a `-YYYYMMDD` snapshot suffix; None for an unknown
+    model."""
     if model is None:
         return None
-    for row in prices.models:
+    for row in rows:
         for known in row.ids:
             if model == known or (model.startswith(known) and _DATED.fullmatch(model[len(known) :])):
                 return row
@@ -108,10 +109,10 @@ def _write_split(usage: TokenUsage) -> tuple[int, int, bool]:
     return usage.cache_write_5m_tokens or 0, usage.cache_write_1h_tokens or 0, False
 
 
-def _reply_rate(usage: TokenUsage, prices: PriceList) -> Rate | None:
+def _reply_rate(usage: TokenUsage, rows: Sequence[ModelPrices]) -> Rate | None:
     """The rates one reply is priced at: its model's base rates, or the long-prompt rates when its context is over
-    the threshold; None when its model has no price."""
-    row = prices_for(usage.model, prices)
+    the threshold; None when its model has no row in `rows`."""
+    row = prices_for(usage.model, rows)
     if row is None:
         return None
     if row.long_prompt is not None and context_of(usage) > row.long_prompt.above_tokens:
@@ -131,19 +132,19 @@ def _input_side_usd(usage: TokenUsage, rate: Rate) -> float:
     return total / _PER_TOKENS
 
 
-def reply_cost(usage: TokenUsage, prices: PriceList) -> float | None:
-    """The USD one reply cost at list price; None when its model has no price. A reply without the cache-write
-    split prices all its writes at the 5-minute rate, and one without `output_tokens` prices no output."""
-    rate = _reply_rate(usage, prices)
+def reply_cost(usage: TokenUsage, rows: Sequence[ModelPrices]) -> float | None:
+    """The USD one reply cost at the list price in `rows`; None when its model has no price. A reply without the
+    cache-write split prices all its writes at the 5-minute rate, and one without `output_tokens` prices no output."""
+    rate = _reply_rate(usage, rows)
     if rate is None:
         return None
     return _input_side_usd(usage, rate) + (usage.output_tokens or 0) * rate.output / _PER_TOKENS
 
 
-def input_rate(usage: TokenUsage, prices: PriceList) -> float | None:
+def input_rate(usage: TokenUsage, rows: Sequence[ModelPrices]) -> float | None:
     """The USD one token of the reply's context cost: the reply's input, cache-write and cache-read cost, with no
     output, over its context. None when the reply is unpriced or its context is empty."""
-    rate = _reply_rate(usage, prices)
+    rate = _reply_rate(usage, rows)
     context = context_of(usage)
     if rate is None or context == 0:
         return None
@@ -151,7 +152,7 @@ def input_rate(usage: TokenUsage, prices: PriceList) -> float | None:
 
 
 def attributed_cost(
-    carried: Sequence[CarriedReply], sources: SourceTable, prices: PriceList
+    carried: Sequence[CarriedReply], sources: SourceTable, rows: Sequence[ModelPrices]
 ) -> tuple[float | None, tuple[tuple[str, float], ...]]:
     """What the sources carried across the replies cost: the instruction files' total (None when no reply is
     priced) and each source's own sum. A source's cost in a reply is the tokens its carried characters stand for
@@ -161,7 +162,7 @@ def attributed_cost(
     instructions = 0.0
     priced = False
     for reply in carried:
-        rate = input_rate(reply.usage, prices)
+        rate = input_rate(reply.usage, rows)
         if rate is None:
             continue
         priced = True
@@ -176,12 +177,16 @@ def attributed_cost(
 
 
 def agent_cost(
-    records: Sequence[EventRecord], prices: PriceList, t0: float, carried: Sequence[CarriedReply], sources: SourceTable
+    records: Sequence[EventRecord],
+    rows: Sequence[ModelPrices],
+    t0: float,
+    carried: Sequence[CarriedReply],
+    sources: SourceTable,
 ) -> XrayAgentCost:
-    """What the `assistant_usage` records among `records` cost; `peak_turn_t` is seconds from `t0`, and `carried`
-    is what each source carried per reply."""
-    instructions, by_source = attributed_cost(carried, sources, prices)
-    return replace(_replies_cost(records, prices, t0), instructions_usd_est=instructions, by_source_usd_est=by_source)
+    """What the `assistant_usage` records among `records` cost at the prices in `rows`; `peak_turn_t` is seconds
+    from `t0`, and `carried` is what each source carried per reply."""
+    instructions, by_source = attributed_cost(carried, sources, rows)
+    return replace(_replies_cost(records, rows, t0), instructions_usd_est=instructions, by_source_usd_est=by_source)
 
 
 def session_cost(costs: Sequence[tuple[str, XrayAgentCost]]) -> XraySessionCost:
@@ -197,7 +202,7 @@ def session_cost(costs: Sequence[tuple[str, XrayAgentCost]]) -> XraySessionCost:
     )
 
 
-def _replies_cost(records: Sequence[EventRecord], prices: PriceList, t0: float) -> XrayAgentCost:
+def _replies_cost(records: Sequence[EventRecord], rows: Sequence[ModelPrices], t0: float) -> XrayAgentCost:
     """The cost of the replies among `records`, before any of it is attributed to a source."""
     priced: list[tuple[float, float | None]] = []
     unpriced: list[str] = []
@@ -209,7 +214,7 @@ def _replies_cost(records: Sequence[EventRecord], prices: PriceList, t0: float) 
             continue
         context += context_of(usage)
         cached += usage.cache_read_input_tokens
-        cost = reply_cost(usage, prices)
+        cost = reply_cost(usage, rows)
         if cost is None:
             if usage.model is None:
                 unnamed += 1

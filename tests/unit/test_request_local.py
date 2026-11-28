@@ -149,7 +149,7 @@ class TestBroadScopeIsSent:
             atoms=(atom,),
             summary=RulesetSummary(n_atoms=1, n_charged=1, n_neutral=0),
         )
-        findings = run_client_checks(ruleset)
+        findings = run_client_checks(ruleset.atoms_by_file)
         assert [f.rule for f in findings] == ["CORE:C:0060"]
         entries = local_entries(findings, frozenset(), registry_rule_ids(RunContext()), lambda rel: f"/p/{rel}")
         assert [(e.rule, e.line) for e in entries] == [("CORE:C:0060", 3)]
@@ -200,7 +200,7 @@ class TestCodexOverLimit:
             {"CODEX:E:0001": rule},
             tmp_path,
             classified,
-            exclusions=load_run_exclusions(RunContext(), tmp_path),
+            exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
         )
         assert len(violations) == 1
 
@@ -245,7 +245,7 @@ class TestCodexOverLimit:
                 {"CODEX:E:0001": rule},
                 tmp_path,
                 classified,
-                exclusions=load_run_exclusions(RunContext(), tmp_path),
+                exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
             )
             == []
         )

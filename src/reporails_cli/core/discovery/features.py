@@ -23,7 +23,7 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.discovery import DetectedAgent, RunExclusions, SurfaceScan
 from reporails_cli.core.platform.dto.hooks import HookConfig
-from reporails_cli.core.platform.dto.results import DetectedFeatures, HookEntry
+from reporails_cli.core.platform.dto.results import DetectedFeatures, HookEntry, ProjectConfig
 from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.utils.hook_config import hook_sites, read_hook_config
 from reporails_cli.core.platform.utils.utils import home_key, is_rooted_pattern, matches_any_glob, path_key
@@ -47,7 +47,7 @@ def _detect_path_scoped_rules(
     """
     for detected in resolved_agents:
         agent_id = detected.agent_type.id
-        if _agent_declares_path_scoped(run, agent_id):
+        if _agent_declares_path_scoped(load_config_file_types(run.rules().file_type_documents(agent_id))):
             if detected.rule_files:
                 return True
         elif _agent_nested_instruction_files(run, target, agent_id, scan):
@@ -82,7 +82,7 @@ def detect_features_filesystem(
     # gates on its own declared surfaces.
     resolved_agents = agents if agents is not None else detect_agents(run, target)
     agent_ids = {a.agent_type.id for a in resolved_agents}
-    scan = scan_for_target(run, target, exclusions)
+    scan = scan_for_target(run.project_config(target), target, exclusions)
 
     # An instruction file at the root, or any inside the project, gives L1.
     # Scope the count to files under `target` — user-level memories like
@@ -118,32 +118,32 @@ def detect_features_filesystem(
         for agent_id in agent_ids
         for surface in sorted(MEMORY_SURFACES)
     )
-    features.memory.has_auto_memory = "claude" in agent_ids and _detect_auto_memory(run, target)
+    features.memory.has_auto_memory = "claude" in agent_ids and _detect_auto_memory(run.home().user_home, target)
 
     return features
 
 
-def _hooks_key_is_set(settings_path: Path, scan: SurfaceScan) -> bool:
+def _hooks_key_is_set(settings_path: Path, hook_configs: dict[Path, HookConfig | None]) -> bool:
     """True when the file declares a non-empty `hooks` block."""
-    config = scan_hook_config(scan, settings_path)
+    config = scan_hook_config(hook_configs, settings_path)
     return config is not None and isinstance(config.data, dict) and bool(config.data.get("hooks"))
 
 
-def scan_hook_config(scan: SurfaceScan, path: Path) -> HookConfig | None:
-    """The hook config at `path`, read the first time it is asked for and kept for this detection."""
-    if path not in scan.hook_configs:
-        scan.hook_configs[path] = read_hook_config(path)
-    return scan.hook_configs[path]
+def scan_hook_config(hook_configs: dict[Path, HookConfig | None], path: Path) -> HookConfig | None:
+    """The hook config at `path`, read the first time it is asked for and kept in `hook_configs`."""
+    if path not in hook_configs:
+        hook_configs[path] = read_hook_config(path)
+    return hook_configs[path]
 
 
-def kept(scan: SurfaceScan, paths: list[Path]) -> list[Path]:
+def kept(exclusions: RunExclusions, paths: list[Path]) -> list[Path]:
     """`paths` without the files the run leaves out (a file the user named is never left out)."""
-    return [p for p in paths if not leaves_out(scan.exclusions, p)]
+    return [p for p in paths if not leaves_out(exclusions, p)]
 
 
-def scan_for_target(run: RunContext, target: Path, exclusions: RunExclusions | None = None) -> SurfaceScan:
-    """The scan for `target` under `exclusions` (the config `run` read when none is given)."""
-    return SurfaceScan(exclusions=exclusions or load_run_exclusions(run, target))
+def scan_for_target(config: ProjectConfig, target: Path, exclusions: RunExclusions | None = None) -> SurfaceScan:
+    """The scan for `target` under `exclusions` (the project `config`'s when none is given)."""
+    return SurfaceScan(exclusions=exclusions or load_run_exclusions(config, target))
 
 
 def _surface_patterns(target: Path, spec: JsonObject, scan: SurfaceScan, *, repo_only: bool = True) -> list[str]:
@@ -168,7 +168,7 @@ def _agent_surface_files(
     `agents`, `hooks` or `mcp` surface is wherever that agent's own docs say it is,
     not a fixed Claude path.
     """
-    file_types = load_config_file_types(run, agent_id)
+    file_types = load_config_file_types(run.rules().file_type_documents(agent_id))
     if not file_types:
         return []
     spec = file_types.get(surface_name)
@@ -177,7 +177,9 @@ def _agent_surface_files(
     patterns = _surface_patterns(target, spec, scan)
     if not patterns:
         return []
-    return kept(scan, glob_file_type_patterns(run, target, patterns, extract_properties(spec), scan.exclusions))
+    return kept(
+        scan.exclusions, glob_file_type_patterns(run, target, patterns, extract_properties(spec), scan.exclusions)
+    )
 
 
 def _agent_has_surface(run: RunContext, target: Path, agent_id: str, surface_name: str, scan: SurfaceScan) -> bool:
@@ -185,25 +187,21 @@ def _agent_has_surface(run: RunContext, target: Path, agent_id: str, surface_nam
     return bool(_agent_surface_files(run, target, agent_id, surface_name, scan))
 
 
-def _hooks_spec(run: RunContext, agent_id: str) -> JsonObject | None:
-    """`agent_id`'s `hooks` file type from its own `config.yml`; None when it declares none."""
-    file_types = load_config_file_types(run, agent_id)
+def _hooks_spec(file_types: JsonObject | None) -> JsonObject | None:
+    """The `hooks` file type among an agent's `file_types`; None when it declares none."""
     spec = file_types.get("hooks") if file_types else None
     return spec if isinstance(spec, dict) else None
 
 
 def _hook_scope_matches(
-    run: RunContext, target: Path, agent_id: str, scan: SurfaceScan, *, repo_only: bool
+    run: RunContext, target: Path, spec: JsonObject, scan: SurfaceScan, *, repo_only: bool
 ) -> list[tuple[str, Path]]:
-    """Each file of `agent_id`'s hooks surface with the scope of that surface it sits in.
+    """Each file of an agent's hooks surface `spec` with the scope of that surface it sits in.
 
     Every scope the surface models is read (project, local, user, plugin, managed), or only
     the repo-scoped patterns when `repo_only`. A file two scopes both match is listed once,
     under the first.
     """
-    spec = _hooks_spec(run, agent_id)
-    if spec is None:
-        return []
     scopes = spec.get("scopes")
     by_scope = scopes if isinstance(scopes, dict) else {"project": spec}
     props = extract_properties(spec)
@@ -215,7 +213,7 @@ def _hook_scope_matches(
         patterns = _surface_patterns(
             target, {"scopes": {scope: scope_spec}} if scopes else spec, scan, repo_only=repo_only
         )
-        for match in kept(scan, glob_file_type_patterns(run, target, patterns, props, scan.exclusions)):
+        for match in kept(scan.exclusions, glob_file_type_patterns(run, target, patterns, props, scan.exclusions)):
             if match not in seen:
                 seen.add(match)
                 found.append((scope, match))
@@ -233,17 +231,17 @@ def _agent_hook_files(run: RunContext, target: Path, agent_id: str, scan: Surfac
     `.github/hooks/*.json`, Codex's `.codex/hooks.json`, Antigravity's
     `.agents/hooks.json`) counts on existence, matching every other surface check.
     """
-    spec = _hooks_spec(run, agent_id)
+    file_types = load_config_file_types(run.rules().file_type_documents(agent_id)) or {}
+    spec = _hooks_spec(file_types)
     if spec is None:
         return []
-    file_types = load_config_file_types(run, agent_id) or {}
     config_spec = file_types.get("config")
     config_patterns = extract_patterns(config_spec) if isinstance(config_spec, dict) else []
     shared_patterns = list({p for p in extract_patterns(spec) if not is_rooted_pattern(p)} & set(config_patterns))
     counted: list[Path] = []
-    for _scope, match in _hook_scope_matches(run, target, agent_id, scan, repo_only=True):
+    for _scope, match in _hook_scope_matches(run, target, spec, scan, repo_only=True):
         dedicated = not shared_patterns or not matches_any_glob(match, shared_patterns, target)
-        if dedicated or _hooks_key_is_set(match, scan):
+        if dedicated or _hooks_key_is_set(match, scan.hook_configs):
             counted.append(match)
     return counted
 
@@ -252,7 +250,7 @@ def _hook_file_label(path: Path, anchors: PathAnchors) -> str:
     """A hook file as shown to the user: project-relative, `~/`-relative in the home folder, else absolute. The
     root of `anchors` is the resolved project root."""
     resolved = safe_resolve(path)
-    if resolved.is_relative_to(anchors.root) or home_key(resolved, anchors) is not None:
+    if resolved.is_relative_to(anchors.root) or home_key(resolved, anchors.homes) is not None:
         return path_key(resolved.as_posix(), anchors)
     return path.as_posix()
 
@@ -260,10 +258,13 @@ def _hook_file_label(path: Path, anchors: PathAnchors) -> str:
 def _agent_hook_entries(run: RunContext, target: Path, agent_id: str, scan: SurfaceScan) -> list[HookEntry]:
     """Every hook handler in every file of `agent_id`'s hooks surface, in every scope it models."""
     entries: list[HookEntry] = []
+    spec = _hooks_spec(load_config_file_types(run.rules().file_type_documents(agent_id)))
+    if spec is None:
+        return entries
     anchors = run.home().anchors(safe_resolve(target))
-    for scope, path in _hook_scope_matches(run, target, agent_id, scan, repo_only=False):
+    for scope, path in _hook_scope_matches(run, target, spec, scan, repo_only=False):
         label = _hook_file_label(path, anchors)
-        config = scan_hook_config(scan, path)
+        config = scan_hook_config(scan.hook_configs, path)
         entries.extend(
             HookEntry(agent_id, site.event, site.matcher, scope, label)
             for site in hook_sites(config.data if config else None)
@@ -271,9 +272,8 @@ def _agent_hook_entries(run: RunContext, target: Path, agent_id: str, scan: Surf
     return entries
 
 
-def _agent_declares_path_scoped(run: RunContext, agent_id: str) -> bool:
-    """True when `agent_id`'s config.yml declares any `scope: path_scoped` file type."""
-    file_types = load_config_file_types(run, agent_id)
+def _agent_declares_path_scoped(file_types: JsonObject | None) -> bool:
+    """True when an agent's `file_types` declare any `scope: path_scoped` file type."""
     if not file_types:
         return False
     return any(isinstance(ft, dict) and ft.get("scope") == "path_scoped" for ft in file_types.values())
@@ -291,7 +291,7 @@ def _agent_nested_instruction_files(run: RunContext, target: Path, agent_id: str
     root (the type's own `scope: nested` glob already excludes the root file
     itself, which belongs to `main`).
     """
-    file_types = load_config_file_types(run, agent_id)
+    file_types = load_config_file_types(run.rules().file_type_documents(agent_id))
     if not file_types:
         return []
     found: list[Path] = []
@@ -302,14 +302,16 @@ def _agent_nested_instruction_files(run: RunContext, target: Path, agent_id: str
         if not patterns:
             continue
         found.extend(
-            kept(scan, glob_file_type_patterns(run, target, patterns, extract_properties(ft), scan.exclusions))
+            kept(
+                scan.exclusions, glob_file_type_patterns(run, target, patterns, extract_properties(ft), scan.exclusions)
+            )
         )
     return found
 
 
-def _detect_auto_memory(run: RunContext, target: Path) -> bool:
+def _detect_auto_memory(user_home: Path, target: Path) -> bool:
     """True when the user-scope auto-memory dir for this project exists."""
-    auto_memory_root = claude_project_dir(run, target) / "memory"
+    auto_memory_root = claude_project_dir(user_home, target) / "memory"
     if not auto_memory_root.exists():
         return False
     try:

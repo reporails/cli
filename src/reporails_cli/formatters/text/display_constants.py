@@ -217,10 +217,11 @@ def friendly_name(filepath: str, tag: str, skill_dir: str | None = None) -> str:
     return p.name
 
 
-def short_path(file_path: str, anchors: PathAnchors) -> str:
-    """Extract short display path for file headers; a path under the home folder reads `~/...`."""
+def short_path(file_path: str, homes: tuple[Path, ...]) -> str:
+    """Extract short display path for file headers; a path under the home folder (spelled as any of `homes`) reads
+    `~/...`."""
     p = Path(file_path)
-    under_home = home_key(p, anchors) if p.is_absolute() else None
+    under_home = home_key(p, homes) if p.is_absolute() else None
     if under_home is not None:
         if "memory" in p.parts:
             idx = p.parts.index("memory")
@@ -249,7 +250,7 @@ def skill_lookup(run: RunContext, ruleset_map: RulesetMap | None, anchors: PathA
     membership = skill_membership(ruleset_map)
     if membership is None or ruleset_map is None:
         return None
-    membership.update(skill_slot_membership(ruleset_map, anchors.root, run))
+    membership.update(skill_slot_membership(ruleset_map.files, anchors.root, run))
     return {path_key(path, anchors): path_key(folder, anchors) for path, folder in membership.items()}
 
 
@@ -306,7 +307,7 @@ def element_namer(
         if kind := kinds.get(ftype):
             return Element(norm, PurePosixPath(norm).stem, kind, norm)
         outside = PurePosixPath(norm).is_absolute()
-        return Element(norm, short_path(path, anchors) if outside else norm, "", norm)
+        return Element(norm, short_path(path, anchors.homes) if outside else norm, "", norm)
 
     return element
 

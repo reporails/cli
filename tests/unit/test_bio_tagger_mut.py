@@ -189,7 +189,7 @@ def test_assign_span_non_overlapping_run_is_empty() -> None:
 def test_multislot_available_false_when_graph_missing(monkeypatch: pytest.MonkeyPatch) -> None:
     """One missing graph → not available (kills `and` -> `or` in multislot_available)."""
     monkeypatch.setattr(bio_graphs, "_enc_a_path", lambda _run: Path("/nonexistent/encA.onnx"))
-    assert bio_graphs.multislot_available(RunContext()) is False
+    assert bio_graphs.multislot_available(RunContext().home().cache_dir) is False
 
 
 @pytest.mark.unit
@@ -282,8 +282,8 @@ def test_multislot_fingerprint_stable_with_no_change(tmp_path: Path, monkeypatch
     _seed_fake_model_dir(fake_models)
     _use_models_dir(monkeypatch, fake_models)
 
-    fp1 = bio_graphs.multislot_fingerprint(RunContext())
-    fp2 = bio_graphs.multislot_fingerprint(RunContext())
+    fp1 = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
+    fp2 = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     assert fp1 == fp2
 
 
@@ -299,9 +299,9 @@ def test_multislot_fingerprint_changes_when_charge_encoder_a_changes(
     _seed_fake_model_dir(fake_models)
     _use_models_dir(monkeypatch, fake_models)
 
-    before = bio_graphs.multislot_fingerprint(RunContext())
+    before = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     (fake_models / "charge_encoder_encA.onnx").write_bytes(b"encA-v2-different-weights")
-    after = bio_graphs.multislot_fingerprint(RunContext())
+    after = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     assert before != after
 
 
@@ -315,9 +315,9 @@ def test_multislot_fingerprint_changes_when_charge_encoder_b_changes(
     _seed_fake_model_dir(fake_models)
     _use_models_dir(monkeypatch, fake_models)
 
-    before = bio_graphs.multislot_fingerprint(RunContext())
+    before = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     (fake_models / "charge_encoder_encB.onnx").write_bytes(b"encB-v2-different-weights")
-    after = bio_graphs.multislot_fingerprint(RunContext())
+    after = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     assert before != after
 
 
@@ -331,9 +331,9 @@ def test_multislot_fingerprint_changes_when_tokenizer_changes(tmp_path: Path, mo
     _seed_fake_model_dir(fake_models)
     _use_models_dir(monkeypatch, fake_models)
 
-    before = bio_graphs.multislot_fingerprint(RunContext())
+    before = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     (fake_models / "minilm-l6-v2" / "tokenizer.json").write_text('{"changed": true}')
-    after = bio_graphs.multislot_fingerprint(RunContext())
+    after = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     assert before != after
 
 
@@ -347,13 +347,13 @@ def test_multislot_fingerprint_ignores_the_contract_sidecar(tmp_path: Path, monk
     (fake_models / "two_encoder_contract.json").write_text("{}")
     _use_models_dir(monkeypatch, fake_models)
 
-    before = bio_graphs.multislot_fingerprint(RunContext())
+    before = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     (fake_models / "two_encoder_contract.json").write_text('{"changed": true}')
-    after = bio_graphs.multislot_fingerprint(RunContext())
+    after = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     assert before == after
 
     (fake_models / "two_encoder_contract.json").unlink()
-    still = bio_graphs.multislot_fingerprint(RunContext())
+    still = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     assert still == before
 
 
@@ -368,9 +368,9 @@ def test_multislot_fingerprint_changes_when_embedder_graph_changes(
     _seed_fake_model_dir(fake_models)
     _use_models_dir(monkeypatch, fake_models)
 
-    before = bio_graphs.multislot_fingerprint(RunContext())
+    before = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     (fake_models / "minilm-l6-v2" / "onnx" / "model.onnx").write_bytes(b"embedder-v2-different-weights")
-    after = bio_graphs.multislot_fingerprint(RunContext())
+    after = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     assert before != after
 
 
@@ -382,9 +382,9 @@ def test_multislot_fingerprint_changes_when_head_a_changes(tmp_path: Path, monke
     _seed_fake_model_dir(fake_models)
     _use_models_dir(monkeypatch, fake_models)
 
-    before = bio_graphs.multislot_fingerprint(RunContext())
+    before = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     (fake_models / "multislot_head_encA.onnx").write_bytes(b"headA-v2-different-weights")
-    after = bio_graphs.multislot_fingerprint(RunContext())
+    after = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     assert before != after
 
 
@@ -397,7 +397,7 @@ def test_multislot_fingerprint_none_when_a_graph_missing(tmp_path: Path, monkeyp
     (fake_models / "charge_encoder_encA.onnx").unlink()
     _use_models_dir(monkeypatch, fake_models)
 
-    assert bio_graphs.multislot_fingerprint(RunContext()) == "none"
+    assert bio_graphs.multislot_fingerprint(RunContext().home().cache_dir) == "none"
 
 
 # ── content-hash disk sidecar: memoize the hash across processes ──
@@ -421,7 +421,7 @@ def test_fingerprint_sidecar_avoids_rehash_in_a_fresh_process(tmp_path: Path, mo
     _use_models_dir(monkeypatch, fake_models)
 
     # First "process": computes and persists the sidecar.
-    fp1 = bio_graphs.multislot_fingerprint(RunContext())
+    fp1 = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     assert (get_global_cache_dir() / "fingerprint.json").is_file()
     assert not (fake_models / "fingerprint.json").exists()
 
@@ -429,7 +429,7 @@ def test_fingerprint_sidecar_avoids_rehash_in_a_fresh_process(tmp_path: Path, mo
     calls: list[Path] = []
     monkeypatch.setattr(graph_hash, "_hash_file_bytes", lambda p: calls.append(p) or "should-not-be-used")
 
-    fp2 = bio_graphs.multislot_fingerprint(RunContext())
+    fp2 = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     assert fp2 == fp1
     assert calls == [], f"re-hashed unchanged files in a 'fresh process': {calls}"
 
@@ -442,11 +442,11 @@ def test_fingerprint_sidecar_rehashes_a_changed_file(tmp_path: Path, monkeypatch
     _seed_fake_model_dir(fake_models)
     _use_models_dir(monkeypatch, fake_models)
 
-    fp1 = bio_graphs.multislot_fingerprint(RunContext())
+    fp1 = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
 
     (fake_models / "charge_encoder_encA.onnx").write_bytes(b"encA-v2-different-weights")
 
-    fp2 = bio_graphs.multislot_fingerprint(RunContext())
+    fp2 = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     assert fp2 != fp1
 
 
@@ -505,7 +505,7 @@ def test_pooled_words_each_pool_their_own_token() -> None:
     """Each whitespace word pools its own token, not the global fallback mean
     (kills `ws <= s` -> `ws < s`, which drops each word's first token and
     collapses every row to the shared all-token mean)."""
-    if not bio_graphs.multislot_available(RunContext()):
+    if not bio_graphs.multislot_available(RunContext().home().cache_dir):
         pytest.skip("encoder not bundled")
     ((hidden, offsets),) = no_models().charge_encoders(RunContext())[0].forward_bucket(["alpha beta"])
     feats, _word_spans, _covered = bio_tagger._pool_words(hidden, offsets, "alpha beta")

@@ -94,9 +94,9 @@ class TestLocationMatchesMode:
         root = Path("/proj")
         ft = self._ft("global", "session_start")
         # In-chain (file at root) → matches.
-        assert location_matches_mode(root / "CLAUDE.md", ft, {root}, "**/CLAUDE.md") is True
+        assert location_matches_mode(root / "CLAUDE.md", ft.properties, {root}, "**/CLAUDE.md") is True
         # Out-of-chain (file in a descendant subdir) → does NOT match — kills L255 ==→!= (both).
-        assert location_matches_mode(root / "sub" / "CLAUDE.md", ft, {root}, "**/CLAUDE.md") is False
+        assert location_matches_mode(root / "sub" / "CLAUDE.md", ft.properties, {root}, "**/CLAUDE.md") is False
 
     @pytest.mark.unit
     @pytest.mark.subsys_classify
@@ -108,7 +108,7 @@ class TestLocationMatchesMode:
         """
         ft = self._ft("global", "on_demand")
         root = Path("/proj")
-        assert location_matches_mode(root / "sub" / "CLAUDE.md", ft, {root}, "**/CLAUDE.md") is True
+        assert location_matches_mode(root / "sub" / "CLAUDE.md", ft.properties, {root}, "**/CLAUDE.md") is True
 
     @pytest.mark.unit
     @pytest.mark.subsys_classify
@@ -122,7 +122,7 @@ class TestLocationMatchesMode:
         assert (
             location_matches_mode(
                 root / "sub" / ".github" / "copilot-instructions.md",
-                ft,
+                ft.properties,
                 {root},
                 ".github/copilot-instructions.md",
             )
@@ -139,8 +139,8 @@ class TestLocationMatchesMode:
             properties={"scope": "nested"},
         )
         root = Path("/proj")
-        assert location_matches_mode(root / "sub" / "CLAUDE.md", ft, {root}, "**/CLAUDE.md") is True
-        assert location_matches_mode(root / "CLAUDE.md", ft, {root}, "**/CLAUDE.md") is False
+        assert location_matches_mode(root / "sub" / "CLAUDE.md", ft.properties, {root}, "**/CLAUDE.md") is True
+        assert location_matches_mode(root / "CLAUDE.md", ft.properties, {root}, "**/CLAUDE.md") is False
 
 
 # ═══════════════════════════════════════════════════════════════════════

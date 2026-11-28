@@ -18,6 +18,7 @@ sub-atom keeps the charge `build_split_atom` assigned it.
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from reporails_cli.core.mapper.charge_floors import TABLE_HEADER_RULE, is_quoted_line
@@ -29,13 +30,12 @@ from reporails_cli.core.platform.dto.ruleset import Atom
 
 if TYPE_CHECKING:
     from reporails_cli.core.mapper.onnx_embedder import OnnxEmbedder
-    from reporails_cli.core.platform.config.run_context import RunContext
 
 
 def split_over_merged_atoms(
     atoms: list[Atom],
     encoder: OnnxEmbedder,
-    run: RunContext,
+    cache_dir: Path,
     recharge: Callable[[list[Atom]], None] | None = None,
 ) -> tuple[list[Atom], int]:
     """Split over-merged atoms into per-clause sub-atoms; re-index positions.
@@ -79,7 +79,7 @@ def split_over_merged_atoms(
         plains = clauses
         if atom.plain_text:
             clauses = reformat_spans(atom.text, atom.plain_text, clauses)
-        subs = [build_split_atom(c, atom, run, plain_sent=pl) for c, pl in zip(clauses, plains, strict=True)]
+        subs = [build_split_atom(c, atom, cache_dir, plain_sent=pl) for c, pl in zip(clauses, plains, strict=True)]
         keep_lead_in_on_last(subs)
         result.extend(subs)
         fresh.extend(subs)

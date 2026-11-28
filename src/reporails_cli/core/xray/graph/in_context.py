@@ -5,11 +5,13 @@ sources and hooks loaded by then, and the tail of measured or estimated shares t
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 
-from reporails_cli.core.platform.dto.xray import AdapterVocabulary
-from reporails_cli.core.platform.dto.xray_build import AgentRecords, AgentWorld, Frame, ProducedNode, SourceTable
+from reporails_cli.core.platform.dto.events import EventRecord
+from reporails_cli.core.platform.dto.xray import AdapterVocabulary, XrayContextVocabulary, XrayTriggerInfo
+from reporails_cli.core.platform.dto.xray_build import AgentRecords, AgentWorld, ProducedNode, SourceTable
+from reporails_cli.core.platform.dto.xray_compaction import XrayCompaction
 from reporails_cli.core.platform.dto.xray_composition import (
     COMPOSITION_KEYS,
     REMAINDER_KEY,
@@ -39,15 +41,15 @@ from reporails_cli.core.xray.graph.composition import count_text, listing_chars,
 from reporails_cli.core.xray.graph.sources import source_label
 
 
-def _row(key: ContextKey, entry: SourceEntry, load: LoadEvent, tokens: int, reason: str) -> XrayContextRow:
+def _row(key: ContextKey, entry: SourceEntry, t: float | None, tokens: int, reason: str) -> XrayContextRow:
     findings = None if entry.findings is None else entry.findings.count
-    return XrayContextRow(key, entry.id, entry.kind, source_label(entry), reason, tokens, load.t, findings)
+    return XrayContextRow(key, entry.id, entry.kind, source_label(entry), reason, tokens, t, findings)
 
 
-def _dropped_at(own: AgentRecords, reply_t: float) -> float:
-    """The time of the last compaction before `reply_t`, which empties the hook notes; a load stamped with that
-    very instant is what the compaction's aftermath loads, so it is carried."""
-    return max((item.t for item in own.compactions if item.t < reply_t), default=float("-inf"))
+def _dropped_at(compactions: Sequence[XrayCompaction], reply_t: float) -> float:
+    """The time of the last of `compactions` before `reply_t`, which empties the hook notes; a load stamped with
+    that very instant is what the compaction's aftermath loads, so it is carried."""
+    return max((item.t for item in compactions if item.t < reply_t), default=float("-inf"))
 
 
 def _since_compaction(loads: Sequence[LoadEvent], cuts: Sequence[float]) -> LoadEvent:
@@ -87,7 +89,7 @@ def _first_loads(
     A hook counts from its first firing after the last compaction before `reply_t`."""
     sources = world.context.sources
     restores = _restores(own, reply_t, sources, world.frame.t0)
-    dropped = _dropped_at(own, reply_t)
+    dropped = _dropped_at(own.compactions, reply_t)
     cuts = sorted(item.t for item in own.compactions if item.t < reply_t)
     by_source: dict[str, list[LoadEvent]] = {}
     for load in sorted(
@@ -106,20 +108,20 @@ def _first_loads(
     return sorted(found, key=lambda item: item[0].t or 0.0)
 
 
-def _hook_reason(vocabulary: AdapterVocabulary) -> Callable[[int], str]:
-    """The reason a hook row gives for a number of firings, in the vocabulary's wording for one firing or several."""
-    text = next(item for item in vocabulary.context.texts if item.key == "hooks")
+def _hook_reason(texts: Sequence[XrayContextText]) -> Callable[[int], str]:
+    """The reason a hook row gives for a number of firings, in the wording of `texts` for one firing or several."""
+    text = next(item for item in texts if item.key == "hooks")
     return lambda count: count_text(text.reason, text.reason_once, count) or text.reason
 
 
-def _trigger_labels(vocabulary: AdapterVocabulary) -> dict[str, str]:
+def _trigger_labels(triggers: Sequence[XrayTriggerInfo]) -> dict[str, str]:
     """The wording of each way a source loads."""
-    return {item.key: item.label for item in vocabulary.triggers}
+    return {item.key: item.label for item in triggers}
 
 
 def _fire_counts(own: AgentRecords, reply_t: float) -> dict[str, int]:
     """How many times each source loaded by `reply_t`, counting from the last compaction before it."""
-    dropped = _dropped_at(own, reply_t)
+    dropped = _dropped_at(own.compactions, reply_t)
     fires: dict[str, int] = {}
     for load in own.loads:
         if load.t is not None and dropped <= load.t <= reply_t:
@@ -135,8 +137,8 @@ def _source_rows(
     Claude Code sent as a message of its own (the MCP servers, the hooks, and the files loaded by a trigger that
     injects them). The carried characters become tokens at the scale of `measured`, or at the estimate's four
     characters to a token when it is None."""
-    triggers = _trigger_labels(world.context.vocabulary)
-    reason = _hook_reason(world.context.vocabulary)
+    triggers = _trigger_labels(world.context.vocabulary.triggers)
+    reason = _hook_reason(world.context.vocabulary.context.texts)
     fires = _fire_counts(own, reply_t)
     loaded: list[tuple[LoadEvent, XrayContextRow]] = []
     hooks: list[XrayContextRow] = []
@@ -149,15 +151,15 @@ def _source_rows(
         if entry.kind == "hook" or load.trigger in INJECTED_TRIGGERS or entry.kind == "mcp":
             injected += tokens
         if entry.kind == "hook":
-            hooks.append(_row("hooks", entry, load, tokens, reason(fires[entry.id])))
+            hooks.append(_row("hooks", entry, load.t, tokens, reason(fires[entry.id])))
         else:
-            loaded.append((load, _row("source", entry, load, tokens, triggers.get(load.trigger, ""))))
+            loaded.append((load, _row("source", entry, load.t, tokens, triggers.get(load.trigger, ""))))
     loaded.sort(key=lambda item: (item[0].trigger != "inherited", item[0].t or 0.0))
     return [row for _, row in loaded], hooks, mcp, injected
 
 
 def _definition_row(
-    run_type: str | None, own: AgentRecords, world: AgentWorld, measured: RequestMeasure | None
+    run_type: str | None, start: float, world: AgentWorld, measured: RequestMeasure | None
 ) -> XrayContextRow | None:
     """The row of the agent definition a subagent was launched from, its file size in tokens at the scale of
     `measured` (four bytes to a token when None); None for the main agent and for a type with no readable
@@ -170,7 +172,7 @@ def _definition_row(
         return None
     reason = next((item.label for item in world.context.vocabulary.triggers if item.key == "inherited"), "")
     return XrayContextRow(
-        "source", entry.id, entry.kind, source_label(entry), reason, tokens_at(size, measured), own.start, None
+        "source", entry.id, entry.kind, source_label(entry), reason, tokens_at(size, measured), start, None
     )
 
 
@@ -189,7 +191,7 @@ def _opening_rows(
     `carried` holds; with the tokens of the MCP servers among the sources, of the definition, and of the rows Claude
     Code sent as messages of its own."""
     sources, hooks, mcp, injected = _source_rows(own, reply_t, carried.by_source, world, carried.measured)
-    definition = _definition_row(run_type, own, world, carried.measured)
+    definition = _definition_row(run_type, own.start, world, carried.measured)
     rows: list[XrayContextRow] = []
     if brief_chars is not None:
         task = texts["task"]
@@ -273,17 +275,17 @@ def _harness_row(
 
 
 def _listing_rows(
-    own: AgentRecords, frame: Frame, reply: ReplyComposition, scale: float, names: dict[ContextKey, str]
+    records: Sequence[EventRecord], t0: float, reply_t: float, scale: float, names: dict[ContextKey, str]
 ) -> list[XrayContextRow]:
     """The rows of the agent listing, the deferred tools and the session context at the characters each held by
-    the reply; a listing of no characters is left out."""
-    sized = ((key, listing_chars(own, frame, LISTED[key], reply.t)) for key in LISTING_KEYS)
+    the reply at `reply_t`; a listing of no characters is left out."""
+    sized = ((key, listing_chars(records, t0, LISTED[key], reply_t)) for key in LISTING_KEYS)
     return [_harness_row(key, chars, names, scale) for key, chars in sized if chars > 0]
 
 
 def _harness_shares(
-    own: AgentRecords,
-    frame: Frame,
+    records: Sequence[EventRecord],
+    t0: float,
     reply: ReplyComposition,
     injected: tuple[XrayListed, ...],
     names: dict[ContextKey, str],
@@ -297,7 +299,7 @@ def _harness_shares(
     if measured is None:
         return []
     size, scale = measured.size, measured.scale
-    rows = _listing_rows(own, frame, reply, scale, names)
+    rows = _listing_rows(records, t0, reply.t, scale, names)
     skills = reply.parts[COMPOSITION_KEYS.index("skill_listing")]
     listed = tuple(
         item
@@ -375,14 +377,13 @@ def _tail_rows(
     )
 
 
-def _row_names(vocabulary: AdapterVocabulary) -> dict[ContextKey, str]:
+def _row_names(context: XrayContextVocabulary) -> dict[ContextKey, str]:
     """The label of each kind of "in context" row, as the vocabulary words it."""
-    context = vocabulary.context
     return {item.key: item.label for item in context.texts} | {item.key: item.label for item in context.builtin}
 
 
 def _own_and_rows(
-    own: AgentRecords,
+    records: Sequence[EventRecord],
     world: AgentWorld,
     reply: ReplyComposition,
     opening: Sequence[XrayContextRow],
@@ -392,12 +393,12 @@ def _own_and_rows(
     texts: dict[ContextKey, XrayContextText],
 ) -> tuple[XrayOwnContext, tuple[XrayContextRow, ...]]:
     """The coding agent's own context as one group, and the rows that stay: the `opening` rows, then the tail."""
-    names = _row_names(world.context.vocabulary)
+    names = _row_names(world.context.vocabulary.context)
     hooks = sum(row.tokens_est for row in opening if row.key == "hooks")
     named = (XrayListed(texts["source"].label, injected - hooks, False), XrayListed(texts["hooks"].label, hooks, False))
-    extra = _harness_shares(own, world.frame, reply, named, names)
+    extra = _harness_shares(records, world.frame.t0, reply, named, names)
     tail = _tail_rows(reply, opening, taken, texts=texts, names=names, extra=extra)
-    group, kept = own_context(tail, own, world.frame, reply, world.context.vocabulary)
+    group, kept = own_context(tail, records, world.frame.t0, reply, world.context.vocabulary.context)
     return group, (*opening, *kept)
 
 
@@ -416,7 +417,7 @@ def _reply_context(
     rows, mcp, defined, injected = _opening_rows(
         own, run_type, brief_chars, reply_t=reply.t, carried=carried, texts=texts, world=world
     )
-    group, shown = _own_and_rows(own, world, reply, rows, taken=(mcp, defined), injected=injected, texts=texts)
+    group, shown = _own_and_rows(own.records, world, reply, rows, taken=(mcp, defined), injected=injected, texts=texts)
     return XrayInContext(
         reply.t,
         latest,
@@ -461,13 +462,13 @@ def build_in_context(
 
 
 def source_reasons(
-    nodes: Sequence[ProducedNode], sources: SourceTable, vocabulary: AdapterVocabulary
+    nodes: Sequence[ProducedNode], by_id: Mapping[str, SourceEntry], vocabulary: AdapterVocabulary
 ) -> dict[str, str]:
     """For each source an agent had, why: the reason of its row in the first agent's latest list that words one,
     else, for a hook, the wording of its firings in that agent's session and, for any other source, the wording of
     the way its first recorded load came."""
-    labels = _trigger_labels(vocabulary)
-    reason = _hook_reason(vocabulary)
+    labels = _trigger_labels(vocabulary.triggers)
+    reason = _hook_reason(vocabulary.context.texts)
     why: dict[str, str] = {}
     for node in nodes:
         latest = node.detail.in_context
@@ -477,7 +478,7 @@ def source_reasons(
     for node in nodes:
         fired = Counter(load.source for load in node.spine.loads)
         for load in node.spine.loads:
-            entry = sources.get(load.source)
+            entry = by_id.get(load.source)
             if entry is None or load.source in why:
                 continue
             if entry.kind == "hook":

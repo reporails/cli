@@ -56,7 +56,11 @@ def test_ails_check_does_not_run_a_misnamed_mechanical_check(tmp_path: Path) -> 
     classified = [ClassifiedFile(path=tmp_path / "CLAUDE.md", file_type="main")]  # missing: file_exists fires
 
     violations = run_mechanical_checks(
-        RunContext(), {rule.id: rule}, tmp_path, classified, exclusions=load_run_exclusions(RunContext(), tmp_path)
+        RunContext(),
+        {rule.id: rule},
+        tmp_path,
+        classified,
+        exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
     )
 
     assert violations == []

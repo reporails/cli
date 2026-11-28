@@ -79,7 +79,7 @@ class TestClassifyFilesTypesHomeRootedFiles:
         sibling = memory_dir / "notes.md"
         sibling.write_text("# Notes\n", encoding="utf-8")
 
-        file_types = load_file_types(RunContext(), "claude")
+        file_types = load_file_types(RunContext().rules().file_type_documents("claude"), "claude")
         classified = {cf.path: cf for cf in classify_files(project, [index, sibling], file_types, RunContext())}
 
         assert classified[index].file_type == "memory"
@@ -98,7 +98,7 @@ class TestClassifyFilesTypesHomeRootedFiles:
         user_file = user_dir / "CLAUDE.md"
         user_file.write_text("# User memory\n", encoding="utf-8")
 
-        file_types = load_file_types(RunContext(), "claude")
+        file_types = load_file_types(RunContext().rules().file_type_documents("claude"), "claude")
         classified = classify_files(project, [user_file], file_types, RunContext())
 
         assert len(classified) == 1
@@ -113,7 +113,7 @@ class TestClassifyFilesTypesHomeRootedFiles:
         main = project / "CLAUDE.md"
         main.write_text("# Project\n", encoding="utf-8")
 
-        file_types = load_file_types(RunContext(), "claude")
+        file_types = load_file_types(RunContext().rules().file_type_documents("claude"), "claude")
         classified = classify_files(project, [main], file_types, RunContext())
 
         assert len(classified) == 1

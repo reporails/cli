@@ -14,7 +14,7 @@ from reporails_cli.core.platform.config.run_context import RunContext
 
 
 def _rows(md: str) -> list:
-    return [a for a in tokenize(md, RunContext(), "structure-aware") if a.format == "table"]
+    return [a for a in tokenize(md, RunContext().home().cache_dir, "structure-aware") if a.format == "table"]
 
 
 _TABLE = """| Rule | Requirement |

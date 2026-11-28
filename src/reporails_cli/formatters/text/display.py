@@ -21,6 +21,7 @@ from reporails_cli.core.platform.dto.diagnostics import (
     KNOWN_ERRORS,
     OFFLINE_REQUESTED,
     UNENTITLED_TIERS,
+    CrossFileCoordinate,
     FindingItem,
     FunnelError,
     Notice,
@@ -152,7 +153,7 @@ def _render_file_groups(groups: dict[str, list[tuple[str, list[FindingItem]]]], 
             _render_one_group(gkey, group_files, ctx)
 
 
-def _render_detail_cta(run: RunContext) -> None:
+def _render_detail_cta(has_api_key: bool) -> None:
     """Print the "how to get line-level detail" call to action.
 
     Keyed on whether a key is held locally, not on the reported tier: a
@@ -160,7 +161,7 @@ def _render_detail_cta(run: RunContext) -> None:
     they get the upgrade surface instead.
     """
 
-    if run.has_api_key():
+    if has_api_key:
         console.print(f"\n  [dim]Line-level detail \u2192 {upgrade_link()}[/dim]")
     else:
         console.print(
@@ -169,28 +170,32 @@ def _render_detail_cta(run: RunContext) -> None:
 
 
 def _render_cross_file_coordinates(
-    run: RunContext, result: CombinedResult, anchors: PathAnchors, sev_icons: dict[str, str], verbose: bool = False
+    has_api_key: bool,
+    coordinates: tuple[CrossFileCoordinate, ...],
+    homes: tuple[Path, ...],
+    sev_icons: dict[str, str],
+    verbose: bool = False,
 ) -> None:
-    """Render the cross-file coordinates section (free tier).
+    """Render the cross-file coordinates section (free tier); `homes` spells the home folder.
 
     Only `repetition` and `overlap` coordinates reach here \u2014 `merge_results`
     drops `conflict` entries. A run names the pairs with the highest counts and counts
     the rest on one line; `-v` names every pair.
     """
-    if not result.cross_file_coordinates:
+    if not coordinates:
         return
     console.print(f"  [dim]\u2500\u2500 Cross-file {HRULE}[/dim]\n")
-    ranked = sorted(result.cross_file_coordinates, key=lambda c: -c.count)
+    ranked = sorted(coordinates, key=lambda c: -c.count)
     named, hidden = (ranked, 0) if verbose else (ranked[:NAMED_OVERLAP_PAIRS], len(ranked[NAMED_OVERLAP_PAIRS:]))
     for coord in named:
         icon = sev_icons.get("warning", "\u25cf")
         s = "s" if coord.count != 1 else ""
-        short_1 = short_path(coord.file_1, anchors)
-        short_2 = short_path(coord.file_2, anchors)
+        short_1 = short_path(coord.file_1, homes)
+        short_2 = short_path(coord.file_2, homes)
         console.print(f"  {icon}  {short_1} \u2194 {short_2} \u2014 {coord.count} {coord.finding_type}{s}")
     if hidden:
         console.print(f"  [dim]{more_pairs_line(hidden)}[/dim]")
-    _render_detail_cta(run)
+    _render_detail_cta(has_api_key)
     console.print()
 
 
@@ -198,7 +203,7 @@ def _render_cross_file_coordinates(
 
 
 def _collect_files_and_scope(
-    result: CombinedResult,
+    findings: tuple[FindingItem, ...],
     ruleset_map: RulesetMap | None,
     anchors: PathAnchors,
 ) -> tuple[set[str], ScopeInfo]:
@@ -208,12 +213,12 @@ def _collect_files_and_scope(
     """
 
     all_files: set[str] = set()
-    if result.findings:
+    if findings:
         # `FindingItem.file` is normalized at merge, but re-normalize defensively —
         # the idempotent call is cheap (~#findings) and avoids betting the display on
         # an unenforced single-producer invariant. The O(atoms x files) render hot loop
         # is fixed in the atoms-side index (see display_constants), not here.
-        all_files.update(path_key(f.file, anchors) for f in result.findings)
+        all_files.update(path_key(f.file, anchors) for f in findings)
 
     scope = ScopeInfo()
     try:
@@ -359,7 +364,7 @@ def print_text_result(
 
     extras = extras or TextExtras()
     anchors = run.home().anchors(project_root)
-    all_files, scope = _collect_files_and_scope(result, ruleset_map, anchors)
+    all_files, scope = _collect_files_and_scope(result.findings, ruleset_map, anchors)
     tier = _detect_tier(result, result.quality is not None)
     skill_of = skill_lookup(run, ruleset_map, anchors)
     tables = agent_surface_tables(run)
@@ -370,10 +375,14 @@ def print_text_result(
     _print_header(tier)
     if not result.findings:
         console.print(f"  {'ok' if ascii_mode else chr(0x2713)}  No findings.")
-        render_excluded_line(result, scored=False)
+        render_excluded_line(result.omissions, scored=False)
         print_not_evaluated(console, result.omissions.not_evaluated)
         print_heal_regressions(console, extras.heal_regressions, ascii_mode)
-        _print_notices(result.reply.notices, ascii_mode, blank_before=not _render_funnel_cta(run, extras.funnel_error))
+        _print_notices(
+            result.reply.notices,
+            ascii_mode,
+            blank_before=not _render_funnel_cta(run.has_api_key(), extras.funnel_error),
+        )
         return
 
     _render_findings_and_scorecard(
@@ -394,7 +403,9 @@ def print_text_result(
         or heal_regression_lines(extras.heal_regressions, ascii_mode)
     )
     _print_notices(
-        result.reply.notices, ascii_mode, blank_before=not (_render_funnel_cta(run, extras.funnel_error) or ends_blank)
+        result.reply.notices,
+        ascii_mode,
+        blank_before=not (_render_funnel_cta(run.has_api_key(), extras.funnel_error) or ends_blank),
     )
 
 
@@ -438,7 +449,7 @@ def _build_card_context(
     atoms_by_path = (
         index_atoms_by_norm_path(ruleset_map.atoms, anchors) if ruleset_map is not None and ruleset_map.atoms else {}
     )
-    aliases_by_file = build_aliases_by_file(anchors, result, extras.aliases or {})
+    aliases_by_file = build_aliases_by_file(anchors, result.findings, extras.aliases or {})
     surfaces = compute_surface_scores(
         flags.surface_tables,
         result,
@@ -457,7 +468,7 @@ def _build_card_context(
         index=FileIndex(
             hints_by_file=build_hints_by_file(result.hints, anchors, aliases_by_file),
             aliases_by_file=aliases_by_file,
-            regime_by_file=build_regime_by_file(result, anchors),
+            regime_by_file=build_regime_by_file(result.per_file_analysis, anchors),
             atoms_by_path=atoms_by_path,
         ),
         skill_of=skill_of,
@@ -492,14 +503,16 @@ def _render_findings_and_scorecard(
     )
     groups = build_file_groups(
         flags.surface_tables,
-        result,
+        result.findings,
         anchors,
         file_type_by_path=extras.file_type_by_path or {},
         skill_of=skill_of,
         aliases_by_file=ctx.index.aliases_by_file,
     )
     _render_file_groups(groups, ctx)
-    _render_cross_file_coordinates(run, result, anchors, ctx.sev_icons, flags.verbose)
+    _render_cross_file_coordinates(
+        run.has_api_key(), result.cross_file_coordinates, anchors.homes, ctx.sev_icons, flags.verbose
+    )
 
     item_health = None
     if len(surfaces) == 1 and surfaces[0].item_count > 1:
@@ -522,7 +535,7 @@ def _render_findings_and_scorecard(
     )
 
 
-def _render_funnel_cta(run: RunContext, funnel_error: FunnelError | None) -> bool:
+def _render_funnel_cta(has_api_key: bool, funnel_error: FunnelError | None) -> bool:
     """Render the conversion CTA + bug-report link when a FunnelError is present.
 
     Returns True when it printed, which is always followed by a blank line.
@@ -530,7 +543,7 @@ def _render_funnel_cta(run: RunContext, funnel_error: FunnelError | None) -> boo
 
     if funnel_error is None:
         return False
-    cta = format_cta(funnel_error, run)
+    cta = format_cta(funnel_error, has_api_key)
     if not cta:
         return False
     if funnel_error.error == OFFLINE_REQUESTED:

@@ -21,15 +21,15 @@ from reporails_cli.core.platform.dto.ruleset import (
 )
 
 if TYPE_CHECKING:
-    from reporails_cli.core.platform.config.run_context import RunContext
+    from datetime import datetime
 
 
 def build_ruleset_map(
     file_records: list[FileRecord],
     all_atoms: list[Atom],
-    run: RunContext,
+    now: datetime,
 ) -> RulesetMap:
-    """Assemble the final RulesetMap from classified data, stamped with the run's current time."""
+    """Assemble the final RulesetMap from classified data, stamped with `now`."""
     n_charged = sum(1 for a in all_atoms if a.charge_value != 0)
     summary = RulesetSummary(
         n_atoms=len(all_atoms),
@@ -40,7 +40,7 @@ def build_ruleset_map(
     return RulesetMap(
         schema_version=SCHEMA_VERSION,
         embedding_model=EMBEDDING_MODEL,
-        generated_at=run.now().isoformat(),
+        generated_at=now.isoformat(),
         files=tuple(file_records),
         atoms=tuple(all_atoms),
         summary=summary,

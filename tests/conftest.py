@@ -78,9 +78,9 @@ def _isolate_home(
     for name in set(os.environ) - set(suite_env(os.environ)):
         monkeypatch.delenv(name)
     monkeypatch.setattr(bootstrap, "REPORAILS_HOME", home / ".reporails")
-    run = RunContext()
+    daemon_dir = RunContext().home().daemon_dir
     yield
-    stop_daemon(UnixDaemonSocket(), run)
+    stop_daemon(UnixDaemonSocket(), daemon_dir)
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -160,7 +160,7 @@ def agent_file_types() -> list:
     from reporails_cli.core.classify import load_file_types
     from reporails_cli.core.platform.config.run_context import RunContext
 
-    result = load_file_types(RunContext(), "claude")
+    result = load_file_types(RunContext().rules().file_type_documents("claude"), "claude")
     if not result:
         pytest.skip("Framework not installed (no agent config available)")
     return result
@@ -444,7 +444,7 @@ def run_rule_files(yml_paths: list[Path], target: Path, instruction_files: list[
     from reporails_cli.core.platform.config.run_context import RunContext
 
     files = sorted(target.rglob("*.md")) if instruction_files is None else instruction_files
-    return scan_ruleset(compile_rules(rules_from_checks(yml_paths)), target, files, RunContext().expand_user)
+    return scan_ruleset(compile_rules(rules_from_checks(yml_paths)).checks, target, files, RunContext().expand_user)
 
 
 @pytest.fixture

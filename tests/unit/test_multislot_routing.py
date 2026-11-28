@@ -21,10 +21,10 @@ from tests.fake_models import no_models
 @pytest.mark.subsys_runtime
 def test_the_four_graphs_are_distinct_files() -> None:
     paths = [
-        bio_graphs._enc_a_path(RunContext()),
-        bio_graphs._head_a_path(RunContext()),
-        bio_graphs._enc_b_path(RunContext()),
-        bio_graphs._head_b_path(RunContext()),
+        bio_graphs._enc_a_path(RunContext().home().cache_dir),
+        bio_graphs._head_a_path(RunContext().home().cache_dir),
+        bio_graphs._enc_b_path(RunContext().home().cache_dir),
+        bio_graphs._head_b_path(RunContext().home().cache_dir),
     ]
     assert len({str(p) for p in paths}) == 4  # no graph aliased to another's file
 
@@ -32,7 +32,7 @@ def test_the_four_graphs_are_distinct_files() -> None:
 @pytest.mark.unit
 @pytest.mark.subsys_runtime
 def test_charge_pass_reads_the_first_graph_and_span_pass_reads_the_second(monkeypatch) -> None:
-    if not bio_graphs.multislot_available(RunContext()):
+    if not bio_graphs.multislot_available(RunContext().home().cache_dir):
         pytest.skip("charge-classifier graphs not bundled")
     seen: list[tuple[Path, tuple[str, ...]]] = []
     real = multislot_frames._extract_pass_from_states
@@ -45,8 +45,8 @@ def test_charge_pass_reads_the_first_graph_and_span_pass_reads_the_second(monkey
     multislot_frames._decode_logits_batch(["Do not commit secrets to the repository."], no_models(), RunContext())
     # First extraction pass reads the first head for charge+modality; second reads the second for the spans.
     assert seen == [
-        (bio_graphs._head_a_path(RunContext()), bio_tagger.CHARGE_OUTPUTS),
-        (bio_graphs._head_b_path(RunContext()), bio_tagger.SPAN_OUTPUTS),
+        (bio_graphs._head_a_path(RunContext().home().cache_dir), bio_tagger.CHARGE_OUTPUTS),
+        (bio_graphs._head_b_path(RunContext().home().cache_dir), bio_tagger.SPAN_OUTPUTS),
     ]
 
 

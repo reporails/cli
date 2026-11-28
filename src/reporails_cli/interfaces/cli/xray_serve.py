@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 def _record_page(run: RunContext, root: Path, port: int, launch: str) -> bool:
     """Record the page for later runs to reuse; False (with a warning) when the record cannot be written."""
     try:
-        register_page(run, safe_resolve(root), port, launch)
+        register_page(run.home().xray_pages_dir, safe_resolve(root), port, launch)
     except OSError as exc:
         logger.warning("the x-ray page will not be reused by a later `ails xray` or agent call: %s", exc)
         return False
@@ -70,4 +70,4 @@ def serve(
         run_until_idle(server, sock, requests, idle_s)
     finally:
         if recorded:
-            forget_page(run, safe_resolve(root), launch)
+            forget_page(run.home().xray_pages_dir, safe_resolve(root), launch)

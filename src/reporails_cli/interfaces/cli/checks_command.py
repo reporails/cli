@@ -47,7 +47,7 @@ def list_checks(
     agents = [agent] if agent else None
     rules = load_all_rules(run, agents=agents)
     if capabilities:
-        rules = filter_rules_by_capability(run, rules, capabilities)
+        rules = filter_rules_by_capability(run.capabilities().vocabulary(), rules, capabilities)
     if severity:
         rules = filter_rules_by_severity(rules, _parse_severity(severity))
     rules = sort_rules_for_authoring(rules)
@@ -82,7 +82,7 @@ def _print_text(run: RunContext, rules: list[Rule], *, capabilities: list[str] |
     if not rules:
         console.print(f"[yellow]No checks match.[/yellow] capabilities={capabilities} agent={agent}")
         return
-    agent_tag = f" ({agent})" if agent else f" ({', '.join(list_known_agents(run))})"
+    agent_tag = f" ({agent})" if agent else f" ({', '.join(list_known_agents(run.rules_root()))})"
     console.print(f"[bold]Checks for {_scope_label(capabilities)}{agent_tag} — {len(rules)} applicable[/bold]")
     console.print()
     by_cat: dict[str, list[Rule]] = {}
@@ -127,7 +127,7 @@ def _print_md_section(rule: Rule, *, with_examples: bool) -> None:
             print()
     if not with_examples:
         return
-    examples = load_rule_examples(rule)
+    examples = load_rule_examples(rule.md_path)
     if not examples.get("pass") and not examples.get("fail"):
         print("_No Pass / Fail examples in this rule._")
         return
@@ -151,7 +151,7 @@ def _payload(
         "capability": capability_singular,
         "capabilities": list(capabilities) if capabilities else None,
         "agent": agent,
-        "agents_loaded": list_known_agents(run),
+        "agents_loaded": list_known_agents(run.rules_root()),
         "count": len(rules),
         "checks": [rule_page_summary(r) for r in rules],
     }

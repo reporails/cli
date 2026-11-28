@@ -36,7 +36,7 @@ def xray_page(run: RunContext, path: str, session: str) -> JsonObject:
     except XrayPageError as err:
         return {"error": "page_not_started", "message": str(err)}
     return {
-        "url": page_url(page, session_id, chosen.picked),
+        "url": page_url(page.port, session_id, chosen.picked),
         "session": session_id,
         "picked": chosen.picked,
         "reused": reused,

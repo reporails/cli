@@ -91,7 +91,7 @@ def test_mcp_text_view_shows_the_rule_title_for_a_bare_workflow_finding() -> Non
             }
         },
     )
-    text = render_text_view(RunContext(), payload)
+    text = render_text_view({}, payload)
     assert TITLE in text and "op: split" in text
 
 

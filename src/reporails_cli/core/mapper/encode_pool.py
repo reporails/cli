@@ -22,25 +22,20 @@ from __future__ import annotations
 import os
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from reporails_cli.core.platform.config.run_context import RunContext
 
 
 def _cpu_count() -> int:
     return os.cpu_count() or 1
 
 
-def encode_pool_workers(run: RunContext) -> int:
-    """Thread-pool size for the per-bucket encode: the run's encode-worker setting, else cpu_count; min 1."""
-    workers = run.environment().encode_workers
-    if workers is not None:
-        return max(1, workers)
+def encode_pool_workers(encode_workers: int | None) -> int:
+    """Thread-pool size for the per-bucket encode: the `encode_workers` setting, else cpu_count; min 1."""
+    if encode_workers is not None:
+        return max(1, encode_workers)
     return max(1, _cpu_count())
 
 
-def ort_intra_threads(run: RunContext) -> int:
+def ort_intra_threads(ort_threads: int | None, encode_workers: int | None) -> int:
     """Intra-op thread count for an ONNX session, coordinated with the pool.
 
     An explicit ``AILS_ORT_THREADS`` wins (shard workers pin it to 1). Otherwise:
@@ -49,10 +44,9 @@ def ort_intra_threads(run: RunContext) -> int:
     intra-op threads so the serial path still spreads across cores. Either way
     ``pool * intra_op ~= cpu_count``.
     """
-    threads = run.environment().ort_threads
-    if threads is not None:
-        return max(1, threads)
-    return 1 if encode_pool_workers(run) > 1 else _cpu_count()
+    if ort_threads is not None:
+        return max(1, ort_threads)
+    return 1 if encode_pool_workers(encode_workers) > 1 else _cpu_count()
 
 
 def run_buckets[T](workers: int, tasks: list[Callable[[], T]], on_done: Callable[[int], None] | None = None) -> list[T]:

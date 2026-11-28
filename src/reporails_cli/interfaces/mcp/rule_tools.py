@@ -22,7 +22,7 @@ def _known_capabilities(run: RunContext, agent: str) -> set[str]:
 
     agents = [agent] if agent else list(get_known_agents(run))
     vocab = run.capabilities().vocabulary()
-    declared = {decl.name for a in agents for decl in load_file_types(run, a)}
+    declared = {decl.name for a in agents for decl in load_file_types(run.rules().file_type_documents(a), a)}
     return declared | set(vocab.input_forms) | set(vocab.fold) | set(vocab.virtual)
 
 
@@ -47,7 +47,7 @@ def preflight_tool(run: RunContext, capability: str, agent: str = "") -> JsonObj
     """
 
     if not run.is_initialized():
-        return _rules_missing_payload(rules_missing_message(run))
+        return _rules_missing_payload(rules_missing_message(run.rules_root()))
     if not capability:
         return {"error": "capability argument is required (e.g. 'skills', 'agents', 'rules', 'main')"}
     if agent and agent not in get_known_agents(run):
@@ -76,7 +76,7 @@ def preflight_tool(run: RunContext, capability: str, agent: str = "") -> JsonObj
 def _serialize_preflight_rule(rule: Rule) -> JsonObject:
     """Shape one rule for the preflight response payload."""
 
-    examples = load_rule_examples(rule)
+    examples = load_rule_examples(rule.md_path)
     payload: JsonObject = rule_page_summary(rule)
     if examples.get("pass"):
         payload["pass_example"] = examples["pass"]

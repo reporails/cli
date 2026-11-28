@@ -3,7 +3,7 @@ it, the capability data, the config file paths and the config files read once pe
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 
 from reporails_cli.core.platform.config.bootstrap import (
@@ -60,10 +60,6 @@ class RulesFolder:
         call."""
         return agent_config_at(config_path)
 
-    def read(self, config_path: Path) -> Mapping[str, JsonValue] | None:
-        """The agent `config.yml` at `config_path` as its top-level mapping, None when it cannot be read."""
-        return read_agent_config(config_path)
-
     def configs(self) -> tuple[tuple[Path, Mapping[str, JsonValue]], ...]:
         """Each readable `*/config.yml` under the rules root, in path order, as `(folder, parsed mapping)`."""
         if self._all is None:
@@ -74,6 +70,27 @@ class RulesFolder:
         """Each readable `*/config.yml` under `rules_dir`, in path order, as `(folder, parsed mapping)`; read on
         every call."""
         return tuple(iter_agent_configs(rules_dir))
+
+    def file_type_documents(
+        self, agent: str, rules_paths: Sequence[Path] | None = None
+    ) -> Iterator[Mapping[str, JsonValue]]:
+        """The `config.yml` of `agent` as its top-level mapping, under each of `rules_paths` in turn and then under
+        the rules root; a file that cannot be read is left out. Each file is read when the next one is asked for."""
+        candidates = [path / agent / "config.yml" for path in rules_paths or ()]
+        candidates.append(self.config_path(agent))
+        for path in candidates:
+            document = read_agent_config(path)
+            if document is not None:
+                yield document
+
+    def bundled_file_type_documents(self) -> Iterator[Mapping[str, JsonValue]]:
+        """The top-level mapping of every readable `*/config.yml` in the rules folder that ships with the package,
+        in path order; none when it is not installed."""
+        rules_dir = self.bundled_path()
+        if rules_dir is None:
+            return
+        for _, document in iter_agent_configs(rules_dir):
+            yield document
 
 
 class Capabilities:

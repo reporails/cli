@@ -49,7 +49,9 @@ def test_paired_label_headings_raise_no_heading_finding(tmp_path: Path, monkeypa
 @pytest.mark.subsys_map
 @pytest.mark.requires_model
 def test_paired_label_heading_atoms_carry_no_charge() -> None:
-    atoms = bio_pipeline.apply_multislot(tokenize(MEMORY_INDEX, RunContext()), no_models(), RunContext())
+    atoms = bio_pipeline.apply_multislot(
+        tokenize(MEMORY_INDEX, RunContext().home().cache_dir), no_models(), RunContext()
+    )
     labels = [a for a in atoms if a.kind == "heading" and a.depth == 2]
     assert [a.charge_value for a in labels] == [0, 0]
     assert [a.modality for a in labels] == ["none", "none"]
@@ -68,7 +70,7 @@ def test_an_instruction_heading_still_raises_the_finding(tmp_path: Path, monkeyp
 @pytest.mark.requires_model
 def test_an_unpaired_label_heading_keeps_its_verdict() -> None:
     atoms = bio_pipeline.apply_multislot(
-        tokenize(f"# Memory\n\n{KEEP}\n\n{ITEMS}", RunContext()), no_models(), RunContext()
+        tokenize(f"# Memory\n\n{KEEP}\n\n{ITEMS}", RunContext().home().cache_dir), no_models(), RunContext()
     )
     heading = next(a for a in atoms if a.kind == "heading" and a.depth == 2)
     assert heading.charge_value != 0  # today's verdict: "Keep" reads as an imperative
@@ -84,7 +86,9 @@ DIRECTIVE_PAIR = (
 @pytest.mark.subsys_map
 @pytest.mark.requires_model
 def test_paired_directive_headings_keep_their_charge() -> None:
-    atoms = bio_pipeline.apply_multislot(tokenize(DIRECTIVE_PAIR, RunContext()), no_models(), RunContext())
+    atoms = bio_pipeline.apply_multislot(
+        tokenize(DIRECTIVE_PAIR, RunContext().home().cache_dir), no_models(), RunContext()
+    )
     labels = [a for a in atoms if a.kind == "heading" and a.depth == 2]
     assert len(labels) == 2
     assert all(a.charge_value != 0 for a in labels)
@@ -107,7 +111,9 @@ INSTRUCTION_TAIL_PAIR = (
 @pytest.mark.subsys_map
 @pytest.mark.requires_model
 def test_paired_headings_with_an_instruction_after_the_dash_keep_their_charge() -> None:
-    atoms = bio_pipeline.apply_multislot(tokenize(INSTRUCTION_TAIL_PAIR, RunContext()), no_models(), RunContext())
+    atoms = bio_pipeline.apply_multislot(
+        tokenize(INSTRUCTION_TAIL_PAIR, RunContext().home().cache_dir), no_models(), RunContext()
+    )
     labels = [a for a in atoms if a.kind == "heading" and a.depth == 2]
     assert len(labels) == 2
     assert all(a.charge_value != 0 for a in labels)
@@ -131,6 +137,8 @@ PROHIBITION_PAIR = (
 @pytest.mark.subsys_map
 @pytest.mark.requires_model
 def test_a_prohibition_heading_beside_a_label_keeps_its_charge() -> None:
-    atoms = bio_pipeline.apply_multislot(tokenize(PROHIBITION_PAIR, RunContext()), no_models(), RunContext())
+    atoms = bio_pipeline.apply_multislot(
+        tokenize(PROHIBITION_PAIR, RunContext().home().cache_dir), no_models(), RunContext()
+    )
     labels = [a for a in atoms if a.kind == "heading" and a.depth == 2]
     assert [a.charge_value for a in labels] == [-1, 0]

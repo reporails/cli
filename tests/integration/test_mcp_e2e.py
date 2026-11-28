@@ -581,9 +581,7 @@ class TestHealExcludeComposed:
 
         from reporails_cli.formatters.mcp_view import render_text_view
 
-        listed = [
-            line for line in render_text_view(RunContext(), _bounded_reply(project)).splitlines() if "\u00d71" in line
-        ]
+        listed = [line for line in render_text_view({}, _bounded_reply(project)).splitlines() if "\u00d71" in line]
         assert listed and "(CLAUDE.md)" in listed[0]
 
 

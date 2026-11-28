@@ -14,6 +14,7 @@ from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValu
 from reporails_cli.core.platform.dto.diagnostics import (
     CLIENT_CHECK_KINDS,
     DEFAULT_RETRY_AFTER_S,
+    FileAnalysis,
     FindingItem,
     FunnelError,
     Hint,
@@ -62,14 +63,14 @@ def _category_for_rule(rule_id: str) -> str:
     return category.value if category else ""
 
 
-def _regime_by_file(result: CombinedResult, anchors: PathAnchors) -> dict[str, JsonObject]:
+def _regime_by_file(per_file_analysis: tuple[FileAnalysis, ...], anchors: PathAnchors) -> dict[str, JsonObject]:
     """Build a file-keyed map of the per-file triage tier token.
 
     Keyed by project-relative path; empty for offline runs.
     """
 
     out: dict[str, JsonObject] = {}
-    for fa in result.per_file_analysis:
+    for fa in per_file_analysis:
         regime = classify_regime(fa.stats)
         if regime is not None:
             # Key by the same project-relative form the `files` dict uses
@@ -183,7 +184,7 @@ def format_notices(notices: tuple[Notice, ...]) -> list[JsonValue]:
     return [{"id": n.id, "level": n.level, "text": n.text, "url": n.url, "kind": n.kind} for n in notices]
 
 
-def format_server_error(server_error: FunnelError | None, run: RunContext) -> JsonObject | None:
+def format_server_error(server_error: FunnelError | None, has_api_key: bool) -> JsonObject | None:
     """Format a `FunnelError` outcome (rejection / timeout / network failure) for JSON output.
 
     `None` when a response arrived normally or no request was made, so a machine
@@ -199,7 +200,7 @@ def format_server_error(server_error: FunnelError | None, run: RunContext) -> Js
     return {
         "status": server_error.status,
         "error": server_error.error,
-        "message": plain_cta(server_error, run),
+        "message": plain_cta(server_error, has_api_key),
         "tier": server_error.tier,
         "upgrade_url": server_error.upgrade_url,
         "retryable": server_error.retryable,
@@ -259,7 +260,7 @@ def _finding_entry(f: FindingItem, anchors: PathAnchors) -> JsonObject:
         "category": _category_for_rule(f.rule),
         "message": f.message,
     }
-    grade = resolve_leverage(f)
+    grade = resolve_leverage(f.impact_tier)
     if grade is not None:
         entry["leverage"] = grade.value
     if f.check_id in CLIENT_CHECK_KINDS:
@@ -350,7 +351,7 @@ def _files_block(result: CombinedResult, anchors: PathAnchors) -> JsonObject:
     by_file: dict[str, list[JsonValue]] = {}
     for f in result.findings:
         by_file.setdefault(f.file, []).append(_finding_entry(f, anchors))
-    regime_by_file = _regime_by_file(result, anchors)
+    regime_by_file = _regime_by_file(result.per_file_analysis, anchors)
     return {
         fp: _file_entry(findings, regime_by_file.get(fp))
         for fp, findings in sorted(by_file.items(), key=lambda x: -len(x[1]))
@@ -395,7 +396,7 @@ def format_combined_result(
     data: JsonObject = {
         "format_version": OUTPUT_FORMAT_VERSION,
         "offline": result.offline,
-        "server_error": format_server_error(result.reply.server_error, run),
+        "server_error": format_server_error(result.reply.server_error, run.has_api_key()),
         "tier": result.reply.tier,
         "notices": format_notices((*result.reply.notices, *targets.notices)),
         "not_evaluated": _not_evaluated_items(result.omissions.not_evaluated, targets.unevaluated),
@@ -414,12 +415,12 @@ def format_combined_result(
         # mapped, or the bundled models were unavailable. A machine
         # consumer (CI, a coding agent) would otherwise read a smaller finding count
         # from a degraded run as a cleaner project than a full run produced.
-        "content_checks_skipped": map_failed or not multislot_available(run),
+        "content_checks_skipped": map_failed or not multislot_available(run.home().cache_dir),
         "heal_regressions": [
             {"file": r.file, "score_before": r.score_before, "score_after": r.score_after, "rules": dict(r.rules)}
             for r in heal_regressions
         ],
-        "file_scores": dict(file_scores(result, anchors).items()),
+        "file_scores": dict(file_scores(result.per_file_analysis, anchors).items()),
         "files": _files_block(result, anchors),
         "stats": {k: v for k, v in asdict(result.stats).items() if k != "agents"},  # `agents` is text-summary only
     }

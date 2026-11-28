@@ -86,7 +86,7 @@ def _files(root: Path) -> dict[str, dict[str, object]]:
 
 
 def _memory(root: Path) -> Path:
-    return claude_project_dir(RunContext(), root) / "memory"
+    return claude_project_dir(RunContext().home().user_home, root) / "memory"
 
 
 def test_the_plugins_root_follows_the_environment(tmp_path: Path) -> None:

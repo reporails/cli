@@ -28,7 +28,7 @@ def broken_rules_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 @pytest.mark.subsys_runtime
 def test_root_markers_warns_about_an_unreadable_agent_config(broken_rules_dir: Path, caplog) -> None:
     with caplog.at_level(logging.WARNING, logger=platform_config.logger.name):
-        assert project_root.root_markers(RunContext()) == ()
+        assert project_root.root_markers(RunContext().rules().bundled_file_type_documents()) == ()
     assert str(broken_rules_dir / "broken" / "config.yml") in caplog.text
 
 
@@ -36,7 +36,7 @@ def test_root_markers_warns_about_an_unreadable_agent_config(broken_rules_dir: P
 @pytest.mark.subsys_runtime
 def test_memory_surface_dirs_warns_about_an_unreadable_agent_config(broken_rules_dir: Path, caplog) -> None:
     with caplog.at_level(logging.WARNING, logger=platform_config.logger.name), pytest.raises(BundledConfigMissingError):
-        file_tags._memory_surface_dirs(RunContext())
+        file_tags._memory_surface_dirs(RunContext().rules().bundled_file_type_documents())
     assert str(broken_rules_dir / "broken" / "config.yml") in caplog.text
 
 
@@ -44,7 +44,7 @@ def test_memory_surface_dirs_warns_about_an_unreadable_agent_config(broken_rules
 @pytest.mark.subsys_runtime
 def test_config_surface_patterns_warns_about_an_unreadable_agent_config(broken_rules_dir: Path, caplog) -> None:
     with caplog.at_level(logging.WARNING, logger=platform_config.logger.name), pytest.raises(BundledConfigMissingError):
-        file_tags._config_surface_patterns(RunContext())
+        file_tags._config_surface_patterns(RunContext().rules().bundled_file_type_documents())
     assert str(broken_rules_dir / "broken" / "config.yml") in caplog.text
 
 
@@ -71,9 +71,8 @@ def test_unreadable_tokenizer_file_is_warned(tmp_path: Path, monkeypatch: pytest
 def test_a_fault_while_reading_credentials_is_not_hidden_by_error_rendering(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from reporails_cli.core.platform.config.run_context import RunContext
     from reporails_cli.core.platform.dto.diagnostics import FunnelError
-    from reporails_cli.formatters.text import funnel_cta
+    from reporails_cli.interfaces.mcp import tools
 
     def boom() -> bool:
         raise RuntimeError("credential store exploded")
@@ -81,7 +80,7 @@ def test_a_fault_while_reading_credentials_is_not_hidden_by_error_rendering(
     run = RunContext()
     monkeypatch.setattr(run, "has_api_key", boom)
     with pytest.raises(RuntimeError, match="credential store exploded"):
-        funnel_cta.format_cta(FunnelError(error="rate_limit_exceeded"), run)
+        tools._attach_funnel({}, FunnelError(error="rate_limit_exceeded"), run)
 
 
 @pytest.mark.unit

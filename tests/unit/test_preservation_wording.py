@@ -275,7 +275,7 @@ def test_a_code_colon_in_an_atom_the_slot_model_did_not_decode_opens_no_list() -
     from reporails_cli.core.mapper.parse import tokenize
 
     def prose(text: str) -> list[Any]:
-        atoms = [a for a in tokenize(text + "\n", RunContext()) if a.plain_text]
+        atoms = [a for a in tokenize(text + "\n", RunContext().home().cache_dir) if a.plain_text]
         read_text_spans(atoms)
         return atoms
 

@@ -96,7 +96,7 @@ def _sizes(records: list[EventRecord]) -> list[RequestSize]:
 
 
 def _read(path: Path) -> tuple[list[EventRecord], TranscriptCursor]:
-    return read_transcript(RunContext(), "claude", path, TranscriptCursor())
+    return read_transcript(RunContext().now(), "claude", path, TranscriptCursor())
 
 
 def test_fixture_rebuilds_each_request_by_part(tmp_path: Path) -> None:
@@ -151,10 +151,10 @@ def test_incremental_read_matches_one_read(tmp_path: Path) -> None:
     split = tmp_path / "split" / "s1.jsonl"
     split.parent.mkdir()
     _write(split, rows[:4])
-    first, cursor = read_transcript(RunContext(), "claude", split, TranscriptCursor())
+    first, cursor = read_transcript(RunContext().now(), "claude", split, TranscriptCursor())
     with split.open("a", encoding="utf-8") as handle:
         handle.write("".join(json.dumps(row) + "\n" for row in rows[4:]))
-    second, _ = read_transcript(RunContext(), "claude", split, cursor)
+    second, _ = read_transcript(RunContext().now(), "claude", split, cursor)
     assert _sizes(first + second) == _sizes(_read(whole)[0])
     assert len(_sizes(first + second)) == 2
 

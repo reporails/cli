@@ -13,6 +13,7 @@ from pathlib import Path
 from types import MappingProxyType
 
 from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.dto.lexicon import CapabilityVocabulary
 from reporails_cli.core.platform.dto.models import SEVERITY_ORDER, Category, Rule, Severity
 from reporails_cli.core.platform.rules.registry import apply_agent_excludes, bundled_rules, load_rules_from_path
 
@@ -26,9 +27,8 @@ _CATEGORY_ORDER: dict[Category, int] = {
 }
 
 
-def list_known_agents(run: RunContext) -> list[str]:
-    """Agent IDs declared under `framework/rules/<agent>/`, excluding `core`."""
-    root = run.rules_root()
+def list_known_agents(root: Path) -> list[str]:
+    """Agent IDs declared under `<root>/<agent>/`, excluding `core`."""
     if not root.exists():
         return []
     return sorted(p.name for p in root.iterdir() if p.is_dir() and p.name != "core" and not p.name.startswith("_"))
@@ -39,18 +39,17 @@ def load_all_rules(run: RunContext, agents: list[str] | None = None) -> list[Rul
     root = run.rules_root()
     if not root.exists():
         return []
-    agent_ids = agents if agents is not None else list_known_agents(run)
+    agent_ids = agents if agents is not None else list_known_agents(root)
     by_id: dict[str, Rule] = {}
-    by_id.update(load_rules_from_path(run, root / "core"))
+    by_id.update(load_rules_from_path(root, root / "core"))
     for agent in agent_ids:
-        by_id.update(apply_agent_excludes(load_rules_from_path(run, root / agent), run.rules().config(agent)))
+        by_id.update(apply_agent_excludes(load_rules_from_path(root, root / agent), run.rules().config(agent).excludes))
     return sorted(by_id.values(), key=lambda r: r.id)
 
 
-def capability_file_types(run: RunContext, capability: str | list[str]) -> set[str]:
-    """The config file types a capability word names: a config key itself, a word a user may
+def capability_file_types(vocab: CapabilityVocabulary, capability: str | list[str]) -> set[str]:
+    """The config file types a capability word names under `vocab`: a config key itself, a word a user may
     type for one (`skill`, `agent`), or a display alias folding several (`memories`)."""
-    vocab = run.capabilities().vocabulary()
     caps = [capability] if isinstance(capability, str) else list(capability)
     targets: set[str] = set()
     for cap in caps:
@@ -59,9 +58,11 @@ def capability_file_types(run: RunContext, capability: str | list[str]) -> set[s
     return targets
 
 
-def filter_rules_by_capability(run: RunContext, rules: list[Rule], capability: str | list[str]) -> list[Rule]:
-    """Keep rules whose `match.type` includes any of the capabilities (or are universal)."""
-    targets = capability_file_types(run, capability)
+def filter_rules_by_capability(
+    vocab: CapabilityVocabulary, rules: list[Rule], capability: str | list[str]
+) -> list[Rule]:
+    """Keep rules whose `match.type` includes any of the capabilities under `vocab` (or are universal)."""
+    targets = capability_file_types(vocab, capability)
     out: list[Rule] = []
     for rule in rules:
         if rule.match is None or rule.match.type is None:
@@ -93,7 +94,8 @@ def sort_rules_for_authoring(rules: list[Rule]) -> list[Rule]:
 
 def rules_for_capability(run: RunContext, capability: str, agents: list[str] | None = None) -> list[Rule]:
     """Composite: load + filter by capability + sort."""
-    return sort_rules_for_authoring(filter_rules_by_capability(run, load_all_rules(run, agents=agents), capability))
+    vocab = run.capabilities().vocabulary()
+    return sort_rules_for_authoring(filter_rules_by_capability(vocab, load_all_rules(run, agents=agents), capability))
 
 
 @lru_cache(maxsize=4)
@@ -115,7 +117,7 @@ def _rule_index(rules_root: str, excludes: tuple[tuple[str, tuple[str, ...]], ..
 def find_rule_by_id(run: RunContext, rule_id: str) -> Rule | None:
     """Return the rule with `rule_id`, or None."""
     root = run.rules_root()
-    excludes = tuple((agent, tuple(run.rules().config(agent).excludes)) for agent in list_known_agents(run))
+    excludes = tuple((agent, tuple(run.rules().config(agent).excludes)) for agent in list_known_agents(root))
     return _rule_index(str(root), excludes).get(rule_id)
 
 

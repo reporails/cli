@@ -80,7 +80,10 @@ def daemon_started(home: Path) -> bool:
     """True when a mapper daemon left its pid or socket file under the scenario's own home."""
     run = RunContext()
     real = run.home().reporails_home
-    return any((home / ".reporails" / p.relative_to(real)).exists() for p in (pid_path(run), socket_path(run)))
+    daemon_dir = run.home().daemon_dir
+    return any(
+        (home / ".reporails" / p.relative_to(real)).exists() for p in (pid_path(daemon_dir), socket_path(daemon_dir))
+    )
 
 
 def build_project(root: Path) -> Path:

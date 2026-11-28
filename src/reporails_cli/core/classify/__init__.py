@@ -7,7 +7,7 @@ classification engine resolves files to types and matches rules to files.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -25,7 +25,7 @@ from reporails_cli.core.discovery.agent_discovery import is_memory_recall_entry
 from reporails_cli.core.discovery.plugin_roots import config_pattern_hits
 from reporails_cli.core.discovery.project_root import resolve_project_root
 from reporails_cli.core.discovery.surface_config import surface_include_patterns
-from reporails_cli.core.platform.contract.json_value import JsonObject
+from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue
 from reporails_cli.core.platform.dto.classify import LinkEdge
 from reporails_cli.core.platform.dto.discovery import RunExclusions
 from reporails_cli.core.platform.dto.models import ClassifiedFile, FileTypeDeclaration
@@ -39,27 +39,25 @@ if TYPE_CHECKING:
 
 
 def load_file_types(
-    run: RunContext,
+    documents: Iterable[Mapping[str, JsonValue]],
     agent: str,
-    rules_paths: list[Path] | None = None,
     config: ProjectConfig | None = None,
 ) -> list[FileTypeDeclaration]:
-    """Load file_types from agent config.yml, with optional project overrides.
+    """Load file_types from the agent config `documents`, with optional project overrides.
 
-    Searches rules_paths first, then falls back to default config path. When
-    `config` (the project's config) is provided, merges per-surface `include` / `exclude` patterns plus
-    `agents.<id>.fallback_filenames` into the matching FileTypeDeclarations.
+    The first document with a `file_types` section is read. When `config` (the project's config) is provided,
+    merges per-surface `include` / `exclude` patterns plus `agents.<id>.fallback_filenames` into the matching
+    FileTypeDeclarations.
 
     Args:
-        run: The run whose agent configs are read
+        documents: The agent's `config.yml` mappings, in the order to search them
         agent: Agent identifier (e.g., "claude")
-        rules_paths: Optional rules directories to search first
         config: Optional project config whose surface overrides are merged in
 
     Returns:
         List of FileTypeDeclaration, empty if no config found
     """
-    file_types_data = load_config_file_types(run, agent, rules_paths)
+    file_types_data = load_config_file_types(documents)
     if file_types_data is None:
         return []
     decls = _parse_file_types(file_types_data)
@@ -144,11 +142,11 @@ def _compute_ancestor_chain(scan_root: Path) -> set[Path]:
 
 def location_matches_mode(
     file_path: Path,
-    ft: FileTypeDeclaration,
+    properties: Mapping[str, str | list[str]],
     ancestor_chain: set[Path],
     matched_pattern: str,
 ) -> bool:
-    """Check whether file's location fits the file_type's loading model.
+    """Check whether file's location fits the loading model its file_type `properties` declare.
 
     Eager global file_types (scope=global, loading=session_start) — like
     `main`, `override`, `agents_md`, `cross_read` — match only files in cwd's
@@ -164,8 +162,8 @@ def location_matches_mode(
     Other file_types (path_scoped rules, skills, agents, configs, etc.)
     match anywhere their patterns find them.
     """
-    scope = ft.properties.get("scope")
-    loading = ft.properties.get("loading")
+    scope = properties.get("scope")
+    loading = properties.get("loading")
     parent = file_path.parent
     in_ancestor_chain = parent in ancestor_chain
 
@@ -220,7 +218,7 @@ def _classify_one(
                 pattern
                 for pattern in ft.patterns
                 if config_pattern_hits(run, file_path, rel, pattern, scan_root)
-                and location_matches_mode(file_path, ft, ancestor_chain, pattern)
+                and location_matches_mode(file_path, ft.properties, ancestor_chain, pattern)
             ),
             None,
         )

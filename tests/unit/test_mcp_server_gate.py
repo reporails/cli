@@ -61,10 +61,10 @@ def test_unreachable_reply_names_the_server_environment_not_a_flag(monkeypatch: 
     monkeypatch.delenv("AILS_DEV_MODE", raising=False)
     from reporails_cli.core.pipeline.server_gate import server_gate
 
-    refusal = server_gate(RunContext(), "mcp", lambda _surface: Handshake("unreachable"))
+    refusal = server_gate(RunContext().environment(), "mcp", lambda _surface: Handshake("unreachable"))
     assert refusal is not None
     assert "AILS_OFFLINE=1" in refusal.message
     assert "--offline" not in refusal.message
-    cli = server_gate(RunContext(), "cli", lambda _surface: Handshake("unreachable"))
+    cli = server_gate(RunContext().environment(), "cli", lambda _surface: Handshake("unreachable"))
     assert cli is not None
     assert "--offline" in cli.message

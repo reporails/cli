@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 
     from reporails_cli.core.mapper.models import Models
     from reporails_cli.core.platform.config.run_context import RunContext
+    from reporails_cli.core.platform.dto.run import RunEnvironment
 
 # A model tensor: float32 hidden states, features or logits.
 type Float32Array = npt.NDArray[np.float32]
@@ -62,12 +63,12 @@ class _BioEncoder(_OnnxEncoderSession):
     """Bundled ONNX encoder returning per-token last-hidden-state + char offsets."""
 
     def __init__(self, onnx_path: Path, run: RunContext) -> None:
-        tokenizer_path = get_models_path(run) / EMBEDDER_SUBDIR / "tokenizer.json"
+        tokenizer_path = get_models_path(run.home().cache_dir) / EMBEDDER_SUBDIR / "tokenizer.json"
         if not onnx_path.is_file():
             raise RuntimeError(f"bundled ONNX encoder not found at {onnx_path}")
         if not tokenizer_path.is_file():
             raise RuntimeError(f"bundled tokenizer not found at {tokenizer_path}")
-        self._init_session(onnx_path, tokenizer_path, _MAX_LENGTH, run)
+        self._init_session(onnx_path, tokenizer_path, _MAX_LENGTH, run.environment())
 
     def forward_bucket(self, bucket: list[str]) -> list[tuple[Float32Array, list[tuple[int, int]]]]:
         """One forward over a bucket of texts → per-text ``(hidden [seq, hidden], offsets)``, padding trimmed."""
@@ -76,7 +77,7 @@ class _BioEncoder(_OnnxEncoderSession):
         return [(hidden[i, : len(t.ids)], t.offsets) for i, t in enumerate(tokens)]
 
 
-def _build_head_session(head_path: str, run: RunContext) -> ort.InferenceSession:
+def _build_head_session(head_path: str, environment: RunEnvironment) -> ort.InferenceSession:
     import onnxruntime as ort  # pylint: disable=import-outside-toplevel  # ML runtime loads on first model use
 
     opts = ort.SessionOptions()
@@ -84,7 +85,7 @@ def _build_head_session(head_path: str, run: RunContext) -> ort.InferenceSession
     # Coordinate intra-op with the encode thread pool: an explicit
     # AILS_ORT_THREADS wins (shard workers pin it to 1); otherwise intra-op is 1
     # when the pool is on and cpu_count when it is off, so pool * intra ~= cores.
-    opts.intra_op_num_threads = ort_intra_threads(run)
+    opts.intra_op_num_threads = ort_intra_threads(environment.ort_threads, environment.encode_workers)
     opts.inter_op_num_threads = 1
     return ort.InferenceSession(head_path, sess_options=opts, providers=["CPUExecutionProvider"])
 

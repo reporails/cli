@@ -84,7 +84,9 @@ def _patch_vocab(monkeypatch, *, virtual=None, fold=None, decls=None):
     vocab = CapabilityVocabulary(virtual=list(virtual or []), fold=dict(fold or {}))
     monkeypatch.setattr(vocab_mod, "load_capability_vocabulary", lambda: vocab)
     monkeypatch.setattr(Capabilities, "vocabulary", lambda _self: vocab)
-    monkeypatch.setattr(cap_paths, "available_capabilities", lambda _run, agent, project_root=None: list(decls or []))
+    monkeypatch.setattr(
+        cap_paths, "available_capabilities", lambda _documents, agent, project_root=None: list(decls or [])
+    )
 
 
 @pytest.mark.unit

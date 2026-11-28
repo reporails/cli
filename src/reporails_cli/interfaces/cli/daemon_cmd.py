@@ -33,9 +33,10 @@ def _running_daemon_stays(run: RunContext, transport: DaemonTransport) -> bool:
         serves_this_code,
     )
 
-    if not is_daemon_running(run):
+    daemon_dir = run.home().daemon_dir
+    if not is_daemon_running(daemon_dir):
         return False
-    pong = ping(transport, run)
+    pong = ping(transport, daemon_dir)
     if pong is None or serves_this_code(pong):
         console.print("[dim]Daemon already running.[/dim]")
         return True
@@ -43,7 +44,7 @@ def _running_daemon_stays(run: RunContext, transport: DaemonTransport) -> bool:
         whose = "A newer version's" if runs_newer_code(pong) else "An unrecognized version's"
         console.print(f"[dim]{whose} daemon is running; this version checks without it.[/dim]")
         return True
-    if not retire_daemon(transport, run, pong.get("pid")):
+    if not retire_daemon(transport, daemon_dir, pong.get("pid")):
         console.print("[yellow]A daemon from an older version of ails is busy; try again when it is idle.[/yellow]")
         raise typer.Exit(1)
     console.print("Stopped the daemon left by an older version of ails.")
@@ -77,12 +78,12 @@ def start() -> None:
 
     console.print("Starting analysis daemon...")
     try:
-        pid = start_daemon(transport, http_get, run, new_daemon_run)
+        pid = start_daemon(transport, http_get, run.home().daemon_dir, new_daemon_run)
     except OSError as exc:
         console.print(f"[red]{exc}[/red]")
         console.print("[dim]Use 'ails check' directly — it falls back to in-process mapping.[/dim]")
         raise typer.Exit(1) from None
-    if is_daemon_running(run):
+    if is_daemon_running(run.home().daemon_dir):
         console.print(f"[green]Daemon started[/green] (PID {pid})")
     else:
         console.print("[red]Failed to start daemon.[/red]")
@@ -102,7 +103,7 @@ def stop() -> None:
         RunContext,
     )
 
-    if stop_daemon(UnixDaemonSocket(), RunContext()):
+    if stop_daemon(UnixDaemonSocket(), RunContext().home().daemon_dir):
         console.print("[green]Daemon stopped.[/green]")
     else:
         console.print("[dim]Daemon not running.[/dim]")
@@ -127,12 +128,12 @@ def status() -> None:
         RunContext,
     )
 
-    run = RunContext()
-    if not is_daemon_running(run):
+    daemon_dir = RunContext().home().daemon_dir
+    if not is_daemon_running(daemon_dir):
         console.print("Daemon: [dim]not running[/dim]")
         return
 
-    resp = ping(UnixDaemonSocket(), run)
+    resp = ping(UnixDaemonSocket(), daemon_dir)
     if not (resp and resp.get("ok")):
         console.print("Daemon: [yellow]PID file exists but unresponsive[/yellow]")
         return

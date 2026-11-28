@@ -107,7 +107,7 @@ def format_combined_annotations(
     """
 
     lines: list[str] = []
-    server_error = json_formatter.format_server_error(result.reply.server_error, run)
+    server_error = json_formatter.format_server_error(result.reply.server_error, run.has_api_key())
     if server_error is not None:
         title = _escape_workflow_property(f"reporails: server {as_str(server_error['error'])}")
         message = escape_workflow_data(as_str(server_error["message"]))
@@ -115,7 +115,10 @@ def format_combined_annotations(
     lines.extend(_notice_annotations((*result.reply.notices, *targets.notices)))
     lines.extend(
         f"::warning title=reporails::{escape_workflow_data(line)}"
-        for line in unevaluated_target_lines(targets.unevaluated, run)
+        for line in unevaluated_target_lines(
+            targets.unevaluated,
+            {t.agent: run.rules().config(t.agent).name or t.agent for t in targets.unevaluated if t.agent},
+        )
     )
     for f in result.findings:
         command = _finding_command(f.severity)

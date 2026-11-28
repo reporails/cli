@@ -8,9 +8,8 @@ from pathlib import Path
 
 from reporails_cli.core.classify.generic_type import GENERIC_TYPE_NAME, REFERENCED_TYPE_NAME, STANDALONE_TYPE_NAME
 from reporails_cli.core.discovery.file_aliases import compute_same_dir_content_aliases
-from reporails_cli.core.platform.dto.diagnostics import SEVERITY_RANK, FindingItem, Hint
+from reporails_cli.core.platform.dto.diagnostics import SEVERITY_RANK, FileAnalysis, FindingItem, Hint
 from reporails_cli.core.platform.dto.discovery import AgentSurfaceTables
-from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.formatters.text.display_constants import path_tag
@@ -42,7 +41,7 @@ def group_key(
 
 def build_file_groups(
     tables: AgentSurfaceTables,
-    result: CombinedResult,
+    findings: tuple[FindingItem, ...],
     anchors: PathAnchors,
     *,
     file_type_by_path: dict[str, str] | None = None,
@@ -61,16 +60,16 @@ def build_file_groups(
     """
     ft = file_type_by_path or {}
     by_file: dict[str, list[FindingItem]] = {}
-    for f in result.findings:
+    for f in findings:
         by_file.setdefault(f.file, []).append(f)
     by_file = _fold_alias_items(by_file, aliases_by_file, lambda f: (f.line, f.rule, f.message))
 
     groups: dict[str, list[tuple[str, list[FindingItem]]]] = {}
-    for filepath, findings in by_file.items():
+    for filepath, file_findings in by_file.items():
         if filepath in (".", ".:0"):
             continue
         key = group_key(tables, filepath, ft, anchors, skill_of=skill_of)
-        groups.setdefault(key, []).append((filepath, findings))
+        groups.setdefault(key, []).append((filepath, file_findings))
 
     for group_files in groups.values():
         group_files.sort(key=lambda x: (min(SEVERITY_RANK.get(f.severity, 9) for f in x[1]), -len(x[1])))
@@ -122,7 +121,7 @@ def build_hints_by_file(
     )
 
 
-def build_regime_by_file(result: CombinedResult, anchors: PathAnchors) -> dict[str, Regime]:
+def build_regime_by_file(per_file_analysis: tuple[FileAnalysis, ...], anchors: PathAnchors) -> dict[str, Regime]:
     """Build a file-keyed index of per-file regimes from server analysis stats.
 
     Empty for offline runs (no `per_file_analysis`) — callers then render the
@@ -130,7 +129,7 @@ def build_regime_by_file(result: CombinedResult, anchors: PathAnchors) -> dict[s
     """
 
     regimes: dict[str, Regime] = {}
-    for fa in result.per_file_analysis:
+    for fa in per_file_analysis:
         regime = classify_regime(fa.stats)
         if regime is not None:
             regimes[path_key(fa.file, anchors)] = regime
@@ -138,7 +137,7 @@ def build_regime_by_file(result: CombinedResult, anchors: PathAnchors) -> dict[s
 
 
 def build_aliases_by_file(
-    anchors: PathAnchors, result: CombinedResult, discovered: dict[Path, list[Path]]
+    anchors: PathAnchors, findings: tuple[FindingItem, ...], discovered: dict[Path, list[Path]]
 ) -> dict[str, list[str]]:
     """Combine discovery-time symlink aliases with display-time same-dir content aliases.
 
@@ -158,10 +157,9 @@ def build_aliases_by_file(
             out[key] = values
 
     finding_paths: set[Path] = set()
-    if result.findings:
-        for f in result.findings:
-            p = Path(f.file)
-            finding_paths.add(p if p.is_absolute() else (anchors.root / p))
+    for f in findings:
+        p = Path(f.file)
+        finding_paths.add(p if p.is_absolute() else (anchors.root / p))
     for canonical, alias_paths in compute_same_dir_content_aliases(finding_paths).items():
         key = path_key(str(canonical), anchors)
         values = [path_key(str(a), anchors) for a in alias_paths]

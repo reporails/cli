@@ -24,7 +24,10 @@ class TestRunMProbes:
         if not files:
             pytest.skip("No instruction files in fixture")
         findings = run_m_probes(
-            RunContext(), level2_project, files, exclusions=load_run_exclusions(RunContext(), level2_project)
+            RunContext(),
+            level2_project,
+            files,
+            exclusions=load_run_exclusions(RunContext().project_config(level2_project), level2_project),
         )
         assert isinstance(findings, list)
 
@@ -40,7 +43,10 @@ class TestRunMProbes:
         if not files:
             pytest.skip("No instruction files in fixture")
         findings = run_m_probes(
-            RunContext(), level2_project, files, exclusions=load_run_exclusions(RunContext(), level2_project)
+            RunContext(),
+            level2_project,
+            files,
+            exclusions=load_run_exclusions(RunContext().project_config(level2_project), level2_project),
         )
         for f in findings:
             assert isinstance(f, LocalFinding)
@@ -57,7 +63,10 @@ class TestRunMProbes:
         if not files:
             pytest.skip("No instruction files in fixture")
         findings = run_m_probes(
-            RunContext(), level2_project, files, exclusions=load_run_exclusions(RunContext(), level2_project)
+            RunContext(),
+            level2_project,
+            files,
+            exclusions=load_run_exclusions(RunContext().project_config(level2_project), level2_project),
         )
         severity_order = {"error": 0, "warning": 1, "info": 2}
         for i in range(len(findings) - 1):
@@ -78,7 +87,7 @@ class TestRunMProbes:
             level2_project,
             files,
             agent="claude",
-            exclusions=load_run_exclusions(RunContext(), level2_project),
+            exclusions=load_run_exclusions(RunContext().project_config(level2_project), level2_project),
         )
         rules_hit = {f.rule for f in findings}
         # With agent="claude", we should get both CORE and CLAUDE rules loaded.
@@ -111,7 +120,7 @@ class TestRunMProbes:
                 level1_project,
                 files,
                 scoped=False,
-                exclusions=load_run_exclusions(RunContext(), level1_project),
+                exclusions=load_run_exclusions(RunContext().project_config(level1_project), level1_project),
             )
         }
         scoped = {
@@ -121,7 +130,7 @@ class TestRunMProbes:
                 level1_project,
                 files,
                 scoped=True,
-                exclusions=load_run_exclusions(RunContext(), level1_project),
+                exclusions=load_run_exclusions(RunContext().project_config(level1_project), level1_project),
             )
         }
         assert "CORE:S:0010" in unscoped  # whole-project enforcement still fires
@@ -182,7 +191,12 @@ def test_a_file_target_reads_the_project_roots_exclusions_for_the_files_its_link
     run = RunContext()
     scan_root, _ = resolve_scan_target(RunContext(), named, tmp_path)
     findings = run_m_probes(
-        run, scan_root, [named], agent="claude", scoped=True, exclusions=load_run_exclusions(run, scan_root)
+        run,
+        scan_root,
+        [named],
+        agent="claude",
+        scoped=True,
+        exclusions=load_run_exclusions(run.project_config(scan_root), scan_root),
     )
 
     reached = {Path(f.file).parent.name for f in findings if f.rule == "CORE:C:0029"}

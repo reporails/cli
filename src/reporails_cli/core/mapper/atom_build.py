@@ -23,8 +23,6 @@ from reporails_cli.core.platform.dto.ruleset import Atom, AtomFormat, PlainPlace
 if TYPE_CHECKING:
     import tokenizers
 
-    from reporails_cli.core.platform.config.run_context import RunContext
-
 logger = logging.getLogger(__name__)
 
 
@@ -63,7 +61,7 @@ def _subword_tokenizer(tokenizer_file: str) -> tokenizers.Tokenizer | None:
     return tok
 
 
-def _count_tokens(text: str, run: RunContext) -> int:
+def _count_tokens(text: str, cache_dir: Path) -> int:
     """The subword-token length of `text` — a backticked span counts its own tokens, not one.
 
     `text` is the instruction without its formatting (the parse's plain text), so an
@@ -74,7 +72,7 @@ def _count_tokens(text: str, run: RunContext) -> int:
     (a lean wheel before its first model fetch), so counting a length never fails.
     """
     stripped = _strip_backtick_delims(text)
-    tok = _subword_tokenizer(str(get_models_path(run) / EMBEDDER_SUBDIR / "tokenizer.json"))
+    tok = _subword_tokenizer(str(get_models_path(cache_dir) / EMBEDDER_SUBDIR / "tokenizer.json"))
     if tok is None:
         return len(stripped.split())
     enc = tok.encode(stripped)
@@ -87,7 +85,7 @@ def _specificity_of(spec: str) -> Specificity:
     return "named" if spec == "named" else "abstract"
 
 
-def _specificity_fields(text: str, run: RunContext, counted: str | None = None) -> SpecificityFields:
+def _specificity_fields(text: str, cache_dir: Path, counted: str | None = None) -> SpecificityFields:
     """Build specificity-related Atom fields from text.
 
     The length is counted on `counted` (the text without inline formatting) when given.
@@ -99,7 +97,7 @@ def _specificity_fields(text: str, run: RunContext, counted: str | None = None) 
         "unformatted_code": unformatted,
         "italic_tokens": italic,
         "bold_tokens": bold,
-        "token_count": _count_tokens(text if counted is None else counted, run),
+        "token_count": _count_tokens(text if counted is None else counted, cache_dir),
     }
 
 
@@ -108,7 +106,7 @@ def _make_inline_atom(
     plain_text: str,
     fmt: AtomFormat,
     line: int,
-    run: RunContext,
+    cache_dir: Path,
     *,
     pos_idx: int,
     current_heading: str,
@@ -130,7 +128,7 @@ def _make_inline_atom(
         )
     )
     # A fenced line is counted as typed; every other line is counted without its formatting.
-    sf = _specificity_fields(md_text, run, md_text if fmt == "code_block" else plain_text)
+    sf = _specificity_fields(md_text, cache_dir, md_text if fmt == "code_block" else plain_text)
     # A fenced line's markdown is LITERAL, not rendered: a `**`/`*`/bare code token
     # is text the author typed INSIDE a code fence, so the rendered-appearance
     # fields (bold / italic / unformatted-code) must stay empty — else a fenced
@@ -228,7 +226,7 @@ def _atom_from_sentence(
     sent: str,
     atom: Atom,
     verdict: ChargeVerdict,
-    run: RunContext,
+    cache_dir: Path,
     *,
     plain_sent: str,
 ) -> Atom:
@@ -266,7 +264,7 @@ def _atom_from_sentence(
         scope_conditional=scope,
         format=atom.format,
         position_index=atom.position_index,
-        token_count=_count_tokens(sent if literal_markdown else plain, run),
+        token_count=_count_tokens(sent if literal_markdown else plain, cache_dir),
         heading_context=atom.heading_context,
         in_negative_section=atom.in_negative_section,
         list_depth=atom.list_depth,

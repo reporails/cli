@@ -41,7 +41,7 @@ def _init_daemon_process(run: RunContext) -> None:
     if sys.platform != "win32":  # no SIGALRM/setitimer on Windows
         signal.setitimer(signal.ITIMER_REAL, 0)
         signal.signal(signal.SIGALRM, signal.SIG_DFL)
-    write_pid(run, os.getpid())
+    write_pid(run.home().daemon_dir, os.getpid())
 
     os.environ["TOKENIZERS_PARALLELISM"] = "false"
 
@@ -93,11 +93,12 @@ def run_daemon(transport: DaemonTransport, fetch: HttpGet, run: RunContext, new_
         with get_stage_timer().run(f"daemon {as_str(request.get('cmd', ''))}", enabled=run.environment().stage_timing):
             return _dispatch(request, models, new_run, warmup_done, _send_progress)
 
-    remove_socket(run)
+    daemon_dir = run.home().daemon_dir
+    remove_socket(daemon_dir)
     try:
-        transport.serve(socket_path(run), _handle, idle_timeout=run.environment().daemon_idle_s)
+        transport.serve(socket_path(daemon_dir), _handle, idle_timeout=run.environment().daemon_idle_s)
     finally:
-        remove_runtime_files(run)
+        remove_runtime_files(daemon_dir)
         models.unload()  # release resident models before the daemon process exits
 
 

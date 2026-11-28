@@ -103,17 +103,16 @@ def _pack_granularity_and_span_fields(atom: Atom, d: JsonObject) -> None:
         d["joint_mark"] = True
     if atom.hedge_cue is not None:
         d["hedge_cue"] = [*atom.hedge_cue]
-    _pack_slot_coords(atom, d)
+    _pack_slot_coords(atom.slots, d)
 
 
-def _pack_slot_coords(atom: Atom, d: JsonObject) -> None:
+def _pack_slot_coords(slots: AtomSlots | None, d: JsonObject) -> None:
     """Add the axis-span coordinate half of ``slots`` under ``slot_coords``.
 
     Stores `SLOT_COORD_FIELDS`: token-offset spans + per-span
     confidences only — never the slot text (subject/predicate/object/scope
     strings). Omitted entirely when every span offset and code range is absent.
     """
-    slots = atom.slots
     if slots is None:
         return
     if (

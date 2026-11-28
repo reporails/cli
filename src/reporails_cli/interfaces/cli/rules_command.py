@@ -47,13 +47,13 @@ def _require_known_capabilities(run: RunContext, capabilities: list[str] | None,
         canonicalize_capability,
     )
 
-    agents = [agent] if agent else list_known_agents(run)
+    agents = [agent] if agent else list_known_agents(run.rules_root())
     unknown = [c for c in capabilities if not any(canonicalize_capability(run, c, a, None) for a in agents)]
     if not unknown:
         return
     known = set(load_capability_vocabulary().virtual)
     for a in agents:
-        known.update(available_capabilities(run, a, None))
+        known.update(available_capabilities(run.rules().file_type_documents(a), a, None))
     scope = f"agent '{agent}'" if agent else "any agent"
     names = ", ".join(repr(c) for c in unknown)
     console.print(
@@ -99,7 +99,7 @@ def rules_agents(
 ) -> None:
     """List known agents."""
     _require_format(output_format, RULES_PLAIN_FORMATS)
-    agents = list_known_agents(RunContext())
+    agents = list_known_agents(RunContext().rules_root())
     if output_format == "json":
         sys.stdout.write(_json.dumps({"agents": agents}, indent=2) + "\n")
         return
@@ -132,10 +132,11 @@ def _capability_resolution(run: RunContext, agent: str) -> tuple[list[str], dict
         load_run_exclusions,
     )
 
-    caps = sorted(available_capabilities(run, agent, run.project_config(Path.cwd())))
-    decls = {d.name: d for d in load_file_types(run, agent)}
+    documents = tuple(run.rules().file_type_documents(agent))
+    caps = sorted(available_capabilities(documents, agent, run.project_config(Path.cwd())))
+    decls = {d.name: d for d in load_file_types(documents, agent)}
     patterns = {c: (decls[c].patterns[0] if decls.get(c) and decls[c].patterns else "") for c in caps}
-    exclusions = load_run_exclusions(run, Path.cwd())
+    exclusions = load_run_exclusions(run.project_config(Path.cwd()), Path.cwd())
     found = {c: len(list_capability_targets(run, agent, c, Path.cwd(), exclusions)) for c in caps}
     return caps, patterns, found
 

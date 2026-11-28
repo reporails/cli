@@ -11,6 +11,7 @@ from pathlib import Path
 
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_int, as_object, as_str, opt_float
+from reporails_cli.core.platform.dto.diagnostics import FileAnalysis
 from reporails_cli.core.platform.dto.heal import HealedFile, HealRegression
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.run import PathAnchors
@@ -25,12 +26,11 @@ def _healed_file(entry: JsonObject) -> HealedFile:
     return HealedFile(opt_float(entry.get("score")), rules, as_str(entry.get("healed_at")))
 
 
-def read_record(root: Path, run: RunContext) -> dict[str, HealedFile]:
-    """The project's heal record by project-relative path; empty when there is none.
+def read_record(path: Path) -> dict[str, HealedFile]:
+    """The heal record file at `path` by project-relative path; empty when there is none.
 
     A record that cannot be read or is not a record gives one warning and counts as no record.
     """
-    path = run.paths().heal_record(root)
     if not path.is_file():
         return {}
     try:
@@ -50,13 +50,13 @@ def record_healed(root: Path, kept: Mapping[str, tuple[float | None, dict[str, i
     if not kept:
         return
     when = run.now().isoformat()
+    path = run.paths().heal_record(root)
     files: dict[str, JsonObject] = {
         name: {"score": entry.score, "rules": dict(entry.rules), "healed_at": entry.healed_at}
-        for name, entry in read_record(root, run).items()
+        for name, entry in read_record(path).items()
     }
     for name, (score, rules) in kept.items():
         files[name] = {"score": score, "rules": dict(rules), "healed_at": when}
-    path = run.paths().heal_record(root)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"files": files}, indent=2, sort_keys=True), encoding="utf-8")
 
@@ -96,19 +96,17 @@ def count_rules(rules: Iterable[str]) -> dict[str, int]:
     return dict(Counter(rules))
 
 
-def file_scores(result: CombinedResult, anchors: PathAnchors) -> dict[str, float]:
-    """The 0-10 score of each scored file of `result` by its path key; empty offline."""
+def file_scores(per_file_analysis: Iterable[FileAnalysis], anchors: PathAnchors) -> dict[str, float]:
+    """The 0-10 score of each scored file of `per_file_analysis` by its path key; empty offline."""
     return {
-        path_key(fa.file, anchors): float(fa.display_score)
-        for fa in result.per_file_analysis
-        if fa.display_score is not None
+        path_key(fa.file, anchors): float(fa.display_score) for fa in per_file_analysis if fa.display_score is not None
     }
 
 
 def heal_regressions(result: CombinedResult, root: Path, run: RunContext) -> tuple[HealRegression, ...]:
     """The healed files `result` (an `ails check` run of the project at `root`) shows slipping since the
     heal; none when the project has no heal record."""
-    record = read_record(root, run)
+    record = read_record(run.paths().heal_record(root))
     if not record:
         return ()
     anchors = run.home().anchors(root)
@@ -116,4 +114,4 @@ def heal_regressions(result: CombinedResult, root: Path, run: RunContext) -> tup
     for finding in result.findings:
         rules_of.setdefault(path_key(finding.file, anchors), []).append(finding.rule)
     counts = {name: count_rules(rules) for name, rules in rules_of.items()}
-    return regressions(record, file_scores(result, anchors), counts)
+    return regressions(record, file_scores(result.per_file_analysis, anchors), counts)

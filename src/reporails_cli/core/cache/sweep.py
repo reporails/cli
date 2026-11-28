@@ -38,19 +38,19 @@ def sweep(
     ordered = sorted(units.values(), key=lambda u: u.mtime)
     if max_age_s is not None:
         for unit in [u for u in ordered if now - u.mtime > max_age_s]:
-            _delete(unit)
+            _delete(unit.files)
             ordered.remove(unit)
     if max_bytes is not None:
         total = sum(u.size for u in ordered)
         while ordered and total > max_bytes:
             unit = ordered.pop(0)
             total -= unit.size
-            _delete(unit)
+            _delete(unit.files)
     if max_units is not None:
         while len(ordered) > max_units:
-            _delete(ordered.pop(0))
+            _delete(ordered.pop(0).files)
 
 
-def _delete(unit: SweepUnit) -> None:
-    for path in unit.files:
+def _delete(files: list[Path]) -> None:
+    for path in files:
         remove_entry(path)

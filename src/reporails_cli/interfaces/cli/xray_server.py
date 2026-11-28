@@ -185,7 +185,7 @@ class XrayServer:
         """The session's view of what it has read; the session hands back the view it built last while nothing it reads
         changed, so a poll that finds nothing new holds the lock for the time of that check only."""
         with self._view_lock:
-            session.refresh(run)
+            session.refresh(run.now())
             return session.view(run, self._findings, self._launch, picked)
 
     def _payload(self, session_id: str, view: XrayView) -> JsonObject:
@@ -226,7 +226,7 @@ class XrayServer:
             if session_id == self._opened.transcript.stem:
                 transcript: Path | None = self._opened.transcript
             else:
-                transcript = known_session(run, self._root, session_id)
+                transcript = known_session(run.home().user_home, self._root, session_id)
             if transcript is None:
                 return None
             self._sessions[session_id] = XraySession(self._root, transcript)
@@ -241,7 +241,7 @@ class XrayServer:
         chosen = await self._session_of(run, request)
         if isinstance(chosen, JSONResponse):
             return chosen
-        entries = await run_in_threadpool(session_entries, run, self._root)
+        entries = await run_in_threadpool(session_entries, run.home().user_home, self._root)
         return JSONResponse(
             {"session": chosen[0], "sessions": [entry.to_json() for entry in entries]}, headers=NO_STORE
         )
@@ -431,7 +431,7 @@ class XrayServer:
             checked = self._check_path(str(target), run)
             if isinstance(checked, Refusal):
                 return _refused(400, checked.text)
-            found = file_findings(checked, target, run.home().anchors(checked.scope.scan_root))
+            found = file_findings(checked.result.findings, target, run.home().anchors(checked.scope.scan_root))
             key = self._key(target)
             with self._view_lock:
                 self._findings[key] = tally_of(found)
@@ -466,7 +466,9 @@ class XrayServer:
             return XrayCheck("refused", HOME_SKIPPED), {}
         try:
             refusal = server_gate(
-                run, "xray", partial(handshake, tier=run.tier(), api_key=run.diagnostics_api_key(), fetch=http_get)
+                run.environment(),
+                "xray",
+                partial(handshake, tier=run.tier(), api_key=run.diagnostics_api_key(), fetch=http_get),
             )
             if refusal is not None:
                 return XrayCheck("refused", refusal.text), {}

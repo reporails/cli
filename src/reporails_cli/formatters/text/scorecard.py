@@ -15,9 +15,9 @@ from rich.text import Text
 
 from reporails_cli.core.classify.generic_type import GENERIC_TYPE_NAME, STANDALONE_TYPE_NAME
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.diagnostics import FileAnalysis, FindingItem, FindingSeverity
+from reporails_cli.core.platform.dto.diagnostics import FileAnalysis, FindingItem, FindingSeverity, FunnelError, Hint
 from reporails_cli.core.platform.dto.discovery import AgentSurfaceTables
-from reporails_cli.core.platform.dto.models import CATEGORY_CODES
+from reporails_cli.core.platform.dto.models import CATEGORY_CODES, Level
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
 from reporails_cli.core.platform.dto.run import PathAnchors
@@ -59,12 +59,12 @@ __all__ = ["ScopeInfo", "ScorecardDetail", "compute_score", "compute_surface_sco
 # ── Score computation ─────────────────────────────────────────────────
 
 
-def _hint_totals(result: CombinedResult) -> tuple[int, int]:
-    """Sum hint error and warning counts from result.hints."""
-    if not result.hints:
+def _hint_totals(hints: tuple[Hint, ...]) -> tuple[int, int]:
+    """Sum the error and warning counts of `hints`."""
+    if not hints:
         return 0, 0
-    errors = sum(h.error_count for h in result.hints)
-    warnings = sum(h.warning_count for h in result.hints)
+    errors = sum(h.error_count for h in hints)
+    warnings = sum(h.warning_count for h in hints)
     return errors, warnings
 
 
@@ -435,12 +435,12 @@ def _top_rule_row(
     return f"    {rule_cell}{pad} x{count:<{count_w}} {label}  {snippet}"
 
 
-def _render_top_rules(run: RunContext, result: CombinedResult, verbose: bool = True) -> None:
+def _render_top_rules(run: RunContext, all_findings: tuple[FindingItem, ...], verbose: bool = True) -> None:
     """Render the Top-rules block in the whole-repo scorecard.
 
     Outside verbose output the documentation conventions are left out, as they are in the file cards.
     """
-    findings, _ = split_conventions(result.findings, verbose)
+    findings, _ = split_conventions(all_findings, verbose)
     if not findings:
         return
     rows = _top_rule_rows(findings)
@@ -472,7 +472,7 @@ def _render_results_summary(
     line, so it is not repeated here.
     """
     pro_total = sum(h.count for h in result.hints) if result.hints else 0
-    hint_errors, hint_warnings = _hint_totals(result)
+    hint_errors, hint_warnings = _hint_totals(result.hints)
     if pro_total:
         console.print()
         pro_parts = []
@@ -499,7 +499,7 @@ class ScorecardDetail:
     element_of: Callable[[str], Element] | None = None
 
 
-def _render_agent_and_level(result: CombinedResult, agent: str) -> None:
+def _render_agent_and_level(level: Level, agent: str) -> None:
     """Render the Agent and Level lines."""
     if agent:
         console.print(f"  Agent: {agent.title()}")
@@ -507,7 +507,6 @@ def _render_agent_and_level(result: CombinedResult, agent: str) -> None:
         console.print("  Agent: not determined, only the rules every agent shares ran")
         console.print("  [dim]Name your agent: --agent <name>, or ails config set default_agent <name>[/dim]")
 
-    level = result.level
     label = LEVEL_LABELS.get(level, "Unknown")
     console.print(f"  Level: {level.value} [bold]{label}[/bold]")
 
@@ -533,7 +532,7 @@ def _render_health_bars(has_quality: bool, scope: ScopeInfo | None, detail: Scor
         render_item_health(item_health)
 
 
-def _render_tier_footer(run: RunContext, result: CombinedResult, tier: str) -> None:
+def _render_tier_footer(has_api_key: bool, server_error: FunnelError | None, tier: str) -> None:
     """One line per run for an unpaid tier, in place of any per-finding remedy.
 
     The reply carries none for an anonymous or free run. The line is keyed on whether a
@@ -541,12 +540,12 @@ def _render_tier_footer(run: RunContext, result: CombinedResult, tier: str) -> N
     `ails login` is sent to a dead end. Never claims a fix for every
     finding — only that Pro adds the remedies and the order to apply them.
     """
-    refused = result.reply.server_error is not None
+    refused = server_error is not None
 
     if tier == "free" and not refused:
         console.print()
         console.print(UNPAID_PITCH_LINE)
-        if run.has_api_key():
+        if has_api_key:
             console.print(upgrade_link_line())
         else:
             console.print("  \u2192 sign in with [bold]ails login[/bold], then upgrade to Pro")
@@ -572,19 +571,19 @@ def print_scorecard(
     (capability listing)} renders below the scope block. Single-surface
     single-file runs render neither — the top `Score:` covers it.
     """
-    hint_errors, _ = _hint_totals(result)
+    hint_errors, _ = _hint_totals(result.hints)
 
     console.print(f"  [dim]\u2500\u2500 Summary {HRULE}[/dim]\n")
 
     has_quality = result.quality is not None
     _render_verdict_block(run, result, has_quality, elapsed_ms, hint_errors=hint_errors, verbose=verbose)
-    _render_agent_and_level(result, agent)
+    _render_agent_and_level(result.level, agent)
     _render_health_bars(has_quality, scope, detail)
 
-    _render_top_rules(run, result, verbose)
+    _render_top_rules(run, result.findings, verbose)
 
     _render_results_summary(result, detail.anchors, detail.element_of)
 
-    _render_tier_footer(run, result, tier)
+    _render_tier_footer(run.has_api_key(), result.reply.server_error, tier)
 
     console.print()

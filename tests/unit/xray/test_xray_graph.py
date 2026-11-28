@@ -625,7 +625,9 @@ def test_the_sources_the_parent_had_at_a_launch_and_the_child_never_had_are_with
     assert _node(graph, MAIN_ID).withheld is None
 
 
-_NO_COST = agent_cost([], load_price_list(), 0.0, (), SourceTable((), Path(), RunContext().expand_user, {}, {}))
+_NO_COST = agent_cost(
+    [], load_price_list().models, 0.0, (), SourceTable((), Path(), RunContext().expand_user, {}, {}, {})
+)
 
 
 class _Widget:
@@ -783,7 +785,7 @@ def test_a_skill_that_ran_is_used_a_forked_one_is_used_but_not_loaded_and_a_comm
     graph = build_graph(
         records, frame, table, vocabulary_for("claude", []), load_price_list(), workflows=WorkflowReading(())
     )
-    (row,) = build_funnel(table, graph.sources, ["skill"], ran_sources(records, table))
+    (row,) = build_funnel(table, graph.sources, ["skill"], ran_sources(records, table.by_run))
     assert (row.kind, row.on_disk, row.loaded, row.used) == ("skill", 4, 2, 3)
 
 

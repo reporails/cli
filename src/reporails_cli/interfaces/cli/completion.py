@@ -56,14 +56,14 @@ def complete_capability(incomplete: str) -> list[str]:
     if not detected:
         return []
     agent_id = detected[0].agent_type.id
-    caps = available_capabilities(run, agent_id, run.project_config(project_root))
+    caps = available_capabilities(run.rules().file_type_documents(agent_id), agent_id, run.project_config(project_root))
     return sorted(c for c in caps if c.startswith(incomplete))
 
 
 def complete_agent(incomplete: str) -> list[str]:
     """Complete an agent name (`claude`, `codex`, `copilot`, ...)."""
 
-    return sorted(a for a in list_known_agents(RunContext()) if a.startswith(incomplete))
+    return sorted(a for a in list_known_agents(RunContext().rules_root()) if a.startswith(incomplete))
 
 
 @_no_candidates_when_config_unreadable
@@ -98,7 +98,8 @@ def _complete_capability_target_name(capability: str, name_prefix: str) -> list[
         return []
     agent_id = detected[0].agent_type.id
     out: set[str] = set()
-    for p in list_capability_targets(run, agent_id, capability, project_root, load_run_exclusions(run, project_root)):
+    exclusions = load_run_exclusions(run.project_config(project_root), project_root)
+    for p in list_capability_targets(run, agent_id, capability, project_root, exclusions):
         # Take the directory or filename stem as the "name" the user types.
         stem = p.name if p.is_dir() else p.stem
         if stem.startswith(name_prefix):

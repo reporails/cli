@@ -377,7 +377,7 @@ class TestRunMechanicalChecks:
             rules,
             tmp_path,
             classified,
-            exclusions=load_run_exclusions(RunContext(), tmp_path),
+            exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
         )
         assert len(violations) == 0
 
@@ -391,7 +391,7 @@ class TestRunMechanicalChecks:
             rules,
             tmp_path,
             classified,
-            exclusions=load_run_exclusions(RunContext(), tmp_path),
+            exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
         )
         assert len(violations) == 1
         assert violations[0].rule_id == "CORE:S:0001"
@@ -407,7 +407,7 @@ class TestRunMechanicalChecks:
             rules,
             tmp_path,
             [],
-            exclusions=load_run_exclusions(RunContext(), tmp_path),
+            exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
         )
         assert len(violations) == 0
 
@@ -426,7 +426,7 @@ class TestRunMechanicalChecks:
             rules,
             tmp_path,
             classified,
-            exclusions=load_run_exclusions(RunContext(), tmp_path),
+            exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
         )
         assert len(violations) == 1
         assert violations[0].rule_id == "CORE:S:0004"
@@ -450,7 +450,7 @@ class TestRunMechanicalChecks:
             rules,
             tmp_path,
             classified,
-            exclusions=load_run_exclusions(RunContext(), tmp_path),
+            exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
         )
         assert len(violations) == 1
         assert violations[0].location == ".claude/rules/big.md:0"
@@ -551,7 +551,7 @@ class TestSkillEntrypointPresent:
                     tmp_path,
                     classified,
                     scoped=False,
-                    exclusions=load_run_exclusions(RunContext(), tmp_path),
+                    exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
                 )
             )
             == 1
@@ -564,7 +564,7 @@ class TestSkillEntrypointPresent:
                     tmp_path,
                     classified,
                     scoped=True,
-                    exclusions=load_run_exclusions(RunContext(), tmp_path),
+                    exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
                 )
             )
             == 0
@@ -607,7 +607,7 @@ class TestScopedProjectChecks:
                     tmp_path,
                     classified,
                     scoped=False,
-                    exclusions=load_run_exclusions(RunContext(), tmp_path),
+                    exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
                 )
             )
             == 1
@@ -620,7 +620,7 @@ class TestScopedProjectChecks:
                     tmp_path,
                     classified,
                     scoped=True,
-                    exclusions=load_run_exclusions(RunContext(), tmp_path),
+                    exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
                 )
             )
             == 0
@@ -640,7 +640,7 @@ class TestScopedProjectChecks:
                     tmp_path,
                     classified,
                     scoped=True,
-                    exclusions=load_run_exclusions(RunContext(), tmp_path),
+                    exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
                 )
             )
             == 1
@@ -654,7 +654,7 @@ class TestScopedProjectChecks:
                     classified,
                     scoped=True,
                     project_checks="defer",
-                    exclusions=load_run_exclusions(RunContext(), tmp_path),
+                    exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
                 )
             )
             == 0
@@ -668,7 +668,7 @@ class TestScopedProjectChecks:
                     classified,
                     scoped=True,
                     project_checks="only",
-                    exclusions=load_run_exclusions(RunContext(), tmp_path),
+                    exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
                 )
             )
             == 1
@@ -688,7 +688,7 @@ class TestScopedProjectChecks:
                     tmp_path,
                     classified,
                     scoped=False,
-                    exclusions=load_run_exclusions(RunContext(), tmp_path),
+                    exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
                 )
             )
             == 1
@@ -701,7 +701,7 @@ class TestScopedProjectChecks:
                     tmp_path,
                     classified,
                     scoped=True,
-                    exclusions=load_run_exclusions(RunContext(), tmp_path),
+                    exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
                 )
             )
             == 0
@@ -727,7 +727,7 @@ class TestScopedProjectChecks:
                     tmp_path,
                     classified,
                     scoped=False,
-                    exclusions=load_run_exclusions(RunContext(), tmp_path),
+                    exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
                 )
             )
             == 0
@@ -750,7 +750,7 @@ class TestScopedProjectChecks:
                     tmp_path,
                     classified,
                     scoped=False,
-                    exclusions=load_run_exclusions(RunContext(), tmp_path),
+                    exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
                 )
             )
             == 1
@@ -773,7 +773,7 @@ class TestScopedProjectChecks:
                     tmp_path,
                     classified,
                     scoped=False,
-                    exclusions=load_run_exclusions(RunContext(), tmp_path),
+                    exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
                 )
             )
             == 0
@@ -795,7 +795,7 @@ class TestScopedProjectChecks:
                     tmp_path,
                     classified,
                     scoped=False,
-                    exclusions=load_run_exclusions(RunContext(), tmp_path),
+                    exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
                 )
             )
             == 0
@@ -815,7 +815,7 @@ class TestScopedProjectChecks:
                     tmp_path,
                     classified,
                     scoped=True,
-                    exclusions=load_run_exclusions(RunContext(), tmp_path),
+                    exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
                 )
             )
             == 1
@@ -924,7 +924,7 @@ class TestResolveLocationMainFile:
             (".claude/skills/integrations/SKILL.md", "skills"),
             ("CLAUDE.md", "main"),
         )
-        assert resolve_location(RunContext(), rule, classified) == "CLAUDE.md:0"
+        assert resolve_location(None, rule.match, classified) == "CLAUDE.md:0"
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -935,7 +935,7 @@ class TestResolveLocationMainFile:
             (".claude/skills/SKILL.md", "skills"),
             ("CLAUDE.md", "main"),
         )
-        assert resolve_location(RunContext(), rule, classified) == "CLAUDE.md:0"
+        assert resolve_location(None, rule.match, classified) == "CLAUDE.md:0"
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -947,14 +947,14 @@ class TestResolveLocationMainFile:
             (".claude/rules/foo.md", "rules"),
         )
         # No main type — falls back to first classified file
-        assert resolve_location(RunContext(), rule, classified) == "SKILL.md:0"
+        assert resolve_location(None, rule.match, classified) == "SKILL.md:0"
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_no_match_returns_dot(self) -> None:
         rule = self._rule_with_match(None)
         classified = _cf(Path("/tmp"), "CLAUDE.md")
-        assert resolve_location(RunContext(), rule, classified) == ".:0"
+        assert resolve_location(None, rule.match, classified) == ".:0"
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -965,7 +965,7 @@ class TestResolveLocationMainFile:
             (".claude/settings.json", "config"),
             ("CLAUDE.md", "main"),
         )
-        assert resolve_location(RunContext(), rule, classified) == "settings.json:0"
+        assert resolve_location(None, rule.match, classified) == "settings.json:0"
 
 
 # ---------------------------------------------------------------------------

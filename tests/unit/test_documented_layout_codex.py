@@ -22,7 +22,9 @@ def _write(root: Path, rel: str, text: str = "x: 1\n") -> Path:
 
 def _types(project: Path, rels: list[str]) -> dict[str, str]:
     files = [project / r for r in rels]
-    classified = classify_files(project, files, load_file_types(RunContext(), "codex"), RunContext())
+    classified = classify_files(
+        project, files, load_file_types(RunContext().rules().file_type_documents("codex"), "codex"), RunContext()
+    )
     return {cf.path.relative_to(project).as_posix(): cf.file_type for cf in classified}
 
 
@@ -58,7 +60,9 @@ def test_user_skill_metadata_is_typed(tmp_path: Path, monkeypatch: pytest.Monkey
     project = tmp_path / "proj"
     project.mkdir()
     meta = _write(home, ".agents/skills/foo/agents/openai.yaml")
-    classified = classify_files(project, [meta], load_file_types(RunContext(), "codex"), RunContext())
+    classified = classify_files(
+        project, [meta], load_file_types(RunContext().rules().file_type_documents("codex"), "codex"), RunContext()
+    )
     assert [cf.file_type for cf in classified] == ["skill_metadata"]
 
 

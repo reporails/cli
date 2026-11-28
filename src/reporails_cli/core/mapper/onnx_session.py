@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     import onnxruntime as ort
     import tokenizers
 
-    from reporails_cli.core.platform.config.run_context import RunContext
+    from reporails_cli.core.platform.dto.run import RunEnvironment
 
 # Texts tokenized per call when counting tokens for bucket ordering.
 _COUNT_CHUNK = 1024
@@ -44,7 +44,7 @@ class _OnnxEncoderSession:
         onnx_path: Path,
         tokenizer_path: Path,
         max_length: int,
-        run: RunContext,
+        environment: RunEnvironment,
     ) -> None:
         """Build the CPU-tuned ORT session and configure the bundled tokenizer."""
         # Local imports so the module imports cheaply without pulling ORT up-front.
@@ -55,7 +55,7 @@ class _OnnxEncoderSession:
         opts = ort.SessionOptions()
         opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
 
-        opts.intra_op_num_threads = ort_intra_threads(run)
+        opts.intra_op_num_threads = ort_intra_threads(environment.ort_threads, environment.encode_workers)
         opts.inter_op_num_threads = 1
         opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
         opts.enable_cpu_mem_arena = True

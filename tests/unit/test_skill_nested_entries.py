@@ -34,7 +34,7 @@ def _rec(path: Path, type_: str = "skills") -> SimpleNamespace:
 def _record(root: Path, rels: list[str], registry: dict[str, dict[str, Any]]) -> dict[str, SimpleNamespace]:
     recs = {rel: _rec(root / rel) for rel in rels}
     with patch.object(skills_module, "load_registry", return_value=registry):
-        record_skills(SimpleNamespace(files=list(recs.values())), ["claude"], root, RunContext())
+        record_skills(tuple(recs.values()), ["claude"], root, RunContext())
     return recs
 
 
@@ -131,12 +131,14 @@ def _entry_check(root: Path, agent: str) -> Any:
 
     files = sorted(p for p in root.rglob("*") if p.is_file() and ".git" not in p.parts)
     recs = [_rec(p, "skills" if "skills" in p.parts else "generic") for p in files]
-    record_skills(SimpleNamespace(files=recs), [agent], root, RunContext())
+    record_skills(tuple(recs), [agent], root, RunContext())
     skills = {r.path: r.skill for r in recs if r.skill}
     classified = classify_files(
         root,
         files,
-        load_file_types(RunContext(), agent, config=RunContext().project_config(root)),
+        load_file_types(
+            RunContext().rules().file_type_documents(agent), agent, config=RunContext().project_config(root)
+        ),
         RunContext(),
         skills=skills,
     )

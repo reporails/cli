@@ -7,17 +7,13 @@ properties a file type declares, which discovery bucket it falls in, and how the
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
-from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from collections.abc import Iterable, Iterator, Mapping
+from typing import Literal
 
 from reporails_cli.core.discovery import plugin_roots
-from reporails_cli.core.platform.contract.json_value import JsonObject, pattern_list
+from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue, pattern_list
 from reporails_cli.core.platform.policy.matching import DECLARED_PROPERTIES
 from reporails_cli.core.platform.utils.utils import is_rooted_pattern
-
-if TYPE_CHECKING:
-    from reporails_cli.core.platform.config.run_context import RunContext
 
 # The discovery bucket a file type's files are collected into.
 SurfaceBucket = Literal["instruction", "rule", "config"]
@@ -121,36 +117,17 @@ def categorize_file_type(
     return "instruction"
 
 
-def bundled_file_types(run: RunContext) -> Iterator[JsonObject]:
-    """The `file_types` mapping of every bundled agent config that declares one."""
-    rules_dir = run.rules().bundled_path()
-    if rules_dir is None:
-        return
-    for _, data in run.rules().configs_under(rules_dir):
+def bundled_file_types(documents: Iterable[Mapping[str, JsonValue]]) -> Iterator[JsonObject]:
+    """The `file_types` mapping of every one of the agent config `documents` that declares one."""
+    for data in documents:
         file_types = data.get("file_types")
         if isinstance(file_types, dict):
             yield file_types
 
 
-def load_config_file_types(
-    run: RunContext,
-    agent_id: str,
-    rules_paths: list[Path] | None = None,
-) -> JsonObject | None:
-    """Load file_types section from agent config.yml.
-
-    Searches rules_paths first, then falls back to the default config path.
-    Returns the file_types dict or None if not found.
-    """
-    candidates: list[Path] = []
-    if rules_paths:
-        candidates.extend(rp / agent_id / "config.yml" for rp in rules_paths)
-    candidates.append(run.rules().config_path(agent_id))
-
-    for path in candidates:
-        data = run.rules().read(path)
-        if data is None:
-            continue
+def load_config_file_types(documents: Iterable[Mapping[str, JsonValue]]) -> JsonObject | None:
+    """The `file_types` section of the first of the agent config `documents` that has a non-empty one, else None."""
+    for data in documents:
         file_types = data.get("file_types")
         if file_types and isinstance(file_types, dict):
             return dict(file_types)

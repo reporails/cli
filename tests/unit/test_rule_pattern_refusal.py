@@ -278,7 +278,8 @@ def test_a_refused_rule_is_skipped_with_a_warning_and_its_sibling_loads(
 def test_the_ails_test_lint_reports_the_refused_rule(tmp_path: Path) -> None:
     _write_rule(tmp_path, "bad", "CORE:S:0001", "pattern-regex: '(unclosed'")
 
-    messages = [e.message for e in lint_rules(discover_rules(RunContext(), tmp_path))]
+    folders = [folder for folder, _ in RunContext().rules().configs_under(tmp_path)]
+    messages = [e.message for e in lint_rules(discover_rules({tmp_path: folders}))]
 
     assert any("check 1 (CORE.S.0001.check): pattern-regex: does not compile" in m for m in messages)
 

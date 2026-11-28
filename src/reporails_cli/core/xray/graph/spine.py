@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from bisect import bisect_right
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from itertools import pairwise
 
 from reporails_cli.core.platform.dto.events import ToolCategory
-from reporails_cli.core.platform.dto.xray import AdapterVocabulary
-from reporails_cli.core.platform.dto.xray_build import Firing, ProducedCall, ProducedNode, SourceTable
-from reporails_cli.core.platform.dto.xray_composition import COMPOSITION_KEYS, SPOKEN_KEYS
+from reporails_cli.core.platform.dto.xray import XraySourceKindInfo
+from reporails_cli.core.platform.dto.xray_build import Firing, ProducedCall, ProducedNode, ProducedSpine, SourceTable
+from reporails_cli.core.platform.dto.xray_compaction import XrayCompaction
+from reporails_cli.core.platform.dto.xray_composition import COMPOSITION_KEYS, SPOKEN_KEYS, XrayComposition
 from reporails_cli.core.platform.dto.xray_graph import (
     ClusterItem,
     LoadEvent,
@@ -26,6 +27,7 @@ from reporails_cli.core.platform.dto.xray_graph import (
     XrayWithheld,
     XrayWithheldSource,
 )
+from reporails_cli.core.platform.dto.xray_sources import SourceEntry
 
 # MCP calls to one server merge into one cluster while the gap to the one before is at most this share of the
 # node's span.
@@ -50,9 +52,9 @@ FAILURE_RUN_MIN = 3
 BREAK_S = 1800.0
 
 
-def cuts_of(node: ProducedNode) -> tuple[float, ...]:
-    """When the node's compactions ran."""
-    return tuple(compaction.t for compaction in node.spine.compactions)
+def cuts_of(compactions: Sequence[XrayCompaction]) -> tuple[float, ...]:
+    """When a node's `compactions` ran."""
+    return tuple(compaction.t for compaction in compactions)
 
 
 def segment_of(cuts: Sequence[float], t: float, *, restarting: bool = False) -> int:
@@ -68,37 +70,41 @@ def load_segment(cuts: Sequence[float], start: float, load: LoadEvent) -> int:
     return segment_of(cuts, start if load.t is None else load.t, restarting=restarting)
 
 
-def instruction_kinds(vocabulary: AdapterVocabulary) -> frozenset[SourceKind]:
-    """The source kinds the vocabulary marks as instructions."""
-    return frozenset(kind.key for kind in vocabulary.source_kinds if kind.instructions)
+def instruction_kinds(source_kinds: Sequence[XraySourceKindInfo]) -> frozenset[SourceKind]:
+    """The source kinds of `source_kinds` that the vocabulary marks as instructions."""
+    return frozenset(kind.key for kind in source_kinds if kind.instructions)
 
 
-def had_sources(node: ProducedNode) -> list[str]:
-    """The ids of the sources that entered the node's context, in the order they first did: its loads, and the MCP
-    servers whose results it took in."""
-    ids = [load.source for load in node.spine.loads]
-    ids.extend(call.mcp_source for call in node.spine.calls if call.mcp_source is not None)
+def had_sources(spine: ProducedSpine) -> list[str]:
+    """The ids of the sources that entered the context of the node `spine` belongs to, in the order they first did:
+    its loads, and the MCP servers whose results it took in."""
+    ids = [load.source for load in spine.loads]
+    ids.extend(call.mcp_source for call in spine.calls if call.mcp_source is not None)
     return list(dict.fromkeys(ids))
 
 
-def _agent_slot(node: ProducedNode, launched: bool, sources: SourceTable) -> list[int]:
-    """The `agent` slot of a node: a launched node has its own definition (count 1, that definition's findings) or
-    none when its type is built in; the root received the listing of every definition."""
-    definitions = [entry for entry in sources.entries if entry.kind == "agent"]
+def _agent_slot(node_type: str | None, launched: bool, entries: Sequence[SourceEntry]) -> list[int]:
+    """The `agent` slot of a node of type `node_type`: a launched node has its own definition (count 1, that
+    definition's findings) or none when its type is built in; the root received the listing of every definition."""
+    definitions = [entry for entry in entries if entry.kind == "agent"]
     if not launched:
         return [len(definitions), 0]
-    own = next((entry for entry in definitions if node.type is not None and entry.name == node.type), None)
+    own = next((entry for entry in definitions if node_type is not None and entry.name == node_type), None)
     if own is None:
         return [0, 0]
     return [1, 0 if own.findings is None else own.findings.count]
 
 
 def slots(
-    node: ProducedNode, launched: bool, had: Sequence[str], sources: SourceTable, vocabulary: AdapterVocabulary
+    node_type: str | None,
+    launched: bool,
+    had: Sequence[str],
+    sources: SourceTable,
+    source_kinds: Sequence[XraySourceKindInfo],
 ) -> dict[SourceKind, XraySlot]:
-    """For each source kind of the vocabulary, how many sources of it the node had and their findings together;
-    `launched` is whether a parent launched the node."""
-    counts = {kind.key: [0, 0] for kind in vocabulary.source_kinds}
+    """For each of `source_kinds`, how many sources of it a node of type `node_type` had and their findings
+    together; `launched` is whether a parent launched the node."""
+    counts = {kind.key: [0, 0] for kind in source_kinds}
     for source_id in had:
         entry = sources.get(source_id)
         if entry is None or entry.kind not in counts:
@@ -106,14 +112,14 @@ def slots(
         counts[entry.kind][0] += 1
         counts[entry.kind][1] += 0 if entry.findings is None else entry.findings.count
     if "agent" in counts:
-        counts["agent"] = _agent_slot(node, launched, sources)
+        counts["agent"] = _agent_slot(node_type, launched, sources.entries)
     return {kind: XraySlot(count, findings) for kind, (count, findings) in counts.items()}
 
 
-def tools(node: ProducedNode) -> tuple[XrayToolCount, ...]:
-    """The node's calls counted per tool with how many failed, the most called first and equals by tool name."""
+def tools(calls: Sequence[ProducedCall]) -> tuple[XrayToolCount, ...]:
+    """A node's `calls` counted per tool with how many failed, the most called first and equals by tool name."""
     counts: dict[tuple[str, ToolCategory], list[int]] = {}
-    for call in node.spine.calls:
+    for call in calls:
         entry = counts.setdefault((call.tool, call.category), [0, 0])
         entry[0] += 1
         entry[1] += call.failed
@@ -121,9 +127,9 @@ def tools(node: ProducedNode) -> tuple[XrayToolCount, ...]:
     return tuple(sorted(rows, key=lambda item: (-item.calls, item.tool)))
 
 
-def track_calls(node: ProducedNode) -> tuple[XrayCall, ...]:
+def track_calls(spine: ProducedSpine) -> tuple[XrayCall, ...]:
     """Every call of the node, in time order."""
-    cuts = cuts_of(node)
+    cuts = cuts_of(spine.compactions)
     return tuple(
         XrayCall(
             t=call.t,
@@ -138,7 +144,7 @@ def track_calls(node: ProducedNode) -> tuple[XrayCall, ...]:
             result_tokens_est=call.back_tokens_est,
             segment=segment_of(cuts, call.t),
         )
-        for call in sorted(node.spine.calls, key=lambda item: item.t)
+        for call in sorted(spine.calls, key=lambda item: item.t)
     )
 
 
@@ -162,7 +168,7 @@ def _runs(items: Sequence[ClusterItem], limit: float) -> list[list[ClusterItem]]
 
 def mcp_clusters(node: ProducedNode) -> tuple[XrayMcpCluster, ...]:
     """The node's MCP calls per server, merged into clusters of calls close together in time."""
-    cuts = cuts_of(node)
+    cuts = cuts_of(node.spine.compactions)
     items = [
         ClusterItem(call.mcp_source, call.t, call.back_tokens_est or 0, number, segment_of(cuts, call.t))
         for number, call in enumerate(node.spine.calls)
@@ -175,14 +181,16 @@ def mcp_clusters(node: ProducedNode) -> tuple[XrayMcpCluster, ...]:
     return tuple(sorted(clusters, key=lambda item: item.first))
 
 
-def hook_stretches(node: ProducedNode, sources: SourceTable) -> tuple[tuple[XrayHookStretch, ...], frozenset[int]]:
+def hook_stretches(
+    node: ProducedNode, by_id: Mapping[str, SourceEntry]
+) -> tuple[tuple[XrayHookStretch, ...], frozenset[int]]:
     """The node's hook loads that came close together, a run of two or more per hook as one stretch, and the
     positions in `node.spine.loads` of the loads that went into a stretch."""
-    cuts = cuts_of(node)
+    cuts = cuts_of(node.spine.compactions)
     items = [
         ClusterItem(load.source, load.t, load.tokens_est or 0, number, load_segment(cuts, node.start, load))
         for number, load in enumerate(node.spine.loads)
-        if load.t is not None and (entry := sources.get(load.source)) is not None and entry.kind == "hook"
+        if load.t is not None and (entry := by_id.get(load.source)) is not None and entry.kind == "hook"
     ]
     stretches = [
         (
@@ -198,16 +206,16 @@ def hook_stretches(node: ProducedNode, sources: SourceTable) -> tuple[tuple[Xray
     return tuple(found for found, _ in stretches), frozenset(item.position for _, run in stretches for item in run)
 
 
-def _group(node: ProducedNode, hook: str | None, run: Sequence[ClusterItem]) -> XrayLoadGroup:
+def _group(node_id: str, hook: str | None, run: Sequence[ClusterItem]) -> XrayLoadGroup:
     """The loads of `run` as one group, its files in the order they were first loaded; the group is named by the
-    node and its first load."""
+    node `node_id` and its first load."""
     files: dict[str, list[float | int]] = {}
     for item in run:
         entry = files.setdefault(item.key, [item.t, 0, 0])
         entry[1] += 1
         entry[2] += item.tokens
     return XrayLoadGroup(
-        f"{node.id}@{run[0].key}@{run[0].t}",
+        f"{node_id}@{run[0].key}@{run[0].t}",
         run[0].segment,
         hook,
         run[0].t,
@@ -236,7 +244,7 @@ def hook_runs(
     cuts: Sequence[float],
     start: float,
     *,
-    sources: SourceTable,
+    by_id: Mapping[str, SourceEntry],
     kinds: frozenset[SourceKind],
 ) -> tuple[list[tuple[Firing, list[ClusterItem]]], list[ClusterItem]]:
     """A node's instruction loads (`loads` of a source of one of `kinds`) in runs, each run with the firing it began
@@ -247,7 +255,7 @@ def hook_runs(
     items = [
         ClusterItem(load.source, load.t, load.tokens_est or 0, number, load_segment(cuts, start, load))
         for number, load in enumerate(loads)
-        if load.t is not None and (entry := sources.get(load.source)) is not None and entry.kind in kinds
+        if load.t is not None and (entry := by_id.get(load.source)) is not None and entry.kind in kinds
     ]
     by_position = {item.position: item for item in items}
     hooked: list[tuple[Firing, list[ClusterItem]]] = []
@@ -268,13 +276,13 @@ def restart_reloads(
     cuts: Sequence[float],
     start: float,
     *,
-    sources: SourceTable,
+    by_id: Mapping[str, SourceEntry],
     kinds: frozenset[SourceKind],
 ) -> tuple[frozenset[str], ...]:
     """For each compaction (`cuts`, in time order), the sources loaded by the runs of `hook_runs` that a SessionStart
     firing of its restart, at most `RESTART_S` seconds from it, began."""
     back: list[set[str]] = [set() for _ in cuts]
-    for firing, run in hook_runs(loads, firings, cuts, start, sources=sources, kinds=kinds)[0]:
+    for firing, run in hook_runs(loads, firings, cuts, start, by_id=by_id, kinds=kinds)[0]:
         if firing.event != "SessionStart":
             continue
         at = next((number for number, cut in enumerate(cuts) if abs(firing.t - cut) <= RESTART_S), None)
@@ -284,24 +292,24 @@ def restart_reloads(
 
 
 def load_groups(
-    node: ProducedNode, sources: SourceTable, kinds: frozenset[SourceKind]
+    node: ProducedNode, by_id: Mapping[str, SourceEntry], kinds: frozenset[SourceKind]
 ) -> tuple[tuple[XrayLoadGroup, ...], frozenset[int]]:
     """The node's instruction loads that came close together, as groups, and the positions in `node.spine.loads` of
     the loads that went into a group: each run `hook_runs` gives a firing is that hook's group; of the rest, a file
     loaded two or more times in a run is a group of its own."""
     hooked, rest = hook_runs(
-        node.spine.loads, node.spine.firings, cuts_of(node), node.start, sources=sources, kinds=kinds
+        node.spine.loads, node.spine.firings, cuts_of(node.spine.compactions), node.start, by_id=by_id, kinds=kinds
     )
     found: list[tuple[XrayLoadGroup, Sequence[ClusterItem]]] = [
-        (_group(node, firing.hook, run), run) for firing, run in hooked
+        (_group(node.id, firing.hook, run), run) for firing, run in hooked
     ]
     stacks = _runs(rest, LOAD_GROUP_GAP_S)
-    found.extend((_group(node, None, run), run) for run in stacks if len(run) >= HOOK_STRETCH_MIN)
+    found.extend((_group(node.id, None, run), run) for run in stacks if len(run) >= HOOK_STRETCH_MIN)
     found.sort(key=lambda pair: pair[0].first)
     return tuple(group for group, _ in found), frozenset(item.position for _, run in found for item in run)
 
 
-def failure_runs(node: ProducedNode) -> tuple[XrayFailureRun, ...]:
+def failure_runs(calls: Sequence[ProducedCall]) -> tuple[XrayFailureRun, ...]:
     """The runs of three or more shell calls in a row that all failed with one command; calls of other categories
     between them do not break a run."""
     found: list[XrayFailureRun] = []
@@ -312,7 +320,7 @@ def failure_runs(node: ProducedNode) -> tuple[XrayFailureRun, ...]:
             found.append(XrayFailureRun(run[0].t, run[-1].t, len(run), run[0].use_id))
         run.clear()
 
-    for call in sorted(node.spine.calls, key=lambda item: item.t):
+    for call in sorted(calls, key=lambda item: item.t):
         if call.category != "run":
             continue
         if not call.failed or call.fingerprint is None:
@@ -326,16 +334,17 @@ def failure_runs(node: ProducedNode) -> tuple[XrayFailureRun, ...]:
     return tuple(found)
 
 
-def breaks(node: ProducedNode) -> tuple[XrayBreak, ...]:
-    """The stretches of at least `BREAK_S` seconds in which the node held no record."""
-    times = sorted(node.spine.activity)
+def breaks(activity: Sequence[float]) -> tuple[XrayBreak, ...]:
+    """The stretches of at least `BREAK_S` seconds in which the node held no record, from every time it held one
+    (`activity`)."""
+    times = sorted(activity)
     return tuple(XrayBreak(before, after) for before, after in pairwise(times) if after - before >= BREAK_S)
 
 
-def _held_tokens(source: str, loads: Sequence[LoadEvent], sources: SourceTable) -> int | None:
+def _held_tokens(source: str, loads: Sequence[LoadEvent], by_id: Mapping[str, SourceEntry]) -> int | None:
     """What the parent held of `source`: the sum of its loads before the launch for a hook, which fires over and over,
     else the source's size."""
-    entry = sources.get(source)
+    entry = by_id.get(source)
     if entry is None:
         return None
     if entry.kind != "hook":
@@ -343,10 +352,9 @@ def _held_tokens(source: str, loads: Sequence[LoadEvent], sources: SourceTable) 
     return sum(load.tokens_est or 0 for load in loads if load.source == source)
 
 
-def _conversation_at(node: ProducedNode, until: float) -> int | None:
-    """The estimated tokens of the node's conversation and tool results at its last reply by `until`; None when it
-    had not replied."""
-    composition = node.detail.usage.composition
+def _conversation_at(composition: XrayComposition, until: float) -> int | None:
+    """The estimated tokens of a node's conversation and tool results (its `composition`) at its last reply by
+    `until`; None when it had not replied."""
     index = composition.reply_at(until)
     if index is None:
         return None
@@ -354,14 +362,17 @@ def _conversation_at(node: ProducedNode, until: float) -> int | None:
     return sum(parts[COMPOSITION_KEYS.index(key)] for key in SPOKEN_KEYS)
 
 
-def withheld(parent: ProducedNode, child: ProducedNode, out_t: float, sources: SourceTable) -> XrayWithheld:
-    """What the parent had at the launch of `child` that the child never had, and the parent's context then."""
+def withheld(
+    parent: ProducedNode, child: ProducedSpine, out_t: float, by_id: Mapping[str, SourceEntry]
+) -> XrayWithheld:
+    """What the parent had at the launch of the node whose spine is `child` that it never had, and the parent's
+    context then."""
     child_had = set(had_sources(child))
     before = [load for load in parent.spine.loads if load.t is None or load.t <= out_t]
     missing = [source for source in dict.fromkeys(load.source for load in before) if source not in child_had]
     return XrayWithheld(
-        tuple(XrayWithheldSource(source, _held_tokens(source, before, sources)) for source in missing),
-        _conversation_at(parent, out_t),
+        tuple(XrayWithheldSource(source, _held_tokens(source, before, by_id)) for source in missing),
+        _conversation_at(parent.detail.usage.composition, out_t),
     )
 
 

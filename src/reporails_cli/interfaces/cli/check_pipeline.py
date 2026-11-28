@@ -88,7 +88,7 @@ def _flow_pipeline(state: CheckState) -> None:
                 state.targets.target,
                 state.scope.instruction_files,
                 progress=map_progress,
-                stamp=MapStamp(state.scope.filtered, standalone_files(state.scope.exclusions)),
+                stamp=MapStamp(state.scope.filtered, standalone_files(state.scope.exclusions.unlisted)),
                 daemon=UnixDaemonSocket(),
                 models=state.models,
                 new_daemon_run=new_daemon_run,
@@ -147,7 +147,7 @@ def _run_content_checks(state: CheckState) -> None:
             state.run, ruleset_map, state.targets.target, files, agent=agent_id, exclusions=state.scope.exclusions
         )
     ]
-    state.pipeline.client_findings = run_client_checks(ruleset_map)
+    state.pipeline.client_findings = run_client_checks(ruleset_map.atoms_by_file)
 
 
 def _flow_server_lint(state: CheckState, spinner: Status | None) -> None:

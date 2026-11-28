@@ -417,7 +417,7 @@ def _classify_generic(state: CheckState) -> tuple[list[Path], dict[str, str]]:
 
 def _announce_unlisted(state: CheckState) -> None:
     """Say, in one line, that the named markdown files no agent loads are each checked on their own."""
-    standalone = standalone_files(state.scope.exclusions)
+    standalone = standalone_files(state.scope.exclusions.unlisted)
     files = [f for f in state.scope.instruction_files if safe_resolve(f) in standalone]
     if not files:
         return
@@ -453,7 +453,7 @@ def _flow_render(state: CheckState) -> None:
                 ascii_mode=state.inputs.ascii_mode,
                 verbose=state.inputs.verbose,
                 heal_regressions=state.render.heal_regressions,
-                aliases=get_file_aliases(state.run, state.targets.target),
+                aliases=get_file_aliases(state.run.aliases, state.targets.target),
                 targets=TargetReport(tuple(state.targets.unevaluated), tuple(state.targets.notices)),
             ),
         )
@@ -525,7 +525,7 @@ def run_check_flow(state: CheckState) -> None:
     """
     _flow_targets(state)
     refusal = server_gate(
-        state.run,
+        state.run.environment(),
         "ci" if running_in_ci() else "cli",
         partial(handshake, tier=state.run.tier(), api_key=state.run.diagnostics_api_key(), fetch=http_get),
     )

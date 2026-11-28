@@ -48,7 +48,12 @@ def _write(path: Path, text: str = "x\n") -> Path:
 
 
 def _classify(project: Path, files: list[Path]) -> dict[Path, str]:
-    classified = classify_files(project, files, load_file_types(RunContext(), "antigravity"), RunContext())
+    classified = classify_files(
+        project,
+        files,
+        load_file_types(RunContext().rules().file_type_documents("antigravity"), "antigravity"),
+        RunContext(),
+    )
     return {c.path: c.file_type for c in classified}
 
 

@@ -97,7 +97,9 @@ def _server_refusal(run: RunContext) -> Refusal | None:
     if passed_at is not None and time.monotonic() - passed_at < HANDSHAKE_REUSE_S:
         return None
     refusal = server_gate(
-        run, "mcp", partial(handshake, tier=run.tier(), api_key=run.diagnostics_api_key(), fetch=http_get)
+        run.environment(),
+        "mcp",
+        partial(handshake, tier=run.tier(), api_key=run.diagnostics_api_key(), fetch=http_get),
     )
     if refusal is None:
         _gate_passed["at"] = time.monotonic()
@@ -115,7 +117,8 @@ def unserved_or_model_not_ready_error(run: RunContext) -> JsonObject | None:
 def with_host_hooks(payload: JsonObject, result: CombinedResult, run: RunContext) -> JsonObject:
     """`payload` plus the `host_hooks` entries of `result`, for the MCP `validate` reply only:
     `ails check -f json` never lists the machine's own hooks."""
-    return {**payload, **host_hooks_field(result.hooks, run)}
+    configs = {hook.agent: run.rules().config(hook.agent) for hook in result.hooks}
+    return {**payload, **host_hooks_field(result.hooks, configs)}
 
 
 def is_retryable_reply(payload: JsonObject) -> bool:
@@ -146,11 +149,11 @@ def _attach_funnel(payload: JsonObject, funnel_error: FunnelError | None, run: R
 
     if not isinstance(funnel_error, FunnelError):
         return payload
-    server_error = json_formatter.format_server_error(funnel_error, run)
+    server_error = json_formatter.format_server_error(funnel_error, run.has_api_key())
     payload = {**payload, "server_error": server_error}
     payload["funnel"] = {
         "error": funnel_error.error,
-        "message": plain_cta(funnel_error, run),
+        "message": plain_cta(funnel_error, run.has_api_key()),
         "upgrade_url": funnel_error.upgrade_url,
         "status": funnel_error.status,
         "tier": funnel_error.tier,

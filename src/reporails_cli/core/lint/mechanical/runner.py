@@ -19,7 +19,7 @@ from reporails_cli.core.platform.contract.json_value import JsonValue
 from reporails_cli.core.platform.dto.checks import CheckResult
 from reporails_cli.core.platform.dto.discovery import RunExclusions
 from reporails_cli.core.platform.dto.lint import parent_rule_id
-from reporails_cli.core.platform.dto.models import Check, ClassifiedFile, Rule, Violation
+from reporails_cli.core.platform.dto.models import Check, ClassifiedFile, FileMatch, Rule, Violation
 from reporails_cli.core.platform.policy.matching import match_files
 from reporails_cli.core.platform.utils.utils import home_key
 
@@ -192,6 +192,7 @@ def _run_mechanical_checks(
 ) -> list[Violation]:
     """The check loop of `run_mechanical_checks`, run inside its shared directory listings."""
     violations: list[Violation] = []
+    anchors = run.home().anchors(target)
 
     for rule in rules.values():
         # Filter classified files by rule match criteria (type, scope, format, etc.)
@@ -202,7 +203,6 @@ def _run_mechanical_checks(
         else:
             matched = classified_files
 
-        location = resolve_location(run, rule, matched, target)
         # Annotations accumulated across mechanical checks in this rule's chain.
         # `extract_imports` writes `discovered_imports` into its CheckResult;
         # `check_import_targets_exist` later in the same rule reads it via
@@ -218,7 +218,14 @@ def _run_mechanical_checks(
             if project_checks == "defer" and check.project_scope and rule.id.startswith("CORE:"):
                 continue
             violation, result = dispatch_single_check(
-                run, check, rule, target, matched, location=location, extra_args=accumulated_args, exclusions=exclusions
+                run,
+                check,
+                rule,
+                target,
+                matched,
+                location=resolve_location(anchors, rule.match, matched),
+                extra_args=accumulated_args,
+                exclusions=exclusions,
             )
             if violation and result is not None and result.occurrences:
                 violations.extend(replace(violation, location=loc, message=msg) for loc, msg in result.occurrences)
@@ -245,7 +252,7 @@ def _classified_display(cf: ClassifiedFile, anchors: PathAnchors | None) -> str:
     except ValueError:
         pass
     if cf.properties.get("precedence") == "user" and cf.path.is_absolute():
-        under_home = home_key(cf.path, anchors)
+        under_home = home_key(cf.path, anchors.homes)
         if under_home is not None:
             return under_home
     return cf.path.name
@@ -279,45 +286,43 @@ def _is_under_root(path: Path, root: Path) -> bool:
 
 
 def resolve_location(
-    run: RunContext,
-    rule: Rule,
+    anchors: PathAnchors | None,
+    match: FileMatch | None,
     classified_files: list[ClassifiedFile],
-    root: Path | None = None,
 ) -> str:
     """Resolve a location string for mechanical violations.
 
-    Uses rule.match to determine the best file for violation attribution.
+    Uses the rule's `match` to determine the best file for violation attribution.
     For rules matching 'main' type or match-all ({}), prefers the main file.
 
     Args:
-        run: The run; a user-scope path is shown relative to its home folder
-        rule: Rule definition
+        anchors: The project root and home spellings a path is shown relative to; None shows a path as given
+        match: The rule's file match
         classified_files: Classified files for path lookup
-        root: Project root for relativizing absolute paths
 
     Returns:
         Location string (e.g., "CLAUDE.md:0" or ".:0")
     """
-    path = _resolve_location_path(rule, classified_files, None if root is None else run.home().anchors(root))
+    path = _resolve_location_path(match, classified_files, anchors)
     return f"{path}:0" if path else ".:0"
 
 
 def _resolve_location_path(
-    rule: Rule,
+    match: FileMatch | None,
     classified_files: list[ClassifiedFile],
     anchors: PathAnchors | None,
 ) -> str | None:
     """Find the best file path for violation attribution. Returns None for project root."""
-    if rule.match is None:
+    if match is None:
         return None
 
     # For explicit "main" match type, only look for main files
-    if rule.match.type == "main":
+    if match.type == "main":
         return _first_classified_path(classified_files, anchors, "main")
 
     # For typed matches, find a file of that type
-    if rule.match.type:
-        type_names = rule.match.type if isinstance(rule.match.type, list) else [rule.match.type]
+    if match.type:
+        type_names = match.type if isinstance(match.type, list) else [match.type]
         return _first_classified_path(classified_files, anchors, *type_names)
 
     # Wildcard match (type is None) — prefer main file, then any project-scope file

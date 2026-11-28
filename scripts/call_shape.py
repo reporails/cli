@@ -27,6 +27,7 @@ import sys
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
+from itertools import combinations
 from pathlib import Path
 
 import import_graph as ig
@@ -118,6 +119,9 @@ SKIP = frozenset(
 KINDS = ("used", "passed on", "one field", "unused")
 _FUNCTION_NODES = (ast.FunctionDef, ast.AsyncFunctionDef)
 FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
+Pair = tuple[str, str]
+RECURRING = 3  # functions that must take a pair for it to count as recurring
+TOP_PAIRS = 10
 
 
 # ---- the parameter classifier (ast only) ---------------------------------------------------
@@ -191,18 +195,41 @@ def object_params(fn: FunctionNode) -> Iterator[tuple[ast.arg, str]]:
             yield arg, name
 
 
-def shape_counts(src: Path) -> dict[str, Counter[str]]:
-    """Per node (subsystem, platform layer, interface, formatters): object-typed parameter counts by kind."""
-    rows: dict[str, Counter[str]] = defaultdict(Counter)
+def node_functions(src: Path) -> Iterator[tuple[str, FunctionNode]]:
+    """Every function of the package (nested ones included) with the node (subsystem, platform layer,
+    interface, formatters) of its module."""
     for path in sorted(src.rglob("*.py")):
         node_name = ig.node_of(ig.module_name(src, path)) or "(root)"
         for fn in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if not isinstance(fn, _FUNCTION_NODES):
-                continue
-            uses = param_uses(fn)
-            for arg, _ in object_params(fn):
-                rows[node_name][uses.get(arg.arg, _UNUSED).kind] += 1
+            if isinstance(fn, _FUNCTION_NODES):
+                yield node_name, fn
+
+
+def shape_counts(src: Path) -> dict[str, Counter[str]]:
+    """Per node (subsystem, platform layer, interface, formatters): object-typed parameter counts by kind."""
+    rows: dict[str, Counter[str]] = defaultdict(Counter)
+    for node_name, fn in node_functions(src):
+        uses = param_uses(fn)
+        for arg, _ in object_params(fn):
+            rows[node_name][uses.get(arg.arg, _UNUSED).kind] += 1
     return rows
+
+
+def param_pairs(fn: FunctionNode) -> frozenset[Pair]:
+    """Every two parameter names (`self` / `cls` left out) a function takes together, names sorted."""
+    args = fn.args
+    names = {a.arg for a in [*args.posonlyargs, *args.args, *args.kwonlyargs]} - {"self", "cls"}
+    return frozenset(combinations(sorted(names), 2))
+
+
+def pair_counts(src: Path) -> tuple[Counter[str], Counter[Pair]]:
+    """(per node: functions taking at least one recurring pair, package-wide: functions taking each recurring
+    pair). A recurring pair is one that at least `RECURRING` functions take."""
+    taken = [(node_name, param_pairs(fn)) for node_name, fn in node_functions(src)]
+    per_pair = Counter(pair for _, pairs in taken for pair in pairs)
+    recurring = {pair: n for pair, n in per_pair.items() if n >= RECURRING}
+    per_node: Counter[str] = Counter(node_name for node_name, pairs in taken if pairs & recurring.keys())
+    return per_node, Counter(recurring)
 
 
 # ---- the typed mypy build and the traversal over it ----------------------------------------
@@ -682,20 +709,32 @@ def leaves_per_node(leaves: list[Leaf], pkg_root: Path) -> Counter[str]:
 # ---- the table -----------------------------------------------------------------------------
 
 
-def format_table(shape: Mapping[str, Counter[str]], total: Counter[str], movable: Counter[str]) -> list[str]:
-    """One row per node, then the totals; columns are parameters by kind, functions and movable functions."""
-    heads = ["node", "params", *KINDS, "functions", "movable"]
-    nodes = sorted(set(shape) | set(total))
+def format_table(
+    shape: Mapping[str, Counter[str]], total: Counter[str], movable: Counter[str], pairs: Counter[str]
+) -> list[str]:
+    """One row per node, then the totals; columns are parameters by kind, functions, movable functions and
+    functions taking a recurring parameter pair."""
+    heads = ["node", "params", *KINDS, "functions", "movable", "pairs"]
+    nodes = sorted(set(shape) | set(total) | set(pairs))
     rows = [heads]
     for node_name in [*nodes, "TOTAL"]:
         kinds = sum(shape.values(), Counter()) if node_name == "TOTAL" else shape.get(node_name, Counter())
         funcs = sum(total.values()) if node_name == "TOTAL" else total[node_name]
         mov = sum(movable.values()) if node_name == "TOTAL" else movable[node_name]
-        rows.append([node_name, str(sum(kinds.values())), *(str(kinds[k]) for k in KINDS), str(funcs), str(mov)])
+        pair = sum(pairs.values()) if node_name == "TOTAL" else pairs[node_name]
+        rows.append(
+            [node_name, str(sum(kinds.values())), *(str(kinds[k]) for k in KINDS), str(funcs), str(mov), str(pair)]
+        )
     widths = [max(len(r[i]) for r in rows) for i in range(len(heads))]
     return [
         f"{r[0]:<{widths[0]}}  " + "  ".join(c.rjust(w) for c, w in zip(r[1:], widths[1:], strict=True)) for r in rows
     ]
+
+
+def format_top_pairs(pairs: Counter[Pair]) -> str:
+    """The most recurring parameter pairs, `root+home 67`, most functions first."""
+    top = sorted(pairs.items(), key=lambda item: (-item[1], item[0]))[:TOP_PAIRS]
+    return "top pairs: " + (", ".join(f"{a}+{b} {n}" for (a, b), n in top) or "none")
 
 
 def main(argv: list[str]) -> int:
@@ -703,12 +742,15 @@ def main(argv: list[str]) -> int:
     root = Path(argv[1]).resolve() if len(argv) > 1 else ROOT
     src = root / "src" / "reporails_cli"
     shape = shape_counts(src)
+    per_node_pairs, top_pairs = pair_counts(src)
     total, movable = movable_counts(typed_build(src, root / "pyproject.toml"), src)
-    print("\n".join(format_table(shape, total, movable)))
+    print("\n".join(format_table(shape, total, movable, per_node_pairs)))
     print(
         "params: object-typed parameters (capitalised annotation name). functions: module-level functions and "
-        "static methods. movable: all parameters plain values, no I/O."
+        "static methods. movable: all parameters plain values, no I/O. pairs: functions (any kind, nested "
+        f"included) taking a parameter pair that at least {RECURRING} functions take."
     )
+    print(format_top_pairs(top_pairs))
     return 0
 
 

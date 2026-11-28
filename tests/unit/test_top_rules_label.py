@@ -23,11 +23,11 @@ class _Result:
     findings: tuple
 
 
-def _render(result: object, width: int, monkeypatch: pytest.MonkeyPatch) -> str:
+def _render(result: _Result, width: int, monkeypatch: pytest.MonkeyPatch) -> str:
     monkeypatch.setattr(scorecard, "get_term_width", lambda: width)
     monkeypatch.setattr(scorecard.console, "width", width)
     with scorecard.console.capture() as cap:
-        scorecard._render_top_rules(RunContext(), result)
+        scorecard._render_top_rules(RunContext(), result.findings)
     return cap.get()
 
 

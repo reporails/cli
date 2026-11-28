@@ -100,7 +100,7 @@ def test_bold_on_a_directive_becomes_italic_and_is_not_reported_again(tmp_path: 
         models=no_models(),
         stamp=MapStamp(),
     )
-    assert not [f for f in run_client_checks(m) if f.check_id == "bold"]
+    assert not [f for f in run_client_checks(m.atoms_by_file) if f.check_id == "bold"]
 
 
 @pytest.mark.unit
@@ -723,7 +723,7 @@ def test_build_ops_keeps_only_the_ops_the_heal_vocabulary_names(
     )
 
     with caplog.at_level("WARNING", logger="reporails_cli.core.heal.keyed"):
-        ops, keys = build_ops(wf, {str(path): []}, tmp_path)
+        ops, keys = build_ops(wf.locations, {str(path): []}, tmp_path)
 
     assert [o.op for o in ops] == ["code"]
     assert keys == {(ops[0].file, 7, None, "code")}
@@ -759,11 +759,11 @@ def test_atoms_of_one_file_spelled_with_and_without_dot_slash_are_planned_togeth
     seen: list[dict[str, int]] = []
 
     def build_ops(
-        _workflow: object, eligible: dict[str, tuple[Atom, ...]], _target: Path
+        _locations: object, eligible: dict[str, tuple[Atom, ...]], _target: Path
     ) -> tuple[list[object], set[object]]:
         seen.append({f: len(a) for f, a in eligible.items()})
         return [], set()
 
     monkeypatch.setattr(keyed, "build_ops", build_ops)
-    keyed._plan_for(ruleset_map, tmp_path, RemediationWorkflow(), {"CLAUDE.md": ([], [])}, {})
+    keyed._plan_for(ruleset_map.atoms_by_file, tmp_path, RemediationWorkflow().locations, {"CLAUDE.md": ([], [])}, {})
     assert seen == [{"CLAUDE.md": 2}]

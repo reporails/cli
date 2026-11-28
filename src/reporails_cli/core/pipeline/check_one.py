@@ -9,6 +9,7 @@ naming why nothing was checked, and words the reply itself; no formatter or inte
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from dataclasses import replace
 from pathlib import Path
 
@@ -59,11 +60,11 @@ logger = logging.getLogger(__name__)
 LocalFindings = tuple[list[LocalFinding], list[LocalFinding], list[LocalFinding]]
 
 
-def rules_missing_message(run: RunContext) -> str:
-    """The sentence for a rules folder with no `core` rules: a broken install or a `framework_path` setting
-    that points at a folder without them."""
+def rules_missing_message(rules_root: Path) -> str:
+    """The sentence for the rules folder `rules_root` with no `core` rules: a broken install or a `framework_path`
+    setting that points at a folder without them."""
     return (
-        f"The rules folder {run.rules_root()} has no `core` rules. The rules ship with the "
+        f"The rules folder {rules_root} has no `core` rules. The rules ship with the "
         "package: reinstall reporails-cli, or, if the config sets `framework_path`, point it "
         "at a folder that holds them or remove the setting."
     )
@@ -251,7 +252,7 @@ def build_scope_map(
         scope.filter_agents,
         daemon=daemon,
         models=models,
-        standalone=standalone_files(scope.left_out.exclusions),
+        standalone=standalone_files(scope.left_out.exclusions.unlisted),
     )
 
 
@@ -269,9 +270,10 @@ def model_refusal(run: RunContext, fetch: HttpGet) -> Refusal | None:
         ensure_models_available,
     )
 
-    if models_present(get_models_path(run)):
+    cache_dir = run.home().cache_dir
+    if models_present(get_models_path(cache_dir)):
         return None
-    if model_fetch.download_in_progress(run):
+    if model_fetch.download_in_progress(cache_dir):
         return Refusal(
             "model_downloading",
             "The model files are still downloading; try again shortly.",
@@ -334,7 +336,7 @@ def scope_for_path(
     `path_not_found`, `unknown_agent`, `empty_project` or a model set that is not ready.
     """
     if not run.is_initialized():
-        return Refusal("rules_missing", rules_missing_message(run))
+        return Refusal("rules_missing", rules_missing_message(run.rules_root()))
     given = Path(path)
     target = given if given.is_file() and given.is_symlink() else given.resolve()
     if not target.exists():
@@ -428,7 +430,7 @@ def _checks_over_pairs(
                     run, ruleset_map, scan_root, agent_files, agent=agent_id, exclusions=exclusions
                 )
             )
-    client_findings = run_client_checks(ruleset_map) if ruleset_map else []
+    client_findings = run_client_checks(ruleset_map.atoms_by_file) if ruleset_map else []
     return m_findings, content_findings, client_findings
 
 
@@ -546,10 +548,10 @@ def check_scope(run: RunContext, scope: Scope, lint: LintService, daemon: Daemon
     return CheckRun(result, funnel_error, ruleset_map, mapper_error, file_score, scope)
 
 
-def file_findings(run: CheckRun, file: Path, anchors: PathAnchors) -> tuple[FindingItem, ...]:
-    """The findings a run reports for `file`, keyed against `anchors` (the run's scan root and the home folder)."""
+def file_findings(findings: Iterable[FindingItem], file: Path, anchors: PathAnchors) -> tuple[FindingItem, ...]:
+    """The `findings` reported for `file`, keyed against `anchors` (the run's scan root and the home folder)."""
     key = path_key(str(file), anchors)
-    return tuple(f for f in run.result.findings if path_key(f.file, anchors) == key)
+    return tuple(f for f in findings if path_key(f.file, anchors) == key)
 
 
 def check_path(

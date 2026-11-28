@@ -59,7 +59,7 @@ def test_a_daemon_forked_during_an_offline_run_serves_with_the_run_it_prepared(m
     monkeypatch.setattr(daemon, "_become_daemon", become_daemon)
     monkeypatch.setattr(daemon, "socket_path", lambda _run: Path(os.devnull + ".none"))
     with run_offline(True):
-        daemon._fork_daemon(None, None, parent_run, new_daemon_run)  # type: ignore[arg-type]
+        daemon._fork_daemon(None, None, parent_run.home().daemon_dir, new_daemon_run)  # type: ignore[arg-type]
     assert seen == ["prepared", "serving"]
     assert served_with == [child_run]
     assert served_with[0] is not parent_run

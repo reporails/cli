@@ -33,7 +33,7 @@ def _heal_authed(run: RunContext, funnel_error: object) -> bool:
     present key authed, exactly as before.
     """
 
-    return heal_signed_in(run, funnel_error.error if isinstance(funnel_error, FunnelError) else None)
+    return heal_signed_in(run.has_api_key(), funnel_error.error if isinstance(funnel_error, FunnelError) else None)
 
 
 def _ensure_model_or_exit(run: RunContext) -> bool:

@@ -19,12 +19,13 @@ from reporails_cli.core.platform.dto.diagnostics import (
     SEVERITY_RANK,
     CrossFileCoordinate,
     CrossFileFinding,
+    FileAnalysis,
     FindingItem,
     FindingSeverity,
     Hint,
     LocalTier,
-    RemediationWorkflow,
     RulesetReport,
+    WorkflowLocation,
     walk_findings,
 )
 from reporails_cli.core.platform.dto.models import LocalFinding
@@ -36,7 +37,7 @@ from reporails_cli.core.platform.utils.utils import path_key
 
 def _collect_server_diagnostics(
     run: RunContext,
-    server_report: RulesetReport,
+    per_file: tuple[FileAnalysis, ...],
     anchors: PathAnchors | None,
 ) -> tuple[list[FindingItem], set[tuple[str, int, str]]]:
     """Extract server diagnostics as FindingItems and build dedup key set.
@@ -52,7 +53,7 @@ def _collect_server_diagnostics(
     items: list[FindingItem] = []
     server_keys: set[tuple[str, int, str]] = set()
     seen: set[tuple[str, int, str, str, str, str, int | None, str | None]] = set()
-    for fa in server_report.per_file:
+    for fa in per_file:
         for diag in fa.diagnostics:
             if not diag.message:
                 diag = replace(diag, message=rule_title(run, diag.rule))
@@ -215,12 +216,12 @@ def collapse_same_secret(result: CombinedResult) -> CombinedResult:
 
 
 def _served_tiers(
-    workflow: RemediationWorkflow, anchors: PathAnchors | None
+    locations: tuple[WorkflowLocation, ...], anchors: PathAnchors | None
 ) -> tuple[dict[tuple[str, str, int], str], dict[tuple[str, str], str]]:
-    """The tiers a workflow serves, by (file, rule, line) and, for a line-0 row, by (file, rule)."""
+    """The tiers a workflow's `locations` serve, by (file, rule, line) and, for a line-0 row, by (file, rule)."""
     exact: dict[tuple[str, str, int], str] = {}
     whole_file: dict[tuple[str, str], str] = {}
-    for location in workflow.locations:
+    for location in locations:
         for served in walk_findings(location.findings):
             if not served.impact_tier:
                 continue
@@ -242,7 +243,7 @@ def stamp_served_tiers(result: CombinedResult, anchors: PathAnchors | None) -> C
     """
     if result.reply.workflow is None:
         return result
-    exact, whole_file = _served_tiers(result.reply.workflow, anchors)
+    exact, whole_file = _served_tiers(result.reply.workflow.locations, anchors)
     stamped = tuple(
         replace(f, impact_tier=tier)
         if not f.impact_tier and (tier := exact.get((f.file, f.rule, f.line)) or whole_file.get((f.file, f.rule)))
@@ -391,7 +392,7 @@ def _merged_items(
     items: list[FindingItem] = []
     server_keys: set[tuple[str, int, str]] = set()
     if server_report is not None:
-        items, server_keys = _collect_server_diagnostics(run, server_report, anchors)
+        items, server_keys = _collect_server_diagnostics(run, server_report.per_file, anchors)
     m_items, m_count = _merge_local_findings(m_probe_findings, server_keys, "m_probe", anchors)
     c_items, c_count = _merge_local_findings(client_check_findings, server_keys, "client_check", anchors)
     items.extend(m_items)

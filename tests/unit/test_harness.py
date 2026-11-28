@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 import pytest
 
 from reporails_cli.core.lint.harness import fixture_mapper
 from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.contract.json_value import JsonValue
 from reporails_cli.core.platform.dto.lint import LintError
 from reporails_cli.core.platform.dto.models import Check, FileTypeDeclaration
 from tests.fake_models import no_models
@@ -56,12 +58,29 @@ def _make_rule_dir(tmp_path: Path, slug: str, frontmatter: str, body: str = "") 
     return rule_dir
 
 
+def _folders(root: Path) -> dict[Path, list[Path]]:
+    """The agent folders found under the rules root `root`, as rule discovery takes them."""
+    return {root: [folder for folder, _ in RunContext().rules().configs_under(root)]}
+
+
+def _agent_args(root: Path, agent: str) -> tuple[str, Path, Iterable[Mapping[str, JsonValue]], list[str]]:
+    """What `load_agent_config` takes for `agent`'s config under the rules root `root`."""
+    run = RunContext()
+    config_path = run.rules().config_path(agent, root)
+    return (
+        agent,
+        config_path,
+        run.rules().file_type_documents(agent, [root]),
+        run.rules().config_at(config_path).excludes,
+    )
+
+
 def _lint(root: Path, **filters: str) -> list[LintError]:
     """Discover the rules under `root` and run the structural lint over them."""
     from reporails_cli.core.lint.harness_discovery import discover_rules
     from reporails_cli.core.lint.harness_quality import lint_rules
 
-    return lint_rules(discover_rules(RunContext(), root, **filters))
+    return lint_rules(discover_rules(_folders(root), **filters))
 
 
 def _make_fixtures(rule_dir: Path, pass_content: str | None, fail_content: str | None) -> None:
@@ -115,7 +134,7 @@ class TestDiscoverRules:
             "category: structure\ntype: mechanical\nlevel: L1\nchecks: []",
         )
 
-        rules = discover_rules(RunContext(), tmp_path)
+        rules = discover_rules(_folders(tmp_path))
         assert len(rules) == 1
         assert rules[0].rule_id == "CORE:S:0001"
         assert rules[0].slug == "test-rule"
@@ -138,7 +157,7 @@ class TestDiscoverRules:
             "category: structure\ntype: mechanical\nlevel: L1\nchecks: []",
         )
 
-        rules = discover_rules(RunContext(), tmp_path, filter_rule="CORE:S:0002")
+        rules = discover_rules(_folders(tmp_path), filter_rule="CORE:S:0002")
         assert len(rules) == 1
         assert rules[0].rule_id == "CORE:S:0002"
 
@@ -154,7 +173,7 @@ class TestDiscoverRules:
             "category: structure\ntype: mechanical\nlevel: L1\nchecks: []",
         )
 
-        rules = discover_rules(RunContext(), tmp_path, excludes=["CLAUDE:*"])
+        rules = discover_rules(_folders(tmp_path), excludes=["CLAUDE:*"])
         assert len(rules) == 0
 
     @pytest.mark.unit
@@ -173,7 +192,7 @@ class TestDiscoverRules:
             "category: structure\ntype: mechanical\nlevel: L1\nchecks: []\n---\n"
         )
 
-        rules = discover_rules(RunContext(), tmp_path)
+        rules = discover_rules(_folders(tmp_path))
         assert len(rules) == 1
         assert rules[0].rule_id == "CLAUDE:S:0004"
 
@@ -202,7 +221,7 @@ class TestLoadAgentConfig:
             "excludes:\n  - CORE:S:0010\n"
         )
 
-        file_types, excludes = load_agent_config(RunContext(), tmp_path, "claude")
+        file_types, excludes = load_agent_config(*_agent_args(tmp_path, "claude"))
         type_names = {ft.name for ft in file_types}
         assert "main" in type_names
         assert excludes == ["CORE:S:0010"]
@@ -218,7 +237,7 @@ class TestLoadAgentConfig:
             "excludes:\n  - CORE:S:0042\n"
         )
 
-        _file_types, excludes = load_agent_config(RunContext(), tmp_path, "generic")
+        _file_types, excludes = load_agent_config(*_agent_args(tmp_path, "generic"))
         assert excludes == ["CORE:S:0042"]
 
     @pytest.mark.unit
@@ -226,7 +245,7 @@ class TestLoadAgentConfig:
     def test_missing_config_returns_empty(self, tmp_path: Path) -> None:
         from reporails_cli.core.lint.harness import load_agent_config
 
-        file_types, excludes = load_agent_config(RunContext(), tmp_path, "nonexistent")
+        file_types, excludes = load_agent_config(*_agent_args(tmp_path, "nonexistent"))
         assert file_types == []
         assert excludes == []
 
@@ -598,7 +617,7 @@ class TestPrefixToAgentMap:
         _make_multi_agent_config(tmp_path, "claude", "CLAUDE", "**/CLAUDE.md")
         _make_multi_agent_config(tmp_path, "codex", "CODEX", "**/AGENTS.md")
 
-        mapping = _build_prefix_to_agent_map(RunContext(), tmp_path)
+        mapping = _build_prefix_to_agent_map(RunContext().rules().configs_under(tmp_path))
         assert mapping == {"CLAUDE": "claude", "CODEX": "codex"}
 
     @pytest.mark.unit
@@ -610,7 +629,7 @@ class TestPrefixToAgentMap:
         config_dir.mkdir(parents=True)
         (config_dir / "config.yml").write_text("agent: generic\nfile_types:\n  main:\n    patterns: ['**/*.md']\n")
 
-        mapping = _build_prefix_to_agent_map(RunContext(), tmp_path)
+        mapping = _build_prefix_to_agent_map(RunContext().rules().configs_under(tmp_path))
         assert mapping == {}
 
     @pytest.mark.unit
@@ -618,7 +637,7 @@ class TestPrefixToAgentMap:
     def test_empty_when_no_agents_dir(self, tmp_path: Path) -> None:
         from reporails_cli.core.lint.harness import _build_prefix_to_agent_map
 
-        assert _build_prefix_to_agent_map(RunContext(), tmp_path) == {}
+        assert _build_prefix_to_agent_map(RunContext().rules().configs_under(tmp_path)) == {}
 
 
 class TestGetRuleAgent:
@@ -1078,7 +1097,7 @@ class TestLoadFailureLint:
 
         self._filter_tree(tmp_path)
 
-        assert [r.rule_id for r in discover_rules(RunContext(), tmp_path, filter_rule="CORE:S:0001")] == ["CORE:S:0001"]
+        assert [r.rule_id for r in discover_rules(_folders(tmp_path), filter_rule="CORE:S:0001")] == ["CORE:S:0001"]
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -1087,7 +1106,7 @@ class TestLoadFailureLint:
 
         self._filter_tree(tmp_path)
 
-        found = discover_rules(RunContext(), tmp_path, filter_rule="CORE:S:0002")
+        found = discover_rules(_folders(tmp_path), filter_rule="CORE:S:0002")
 
         assert [(r.rule_id, r.load_error.endswith("is not UTF-8 text")) for r in found] == [("CORE:S:0002", True)]
         errors = _lint(tmp_path, filter_rule="CORE:S:0002")
@@ -1105,7 +1124,7 @@ class TestLoadFailureLint:
 
         self._filter_tree(tmp_path)
 
-        assert discover_rules(RunContext(), tmp_path, filter_rule="CORE:S:9999") == []
+        assert discover_rules(_folders(tmp_path), filter_rule="CORE:S:9999") == []
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -1358,7 +1377,7 @@ class TestLoadFailureLint:
         bad.mkdir(parents=True)
         (bad / "rule.md").write_bytes(b"---\nid: CORE:S:0001\nnote: caf\xe9\n---\n")
         self._rule(tmp_path, "c", f"id: CORE:S:0002\n{self._FM}severity: high\ninherited: CORE:S:0001", "checks: []\n")
-        rules = discover_rules(RunContext(), tmp_path)
+        rules = discover_rules(_folders(tmp_path))
 
         apply_check_inheritance(rules)
 

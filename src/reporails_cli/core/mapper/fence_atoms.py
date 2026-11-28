@@ -10,7 +10,7 @@ import ast
 import json
 import re
 import tomllib
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 from markdown_it.token import Token
 
@@ -19,9 +19,6 @@ from reporails_cli.core.mapper.charge_floors import _classify_content
 from reporails_cli.core.mapper.markers import strip_markdown_inline
 from reporails_cli.core.mapper.md_parser import file_lines, md_parser, tok_line
 from reporails_cli.core.platform.dto.ruleset import Atom
-
-if TYPE_CHECKING:
-    from reporails_cli.core.platform.config.run_context import RunContext
 
 # The plain form a whole fence kept as one block carries in place of its words:
 # `code_block`, or `code_block:<lang>` for a tagged fence.
@@ -167,7 +164,7 @@ def _fence_directive_atoms(
     current_heading: str,
     *,
     atoms: list[Atom],
-    run: RunContext,
+    cache_dir: Path,
 ) -> int | None:
     """Read a fence's lines and, when any line is a charged instruction, append
     one atom per content line (each keeping the `code_block` format) and return
@@ -197,7 +194,7 @@ def _fence_directive_atoms(
                 plain,
                 "code_block",
                 content_line + idx,
-                run,
+                cache_dir,
                 pos_idx=pos_idx,
                 current_heading=current_heading,
                 precomputed=verdict,
@@ -214,7 +211,7 @@ def _process_fence(
     current_heading: str,
     *,
     atoms: list[Atom],
-    run: RunContext,
+    cache_dir: Path,
 ) -> int:
     """Decide how one fence contributes atoms. A block whose tag declares code, or
     whose untagged body parses as code, reads as shell, or is a markdown document
@@ -229,7 +226,7 @@ def _process_fence(
         and not _fence_looks_like_shell(content)
         and not _fence_is_markdown_sample(content)
     ):
-        advanced = _fence_directive_atoms(tok, line_offset, pos_idx, current_heading, atoms=atoms, run=run)
+        advanced = _fence_directive_atoms(tok, line_offset, pos_idx, current_heading, atoms=atoms, cache_dir=cache_dir)
         if advanced is not None:
             return advanced
     atoms.append(_make_fence_atom(tok, line_offset))

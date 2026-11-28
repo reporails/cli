@@ -15,7 +15,7 @@ from reporails_cli.core.heal.preservation import check_rewrite, failed_checks, t
 from reporails_cli.core.lint.suppression import finding_surface
 from reporails_cli.core.platform.contract.environment import EnvironmentFor
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue, as_int
-from reporails_cli.core.platform.dto.diagnostics import RemediationWorkflow, walk_findings
+from reporails_cli.core.platform.dto.diagnostics import WorkflowLocation, walk_findings
 from reporails_cli.core.platform.dto.discovery import AgentSurfaceTables
 from reporails_cli.core.platform.dto.heal import KeyedResult, WriteScope
 from reporails_cli.core.platform.dto.heal_plan import Edit, HealOp, Plan, PlanOp, is_heal_op
@@ -79,15 +79,15 @@ def heal_op(op: object, rule: str) -> HealOp | None:
 
 
 def build_ops(
-    workflow: RemediationWorkflow,
+    locations: Sequence[WorkflowLocation],
     atoms_by_file: Mapping[str, Sequence[Atom]],
     target: Path,
 ) -> tuple[list[PlanOp], set[tuple[str, int, int | None, str]]]:
-    """The ops of the workflow: every finding, member and relation that carries an `op`, as the server sent it,
-    and their keys (the places a decision may be asked)."""
+    """The ops of the workflow's `locations`: every finding, member and relation that carries an `op`, as the
+    server sent it, and their keys (the places a decision may be asked)."""
     resolve = mapped_path_resolver(atoms_by_file, target)
     ops: list[PlanOp] = []
-    for loc in workflow.locations:
+    for loc in locations:
         for f in walk_findings(loc.findings):
             file = resolve(f.file)
             op = heal_op(f.op, f.rule)
@@ -146,15 +146,15 @@ def _readable(path: Path) -> tuple[list[str], list[str]] | None:
 
 
 def _plan_for(
-    ruleset_map: RulesetMap,
+    atoms_by_file: Mapping[str, Sequence[Atom]],
     target: Path,
-    workflow: RemediationWorkflow,
+    locations: Sequence[WorkflowLocation],
     raw: Mapping[str, tuple[list[str], list[str]]],
     sup: Mapping[str, set[int]],
 ) -> tuple[Plan, set[tuple[str, int, int | None, str]]]:
     """The plan for the eligible files `raw` holds, and the keys of the places a decision may be asked."""
-    eligible = {f: a for f, a in ruleset_map.atoms_by_file.items() if f in raw}
-    ops, workflow_keys = build_ops(workflow, eligible, target)
+    eligible = {f: a for f, a in atoms_by_file.items() if f in raw}
+    ops, workflow_keys = build_ops(locations, eligible, target)
     ops = drop_suppressed_ops((o for o in ops if o.file in raw), sup)
     plan = drop_suppressed_edits(build_plan(ops, eligible, {f: r[0] for f, r in raw.items()}, _partners(eligible)), sup)
     return plan, workflow_keys
@@ -163,7 +163,7 @@ def _plan_for(
 def keyed_heal(
     ruleset_map: RulesetMap,
     target: Path,
-    workflow: RemediationWorkflow,
+    locations: Sequence[WorkflowLocation],
     *,
     dry_run: bool,
     scope: WriteScope,
@@ -175,13 +175,13 @@ def keyed_heal(
     departs from its plan (a re-map of the touched files is read; `dry_run` writes and checks nothing)."""
     result = KeyedResult()
     raw, sup = _eligible(ruleset_map.atoms_by_file, scope.allowed_files, scope.suppressed or {}, surface_tables)
-    plan, decision_keys = _plan_for(ruleset_map, target, workflow, raw, sup)
+    plan, decision_keys = _plan_for(ruleset_map.atoms_by_file, target, locations, raw, sup)
     result.decisions = [
         {"file": s.file, "line": s.line, "op": s.op, "rule": s.rule}
         for s in plan.slots
         if (s.file, s.line, s.pi, s.op) in decision_keys
     ]
-    originals = {} if dry_run else _write(plan, raw)
+    originals = {} if dry_run else _write(plan.edits, raw)
     result.put_back = (
         _put_back(
             plan,
@@ -222,12 +222,12 @@ def _eligible(
     return raw, sup
 
 
-def _write(plan: Plan, raw: Mapping[str, tuple[list[str], list[str]]]) -> dict[str, bytes]:
+def _write(edits: Sequence[Edit], raw: Mapping[str, tuple[list[str], list[str]]]) -> dict[str, bytes]:
     """Write each file's edits; the original bytes of every file written."""
     originals: dict[str, bytes] = {}
-    for file in sorted({e.file for e in plan.edits}):
+    for file in sorted({e.file for e in edits}):
         lines, endings = raw[file]
-        body, where = apply_edits(lines, [e for e in plan.edits if e.file == file])
+        body, where = apply_edits(lines, [e for e in edits if e.file == file])
         originals[file] = read_file_bytes(Path(file))
         write_bytes(Path(file), _text(lines, endings, body, where).encode("utf-8"))
     return originals

@@ -261,7 +261,7 @@ def _decode_logits_batch(
     if not texts:
         return []
     enc_a, enc_b = models.charge_encoders(run)
-    head_a, head_b = _head_a_path(run), _head_b_path(run)
+    head_a, head_b = _head_a_path(run.home().cache_dir), _head_b_path(run.home().cache_dir)
     models.head_session(head_a, run)
     models.head_session(head_b, run)
     buckets, slot = enc_a.plan_buckets(texts, _BUCKET_SIZE)
@@ -291,7 +291,13 @@ def _decode_logits_batch(
         if progress is not None:
             progress(finished, total)
 
-    flat = [d for part in run_buckets(encode_pool_workers(run), [_task(b) for b in buckets], _done) for d in part]
+    flat = [
+        d
+        for part in run_buckets(
+            encode_pool_workers(run.environment().encode_workers), [_task(b) for b in buckets], _done
+        )
+        for d in part
+    ]
     return [flat[i] for i in slot]
 
 

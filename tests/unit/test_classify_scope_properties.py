@@ -27,7 +27,10 @@ def test_scope_vcs_reaches_classified_files(tmp_path: Path) -> None:
     local.write_text("{}\n")
 
     classified = classify_files(
-        tmp_path, [claude_md, settings, local], load_file_types(RunContext(), "claude"), RunContext()
+        tmp_path,
+        [claude_md, settings, local],
+        load_file_types(RunContext().rules().file_type_documents("claude"), "claude"),
+        RunContext(),
     )
 
     vcs = {cf.path.name: cf.properties.get("vcs") for cf in classified}
@@ -41,7 +44,9 @@ def test_scope_in_a_subfolder_leaves_the_other_properties_alone(tmp_path: Path) 
     rule.parent.mkdir(parents=True)
     rule.write_text("# Rule\n\nUse tabs.\n")
 
-    (cf,) = classify_files(tmp_path, [rule], load_file_types(RunContext(), "claude"), RunContext())
+    (cf,) = classify_files(
+        tmp_path, [rule], load_file_types(RunContext().rules().file_type_documents("claude"), "claude"), RunContext()
+    )
 
     assert cf.file_type == "rules"
     assert cf.properties.get("scope") == "path_scoped"
@@ -82,7 +87,12 @@ def test_project_added_pattern_file_is_committed(tmp_path: Path) -> None:
     extra.write_text("# Team\n\nUse tabs.\n")
     config = ProjectConfig(surfaces={"claude.main": {"include": ["docs/team.md"]}})
 
-    classified = classify_files(tmp_path, [extra], load_file_types(RunContext(), "claude", config=config), RunContext())
+    classified = classify_files(
+        tmp_path,
+        [extra],
+        load_file_types(RunContext().rules().file_type_documents("claude"), "claude", config=config),
+        RunContext(),
+    )
 
     assert [(cf.file_type, cf.properties.get("vcs")) for cf in classified] == [("main", "committed")]
 
@@ -95,7 +105,10 @@ def test_codex_fallback_filename_is_committed(tmp_path: Path) -> None:
     config = ProjectConfig(agents={"codex": {"fallback_filenames": ["TEAM.md"]}})
 
     classified = classify_files(
-        tmp_path, [fallback], load_file_types(RunContext(), "codex", config=config), RunContext()
+        tmp_path,
+        [fallback],
+        load_file_types(RunContext().rules().file_type_documents("codex"), "codex", config=config),
+        RunContext(),
     )
 
     assert [(cf.file_type, cf.properties.get("vcs")) for cf in classified] == [("main", "committed")]
@@ -104,7 +117,7 @@ def test_codex_fallback_filename_is_committed(tmp_path: Path) -> None:
 @pytest.mark.unit
 @pytest.mark.subsys_classify
 def test_scope_holding_a_pattern_tells_the_plugin_scope_from_the_project_scope() -> None:
-    spec = load_config_file_types(RunContext(), "claude")["plugins"]
+    spec = load_config_file_types(RunContext().rules().file_type_documents("claude"))["plugins"]
 
     project = scope_holding_pattern(spec, ".claude-plugin/plugin.json")
     below_root = scope_holding_pattern(spec, "<.claude-plugin/plugin.json>/.claude-plugin/plugin.json")
@@ -137,7 +150,7 @@ def test_project_added_pattern_file_git_ignores_is_gitignored(tmp_path: Path) ->
     classified = classify_files(
         tmp_path,
         [extra, kept],
-        load_file_types(RunContext(), "claude", config=config),
+        load_file_types(RunContext().rules().file_type_documents("claude"), "claude", config=config),
         RunContext(),
         git_ignored=_Ignores(extra),
     )
@@ -155,7 +168,11 @@ def test_scope_declared_committed_becomes_gitignored_when_git_ignores_the_file(t
     claude_md.write_text("# Project\n\nUse tabs.\n")
 
     (cf,) = classify_files(
-        tmp_path, [claude_md], load_file_types(RunContext(), "claude"), RunContext(), git_ignored=_Ignores(claude_md)
+        tmp_path,
+        [claude_md],
+        load_file_types(RunContext().rules().file_type_documents("claude"), "claude"),
+        RunContext(),
+        git_ignored=_Ignores(claude_md),
     )
 
     assert cf.properties.get("vcs") == "gitignored"
@@ -176,7 +193,11 @@ def test_scope_declared_external_stays_external_even_when_listed_as_ignored(
     project.mkdir()
 
     (cf,) = classify_files(
-        project, [user_md], load_file_types(RunContext(), "claude"), RunContext(), git_ignored=_Ignores(user_md)
+        project,
+        [user_md],
+        load_file_types(RunContext().rules().file_type_documents("claude"), "claude"),
+        RunContext(),
+        git_ignored=_Ignores(user_md),
     )
 
     assert cf.properties.get("vcs") == "external"

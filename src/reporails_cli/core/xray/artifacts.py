@@ -250,10 +250,10 @@ def build_artifacts(
     )
 
 
-def peek_text(item: ArtifactFile, root: Path, expand_user: Callable[[str], str]) -> XrayPeek | None:
-    """The text of a listed file cut at `PEEK_LIMIT` characters, whether it was cut, and the text split into its
-    frontmatter block and what follows; None when the path is not a readable file."""
-    path = Path(real_path(item.path, root, expand_user))
+def peek_text(item_path: str, root: Path, expand_user: Callable[[str], str]) -> XrayPeek | None:
+    """The text of the listed file at `item_path` cut at `PEEK_LIMIT` characters, whether it was cut, and the text
+    split into its frontmatter block and what follows; None when the path is not a readable file."""
+    path = Path(real_path(item_path, root, expand_user))
     try:
         if not path.is_file():
             return None

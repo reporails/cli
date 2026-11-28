@@ -49,6 +49,8 @@ from reporails_cli.core.platform.utils.file_read import read_file_text
 from reporails_cli.core.platform.utils.utils import compact_json
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from reporails_cli.core.platform.config.run_context import RunContext
 
 logger = logging.getLogger(__name__)
@@ -159,7 +161,7 @@ class MapCache:
         cache.load()
         entry = cache.get("sha256:abc...")
         if entry is None:
-            atoms = tokenize(content, run)
+            atoms = tokenize(content, run.home().cache_dir)
             cache.put(content_hash, CachedFileEntry([...]))
         cache.enforce_cap()
         cache.save()
@@ -305,7 +307,7 @@ class MapCache:
         """
         entry = self._entries.get(chash)
         if entry is not None:
-            entry.last_used = _now_iso(self._run)
+            entry.last_used = _now_iso(self._run.now())
             return entry
         path = self._shard_path(chash)
         try:
@@ -318,12 +320,12 @@ class MapCache:
         self._entries[chash] = entry
         with contextlib.suppress(OSError):
             path.touch()
-        entry.last_used = _now_iso(self._run)
+        entry.last_used = _now_iso(self._run.now())
         return entry
 
     def put(self, chash: str, entry: CachedFileEntry) -> None:
         """Store atoms for a content hash and write its shard immediately."""
-        entry.last_used = _now_iso(self._run)
+        entry.last_used = _now_iso(self._run.now())
         self._entries[chash] = entry
         if self._write_shard(chash, _shard_payload(entry)):
             self._pending.discard(chash)
@@ -415,9 +417,9 @@ def _used_since(folder: Path, cutoff: float) -> bool:
         return True  # unreadable: leave it alone
 
 
-def _now_iso(run: RunContext) -> str:
-    """The run's current UTC time as a compact ISO string."""
-    return run.now().strftime("%Y%m%dT%H%M%S")
+def _now_iso(now: datetime) -> str:
+    """`now` as a compact ISO string."""
+    return now.strftime("%Y%m%dT%H%M%S")
 
 
 def atoms_to_dicts(atoms: list[Atom]) -> list[JsonObject]:

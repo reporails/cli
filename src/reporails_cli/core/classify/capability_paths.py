@@ -13,7 +13,7 @@ in this module.
 from __future__ import annotations
 
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 
 from reporails_cli.core.classify import classify_files, load_file_types, location_matches_mode
@@ -25,15 +25,19 @@ from reporails_cli.core.discovery.plugin_roots import expand_plugin_patterns
 from reporails_cli.core.discovery.read_gates import apply_read_gate
 from reporails_cli.core.discovery.walk import Pruner, safe_resolve, walk_glob_matches
 from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.contract.json_value import JsonValue
 from reporails_cli.core.platform.dto.discovery import RunExclusions
 from reporails_cli.core.platform.dto.models import FileTypeDeclaration
 from reporails_cli.core.platform.dto.results import ProjectConfig
 from reporails_cli.core.platform.utils.utils import is_rooted_pattern
 
 
-def available_capabilities(run: RunContext, agent: str, config: ProjectConfig | None) -> list[str]:
-    """Return capability names the given agent declares in its config.yml, with the project's `config` applied."""
-    return [decl.name for decl in load_file_types(run, agent, config=config)]
+def available_capabilities(
+    documents: Iterable[Mapping[str, JsonValue]], agent: str, config: ProjectConfig | None
+) -> list[str]:
+    """Return capability names the given agent declares in its config.yml `documents`, with the project's `config`
+    applied."""
+    return [decl.name for decl in load_file_types(documents, agent, config=config)]
 
 
 def canonicalize_capability(run: RunContext, arg: str, agent: str, config: ProjectConfig | None) -> str | None:
@@ -53,7 +57,7 @@ def canonicalize_capability(run: RunContext, arg: str, agent: str, config: Proje
     vocab = run.capabilities().vocabulary()
     if arg in vocab.virtual:
         return "referenced"
-    decls = available_capabilities(run, agent, config)
+    decls = available_capabilities(run.rules().file_type_documents(agent), agent, config)
     if arg in decls:
         return arg
     fold = vocab.fold.get(arg)
@@ -177,7 +181,7 @@ def capability_declared(run: RunContext, capability: str, agent: str, config: Pr
     vocab = run.capabilities().vocabulary()
     if capability in vocab.virtual:
         return True
-    decls = available_capabilities(run, agent, config)
+    decls = available_capabilities(run.rules().file_type_documents(agent), agent, config)
     if capability in decls:
         return True
     fold = vocab.fold.get(capability)
@@ -223,7 +227,7 @@ def list_capability_targets(
     seen: set[Path] = set()
     config = run.project_config(project_root)
     for ft_name in _resolve_fold(run, agent, capability, config):
-        decl = _find_declaration(run, agent, ft_name, config)
+        decl = _find_declaration(run.rules().file_type_documents(agent), agent, ft_name, config)
         if decl is None:
             continue
         if _is_user_scope_memory(ft_name, decl.patterns):
@@ -256,7 +260,7 @@ def _list_referenced_targets(run: RunContext, agent: str, project_root: Path, ex
     if discovered is None:
         return []
     instruction_files = [f for f in discovered[0] if not leaves_out(exclusions, f)]
-    file_types = load_file_types(run, agent, config=run.project_config(project_root))
+    file_types = load_file_types(run.rules().file_type_documents(agent), agent, config=run.project_config(project_root))
     classified = classify_files(
         project_root,
         instruction_files,
@@ -270,7 +274,7 @@ def _list_referenced_targets(run: RunContext, agent: str, project_root: Path, ex
 
 def _resolve_fold(run: RunContext, agent: str, capability: str, config: ProjectConfig) -> tuple[str, ...]:
     """Return the fold tuple for `capability`, restricted to declared types."""
-    decls = available_capabilities(run, agent, config)
+    decls = available_capabilities(run.rules().file_type_documents(agent), agent, config)
     fold = run.capabilities().vocabulary().fold.get(capability)
     if fold is None:
         return (capability,) if capability in decls else ()
@@ -328,12 +332,12 @@ def resolve_capability(
 
 
 def _find_declaration(
-    run: RunContext,
+    documents: Iterable[Mapping[str, JsonValue]],
     agent: str,
     capability: str,
     config: ProjectConfig,
 ) -> FileTypeDeclaration | None:
-    for decl in load_file_types(run, agent, config=config):
+    for decl in load_file_types(documents, agent, config=config):
         if decl.name == capability:
             return decl
     return None
@@ -381,7 +385,7 @@ def _glob_patterns(
     out: list[Path] = []
     for pattern in expanded:
         for path in sorted(walk_glob_matches(project_root, pattern, skip)):
-            if decl is not None and not location_matches_mode(path, decl, {project_root}, pattern):
+            if decl is not None and not location_matches_mode(path, decl.properties, {project_root}, pattern):
                 continue
             resolved = safe_resolve(path)
             if resolved in seen_resolved:

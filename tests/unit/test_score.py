@@ -243,7 +243,7 @@ class TestLinkedFileSurfaces:
         result = self._result(("docs/imp.md", 6.0), ("docs/ref.md", 5.0))
         groups = build_file_groups(
             agent_surface_tables(RunContext()),
-            result,
+            result.findings,
             PathAnchors(_ROOT, (_HOME,)),
             file_type_by_path={"docs/imp.md": "generic", "docs/ref.md": "referenced"},
         )

@@ -17,7 +17,7 @@ _TERMS = ["Description", "About", "Overview"]
 
 
 def _found(md: str) -> bool:
-    atoms = tokenize(md, RunContext())
+    atoms = tokenize(md, RunContext().home().cache_dir)
     for a in atoms:
         a.file_path = "CLAUDE.md"
     rm = RulesetMap(

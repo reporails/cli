@@ -108,9 +108,12 @@ def test_batched_charge_groups_byte_identical_to_per_file(deterministic_ort: Non
     files = sorted(_CORPUS.glob("*.md"))
     assert len(files) >= 4, "fixture corpus must span several files"
 
-    per_file = [apply_multislot(list(tokenize(f.read_text(), RunContext())), no_models(), RunContext()) for f in files]
+    per_file = [
+        apply_multislot(list(tokenize(f.read_text(), RunContext().home().cache_dir)), no_models(), RunContext())
+        for f in files
+    ]
     batched = apply_multislot_groups(
-        [list(tokenize(f.read_text(), RunContext())) for f in files], no_models(), RunContext()
+        [list(tokenize(f.read_text(), RunContext().home().cache_dir)) for f in files], no_models(), RunContext()
     )
 
     assert sum(len(g) for g in batched) > 20

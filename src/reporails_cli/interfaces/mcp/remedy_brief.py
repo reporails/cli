@@ -202,7 +202,7 @@ def _partner_atoms(ops: list[PlanOp], anchors: PathAnchors, maps: list[RulesetMa
             continue
         abs_name = str(resolve_from_root(file, anchors))
         for ruleset_map in maps:
-            found = atoms_at(atoms_for_file(ruleset_map, abs_name), line, None)
+            found = atoms_at(atoms_for_file(ruleset_map.atoms_by_file, abs_name), line, None)
             if found:
                 out[(file, line)] = found[0]
                 break
@@ -378,7 +378,7 @@ def _guides(run: RunContext, rule_ids: set[str]) -> dict[str, dict[str, str]]:
     out: dict[str, dict[str, str]] = {}
     for rule_id in sorted(rule_ids):
         rule = find_rule_by_id(run, rule_id)
-        examples = load_rule_examples(rule) if rule is not None else {}
+        examples = load_rule_examples(rule.md_path) if rule is not None else {}
         out[rule_id] = {"title": rule_title(run, rule_id), **{kind: examples.get(kind) or "" for kind in EXAMPLE_KINDS}}
     return out
 
@@ -432,7 +432,7 @@ def _brief_plan(
     partners = _partner_atoms(
         ops, anchors, [m for m in (project_map, *(f.ruleset_map for f in built)) if m is not None]
     )
-    atoms_by_file = {str(f.abs_file): atoms_for_file(f.ruleset_map, str(f.abs_file)) for f in built}
+    atoms_by_file = {str(f.abs_file): atoms_for_file(f.ruleset_map.atoms_by_file, str(f.abs_file)) for f in built}
     return _with_held_plans(
         drop_suppressed_edits(
             build_plan([o for o in ops if o.file not in held], atoms_by_file, lines_by_file, partners), suppressed

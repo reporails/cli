@@ -29,7 +29,7 @@ from reporails_cli.core.mapper.classify_lexicon import (
     SCOPE_PREPOSITIONS,
     words_of,
 )
-from reporails_cli.core.platform.dto.heal import Pair
+from reporails_cli.core.platform.dto.heal import Pair, SnapshotAtom
 
 # One word an instruction covers: the word, whether a comma follows it, the slot it sits in, and
 # whether it is the author's prose (a word of a named construct is not).
@@ -183,13 +183,13 @@ def names_a_place(covered: Covered, at: int) -> bool:
     return False
 
 
-def _slot_replaced(covered: Covered, p: Pair, gained: list[int], slot: str) -> set[int]:
+def _slot_replaced(covered: Covered, old: SnapshotAtom, gained: list[int], slot: str) -> set[int]:
     """The gained words of one slot of the rewrite, when the slot no longer holds a content word or a
-    preposition the same slot of the author's instruction had."""
+    preposition the same slot of the author's instruction `old` had."""
     here = {w for w, _comma, name, _prose in covered if name == slot}
     gone = [
         w
-        for w in slot_words(p.old, slot)
+        for w in slot_words(old, slot)
         if (is_content_word(w) or w in PHRASE_PREPOSITIONS) and not word_forms(w) & here
     ]
     return {i for i in gained if covered[i][2] == slot} if gone else set()
@@ -202,7 +202,7 @@ def replaced(covered: Covered, p: Pair, gained: list[int]) -> set[int]:
     output` -> `against the drafted release notes`), the slot's new words reword it."""
     if p.new.charge_value <= 0:
         return set()
-    return _slot_replaced(covered, p, gained, "object") | _slot_replaced(covered, p, gained, "scope")
+    return _slot_replaced(covered, p.old, gained, "object") | _slot_replaced(covered, p.old, gained, "scope")
 
 
 def _phrases_after(
@@ -226,13 +226,13 @@ def _phrases_after(
     return out
 
 
-def fresh_place(p: Pair, covered: Covered) -> bool:
+def fresh_place(old: SnapshotAtom, covered: Covered) -> bool:
     """Whether the rewrite stands the instruction in a place (`in`, `on`, `at`, ...) built from words
     the author's instruction used but never in a prepositional phrase (`send the summary` -> `send the
     summary in that report`, where `report` was an object): the instruction no longer covers every
     place."""
     # A one-word construct (`try`) is a word of the author's prose; a longer one (`src/lint.toml`) is not.
-    old_tokens = blank_named(p.old.plain_text, [t for t in p.old.named_tokens if len(words_of(t)) > 1]).split()
+    old_tokens = blank_named(old.plain_text, [t for t in old.named_tokens if len(words_of(t)) > 1]).split()
     old_words = [w for t in old_tokens for w in words_of(t)]
     old_commas = [t.endswith(",") for t in old_tokens for _w in words_of(t)]
     placed = {w for phrase in _phrases_after(old_words, PHRASE_PREPOSITIONS, old_commas) for w in phrase}

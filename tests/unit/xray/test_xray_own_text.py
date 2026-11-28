@@ -59,7 +59,7 @@ def _session(
     path = tmp_path / f"{SESSION}.jsonl"
     path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
     session = XraySession(tmp_path, path)
-    session.refresh(RunContext())
+    session.refresh(RunContext().now())
     session.view(RunContext(), {}, XrayCheck("running", None), "newest")
     return session
 

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 
-from reporails_cli.core.platform.dto.results import AgentConfig, HookEntry
+from reporails_cli.core.platform.dto.results import HookEntry
 
 # The tools heal reads and writes files with; a hook on `MultiEdit` intercepts an edit.
 HEAL_TOOLS: tuple[str, ...] = ("Read", "Edit", "Write")
@@ -46,14 +46,13 @@ def matcher_selects(matcher: str, tool: str, event: str) -> bool:
         return False
 
 
-def intercepted_tools(hook: HookEntry, config: AgentConfig) -> tuple[str, ...]:
+def intercepted_tools(hook: HookEntry, intercept_events: dict[str, tuple[str, ...]]) -> tuple[str, ...]:
     """The tools of Read, Edit and Write that `hook` can intercept; empty when it cannot intercept any.
 
-    `config` is the hook's own agent: its `intercept_events` name the events that gate file tools.
+    `intercept_events` is the hook's own agent's table of the events that gate file tools, each with the tools it
+    gates.
     """
-    gated = next(
-        (tools for event, tools in config.intercept_events.items() if event.casefold() == hook.event.casefold()), ()
-    )
+    gated = next((tools for event, tools in intercept_events.items() if event.casefold() == hook.event.casefold()), ())
     reachable = tuple(tool for tool in HEAL_TOOLS if tool in gated)
     covered = {edit for name, edit in _TOOL_NAMES.items() if matcher_selects(hook.matcher, name, hook.event)}
     return tuple(tool for tool in reachable if tool in covered)

@@ -20,7 +20,7 @@ from reporails_cli.core.discovery.agent_config import (
     load_config_file_types,
 )
 from reporails_cli.core.discovery.exclusions import covers
-from reporails_cli.core.discovery.external_patterns import external_anchor, resolve_external_pattern
+from reporails_cli.core.discovery.external_patterns import anchor_head, external_anchor, resolve_external_pattern
 from reporails_cli.core.discovery.file_aliases import spelling_rank
 from reporails_cli.core.discovery.plugin_roots import expand_plugin_patterns
 from reporails_cli.core.discovery.project_root import resolve_project_root, user_level_agent_dir
@@ -131,14 +131,14 @@ def claude_project_folder_name(project_root: Path) -> str:
     return re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(project_root))
 
 
-def claude_projects_dir(run: RunContext) -> Path:
-    """`~/.claude/projects/`, the folder that holds one folder per project Claude Code ran in."""
-    return run.home().user_home / ".claude" / "projects"
+def claude_projects_dir(user_home: Path) -> Path:
+    """`.claude/projects/` under `user_home`, the folder that holds one folder per project Claude Code ran in."""
+    return user_home / ".claude" / "projects"
 
 
-def claude_project_dir(run: RunContext, project_root: Path) -> Path:
-    """The folder under `~/.claude/projects/` that holds a project's transcripts and auto memory."""
-    return claude_projects_dir(run) / claude_project_folder_name(project_root)
+def claude_project_dir(user_home: Path, project_root: Path) -> Path:
+    """The folder under `user_home`'s `.claude/projects/` that holds a project's transcripts and auto memory."""
+    return claude_projects_dir(user_home) / claude_project_folder_name(project_root)
 
 
 def is_memory_recall_entry(file_type: str, filename: str) -> bool:
@@ -316,16 +316,13 @@ def glob_file_type_patterns(
 def _glob_external(run: RunContext, pattern: str, target: Path, found: list[Path], exclusions: RunExclusions) -> None:
     """Resolve an external path pattern (~/... or /absolute/...), walking only below its literal folders
     and skipping the run's excluded folders."""
-    resolved = resolve_external_pattern(run, pattern, claude_project_folder_name(target))
+    account = run.claude().claude_synced_account_folder()
+    resolved = resolve_external_pattern(pattern, claude_project_folder_name(target), account)
     if resolved is None:
         return
-    anchor, glob_below = external_anchor(run, resolved)
+    anchor, glob_below = external_anchor(resolved, Path(run.expand_user(anchor_head(resolved))))
     if glob_below:
-        found.extend(
-            walk_glob_matches(
-                anchor, glob_below, OwnAccountOnly(exclusions, run.claude().claude_synced_account_folder())
-            )
-        )
+        found.extend(walk_glob_matches(anchor, glob_below, OwnAccountOnly(exclusions, account)))
 
 
 def _glob_directory_entries(
@@ -349,7 +346,9 @@ def _glob_directory_entries(
     """
     dir_pattern = pattern.rstrip("/")
     if is_rooted_pattern(dir_pattern):
-        resolved = resolve_external_pattern(run, dir_pattern, claude_project_folder_name(target))
+        resolved = resolve_external_pattern(
+            dir_pattern, claude_project_folder_name(target), run.claude().claude_synced_account_folder()
+        )
         if resolved is None:
             return
         for d in glob_folders(Path(run.expand_user(resolved)).as_posix()):
@@ -483,7 +482,7 @@ def discover_ungated(
     but before the agent's read gate narrows them. Every path is kept under its own name, whatever it
     links to. A repo-scoped run drops the user and managed patterns; with `repo_scoped` false they stay,
     and each plugin component pattern also resolves against the `installed_plugins` roots."""
-    file_types = load_config_file_types(run, agent_id) or {}
+    file_types = load_config_file_types(run.rules().file_type_documents(agent_id)) or {}
     scope = _agent_scope(
         run,
         target,
@@ -521,7 +520,7 @@ def discover_from_config(
     Returns (instruction_files, rule_files, config_files) or None if
     no config.yml is available for this agent.
     """
-    file_types = load_config_file_types(run, agent_id)
+    file_types = load_config_file_types(run.rules().file_type_documents(agent_id))
     if file_types is None:
         return None
 

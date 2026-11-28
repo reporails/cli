@@ -171,7 +171,7 @@ def _classify_agent_files(
 ) -> list[ClassifiedFile]:
     """Classify `instruction_files` with `agent`'s file types, link-reached generic files included when
     the project's `config` turns `generic_scanning` on; a file `git_ignored` lists reads `vcs: gitignored`."""
-    file_types = load_file_types(run, agent or "generic", config=config)
+    file_types = load_file_types(run.rules().file_type_documents(agent or "generic"), agent or "generic", config=config)
     return classify_files(
         project_dir,
         instruction_files,

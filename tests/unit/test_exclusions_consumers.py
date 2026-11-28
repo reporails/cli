@@ -72,7 +72,7 @@ def test_section_suggestions_classify_only_the_checked_set(tmp_path: Path, monke
     from reporails_cli.interfaces.cli.heal import _collect_section_suggestions
 
     project = _gs_project(tmp_path)
-    exclusions = load_run_exclusions(RunContext(), project)
+    exclusions = load_run_exclusions(RunContext().project_config(project), project)
     seen: list[list[ClassifiedFile]] = []
     monkeypatch.setattr(
         heal_cli, "suggest_missing_sections", lambda _v, _t, classified, _r: seen.append(classified) or []
@@ -96,7 +96,7 @@ def test_section_suggestions_classify_only_the_checked_set(tmp_path: Path, monke
 def test_the_heal_pass_receives_the_run_exclusions(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     from reporails_cli.interfaces.cli import check_flow
 
-    exclusions = load_run_exclusions(RunContext(), tmp_path)
+    exclusions = load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
     seen: list[Any] = []
     monkeypatch.setattr(check_flow, "_run_heal_pass", lambda *a, **k: seen.append(a[1].exclusions))
     path = tmp_path / "CLAUDE.md"

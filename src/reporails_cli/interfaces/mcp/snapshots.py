@@ -207,7 +207,7 @@ def check_conformance(
     if snap is None or plan is None:
         return None
     key = snap.file_path
-    atoms = atoms_for_file(ruleset_map, key) if ruleset_map is not None else []
+    atoms = atoms_for_file(ruleset_map.atoms_by_file, key) if ruleset_map is not None else []
     found = check_plan(plan, {key: split_lines(snap.text)[0]}, {key: split_lines(new_text)[0]}, {key: atoms})
     deviations: list[JsonValue] = [
         {

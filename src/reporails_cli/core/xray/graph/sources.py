@@ -88,6 +88,14 @@ def _unrecorded_kinds(records: Sequence[EventRecord]) -> frozenset[SourceKind]:
     return frozenset() if any(record.event == "instruction_load" for record in records) else frozenset({"instructions"})
 
 
+def _first_by_id(entries: Sequence[SourceEntry]) -> dict[str, SourceEntry]:
+    """Each source by its id; when two share one, the first of the listing."""
+    by_id: dict[str, SourceEntry] = {}
+    for entry in entries:
+        by_id.setdefault(entry.id, entry)
+    return by_id
+
+
 def build_sources(
     run: RunContext, artifacts: Sequence[XrayArtifact], records: Sequence[EventRecord], frame: Frame
 ) -> SourceTable:
@@ -129,14 +137,23 @@ def build_sources(
         if real_path(path, frame.root, frame.expand_user) in by_real
     }
     entries.extend(mcp_sources(records, frame))
-    entries.extend(hook_sources(run, records, artifacts, frame))
-    return SourceTable(tuple(entries), frame.root, frame.expand_user, by_real, by_run, _unrecorded_kinds(records))
+    entries.extend(hook_sources(run.claude().hooks_switch(frame.root), records, artifacts, frame))
+    return SourceTable(
+        tuple(entries),
+        frame.root,
+        frame.expand_user,
+        by_real,
+        by_run,
+        _first_by_id(entries),
+        _unrecorded_kinds(records),
+    )
 
 
-def ran_sources(records: Sequence[EventRecord], table: SourceTable) -> set[str]:
-    """The ids of the skill and command sources any agent ran, a forked run included."""
+def ran_sources(records: Sequence[EventRecord], by_run: Mapping[str, str]) -> set[str]:
+    """The ids of the skill and command sources any agent ran, a forked run included; `by_run` holds the source id
+    of each skill or command name."""
     return {
-        table.by_run[record.skill.name]
+        by_run[record.skill.name]
         for record in records
-        if record.event == "skill_run" and record.skill is not None and record.skill.name in table.by_run
+        if record.event == "skill_run" and record.skill is not None and record.skill.name in by_run
     }

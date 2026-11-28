@@ -3,10 +3,10 @@ carries."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from reporails_cli.core.platform.dto.events import EventRecord, RequestSize, SubagentMeta
-from reporails_cli.core.platform.dto.xray import AdapterVocabulary, Graph
+from reporails_cli.core.platform.dto.xray import AdapterVocabulary, Graph, XrayAgentTypeInfo, XraySourceKindInfo
 from reporails_cli.core.platform.dto.xray_build import (
     BuildContext,
     Frame,
@@ -69,16 +69,18 @@ def _layout(nodes: Sequence[ProducedNode]) -> NodeLayout:
     return NodeLayout(parents, depth, children, descendants)
 
 
-def _station(node: ProducedNode, sources: SourceTable, vocabulary: AdapterVocabulary) -> XrayStation:
-    small_kinds = {kind.key for kind in vocabulary.source_kinds if kind.small}
-    hooks, stretched = spine.hook_stretches(node, sources)
-    groups, grouped = spine.load_groups(node, sources, spine.instruction_kinds(vocabulary))
+def _station(
+    node: ProducedNode, by_id: Mapping[str, SourceEntry], source_kinds: Sequence[XraySourceKindInfo]
+) -> XrayStation:
+    small_kinds = {kind.key for kind in source_kinds if kind.small}
+    hooks, stretched = spine.hook_stretches(node, by_id)
+    groups, grouped = spine.load_groups(node, by_id, spine.instruction_kinds(source_kinds))
     taken = stretched | grouped
-    cuts = spine.cuts_of(node)
+    cuts = spine.cuts_of(node.spine.compactions)
     return XrayStation(
         node.id,
         tuple(
-            _load(load, sources, small_kinds, spine.load_segment(cuts, node.start, load))
+            _load(load, by_id.get(load.source), small_kinds, spine.load_segment(cuts, node.start, load))
             for number, load in enumerate(node.spine.loads)
             if number not in taken
         ),
@@ -89,8 +91,7 @@ def _station(node: ProducedNode, sources: SourceTable, vocabulary: AdapterVocabu
     )
 
 
-def _load(load: LoadEvent, sources: SourceTable, small_kinds: set[SourceKind], segment: int) -> XrayLoad:
-    entry = sources.get(load.source)
+def _load(load: LoadEvent, entry: SourceEntry | None, small_kinds: set[SourceKind], segment: int) -> XrayLoad:
     small = (
         load.tokens_est < SMALL_TOKENS
         if load.tokens_est is not None
@@ -116,7 +117,7 @@ def _xray_node(node: ProducedNode, build: BuildContext) -> XrayNode:
     above_id = layout.parents[node.id]
     above = None if above_id is None else build.by_id[above_id]
     withheld = (
-        spine.withheld(parent, node, edge.out_t, build.sources)
+        spine.withheld(parent, node.spine, edge.out_t, build.sources.by_id)
         if node.kind in build.has_spine and edge is not None and parent is not None
         else None
     )
@@ -133,16 +134,18 @@ def _xray_node(node: ProducedNode, build: BuildContext) -> XrayNode:
                 node.end - node.start,
                 build.vocabulary.burst,
                 {item.id: item.end for item in build.by_id.values()},
-                spine.cuts_of(node),
+                spine.cuts_of(node.spine.compactions),
             ),
-            0 if above is None else spine.segment_of(spine.cuts_of(above), node.start),
+            0 if above is None else spine.segment_of(spine.cuts_of(above.spine.compactions), node.start),
         ),
         name=node.name,
         type=node.type,
         start=node.start,
         end=node.end,
-        slots=spine.slots(node, edge is not None, build.had[node.id], build.sources, build.vocabulary),
-        tools=spine.tools(node),
+        slots=spine.slots(
+            node.type, edge is not None, build.had[node.id], build.sources, build.vocabulary.source_kinds
+        ),
+        tools=spine.tools(node.spine.calls),
         withheld=withheld,
         child_sources=spine.child_sources(layout.children[node.id], build.had),
         detail=node.detail,
@@ -167,7 +170,7 @@ def build_graph(
     build = BuildContext(
         by_id={node.id: node for node in pnodes},
         launch={edge.child: edge for edge in edges},
-        had={node.id: spine.had_sources(node) for node in pnodes},
+        had={node.id: spine.had_sources(node.spine) for node in pnodes},
         has_spine={info.key for info in vocabulary.node_kinds if info.has_spine},
         layout=_layout(pnodes),
         sources=sources,
@@ -179,12 +182,18 @@ def build_graph(
         tuple(_xray_node(node, build) for node in pnodes),
         edges,
         _sources(sources, pnodes, build, first_requests(records), launch_metas(records)),
-        tuple(_station(node, sources, vocabulary) for node in spined),
+        tuple(_station(node, sources.by_id, vocabulary.source_kinds) for node in spined),
         tuple(
-            XrayTrack(node.id, spine.track_calls(node), spine.failure_runs(node), spine.breaks(node)) for node in spined
+            XrayTrack(
+                node.id,
+                spine.track_calls(node.spine),
+                spine.failure_runs(node.spine.calls),
+                spine.breaks(node.spine.activity),
+            )
+            for node in spined
         ),
         session_cost([(node.id, node.detail.usage.cost) for node in pnodes]),
-        workflow_nodes(workflows, records, pnodes, frame, root),
+        workflow_nodes(workflows.runs, records, pnodes, frame.t0, root),
     )
 
 
@@ -226,13 +235,13 @@ def _builtin_agents(
     nodes: Sequence[ProducedNode],
     launched: set[str],
     defined: set[str],
-    vocabulary: AdapterVocabulary,
+    agent_types: Sequence[XrayAgentTypeInfo],
     *,
     first: dict[str, RequestSize],
     metas: dict[str, SubagentMeta],
 ) -> list[XraySource]:
     """An agent source for each subagent type launched in the session that no agent definition stands for."""
-    labels = {item.key: item.label for item in vocabulary.agent_types}
+    labels = {item.key: item.label for item in agent_types}
     launches: dict[str, list[str]] = {}
     for node in nodes:
         if node.id in launched and node.type is not None and node.type not in defined:
@@ -275,7 +284,7 @@ def _sources(
     had, launched, vocabulary = build.had, set(build.launch), build.vocabulary
     out: list[XraySource] = []
     costs = _source_costs(nodes)
-    reasons = source_reasons(nodes, sources, vocabulary)
+    reasons = source_reasons(nodes, sources.by_id, vocabulary)
     for entry in sources.entries:
         had_by = _had_by(entry, nodes, had, launched)
         out.append(
@@ -301,5 +310,5 @@ def _sources(
             )
         )
     defined = {entry.name for entry in sources.entries if entry.kind == "agent"}
-    out.extend(_builtin_agents(nodes, launched, defined, vocabulary, first=first, metas=metas))
+    out.extend(_builtin_agents(nodes, launched, defined, vocabulary.agent_types, first=first, metas=metas))
     return tuple(out)

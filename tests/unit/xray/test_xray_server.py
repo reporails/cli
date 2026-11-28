@@ -225,12 +225,14 @@ def test_check_reports_a_refusal_as_400_and_a_file_as_its_findings(
     assert reply.status_code == 400 and reply.json() == {"error": "fake refusal"}
     assert calls.checked == [str((project / "CLAUDE.md").resolve())]
 
+    finding = FindingItem(file="CLAUDE.md", line=3, severity="warning", rule="CORE:C:0053", message="Say it plainly")
+
     class Run:
         scope = SimpleNamespace(scan_root=project)
+        result = SimpleNamespace(findings=(finding,))
 
-    finding = FindingItem(file="CLAUDE.md", line=3, severity="warning", rule="CORE:C:0053", message="Say it plainly")
     monkeypatch.setattr(xray_server, "check_path", lambda path, root, *, lint, run, fetch, daemon, models: Run())
-    monkeypatch.setattr(xray_server, "file_findings", lambda run, file, anchors: (finding,))
+    monkeypatch.setattr(xray_server, "file_findings", lambda findings, file, anchors: tuple(findings))
     reply = client.post("/check", json={"path": "CLAUDE.md"}, headers={"X-Xray-Token": TOKEN, "Origin": ORIGIN})
     assert reply.json()["findings"] == 1
     assert reply.json()["fix_command"] == "ails check CLAUDE.md --heal"
@@ -297,10 +299,10 @@ def _resolutions_of_one_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, r
     (root / "CLAUDE.md").write_text("# Rules\n")
     for number in range(rules):
         (root / ".claude" / "rules" / f"r{number:02}.md").write_text("# Rule\n")
-    older = claude_project_dir(RunContext(), root) / "older.jsonl"
+    older = claude_project_dir(RunContext().home().user_home, root) / "older.jsonl"
     older.parent.mkdir(parents=True)
     older.write_text(json.dumps(TYPED_PROMPT) + "\n", encoding="utf-8")
-    newer = claude_project_dir(RunContext(), root) / "newer.jsonl"
+    newer = claude_project_dir(RunContext().home().user_home, root) / "newer.jsonl"
     shutil.copy(FIXTURES / "session.jsonl", newer)
     monkeypatch.setattr(
         xray_server,
@@ -761,7 +763,7 @@ def test_peek_reads_a_listed_memory_file_by_its_home_path(
 ) -> None:
     home = tmp_path / "home"
     monkeypatch.setenv("HOME", str(home))
-    memory = claude_project_dir(RunContext(), project) / "memory" / "MEMORY.md"
+    memory = claude_project_dir(RunContext().home().user_home, project) / "memory" / "MEMORY.md"
     memory.parent.mkdir(parents=True)
     memory.write_text("# Memory\n")
     shown = [a["path"] for a in client.get("/view", headers={"X-Xray-Token": TOKEN}).json()["sources"]]
@@ -1015,10 +1017,10 @@ def two_sessions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     root = tmp_path / "two"
     root.mkdir()
-    older = claude_project_dir(RunContext(), root) / "older.jsonl"
+    older = claude_project_dir(RunContext().home().user_home, root) / "older.jsonl"
     older.parent.mkdir(parents=True)
     older.write_text(json.dumps(TYPED_PROMPT) + "\n", encoding="utf-8")
-    newer = claude_project_dir(RunContext(), root) / "newer.jsonl"
+    newer = claude_project_dir(RunContext().home().user_home, root) / "newer.jsonl"
     shutil.copy(FIXTURES / "session.jsonl", newer)
     os.utime(older, (1_000_000, 1_000_000))
     app = xray_server.build_app(

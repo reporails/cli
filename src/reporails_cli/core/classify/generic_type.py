@@ -184,6 +184,6 @@ def named_classes(files: Iterable[Path], exclusions: RunExclusions | None) -> di
     return {f: by_path[real].model_copy(update={"path": f}) for f in files if (real := safe_resolve(f)) in by_path}
 
 
-def standalone_files(exclusions: RunExclusions) -> frozenset[Path]:
-    """The resolved named files `exclusions` holds as `standalone`."""
-    return frozenset(cf.path for cf in exclusions.unlisted if cf.file_type == STANDALONE_TYPE_NAME)
+def standalone_files(unlisted: tuple[ClassifiedFile, ...]) -> frozenset[Path]:
+    """The resolved files among the `unlisted` named files that hold the `standalone` type."""
+    return frozenset(cf.path for cf in unlisted if cf.file_type == STANDALONE_TYPE_NAME)

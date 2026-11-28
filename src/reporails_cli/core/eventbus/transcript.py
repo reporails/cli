@@ -33,7 +33,7 @@ from reporails_cli.core.platform.dto.workflows import WorkflowRefused, WorkflowR
 from reporails_cli.core.platform.dto.xray_graph import OutputSource
 
 if TYPE_CHECKING:  # annotation only
-    from reporails_cli.core.platform.config.run_context import RunContext
+    from datetime import datetime
 
 _SUBAGENT_PREFIX = "agent-"
 _WORKFLOWS = "workflows"
@@ -131,7 +131,7 @@ def opens_with_clear(agent: str, session_file: Path) -> bool:
 
 
 def read_transcript(
-    run: RunContext, agent: str, session_file: Path, offsets: TranscriptCursor, *, hooks_only: bool = False
+    now: datetime, agent: str, session_file: Path, offsets: TranscriptCursor, *, hooks_only: bool = False
 ) -> tuple[list[EventRecord], TranscriptCursor]:
     """The records the transcript and its subagent files hold past `offsets`, and the cursor to pass next.
 
@@ -140,7 +140,7 @@ def read_transcript(
     `hooks_only`, only the hook firings are returned: each file is scanned whole, line by line, and a line that names
     no hook row is not parsed, so the read costs the bytes it scans and the hook rows it resolves."""
     session_id = session_file.stem
-    at = run.now().isoformat()
+    at = now.isoformat()
     adapter = get_transcript_adapter(agent)
     if adapter is None:
         return [_refusal(agent, session_id, at, f"unknown agent: {agent}")], offsets

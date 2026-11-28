@@ -13,7 +13,7 @@ from rich.markup import escape
 
 from reporails_cli.core.lint.harness_models import HarnessStatus
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.lint import HarnessResult
+from reporails_cli.core.platform.dto.lint import HarnessResult, RuleInfo
 from reporails_cli.interfaces.cli.helpers import console
 from reporails_cli.interfaces.cli.option_groups import command_options
 from reporails_cli.interfaces.cli.typer_app import app
@@ -155,10 +155,43 @@ def _require_model(run: RunContext) -> None:
     )
 
     if not _ensure_model_or_exit(run):
-        cause = model_downloads_off_cause(run)
+        cause = model_downloads_off_cause(run.environment())
         reason = f"; downloads are off ({cause}), turn that off to fetch it" if cause else ""
         console.print(f"[red]Error:[/red] `ails test` needs the reporails model{reason}.")
         raise typer.Exit(2)
+
+
+def _discovered_rules(
+    run: RunContext,
+    root: Path,
+    package_roots: list[Path],
+    config_agent: str,
+    *,
+    agent: str | None,
+    filter_path: str | None = None,
+    filter_rule: str | None = None,
+) -> list[RuleInfo]:
+    """The rules under `root` and the `package_roots`, minus what `config_agent`'s config excludes; with `agent`,
+    that agent's own rules plus core."""
+    from reporails_cli.core.lint.harness_discovery import (  # pylint: disable=import-outside-toplevel  # startup: loads when the command runs
+        discover_rules,
+        load_agent_config,
+    )
+
+    config_path = run.rules().config_path(config_agent, root)
+    _, excludes = load_agent_config(
+        config_agent,
+        config_path,
+        run.rules().file_type_documents(config_agent, [root]),
+        run.rules().config_at(config_path).excludes,
+    )
+    agent_folders = {
+        folder_root: [folder for folder, _ in run.rules().configs_under(folder_root)]
+        for folder_root in [root, *package_roots]
+    }
+    return discover_rules(
+        agent_folders, filter_path=filter_path, filter_rule=filter_rule, excludes=excludes, agent=agent
+    )
 
 
 def _run_lint(
@@ -171,23 +204,12 @@ def _run_lint(
     agent: str,
 ) -> None:
     """Run structural integrity checks on rule files."""
-    from reporails_cli.core.lint.harness_discovery import (  # pylint: disable=import-outside-toplevel  # startup: loads when the command runs
-        discover_rules,
-        load_agent_config,
-    )
     from reporails_cli.core.lint.harness_quality import (  # pylint: disable=import-outside-toplevel  # startup: loads when the command runs
         lint_rules,
     )
 
-    _, excludes = load_agent_config(run, root, agent)
-    rules = discover_rules(
-        run,
-        root,
-        filter_path=filter_path,
-        filter_rule=filter_rule,
-        package_roots=package_roots,
-        excludes=excludes,
-        agent=None,
+    rules = _discovered_rules(
+        run, root, package_roots, agent, agent=None, filter_path=filter_path, filter_rule=filter_rule
     )
 
     if not rules:
@@ -220,7 +242,7 @@ def _run_export_baseline(
         export_baseline,
     )
 
-    entries = export_baseline(run, root, package_roots=package_roots, agent=agent)
+    entries = export_baseline(_discovered_rules(run, root, package_roots, agent, agent=agent))
     data = [{"rule_id": e.rule_id, "slug": e.slug, "has_fixtures": e.has_fixtures} for e in entries]
 
     Path(output_path).write_text(json.dumps(data, indent=2), encoding="utf-8")
@@ -245,7 +267,7 @@ def _run_coverage_check(
         raise typer.Exit(2)
 
     baseline = json.loads(bp.read_text(encoding="utf-8"))
-    gaps = check_coverage(run, root, baseline, package_roots=package_roots, agent=agent)
+    gaps = check_coverage(_discovered_rules(run, root, package_roots, agent, agent=agent), baseline)
 
     if not gaps:
         console.print(f"Coverage OK: all {len(baseline)} expected rules present")

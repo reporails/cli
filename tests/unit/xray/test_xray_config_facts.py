@@ -38,7 +38,8 @@ def test_hook_config_named_under_home_is_read_where_it_lives(tmp_path: Path) -> 
     listed = ArtifactFile(str(hooks), "hook", "plugin", "p", "hooks", None, None)
     shown = build_artifacts(RunContext(), [listed], {}, tmp_path, advertised={})
     frame = Frame(0.0, RunContext().home().anchors(tmp_path), {}, {}, {}, False, RunContext().expand_user)
-    assert [(item.command, item.file) for item in _declared_hooks(RunContext(), shown, frame)] == [
+    turned_off = RunContext().claude().hooks_switch(tmp_path)
+    assert [(item.command, item.file) for item in _declared_hooks(turned_off, shown, frame)] == [
         ("echo hi", "~/.claude/plugins/p/hooks/hooks.json")
     ]
 
@@ -113,7 +114,7 @@ def test_hook_output_says_when_it_was_cut(tmp_path: Path) -> None:
     session_file = tmp_path / "session.jsonl"
     session_file.write_text(json.dumps(row) + "\n", encoding="utf-8")
     session = XraySession(tmp_path, session_file)
-    session.refresh(RunContext())
+    session.refresh(RunContext().now())
     found = session.hook_output("row-1")
     assert found is not None
     assert (len(found[0]), found[1]) == (HOOK_OUTPUT_CHARS, True)

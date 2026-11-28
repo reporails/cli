@@ -13,12 +13,8 @@ from __future__ import annotations
 
 import functools
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from reporails_cli.bundled import get_bundled_path
-
-if TYPE_CHECKING:
-    from reporails_cli.core.platform.config.run_context import RunContext
 
 
 class ModelFetchError(RuntimeError):
@@ -93,9 +89,9 @@ def models_present(root: Path, relpaths: tuple[str, ...] = REQUIRED_RELPATHS) ->
     return True
 
 
-def cache_models_dir(run: RunContext, version: str = MODEL_VERSION) -> Path:
-    """The persistent cache dir for a model version: ``<run's cache folder>/models/<version>/``."""
-    return run.home().cache_dir / "models" / version
+def cache_models_dir(cache_dir: Path, version: str = MODEL_VERSION) -> Path:
+    """The persistent cache dir for a model version: ``<cache_dir>/models/<version>/``."""
+    return cache_dir / "models" / version
 
 
 @functools.cache
@@ -104,15 +100,15 @@ def in_package_tree_present() -> bool:
     return models_present(get_bundled_path() / "models")
 
 
-def get_models_path(run: RunContext) -> Path:
-    """Resolve the ML model directory for `run`. Never downloads.
+def get_models_path(cache_dir: Path) -> Path:
+    """Resolve the ML model directory, with `cache_dir` the persistent cache folder. Never downloads.
 
     Resolution order:
 
     1. The in-package tree ``bundled/models/`` when populated — a dev checkout
        or a fat build serves the files straight from the package.
     2. Otherwise the persistent user cache
-       ``<run's cache folder>/models/<MODEL_VERSION>/``, which holds the set once
+       ``<cache_dir>/models/<MODEL_VERSION>/``, which holds the set once
        ``ensure_models_available`` has fetched it. Until then its files are
        absent, and consumers see the model as unavailable.
 
@@ -121,4 +117,4 @@ def get_models_path(run: RunContext) -> Path:
     """
     if in_package_tree_present():
         return get_bundled_path() / "models"
-    return cache_models_dir(run, MODEL_VERSION)
+    return cache_models_dir(cache_dir, MODEL_VERSION)

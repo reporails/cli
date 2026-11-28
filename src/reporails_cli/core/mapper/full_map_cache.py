@@ -60,11 +60,11 @@ def _expanded_content_hash(path: Path, root: Path, expand_user: Callable[[str], 
     return content_hash(strip_directives(expand_imports(raw, path, root, expand_user)))
 
 
-def _registry_fingerprint(run: RunContext) -> str:
+def _registry_fingerprint(rules_root: Path) -> str:
     """Content hash over the agent-registry configs the mapper classifies files against.
 
     Every file's ``loading`` / ``scope`` / ``globs`` / ``agent`` is read from the
-    ``<agent>/config.yml`` set under the run's rules root — the same glob the mapper's
+    ``<agent>/config.yml`` set under `rules_root` — the same glob the mapper's
     registry loader uses. That set is mutable between runs: a rules update swaps the whole
     tree, a config override redirects it, and a package upgrade ships new declarations. So it
     is a mapper INPUT like file content is, and must key the map. Hashed by content (not
@@ -73,7 +73,7 @@ def _registry_fingerprint(run: RunContext) -> str:
 
     digest = hashlib.sha256()
     try:
-        for config_path in sorted(run.rules_root().glob("*/config.yml")):
+        for config_path in sorted(rules_root.glob("*/config.yml")):
             digest.update(config_path.parent.name.encode("utf-8"))
             digest.update(read_file_bytes(config_path))
     except OSError:
@@ -108,11 +108,11 @@ def compute_identity(
         f"root={root}",
         # The registry that decides each file's loading/scope/globs/agent — a rules update
         # must MISS the cached map instead of serving the pre-update classification.
-        f"rules={_registry_fingerprint(run)}",
+        f"rules={_registry_fingerprint(run.rules_root())}",
         # Fold the charge fingerprint — the same key the per-file cache uses. A re-export
         # with an unchanged atom shape must MISS the whole-map entry rather than serve
         # stale charges.
-        f"charge={multislot_fingerprint(run)}",
+        f"charge={multislot_fingerprint(run.home().cache_dir)}",
     ]
     for path in sorted(paths, key=str):
         try:

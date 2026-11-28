@@ -56,7 +56,9 @@ def test_supporting_files_are_classified_as_the_skills_type(project: Path) -> No
     classified = classify_files(
         project,
         files,
-        load_file_types(RunContext(), "claude", config=RunContext().project_config(project)),
+        load_file_types(
+            RunContext().rules().file_type_documents("claude"), "claude", config=RunContext().project_config(project)
+        ),
         RunContext(),
     )
 

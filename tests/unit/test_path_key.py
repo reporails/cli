@@ -55,14 +55,14 @@ def test_a_path_in_the_home_folder_is_named_with_a_tilde_whichever_way_it_is_spe
     home = dict(zip(("resolved", "written"), home_and_alias, strict=True))[spelling]
     anchors = _anchors(tmp_path / "project")
     assert path_key(str(home / ".claude" / "CLAUDE.md"), anchors) == "~/.claude/CLAUDE.md"
-    assert home_key(home / ".claude" / "CLAUDE.md", anchors) == "~/.claude/CLAUDE.md"
+    assert home_key(home / ".claude" / "CLAUDE.md", anchors.homes) == "~/.claude/CLAUDE.md"
 
 
 def test_the_project_wins_over_the_home_folder_it_sits_in(home_and_alias: tuple[Path, Path]) -> None:
     home, _written = home_and_alias
     anchors = _anchors(home / "project")
     assert path_key(str(home / "project" / "CLAUDE.md"), anchors) == "CLAUDE.md"
-    assert home_key(home / "project" / "CLAUDE.md", anchors) == "~/project/CLAUDE.md"
+    assert home_key(home / "project" / "CLAUDE.md", anchors.homes) == "~/project/CLAUDE.md"
 
 
 def test_a_path_outside_the_project_and_the_home_folder_is_named_as_given(
@@ -74,7 +74,7 @@ def test_a_path_outside_the_project_and_the_home_folder_is_named_as_given(
     assert path_key(elsewhere, anchors) == elsewhere
     assert path_key("~/x", anchors) == "~/x"
     assert path_key("/elsewhere/x.md", anchors) == "/elsewhere/x.md"
-    assert home_key(home.parent / "elsewhere.md", anchors) is None
+    assert home_key(home.parent / "elsewhere.md", anchors.homes) is None
 
 
 def test_a_path_with_no_project_is_named_as_written(tmp_path: Path) -> None:
@@ -91,4 +91,4 @@ def test_the_key_of_a_path_makes_no_file_system_call(tmp_path: Path, monkeypatch
     monkeypatch.setattr(Path, "resolve", refuse)
     assert path_key(str(tmp_path / "a.md"), anchors) == "a.md"
     assert path_key("/elsewhere/a.md", anchors) == "/elsewhere/a.md"
-    assert home_key(tmp_path / "a.md", anchors) is None
+    assert home_key(tmp_path / "a.md", anchors.homes) is None

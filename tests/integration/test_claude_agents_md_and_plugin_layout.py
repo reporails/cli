@@ -109,7 +109,11 @@ def _resolution(project: Path) -> tuple[str, bool, dict[str, str], set[str]]:
         Path(p).relative_to(project).as_posix(): o for p, o in partition_by_native_owner(filtered, project).items()
     }
     discovered = discover_from_config(
-        RunContext(), project, "claude", load_run_exclusions(RunContext(), project), repo_scoped=True
+        RunContext(),
+        project,
+        "claude",
+        load_run_exclusions(RunContext().project_config(project), project),
+        repo_scoped=True,
     )
     claude_files = {p.relative_to(project).as_posix() for p in (discovered[0] if discovered else [])}
     return effective, mixed, owners, claude_files

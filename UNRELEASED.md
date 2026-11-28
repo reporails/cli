@@ -52,4 +52,4 @@
 - The test suite no longer depends on the terminal width of the shell or interpreter that runs it, and the marker check fails a unit test that spies on the real mapper without needing the model, so the suite passes in a checkout without the bundled model.
 - A setting, the sign-in or an environment value that changes while a command runs no longer gives two parts of one result different values; command output is otherwise unchanged.
 - The name a finding's file is reported under (relative to the project, else to the home folder) is worked out in one place, without reading the disk; command output is unchanged.
-- A maintainer script reports, per part of the code, how functions take their inputs, and a test fails on a function that is handed a whole object to read one value of it.
+- A maintainer script reports, per part of the code, how functions take their inputs and which inputs travel together, and a test fails on a function that is handed a whole object to read one value of it; the functions that did so now take that value. Command output is unchanged.

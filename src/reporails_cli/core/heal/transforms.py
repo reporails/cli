@@ -35,7 +35,7 @@ from reporails_cli.core.mapper.structure import in_any_span, paragraph_lines, re
 from reporails_cli.core.mapper.word_spans import words_between
 from reporails_cli.core.platform.dto.heal import MechanicalFix
 from reporails_cli.core.platform.dto.heal_plan import Edit, HealOp, PlanOp
-from reporails_cli.core.platform.dto.ruleset import LIST_ITEM_FORMATS, PROSE_OR_LIST_FORMATS, Atom
+from reporails_cli.core.platform.dto.ruleset import LIST_ITEM_FORMATS, PROSE_OR_LIST_FORMATS, Atom, AtomSlots
 
 _NEVER_RE = re.compile(r"(Never|never)\b(?=\s+\S)")
 _OBJECT_TRIM = " \t.,;:!?"
@@ -108,7 +108,7 @@ def _unalone(sentence: Sequence[Atom]) -> str | None:
 
 def _starts(content: str, sentences: Sequence[Sequence[Atom]]) -> list[int] | None:
     """Where each atom of the sentences starts in the line, in order; None when one is not found."""
-    starts = [_atom_start(content, atom) for sentence in sentences for atom in sentence]
+    starts = [_atom_start(content, atom.source_columns) for sentence in sentences for atom in sentence]
     return None if None in starts else [s for s in starts if s is not None]
 
 
@@ -155,9 +155,9 @@ def _only_joints_dropped(before: str, after: str, dropped: int) -> bool:
     return Counter(words_of(before)) - Counter({"and": dropped}) == Counter(words_of(after))
 
 
-def _scoped(atom: Atom) -> bool:
-    """Whether the mapper read a scope for the atom."""
-    return atom.slots is not None and atom.slots.scope_span is not None
+def _scoped(slots: AtomSlots | None) -> bool:
+    """Whether the mapper read a scope in an atom's `slots`."""
+    return slots is not None and slots.scope_span is not None
 
 
 def _detaches(before: Atom, piece: Atom) -> str | None:
@@ -165,7 +165,7 @@ def _detaches(before: Atom, piece: Atom) -> str | None:
     `before` holds a scope the piece lacks, `split-keep-condition` when `before` holds a condition the piece
     lacks and the piece is the other polarity (a fallback to a prohibition bounded by a condition, not one
     more rule beside it); None when it does not."""
-    if _scoped(before) and not _scoped(piece):
+    if _scoped(before.slots) and not _scoped(piece.slots):
         return ""
     if before.charge_value != piece.charge_value and conditional(before) and not conditional(piece):
         return "split-keep-condition"
@@ -261,12 +261,12 @@ def split_or_reason(op: PlanOp, atoms: Sequence[Atom], lines: Sequence[str]) -> 
 # ── direct / negation-form ──────────────────────────────────────────────
 
 
-def _atom_start(content: str, atom: Atom) -> int | None:
-    """Where the atom starts in the line, as the mapper placed it (past opening emphasis marks); None when
-    the mapper placed it nowhere or the line is shorter than the placement."""
-    if atom.source_columns is None or atom.source_columns[1] > len(content):
+def _atom_start(content: str, source_columns: tuple[int, int] | None) -> int | None:
+    """Where an atom starts in the line, as the mapper placed it (`source_columns`, past opening emphasis
+    marks); None when the mapper placed it nowhere or the line is shorter than the placement."""
+    if source_columns is None or source_columns[1] > len(content):
         return None
-    return atom.source_columns[0]
+    return source_columns[0]
 
 
 def _single_target(atoms: Sequence[Atom], op: PlanOp, lines: Sequence[str]) -> tuple[Atom, str, int] | None:
@@ -274,7 +274,7 @@ def _single_target(atoms: Sequence[Atom], op: PlanOp, lines: Sequence[str]) -> t
     if len(found) != 1 or not 0 < op.line <= len(lines):
         return None
     content = _body(lines[op.line - 1])
-    start = _atom_start(content, found[0])
+    start = _atom_start(content, found[0].source_columns)
     return None if start is None else (found[0], content, start)
 
 
@@ -359,10 +359,6 @@ def move(op: PlanOp, atoms: Sequence[Atom], lines: Sequence[str]) -> Edit | None
     return Edit(op.file, op.line, _body(lines[op.line - 1]), None, op.op, op.rule, move_after=anchor)
 
 
-def _named(atom: Atom) -> frozenset[str]:
-    return frozenset(atom.named_tokens)
-
-
 def _paragraph_line_removal(op: PlanOp, lines: Sequence[str]) -> Edit | None:
     """The removal of a one-line paragraph, with one blank line beside it so no double blank is left."""
     content = "".join(_keepends(lines))
@@ -385,7 +381,8 @@ def dedupe(op: PlanOp, atoms: Sequence[Atom], lines: Sequence[str], partner: Ato
         return None
     if partner.imported_from:  # a copy the partner's file only imports from this one is no second copy
         return None
-    if not _named(atom) or _named(atom) != _named(partner):
+    named = frozenset(atom.named_tokens)
+    if not named or named != frozenset(partner.named_tokens):
         return None
     if atom.format == "prose":
         return _paragraph_line_removal(op, lines)

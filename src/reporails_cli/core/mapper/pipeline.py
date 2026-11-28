@@ -86,8 +86,8 @@ def _translate_atom_lines(
             a.imported_line = origin[1]
 
 
-def _atoms_from_cache(cached: CachedFileEntry, path: Path) -> list[Atom]:
-    """Rehydrate cached atoms for `path`.
+def _atoms_from_cache(cached_atoms: list[JsonObject], path: Path) -> list[Atom]:
+    """Rehydrate `cached_atoms` for `path`.
 
     Lines were already translated to source coordinates the first time this
     content was tokenized (`_tokenize_and_cache`); the cache identity
@@ -97,7 +97,7 @@ def _atoms_from_cache(cached: CachedFileEntry, path: Path) -> list[Atom]:
     always a fully-charged, embedded atom set — never a same-run duplicate's
     pre-charge tokenization (see `_tokenize_and_cache`).
     """
-    atoms = dicts_to_atoms(cached.atoms)
+    atoms = dicts_to_atoms(cached_atoms)
     for a in atoms:
         a.file_path = path.as_posix()
     return atoms
@@ -110,7 +110,7 @@ def _tokenize_and_cache(
     origins: list[tuple[Path, int] | None],
     *,
     segmentation: str,
-    run: RunContext,
+    cache_dir: Path,
 ) -> list[Atom]:
     """Tokenize fresh content and translate atom lines back to source.
 
@@ -124,7 +124,7 @@ def _tokenize_and_cache(
     same-run duplicate always finds either no entry (both copies go fresh
     through every step) or a fully-charged one.
     """
-    atoms = tokenize(content, run, segmentation)
+    atoms = tokenize(content, cache_dir, segmentation)
     read_text_spans(atoms)
     _translate_atom_lines(atoms, line_map, origins, path)
     for a in atoms:
@@ -157,9 +157,11 @@ def _classify_file(
 
     cached = map_cache.get(file_cache_key(path, chash, line_map, origins)) if map_cache else None
     if cached is not None:
-        all_atoms.extend(_atoms_from_cache(cached, path))
+        all_atoms.extend(_atoms_from_cache(cached.atoms, path))
     else:
-        atoms = _tokenize_and_cache(path, content, line_map, origins, segmentation=segmentation, run=run)
+        atoms = _tokenize_and_cache(
+            path, content, line_map, origins, segmentation=segmentation, cache_dir=run.home().cache_dir
+        )
         all_atoms.extend(atoms)
         atoms_needing_embed.extend(atoms)
 
@@ -188,9 +190,9 @@ def _update_cache_after_embedding(
             map_cache.put(key, CachedFileEntry(atoms_to_dicts(list(file_atoms))))
 
 
-def _validate_and_log(ruleset: RulesetMap) -> None:
-    """Validate atoms, log findings, raise on errors."""
-    findings = validate_atoms(ruleset.atoms)
+def _validate_and_log(atoms: tuple[Atom, ...]) -> None:
+    """Validate `atoms`, log findings, raise on errors."""
+    findings = validate_atoms(atoms)
     for f in findings:
         if f.severity == "error":
             logger.error("Map validation: [%s] L%d: %s — %s", f.rule, f.line, f.message, f.text)
@@ -342,7 +344,7 @@ def _open_map_cache(cache_dir: Path | None, segmentation: str, run: RunContext) 
     """
     if cache_dir is None:
         return None
-    charge_id = multislot_fingerprint(run)
+    charge_id = multislot_fingerprint(run.home().cache_dir)
     map_cache = MapCache(cache_dir, run, segmentation=segmentation, charge=charge_id)
     map_cache.load()
     return map_cache
@@ -355,9 +357,9 @@ def _fill_missing_embeddings(all_atoms: list[Atom], models: Models, run: RunCont
         _embed_atoms_deduped(unembedded, models.st(run))
 
 
-def _charge_applier(run: RunContext) -> Callable[[list[Atom], Models, RunContext], list[Atom]] | None:
-    """Return the per-file charge function, or None when the bundled classification models are absent."""
-    return apply_multislot if multislot_available(run) else None
+def _charge_applier(cache_dir: Path) -> Callable[[list[Atom], Models, RunContext], list[Atom]] | None:
+    """Return the per-file charge function, or None when the classification models in `cache_dir` are absent."""
+    return apply_multislot if multislot_available(cache_dir) else None
 
 
 def _apply_charge_stage(
@@ -379,7 +381,7 @@ def _apply_charge_stage(
     All fresh files go through one batched call; ``progress`` receives a live
     ``done/total`` counter.
     """
-    if _charge_applier(run) is None:
+    if _charge_applier(run.home().cache_dir) is None:
         return all_atoms, atoms_needing_embed
     groups = _group_by_file(all_atoms)
     fresh_ids = {id(a) for a in atoms_needing_embed}
@@ -449,7 +451,7 @@ def _topic_split_if_enabled(
     return split_over_merged_atoms(
         all_atoms,
         models.st(run),
-        run,
+        run.home().cache_dir,
         recharge=lambda _: None,
     )
 
@@ -551,7 +553,7 @@ def map_ruleset(
     The classification-model fingerprint folds into the cache identity too, so
     cached atoms never cross model versions.
     """
-    if not multislot_available(run):
+    if not multislot_available(run.home().cache_dir):
         raise RuntimeError("the reporails model is not complete on disk; fetch it by running `ails check` online")
     timer = _get_stage_timer()
     structure_aware = segmentation == SEGMENTATION_STRUCTURE_AWARE
@@ -569,9 +571,9 @@ def map_ruleset(
     all_atoms, n_split = _topic_split_if_enabled(all_atoms, models, run, structure_aware=structure_aware)
     timer.mark("embed")
 
-    ruleset = build_ruleset_map(file_records, all_atoms, run)
+    ruleset = build_ruleset_map(file_records, all_atoms, run.now())
     if n_split:
         logger.info("Granularity: split %d over-merged atoms at clause boundaries", n_split)
-    _validate_and_log(ruleset)
+    _validate_and_log(ruleset.atoms)
 
     return ruleset

@@ -204,12 +204,12 @@ def _load_block(text: str) -> JsonValue:
         return loaded
 
 
-def _problem(exc: yaml.YAMLError, block: FrontmatterBlock) -> FrontmatterProblem:
+def _problem(exc: yaml.YAMLError, first_line: int) -> FrontmatterProblem:
     mark = getattr(exc, "problem_mark", None)
     detail = getattr(exc, "problem", None)
     if mark is None or not detail:
-        return FrontmatterProblem(block.first_line, yaml_error_line(exc))
-    line = block.first_line + mark.line
+        return FrontmatterProblem(first_line, yaml_error_line(exc))
+    line = first_line + mark.line
     return FrontmatterProblem(line, f"{detail} (line {line})")
 
 
@@ -228,11 +228,11 @@ def read_frontmatter(content: str, *, lenient: bool = False) -> Frontmatter:
         data = _load_block(block.text)
     except yaml.YAMLError as exc:
         if not lenient:
-            return Frontmatter(block, None, _problem(exc, block))
+            return Frontmatter(block, None, _problem(exc, block.first_line))
         try:
             data = _load_block(_quote_bare_scalars(block.text))
         except yaml.YAMLError as retry_exc:
-            return Frontmatter(block, None, _problem(retry_exc, block))
+            return Frontmatter(block, None, _problem(retry_exc, block.first_line))
     if data is None:
         return Frontmatter(block, None, None)
     if not isinstance(data, dict):
@@ -265,10 +265,10 @@ def spell_home(home: Path) -> tuple[Path, ...]:
     return _spelled(str(home))
 
 
-def home_key(path: Path, anchors: PathAnchors) -> str | None:
+def home_key(path: Path, homes: tuple[Path, ...]) -> str | None:
     """`path` as `~/` and its `/`-separated path under the home folder, whichever way the home is spelled in
-    it; None when it is not under it."""
-    for spelling in anchors.homes:
+    `homes`; None when it is not under it."""
+    for spelling in homes:
         if path.is_relative_to(spelling):
             return "~/" + path.relative_to(spelling).as_posix()
     return None
@@ -288,7 +288,7 @@ def path_key(path: str, anchors: PathAnchors | None) -> str:
     if anchors is None:
         return p.as_posix()
     if p.is_absolute() and not p.is_relative_to(anchors.root):
-        return home_key(p, anchors) or p.as_posix()
+        return home_key(p, anchors.homes) or p.as_posix()
     return (anchors.root / p).relative_to(anchors.root).as_posix()
 
 

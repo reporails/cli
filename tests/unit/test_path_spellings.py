@@ -75,16 +75,16 @@ def test_a_home_pattern_is_written_out_once_per_home_spelling(aliased_home: tupl
 def test_a_path_is_home_relative_whichever_way_it_is_spelled(aliased_home: tuple[Path, Path], tmp_path: Path) -> None:
     home, written = aliased_home
     anchors = RunContext().home().anchors(tmp_path / "project")
-    assert home_key(home / ".claude" / "CLAUDE.md", anchors) == "~/.claude/CLAUDE.md"
-    assert home_key(written / ".claude" / "CLAUDE.md", anchors) == "~/.claude/CLAUDE.md"
-    assert home_key(home.parent / "elsewhere.md", anchors) is None
+    assert home_key(home / ".claude" / "CLAUDE.md", anchors.homes) == "~/.claude/CLAUDE.md"
+    assert home_key(written / ".claude" / "CLAUDE.md", anchors.homes) == "~/.claude/CLAUDE.md"
+    assert home_key(home.parent / "elsewhere.md", anchors.homes) is None
 
 
 def test_a_finding_in_the_home_folder_is_named_with_a_tilde(aliased_home: tuple[Path, Path], tmp_path: Path) -> None:
     home, _written = aliased_home
     anchors = RunContext().home().anchors(tmp_path / "project")
     assert path_key(str(home / ".claude" / "CLAUDE.md"), anchors) == "~/.claude/CLAUDE.md"
-    assert short_path(str(home / ".claude" / "CLAUDE.md"), anchors) == "~/.claude/CLAUDE.md"
+    assert short_path(str(home / ".claude" / "CLAUDE.md"), anchors.homes) == "~/.claude/CLAUDE.md"
 
 
 def test_a_link_keeps_its_name_under_the_resolved_folder_spelling(aliased: tuple[Path, Path]) -> None:

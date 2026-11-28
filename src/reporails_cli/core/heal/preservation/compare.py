@@ -35,7 +35,7 @@ SUMMARY_KEYS = frozenset({"ok", "score_before", "score_after", "kept"})
 def _negative_heading_texts(new_map: RulesetMap | None, file_path: str) -> list[str]:
     """The text of each bare negative heading the mapper reads in `new_map`'s `file_path`,
     whatever its markdown style (`##`, underlined, inside a quote)."""
-    atoms = own_atoms_for_file(new_map, file_path) if new_map is not None else ()
+    atoms = own_atoms_for_file(new_map.atoms_by_file, file_path) if new_map is not None else ()
     return [a.plain_text for a in atoms if a.negative_heading]
 
 
@@ -87,7 +87,7 @@ def _run_checks(
                 new_text=new_text,
             )
         ],
-        "detached_constraints": [*structure.detached_constraints(snap_atoms, matched_new_for, new[3])],
+        "detached_constraints": [*structure.detached_constraints(snap_atoms, matched_new_for, new[3].block_of)],
         "prohibition_scope_changed": [*prohibition_scope_changes(snap_atoms, matched_new_for)],
         "added_conditions": [*conditions.added_conditions(snap_atoms, matched_new_for)],
         **_pair_checks(pairs, sentences, {named_key(as_str(e["token"])) for e in invented}),
@@ -166,7 +166,7 @@ def compare(
     live = [a for a in snapshot.atoms if a.line not in snapshot.relation_lines]
     snap_atoms = [a for a in live if (not a.heading or is_instruction_heading(a)) and not is_hedge_fragment(a)]
     new_atoms = rewritten_atoms(new_map, snapshot.file_path)
-    new_all = own_atoms_for_file(new_map, snapshot.file_path) if new_map is not None else []
+    new_all = own_atoms_for_file(new_map.atoms_by_file, snapshot.file_path) if new_map is not None else []
     negative_headings = (
         [a for a in live if a.negative_heading],
         _negative_heading_texts(new_map, snapshot.file_path),

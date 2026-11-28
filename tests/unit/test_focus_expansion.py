@@ -45,7 +45,7 @@ def test_expand_focus_includes_declared_skills(tmp_path: Path) -> None:
     write_rule = _make_skill(tmp_path, "write-rule")
     refine_rule = _make_skill(tmp_path, "refine-rule")
     expanded, unresolved = expand_focus(
-        RunContext(), {agent}, "claude", tmp_path, load_run_exclusions(RunContext(), tmp_path)
+        RunContext(), {agent}, "claude", tmp_path, load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
     )
     assert agent in expanded
     assert write_rule in expanded
@@ -58,7 +58,7 @@ def test_expand_focus_includes_declared_skills(tmp_path: Path) -> None:
 def test_expand_focus_passes_through_when_no_skills_declared(tmp_path: Path) -> None:
     agent = _make_agent_file(tmp_path, "simple")
     expanded, unresolved = expand_focus(
-        RunContext(), {agent}, "claude", tmp_path, load_run_exclusions(RunContext(), tmp_path)
+        RunContext(), {agent}, "claude", tmp_path, load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
     )
     assert expanded == {agent}
     assert unresolved == []
@@ -69,7 +69,7 @@ def test_expand_focus_passes_through_when_no_skills_declared(tmp_path: Path) -> 
 def test_expand_focus_reports_unresolved_skill_names(tmp_path: Path) -> None:
     agent = _make_agent_file(tmp_path, "agent", skills=["does-not-exist"])
     expanded, unresolved = expand_focus(
-        RunContext(), {agent}, "claude", tmp_path, load_run_exclusions(RunContext(), tmp_path)
+        RunContext(), {agent}, "claude", tmp_path, load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
     )
     assert expanded == {agent}
     assert unresolved == [UnresolvedSkill(declared_in=agent, skill_name="does-not-exist", agent="claude")]
@@ -81,7 +81,7 @@ def test_expand_focus_mixed_resolved_and_unresolved(tmp_path: Path) -> None:
     agent = _make_agent_file(tmp_path, "lead", skills=["orient", "self-check"])
     orient = _make_skill(tmp_path, "orient")
     expanded, unresolved = expand_focus(
-        RunContext(), {agent}, "claude", tmp_path, load_run_exclusions(RunContext(), tmp_path)
+        RunContext(), {agent}, "claude", tmp_path, load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
     )
     assert agent in expanded
     assert orient in expanded
@@ -98,7 +98,7 @@ def test_expand_focus_handles_no_frontmatter(tmp_path: Path) -> None:
     agent = agents_dir / "no-fm.md"
     agent.write_text("# Just a body\n\nNo frontmatter here.\n", encoding="utf-8")
     expanded, unresolved = expand_focus(
-        RunContext(), {agent}, "claude", tmp_path, load_run_exclusions(RunContext(), tmp_path)
+        RunContext(), {agent}, "claude", tmp_path, load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
     )
     assert expanded == {agent}
     assert unresolved == []
@@ -117,7 +117,7 @@ def test_expand_focus_handles_string_skills_field(tmp_path: Path) -> None:
     _make_skill(tmp_path, "write-rule")
     _make_skill(tmp_path, "refine-rule")
     expanded, unresolved = expand_focus(
-        RunContext(), {agent}, "claude", tmp_path, load_run_exclusions(RunContext(), tmp_path)
+        RunContext(), {agent}, "claude", tmp_path, load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
     )
     names = {p.parent.name for p in expanded if p.name == "SKILL.md"}
     assert names == {"write-rule", "refine-rule"}

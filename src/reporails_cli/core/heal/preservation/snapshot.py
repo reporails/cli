@@ -68,10 +68,10 @@ def take_snapshot(
     return make_snapshot(
         file_path,
         text,
-        tuple(_snapshot_atom(a) for a in instruction_atoms_for_file(ruleset_map, file_path, own=True)),
+        tuple(_snapshot_atom(a) for a in instruction_atoms_for_file(ruleset_map.atoms_by_file, file_path, own=True)),
         score,
         relation_lines,
-        list_objects=tuple(_snapshot_atom(a) for a in list_object_atoms_for_file(ruleset_map, file_path)),
+        list_objects=tuple(_snapshot_atom(a) for a in list_object_atoms_for_file(ruleset_map.atoms_by_file, file_path)),
     )
 
 
@@ -103,7 +103,7 @@ def rewritten_atoms(new_map: RulesetMap | None, file_path: str) -> list[Atom]:
     instruction heading included), in file order."""
     atoms = (
         a
-        for a in (instruction_atoms_for_file(new_map, file_path, own=True) if new_map is not None else ())
+        for a in (instruction_atoms_for_file(new_map.atoms_by_file, file_path, own=True) if new_map is not None else ())
         if (a.kind != "heading" or is_instruction_heading(a)) and not is_hedge_fragment(a)
     )
     return sorted(atoms, key=lambda a: (a.line, a.position_index))

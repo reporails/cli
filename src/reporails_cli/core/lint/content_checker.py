@@ -19,19 +19,19 @@ from reporails_cli.core.lint.regex.compiler import checks_run, display_severity
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_str
 from reporails_cli.core.platform.dto.lint import parent_rule_id
 from reporails_cli.core.platform.dto.models import Check, ClassifiedFile, FileMatch, LocalFinding, Rule
-from reporails_cli.core.platform.dto.ruleset import RulesetMap
+from reporails_cli.core.platform.dto.ruleset import FileRecord, RulesetMap
 from reporails_cli.core.platform.policy.matching import file_matches, is_wildcard_match
 
 logger = logging.getLogger(__name__)
 
 
 def _matching_files(
-    ruleset_map: RulesetMap,
+    files: tuple[FileRecord, ...],
     classified: list[ClassifiedFile],
     match: FileMatch | None,
 ) -> list[str]:
     """Return file paths from the ruleset that match the rule's targeting criteria."""
-    rm_paths = {fr.path for fr in ruleset_map.files}
+    rm_paths = {fr.path for fr in files}
 
     if match is None:
         return sorted(rm_paths)
@@ -63,7 +63,7 @@ def _evaluate_check(
         return []
 
     check_args: JsonObject = dict(check.args or {})
-    target_files = _matching_files(ruleset_map, classified, rule.match)
+    target_files = _matching_files(ruleset_map.files, classified, rule.match)
     if not target_files:
         return []
 
@@ -80,15 +80,15 @@ def _evaluate_check(
     # A check that forbids something reports each place the query found it; a check that requires
     # something has nothing to point at, so it reports the file.
     if check.expect == "present":
-        return [_finding(rule, check, message, target_files[0], 1)]
+        return [_finding(rule, check.id, message, target_files[0], 1)]
     return [
-        _finding(rule, check, message.replace("{text}", hit.evidence), hit.file or target_files[0], hit.line or 1)
+        _finding(rule, check.id, message.replace("{text}", hit.evidence), hit.file or target_files[0], hit.line or 1)
         for result in results
         for hit in (result.matches or (result,))
     ]
 
 
-def _finding(rule: Rule, check: Check, message: str, file: str, line: int) -> LocalFinding:
+def _finding(rule: Rule, check_id: str, message: str, file: str, line: int) -> LocalFinding:
     """A rule's content-check finding at `file`:`line`."""
     return LocalFinding(
         file=Path(file).as_posix(),
@@ -98,7 +98,7 @@ def _finding(rule: Rule, check: Check, message: str, file: str, line: int) -> Lo
         message=message,
         fix=rule.fix,
         source="content_query",
-        check_id=check.id,
+        check_id=check_id,
     )
 
 

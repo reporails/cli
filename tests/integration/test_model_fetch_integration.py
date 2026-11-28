@@ -82,9 +82,11 @@ def test_first_use_fetches_then_loads_from_cache(tmp_path, monkeypatch):
     monkeypatch.delenv("AILS_OFFLINE", raising=False)
 
     cache_root = tmp_path / "cache" / "models" / model_fetch.MODEL_VERSION
-    monkeypatch.setattr(model_fetch, "cache_models_dir", lambda run, version=model_fetch.MODEL_VERSION: cache_root)
     monkeypatch.setattr(
-        model_manifest, "cache_models_dir", lambda run, version=model_manifest.MODEL_VERSION: cache_root
+        model_fetch, "cache_models_dir", lambda cache_dir, version=model_fetch.MODEL_VERSION: cache_root
+    )
+    monkeypatch.setattr(
+        model_manifest, "cache_models_dir", lambda cache_dir, version=model_manifest.MODEL_VERSION: cache_root
     )
 
     calls: list[str] = []
@@ -109,5 +111,5 @@ def test_first_use_fetches_then_loads_from_cache(tmp_path, monkeypatch):
         raise AssertionError("second run must not hit the host")
 
     assert bundled.ensure_models_available(_no_host, RunContext()) == cache_root
-    assert model_manifest.get_models_path(RunContext()) == cache_root
+    assert model_manifest.get_models_path(RunContext().home().cache_dir) == cache_root
     assert OnnxEmbedder(no_fetch, RunContext()).encode(["another line"]).shape == (1, 384)

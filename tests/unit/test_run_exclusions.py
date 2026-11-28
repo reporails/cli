@@ -55,7 +55,7 @@ def _gs_project(tmp_path: Path, config: str = "") -> Path:
 @pytest.mark.subsys_map
 def test_flags_join_config_for_folders_and_globs(tmp_path: Path) -> None:
     _write_config(tmp_path, "exclude_dirs: [ext]\nexclude_files: ['a/*.md']\n")
-    excl = load_run_exclusions(RunContext(), tmp_path, ["docs"], ["b/*.md"])
+    excl = load_run_exclusions(RunContext().project_config(tmp_path), tmp_path, ["docs"], ["b/*.md"])
     assert {d.text for d in excl.dirs} == {"ext", "docs"}
     assert set(excl.files) == {"a/*.md", "b/*.md"}
     for name in (*DEFAULT_EXCLUDE_DIRS, "ext", "docs"):
@@ -86,7 +86,7 @@ def test_agent_working_folders_are_skipped_only_inside_the_agent_folder(tmp_path
 @pytest.mark.unit
 @pytest.mark.subsys_map
 def test_leaves_out_tests_user_patterns_only(tmp_path: Path) -> None:
-    excl = load_run_exclusions(RunContext(), tmp_path, ["ext"], ["notes/*.md"])
+    excl = load_run_exclusions(RunContext().project_config(tmp_path), tmp_path, ["ext"], ["notes/*.md"])
     assert leaves_out(excl, tmp_path / "ext" / "x.md")
     assert leaves_out(excl, tmp_path / "deep" / "ext" / "x.md")
     assert leaves_out(excl, tmp_path / "notes" / "x.md")
@@ -157,7 +157,9 @@ def test_leaves_out_exempts_named_paths_and_walks_keep_their_folders(tmp_path: P
 )
 def test_walker_never_enters_a_left_out_target(tmp_path: Path, excl) -> None:
     project = _gs_project(tmp_path)
-    file_types = load_file_types(RunContext(), "claude", config=RunContext().project_config(project))
+    file_types = load_file_types(
+        RunContext().rules().file_type_documents("claude"), "claude", config=RunContext().project_config(project)
+    )
     classified = classify_files(
         project, [project / "CLAUDE.md"], file_types, RunContext(), generic_scanning=True, exclusions=excl(project)
     )

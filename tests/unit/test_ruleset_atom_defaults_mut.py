@@ -88,7 +88,7 @@ def test_default_ambiguous_omits_payload_key() -> None:
 def test_default_over_merged_does_not_split() -> None:
     # Multi-clause text that WOULD split if over_merged were True.
     atom = _min_atom(plain_text="Do X; then do Y and also do Z here.")
-    result, n_split = split_over_merged_atoms([atom], None, RunContext())
+    result, n_split = split_over_merged_atoms([atom], None, RunContext().home().cache_dir)
     # `False -> True` would attempt a clause split (and re-embed) on every atom.
     assert n_split == 0
     assert result == [atom]

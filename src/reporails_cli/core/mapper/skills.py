@@ -71,12 +71,12 @@ def skill_type(base: str, path: str | Path, folders: Iterable[Path]) -> str:
 
 
 def record_skills(
-    ruleset_map: RulesetMap,
+    files: tuple[FileRecord, ...],
     agents: Iterable[str],
     root: Path,
     run: RunContext,
 ) -> None:
-    """Decide each record's skill once and record it in place (`skill`, `type`, and for a file
+    """Decide each of the map's `files` skill once and record it in place (`skill`, `type`, and for a file
     joining a skill the entry's `loading` / `scope` / `globs` / `agent`).
 
     A `SKILL.md` typed `skills` is an entry when its path matches the `entry_patterns` of the
@@ -88,10 +88,10 @@ def record_skills(
     folder becomes `generic`. Records of other types keep their type and belong to no skill. Running it again gives
     the same records.
     """
-    if not ruleset_map.files:
+    if not files:
         return
-    folders = skill_folders_of(ruleset_map.files, agents, root, load_registry(run), run)
-    for rec in ruleset_map.files:
+    folders = skill_folders_of(files, agents, root, load_registry(run), run)
+    for rec in files:
         rec.skill = ""
         if rec.type not in ("skills", "generic"):
             continue
@@ -163,12 +163,12 @@ def skill_membership(ruleset_map: RulesetMap | None) -> dict[str, str] | None:
     return {rec.path: rec.skill for rec in ruleset_map.files if rec.skill}
 
 
-def skill_slot_membership(ruleset_map: RulesetMap, root: Path, run: RunContext) -> dict[str, str]:
+def skill_slot_membership(files: tuple[FileRecord, ...], root: Path, run: RunContext) -> dict[str, str]:
     """Each slot folder (see `skill_slot_folders`) of the project at `root`, mapped to itself."""
-    return {slot.as_posix(): slot.as_posix() for slot in skill_slot_folders(ruleset_map, root, run)}
+    return {slot.as_posix(): slot.as_posix() for slot in skill_slot_folders(files, root, run)}
 
 
-def skill_slot_folders(ruleset_map: RulesetMap, root: Path, run: RunContext) -> set[Path]:
+def skill_slot_folders(files: tuple[FileRecord, ...], root: Path, run: RunContext) -> set[Path]:
     """Direct subfolders of a one-level skills root that are not a recorded skill folder: the slots
     a skill should fill but does not. A root is the parent of a recorded skill folder whose entry file matches an
     entry pattern of its agent or the core agent that names no `**` below the skills folder."""
@@ -176,11 +176,11 @@ def skill_slot_folders(ruleset_map: RulesetMap, root: Path, run: RunContext) -> 
     core = [a for a, cfg in reg.items() if cfg.get("core")]
     entries = [
         (Path(rec.path), [p for a in (rec.agent, *core) for p in _entry_patterns(reg, a)])
-        for rec in ruleset_map.files
+        for rec in files
         if rec.skill and Path(rec.path).name == "SKILL.md" and Path(rec.path).parent == Path(rec.skill)
     ]
     slots: set[Path] = set()
-    filled = {Path(rec.skill) for rec in ruleset_map.files if rec.skill}
+    filled = {Path(rec.skill) for rec in files if rec.skill}
     for skills_root in skills_roots(entries, root, run):
         slots.update(set(slot_subfolders(skills_root)) - filled)
     return slots

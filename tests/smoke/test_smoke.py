@@ -49,7 +49,7 @@ def _model_installed() -> bool:
 
     # The bundled embed model is needed for a content/client finding; the NLTK
     # tagger dependency was removed, so only the ONNX asset is checked now.
-    return (get_models_path(RunContext()) / "minilm-l6-v2" / "onnx" / "model.onnx").is_file()
+    return (get_models_path(RunContext().home().cache_dir) / "minilm-l6-v2" / "onnx" / "model.onnx").is_file()
 
 
 # The bundled ONNX model + NLTK data are gitignored and absent in CI, so

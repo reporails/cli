@@ -8,6 +8,7 @@ from reporails_cli.core.platform.dto.attachments import (
     NAMED_ATTACHMENT_KINDS,
     WHOLE_FILE_ATTACHMENT_KINDS,
     AttachmentKind,
+    FileAttachment,
 )
 from reporails_cli.core.platform.dto.events import EventRecord
 from reporails_cli.core.platform.dto.xray_build import SourceTable
@@ -36,11 +37,10 @@ def _loaded_file(record: EventRecord, sources: SourceTable) -> tuple[str | None,
     return None, None
 
 
-def _attached_file(record: EventRecord, sources: SourceTable) -> tuple[str | None, AttachmentKind | None]:
-    """The instruction file a `file_attachment` record names and how it was attached; `(None, None)` for a record
-    with no attachment, a file that is not an instruction file, or an edit snippet, which puts in no more than part of
-    the file."""
-    attachment = record.attachment
+def _attached_file(attachment: FileAttachment | None, sources: SourceTable) -> tuple[str | None, AttachmentKind | None]:
+    """The instruction file a `file_attachment` record's `attachment` names and how it was attached; `(None, None)`
+    for a record with no attachment, a file that is not an instruction file, or an edit snippet, which puts in no
+    more than part of the file."""
     if attachment is None or attachment.kind not in WHOLE_FILE_ATTACHMENT_KINDS | NAMED_ATTACHMENT_KINDS:
         return None, None
     return _instruction_source(attachment.path, sources), attachment.kind
@@ -141,7 +141,7 @@ def _walk(
                 held.add(sid)
         elif record.event == "file_attachment":
             _attach(
-                *_attached_file(record, sources),
+                *_attached_file(record.attachment, sources),
                 compacting=pending is not None,
                 held=held,
                 whole=whole,

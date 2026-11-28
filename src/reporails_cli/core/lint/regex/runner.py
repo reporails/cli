@@ -19,7 +19,7 @@ from reporails_cli.core.lint.regex.expect import (
 from reporails_cli.core.lint.regex.not_evaluated import PatternTimeoutError
 from reporails_cli.core.mapper.imports import expand_imports_with_origins
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_int, as_list, as_object, as_str
-from reporails_cli.core.platform.dto.lint import CheckKey, CompiledCheck, CompiledRuleSet
+from reporails_cli.core.platform.dto.lint import CheckKey, CompiledCheck
 from reporails_cli.core.platform.dto.models import FileMatch, LocalFinding, Rule
 from reporails_cli.core.platform.dto.ports import GitIgnored
 from reporails_cli.core.platform.utils.file_read import read_file_head, read_file_text
@@ -268,19 +268,19 @@ def _scan_all_targets(
 
 
 def scan_ruleset(
-    ruleset: CompiledRuleSet,
+    checks: list[CompiledCheck],
     target: Path,
     instruction_files: list[Path],
     expand_user: Callable[[str], str],
 ) -> JsonObject:
-    """Run a compiled ruleset over `instruction_files`, returns SARIF-shaped dict. `target` is the project folder;
+    """Run compiled checks over `instruction_files`, returns SARIF-shaped dict. `target` is the project folder;
     `expand_user` writes out a `~` in an `@path` import."""
-    if not ruleset.checks:
+    if not checks:
         return {"runs": []}
     scan_targets = _resolve_scan_targets(instruction_files)
     if not scan_targets:
         return {"runs": []}
-    universal, by_pattern = _partition_checks(ruleset.checks)
+    universal, by_pattern = _partition_checks(checks)
     return _scan_all_targets(scan_targets, target, universal, by_pattern, expand_user)
 
 
@@ -428,7 +428,7 @@ def run_checks(
     """
     ruleset = compile_rules(rules)
     checks = apply_min_lines_overrides(ruleset.checks, min_lines_overrides) if min_lines_overrides else ruleset.checks
-    sarif = scan_ruleset(ruleset, target, instruction_files, expand_user)
+    sarif = scan_ruleset(ruleset.checks, target, instruction_files, expand_user)
     matched_pairs, match_details, via = _collect_sarif_matches(sarif)
     _drop_ignored_sources(matched_pairs, match_details, rules, target, git_ignored)
     _credit_importing_files(matched_pairs, via, checks)

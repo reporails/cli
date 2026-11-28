@@ -33,23 +33,17 @@ _REPLACED_BEFORE_S = 5.0
 _REPLACED_AFTER_S = 1.0
 
 
-def _calling_id(run: RunContext) -> str:
-    """The id of the session the calling agent's own env var names; empty when it names none."""
-    adapter = get_transcript_adapter(AGENT)
-    return run.env_text(adapter.session_env) if adapter is not None else ""
-
-
 def _recorded_root(transcript: Path, fallback: Path) -> Path:
     """The folder the transcript records the agent ran in, else `fallback`."""
     recorded = session_cwd(AGENT, transcript)
     return fallback if recorded is None else Path(recorded)
 
 
-def _cleared_starts(run: RunContext, root: Path, mine: Path) -> dict[Path, float]:
+def _cleared_starts(user_home: Path, root: Path, mine: Path) -> dict[Path, float]:
     """The time of the first row of each recent transcript of `root` other than `mine` that opens with `/clear`, in
     seconds since 1970."""
     starts: dict[Path, float] = {}
-    for path in recent_sessions(run, root):
+    for path in recent_sessions(user_home, root):
         started_at = None if path == mine else first_row_time(AGENT, path)
         began = None if started_at is None else epoch(started_at)
         if began is not None and opens_with_clear(AGENT, path):
@@ -85,11 +79,11 @@ def _ends(session: Path, cleared: dict[Path, float]) -> list[Path]:
     return ends
 
 
-def _in_use(run: RunContext, folder: Path, mine: Path) -> PickedSession:
+def _in_use(user_home: Path, folder: Path, mine: Path) -> PickedSession:
     """The session in use of the one the calling agent started with, following each `/clear` that replaced it,
     along every transcript that replaced a session; the newest of the sessions the chains end in, picked as
     `current_ambiguous`, when more than one does."""
-    ends = _ends(mine, _cleared_starts(run, folder, mine))
+    ends = _ends(mine, _cleared_starts(user_home, folder, mine))
     if len(ends) == 1:
         return PickedSession(folder, ends[0], "current")
     return PickedSession(folder, max(ends, key=lambda path: last_write(path) or 0.0), "current_ambiguous")
@@ -107,14 +101,16 @@ def pick_session(run: RunContext, root: Path, named: str | None, *, current: boo
     replaces, along every transcript that replaces a session; when the chains end in more than one session, the
     newest of those is taken, picked as `current_ambiguous`. When no transcript has the id it takes the newest
     session of `root`, picked as `current_unknown`. With neither, the newest. None when `root` has none."""
+    user_home = run.home().user_home
     if named is not None:
-        transcript = known_session(run, root, named)
+        transcript = known_session(user_home, root, named)
         return None if transcript is None else PickedSession(root, transcript, "named")
-    calling = _calling_id(run) if current else ""
-    mine = session_anywhere(run, calling) if calling else None
+    adapter = get_transcript_adapter(AGENT) if current else None
+    calling = run.env_text(adapter.session_env) if adapter is not None else ""
+    mine = session_anywhere(user_home, calling) if calling else None
     if mine is not None:
-        return _in_use(run, _recorded_root(mine, root), mine)
-    newest = newest_session(run, root)
+        return _in_use(user_home, _recorded_root(mine, root), mine)
+    newest = newest_session(user_home, root)
     if newest is None:
         return None
     return PickedSession(root, newest, "current_unknown" if current else "newest")
@@ -128,6 +124,6 @@ def _entry(session_file: Path) -> XraySessionEntry:
     return XraySessionEntry(session_file.stem, started_at, length, subagent_count(session_file))
 
 
-def session_entries(run: RunContext, root: Path) -> tuple[XraySessionEntry, ...]:
+def session_entries(user_home: Path, root: Path) -> tuple[XraySessionEntry, ...]:
     """The facts of each recent session of the project, the most recently written first."""
-    return tuple(_entry(path) for path in recent_sessions(run, root))
+    return tuple(_entry(path) for path in recent_sessions(user_home, root))

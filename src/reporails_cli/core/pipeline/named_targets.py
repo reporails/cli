@@ -20,7 +20,7 @@ from reporails_cli.core.classify.capability_paths import (
 )
 from reporails_cli.core.classify.focus_expansion import resolve_capability_spec
 from reporails_cli.core.discovery.exclusions import leaves_out, markdown_folder_reason
-from reporails_cli.core.discovery.project_root import outermost_agent_dir
+from reporails_cli.core.discovery.project_root import agent_dir_names, outermost_agent_dir
 from reporails_cli.core.discovery.walk import file_under_target, is_markdown_file, safe_resolve, shown_path, walk_files
 from reporails_cli.core.pipeline.agent_listing import is_listed_file, loading_agent
 from reporails_cli.core.pipeline.check_one import resolve_scan_target
@@ -188,7 +188,11 @@ def markdown_under_folders(folders: Iterable[Path], exclusions: RunExclusions) -
 def _file_reason(run: RunContext, path: Path, project_root: Path) -> NotEvaluatedReason:
     """Why a named non-markdown file no agent loads here was not checked: `other_project` when it sits in an
     agent folder of a project outside `project_root` that reads it as an agent's file, else `not_markdown`."""
-    agent_dir = None if path.is_relative_to(project_root) else outermost_agent_dir(run, path)
+    agent_dir = (
+        None
+        if path.is_relative_to(project_root)
+        else outermost_agent_dir(agent_dir_names(run.rules().bundled_file_type_documents()), path)
+    )
     listed = agent_dir is not None and is_listed_file(run, path, agent_dir.parent)
     return "other_project" if listed else "not_markdown"
 

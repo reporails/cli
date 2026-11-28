@@ -80,7 +80,9 @@ class TestResolveGlobExcludeDirs:
         (tmp_path / ".ails").mkdir()
         (tmp_path / ".ails" / "config.yml").write_text("exclude_dirs:\n  - vendor\n")
 
-        results = _resolve_glob_targets("**/*.md", tmp_path, load_run_exclusions(RunContext(), tmp_path))
+        results = _resolve_glob_targets(
+            "**/*.md", tmp_path, load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
+        )
         names = {p.name for p in results}
         assert "CLAUDE.md" in names
         assert "stub.md" not in names
@@ -94,7 +96,9 @@ class TestResolveGlobExcludeDirs:
         sub.mkdir()
         (sub / "nested.md").write_text("# nested\n")
 
-        results = _resolve_glob_targets("**/*.md", tmp_path, load_run_exclusions(RunContext(), tmp_path))
+        results = _resolve_glob_targets(
+            "**/*.md", tmp_path, load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
+        )
         names = {p.name for p in results}
         assert {"CLAUDE.md", "nested.md"} <= names
 
@@ -265,7 +269,9 @@ def test_glob_targets_skip_the_built_in_excludes_and_local_config_excludes(tmp_p
     (tmp_path / ".ails" / "config.local.yml").write_text("exclude_dirs:\n  - drafts\n")
     found = {
         p.relative_to(tmp_path).as_posix()
-        for p in _resolve_glob_targets("**/*.md", tmp_path, load_run_exclusions(RunContext(), tmp_path))
+        for p in _resolve_glob_targets(
+            "**/*.md", tmp_path, load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
+        )
     }
     assert found == {"docs/note.md"}
 

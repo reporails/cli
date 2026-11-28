@@ -14,6 +14,7 @@ from pathlib import Path
 
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 
+from reporails_cli.core.discovery.agents import get_known_agents
 from reporails_cli.core.mapper.model_manifest import ModelFetchError
 from reporails_cli.core.mapper.models import Models
 from reporails_cli.core.pipeline.check_one import resolve_scan_target
@@ -370,7 +371,8 @@ async def validate_reply(
         if not has_text_view(payload, full=bool(full)):
             return _result(payload)
         state = validate_states.setdefault(state_key(key, folder.root, target_tokens(targets)), CircuitState())
-        return _text_result(render_text_view(run, unseen_notices(payload, state.shown_notices)))
+        names = {agent: run.rules().config(agent).name or agent for agent in get_known_agents(run)}
+        return _text_result(render_text_view(names, unseen_notices(payload, state.shown_notices)))
 
 
 _PREPARE_DESCRIPTION = (

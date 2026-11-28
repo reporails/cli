@@ -117,7 +117,9 @@ def test_shipped_path_charge(text: str, charge: int, modality: str) -> None:
     from reporails_cli.core.mapper.bio_pipeline import apply_multislot
     from reporails_cli.core.mapper.parse import tokenize
 
-    atoms = apply_multislot(tokenize(text + "\n", "structure"), no_models(), RunContext())
+    atoms = apply_multislot(
+        tokenize(text + "\n", RunContext().home().cache_dir, "structure"), no_models(), RunContext()
+    )
     assert len(atoms) == 1, [a.text for a in atoms]
     assert atoms[0].charge_value == charge, f"got {atoms[0].charge} on {text!r}"
     assert atoms[0].modality == modality
@@ -145,7 +147,9 @@ def test_pipeline_reads_code_span_hedges_and_pronoun_subjects(line: str, charge:
     from reporails_cli.core.mapper.bio_pipeline import apply_multislot
     from reporails_cli.core.mapper.parse import tokenize
 
-    atoms = apply_multislot(tokenize(line + "\n", "structure-aware"), no_models(), RunContext())
+    atoms = apply_multislot(
+        tokenize(line + "\n", RunContext().home().cache_dir, "structure-aware"), no_models(), RunContext()
+    )
     assert len(atoms) == 1, [a.text for a in atoms]
     assert (atoms[0].charge_value, atoms[0].modality) == (charge, modality), (
         f"{line!r}: got {atoms[0].charge} {atoms[0].modality!r}"

@@ -238,7 +238,7 @@ def test_single_file_heal_writes_only_the_named_file_not_what_it_imports(tmp_pat
         main,
         root,
         environment_for=LocalProjectEnvironment,
-        remap=heal_remap(run, root, FakeDaemonTransport(), no_models(), frozenset()),
+        remap=heal_remap(run, root.root, FakeDaemonTransport(), no_models(), frozenset()),
     ).fixes
 
     assert imported.read_bytes() == imported_before

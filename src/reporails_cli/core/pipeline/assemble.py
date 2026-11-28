@@ -65,7 +65,7 @@ if TYPE_CHECKING:
     from reporails_cli.core.platform.dto.diagnostics import Diagnostic, FindingItem, RulesetReport
     from reporails_cli.core.platform.dto.discovery import RunExclusions
     from reporails_cli.core.platform.dto.models import LocalEntry, LocalFinding, Rule
-    from reporails_cli.core.platform.dto.ruleset import Atom, RulesetMap
+    from reporails_cli.core.platform.dto.ruleset import Atom
     from reporails_cli.core.platform.dto.run import PathAnchors
 
 
@@ -94,7 +94,7 @@ def assemble_result(run: RunContext, inp: AssembleInputs, exclusions: RunExclusi
     all_client_findings = inp.content_findings + inp.client_findings + memory_findings
     report = lint_result.report if lint_result else None
     if report is not None and inp.ruleset_map is not None:
-        report = name_imported_instructions(run, report, inp.ruleset_map, anchors)
+        report = name_imported_instructions(run, report, inp.ruleset_map.atoms, anchors)
 
     def _attach(merged: CombinedResult) -> CombinedResult:
         merged = replace(
@@ -177,23 +177,22 @@ def _imported_note(atom: Atom, anchors: PathAnchors) -> str:
     return f' (from {where}:{atom.imported_line}: "{quote}")'
 
 
-def _imported_atoms(ruleset_map: RulesetMap, anchors: PathAnchors) -> dict[tuple[str, int], Atom]:
-    """The instructions `@path` imports bring in, by their file and place in it."""
+def _imported_atoms(atoms: tuple[Atom, ...], anchors: PathAnchors) -> dict[tuple[str, int], Atom]:
+    """The instructions `@path` imports bring in among `atoms`, by their file and place in it."""
 
     return {
-        (path_key(a.file_path, anchors), a.position_index): a
-        for a in ruleset_map.atoms
-        if a.imported_from and holds_position(a)
+        (path_key(a.file_path, anchors), a.position_index): a for a in atoms if a.imported_from and holds_position(a)
     }
 
 
-def imported_places(ruleset_map: RulesetMap, anchors: PathAnchors) -> dict[tuple[str, int], tuple[str, int]]:
-    """Where each imported instruction is written: its importing file and place -> (imported file, line there)."""
-    return {key: (a.imported_from, a.imported_line) for key, a in _imported_atoms(ruleset_map, anchors).items()}
+def imported_places(atoms: tuple[Atom, ...], anchors: PathAnchors) -> dict[tuple[str, int], tuple[str, int]]:
+    """Where each imported instruction among `atoms` is written: its importing file and place -> (imported file,
+    line there)."""
+    return {key: (a.imported_from, a.imported_line) for key, a in _imported_atoms(atoms, anchors).items()}
 
 
 def name_imported_instructions(
-    run: RunContext, report: RulesetReport, ruleset_map: RulesetMap, anchors: PathAnchors
+    run: RunContext, report: RulesetReport, atoms: tuple[Atom, ...], anchors: PathAnchors
 ) -> RulesetReport:
     """A finding on an instruction an `@path` import brings in names where it is written.
 
@@ -203,7 +202,7 @@ def name_imported_instructions(
     imported instructions under one `@path` line each name their own line.
     """
 
-    imported = _imported_atoms(ruleset_map, anchors)
+    imported = _imported_atoms(atoms, anchors)
     if not imported:
         return report
 
@@ -268,7 +267,7 @@ def _reported(
     anchors = run.home().anchors(inp.scan_root)
     result = apply_rule_set(merged, rules.keys(), known, anchors)
     result = attach(_drop_dependent(result, rules))
-    imported = imported_places(inp.ruleset_map, anchors) if inp.ruleset_map is not None else None
+    imported = imported_places(inp.ruleset_map.atoms, anchors) if inp.ruleset_map is not None else None
     result = apply_suppressions(run, result, project_root=inp.scan_root, imported=imported)
     if rules:
         result = apply_surface_mutations(run, result, rules, project_root=inp.scan_root)
@@ -288,7 +287,9 @@ def _local_finding_type_resolver(
 
     ruleset_files = inp.ruleset_map.files if inp.ruleset_map is not None else ()
     skill_folders = {Path(f) for f in (skill_membership(inp.ruleset_map) or {}).values()}
-    slot_folders = skill_slot_folders(inp.ruleset_map, inp.scan_root, run) if inp.ruleset_map is not None else set()
+    slot_folders = (
+        skill_slot_folders(inp.ruleset_map.files, inp.scan_root, run) if inp.ruleset_map is not None else set()
+    )
     type_by_path: dict[Path, str] = {safe_resolve(Path(f.path)): f.type for f in ruleset_files}
 
     def _typed(path: str) -> str:

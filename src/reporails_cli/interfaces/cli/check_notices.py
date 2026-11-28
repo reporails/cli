@@ -19,7 +19,7 @@ from reporails_cli.core.discovery.walk import own_name_spellings, shown_path
 from reporails_cli.core.heal.apply import heal_withheld_for_run
 from reporails_cli.core.pipeline.assemble import with_exclusions
 from reporails_cli.core.platform.dto.pipeline import Refusal
-from reporails_cli.core.platform.dto.platform import CombinedResult
+from reporails_cli.core.platform.dto.platform import CombinedResult, Omissions
 from reporails_cli.core.platform.dto.targets import TargetReport
 from reporails_cli.formatters.github import escape_workflow_data
 from reporails_cli.formatters.text.not_evaluated import RUN_IN_ITS_PROJECT, unevaluated_target_lines
@@ -56,7 +56,7 @@ def _emit_heal_withheld(
     single valid JSON object the consumer can parse.
     """
     code, message = heal_withheld_for_run(
-        run,
+        run.has_api_key(),
         error=getattr(funnel_error, "error", None),
         tier=tier,
         funnel_tier=getattr(funnel_error, "tier", None),
@@ -106,7 +106,9 @@ def _emit_target_report(state: CheckState) -> None:
     """
     if state.targets.output_format in MACHINE_READABLE_CHECK_FORMATS:
         return
-    lines = [n.text for n in state.targets.notices] + unevaluated_target_lines(state.targets.unevaluated, state.run)
+    unevaluated = state.targets.unevaluated
+    names = {t.agent: state.run.rules().config(t.agent).name or t.agent for t in unevaluated if t.agent}
+    lines = [n.text for n in state.targets.notices] + unevaluated_target_lines(unevaluated, names)
     for line in lines:
         console.print(f"[yellow]{escape_markup(line)}[/yellow]", soft_wrap=True)
 
@@ -204,4 +206,4 @@ def _print_excluded_record(state: CheckState) -> None:
     if not (dirs or files):
         return
 
-    render_excluded_line(with_exclusions(CombinedResult(), state.render.excluded), scored=False)
+    render_excluded_line(Omissions(excluded_dirs=dirs, excluded_files=files), scored=False)

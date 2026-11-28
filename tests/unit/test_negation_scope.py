@@ -11,7 +11,7 @@ from reporails_cli.core.platform.config.run_context import RunContext
 
 
 def _charged(text: str) -> list:
-    return [a for a in tokenize(text, RunContext()) if a.kind != "heading"]
+    return [a for a in tokenize(text, RunContext().home().cache_dir) if a.kind != "heading"]
 
 
 @pytest.mark.unit

@@ -66,7 +66,11 @@ def _handler_findings(tmp_path: Path, agent: str, body: str, config_rel: str | N
     return sorted(
         (f.line, f.rule)
         for f in run_m_probes(
-            RunContext(), project, files, agent=agent, exclusions=load_run_exclusions(RunContext(), project)
+            RunContext(),
+            project,
+            files,
+            agent=agent,
+            exclusions=load_run_exclusions(RunContext().project_config(project), project),
         )
         if f.rule in wanted
     )
@@ -418,7 +422,11 @@ def test_handler_findings_keep_their_message_and_severity(tmp_path: Path, dev_ru
     found = [
         f
         for f in run_m_probes(
-            RunContext(), project, files, agent=agent, exclusions=load_run_exclusions(RunContext(), project)
+            RunContext(),
+            project,
+            files,
+            agent=agent,
+            exclusions=load_run_exclusions(RunContext().project_config(project), project),
         )
         if f.rule == command_rule
     ]
@@ -456,7 +464,11 @@ def test_handler_finding_is_sent_as_a_located_entry(tmp_path: Path, dev_rules_di
     project, files = _project(tmp_path, agent, body)
     inputs = AssembleInputs(
         m_findings=run_m_probes(
-            RunContext(), project, files, agent=agent, exclusions=load_run_exclusions(RunContext(), project)
+            RunContext(),
+            project,
+            files,
+            agent=agent,
+            exclusions=load_run_exclusions(RunContext().project_config(project), project),
         ),
         content_findings=[],
         client_findings=[],

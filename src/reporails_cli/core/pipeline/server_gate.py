@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FunnelError
 from reporails_cli.core.platform.dto.pipeline import Refusal
 from reporails_cli.core.platform.dto.ports import Handshaker
+from reporails_cli.core.platform.dto.run import RunEnvironment
 from reporails_cli.core.platform.dto.sign_in import Surface
 
 _UNREACHABLE_MESSAGE = (
@@ -26,14 +26,13 @@ _REJECTED_MESSAGE = (
 )
 
 
-def server_gate(run: RunContext, surface: Surface, handshake: Handshaker) -> Refusal | None:
+def server_gate(environment: RunEnvironment, surface: Surface, handshake: Handshaker) -> Refusal | None:
     """The `Refusal` when the server will not serve this caller, else `None`.
 
-    `handshake` asks the server. Nothing is asked when `run` requests local checks only or talks to a
+    `handshake` asks the server. Nothing is asked when `environment` requests local checks only or talks to a
     local server (dev mode). A reply that holds no verdict, or a key rejected moments after sign-in, lets
     the run go on.
     """
-    environment = run.environment()
     if environment.offline or environment.dev_mode:
         return None
     answer = handshake(surface)
