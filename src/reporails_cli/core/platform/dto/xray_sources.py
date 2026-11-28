@@ -387,7 +387,7 @@ class WalkedListing(NamedTuple):
     """One walk of the files the page lists: what the walk read (`stamp`), when it ran (`at`, a monotonic time), the
     files it found, the problems it met, the settings files it read and the installed plugins' roots."""
 
-    stamp: tuple[tuple[int, int, int] | None, ...]
+    stamp: tuple[tuple[int, int, int, int] | None, ...]
     at: float
     files: tuple[ArtifactFile, ...]
     problems: tuple[str, ...]

@@ -50,6 +50,7 @@
 ### Internal
 
 - `ails cache clear` names one leftover entry once on Windows too.
+- The x-ray page notices a same-size edit and a new file on Windows too.
 - Structural lint limits hold again on the 0.6.10 code.
 - The release gate test follows the PyPI publish action pin, which bundles the same twine.
 - The test suite no longer depends on the terminal width of the shell or interpreter that runs it, and the marker check fails a unit test that spies on the real mapper without needing the model, so the suite passes in a checkout without the bundled model.

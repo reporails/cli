@@ -906,3 +906,21 @@ def test_a_relative_search_path_labels_the_call_as_it_was_written(tmp_path: Path
     labels = _labels_with(_view(session).to_json(), ("Grep", "Glob"))
     assert "Grep · ./src/" in labels
     assert "Glob · docs/" in labels
+
+
+def test_a_same_size_edit_changes_the_stamp_where_the_change_time_is_the_creation_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On Windows `st_ctime_ns` is the creation time, so an edit moves only the modified time."""
+    target = tmp_path / "CLAUDE.md"
+    target.write_text("one", encoding="utf-8")
+
+    def windows_like(modified_ns: int) -> Callable[..., SimpleNamespace]:
+        return lambda *_args, **_kwargs: SimpleNamespace(
+            st_mode=0o100666, st_mtime_ns=modified_ns, st_ctime_ns=1_700_000_000_000_000_000, st_size=3
+        )
+
+    monkeypatch.setattr(Path, "stat", windows_like(1_700_000_100_000_000_000))
+    before = xray_session._stat_of(target)
+    monkeypatch.setattr(Path, "stat", windows_like(1_700_000_200_000_000_000))
+    assert xray_session._stat_of(target) != before

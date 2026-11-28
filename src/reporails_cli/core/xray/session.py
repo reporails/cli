@@ -100,17 +100,18 @@ EARLIER_MAX_AGE_S = 30.0
 EARLIER_SESSIONS = 10
 
 
-def _stat_of(path: Path) -> tuple[int, int, int] | None:
-    """The mode, change time and size of `path`; None when it does not exist or cannot be read (a best-effort
-    stamp: a missing file is the stamp's own reading, and an unreadable one reads the same until it changes)."""
+def _stat_of(path: Path) -> tuple[int, int, int, int] | None:
+    """The mode, modified time, change time and size of `path`; None when it does not exist or cannot be read (a
+    best-effort stamp: a missing file is the stamp's own reading, and an unreadable one reads the same until it
+    changes)."""
     try:
         found = path.stat()
     except OSError:
         return None
-    return found.st_mode, found.st_ctime_ns, found.st_size
+    return found.st_mode, found.st_mtime_ns, found.st_ctime_ns, found.st_size
 
 
-def _listing_stamp(run: RunContext, root: Path) -> tuple[tuple[int, int, int] | None, ...]:
+def _listing_stamp(run: RunContext, root: Path) -> tuple[tuple[int, int, int, int] | None, ...]:
     """What the listing reads, cheaply: the change time of the three config files, the settings files, the plugin
     record, the project folder and each `.claude` folder's own listing folders, in the project and in the home."""
     home = run.home()
