@@ -58,3 +58,4 @@
 - A finding's file is named the same way in every output (relative to the project, else to the home folder), and an agent's name the same way in every message; command output is otherwise unchanged.
 - The test scenarios that need the bundled model skip, and say so, in a checkout without it.
 - A test now binds every `python -c` and heredoc call in the release scripts, workflows and the action to the current function signatures, so a signature change no longer breaks the release gate unseen; the release gate, CI and smoke snippets call the model functions with the run they now take.
+- The x-ray page reads the rule set once per checked file.

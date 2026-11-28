@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 from reporails_cli.core.eventbus.port import PayloadRefused
 from reporails_cli.core.mapper.structure import top_level_sections
@@ -96,7 +96,13 @@ def call_fields(session: XraySession, key: str) -> JsonObject | None:
     }
 
 
-def finding_fields(run: RunContext, finding: FindingItem) -> JsonObject:
+def findings_fields(run: RunContext, found: Sequence[FindingItem]) -> list[JsonObject]:
+    """The findings of one file as the page shows them."""
+    file_level = file_level_check_ids(run)
+    return [finding_fields(run, finding, file_level) for finding in found]
+
+
+def finding_fields(run: RunContext, finding: FindingItem, file_level: frozenset[str]) -> JsonObject:
     """One finding as the page shows it."""
     return {
         "line": finding.line,
@@ -105,6 +111,6 @@ def finding_fields(run: RunContext, finding: FindingItem) -> JsonObject:
         "severity": finding.severity,
         "title": rule_title(run, finding.rule),
         "category": rule_category(run, finding.rule),
-        "file_level": finding.check_id in file_level_check_ids(run) or finding.line == 0,
+        "file_level": finding.check_id in file_level or finding.line == 0,
         "docs_url": rule_docs_url(run, finding.rule),
     }

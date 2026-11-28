@@ -57,7 +57,7 @@ from reporails_cli.formatters.mcp_view import render_heal_receipt
 from reporails_cli.interfaces.cli.xray_fields import (
     call_fields,
     context_fields,
-    finding_fields,
+    findings_fields,
     hook_output_fields,
     in_context_fields,
     text_fields,
@@ -440,7 +440,7 @@ class XrayServer:
                 {
                     "path": str(target),
                     "findings": len(found),
-                    "lines": [finding_fields(run, f) for f in found],
+                    "lines": findings_fields(run, found),
                     "fix_command": f"ails check {shlex.quote(key)} --heal",
                 }
             )
