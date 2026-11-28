@@ -3,6 +3,8 @@ capability-or-folder words, unknown capabilities and the JSON format version."""
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from behave import given, then, when  # type: ignore[import-untyped]
 from support import build_project, document, run_ails, run_mcp_validate, write_claude
 
@@ -467,7 +469,7 @@ def step_linked_claude(context):
     context.project = build_project(context.tmpdir)
     (context.project / "docs").mkdir()
     (context.project / "docs" / "main.md").write_text(_NAMED_CLAUDE, encoding="utf-8")
-    (context.project / "CLAUDE.md").symlink_to("docs/main.md")
+    (context.project / "CLAUDE.md").symlink_to(Path("docs") / "main.md")  # a `/` in a link target breaks it on Windows
 
 
 def _validate(context, arguments):

@@ -60,3 +60,4 @@
 - The test scenarios that need the bundled model skip, and say so, in a checkout without it.
 - A test now binds every `python -c` and heredoc call in the release scripts, workflows and the action to the current function signatures, so a signature change no longer breaks the release gate unseen; the release gate, CI and smoke snippets call the model functions with the run they now take.
 - The x-ray page reads the rule set once per checked file.
+- The path-key, memory-folder, hook-executable and linked-`CLAUDE.md` tests hold on Windows: a path outside the project is compared as `/`-separated, a memory folder is built under a short temp path, the executable-bit test skips there, and a test link to `docs/main.md` is written with the platform separator.

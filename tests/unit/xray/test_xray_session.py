@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import sys
 import time
 from collections import Counter
 from collections.abc import Callable
@@ -679,6 +680,7 @@ def test_each_input_of_the_view_that_changes_gives_a_view_built_again(
     assert len(builds) == 2 and second is not first and second.version == first.version + 1
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no executable bit")
 def test_a_hook_script_made_executable_between_two_polls_shows_on_the_second(
     tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

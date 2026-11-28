@@ -79,8 +79,8 @@ def test_a_path_outside_the_project_and_the_home_folder_is_named_as_given(
 ) -> None:
     home, _written = home_and_alias
     anchors = _anchors(tmp_path / "project")
-    elsewhere = str(home.parent / "elsewhere.md")
-    assert path_key(elsewhere, anchors) == elsewhere
+    elsewhere = home.parent / "elsewhere.md"
+    assert path_key(str(elsewhere), anchors) == elsewhere.as_posix()
     assert path_key("~/x", anchors) == "~/x"
     assert path_key("/elsewhere/x.md", anchors) == "/elsewhere/x.md"
     assert outside_home_key(home.parent / "elsewhere.md", anchors) is None

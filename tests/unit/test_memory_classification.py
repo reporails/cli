@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import shutil
+import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -136,14 +139,23 @@ class TestMemoryClassification:
         assert by_name["topic.md"].properties.get("loading") == "on_demand"
 
 
+@pytest.fixture
+def short_root() -> Iterator[Path]:
+    """A scratch folder near the temp root: the memory folder's name spells the whole project path, so a project
+    under pytest's deep temp path passes Windows' 260-character path limit."""
+    root = Path(tempfile.mkdtemp(prefix="rv"))
+    yield root
+    shutil.rmtree(root, ignore_errors=True)
+
+
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_memory_folder_is_found_for_a_project_path_with_underscore_and_dot(tmp_path: Path, monkeypatch) -> None:
+def test_memory_folder_is_found_for_a_project_path_with_underscore_and_dot(short_root: Path, monkeypatch) -> None:
     from reporails_cli.core.discovery.memory_locator import memory_entries_for_agent
 
-    project = tmp_path / "rv_mem.proj"
+    project = short_root / "rv_mem.proj"
     project.mkdir()
-    home = tmp_path / "home"
+    home = short_root / "home"
     folder = home / ".claude" / "projects" / claude_project_folder_name(project) / "memory"
     folder.mkdir(parents=True)
     (folder / "MEMORY.md").write_text("# Memory\n", encoding="utf-8")

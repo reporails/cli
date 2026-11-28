@@ -26,7 +26,7 @@ def _project(tmp_path: Path) -> tuple[Path, dict[str, Path]]:
         "# Project\n\nRun `uv run pytest` before every commit.\n\n@extra.md\n\nSee [p](../prompts/linked.md).\n",
         encoding="utf-8",
     )
-    (tmp_path / "CLAUDE.md").symlink_to("docs/main.md")
+    (tmp_path / "CLAUDE.md").symlink_to(Path("docs") / "main.md")  # a `/` in a link target breaks it on Windows
     files = {name: tmp_path / name for name in ("docs/extra.md", "prompts/linked.md", "prompts/review.md")}
     for path in files.values():
         path.write_text(_PROMPT, encoding="utf-8")
