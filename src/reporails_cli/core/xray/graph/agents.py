@@ -42,7 +42,7 @@ from reporails_cli.core.platform.dto.xray_graph import (
     XrayUsage,
 )
 from reporails_cli.core.platform.dto.xray_sources import SourceEntry
-from reporails_cli.core.platform.utils.utils import path_key
+from reporails_cli.core.platform.utils.utils import given_path_key
 from reporails_cli.core.xray.cost import agent_cost
 from reporails_cli.core.xray.derive import (
     build_compactions,
@@ -91,7 +91,7 @@ def _calls(
         if record.event != "tool_call" or tool is None or tool.use_id is None:
             continue
         category = tool.category or "other"
-        path = path_key(tool.path, frame.anchors) if tool.path else None
+        path = given_path_key(tool.path, frame.anchors) if tool.path else None
         result = results.get(tool.use_id)
         called = frame_time(frame.t0, record.time)
         chars = tool.chars if category == "handback" else None if result is None else result.chars

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from reporails_cli.core.platform.config.run_context import RunContext
@@ -16,6 +18,8 @@ from reporails_cli.core.platform.dto.diagnostics import (
 )
 from reporails_cli.core.platform.dto.models import LocalFinding
 from reporails_cli.core.platform.runtime.merger import collapse_same_secret, merge_results, overlapping_pairs
+
+ROOT = Path("/proj")
 
 
 @pytest.fixture
@@ -39,7 +43,7 @@ class TestMergeResults:
     def test_offline_returns_all_local(
         self, m_findings: list[LocalFinding], client_findings: list[LocalFinding]
     ) -> None:
-        result = merge_results(RunContext(), m_findings, client_findings, None)
+        result = merge_results(RunContext(), m_findings, client_findings, None, project_root=ROOT)
         assert result.offline is True
         assert result.quality is None
         assert len(result.findings) == 3
@@ -50,7 +54,7 @@ class TestMergeResults:
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_empty_inputs(self) -> None:
-        result = merge_results(RunContext(), [], [], None)
+        result = merge_results(RunContext(), [], [], None, project_root=ROOT)
         assert result.offline is True
         assert len(result.findings) == 0
         assert result.stats.total_findings == 0
@@ -58,7 +62,7 @@ class TestMergeResults:
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_sorting_by_file_severity_line(self, m_findings: list[LocalFinding]) -> None:
-        result = merge_results(RunContext(), m_findings, [], None)
+        result = merge_results(RunContext(), m_findings, [], None, project_root=ROOT)
         # error should come before warning (both in same file)
         assert result.findings[0].severity == "error"
         assert result.findings[1].severity == "warning"
@@ -66,7 +70,7 @@ class TestMergeResults:
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_stats_counted_correctly(self, m_findings: list[LocalFinding], client_findings: list[LocalFinding]) -> None:
-        result = merge_results(RunContext(), m_findings, client_findings, None)
+        result = merge_results(RunContext(), m_findings, client_findings, None, project_root=ROOT)
         assert result.stats.errors == 1
         assert result.stats.warnings == 2
         assert result.stats.infos == 0
@@ -85,7 +89,7 @@ class TestMergeResults:
             ),
             quality=QualityResult(),
         )
-        result = merge_results(RunContext(), [], local, server)
+        result = merge_results(RunContext(), [], local, server, project_root=ROOT)
         assert result.offline is False
         # Server version kept, local deduplicated
         assert len(result.findings) == 1
@@ -115,7 +119,7 @@ class TestMergeResults:
             ),
             quality=QualityResult(),
         )
-        result = merge_results(RunContext(), [], [heading, code], server)
+        result = merge_results(RunContext(), [], [heading, code], server, project_root=ROOT)
         assert sorted((f.line, f.message) for f in result.findings) == [
             (5, "server heading"),
             (7, "bold on a prohibition"),
@@ -149,7 +153,7 @@ class TestMergeResults:
             ),
             quality=QualityResult(),
         )
-        result = merge_results(RunContext(), [], [content, code], server)
+        result = merge_results(RunContext(), [], [content, code], server, project_root=ROOT)
         assert sorted((f.line, f.message) for f in result.findings) == [
             (5, "server heading"),
             (7, "bold on a prohibition"),
@@ -161,7 +165,7 @@ class TestMergeResults:
     def test_offline_every_heading_finding_is_kept_with_the_same_rule(self) -> None:
         first = LocalFinding("CLAUDE.md", 3, "warning", "CORE:S:0039", "heading A", source="content_query")
         other = LocalFinding("CLAUDE.md", 9, "warning", "CORE:S:0039", "heading B", source="content_query")
-        result = merge_results(RunContext(), [], [first, other], None)
+        result = merge_results(RunContext(), [], [first, other], None, project_root=ROOT)
         assert sorted((f.line, f.rule, f.severity) for f in result.findings) == [
             (3, "CORE:S:0039", "warning"),
             (9, "CORE:S:0039", "warning"),
@@ -177,7 +181,7 @@ class TestMergeResults:
             per_file=(FileAnalysis(file="CLAUDE.md", diagnostics=(vague, vague, brief)),),
             quality=QualityResult(),
         )
-        result = merge_results(RunContext(), [], [], server)
+        result = merge_results(RunContext(), [], [], server, project_root=ROOT)
         assert [(f.line, f.rule) for f in result.findings] == [(17, "CORE:C:0042"), (17, "CORE:E:0004")]
         assert result.stats.total_findings == 2
         assert result.stats.server_diagnostic_count == 2
@@ -189,13 +193,13 @@ class TestMergeResults:
         a = Diagnostic("CLAUDE.md", 5, "warning", "CORE:C:0044", "overlaps with a.md", "Keep it here")
         b = Diagnostic("CLAUDE.md", 5, "warning", "CORE:C:0044", "overlaps with b.md", "Keep it here")
         server = RulesetReport(per_file=(FileAnalysis(file="CLAUDE.md", diagnostics=(a, b)),))
-        assert len(merge_results(RunContext(), [], [], server).findings) == 2
+        assert len(merge_results(RunContext(), [], [], server, project_root=ROOT).findings) == 2
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     @pytest.mark.parametrize("server_report", [None, RulesetReport()])
     def test_offline_flag(self, server_report: RulesetReport | None) -> None:
-        result = merge_results(RunContext(), [], [], server_report)
+        result = merge_results(RunContext(), [], [], server_report, project_root=ROOT)
         assert result.offline == (server_report is None)
 
     @pytest.mark.unit
@@ -211,7 +215,7 @@ class TestMergeResults:
             ),
             Hint(file="rules.md", diagnostic_type="CORE:C:0047", count=5),
         )
-        result = merge_results(RunContext(), [], [], RulesetReport(), hints=hints)
+        result = merge_results(RunContext(), [], [], RulesetReport(), hints=hints, project_root=ROOT)
         assert len(result.hints) == 2
         assert result.hints[0].count == 3
         assert result.hints[1].diagnostic_type == "CORE:C:0047"
@@ -244,7 +248,7 @@ class TestMergeResults:
             CrossFileCoordinate(file_1="a.md", file_2="b.md", finding_type="conflict", count=2),
             CrossFileCoordinate(file_1="c.md", file_2="d.md", finding_type="repetition", count=1),
         )
-        result = merge_results(RunContext(), [], [], RulesetReport(), cross_file_coordinates=coords)
+        result = merge_results(RunContext(), [], [], RulesetReport(), cross_file_coordinates=coords, project_root=ROOT)
         assert len(result.cross_file_coordinates) == 1
         assert result.cross_file_coordinates[0].finding_type == "repetition"
         assert result.cross_file_coordinates[0].count == 1
@@ -258,7 +262,7 @@ class TestMergeResults:
             CrossFileFinding(file_1="a.md", file_2="b.md", line_1=1, line_2=2, finding_type="conflict"),
             CrossFileFinding(file_1="c.md", file_2="d.md", line_1=3, line_2=4, finding_type="repetition"),
         )
-        result = merge_results(RunContext(), [], [], RulesetReport(cross_file=findings))
+        result = merge_results(RunContext(), [], [], RulesetReport(cross_file=findings), project_root=ROOT)
         assert len(result.cross_file) == 1
         assert result.cross_file[0].finding_type == "repetition"
         assert result.stats.cross_file_repetitions == 1
@@ -274,7 +278,7 @@ class TestMergeResults:
             CrossFileCoordinate(file_1="a.md", file_2="b.md", finding_type="repetition", count=3),
             CrossFileCoordinate(file_1="a.md", file_2="c.md", finding_type="repetition", count=2),
         )
-        result = merge_results(RunContext(), [], [], RulesetReport(), cross_file_coordinates=coords)
+        result = merge_results(RunContext(), [], [], RulesetReport(), cross_file_coordinates=coords, project_root=ROOT)
         assert result.cross_file == ()
         assert result.stats.cross_file_repetitions == 5
 
@@ -285,7 +289,9 @@ class TestMergeResults:
         # the aggregate must not be added on top of them.
         findings = (CrossFileFinding(file_1="a.md", file_2="b.md", line_1=1, line_2=2, finding_type="repetition"),)
         coords = (CrossFileCoordinate(file_1="a.md", file_2="b.md", finding_type="repetition", count=7),)
-        result = merge_results(RunContext(), [], [], RulesetReport(cross_file=findings), cross_file_coordinates=coords)
+        result = merge_results(
+            RunContext(), [], [], RulesetReport(cross_file=findings), cross_file_coordinates=coords, project_root=ROOT
+        )
         assert result.stats.cross_file_repetitions == 1
 
     @pytest.mark.unit
@@ -304,7 +310,7 @@ class TestMergeResults:
             _row("c.md", "d.md", 4),
             _row("a.md", "b.md", 9, "repetition"),
         )
-        result = merge_results(RunContext(), [], [], RulesetReport(cross_file=findings))
+        result = merge_results(RunContext(), [], [], RulesetReport(cross_file=findings), project_root=ROOT)
         assert len(result.cross_file) == 5
         assert result.stats.cross_file_overlaps == 2
         assert result.stats.cross_file_repetitions == 1
@@ -318,7 +324,7 @@ class TestMergeResults:
             CrossFileCoordinate(file_1="a.md", file_2="b.md", finding_type="overlap", count=4),
             CrossFileCoordinate(file_1="a.md", file_2="b.md", finding_type="repetition", count=2),
         )
-        result = merge_results(RunContext(), [], [], RulesetReport(), cross_file_coordinates=coords)
+        result = merge_results(RunContext(), [], [], RulesetReport(), cross_file_coordinates=coords, project_root=ROOT)
         assert result.stats.cross_file_overlaps == 2
         assert overlapping_pairs((), result.cross_file_coordinates) == [("a.md", "b.md"), ("c.md", "d.md")]
 
@@ -332,14 +338,16 @@ class TestMergeResults:
             CrossFileCoordinate(file_1="c.md", file_2="d.md", finding_type="overlap", count=3),
             CrossFileCoordinate(file_1="a.md", file_2="b.md", finding_type="repetition", count=7),
         )
-        result = merge_results(RunContext(), [], [], RulesetReport(cross_file=rows), cross_file_coordinates=coords)
+        result = merge_results(
+            RunContext(), [], [], RulesetReport(cross_file=rows), cross_file_coordinates=coords, project_root=ROOT
+        )
         assert result.stats.cross_file_overlaps == 1
         assert result.stats.cross_file_repetitions == 1
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_empty_coordinates_and_hints_by_default(self) -> None:
-        result = merge_results(RunContext(), [], [], None)
+        result = merge_results(RunContext(), [], [], None, project_root=ROOT)
         assert result.hints == ()
         assert result.cross_file_coordinates == ()
 
@@ -371,7 +379,7 @@ class TestSameSecretDedup:
                 signature=secret,
             ),
         ]
-        result = collapse_same_secret(merge_results(RunContext(), findings, [], None))
+        result = collapse_same_secret(merge_results(RunContext(), findings, [], None, project_root=ROOT))
         assert result.stats.total_findings == 1
         # The higher-severity, subagent-scoped finding is the one kept.
         kept = result.findings[0]
@@ -390,7 +398,7 @@ class TestSameSecretDedup:
             LocalFinding(".claude/agents/helper.md", 3, "error", "CORE:G:0002", "Credential", signature=secret),
             LocalFinding(".claude/agents/helper.md", 3, "error", "CORE:G:0009", "Credential", signature=secret),
         ]
-        result = collapse_same_secret(merge_results(RunContext(), findings, [], None))
+        result = collapse_same_secret(merge_results(RunContext(), findings, [], None, project_root=ROOT))
         assert [f.rule for f in result.findings] == ["CORE:G:0009"]
 
     @pytest.mark.unit
@@ -402,7 +410,7 @@ class TestSameSecretDedup:
             LocalFinding("CLAUDE.md", 5, "warning", "CORE:G:0002", "Credential", source="m_probe", signature="key-a"),
             LocalFinding("CLAUDE.md", 5, "error", "CORE:G:0009", "Credential", source="m_probe", signature="key-b"),
         ]
-        result = collapse_same_secret(merge_results(RunContext(), findings, [], None))
+        result = collapse_same_secret(merge_results(RunContext(), findings, [], None, project_root=ROOT))
         assert result.stats.total_findings == 2
 
     @pytest.mark.unit
@@ -414,5 +422,5 @@ class TestSameSecretDedup:
             LocalFinding("CLAUDE.md", 7, "warning", "CORE:G:0002", "Credential", source="m_probe"),
             LocalFinding("CLAUDE.md", 7, "error", "CORE:G:0009", "Credential", source="m_probe"),
         ]
-        result = collapse_same_secret(merge_results(RunContext(), findings, [], None))
+        result = collapse_same_secret(merge_results(RunContext(), findings, [], None, project_root=ROOT))
         assert result.stats.total_findings == 2

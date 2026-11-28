@@ -88,14 +88,6 @@ def _unrecorded_kinds(records: Sequence[EventRecord]) -> frozenset[SourceKind]:
     return frozenset() if any(record.event == "instruction_load" for record in records) else frozenset({"instructions"})
 
 
-def _first_by_id(entries: Sequence[SourceEntry]) -> dict[str, SourceEntry]:
-    """Each source by its id; when two share one, the first of the listing."""
-    by_id: dict[str, SourceEntry] = {}
-    for entry in entries:
-        by_id.setdefault(entry.id, entry)
-    return by_id
-
-
 def build_sources(
     run: RunContext, artifacts: Sequence[XrayArtifact], records: Sequence[EventRecord], frame: Frame
 ) -> SourceTable:
@@ -148,7 +140,6 @@ def build_sources(
         frame.expand_user,
         by_real,
         by_run,
-        _first_by_id(entries),
         _unrecorded_kinds(records),
     )
 

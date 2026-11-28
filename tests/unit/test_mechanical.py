@@ -924,7 +924,7 @@ class TestResolveLocationMainFile:
             (".claude/skills/integrations/SKILL.md", "skills"),
             ("CLAUDE.md", "main"),
         )
-        assert resolve_location(None, rule.match, classified) == "CLAUDE.md:0"
+        assert resolve_location(RunContext().home().anchors(tmp_path), rule.match, classified) == "CLAUDE.md:0"
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -935,7 +935,7 @@ class TestResolveLocationMainFile:
             (".claude/skills/SKILL.md", "skills"),
             ("CLAUDE.md", "main"),
         )
-        assert resolve_location(None, rule.match, classified) == "CLAUDE.md:0"
+        assert resolve_location(RunContext().home().anchors(tmp_path), rule.match, classified) == "CLAUDE.md:0"
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -946,15 +946,17 @@ class TestResolveLocationMainFile:
             (".claude/skills/SKILL.md", "skills"),
             (".claude/rules/foo.md", "rules"),
         )
-        # No main type — falls back to first classified file
-        assert resolve_location(None, rule.match, classified) == "SKILL.md:0"
+        # No main type — falls back to the first classified file under the project
+        assert resolve_location(RunContext().home().anchors(tmp_path), rule.match, classified) == (
+            ".claude/skills/SKILL.md:0"
+        )
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_no_match_returns_dot(self) -> None:
         rule = self._rule_with_match(None)
         classified = _cf(Path("/tmp"), "CLAUDE.md")
-        assert resolve_location(None, rule.match, classified) == ".:0"
+        assert resolve_location(RunContext().home().anchors(Path("/tmp")), rule.match, classified) == ".:0"
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -965,7 +967,9 @@ class TestResolveLocationMainFile:
             (".claude/settings.json", "config"),
             ("CLAUDE.md", "main"),
         )
-        assert resolve_location(None, rule.match, classified) == "settings.json:0"
+        assert resolve_location(RunContext().home().anchors(tmp_path), rule.match, classified) == (
+            ".claude/settings.json:0"
+        )
 
 
 # ---------------------------------------------------------------------------

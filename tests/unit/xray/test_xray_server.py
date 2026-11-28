@@ -319,7 +319,7 @@ def _resolutions_of_one_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, r
         seen["count"] += 1
         return resolve(path)
 
-    def counting_wire(path: str, anchors: PathAnchors | None) -> str:
+    def counting_wire(path: str, anchors: PathAnchors) -> str:
         seen["count"] += 1
         return wire(path, anchors)
 

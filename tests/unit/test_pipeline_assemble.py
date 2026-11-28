@@ -379,7 +379,7 @@ def test_stamping_served_tiers_without_a_workflow_returns_the_same_result():
     from reporails_cli.core.platform.runtime.merger import stamp_served_tiers
 
     result = CombinedResult()
-    assert stamp_served_tiers(result, None) is result
+    assert stamp_served_tiers(result, RunContext().home().anchors(Path("/proj"))) is result
 
 
 @pytest.mark.unit
@@ -481,7 +481,7 @@ def test_heal_exclude_naming_several_files_names_them_all_in_one_sentence(tmp_pa
         {"workflow": {"summary": "s", "locations": [loc(i, f) for i, f in enumerate(files, 1)]}}
     )
 
-    out = list_heal_excluded(workflow, lambda rel: rel.startswith("a/"), None)
+    out = list_heal_excluded(workflow, lambda rel: rel.startswith("a/"), RunContext().home().anchors(tmp_path))
 
     [entry] = out.listed
     assert entry.count == 2

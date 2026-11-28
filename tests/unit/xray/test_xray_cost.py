@@ -14,7 +14,7 @@ from reporails_cli.core.xray.cost import agent_cost, load_price_list, prices_for
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
 
-NO_SOURCES = SourceTable((), Path(), RunContext().expand_user, {}, {}, {})
+NO_SOURCES = SourceTable((), Path(), RunContext().expand_user, {}, {})
 T0 = datetime(2026, 11, 1, 10, 0, 0, tzinfo=UTC)
 
 

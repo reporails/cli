@@ -42,6 +42,7 @@
 - A symlinked instruction file inside your project has its findings reported under the file it links to when both sit in the same folder depth, also when the link's name sorts first. A root `CLAUDE.md` that links into a subfolder stays your main file, with its findings.
 - A file under `~/.claude` that links to a file outside your project and home folder (a dotfiles setup) is reported under its `~/.claude` name again, relative to its user-level folder.
 - A check sends the same API key in its server handshake and its lint request, so a sign-in that finishes in another terminal while a check runs no longer gives the two requests different keys.
+- `ails test --package` given the rules folder itself, or the same package twice, runs each rule once instead of twice.
 
 ### Removed
 
@@ -51,5 +52,4 @@
 - The release gate test follows the PyPI publish action pin, which bundles the same twine.
 - The test suite no longer depends on the terminal width of the shell or interpreter that runs it, and the marker check fails a unit test that spies on the real mapper without needing the model, so the suite passes in a checkout without the bundled model.
 - A setting, the sign-in or an environment value that changes while a command runs no longer gives two parts of one result different values; command output is otherwise unchanged.
-- The name a finding's file is reported under (relative to the project, else to the home folder) is worked out in one place, without reading the disk, and so is an agent's display name; command output is unchanged.
-- A maintainer script reports, per part of the code, how functions take their inputs and which inputs travel together, and a test fails on a function that is handed a whole object to read one value of it; the functions that did so now take that value. Command output is unchanged.
+- A finding's file is named the same way in every output (relative to the project, else to the home folder), and an agent's name the same way in every message; command output is otherwise unchanged.

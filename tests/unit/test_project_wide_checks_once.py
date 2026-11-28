@@ -88,7 +88,8 @@ def test_identical_local_findings_are_reported_once() -> None:
     from reporails_cli.core.platform.runtime.merger import _merge_local_findings
 
     finding = LocalFinding(file="a.md", line=1, severity="warning", rule="CORE:S:0010", message="m", check_id="c")
-    items, count = _merge_local_findings([finding, finding], set(), "local", None)
+    anchors = RunContext().home().anchors(Path("/proj"))
+    items, count = _merge_local_findings([finding, finding], set(), "local", anchors)
     assert count == 1
     assert len(items) == 1
 

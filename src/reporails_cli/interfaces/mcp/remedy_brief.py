@@ -40,6 +40,7 @@ from reporails_cli.core.platform.dto.heal_plan import Edit, HealOp, Plan, PlanOp
 from reporails_cli.core.platform.dto.ruleset import Atom, RulesetMap
 from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.rules.rules_query import find_rule_by_id, rule_title
+from reporails_cli.core.platform.utils.utils import resolved_home
 from reporails_cli.formatters.mcp import LOCATION_INDEX_KEYS, remedy_brief_payload
 from reporails_cli.interfaces.mcp import snapshots
 from reporails_cli.interfaces.mcp.tools import run_pipeline_for_path
@@ -49,7 +50,7 @@ def resolve_from_root(rel: str, anchors: PathAnchors) -> Path:
     """Resolve a `validate`-payload path (project-relative, or `~/…` under the home folder) back to an absolute
     path against the project root of `anchors` — the mirror of `path_key`."""
     if rel.startswith("~/"):
-        return (anchors.home / rel[2:]).resolve()
+        return (resolved_home(anchors.homes) / rel[2:]).resolve()
     p = Path(rel)
     return p if p.is_absolute() else (anchors.root / p).resolve()
 

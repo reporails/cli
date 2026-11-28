@@ -849,3 +849,60 @@ def test_a_hook_only_read_finds_what_a_full_read_finds_of_every_fixture_session(
         everything, _ = read_transcript(RunContext().now(), "claude", session_file, TranscriptCursor())
         hooks, _ = read_transcript(RunContext().now(), "claude", session_file, TranscriptCursor(), hooks_only=True)
         assert [r.hook for r in hooks] == [r.hook for r in everything if r.hook is not None], session_file
+
+
+# --- a call's label names its path the way the call gave it ------------------------------------------------------
+
+
+def _path_call_rows(calls: tuple[tuple[str, str, dict[str, str]], ...]) -> list[dict[str, object]]:
+    """One assistant row with the tool call and one user row with its result, for each of `calls`."""
+    rows: list[dict[str, object]] = []
+    usage = {"input_tokens": 2, "cache_creation_input_tokens": 300, "cache_read_input_tokens": 1000, "output_tokens": 5}
+    for n, (use_id, name, tool_input) in enumerate(calls):
+        base = {"sessionId": "11111111-2222-3333-4444-555555555555", "version": "2.1.309", "cwd": "/work/proj"}
+        call = {"type": "tool_use", "id": use_id, "name": name, "input": tool_input, "caller": {"type": "direct"}}
+        reply = {"id": f"msg_{use_id}", "role": "assistant", "model": "claude-sonnet-5-5", "usage": usage}
+        rows.append(
+            {
+                **base,
+                "type": "assistant",
+                "timestamp": f"2026-10-31T10:01:00.{600 + 80 * n:03d}Z",
+                "message": {**reply, "content": [call]},
+            }
+        )
+        result = {"type": "tool_result", "tool_use_id": use_id, "content": "ok"}
+        rows.append(
+            {
+                **base,
+                "type": "user",
+                "timestamp": f"2026-10-31T10:01:00.{640 + 80 * n:03d}Z",
+                "message": {"role": "user", "content": [result]},
+            }
+        )
+    return rows
+
+
+def _labels_with(node: object, words: tuple[str, ...]) -> set[str]:
+    """Every `label` string in the plain data `node` that holds one of `words`."""
+    if isinstance(node, dict):
+        own = {v for k, v in node.items() if k == "label" and isinstance(v, str) and any(w in v for w in words)}
+        return own.union(*(_labels_with(v, words) for v in node.values()))
+    if isinstance(node, list):
+        return set().union(*(_labels_with(v, words) for v in node))
+    return set()
+
+
+def test_a_relative_search_path_labels_the_call_as_it_was_written(tmp_path: Path, home: Path) -> None:
+    root = _project(tmp_path)
+    session = _session(tmp_path, HANDOFFS, root)
+    transcript = tmp_path / HANDOFFS / "session.jsonl"
+    lines = transcript.read_text(encoding="utf-8").splitlines()
+    calls = (
+        ("toolu_g1", "Grep", {"pattern": "TODO", "path": "./src/"}),
+        ("toolu_g2", "Glob", {"pattern": "**/*.md", "path": "docs/"}),
+    )
+    lines[15:15] = [json.dumps(row) for row in _path_call_rows(calls)]
+    transcript.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    labels = _labels_with(_view(session).to_json(), ("Grep", "Glob"))
+    assert "Grep · ./src/" in labels
+    assert "Glob · docs/" in labels

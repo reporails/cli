@@ -56,7 +56,7 @@ from reporails_cli.core.platform.rules.rules_query import rule_slug
 from reporails_cli.core.platform.runtime.merger import drop_findings, rebuild_cross_file_stats
 from reporails_cli.core.platform.utils.directives import parse_directives
 from reporails_cli.core.platform.utils.file_read import read_file_text
-from reporails_cli.core.platform.utils.utils import matches_any_root_glob, path_key
+from reporails_cli.core.platform.utils.utils import matches_any_root_glob, path_key, resolved_home
 
 
 class SuppressionIndex(dict[tuple[str, int], set[str]]):
@@ -231,7 +231,7 @@ def _surviving(f: LocationFinding, gone: Callable[[LocationFinding], bool]) -> l
     return [replace(f, members=members)]
 
 
-def _row_coordinate(f: LocationFinding | FindingItem, anchors: PathAnchors | None) -> tuple[str, str, int, int | None]:
+def _row_coordinate(f: LocationFinding | FindingItem, anchors: PathAnchors) -> tuple[str, str, int, int | None]:
     """The (file, rule, line, instruction) a finding or served row is told apart by."""
     return (path_key(f.file, anchors), f.rule, f.line, f.pi)
 
@@ -253,7 +253,7 @@ def _pruned_location(
     loc: WorkflowLocation,
     gone: Callable[[LocationFinding], bool],
     relation_gone: Callable[[LocationRelation], bool] | None,
-    anchors: PathAnchors | None,
+    anchors: PathAnchors,
 ) -> WorkflowLocation | None:
     """`loc` without the rows `gone` and the relations `relation_gone` name, a file it listed
     only for them dropped; `loc` itself when nothing is removed, `None` when nothing is left."""
@@ -272,7 +272,7 @@ def _pruned_location(
 def prune_workflow(
     workflow: RemediationWorkflow,
     gone: Callable[[LocationFinding], bool],
-    anchors: PathAnchors | None,
+    anchors: PathAnchors,
     *,
     dropped: Sequence[FindingItem | ListedFinding] = (),
     kept_findings: Sequence[FindingItem] = (),
@@ -306,13 +306,13 @@ def prune_workflow(
 CONFIG_LISTED_REASON = "config-file"
 
 
-def _is_config_location(tables: AgentSurfaceTables, loc: WorkflowLocation, anchors: PathAnchors | None) -> bool:
+def _is_config_location(tables: AgentSurfaceTables, loc: WorkflowLocation, anchors: PathAnchors) -> bool:
     files = _location_files(loc) or set(loc.files)
     return bool(files) and all(finding_surface(tables, path_key(x, anchors)) == "config" for x in files)
 
 
 def list_config_locations(
-    tables: AgentSurfaceTables, workflow: RemediationWorkflow, anchors: PathAnchors | None
+    tables: AgentSurfaceTables, workflow: RemediationWorkflow, anchors: PathAnchors
 ) -> RemediationWorkflow:
     """`workflow` with each location made only of config-format files moved into `listed`.
 
@@ -342,7 +342,7 @@ HEAL_EXCLUDED_REASON = "excluded"
 
 
 def list_heal_excluded(
-    workflow: RemediationWorkflow, excluded: Callable[[str], bool], anchors: PathAnchors | None
+    workflow: RemediationWorkflow, excluded: Callable[[str], bool], anchors: PathAnchors
 ) -> RemediationWorkflow:
     """`workflow` with the findings and relations on `excluded` files moved into `listed`.
 
@@ -538,7 +538,7 @@ def apply_surface_mutations(
     run: RunContext,
     result: CombinedResult,
     rules_by_id: Mapping[str, Rule],
-    project_root: Path | None = None,
+    project_root: Path,
 ) -> CombinedResult:
     """Return `result` with findings dropped on a surface their rule marks non-applicable.
 
@@ -559,7 +559,7 @@ def apply_surface_mutations(
     kept = tuple(kept_list)
     workflow = result.reply.workflow
     if workflow is not None:
-        anchors = None if project_root is None else run.home().anchors(project_root)
+        anchors = run.home().anchors(project_root)
         gone_rows = {_row_coordinate(f, anchors) for f in dropped}
         workflow = prune_workflow(
             workflow,
@@ -575,5 +575,5 @@ def apply_surface_mutations(
 def resolve_finding_path(rel: str, anchors: PathAnchors) -> Path:
     """Reconstruct an absolute path from a finding's key; a `~/` key is under the home folder."""
     if rel.startswith("~/"):
-        return anchors.home / rel[2:]
+        return resolved_home(anchors.homes) / rel[2:]
     return anchors.root / rel

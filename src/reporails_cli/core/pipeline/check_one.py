@@ -361,9 +361,7 @@ def scope_for_path(
     return Scope(scan_root, single_file, *discovery, targeted=targeted)
 
 
-def display_score(
-    result: CombinedResult, target: Path | None = None, anchors: PathAnchors | None = None
-) -> float | None:
+def display_score(result: CombinedResult, target: Path | None, anchors: PathAnchors) -> float | None:
     """A single-file run's own per-file display score: the `per_file_analysis` entry whose normalized path
     IS `target`, falling back to the run's aggregate quality score only when `target` has no entry (never
     the first entry blindly: with `generic_scanning` on, `@`-imported files join the scored set, so entry 0

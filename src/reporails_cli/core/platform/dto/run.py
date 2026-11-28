@@ -59,8 +59,3 @@ class PathAnchors:
 
     root: Path
     homes: tuple[Path, ...]
-
-    @property
-    def home(self) -> Path:
-        """The home folder, resolved where it can be."""
-        return self.homes[0]

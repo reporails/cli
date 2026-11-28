@@ -17,7 +17,7 @@ def with_preservation(
     ruleset_map: RulesetMap | None,
     score: float | None,
     *,
-    anchors: PathAnchors | None,
+    anchors: PathAnchors,
 ) -> JsonObject:
     """Add the `preservation` block, and the `conformance` block (the file against the plan its
     brief listed), and `accepted` (whether the file is kept), to `payload` when `target` is a file
@@ -43,8 +43,7 @@ def with_preservation(
         new_text = target.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return payload
-    scan_root = None if anchors is None else anchors.root
-    block = snapshots.check_rewrite(snap, target, ruleset_map, new_text, score=score, scan_root=scan_root)
+    block = snapshots.check_rewrite(snap, target, ruleset_map, new_text, score=score, scan_root=anchors.root)
     block["introduced"] = snapshots.introduced_count(target, payload)
     out = {**payload, "preservation": block}
     conformance = snapshots.check_conformance(target, ruleset_map, new_text, anchors)

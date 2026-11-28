@@ -41,7 +41,7 @@ def test_rule_title_of_an_unknown_rule_is_empty() -> None:
 @pytest.mark.unit
 @pytest.mark.subsys_diagnostic
 def test_merged_server_finding_without_words_takes_the_rule_title_and_no_fix() -> None:
-    result = merge_results(RunContext(), [], [], _bare_reply())
+    result = merge_results(RunContext(), [], [], _bare_reply(), project_root=Path("/proj"))
     [finding] = result.findings
     assert (finding.message, finding.fix) == (TITLE, "")
 
@@ -49,7 +49,7 @@ def test_merged_server_finding_without_words_takes_the_rule_title_and_no_fix() -
 @pytest.mark.unit
 @pytest.mark.subsys_diagnostic
 def test_check_text_output_shows_the_rule_title(monkeypatch: pytest.MonkeyPatch) -> None:
-    [finding] = merge_results(RunContext(), [], [], _bare_reply()).findings
+    [finding] = merge_results(RunContext(), [], [], _bare_reply(), project_root=Path("/proj")).findings
     lines: list[str] = []
     monkeypatch.setattr(triage_view.console, "print", lambda *a, **k: lines.append(" ".join(str(x) for x in a)))
     triage_view.print_file_card(
@@ -113,7 +113,7 @@ def _overlap_lines(monkeypatch: pytest.MonkeyPatch, diag: dict, partners: list[s
         "per_file": [{"file": "AGENTS.md", "diagnostics": [{"line": 1, "severity": "info", "rule": OVERLAP, **diag}]}]
     }
     report = RulesetReport(per_file=_deserialize_per_file(wire))
-    [finding] = merge_results(RunContext(), [], [], report).findings
+    [finding] = merge_results(RunContext(), [], [], report, project_root=Path("/proj")).findings
     lines: list[str] = []
     monkeypatch.setattr(triage_view.console, "print", lambda *a, **k: lines.append(" ".join(str(x) for x in a)))
     triage_view.print_file_card(

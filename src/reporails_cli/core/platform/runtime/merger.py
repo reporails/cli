@@ -38,7 +38,7 @@ from reporails_cli.core.platform.utils.utils import path_key
 def _collect_server_diagnostics(
     run: RunContext,
     per_file: tuple[FileAnalysis, ...],
-    anchors: PathAnchors | None,
+    anchors: PathAnchors,
 ) -> tuple[list[FindingItem], set[tuple[str, int, str]]]:
     """Extract server diagnostics as FindingItems and build dedup key set.
 
@@ -95,7 +95,7 @@ def _merge_local_findings(
     local_findings: list[LocalFinding],
     server_keys: set[tuple[str, int, str]],
     source: str,
-    anchors: PathAnchors | None,
+    anchors: PathAnchors,
 ) -> tuple[list[FindingItem], int]:
     """Convert local findings to FindingItems, deduplicating against server keys.
 
@@ -216,7 +216,7 @@ def collapse_same_secret(result: CombinedResult) -> CombinedResult:
 
 
 def _served_tiers(
-    locations: tuple[WorkflowLocation, ...], anchors: PathAnchors | None
+    locations: tuple[WorkflowLocation, ...], anchors: PathAnchors
 ) -> tuple[dict[tuple[str, str, int], str], dict[tuple[str, str], str]]:
     """The tiers a workflow's `locations` serve, by (file, rule, line) and, for a line-0 row, by (file, rule)."""
     exact: dict[tuple[str, str, int], str] = {}
@@ -233,7 +233,7 @@ def _served_tiers(
     return exact, whole_file
 
 
-def stamp_served_tiers(result: CombinedResult, anchors: PathAnchors | None) -> CombinedResult:
+def stamp_served_tiers(result: CombinedResult, anchors: PathAnchors) -> CombinedResult:
     """Give each local finding the tier its workflow row carries, so the file list and the workflow agree.
 
     A finding is matched on its normalized file, rule and line, walking the workflow's owners and
@@ -267,7 +267,7 @@ def stamp_conventions(result: CombinedResult, check_ids: frozenset[str]) -> Comb
     )
 
 
-def stamp_local_tiers(result: CombinedResult, rows: Sequence[LocalTier], anchors: PathAnchors | None) -> CombinedResult:
+def stamp_local_tiers(result: CombinedResult, rows: Sequence[LocalTier], anchors: PathAnchors) -> CombinedResult:
     """Give each local finding the grade the reply's row at its coordinates carries.
 
     A finding is matched on its normalized file, rule and line. A row at line 0 stands for its
@@ -383,7 +383,7 @@ def _merged_items(
     m_probe_findings: list[LocalFinding],
     client_check_findings: list[LocalFinding],
     server_report: RulesetReport | None,
-    anchors: PathAnchors | None,
+    anchors: PathAnchors,
 ) -> tuple[list[FindingItem], int, int]:
     """Every finding as one sorted list, with the M-probe and client-check counts.
 
@@ -409,7 +409,7 @@ def merge_results(
     *,
     hints: tuple[Hint, ...] = (),
     cross_file_coordinates: tuple[CrossFileCoordinate, ...] = (),
-    project_root: Path | None = None,
+    project_root: Path,
     tier: str = "",
 ) -> CombinedResult:
     """Merge M-probe findings, client checks, and server diagnostics.
@@ -428,7 +428,7 @@ def merge_results(
     through, so no downstream renderer needs its own filter.
     """
 
-    anchors = None if project_root is None else run.home().anchors(project_root)
+    anchors = run.home().anchors(project_root)
     items, m_count, c_count = _merged_items(run, m_probe_findings, client_check_findings, server_report, anchors)
     cross_file = tuple(
         replace(cf, file_1=path_key(cf.file_1, anchors), file_2=path_key(cf.file_2, anchors))

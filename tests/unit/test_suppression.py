@@ -337,7 +337,7 @@ class TestSurfaceMutations:
         rules = load_rules(RunContext())
         findings = [LocalFinding("skills/memory/SKILL.md", 1, "warning", "CORE:D:0003", "order", source="server")]
         result = merge_results(RunContext(), [], findings, None, project_root=tmp_path)
-        out = apply_surface_mutations(RunContext(), result, rules)
+        out = apply_surface_mutations(RunContext(), result, rules, tmp_path)
         assert len(out.findings) == 1
 
     @pytest.mark.unit
@@ -350,7 +350,7 @@ class TestSurfaceMutations:
             LocalFinding("CLAUDE.md", 1, "warning", "CORE:D:0003", "order", source="server"),
         ]
         result = merge_results(RunContext(), [], findings, None, project_root=tmp_path)
-        out = apply_surface_mutations(RunContext(), result, rules)
+        out = apply_surface_mutations(RunContext(), result, rules, tmp_path)
         surviving = {f.file for f in out.findings}
         assert not any(finding_surface(agent_surface_tables(RunContext()), f.file) == "memory" for f in out.findings)
         assert "CLAUDE.md" in surviving  # off-surface finding for the same rule stays armed
@@ -363,7 +363,7 @@ class TestSurfaceMutations:
         finding = LocalFinding("memory/MEMORY.md", 1, "warning", "CORE:E:0003", "bold on term", source="client_check")
         findings = [finding]
         result = merge_results(RunContext(), [], findings, None, project_root=tmp_path)
-        out = apply_surface_mutations(RunContext(), result, rules)
+        out = apply_surface_mutations(RunContext(), result, rules, tmp_path)
         assert out.findings == ()
 
     @pytest.mark.unit
@@ -375,5 +375,5 @@ class TestSurfaceMutations:
         rules = load_rules(RunContext())
         findings = [LocalFinding("memory/MEMORY.md", 1, "warning", "memory_frontmatter", "fm", source="client_check")]
         result = merge_results(RunContext(), [], findings, None, project_root=tmp_path)
-        out = apply_surface_mutations(RunContext(), result, rules)
+        out = apply_surface_mutations(RunContext(), result, rules, tmp_path)
         assert len(out.findings) == 1

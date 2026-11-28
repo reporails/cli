@@ -16,7 +16,7 @@ from reporails_cli.core.platform.adapters.programs import ProgramRun, run_progra
 from reporails_cli.core.platform.config.bootstrap import env_text, environment_without
 from reporails_cli.core.platform.config.credentials import effective_tier
 from reporails_cli.core.platform.dto.diagnostics import UNENTITLED_TIERS
-from reporails_cli.core.platform.utils.utils import is_rooted_pattern
+from reporails_cli.core.platform.utils.utils import is_rooted_pattern, resolved_home
 from reporails_cli.core.platform.utils.version import UNKNOWN_VERSION, installed_version
 from reporails_cli.interfaces.cli.helpers import console
 from reporails_cli.interfaces.cli.typer_app import app
@@ -459,7 +459,7 @@ def install(
     )
 
     here = Path.cwd().resolve()
-    if project and here == RunContext().home().user_home_spellings[0]:
+    if project and here == resolved_home(RunContext().home().user_home_spellings):
         console.print("[red]Error:[/red] --project needs a project folder; run it inside one, not the home folder.")
         raise typer.Exit(2)
 

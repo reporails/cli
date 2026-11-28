@@ -237,7 +237,7 @@ def _run_mechanical_checks(
     return violations
 
 
-def _classified_display(cf: ClassifiedFile, anchors: PathAnchors | None) -> str:
+def _classified_display(cf: ClassifiedFile, anchors: PathAnchors) -> str:
     """Render a classified file's path for display.
 
     Project-scope files render relative to the project root of `anchors`. Files the classifier
@@ -245,8 +245,6 @@ def _classified_display(cf: ClassifiedFile, anchors: PathAnchors | None) -> str:
     `framework/rules/<agent>/config.yml`) render with a `~/` prefix when
     rooted under the home folder. Everything else falls back to basename.
     """
-    if anchors is None:
-        return cf.path.name
     try:
         return cf.path.relative_to(anchors.root).as_posix()
     except ValueError:
@@ -260,7 +258,7 @@ def _classified_display(cf: ClassifiedFile, anchors: PathAnchors | None) -> str:
 
 def _first_classified_path(
     classified_files: list[ClassifiedFile],
-    anchors: PathAnchors | None,
+    anchors: PathAnchors,
     *type_names: str,
 ) -> str | None:
     """Return first relative path from classified files matching any type name.
@@ -275,7 +273,7 @@ def _first_classified_path(
         for cf in classified_files:
             if cf.file_type != type_name:
                 continue
-            if anchors is None or _is_under_root(cf.path, anchors.root):
+            if _is_under_root(cf.path, anchors.root):
                 return _classified_display(cf, anchors)
     return None
 
@@ -286,7 +284,7 @@ def _is_under_root(path: Path, root: Path) -> bool:
 
 
 def resolve_location(
-    anchors: PathAnchors | None,
+    anchors: PathAnchors,
     match: FileMatch | None,
     classified_files: list[ClassifiedFile],
 ) -> str:
@@ -296,7 +294,7 @@ def resolve_location(
     For rules matching 'main' type or match-all ({}), prefers the main file.
 
     Args:
-        anchors: The project root and home spellings a path is shown relative to; None shows a path as given
+        anchors: The project root and home spellings a path is shown relative to
         match: The rule's file match
         classified_files: Classified files for path lookup
 
@@ -310,7 +308,7 @@ def resolve_location(
 def _resolve_location_path(
     match: FileMatch | None,
     classified_files: list[ClassifiedFile],
-    anchors: PathAnchors | None,
+    anchors: PathAnchors,
 ) -> str | None:
     """Find the best file path for violation attribution. Returns None for project root."""
     if match is None:
@@ -330,16 +328,12 @@ def _resolve_location_path(
     return path or _first_project_scope_path(classified_files, anchors)
 
 
-def _first_project_scope_path(classified_files: list[ClassifiedFile], anchors: PathAnchors | None) -> str | None:
+def _first_project_scope_path(classified_files: list[ClassifiedFile], anchors: PathAnchors) -> str | None:
     """Display path of the first project-scope file (under the root of `anchors`); None when there is none.
 
     Skips user-scope and managed-scope files so project-wide rules don't misattribute
     findings to `~/.claude/CLAUDE.md` when the project has no project-scope main.
     """
-    if not classified_files:
-        return None
-    if anchors is None:
-        return _classified_display(classified_files[0], anchors)
     for cf in classified_files:
         if _is_under_root(cf.path, anchors.root):
             return _classified_display(cf, anchors)

@@ -221,7 +221,7 @@ def test_merge_keeps_a_servers_position_index_on_its_finding() -> None:
 
     diag = Diagnostic("CLAUDE.md", 3, "warning", "CORE:C:0042", "m", pi=2)
     report = RulesetReport(per_file=(FileAnalysis(file="CLAUDE.md", diagnostics=(diag,)),))
-    result = merge_results(RunContext(), [], [], report)
+    result = merge_results(RunContext(), [], [], report, project_root=Path("/proj"))
     assert [f.pi for f in result.findings] == [2]
 
 

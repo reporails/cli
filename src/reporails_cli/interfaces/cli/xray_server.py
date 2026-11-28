@@ -48,6 +48,7 @@ from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.pipeline import CheckRun, Refusal
 from reporails_cli.core.platform.dto.xray import PickedSession, SessionPick, XrayCheck, XrayView
 from reporails_cli.core.platform.dto.xray_sources import FindingTally, XrayPeek
+from reporails_cli.core.platform.utils.utils import resolved_home
 from reporails_cli.core.xray.pages import HOST, code_change_watch
 from reporails_cli.core.xray.session import XraySession
 from reporails_cli.core.xray.sessions import session_entries
@@ -462,7 +463,7 @@ class XrayServer:
         """The launch check's state and the tally of every file it covers; a failed check is refused with its text,
         and neither the home folder nor a folder holding it is checked as a project."""
         run = RunContext(git_check_ignore())
-        if run.home().user_home_spellings[0].is_relative_to(self._root):
+        if resolved_home(run.home().user_home_spellings).is_relative_to(self._root):
             return XrayCheck("refused", HOME_SKIPPED), {}
         try:
             refusal = server_gate(

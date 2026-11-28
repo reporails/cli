@@ -4,8 +4,10 @@ hand on, as numbers, names and paths."""
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from functools import cached_property
 from pathlib import Path
+from types import MappingProxyType
 from typing import NamedTuple
 
 from reporails_cli.core.platform.dto.events import EventRecord, HarnessEntry, HarnessKind
@@ -140,9 +142,20 @@ class SourceTable:
     expand_user: Callable[[str], str]
     by_real: Mapping[str, str]
     by_run: Mapping[str, str]
-    by_id: Mapping[str, SourceEntry]
     # The kinds whose loads the session records nowhere: nothing can be said of whether a source of one loaded.
     unrecorded: frozenset[SourceKind] = frozenset()
+
+    @cached_property
+    def by_id(self) -> Mapping[str, SourceEntry]:
+        """Each source by its id, read from `entries`; when two share one, the first of the listing."""
+        by_id: dict[str, SourceEntry] = {}
+        for entry in self.entries:
+            by_id.setdefault(entry.id, entry)
+        return MappingProxyType(by_id)
+
+    def with_entries(self, entries: tuple[SourceEntry, ...]) -> SourceTable:
+        """This table over other entries; the id lookup follows them."""
+        return replace(self, entries=entries)
 
     def get(self, source_id: str) -> SourceEntry | None:
         """The source with id `source_id`, or None when the session has none."""

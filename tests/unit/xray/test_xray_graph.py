@@ -625,9 +625,7 @@ def test_the_sources_the_parent_had_at_a_launch_and_the_child_never_had_are_with
     assert _node(graph, MAIN_ID).withheld is None
 
 
-_NO_COST = agent_cost(
-    [], load_price_list().models, 0.0, (), SourceTable((), Path(), RunContext().expand_user, {}, {}, {})
-)
+_NO_COST = agent_cost([], load_price_list().models, 0.0, (), SourceTable((), Path(), RunContext().expand_user, {}, {}))
 
 
 class _Widget:

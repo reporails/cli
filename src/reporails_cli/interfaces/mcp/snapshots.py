@@ -198,7 +198,7 @@ def get_plan(file_path: Path) -> Plan | None:
 
 
 def check_conformance(
-    file_path: Path, ruleset_map: RulesetMap | None, new_text: str, anchors: PathAnchors | None
+    file_path: Path, ruleset_map: RulesetMap | None, new_text: str, anchors: PathAnchors
 ) -> JsonObject | None:
     """The `conformance` block for `file_path`: its current `new_text` and `ruleset_map` judged
     against the plan its brief listed, `{ok, deviations}`. `None` when the file was never briefed."""

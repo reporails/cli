@@ -496,7 +496,7 @@ class XraySession:
             records,
             frame,
         )
-        table = replace(table, entries=with_earlier_firings(table.entries, earlier))
+        table = table.with_entries(with_earlier_firings(table.entries, earlier))
         prices = load_price_list()
         workflows = WorkflowReading(self.workflows())
         graph = build_graph(records, frame, table, vocabulary, prices, workflows=workflows)

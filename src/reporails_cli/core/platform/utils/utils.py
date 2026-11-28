@@ -285,22 +285,45 @@ def under_anchors(path: Path, anchors: PathAnchors) -> bool:
     return path.is_relative_to(anchors.root) or _home_key(path, anchors.homes) is not None
 
 
-def path_key(path: str, anchors: PathAnchors | None) -> str:
+def path_key(path: str, anchors: PathAnchors) -> str:
     """The key `path` is reported under, `/`-separated: relative to the project when it sits in it (a
     relative `path` is the project's own), else `~/` and its path under the home folder, else `path` as given.
-    With no `anchors` (no project to name a path against) `path` as given.
 
     The root is the checked project's, never a root guessed from the mapped files (that guess collapses to
     the wrong folder when the mapped set does not span down from the real root: a single mapped file, or a
     project of `.claude/rules/` only). The home folder and the user name never ride a key, only the literal `~`.
+    A rooted path with no drive (`/foo` on Windows) is an outside path, never a project one.
     Pure: the home spellings were resolved when `anchors` was built.
     """
     p = Path(path)
-    if anchors is None:
-        return p.as_posix()
-    if p.is_absolute() and not p.is_relative_to(anchors.root):
+    if _is_rooted(p):
+        if p.is_relative_to(anchors.root):
+            return p.relative_to(anchors.root).as_posix()
         return outside_home_key(p, anchors) or p.as_posix()
-    return (anchors.root / p).relative_to(anchors.root).as_posix()
+    joined = anchors.root / p
+    if joined.is_relative_to(anchors.root):
+        return joined.relative_to(anchors.root).as_posix()
+    return p.as_posix()
+
+
+def given_path_key(path: str, anchors: PathAnchors) -> str:
+    """`path` as written, except a rooted path under the project or the home folder, which is named as
+    `path_key` names it. A relative path (`./src/`, `docs/`) is kept as written, so a label built from it
+    reads the way the path was given."""
+    p = Path(path)
+    if _is_rooted(p) and under_anchors(p, anchors):
+        return path_key(path, anchors)
+    return path
+
+
+def resolved_home(homes: tuple[Path, ...]) -> Path:
+    """The home folder as it resolves: the first of its spellings."""
+    return homes[0]
+
+
+def _is_rooted(path: Path) -> bool:
+    """Whether `path` starts at a root: absolute, or on Windows a root with no drive (`\\foo`, `/foo`)."""
+    return path.is_absolute() or bool(path.root)
 
 
 def expand_home_pattern(pattern: str, home: Path, expand_user: Callable[[str], str]) -> tuple[str, ...]:
