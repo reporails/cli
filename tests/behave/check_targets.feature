@@ -56,7 +56,7 @@ Feature: `ails check` reports the targets it did not check, and names what it wa
     Then the output names "skills" as not checked
     And the output does not ask to create an instruction file
 
-  @e2e @regression
+  @e2e @regression @requires_model
   Scenario: A folder linked to a folder outside the project is checked for the markdown it holds
     Given a git project whose "linked" folder links to a folder outside it that holds "notes.md"
     When I run "ails check" on the named target "linked" as json
@@ -69,7 +69,7 @@ Feature: `ails check` reports the targets it did not check, and names what it wa
     Then the json not_evaluated lists the capability "@skils" with the reason "unknown_capability"
     And the exit code is 2
 
-  @e2e @regression
+  @e2e @regression @requires_model
   Scenario: A file and a folder named together are both checked
     Given a git project with a "docs" folder holding "guide.md"
     When I run "ails check" on the named targets "CLAUDE.md" and "docs" as json

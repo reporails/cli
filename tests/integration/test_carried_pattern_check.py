@@ -150,6 +150,7 @@ def test_editor_settings_holding_typed_object_lists_are_not_hook_content(tmp_pat
     assert "COPILOT:S:0003" not in rules
 
 
+@pytest.mark.requires_model
 def test_ails_test_runs_the_carried_check_against_the_rules_fixtures(tmp_path: Path) -> None:
     rules = tmp_path / "rules"
     shutil.copytree(BUNDLED_RULES, rules)

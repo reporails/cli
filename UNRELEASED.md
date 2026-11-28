@@ -53,3 +53,4 @@
 - The test suite no longer depends on the terminal width of the shell or interpreter that runs it, and the marker check fails a unit test that spies on the real mapper without needing the model, so the suite passes in a checkout without the bundled model.
 - A setting, the sign-in or an environment value that changes while a command runs no longer gives two parts of one result different values; command output is otherwise unchanged.
 - A finding's file is named the same way in every output (relative to the project, else to the home folder), and an agent's name the same way in every message; command output is otherwise unchanged.
+- The test scenarios that need the bundled model skip, and say so, in a checkout without it.

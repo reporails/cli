@@ -129,7 +129,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
     When I run "ails check docs/guide.md"
     Then the notice says "docs/guide.md" is not loaded by an agent and is checked on its own, with no advice to move
 
-  @e2e @regression
+  @e2e @regression @requires_model
   Scenario: A named file no agent loads is checked and scored on its own
     Given a git project with a "prompts/review.md" that no agent loads
     When I run "ails check" on the named target "prompts/review.md" as json
@@ -137,7 +137,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
     And the json files map contains "prompts/review.md"
     And the text run of "prompts/review.md" shows it in the Standalone panel
 
-  @e2e @regression
+  @e2e @regression @requires_model
   Scenario: A named file carries no format-matched rule and a file reached only by a link keeps the Referenced panel
     Given a git project with a "prompts/review.md" that no agent loads
     When I run "ails check" on the named target "prompts/review.md" as json
@@ -169,7 +169,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
       | a git project whose CLAUDE.md links "prompts/linked.md" and sets no generic_scanning |
       | a git project whose CLAUDE.md links "prompts/linked.md" and sets generic_scanning    |
 
-  @e2e @regression @api
+  @e2e @regression @api @requires_model
   Scenario: A named file no agent loads is scored on its own, alone and in a batch
     Given a git project with CLAUDE.md and prompts "review.md", "plan.md" and "fix.md" that no agent loads
     When I run "ails check" against the local api on the named target "prompts/review.md" as json
@@ -201,7 +201,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
     When I run "ails check" on the named targets "CLAUDE.md" and "prompts/linked.md" as json
     Then "prompts/linked.md" carries no "CORE:S:0056"
 
-  @e2e @regression
+  @e2e @regression @requires_model
   Scenario: A named file no agent loads in an agents folder is not counted as an agent
     Given a git project with CLAUDE.md and an unlisted "docs/agents/reviewer.md"
     When I run "ails check" as text on the named targets "CLAUDE.md" and "docs/agents/reviewer.md"
@@ -226,7 +226,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
     Then the output does not say ".github/copilot-instructions.md" is not loaded
     And the output reports ".github/copilot-instructions.md" not evaluated because Copilot loads it
 
-  @e2e @regression
+  @e2e @regression @requires_model
   Scenario: A named folder checks the markdown files under it
     Given a git project with a "prompts/review.md" that no agent loads
     When I run "ails check" on the named target "./prompts" as json
