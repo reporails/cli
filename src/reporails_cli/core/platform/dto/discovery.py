@@ -86,6 +86,9 @@ class DetectedAgent:
     config_files: list[Path] = field(default_factory=list)
     rule_files: list[Path] = field(default_factory=list)
     detected_directories: dict[str, str] = field(default_factory=dict)
+    # Set when the run holds this agent only for files the user named, placed on behalf of the run's agent
+    # `stands_for`: the project's level reads that agent's surfaces, not this one's.
+    stands_for: str = ""
 
 
 @dataclass(frozen=True)

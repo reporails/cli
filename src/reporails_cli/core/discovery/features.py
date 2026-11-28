@@ -46,9 +46,9 @@ def _detect_path_scoped_rules(
     that type actually present below the project root.
     """
     for detected in resolved_agents:
-        agent_id = detected.agent_type.id
+        agent_id = detected.stands_for or detected.agent_type.id
         if _agent_declares_path_scoped(load_config_file_types(run.rules().file_type_documents(agent_id))):
-            if detected.rule_files:
+            if detected.rule_files and not detected.stands_for:
                 return True
         elif _agent_nested_instruction_files(run, target, agent_id, scan):
             return True
@@ -80,8 +80,9 @@ def detect_features_filesystem(
     # computed per detected agent, from that agent's own config.yml, rather than
     # a fixed Claude-path list, so a Copilot, Codex, Cursor or Antigravity project
     # gates on its own declared surfaces.
+    # An agent held only for files the user named stands for the run's agent, whose surfaces the level reads.
     resolved_agents = agents if agents is not None else detect_agents(run, target)
-    agent_ids = {a.agent_type.id for a in resolved_agents}
+    agent_ids = {a.stands_for or a.agent_type.id for a in resolved_agents}
     scan = scan_for_target(run.project_config(target), target, exclusions)
 
     # An instruction file at the root, or any inside the project, gives L1.

@@ -181,8 +181,11 @@ def place_named(
         return filtered
     listed = by_resolved_path(detected)
     out = [
-        DetectedAgent(
-            a.agent_type, list(a.instruction_files), list(a.config_files), list(a.rule_files), a.detected_directories
+        dataclasses.replace(
+            a,
+            instruction_files=list(a.instruction_files),
+            config_files=list(a.config_files),
+            rule_files=list(a.rule_files),
         )
         for a in filtered
     ]
@@ -191,7 +194,8 @@ def place_named(
             run, path, as_given.get(path, path), effective_agent=effective_agent, target=target, explicit=explicit
         )
         if found is not None and not (explicit and found[0] != effective_agent):
-            _append_file(run, out, *found)
+            moved = path not in listed and found[0] != effective_agent
+            _append_file(run, out, *found, stands_for=effective_agent if moved else "")
     return out
 
 
@@ -221,13 +225,16 @@ def _unlisted_named(filtered: list[DetectedAgent], exclusions: RunExclusions) ->
     return sorted(p for p in exclusions.named if p not in held and (is_markdown_file(p) or leaves_out(bare, p)))
 
 
-def _append_file(run: RunContext, agents: list[DetectedAgent], owner: str, kind: str, path: Path) -> None:
-    """Add `path` to the `kind` list of the agent `owner`, adding that agent when it is absent."""
+def _append_file(
+    run: RunContext, agents: list[DetectedAgent], owner: str, kind: str, path: Path, *, stands_for: str
+) -> None:
+    """Add `path` to the `kind` list of the agent `owner`, adding that agent when it is absent: as held for the
+    named files alone, on behalf of the run's agent `stands_for`, when that is set."""
 
     holder = next((a for a in agents if a.agent_type.id == owner), None)
     known = get_known_agents(run)
     if holder is None and owner in known:
-        holder = DetectedAgent(known[owner])
+        holder = DetectedAgent(known[owner], stands_for=stands_for)
         agents.append(holder)
     if holder is not None:
         getattr(holder, kind).append(path)
