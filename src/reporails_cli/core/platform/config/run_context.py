@@ -8,7 +8,11 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
-from reporails_cli.core.platform.config.api_key import default_server_api_key, has_api_key
+from reporails_cli.core.platform.config.api_key import (
+    default_server_api_key,
+    diagnostics_server_api_key,
+    resolve_api_key,
+)
 from reporails_cli.core.platform.config.bootstrap import (
     claude_plugins_dir,
     env_flag,
@@ -47,10 +51,11 @@ class RunContext:
     `tier()` reads `AILS_TIER` on every call; it is not memoized. `global_config()` reads
     the global file once. `project_config(root)` reads that root's project, local and global files
     once per root. `config_documents(root)` reads the same three files once per root, separately.
-    `environment()`, `home()`, `rules_root()`, `rules().config(agent)`, `rules().configs()`, `claude()`,
-    `server_api_key()` and `has_api_key()` read on first use and keep the value for the run; `capabilities()` and
-    `paths()` read on every call. `now()` and `epoch_seconds()` read the clock on every call. A new instance reads
-    everything as it is now. Building one does no I/O. `git_ignored`, when the entry point gives one, tells which
+    `environment()`, `home()`, `rules_root()`, `rules().config(agent)`, `rules().configs()` and `claude()` read on first
+    use and keep the value for the run. `server_api_key()`, `diagnostics_api_key()` and `has_api_key()` all answer from
+    one credential read on first use. `capabilities()` and `paths()` read on every call. `now()` and `epoch_seconds()`
+    read the clock on every call. A new instance reads everything as it is now. Building one does no I/O.
+    `git_ignored`, when the entry point gives one, tells which
     project files git ignores; without it no file is read as ignored.
     """
 
@@ -65,8 +70,7 @@ class RunContext:
         self._rules_root: Path | None = None
         self._rules = RulesFolder(self.rules_root)
         self._claude: ClaudeSettings | None = None
-        self._has_api_key: bool | None = None
-        self._server_api_key: str | None = None
+        self._api_key: str | None = None
 
     def global_config(self) -> GlobalConfig:
         """The user's global config, read on first use."""
@@ -161,18 +165,24 @@ class RunContext:
             self._claude = ClaudeSettings(self)
         return self._claude
 
+    def _credential(self) -> str:
+        """The API key in effect (the `AILS_API_KEY` override or stored credentials), "" when none; read on first
+        use and kept for the run."""
+        if self._api_key is None:
+            self._api_key = resolve_api_key()
+        return self._api_key
+
     def has_api_key(self) -> bool:
-        """Whether an API key is available (the `AILS_API_KEY` override or stored credentials), read on first use."""
-        if self._has_api_key is None:
-            self._has_api_key = has_api_key()
-        return self._has_api_key
+        """Whether an API key is available, as read on first use."""
+        return bool(self._credential())
 
     def server_api_key(self) -> str | None:
-        """The API key for the default server, None when none applies (no key, or a non-default server); read on
-        first use."""
-        if self._server_api_key is None:
-            self._server_api_key = default_server_api_key()
-        return self._server_api_key or None
+        """The API key for the default server, None when none applies (no key, or a non-default server)."""
+        return default_server_api_key(self._credential()) or None
+
+    def diagnostics_api_key(self) -> str | None:
+        """The API key the diagnostics requests send: the default server's or a loopback dev stack's, None otherwise."""
+        return diagnostics_server_api_key(self._credential()) or None
 
     def now(self) -> datetime:
         """The current time, timezone-aware UTC."""

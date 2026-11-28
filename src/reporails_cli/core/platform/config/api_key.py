@@ -47,8 +47,8 @@ def resolve_api_key() -> str:
 _LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
-def default_server_api_key() -> str:
-    """The API key in effect when ``AILS_SERVER_URL`` is unset or the default server, else "".
+def default_server_api_key(key: str) -> str:
+    """`key` when ``AILS_SERVER_URL`` is unset or the default server, else "".
 
     A key paired with another server (a local or staging one) is not returned, so a stored key
     never reaches a host the user points the cli at — including the default model host when the
@@ -56,11 +56,11 @@ def default_server_api_key() -> str:
     """
     if server_url() != DEFAULT_SERVER_URL:
         return ""
-    return resolve_api_key()
+    return key
 
 
-def diagnostics_server_api_key() -> str:
-    """The API key the diagnostics client sends: the default server or a loopback dev stack, else "".
+def diagnostics_server_api_key(key: str) -> str:
+    """`key` for the diagnostics client: sent to the default server or a loopback dev stack, else "".
 
     Loopback (``localhost`` / ``127.0.0.1`` / ``::1``) is the user's own machine, so a stored key may
     go to a local dev server; any other host would be handed a credential the user does not control.
@@ -68,7 +68,7 @@ def diagnostics_server_api_key() -> str:
     url = server_url()
     if url != DEFAULT_SERVER_URL and urlsplit(url).hostname not in _LOOPBACK_HOSTS:
         return ""
-    return resolve_api_key()
+    return key
 
 
 def has_api_key() -> bool:

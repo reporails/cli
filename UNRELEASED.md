@@ -35,6 +35,7 @@
 - A rule that expects text to be present now counts that text when it sits in a file the instruction file imports. For a rule that checks committed files only, an imported file git ignores does not count.
 - With `generic_scanning` on, `ails check` and MCP `validate` no longer report a "No matching files found" (`CORE:S:0039`) entry for the project when imported files are checked on their own.
 - A symlinked instruction file inside your project has its findings reported under the file it links to when both sit in the same folder depth, also when the link's name sorts first. A root `CLAUDE.md` that links into a subfolder stays your main file, with its findings.
+- A check sends the same API key in its server handshake and its lint request, so a sign-in that finishes in another terminal while a check runs no longer gives the two requests different keys.
 
 ### Removed
 

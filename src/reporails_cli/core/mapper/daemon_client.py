@@ -176,7 +176,7 @@ def ensure_daemon(
     transport: DaemonTransport,
     fetch: HttpGet,
     run: RunContext,
-    prepare_child: Callable[[], RunContext],
+    new_daemon_run: Callable[[], RunContext],
     emit: Callable[[str], None] | None = None,
 ) -> DaemonStatus:
     """Ensure global daemon is running. Start it if not.
@@ -187,8 +187,8 @@ def ensure_daemon(
     attached daemon (``STARTED``) from one whose socket is bound but whose
     model warmup is still in flight (``STARTING``).
 
-    ``prepare_child`` runs once in the forked daemon process before it starts serving and returns
-    the run the daemon serves with.
+    ``new_daemon_run`` builds the run the forked daemon process takes its daemon-wide values from,
+    and a run for each map request it serves.
 
     When ``emit`` is given, reports the cold-start sub-phases (``Starting
     Reporails...`` → ``Loading tools...``) so a caller's spinner shows the start
@@ -202,7 +202,7 @@ def ensure_daemon(
 
     say("Starting Reporails...")
     try:
-        start_daemon(transport, fetch, run, prepare_child)
+        start_daemon(transport, fetch, run, new_daemon_run)
     except OSError:
         return DaemonStatus.UNAVAILABLE
 

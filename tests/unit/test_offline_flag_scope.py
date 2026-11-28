@@ -45,20 +45,21 @@ def test_a_daemon_forked_during_an_offline_run_serves_with_the_run_it_prepared(m
     served_with: list[RunContext] = []
     parent_run, child_run = RunContext(), RunContext()
 
-    def prepare_child() -> RunContext:
+    def new_daemon_run() -> RunContext:
         seen.append("prepared")
         return child_run
 
-    def become_daemon(_transport: object, _fetch: object, run: RunContext) -> None:
+    def become_daemon(_transport: object, _fetch: object, run: RunContext, new_run: object) -> None:
         seen.append("serving")
         served_with.append(run)
+        assert new_run is new_daemon_run
 
     monkeypatch.setattr(daemon, "is_daemon_running", lambda _run: False)
     monkeypatch.setattr(daemon.os, "fork", lambda: 0)
     monkeypatch.setattr(daemon, "_become_daemon", become_daemon)
     monkeypatch.setattr(daemon, "socket_path", lambda _run: Path(os.devnull + ".none"))
     with run_offline(True):
-        daemon._fork_daemon(None, None, parent_run, prepare_child)  # type: ignore[arg-type]
+        daemon._fork_daemon(None, None, parent_run, new_daemon_run)  # type: ignore[arg-type]
     assert seen == ["prepared", "serving"]
     assert served_with == [child_run]
     assert served_with[0] is not parent_run

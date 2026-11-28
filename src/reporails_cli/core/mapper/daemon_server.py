@@ -63,13 +63,17 @@ def _start_model_warmup(fetch: HttpGet, run: RunContext) -> tuple[Models, thread
     return models, warmup_done
 
 
-def run_daemon(transport: DaemonTransport, fetch: HttpGet, run: RunContext) -> None:
+def run_daemon(transport: DaemonTransport, fetch: HttpGet, run: RunContext, new_run: Callable[[], RunContext]) -> None:
     """Main daemon loop: warm models in the background, serve requests on `transport`.
 
     The socket is bound as soon as the warmup thread has started, so requests are accepted
     while the models are still loading.
     ``map_ruleset`` requests block on ``warmup_done`` before dispatching;
     ``ping`` and ``shutdown`` are answered immediately regardless.
+
+    The daemon-wide values (socket, idle timeout, stage timing) come from `run`; each ``map_ruleset``
+    request maps with a run of its own from `new_run`, so a setting changed after the daemon started
+    reaches the next request.
 
     Lifecycle: runs until explicit shutdown command, SIGTERM/SIGINT, or the
     idle timeout (the run's daemon idle setting, 30 min unless `AILS_DAEMON_IDLE_S` names another; 0 disables).
@@ -87,7 +91,7 @@ def run_daemon(transport: DaemonTransport, fetch: HttpGet, run: RunContext) -> N
             send({"type": "progress", "msg": msg})
 
         with get_stage_timer().run(f"daemon {as_str(request.get('cmd', ''))}", enabled=run.environment().stage_timing):
-            return _dispatch(request, models, run, warmup_done, _send_progress)
+            return _dispatch(request, models, new_run, warmup_done, _send_progress)
 
     remove_socket(run)
     try:
@@ -100,7 +104,7 @@ def run_daemon(transport: DaemonTransport, fetch: HttpGet, run: RunContext) -> N
 def _dispatch(
     request: JsonObject,
     models: Models,
-    run: RunContext,
+    new_run: Callable[[], RunContext],
     warmup_done: threading.Event,
     progress: Callable[[str], None] | None = None,
 ) -> JsonObject:
@@ -120,15 +124,18 @@ def _dispatch(
 
     if cmd == "map_ruleset":
         warmup_done.wait(timeout=120)
-        return _handle_map_ruleset(request, models, run, progress)
+        return _handle_map_ruleset(request, models, new_run, progress)
 
     return {"ok": False, "error": f"unknown command: {cmd}"}
 
 
 def _handle_map_ruleset(
-    request: JsonObject, models: Models, run: RunContext, progress: Callable[[str], None] | None = None
+    request: JsonObject,
+    models: Models,
+    new_run: Callable[[], RunContext],
+    progress: Callable[[str], None] | None = None,
 ) -> JsonObject:
-    """Handle map_ruleset request — build RulesetMap from paths.
+    """Handle map_ruleset request — build RulesetMap from paths with a run built for this request.
 
     ``progress`` streams per-element mapping messages back to the client, so the
     daemon path shows the same per-harness-element counter as the in-process path.
@@ -138,6 +145,7 @@ def _handle_map_ruleset(
     segmentation = as_str(request["segmentation"])
 
     try:
+        run = new_run()
         ruleset_map = map_ruleset(
             run,
             paths,

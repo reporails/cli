@@ -420,7 +420,7 @@ class XrayServer:
         return check_path(
             path,
             self._root,
-            lint=ServerLint(run.tier()),
+            lint=ServerLint(run.tier(), run.diagnostics_api_key()),
             run=run,
             fetch=http_get,
             daemon=UnixDaemonSocket(),
@@ -466,7 +466,9 @@ class XrayServer:
         if home_folder(run.home().user_home).is_relative_to(self._root):
             return XrayCheck("refused", HOME_SKIPPED), {}
         try:
-            refusal = server_gate(run, "xray", partial(handshake, tier=run.tier(), fetch=http_get))
+            refusal = server_gate(
+                run, "xray", partial(handshake, tier=run.tier(), api_key=run.diagnostics_api_key(), fetch=http_get)
+            )
             if refusal is not None:
                 return XrayCheck("refused", refusal.text), {}
             checked = self._check_path(str(self._root), run)
@@ -490,7 +492,7 @@ class XrayServer:
             outcome = heal_one(
                 str(target),
                 self._root,
-                lint=ServerLint(run.tier()),
+                lint=ServerLint(run.tier(), run.diagnostics_api_key()),
                 environment_for=LocalProjectEnvironment,
                 run=run,
                 fetch=http_get,

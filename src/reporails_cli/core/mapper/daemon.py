@@ -149,7 +149,9 @@ def retire_daemon(transport: DaemonTransport, run: RunContext, pid: object) -> b
     return False
 
 
-def _become_daemon(transport: DaemonTransport, fetch: HttpGet, run: RunContext) -> None:
+def _become_daemon(
+    transport: DaemonTransport, fetch: HttpGet, run: RunContext, new_run: Callable[[], RunContext]
+) -> None:
     """Detach from parent, close inherited FDs, redirect stdio, run daemon loop.
 
     Called in the forked child process. Never returns — calls os._exit(0).
@@ -185,7 +187,7 @@ def _become_daemon(transport: DaemonTransport, fetch: HttpGet, run: RunContext) 
             run_daemon,
         )
 
-        run_daemon(transport, fetch, run)
+        run_daemon(transport, fetch, run, new_run)
     except Exception:  # pylint: disable=broad-exception-caught  # the daemon child must not crash on transient errors
         logger.warning("daemon process failed", exc_info=True)
     finally:
@@ -193,12 +195,12 @@ def _become_daemon(transport: DaemonTransport, fetch: HttpGet, run: RunContext) 
 
 
 def start_daemon(
-    transport: DaemonTransport, fetch: HttpGet, run: RunContext, prepare_child: Callable[[], RunContext]
+    transport: DaemonTransport, fetch: HttpGet, run: RunContext, new_daemon_run: Callable[[], RunContext]
 ) -> int:
     """Start global daemon in a forked subprocess. Returns child PID.
 
     Uses flock on mapper.lock to serialize concurrent starts. The forked child calls
-    `prepare_child` once and serves with the run it returns, never with `run`.
+    `new_daemon_run` once and serves with the run it returns, never with `run`.
     Requires Unix (fork/AF_UNIX) — raises OSError on Windows.
     """
     if sys.platform == "win32":
@@ -222,7 +224,7 @@ def start_daemon(
             pass  # another process holds the lock: it is starting the daemon
         else:
             try:
-                return _fork_daemon(transport, fetch, run, prepare_child)
+                return _fork_daemon(transport, fetch, run, new_daemon_run)
             finally:
                 fcntl.flock(lock_fd, fcntl.LOCK_UN)
     # Another process is starting the daemon — wait for it
@@ -234,7 +236,7 @@ def start_daemon(
 
 
 def _fork_daemon(
-    transport: DaemonTransport, fetch: HttpGet, run: RunContext, prepare_child: Callable[[], RunContext]
+    transport: DaemonTransport, fetch: HttpGet, run: RunContext, new_daemon_run: Callable[[], RunContext]
 ) -> int:
     """Fork the daemon child while holding the start lock. Returns the child PID.
 
@@ -261,8 +263,8 @@ def _fork_daemon(
                 break
         return pid
 
-    child_run = prepare_child()
-    _become_daemon(transport, fetch, child_run)
+    child_run = new_daemon_run()
+    _become_daemon(transport, fetch, child_run, new_daemon_run)
 
     return 0  # unreachable
 

@@ -219,7 +219,7 @@ def test_handshake_classifies_every_reply(
 ) -> None:
     fetch = _FakeGet(reply)
     monkeypatch.setenv("AILS_SERVER_URL", "http://srv/")
-    answer = handshake("mcp", tier="free", fetch=fetch)
+    answer = handshake("mcp", tier="free", api_key=None, fetch=fetch)
     assert (answer.status, answer.reason, answer.tier) == expected
     assert fetch.seen["url"] == "http://srv/v1/handshake"
     headers = fetch.seen["headers"]
@@ -232,10 +232,13 @@ def test_handshake_classifies_every_reply(
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 def test_a_refused_handshake_carries_the_servers_message_and_a_rejected_one_its_error() -> None:
-    refused = handshake("cli", tier="free", fetch=_FakeGet(_handshake_reply(200, _REFUSED)))
+    refused = handshake("cli", tier="free", api_key=None, fetch=_FakeGet(_handshake_reply(200, _REFUSED)))
     assert refused.message == "Sign up with `ails login`"
     rejected = handshake(
-        "cli", tier="free", fetch=_FakeGet(_handshake_reply(401, {"error": "invalid_api_key", "message": "nope"}))
+        "cli",
+        tier="free",
+        api_key=None,
+        fetch=_FakeGet(_handshake_reply(401, {"error": "invalid_api_key", "message": "nope"})),
     )
     assert (rejected.error, rejected.message) == ("invalid_api_key", "nope")
 
@@ -249,7 +252,7 @@ def test_handshake_makes_no_request_inside_a_recorded_cooldown(monkeypatch: pyte
     monkeypatch.setenv("AILS_SERVER_URL", "http://srv/")
     record_cooldown("http://srv", "", FunnelError(error="rate_limit_exceeded", tier="anonymous", limit=5, reset_in=600))
     fetch = _FakeGet(_handshake_reply(200, {"verdict": "ok"}))
-    answer = handshake("cli", tier="anonymous", fetch=fetch)
+    answer = handshake("cli", tier="anonymous", api_key=None, fetch=fetch)
     assert fetch.seen == {}
     assert answer.status == "refused"
     assert "Try again in ~10 min" in answer.message
@@ -260,9 +263,9 @@ def test_handshake_makes_no_request_inside_a_recorded_cooldown(monkeypatch: pyte
 def test_a_rate_limited_handshake_reply_opens_the_cooldown(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AILS_SERVER_URL", "http://srv/")
     limited = _handshake_reply(429, {"error": "rate_limit_exceeded", "tier": "anonymous", "limit": 5, "reset_in": 900})
-    first = handshake("cli", tier="anonymous", fetch=_FakeGet(limited))
+    first = handshake("cli", tier="anonymous", api_key=None, fetch=_FakeGet(limited))
     assert first.status == "refused"
     fetch = _FakeGet(_handshake_reply(200, {"verdict": "ok"}))
-    second = handshake("cli", tier="anonymous", fetch=fetch)
+    second = handshake("cli", tier="anonymous", api_key=None, fetch=fetch)
     assert fetch.seen == {}
     assert "Try again in" in second.message

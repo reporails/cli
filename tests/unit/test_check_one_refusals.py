@@ -36,7 +36,7 @@ def _refused(path: Path) -> Refusal:
     refusal = check_path(
         str(path),
         path if path.is_dir() else path.parent,
-        lint=ServerLint("free"),
+        lint=ServerLint("free", None),
         run=RunContext(),
         fetch=_no_fetch,
         daemon=FakeDaemonTransport(),

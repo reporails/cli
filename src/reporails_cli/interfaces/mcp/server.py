@@ -153,7 +153,7 @@ async def _fresh_validate_payload(
     )
     if "files" in payload:
         state.full_payload = payload
-        state.unpaid_reply = unpaid_signed_in_reply(payload)
+        state.unpaid_reply = unpaid_signed_in_reply(payload, run)
         state.scan_root = scan_root
         state.last_ruleset_map = ruleset_map
         state.last_score = score

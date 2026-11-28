@@ -424,7 +424,7 @@ def map_instruction_files(
     instruction_files: list[Path],
     *,
     progress: Callable[[str], None] | None = None,
-    prepare_child: Callable[[], RunContext] | None = None,
+    new_daemon_run: Callable[[], RunContext] | None = None,
     stamp: MapStamp,
     daemon: DaemonTransport,
     models: Models,
@@ -439,9 +439,10 @@ def map_instruction_files(
     state, "Loading tools...") so a caller can drive a spinner; it defaults to a no-op for
     headless surfaces like MCP.
 
-    ``prepare_child`` lets a cache-miss fork a new daemon process: the forked child calls it once
-    and serves with the run it returns. A caller that must not fork from inside its own process
-    (the MCP server, running inside a multi-threaded asyncio event loop) leaves it ``None``: it
+    ``new_daemon_run`` lets a cache-miss fork a new daemon process: the forked child calls it for the run
+    its daemon-wide values come from and again for each map request. A caller that must not fork from
+    inside its own process (the MCP server, running inside a multi-threaded asyncio event loop)
+    leaves it ``None``: it
     attaches to an already-running daemon when one answers a ping, else maps in-process directly --
     it never calls ``ensure_daemon`` / ``start_daemon``.
 
@@ -463,7 +464,7 @@ def map_instruction_files(
             _apply_run_context(run, cached, stamp, target)
             return cached
 
-        daemon_status = _resolve_daemon(run, daemon, emit, models.fetch, prepare_child)
+        daemon_status = _resolve_daemon(run, daemon, emit, models.fetch, new_daemon_run)
 
         ruleset_map = _map_via_daemon_or_process(
             run, daemon, daemon_status, list(instruction_files), target, models=models, mapper_cfg=mapper, emit=emit
@@ -479,15 +480,15 @@ def _resolve_daemon(
     transport: DaemonTransport,
     emit: Callable[[str], None],
     fetch: HttpGet,
-    prepare_child: Callable[[], RunContext] | None,
+    new_daemon_run: Callable[[], RunContext] | None,
 ) -> DaemonStatus:
-    """Attach to (or, when ``prepare_child`` is given, start) the global mapper daemon; return its status.
+    """Attach to (or, when ``new_daemon_run`` is given, start) the global mapper daemon; return its status.
 
-    Without ``prepare_child`` this only ever attaches to an already-running daemon
+    Without ``new_daemon_run`` this only ever attaches to an already-running daemon
     (a live ping) -- it never calls ``ensure_daemon``/``start_daemon``, so it cannot fork
     a child process from inside a caller (like the MCP server) that must not fork.
     """
-    if prepare_child is None:
+    if new_daemon_run is None:
         try:
             pong = ping(transport, run) if is_daemon_running(run) else None
             attached = serves_this_code(pong)
@@ -503,7 +504,7 @@ def _resolve_daemon(
         return DaemonStatus.ATTACHED
 
     try:
-        status = ensure_daemon(transport, fetch, run, prepare_child, emit=emit)
+        status = ensure_daemon(transport, fetch, run, new_daemon_run, emit=emit)
     except (ImportError, OSError):
         return DaemonStatus.UNAVAILABLE
 

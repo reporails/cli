@@ -15,6 +15,7 @@ import yaml
 
 from reporails_cli.core.platform.config.credentials import effective_tier
 from reporails_cli.core.platform.config.endpoints import DEFAULT_SERVER_URL
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FunnelError
 from tests.conftest import ails_client
 from tests.unit.test_api_client import _make_map, _payload_with_file
@@ -71,11 +72,13 @@ def _lint(
         monkeypatch.setenv("AILS_DEV_MODE", "1")
     if env_key:
         monkeypatch.setenv("AILS_API_KEY", env_key)
+    monkeypatch.setenv("AILS_SERVER_URL", base_url)
+    key = RunContext().diagnostics_api_key()
     with (
         patch("reporails_cli.core.platform.adapters.api_client.project_payload", return_value=_payload_with_file()),
         patch("httpx.post", return_value=reply),
     ):
-        return ails_client(base_url).lint(_make_map(), root=_ROOT, home=Path("/nonexistent-home"))
+        return ails_client(base_url, api_key=key).lint(_make_map(), root=_ROOT, home=Path("/nonexistent-home"))
 
 
 def _stored(path: Path) -> dict[str, str]:

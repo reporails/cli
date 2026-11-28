@@ -47,7 +47,7 @@ def check_api_key(api_key: str, tier: str) -> KeyCheck:
     return KeyCheck("unavailable", reason=f"the server answered HTTP {resp.status_code}")
 
 
-def handshake(surface: Surface, *, tier: str, fetch: HttpGet) -> Handshake:
+def handshake(surface: Surface, *, tier: str, api_key: str | None, fetch: HttpGet) -> Handshake:
     """Asks the server whether it serves this caller: its verdict, or why there is none.
 
     No reply is `unreachable`, a rejected credential is `rejected` (worded as a sign-in still
@@ -55,7 +55,7 @@ def handshake(surface: Surface, *, tier: str, fetch: HttpGet) -> Handshake:
     a gateway error, an unreadable body) is `no_verdict`. While a rate-limit window is open (a 429 this
     caller received, here or on a check) the answer is a `refused` naming when it resets, with no request.
     """
-    client = AilsClient(tier)
+    client = AilsClient(tier, api_key)
     cooldown = active_cooldown(client.base_url, client.api_key)
     if cooldown is not None:
         return _rate_limited(cooldown)

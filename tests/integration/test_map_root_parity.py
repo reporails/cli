@@ -49,7 +49,7 @@ class _LoopbackDaemon:
 
         if request.get("cmd") == "ping":
             return {"ok": True, "code": code_identity()}
-        return daemon_server._handle_map_ruleset(request, None, RunContext())
+        return daemon_server._handle_map_ruleset(request, None, RunContext)
 
     def serve(self, address, handle, *, idle_timeout):
         raise AssertionError("not served in this test")

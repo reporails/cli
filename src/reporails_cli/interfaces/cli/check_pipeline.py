@@ -31,7 +31,7 @@ from reporails_cli.interfaces.cli.check_notices import _agent_is_pinned
 from reporails_cli.interfaces.cli.check_orchestration import logger
 from reporails_cli.interfaces.cli.helpers import console
 from reporails_cli.interfaces.cli.output_formats import MACHINE_READABLE_CHECK_FORMATS
-from reporails_cli.interfaces.daemon_child import prepare_child
+from reporails_cli.interfaces.daemon_child import new_daemon_run
 
 if TYPE_CHECKING:
     from rich.status import Status
@@ -91,7 +91,7 @@ def _flow_pipeline(state: CheckState) -> None:
                 stamp=MapStamp(state.scope.filtered, standalone_files(state.scope.exclusions)),
                 daemon=UnixDaemonSocket(),
                 models=state.models,
-                prepare_child=prepare_child,
+                new_daemon_run=new_daemon_run,
             )
         except (ImportError, RuntimeError) as exc:
             logger.warning("Mapper unavailable: %s. Content checks skipped.", exc)
@@ -159,7 +159,7 @@ def _flow_server_lint(state: CheckState, spinner: Status | None) -> None:
         response = offline_reply()
     else:
         local, structural_required = lint_request_local(state.run, _assemble_inputs(state))
-        response = AilsClient(state.run.tier()).lint(
+        response = AilsClient(state.run.tier(), state.run.diagnostics_api_key()).lint(
             state.pipeline.ruleset_map,
             local,
             structural_required,

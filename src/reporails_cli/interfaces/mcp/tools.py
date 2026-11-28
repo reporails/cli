@@ -24,7 +24,6 @@ from reporails_cli.core.platform.adapters.daemon_socket import UnixDaemonSocket
 from reporails_cli.core.platform.adapters.http_get import http_get
 from reporails_cli.core.platform.adapters.key_check import handshake
 from reporails_cli.core.platform.adapters.server_lint import ServerLint
-from reporails_cli.core.platform.config.api_key import has_api_key
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.diagnostics import FunnelError, tiers_unpaid
@@ -97,7 +96,9 @@ def _server_refusal(run: RunContext) -> Refusal | None:
     passed_at = _gate_passed.get("at")
     if passed_at is not None and time.monotonic() - passed_at < HANDSHAKE_REUSE_S:
         return None
-    refusal = server_gate(run, "mcp", partial(handshake, tier=run.tier(), fetch=http_get))
+    refusal = server_gate(
+        run, "mcp", partial(handshake, tier=run.tier(), api_key=run.diagnostics_api_key(), fetch=http_get)
+    )
     if refusal is None:
         _gate_passed["at"] = time.monotonic()
     else:
@@ -159,11 +160,11 @@ def _attach_funnel(payload: JsonObject, funnel_error: FunnelError | None, run: R
     return payload
 
 
-def unpaid_signed_in_reply(payload: JsonObject) -> bool:
+def unpaid_signed_in_reply(payload: JsonObject, run: RunContext) -> bool:
     """True when a signed-in user's reply carries a non-paid tier (reported, or named by a funnel
     rejection). Anonymous replies and paid replies are False."""
 
-    if not has_api_key():
+    if not run.has_api_key():
         return False
     funnel = payload.get("funnel")
     tier = payload.get("tier")
@@ -244,7 +245,7 @@ def run_pipeline_for_path(
         path,
         project_root,
         named,
-        lint=ServerLint(run.tier()),
+        lint=ServerLint(run.tier(), run.diagnostics_api_key()),
         run=run,
         fetch=http_get,
         daemon=UnixDaemonSocket(),

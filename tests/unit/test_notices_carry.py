@@ -158,7 +158,7 @@ def test_mcp_validate_payload_carries_notices_and_the_funnel_error(
     monkeypatch.setattr(check_one, "_agent_file_pairs", lambda *_a, **_k: [])
     ruleset_map = _map()
     scope = Scope(tmp_path, None, [], "claude", [], {}, LeftOut(((), ()), no_exclusions(tmp_path)), ProjectConfig())
-    result, funnel_error = check_one.check_and_assemble(RunContext(), scope, ruleset_map, lint=ServerLint("free"))
+    result, funnel_error = check_one.check_and_assemble(RunContext(), scope, ruleset_map, lint=ServerLint("free", None))
     payload = tools._attach_funnel(
         json_formatter.format_combined_result(RunContext(), result, tmp_path, ruleset_map=ruleset_map),
         funnel_error,
@@ -323,7 +323,7 @@ def _mcp_notices(monkeypatch: pytest.MonkeyPatch) -> tuple[Notice, ...]:
     monkeypatch.setattr(
         check_one, "_server_lint", lambda *_a, **_k: LintResponse(funnel_error=None, result=None, notices=(WARN, PROMO))
     )
-    return check_one._server_lint_result(RunContext(), object(), ServerLint("free"))[2]
+    return check_one._server_lint_result(RunContext(), object(), ServerLint("free", None))[2]
 
 
 @pytest.mark.unit

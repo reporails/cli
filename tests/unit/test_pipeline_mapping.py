@@ -3,7 +3,7 @@
 Pins two behaviours:
 
   - the whole-map cache lookup must short-circuit BEFORE any daemon resolution
-    (a cache hit never touches `ensure_daemon`), and a caller that passes no `prepare_child`
+    (a cache hit never touches `ensure_daemon`), and a caller that passes no `new_daemon_run`
     (the MCP server, which must never fork from inside a multi-threaded asyncio process)
     must never call `ensure_daemon`/`start_daemon` -- it only attaches to an already-running
     daemon or maps in-process.
@@ -95,7 +95,7 @@ def test_cache_hit_short_circuits_before_daemon_resolution(monkeypatch):
         Path("/proj"),
         [Path("/proj/CLAUDE.md")],
         daemon=FakeDaemonTransport(),
-        prepare_child=RunContext,
+        new_daemon_run=RunContext,
         models=no_models(),
         stamp=MapStamp(),
     )
@@ -106,7 +106,7 @@ def test_cache_hit_short_circuits_before_daemon_resolution(monkeypatch):
 @pytest.mark.unit
 @pytest.mark.subsys_map
 def test_mcp_path_never_spawns_a_daemon_when_none_is_running(monkeypatch):
-    """No `prepare_child` with no daemon running maps in-process, never calling
+    """No `new_daemon_run` with no daemon running maps in-process, never calling
     `ensure_daemon`/`start_daemon` (the MCP server must not fork from its own process)."""
     _patch_config_and_cache(monkeypatch, cache_hit=None)
     monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda _run: False)
@@ -129,7 +129,7 @@ def test_mcp_path_never_spawns_a_daemon_when_none_is_running(monkeypatch):
 @pytest.mark.unit
 @pytest.mark.subsys_map
 def test_mcp_path_attaches_to_an_already_running_daemon(monkeypatch):
-    """No `prepare_child` with a live daemon attaches and maps via it -- no spawn call."""
+    """No `new_daemon_run` with a live daemon attaches and maps via it -- no spawn call."""
     _patch_config_and_cache(monkeypatch, cache_hit=None)
     monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda _run: True)
     from reporails_cli.core.mapper.daemon import code_identity
@@ -321,7 +321,7 @@ def test_daemon_ping_reports_the_code_it_maps_with() -> None:
     from reporails_cli.core.mapper.daemon import code_identity
     from reporails_cli.core.mapper.daemon_server import _dispatch
 
-    pong = _dispatch({"cmd": "ping"}, None, RunContext(), threading.Event())
+    pong = _dispatch({"cmd": "ping"}, None, RunContext, threading.Event())
     assert pong["code"] == code_identity()
     assert code_identity().endswith(
         f"+map{__import__('reporails_cli.core.mapper.map_cache', fromlist=['x']).CACHE_VERSION}"
@@ -344,7 +344,7 @@ def test_daemon_round_trip_failure_falls_back_to_in_process(monkeypatch):
         Path("/proj"),
         [Path("/proj/CLAUDE.md")],
         daemon=FakeDaemonTransport(),
-        prepare_child=RunContext,
+        new_daemon_run=RunContext,
         models=no_models(),
         stamp=MapStamp(),
     )
@@ -370,7 +370,7 @@ def test_daemon_starting_routes_to_daemon(monkeypatch):
         Path("/proj"),
         [Path("/proj/CLAUDE.md")],
         daemon=FakeDaemonTransport(),
-        prepare_child=RunContext,
+        new_daemon_run=RunContext,
         models=no_models(),
         stamp=MapStamp(),
     )
@@ -397,7 +397,7 @@ def test_daemon_unavailable_maps_in_process(monkeypatch, status_name):
         Path("/proj"),
         [Path("/proj/CLAUDE.md")],
         daemon=FakeDaemonTransport(),
-        prepare_child=RunContext,
+        new_daemon_run=RunContext,
         models=no_models(),
         stamp=MapStamp(),
     )

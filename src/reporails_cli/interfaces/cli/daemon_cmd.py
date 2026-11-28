@@ -67,7 +67,7 @@ def start() -> None:
         RunContext,
     )
     from reporails_cli.interfaces.daemon_child import (  # pylint: disable=import-outside-toplevel  # startup: loads when the command runs
-        prepare_child,
+        new_daemon_run,
     )
 
     run = RunContext()
@@ -77,7 +77,7 @@ def start() -> None:
 
     console.print("Starting analysis daemon...")
     try:
-        pid = start_daemon(transport, http_get, run, prepare_child)
+        pid = start_daemon(transport, http_get, run, new_daemon_run)
     except OSError as exc:
         console.print(f"[red]{exc}[/red]")
         console.print("[dim]Use 'ails check' directly — it falls back to in-process mapping.[/dim]")

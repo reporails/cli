@@ -8,7 +8,6 @@ import pytest
 
 from reporails_cli.core.platform.adapters import api_client as api_client_mod
 from reporails_cli.core.platform.adapters.api_client import (
-    AilsClient,
     _deserialize_cross_file_coordinates,
     _deserialize_hints,
     _deserialize_lint_result,
@@ -131,7 +130,7 @@ class TestFaultDistinction:
     def test_client_degrades_to_anonymous_on_corrupt_credentials(
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """AilsClient() with a fault on read → no raise, anonymous tier, visible WARNING."""
+        """A fault reading the credentials → no raise, no key for the diagnostics server, visible WARNING."""
         import logging
 
         def _raise_creds() -> str:
@@ -139,11 +138,10 @@ class TestFaultDistinction:
 
         monkeypatch.setattr(api_key_mod, "api_key_from_credentials", _raise_creds)
 
-        with caplog.at_level(logging.WARNING, logger="reporails_cli.core.platform.adapters.api_client"):
-            client = AilsClient("free")
+        with caplog.at_level(logging.WARNING, logger="reporails_cli.core.platform.config.api_key"):
+            key = RunContext().diagnostics_api_key()
 
-        assert client.api_key == ""
-        assert client.tier == "free"
+        assert key is None
         assert any(rec.levelno == logging.WARNING for rec in caplog.records)
 
 
@@ -972,7 +970,6 @@ def test_diagnose_request_sends_bearer_key_to_v1(monkeypatch: pytest.MonkeyPatch
 @pytest.mark.subsys_api
 def test_diagnose_request_without_key_sends_no_authorization(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("AILS_DEV_MODE", raising=False)
-    monkeypatch.setattr(api_client_mod, "diagnostics_server_api_key", lambda: "")
     _, headers = ails_client("https://x.example", tier="free").diagnose_request("a/b")
     assert "Authorization" not in headers
 
@@ -1005,5 +1002,7 @@ def test_stored_key_goes_only_to_the_default_or_a_loopback_server(
 ) -> None:
     monkeypatch.delenv("AILS_DEV_MODE", raising=False)
     monkeypatch.setenv("AILS_API_KEY", "rr_stored")
-    _, headers = ails_client(server).diagnose_request("a/b")
+    monkeypatch.setenv("AILS_SERVER_URL", server)
+    key = RunContext().diagnostics_api_key()
+    _, headers = ails_client(server, api_key=key).diagnose_request("a/b")
     assert ("Authorization" in headers) is sent
