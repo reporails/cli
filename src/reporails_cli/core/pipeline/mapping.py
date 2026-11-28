@@ -13,7 +13,7 @@ from __future__ import annotations
 import dataclasses
 import logging
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from reporails_cli.core.classify import classify_files, load_file_types
@@ -55,7 +55,7 @@ from reporails_cli.core.mapper.inspect import activation_code
 from reporails_cli.core.mapper.models import Models
 from reporails_cli.core.mapper.reach import record_reach
 from reporails_cli.core.mapper.skills import record_skills
-from reporails_cli.core.pipeline.agent_listing import claimed_by_other, is_listed_file, kind_of
+from reporails_cli.core.pipeline.agent_listing import claimed_by_other, is_listed_file, kind_of, listing_agent
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.http_get import HttpGet
 from reporails_cli.core.platform.dto.discovery import DetectedAgent, RunExclusions
@@ -94,7 +94,7 @@ def discover_scope(
     exclusions = with_named(
         load_run_exclusions(run.project_config(target), target, exclude_dirs, exclude_files), named.files
     )
-    detected, resolved, files = _scan(run, target, agent, exclusions, scan_files)
+    detected, resolved, files = _scan(run, target, agent, exclusions, scan_files, named.files)
     exclusions = _with_named_classes(
         run, target, exclusions, named, lambda: _loaded_types(run, target, files, resolved[3])
     )
@@ -103,13 +103,13 @@ def discover_scope(
 
 
 def _scan(
-    run: RunContext, target: Path, agent: str, exclusions: RunExclusions, scan_files: bool
+    run: RunContext, target: Path, agent: str, exclusions: RunExclusions, scan_files: bool, named: Iterable[Path]
 ) -> tuple[list[DetectedAgent], tuple[str, bool, bool, list[DetectedAgent]], list[Path]]:
     """Detect agents, resolve the effective agent and its filtered agents, and list the files under one dir cache."""
 
     with shared_dir_listings():
         detected = detect_agents(run, target)
-        resolved = resolve_agent_filters(run, agent, detected, target, exclusions)
+        resolved = resolve_agent_filters(run, agent, detected, target, exclusions, named)
         files = get_all_scannable_files(run, target, agents=resolved[3]) if scan_files else []
     return detected, resolved, files
 
@@ -158,9 +158,12 @@ def resolve_agent_filters(
     agent: str,
     all_detected: list[DetectedAgent],
     target: Path,
-    exclusions: RunExclusions | None = None,
+    exclusions: RunExclusions | None,
+    named_as_given: Iterable[Path],
 ) -> tuple[str, bool, bool, list[DetectedAgent]]:
     """Resolve agent selection and filter detected agents. Returns ``(agent, assumed, mixed, filtered)``.
+    ``named_as_given`` holds the named files as the user wrote them: a link in a user-level agent folder is
+    placed with the agent that lists it under that name.
 
     ``filtered`` is the DISCOVERY scope, not a rule-selection narrowing: an explicit
     ``agent`` narrows it to that one agent's own files (unchanged, existing behavior).
@@ -191,7 +194,14 @@ def resolve_agent_filters(
         assumed,
         mixed,
         _place_named(
-            run, filtered, all_detected, exclusions, effective_agent=effective, target=target, explicit=explicit
+            run,
+            filtered,
+            all_detected,
+            exclusions,
+            {safe_resolve(p): p for p in named_as_given},
+            effective_agent=effective,
+            target=target,
+            explicit=explicit,
         ),
     )
 
@@ -201,6 +211,7 @@ def _place_named(
     filtered: list[DetectedAgent],
     detected: list[DetectedAgent],
     exclusions: RunExclusions,
+    as_given: dict[Path, Path],
     *,
     effective_agent: str,
     target: Path,
@@ -231,7 +242,15 @@ def _place_named(
             kind = kind_of(run, path, effective_agent, target)
             if kind is None and explicit and claimed_by_other(run, path, effective_agent, target):
                 continue
-            found = (effective_agent, kind or "instruction_files", path)
+            if kind is None and not explicit:
+                # No agent of the run classifies it: it goes to the known agent that lists it.
+                effective_owner = (
+                    listing_agent(run, as_given.get(path, path), get_known_agents(run), target) or effective_agent
+                )
+                kind = kind_of(run, as_given.get(path, path), effective_owner, target)
+            else:
+                effective_owner = effective_agent
+            found = (effective_owner, kind or "instruction_files", path)
         owner, kind, listed_path = found
         if explicit and owner != effective_agent:
             continue
@@ -361,7 +380,8 @@ def agent_file_pairs(
         if safe_resolve(f) not in held:
             reached.append(f)
             continue
-        owner = owner_by_path.get(f.as_posix(), "generic")
+        # A link is owned as the file it links to when no agent lists it under its own name.
+        owner = owner_by_path.get(f.as_posix()) or owner_by_path.get(safe_resolve(f).as_posix(), "generic")
         pairs.setdefault("" if owner == "generic" else owner, []).append(f)
     if reached:
         # A file no agent lists is checked in the first agent's pass, never in a pass of its own.

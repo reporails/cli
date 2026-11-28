@@ -295,3 +295,31 @@ def test_a_link_whose_name_sorts_before_its_file_reports_under_the_file(project:
     assert ".claude/rules/api-copy.md" not in payload["files"]
     assert _rules(payload, ".claude/rules/api.md").count("CORE:S:0056") == 1
     assert _rules(payload, ".claude/rules/api.md").count("CLAUDE:S:0012") == 1
+
+
+@pytest.mark.e2e
+@pytest.mark.subsys_cli_ux
+@pytest.mark.requires_model
+@pytest.mark.parametrize("link", [False, True], ids=["plain", "link"])
+def test_a_user_level_rule_file_named_from_a_project_is_checked(
+    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, link: bool
+) -> None:
+    style_text = (
+        "# Style\n\nUse ruff format on every changed Python file.\n\n"
+        "See [guide](missing-guide.md).\n\nNEVER push directly to main.\n"
+    )
+    rules = tmp_path / "home" / ".claude" / "rules"
+    rules.mkdir(parents=True)
+    style = rules / "style.md"
+    if link:
+        (tmp_path / "dotfiles").mkdir()
+        (tmp_path / "dotfiles" / "style.md").write_text(style_text, encoding="utf-8")
+        style.symlink_to(tmp_path / "dotfiles" / "style.md")
+    else:
+        style.write_text(style_text, encoding="utf-8")
+
+    payload = _cli(str(style))
+
+    found = {f["rule"] for f in payload["files"]["rules/style.md"]["findings"]}
+    assert {"CORE:S:0056", "CORE:E:0006"} <= found
+    assert payload["stats"]["client_check_count"] >= 1

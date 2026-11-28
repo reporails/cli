@@ -205,3 +205,41 @@ def test_an_import_loads_a_named_file_only_for_an_agent_that_honours_at_path_imp
 )
 def test_each_agent_config_states_whether_it_honours_at_path_imports(agent: str, value: str) -> None:
     assert RunContext().rules().config(agent).at_path_imports.value == value
+
+
+_STYLE = "# Style\n\nUse ruff format on every changed Python file before committing.\n\nNEVER push directly to main.\n"
+
+
+def _home_rules(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, link: bool) -> tuple[Path, Path]:
+    """`(home agent folder, its rules/style.md)`, the file a plain file or a link to one in a dotfiles folder."""
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    rules = home / ".claude" / "rules"
+    rules.mkdir(parents=True)
+    style = rules / "style.md"
+    if link:
+        (tmp_path / "dotfiles").mkdir()
+        (tmp_path / "dotfiles" / "style.md").write_text(_STYLE, encoding="utf-8")
+        style.symlink_to(tmp_path / "dotfiles" / "style.md")
+    else:
+        style.write_text(_STYLE, encoding="utf-8")
+    return home / ".claude", style
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_classify
+@pytest.mark.parametrize("link", [False, True], ids=["plain", "link"])
+def test_a_user_level_rule_file_is_placed_with_the_agent_whose_folder_holds_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, link: bool
+) -> None:
+    """Nothing is detected in `~/.claude` and no agent is pinned; claude and copilot both list the file."""
+    from reporails_cli.core.pipeline.mapping import discover_scope
+    from reporails_cli.core.platform.dto.pipeline import NamedPaths
+
+    root, style = _home_rules(tmp_path, monkeypatch, link=link)
+
+    scope = discover_scope(RunContext(), root, "", None, None, named=NamedPaths(frozenset({style})), narrowed=True)
+
+    held = {d.agent_type.id for d in scope.filtered if style.resolve() in [f.resolve() for f in d.rule_files]}
+    assert held == {"claude"}

@@ -8,6 +8,7 @@ from pathlib import Path
 from reporails_cli.core.classify import classify_files, load_file_types
 from reporails_cli.core.discovery.agent_config import categorize_file_type
 from reporails_cli.core.discovery.agents import detect_agents, get_known_agents
+from reporails_cli.core.discovery.project_root import agent_dir_names
 from reporails_cli.core.discovery.walk import own_name_spellings, safe_resolve
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.discovery import DetectedAgent
@@ -86,14 +87,25 @@ def is_listed_by(run: RunContext, path: Path, agents: Iterable[str], target: Pat
 
 
 def listing_agent(run: RunContext, path: Path, agents: Iterable[str], target: Path) -> str | None:
-    """The first of the `agents` (ids) whose file types classify `path`, under either of its spellings, else None."""
+    """The agent of `agents` (ids) whose file types classify `path`, under either of its spellings, else None.
+    When several classify it, the one that declares a folder `path` sits in (`~/.claude/...` is claude's), else the
+    first in the order given (the registry order)."""
 
     ids = tuple(agents)
     for spelling in own_name_spellings(path, with_target=True):
-        agent = _listing_of(run, spelling, ids, target)
-        if agent is not None:
-            return agent
+        listing = [agent for agent in ids if _claims(run, spelling, agent, target)]
+        if listing:
+            return next(
+                (a for a in listing if _in_a_folder_of(agent_dir_names(run.rules().file_type_documents(a)), spelling)),
+                listing[0],
+            )
     return None
+
+
+def _in_a_folder_of(agent_dirs: frozenset[str], path: Path) -> bool:
+    """True when `path` sits in one of the dot-folders `agent_dirs` an agent declares surfaces in."""
+
+    return any(name in path.parts for name in agent_dirs)
 
 
 def _listing_of(run: RunContext, spelling: Path, agents: Iterable[str], target: Path) -> str | None:

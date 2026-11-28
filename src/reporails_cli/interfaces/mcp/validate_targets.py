@@ -75,6 +75,7 @@ def read_target_context(run: RunContext, tokens: tuple[str, ...], scan_root: Pat
         detect_agents(run, scan_root),
         scan_root,
         exclusions,
+        (),
     )
     reading = read_targets(run, tokens, "", scan_root, base=scan_root)
     return TargetContext(
