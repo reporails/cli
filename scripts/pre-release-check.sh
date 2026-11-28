@@ -102,7 +102,8 @@ heavy = [n for n in names if n.endswith('.onnx')]
 assert not heavy, f'model files in the lean wheel: {heavy}'
 from reporails_cli.core.mapper.model_store import ensure_models_available
 from reporails_cli.core.platform.adapters.http_get import http_get
-root = ensure_models_available(http_get)
+from reporails_cli.core.platform.config.run_context import RunContext
+root = ensure_models_available(http_get, RunContext())
 assert root is not None, 'model download is switched off (AILS_MODEL_OFFLINE is set)'
 onnx = root / 'minilm-l6-v2' / 'onnx' / 'model.onnx'
 assert onnx.exists(), f'ONNX model missing after the first-run fetch: {onnx}'
@@ -115,7 +116,8 @@ ok "Lean wheel; model set fetched and verified (fresh HOME: $MODEL_HOME)"
 step "Verify classifier model"
 HOME="$MODEL_HOME" "$VENV/bin/python" -c "
 from reporails_cli.core.mapper import bio_graphs as b
-multislot_ok = b.multislot_available()
+from reporails_cli.core.platform.config.run_context import RunContext
+multislot_ok = b.multislot_available(RunContext().home().cache_dir)
 print(f'  classifier available: {multislot_ok}')
 assert multislot_ok, 'classifier files missing from the model set'
 " || fail "classifier files missing from the model set — the classifier would be inert at runtime"

@@ -43,6 +43,7 @@
 - A file under `~/.claude` that links to a file outside your project and home folder (a dotfiles setup) is reported under its `~/.claude` name again, relative to its user-level folder.
 - A check sends the same API key in its server handshake and its lint request, so a sign-in that finishes in another terminal while a check runs no longer gives the two requests different keys.
 - `ails test --package` given the rules folder itself, or the same package twice, runs each rule once instead of twice.
+- The GitHub Action's model step works with 0.6.10: it finds the model folder again, so the model cache is restored and saved.
 
 ### Removed
 
@@ -54,3 +55,4 @@
 - A setting, the sign-in or an environment value that changes while a command runs no longer gives two parts of one result different values; command output is otherwise unchanged.
 - A finding's file is named the same way in every output (relative to the project, else to the home folder), and an agent's name the same way in every message; command output is otherwise unchanged.
 - The test scenarios that need the bundled model skip, and say so, in a checkout without it.
+- A test now binds every `python -c` and heredoc call in the release scripts, workflows and the action to the current function signatures, so a signature change no longer breaks the release gate unseen; the release gate, CI and smoke snippets call the model functions with the run they now take.

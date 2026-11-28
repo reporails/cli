@@ -119,7 +119,8 @@ jobs:
           subprocess.run([str(py), '-c',
               'from reporails_cli.core.mapper.model_store import ensure_models_available;'
               'from reporails_cli.core.platform.adapters.http_get import http_get;'
-              'onnx = ensure_models_available(http_get) / \"minilm-l6-v2\" / \"onnx\" / \"model.onnx\";'
+              'from reporails_cli.core.platform.config.run_context import RunContext;'
+              'onnx = ensure_models_available(http_get, RunContext()) / \"minilm-l6-v2\" / \"onnx\" / \"model.onnx\";'
               'assert onnx.exists(), f\"ONNX missing: {onnx}\";'
               'print(f\"ONNX OK: {onnx.stat().st_size // 1024 // 1024} MB\")'
           ], check=True)
@@ -129,7 +130,8 @@ jobs:
           # model-file renames.
           subprocess.run([str(py), '-c',
               'from reporails_cli.core.mapper import bio_graphs as b;'
-              'm = b.multislot_available();'
+              'from reporails_cli.core.platform.config.run_context import RunContext;'
+              'm = b.multislot_available(RunContext().home().cache_dir);'
               'print(f\"classifier available: {m}\");'
               'assert m, \"the instruction classifier files are missing from the fetched model set\";'
               'print(\"classifier OK\")'
@@ -193,8 +195,9 @@ jobs:
           venv = Path('venv-verify')
           py = venv / ('Scripts' if sys.platform == 'win32' else 'bin') / ('python.exe' if sys.platform == 'win32' else 'python')
           fetched_dir = subprocess.run([str(py), '-c',
-              'from reporails_cli.core.mapper.model_fetch import cache_models_dir;'
-              'print(cache_models_dir())'
+              'from reporails_cli.core.mapper.model_manifest import cache_models_dir;'
+              'from reporails_cli.core.platform.config.run_context import RunContext;'
+              'print(cache_models_dir(RunContext().home().cache_dir))'
           ], check=True, capture_output=True, text=True).stdout.strip()
           for name, (member, data) in wheel_lic.items():
               fetched = Path(fetched_dir) / name

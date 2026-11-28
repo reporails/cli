@@ -87,12 +87,13 @@ runs:
       run: |
         python - >> "$GITHUB_OUTPUT" << 'PY'
         try:
-            from reporails_cli.core.mapper.model_fetch import MODEL_VERSION, cache_models_dir
+            from reporails_cli.core.mapper.model_manifest import MODEL_VERSION, cache_models_dir
+            from reporails_cli.core.platform.config.run_context import RunContext
         except ImportError:
             pass
         else:
             print(f"version={MODEL_VERSION}")
-            print(f"dir={cache_models_dir()}")
+            print(f"dir={cache_models_dir(RunContext().home().cache_dir)}")
         PY
 
     - name: Restore reporails model
@@ -194,7 +195,7 @@ runs:
       if: ${{ !cancelled() && steps.model.outputs.dir != '' && steps.model-cache.outputs.cache-hit != 'true' }}
       shell: bash
       run: |
-        python -c "from reporails_cli.core.mapper.model_fetch import cache_models_dir, models_present; print('ready=' + str(models_present(cache_models_dir())).lower())" >> "$GITHUB_OUTPUT"
+        python -c "from reporails_cli.core.mapper.model_manifest import cache_models_dir, models_present; from reporails_cli.core.platform.config.run_context import RunContext; print('ready=' + str(models_present(cache_models_dir(RunContext().home().cache_dir))).lower())" >> "$GITHUB_OUTPUT"
 
     - name: Save reporails model
       if: ${{ !cancelled() && steps.model-ready.outputs.ready == 'true' }}

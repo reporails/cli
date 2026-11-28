@@ -108,13 +108,13 @@ jobs:
           key: ails-model-${{ runner.os }}-${{ hashFiles('src/reporails_cli/core/mapper/model_manifest.py') }}
 
       - name: Fetch the model (cache miss)
-        run: uv run python -c "from reporails_cli.core.mapper.model_fetch import ensure_models_present; from reporails_cli.core.platform.adapters.http_get import http_get; print(ensure_models_present(http_get))"
+        run: uv run python -c "from reporails_cli.core.mapper.model_fetch import ensure_models_present; from reporails_cli.core.platform.adapters.http_get import http_get; from reporails_cli.core.platform.config.run_context import RunContext; print(ensure_models_present(http_get, RunContext()))"
 
       - name: Require the model on disk and serve it to the test suite
         run: |
-          uv run python -c "from reporails_cli.core.mapper.model_fetch import cache_models_dir, models_present; import sys; d = cache_models_dir(); print(d); sys.exit(0 if models_present(d) else 'FAIL: the model is not on disk after the fetch')"
+          uv run python -c "from reporails_cli.core.mapper.model_manifest import cache_models_dir, models_present; from reporails_cli.core.platform.config.run_context import RunContext; import sys; d = cache_models_dir(RunContext().home().cache_dir); print(d); sys.exit(0 if models_present(d) else 'FAIL: the model is not on disk after the fetch')"
           # tests/conftest.py looks for the model in the in-tree folder only: point that folder at the fetched copy.
-          ln -s "$(uv run python -c 'from reporails_cli.core.mapper.model_fetch import cache_models_dir; print(cache_models_dir())')" src/reporails_cli/bundled/models
+          ln -s "$(uv run python -c 'from reporails_cli.core.mapper.model_manifest import cache_models_dir; from reporails_cli.core.platform.config.run_context import RunContext; print(cache_models_dir(RunContext().home().cache_dir))')" src/reporails_cli/bundled/models
 
       - name: Model-backed integration tests
         run: uv run pytest tests/integration -m "requires_model and not slow" -q
