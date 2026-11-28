@@ -33,6 +33,8 @@ INNER_HOOKS_ONLY = '{"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "comm
 STRING_ARRAY_NOTES = '{"permissions": {"allow": ["Bash(ls:*)"]}, "x-notes": {"Stop": ["do not stop early"]}}\n'
 CURSOR_STOP_FLAT = '{"version": 1, "stop": [{"command": "./cleanup.sh"}]}\n'
 CURSOR_HOOK_RULE = "CURSOR:S:0002"
+VSCODE_LAUNCH = '{"launch": {"configurations": [{"type": "node", "request": "launch", "program": "a.js"}]}}\n'
+VSCODE_MCP_INPUTS = '{"mcp": {"inputs": [{"type": "promptString", "id": "k", "description": "key"}]}}\n'
 WITH_HOOKS = '{"hooks": {"Stop": [{"type": "command", "command": "echo stop"}]}}\n'
 
 
@@ -134,6 +136,18 @@ def test_a_string_array_beside_the_settings_is_not_hook_content(tmp_path: Path) 
     carried, _ = _carried(tmp_path, project)
 
     assert carried == set()
+
+
+@pytest.mark.parametrize("text", [VSCODE_LAUNCH, VSCODE_MCP_INPUTS])
+def test_editor_settings_holding_typed_object_lists_are_not_hook_content(tmp_path: Path, text: str) -> None:
+    project = tmp_path / "proj"
+    _write(project / ".github" / "copilot-instructions.md", "# Project\n\nRun `pytest` before every commit.\n")
+    _write(project / ".vscode" / "settings.json", text)
+
+    carried, rules = _carried(tmp_path, project)
+
+    assert carried == set()
+    assert "COPILOT:S:0003" not in rules
 
 
 def test_ails_test_runs_the_carried_check_against_the_rules_fixtures(tmp_path: Path) -> None:

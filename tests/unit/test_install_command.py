@@ -106,7 +106,7 @@ def _setup(
     key: bool = False,
     tmp_path: Path | None = None,
 ) -> None:
-    monkeypatch.setattr(install_module, "_install_to_path", lambda: True)
+    monkeypatch.setattr(install_module, "_install_to_path", lambda: (True, False))
     monkeypatch.setattr(install_module.shutil, "which", lambda cmd: f"/bin/{cmd}" if cmd in present else None)
     monkeypatch.setattr(programs_module.subprocess, "run", runner)
     monkeypatch.setattr("reporails_cli.core.platform.config.api_key.has_api_key", lambda: key)
@@ -269,7 +269,7 @@ def test_install_help_promises_the_plugin_commands() -> None:
 def _update_setup(monkeypatch: pytest.MonkeyPatch, runner: _Runner, present: set[str]) -> None:
     import reporails_cli.interfaces.cli.commands as commands_module
 
-    monkeypatch.setattr(commands_module, "_update_engine", lambda: True)
+    monkeypatch.setattr(commands_module, "_update_engine", lambda: (True, False))
     monkeypatch.setattr(install_module.shutil, "which", lambda cmd: f"/bin/{cmd}" if cmd in present else None)
     monkeypatch.setattr(programs_module.subprocess, "run", runner)
 

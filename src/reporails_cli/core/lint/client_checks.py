@@ -161,14 +161,9 @@ def run_client_checks(ruleset_map: RulesetMap) -> list[LocalFinding]:
     """
     findings: list[LocalFinding] = []
 
-    # Group atoms by file for filepath context
-    atoms_by_file: dict[str, list[Atom]] = {}
-    for atom in ruleset_map.atoms:
-        atoms_by_file.setdefault(atom.file_path, []).append(atom)
-
-    for filepath, atoms in atoms_by_file.items():
+    for filepath, atoms in ruleset_map.atoms_by_file.items():
         display = Path(filepath).as_posix()
-        findings.extend(_check_file(atoms, display, _source_lines(filepath)))
+        findings.extend(_check_file(list(atoms), display, _source_lines(filepath)))
 
     findings.sort(key=lambda f: (SEVERITY_RANK.get(f.severity, 9), f.line))
     return findings

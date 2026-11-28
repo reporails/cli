@@ -8,6 +8,7 @@ and after to show nothing but the maps went.
 from __future__ import annotations
 
 import hashlib
+import os
 from pathlib import Path
 
 from behave import given, then, when  # type: ignore[import-untyped]
@@ -92,3 +93,33 @@ def step_daemon_stopped(context) -> None:
 @then("the models and the settings are unchanged")
 def step_kept(context) -> None:
     assert _kept_files(context) == context.kept_before
+
+
+@given("a map shard folder that cannot be written")
+def step_unwritable_shards(context) -> None:
+    assert os.geteuid() != 0, "a read-only folder does not stop root"
+    shards = [p for p in (_cache(context) / "map-atoms").rglob("*") if p.is_dir()]
+    assert shards, "the check stored no shard folder"
+    context.locked = shards[0]
+    context.locked.chmod(0o500)
+    context.add_cleanup(context.locked.chmod, 0o700)
+
+
+@then("the cache command exits 1")
+def step_exit_one(context) -> None:
+    assert context.result.returncode == 1, context.result.stdout + context.result.stderr
+
+
+@then("the cache command output names the shard that stayed")
+def step_names_shard(context) -> None:
+    assert f"Could not remove {context.locked}" in " ".join(context.result.stdout.split()), context.result.stdout
+
+
+@then("the cache command output shows no traceback")
+def step_no_traceback(context) -> None:
+    assert "Traceback" not in context.result.stdout + context.result.stderr
+
+
+@then("the whole-map folder is gone")
+def step_full_map_gone(context) -> None:
+    assert not (_cache(context) / "full-map").exists()

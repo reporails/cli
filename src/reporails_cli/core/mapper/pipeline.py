@@ -42,7 +42,7 @@ from reporails_cli.core.mapper.split_topic import split_over_merged_atoms
 from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.discovery import AgentSurfaceTables
 from reporails_cli.core.platform.dto.mapping import CachedFileEntry
-from reporails_cli.core.platform.dto.ruleset import Atom, FileRecord, RulesetMap
+from reporails_cli.core.platform.dto.ruleset import Atom, FileRecord, RulesetMap, group_atoms_by_file, norm_file_key
 from reporails_cli.core.platform.observability.stage_timer import StageTimer
 from reporails_cli.core.platform.observability.stage_timer import get_stage_timer as _get_stage_timer
 from reporails_cli.core.platform.utils.directives import strip_directives
@@ -176,18 +176,16 @@ def _update_cache_after_embedding(
     expand_user: Callable[[str], str],
 ) -> None:
     """Update cache entries with embeddings for newly-embedded atoms."""
-    by_file: dict[str, list[Atom]] = {}
-    for a in all_atoms:
-        by_file.setdefault(a.file_path, []).append(a)
+    by_file = group_atoms_by_file(all_atoms)
     embed_set = {id(a) for a in atoms_needing_embed}
     for frec in file_records:
-        file_atoms = by_file.get(frec.path, [])
+        file_atoms = by_file.get(norm_file_key(frec.path), ())
         if any(id(a) in embed_set for a in file_atoms):
             try:
                 key = cache_key_for_path(Path(frec.path), root, expand_user)
             except OSError:
                 continue
-            map_cache.put(key, CachedFileEntry(atoms_to_dicts(file_atoms)))
+            map_cache.put(key, CachedFileEntry(atoms_to_dicts(list(file_atoms))))
 
 
 def _validate_and_log(ruleset: RulesetMap) -> None:

@@ -135,3 +135,36 @@ def test_byte_identical_plain_files_share_one_entry_with_correct_lines(tmp_path:
     assert needing == []
     assert _never_push_line([(x.line, x.imported_from, x.text) for x in all_atoms]) == 7
     assert {x.file_path for x in all_atoms} == {b.as_posix()}
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_map
+def test_atoms_of_one_file_spelled_with_and_without_dot_slash_are_cached_together(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "CLAUDE.md").write_text("# T\n\nRun the tests.\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    stored: list[int] = []
+    monkeypatch.setattr(pl, "atoms_to_dicts", lambda atoms: stored.append(len(atoms)) or [])
+    base = Atom(
+        line=1,
+        text="a",
+        kind="excitation",
+        charge="NEUTRAL",
+        charge_value=0,
+        modality="direct",
+        specificity="named",
+        position_index=0,
+        file_path="CLAUDE.md",
+    )
+    atoms = [base.model_copy(update={"file_path": "./CLAUDE.md"}), base.model_copy(update={"line": 2})]
+    record = FileRecord(path="CLAUDE.md", content_hash="sha256:abc")
+    pl._update_cache_after_embedding(
+        MapCache(tmp_path / "c", RunContext()),
+        atoms,
+        atoms,
+        [record],
+        root=tmp_path,
+        expand_user=RunContext().expand_user,
+    )
+    assert stored == [2]

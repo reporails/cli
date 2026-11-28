@@ -4,5 +4,5 @@ checks:
   expect: absent
   message: Hook event configuration found outside a "hooks" key
   patterns:
-  - pattern-regex: '"[A-Za-z][A-Za-z0-9_-]*"\s*:\s*\[\s*\{[^\]]*"(?:command|type|matcher|hooks)"\s*:'
+  - pattern-regex: '"[A-Za-z][A-Za-z0-9_-]*"\s*:\s*\[\s*\{[^\]]*(?:"command"\s*:|"type"\s*:\s*"command")'
   - pattern-not-regex: '"hooks"\s*:\s*\{'

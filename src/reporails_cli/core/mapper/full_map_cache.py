@@ -26,11 +26,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from reporails_cli.core.cache.hashing import content_hash
+from reporails_cli.core.cache.removal import remove_stored
 from reporails_cli.core.cache.sweep import sweep
 from reporails_cli.core.mapper.bio_graphs import multislot_fingerprint
 from reporails_cli.core.mapper.imports import expand_imports
-from reporails_cli.core.mapper.map_cache import CACHE_VERSION, remove_stored
+from reporails_cli.core.mapper.map_cache import CACHE_VERSION
 from reporails_cli.core.mapper.serialize import load_ruleset_map, save_ruleset_map
+from reporails_cli.core.platform.dto.cache import Removal
 from reporails_cli.core.platform.dto.ruleset import (
     EMBEDDING_MODEL,
     SCHEMA_VERSION,
@@ -156,10 +158,10 @@ class FullMapCache:
             return
         self._evict()
 
-    def clear(self) -> list[tuple[Path, int]]:
-        """Remove every stored whole map; return the removed folder with its bytes, or nothing."""
-        freed = remove_stored(self.dir)
-        return [] if freed is None else [(self.dir, freed)]
+    def clear(self) -> list[Removal]:
+        """Remove every stored whole map; return what removing the folder did, or nothing."""
+        removal = remove_stored(self.dir)
+        return [] if removal is None else [removal]
 
     def _evict(self) -> None:
         """Delete least-recently-used entries beyond the cap."""

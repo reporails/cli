@@ -24,16 +24,17 @@ import hashlib
 import json
 import logging
 import os
-import shutil
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from reporails_cli.core.cache.hashing import content_hash
+from reporails_cli.core.cache.removal import remove_stored
 from reporails_cli.core.discovery.walk import safe_resolve
 from reporails_cli.core.mapper.imports import expand_imports_with_origins
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue, as_object, as_str
+from reporails_cli.core.platform.dto.cache import Removal
 from reporails_cli.core.platform.dto.mapping import CachedFileEntry
 from reporails_cli.core.platform.dto.ruleset import (
     EMBEDDING_MODEL,
@@ -145,26 +146,6 @@ def _shard_filename(chash: str) -> str:
     return chash.replace(":", "_").replace("/", "_") + ".json"
 
 
-def remove_stored(path: Path) -> int | None:
-    """Remove a stored file or folder; return the bytes freed, or None when nothing was there.
-
-    A symbolic link is unlinked, never followed: its target stays and its size is not counted.
-    A link inside a folder goes with the folder and likewise adds nothing to the count.
-    """
-    if path.is_symlink():
-        path.unlink()
-        return 0
-    if not path.exists():
-        return None
-    if not path.is_dir():
-        freed = path.lstat().st_size
-        path.unlink()
-        return freed
-    freed = sum(f.lstat().st_size for f in path.rglob("*") if f.is_file() and not f.is_symlink())
-    shutil.rmtree(path)
-    return freed
-
-
 class MapCache:
     """Global atom cache with content-hash keying and mtime-LRU eviction.
 
@@ -234,17 +215,12 @@ class MapCache:
         cutoff = self._run.epoch_seconds() - _STALE_IDENTITY_DAYS * 86400
         for d in subdirs:
             if d.name != self._digest and not _used_since(d, cutoff):
-                with contextlib.suppress(OSError):
-                    remove_stored(d)
+                remove_stored(d)
 
-    def clear(self) -> list[tuple[Path, int]]:
-        """Remove the legacy monolith and every stored atom shard; return each removed path with its bytes."""
-        removed: list[tuple[Path, int]] = []
-        for path in (self.cache_path, self.atoms_dir):
-            freed = remove_stored(path)
-            if freed is not None:
-                removed.append((path, freed))
-        return removed
+    def clear(self) -> list[Removal]:
+        """Remove the legacy monolith and every stored atom shard; return what removing each did."""
+        removals = [remove_stored(path) for path in (self.cache_path, self.atoms_dir)]
+        return [removal for removal in removals if removal is not None]
 
     def _migrate_monolith_if_present(self) -> None:
         """One-shot migration off the old whole-corpus `map-cache.json`.

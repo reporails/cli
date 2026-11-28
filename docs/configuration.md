@@ -139,6 +139,8 @@ ails cache clear
 
 It stops the background analysis daemon, removes the stored maps and prints the space freed; with nothing stored it says so and exits 0. The downloaded model, your config files, your sign-in and your rule packages stay. The next `ails check` maps from scratch and gives the same findings.
 
+If the daemon is still busy with a check in another terminal, `ails cache clear` removes nothing, says the daemon is still running and exits 1; run it again once that check finishes. A stored map it cannot remove (a folder you cannot write to, say) is named on its own line, the rest is cleared, and it exits 1. A stored map folder that is a link to somewhere else loses only the link; what it points to stays.
+
 ## Rule packages
 
 A rule package is a folder of your own rules, laid out like the bundled ones: one folder per rule, each holding a `rule.md` and, for rules with checks, a `checks.yml`.

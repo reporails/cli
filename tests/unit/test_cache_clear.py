@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -19,7 +21,7 @@ def _cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     cache = tmp_path / "home" / "cache"
     cache.mkdir(parents=True)
     monkeypatch.setattr("reporails_cli.core.platform.config.run_context.get_global_cache_dir", lambda: cache)
-    monkeypatch.setattr("reporails_cli.core.mapper.daemon.stop_daemon", lambda transport, run: False)
+    monkeypatch.setattr("reporails_cli.core.mapper.daemon.is_daemon_running", lambda run: False)
     return cache
 
 
@@ -61,3 +63,76 @@ def test_paths_stay_whole_at_a_narrow_width(cache: Path) -> None:
     (cache / "map-atoms" / "a.json").write_text("{}", encoding="utf-8")
     result = CliRunner(env={"COLUMNS": "30"}).invoke(app, ["cache", "clear"])
     assert f"Removed {cache / 'map-atoms'}\n" in result.output
+
+
+def _stored(cache: Path) -> Path:
+    shard = cache / "map-atoms" / "abc"
+    shard.mkdir(parents=True)
+    for name in ("a.json", "b.json"):
+        (shard / name).write_text("{}" * 50, encoding="utf-8")
+    (cache / "full-map").mkdir()
+    (cache / "full-map" / "k.json").write_text("{}", encoding="utf-8")
+    return shard
+
+
+class _Transport:
+    """A daemon socket that accepts the shutdown request."""
+
+    def exchange(self, *args: object, **kwargs: object) -> dict[str, object]:
+        return {}
+
+
+def test_a_daemon_that_does_not_exit_leaves_every_map_in_place(cache: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from reporails_cli.core.mapper import daemon
+
+    shard = _stored(cache)
+    monkeypatch.setattr(daemon, "is_daemon_running", lambda run: True)
+    monkeypatch.setattr(daemon, "_RETIRE_TIMEOUT_S", 0.2)
+    monkeypatch.setattr("reporails_cli.core.platform.adapters.daemon_socket.UnixDaemonSocket", _Transport)
+    with subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"]) as busy:
+        monkeypatch.setattr(daemon, "daemon_pid", lambda run: busy.pid)
+        try:
+            result = runner.invoke(app, ["cache", "clear"])
+        finally:
+            busy.kill()
+    assert result.exit_code == 1, result.output
+    assert "still running" in result.output
+    assert len(result.output.strip().splitlines()) == 1
+    assert (shard / "a.json").exists() and (cache / "full-map" / "k.json").exists()
+    assert "Traceback" not in result.output
+
+
+def test_a_file_that_cannot_be_removed_is_named_and_the_rest_is_cleared(
+    cache: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shard = _stored(cache)
+    real_unlink = Path.unlink
+
+    def deny(self: Path, missing_ok: bool = False) -> None:
+        if self.name == "a.json":
+            raise PermissionError(13, "Permission denied")
+        real_unlink(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, "unlink", deny)
+    result = runner.invoke(app, ["cache", "clear"])
+    assert result.exit_code == 1, result.output
+    assert f"Could not remove {shard / 'a.json'}: Permission denied" in " ".join(result.output.split())
+    assert "Traceback" not in result.output
+    assert isinstance(result.exception, SystemExit)
+    assert not (shard / "b.json").exists()
+    assert not (cache / "full-map").exists()
+
+
+def test_a_folder_that_vanishes_during_the_clear_is_not_an_error(cache: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    shard = _stored(cache)
+    real_rmdir = Path.rmdir
+
+    def vanish(self: Path) -> None:
+        real_rmdir(self)
+        if self.name == "abc":
+            raise FileNotFoundError(2, "No such file or directory")
+
+    monkeypatch.setattr(Path, "rmdir", vanish)
+    result = runner.invoke(app, ["cache", "clear"])
+    assert result.exit_code == 0, result.output
+    assert not shard.exists() and not (cache / "full-map").exists()

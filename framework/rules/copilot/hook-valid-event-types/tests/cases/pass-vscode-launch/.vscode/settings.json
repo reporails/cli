@@ -1,0 +1,5 @@
+{
+  "launch": {
+    "configurations": [{ "type": "node", "request": "launch", "name": "x", "program": "a.js" }]
+  }
+}

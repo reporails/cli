@@ -46,19 +46,27 @@ def _print_restart_line() -> None:
     console.print("Restart your agent (or its MCP connection) so a running reporails server picks up the new version.")
 
 
-def _update_engine() -> bool:
-    """Upgrade the engine with the tool that installed it; True when it is current or was installed."""
+def _update_engine() -> tuple[bool, bool]:
+    """Upgrade the engine with the tool that installed it.
+
+    Returns whether the engine is current or was installed, and whether a newer engine was installed.
+    """
     hint = npm_update_hint(detect_install_method(npm_launched=consume_npm_launch()))
     if hint:
         console.print(hint)
-        return True
+        return True, False
 
     uv = shutil.which("uv")
     if not uv:
         console.print("[red]uv not found.[/red] Install it: https://docs.astral.sh/uv/")
         console.print("[dim]Then run: uv tool install reporails-cli[/dim]")
-        return False
+        return False, False
 
+    return _upgrade_with_uv(uv)
+
+
+def _upgrade_with_uv(uv: str) -> tuple[bool, bool]:
+    """Upgrade, or else install, the engine with uv; the same pair `_update_engine` returns."""
     console.print(f"Current version: {installed_version()}")
     console.print("Upgrading...")
 
@@ -66,25 +74,23 @@ def _update_engine() -> bool:
 
     if result is None:
         console.print("[red]Update failed:[/red] uv could not be run or did not finish in time.")
-        return False
+        return False, False
     if result.returncode == 0:
         output = result.stdout.strip() or result.stderr.strip()
         if "already up to date" in output.lower() or "nothing to upgrade" in output.lower():
             console.print("[green]Already up to date.[/green]")
-        else:
-            console.print(f"[green]Updated.[/green] {output}")
-            _print_restart_line()
-        return True
+            return True, False
+        console.print(f"[green]Updated.[/green] {output}")
+        return True, True
 
     # Maybe not installed as a tool yet — install instead
     result2 = run_uv_tool(uv, "install", "reporails-cli", "--force")
     if result2 is not None and result2.returncode == 0:
         console.print("[green]Installed latest version.[/green]")
-        _print_restart_line()
-        return True
+        return True, True
     detail = result2.stderr.strip() if result2 is not None else "uv could not be run or did not finish in time."
     console.print(f"[red]Update failed:[/red] {detail}")
-    return False
+    return False, False
 
 
 @app.command("update", rich_help_panel="Maintenance")
@@ -94,8 +100,10 @@ def update() -> None:
         refresh_agent_plugins,
     )
 
-    ok = _update_engine()
+    ok, installed = _update_engine()
     console.print("\n[bold]Refreshing the reporails plugin...[/bold]")
     refresh_agent_plugins()
+    if installed:
+        _print_restart_line()
     if not ok:
         raise typer.Exit(1)

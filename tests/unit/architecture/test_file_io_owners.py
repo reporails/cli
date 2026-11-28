@@ -69,7 +69,7 @@ _FILE_OWNERS: dict[str, str] = {
     "platform/utils/utils.py": "JSON written atomically",
     "heal/file_io.py": "heal's reads and writes of project files",
     "heal/record.py": "heal records",
-    "cache/sweep.py": "the global cache folder",
+    "cache/removal.py": "the global cache folder",
     "mapper/map_cache.py": "map cache files",
     "mapper/full_map_cache.py": "full map cache files",
     "mapper/graph_hash.py": "graph hash files",

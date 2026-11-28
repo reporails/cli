@@ -731,3 +731,39 @@ def test_build_ops_keeps_only_the_ops_the_heal_vocabulary_names(
     assert len(warned) == 2
     assert "frobnicate" in warned[0] and "CORE:C:0001" in warned[0]
     assert "reshuffle" in warned[1] and "CORE:C:0002" in warned[1]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_heal
+def test_atoms_of_one_file_spelled_with_and_without_dot_slash_are_planned_together(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from reporails_cli.core.heal import keyed
+    from reporails_cli.core.platform.dto.ruleset import Atom, RulesetMap
+
+    base = Atom(
+        line=1,
+        text="a",
+        kind="excitation",
+        charge="NEUTRAL",
+        charge_value=0,
+        modality="direct",
+        specificity="named",
+        position_index=0,
+        file_path="CLAUDE.md",
+    )
+    atoms = (base.model_copy(update={"file_path": "./CLAUDE.md"}), base.model_copy(update={"line": 2}))
+    ruleset_map = RulesetMap(
+        schema_version="1.0.0", embedding_model="t", generated_at="2026-01-01T00:00:00Z", files=(), atoms=atoms
+    )
+    seen: list[dict[str, int]] = []
+
+    def build_ops(
+        _workflow: object, eligible: dict[str, tuple[Atom, ...]], _target: Path
+    ) -> tuple[list[object], set[object]]:
+        seen.append({f: len(a) for f, a in eligible.items()})
+        return [], set()
+
+    monkeypatch.setattr(keyed, "build_ops", build_ops)
+    keyed._plan_for(ruleset_map, tmp_path, RemediationWorkflow(), {"CLAUDE.md": ([], [])}, {})
+    assert seen == [{"CLAUDE.md": 2}]

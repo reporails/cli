@@ -19,3 +19,13 @@ Feature: `ails cache clear` removes the maps a check produced
     When I run the cache command "ails cache clear"
     Then the cache command exits 0
     And the cache command output says "Nothing to clear"
+
+  @e2e
+  Scenario: A map folder that cannot be written is named, the rest is cleared and the exit is 1
+    Given a home holding the maps of an "ails check" run
+    And a map shard folder that cannot be written
+    When I run the cache command "ails cache clear"
+    Then the cache command exits 1
+    And the cache command output names the shard that stayed
+    And the cache command output shows no traceback
+    And the whole-map folder is gone

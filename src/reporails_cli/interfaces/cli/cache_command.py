@@ -29,7 +29,9 @@ def _human(size: float) -> str:
 def clear() -> None:
     """Stop the analysis daemon and remove the maps ails produced; models stay."""
     from reporails_cli.core.mapper.daemon import (  # pylint: disable=import-outside-toplevel  # startup: loads when the command runs
-        stop_daemon,
+        daemon_pid,
+        is_daemon_running,
+        retire_daemon,
     )
     from reporails_cli.core.mapper.full_map_cache import (  # pylint: disable=import-outside-toplevel  # startup: loads when the command runs
         FullMapCache,
@@ -46,15 +48,28 @@ def clear() -> None:
 
     run = RunContext()
     cache_dir = run.home().cache_dir
-    if stop_daemon(UnixDaemonSocket(), run):
+    if is_daemon_running(run):
+        if not retire_daemon(UnixDaemonSocket(), run, daemon_pid(run)):
+            console.print(
+                "[red]The analysis daemon is still running[/red] (a check may be using it): nothing was removed. "
+                "Run `ails cache clear` again once it has finished."
+            )
+            raise typer.Exit(1)
         console.print("Stopped the analysis daemon.")
 
-    removed = MapCache(cache_dir, run).clear() + FullMapCache(cache_dir).clear()
-    if not removed:
+    removals = [*MapCache(cache_dir, run).clear(), *FullMapCache(cache_dir).clear()]
+    if not removals:
         console.print("Nothing to clear: no maps are stored.")
         return
 
-    for path, _ in removed:
-        console.print(f"Removed {path}", markup=False, soft_wrap=True)
-    freed = sum(size for _, size in removed)
-    console.print(f"[green]Cleared the maps[/green]: {_human(freed)} freed. The next check maps from scratch.")
+    for removal in removals:
+        if not removal.left:
+            console.print(f"Removed {removal.path}", markup=False, soft_wrap=True)
+    left = [message for removal in removals for message in removal.left]
+    for message in left:
+        console.print(message, markup=False, soft_wrap=True)
+    freed = _human(sum(removal.freed for removal in removals))
+    if left:
+        console.print(f"[red]Some maps were left[/red]: {len(left)} could not be removed; {freed} freed.")
+        raise typer.Exit(1)
+    console.print(f"[green]Cleared the maps[/green]: {freed} freed. The next check maps from scratch.")

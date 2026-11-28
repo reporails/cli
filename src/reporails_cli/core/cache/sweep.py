@@ -7,10 +7,10 @@ that vanishes or cannot be removed is skipped and never raised to the caller.
 
 from __future__ import annotations
 
-import contextlib
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
+from reporails_cli.core.cache.removal import remove_entry
 from reporails_cli.core.platform.dto.cache import SweepUnit
 
 
@@ -53,5 +53,4 @@ def sweep(
 
 def _delete(unit: SweepUnit) -> None:
     for path in unit.files:
-        with contextlib.suppress(OSError):
-            path.unlink(missing_ok=True)
+        remove_entry(path)
