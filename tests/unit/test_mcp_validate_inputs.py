@@ -553,6 +553,7 @@ def _recorded_map(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
 
 
 @pytest.mark.unit
+@pytest.mark.requires_model
 @pytest.mark.subsys_server
 def test_validate_of_a_file_path_still_checks_a_named_folder(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """`validate(path=<file>, targets=[folder])` checks the folder's markdown, as `ails check <file> <folder>` does."""
@@ -571,6 +572,7 @@ def test_validate_of_a_file_path_still_checks_a_named_folder(project: Path, monk
 
 
 @pytest.mark.unit
+@pytest.mark.requires_model
 @pytest.mark.subsys_server
 def test_validate_checks_a_linked_folder_outside_the_project_as_check_does(
     project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -715,6 +717,7 @@ def test_validate_reads_the_targets_and_the_agents_once(project: Path, monkeypat
 
 
 @pytest.mark.unit
+@pytest.mark.requires_model
 @pytest.mark.subsys_server
 def test_validate_of_a_file_target_scores_and_maps_only_that_file(
     project: Path, monkeypatch: pytest.MonkeyPatch
@@ -729,6 +732,7 @@ def test_validate_of_a_file_target_scores_and_maps_only_that_file(
 
 
 @pytest.mark.unit
+@pytest.mark.requires_model
 @pytest.mark.subsys_server
 def test_validate_of_two_targets_maps_only_those_files(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """`validate(targets=["docs", "prompts/review.md"])` covers the folder's files and that file only."""

@@ -1,0 +1,1 @@
+{ "permissions": { "allow": ["Bash(ls:*)"] }, "x-notes": { "Stop": ["do not stop early"] } }

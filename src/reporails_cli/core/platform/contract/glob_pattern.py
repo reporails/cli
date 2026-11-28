@@ -188,7 +188,7 @@ _NEEDS_NORMALIZING = re.compile(r"^/|^\./|/$|/\.$|//|/\./|^\.$")
 
 
 @lru_cache(maxsize=8192)
-def _path_parts(path: str) -> tuple[str, ...]:
+def path_parts(path: str) -> tuple[str, ...]:
     """The segments of a posix path."""
     if _NEEDS_NORMALIZING.search(path):
         return PurePosixPath(path).parts
@@ -203,7 +203,7 @@ def compile_glob(pattern: str, *, anchored: bool = False) -> Callable[[str], boo
     shapes = _alternative_shapes(pattern, anchored)
 
     def matches(path: str) -> bool:
-        parts = _path_parts(path)
+        parts = path_parts(path)
         return any(_shape_matches(parts, shape) for shape in shapes)
 
     return matches

@@ -1,0 +1,1 @@
+{ "Notification": [ { "type": "command", "command": "./notify.sh" } ] }

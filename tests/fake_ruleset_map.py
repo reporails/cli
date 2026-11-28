@@ -5,11 +5,11 @@ from __future__ import annotations
 from collections.abc import Sequence
 from types import SimpleNamespace
 
-from reporails_cli.core.platform.dto.ruleset import RulesetMap
+from reporails_cli.core.platform.dto.ruleset import group_atoms_by_file
 
 
 def fake_map(atoms: Sequence[object] = (), files: tuple[object, ...] = ()) -> SimpleNamespace:
     """A map stand-in holding `atoms` and `files`, grouped by file the way a `RulesetMap` groups its atoms."""
     stand_in = SimpleNamespace(atoms=tuple(atoms), files=files)
-    stand_in.atoms_by_file = RulesetMap.atoms_by_file.func(stand_in)
+    stand_in.atoms_by_file = group_atoms_by_file(stand_in.atoms)
     return stand_in

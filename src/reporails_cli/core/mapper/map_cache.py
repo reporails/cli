@@ -145,6 +145,26 @@ def _shard_filename(chash: str) -> str:
     return chash.replace(":", "_").replace("/", "_") + ".json"
 
 
+def remove_stored(path: Path) -> int | None:
+    """Remove a stored file or folder; return the bytes freed, or None when nothing was there.
+
+    A symbolic link is unlinked, never followed: its target stays and its size is not counted.
+    A link inside a folder goes with the folder and likewise adds nothing to the count.
+    """
+    if path.is_symlink():
+        path.unlink()
+        return 0
+    if not path.exists():
+        return None
+    if not path.is_dir():
+        freed = path.lstat().st_size
+        path.unlink()
+        return freed
+    freed = sum(f.lstat().st_size for f in path.rglob("*") if f.is_file() and not f.is_symlink())
+    shutil.rmtree(path)
+    return freed
+
+
 class MapCache:
     """Global atom cache with content-hash keying and mtime-LRU eviction.
 
@@ -215,7 +235,16 @@ class MapCache:
         for d in subdirs:
             if d.name != self._digest and not _used_since(d, cutoff):
                 with contextlib.suppress(OSError):
-                    shutil.rmtree(d)
+                    remove_stored(d)
+
+    def clear(self) -> list[tuple[Path, int]]:
+        """Remove the legacy monolith and every stored atom shard; return each removed path with its bytes."""
+        removed: list[tuple[Path, int]] = []
+        for path in (self.cache_path, self.atoms_dir):
+            freed = remove_stored(path)
+            if freed is not None:
+                removed.append((path, freed))
+        return removed
 
     def _migrate_monolith_if_present(self) -> None:
         """One-shot migration off the old whole-corpus `map-cache.json`.

@@ -44,4 +44,4 @@ A config file that holds hook event handlers must place them under a `"hooks"` k
 
 ## Limitations
 
-Reports a JSON config that lists a known hook event name as a handler array while holding no `"hooks"` key. Does not validate event type names or read TOML. Agent-specific rules supersede with per-agent event name vocabularies.
+Reports a JSON config holding a handler list (a key whose value is a list of objects with a `command`, `type`, `matcher` or `hooks` field) while holding no `"hooks"` object. Does not validate event type names or read TOML. Agent-specific rules supersede with per-agent event name vocabularies. The check reads the file as text, not as JSON structure, so two shapes are misjudged: a config with no hooks that holds an unrelated list of such objects is reported, and a config with a correct `"hooks"` object plus a stray handler list elsewhere is not.

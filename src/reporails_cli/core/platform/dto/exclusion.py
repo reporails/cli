@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import PurePosixPath
 from typing import Literal, get_args
 
+from reporails_cli.core.platform.contract.glob_pattern import path_parts
 from reporails_cli.core.platform.contract.json_value import JsonObject
 
 
@@ -26,7 +26,7 @@ class FolderValue:
         """True when the root-relative posix path `rel` is this folder or lies under it."""
         if not rel:
             return False
-        segments = PurePosixPath(rel).parts
+        segments = path_parts(rel)
         if not self.anchored:
             return self.parts[0] in segments
         return segments[: len(self.parts)] == self.parts

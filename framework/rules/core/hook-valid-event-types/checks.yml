@@ -4,5 +4,5 @@ checks:
   expect: absent
   message: Hook event configuration found outside a "hooks" key
   patterns:
-  - pattern-regex: '"(?:SessionStart|SessionEnd|UserPromptSubmit|PreToolUse|PostToolUse|PreInvocation|PostInvocation|Stop|sessionStart|sessionEnd|userPromptSubmitted|preToolUse|postToolUse|beforeShellExecution|afterShellExecution|beforeReadFile|afterFileEdit)"\s*:\s*\['
-  - pattern-not-regex: '"hooks"\s*:'
+  - pattern-regex: '"[A-Za-z][A-Za-z0-9_-]*"\s*:\s*\[\s*\{[^\]]*"(?:command|type|matcher|hooks)"\s*:'
+  - pattern-not-regex: '"hooks"\s*:\s*\{'

@@ -59,3 +59,13 @@ def test_one_file_named_dot_led_and_plain_lands_in_one_group() -> None:
     assert [a.line for a in atoms_for_file(rm, "CLAUDE.md")] == [1, 3, 6]
     assert [a.line for a in atoms_for_file(rm, "./CLAUDE.md")] == [1, 3, 6]
     assert set(rm.atoms_by_file) == {"CLAUDE.md", "docs/a.md", "CLAUDE.md.bak"}
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_a_copy_with_other_atoms_answers_from_its_own_atoms() -> None:
+    rm = _map((_atom(1, "a.md"),))
+    assert [a.line for a in atoms_for_file(rm, "a.md")] == [1]
+    copy = rm.model_copy(update={"atoms": (_atom(2, "a.md"), _atom(3, "a.md"))})
+    assert [a.line for a in atoms_for_file(copy, "a.md")] == [2, 3]
+    assert [a.line for a in atoms_for_file(rm, "a.md")] == [1]

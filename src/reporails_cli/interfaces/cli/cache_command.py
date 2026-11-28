@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import shutil
-from pathlib import Path
-
 import typer
 
 from reporails_cli.interfaces.cli.helpers import console
@@ -17,13 +14,6 @@ cache_app = typer.Typer(
 )
 
 _UNITS = ("B", "KB", "MB", "GB")
-
-
-def _size(path: Path) -> int:
-    """Bytes held by a file, or by every file under a folder."""
-    if path.is_file():
-        return path.stat().st_size
-    return sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
 
 
 def _human(size: float) -> str:
@@ -59,23 +49,12 @@ def clear() -> None:
     if stop_daemon(UnixDaemonSocket(), run):
         console.print("Stopped the analysis daemon.")
 
-    map_cache = MapCache(cache_dir, run)
-    maps = (
-        map_cache.cache_path,
-        map_cache.atoms_dir,
-        FullMapCache(cache_dir).dir,
-    )
-    present = [path for path in maps if path.exists()]
-    if not present:
+    removed = MapCache(cache_dir, run).clear() + FullMapCache(cache_dir).clear()
+    if not removed:
         console.print("Nothing to clear: no maps are stored.")
         return
 
-    freed = 0
-    for path in present:
-        freed += _size(path)
-        if path.is_dir():
-            shutil.rmtree(path)
-        else:
-            path.unlink()
-        console.print(f"Removed {path}")
+    for path, _ in removed:
+        console.print(f"Removed {path}", markup=False, soft_wrap=True)
+    freed = sum(size for _, size in removed)
     console.print(f"[green]Cleared the maps[/green]: {_human(freed)} freed. The next check maps from scratch.")

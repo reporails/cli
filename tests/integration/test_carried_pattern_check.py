@@ -28,6 +28,11 @@ CODEX_HOOK_RULE = "CODEX:S:0003"
 
 NO_HOOKS = '{"permissions": {"deny": ["Read(**/.env*)"]}}\n'
 HOOKS_OUTSIDE_KEY = '{"Stop": [{"type": "command", "command": "echo stop"}]}\n'
+NOTIFICATION_FLAT = '{"Notification": [{"type": "command", "command": "./notify.sh"}]}\n'
+INNER_HOOKS_ONLY = '{"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "./guard.sh"}]}]}\n'
+STRING_ARRAY_NOTES = '{"permissions": {"allow": ["Bash(ls:*)"]}, "x-notes": {"Stop": ["do not stop early"]}}\n'
+CURSOR_STOP_FLAT = '{"version": 1, "stop": [{"command": "./cleanup.sh"}]}\n'
+CURSOR_HOOK_RULE = "CURSOR:S:0002"
 WITH_HOOKS = '{"hooks": {"Stop": [{"type": "command", "command": "echo stop"}]}}\n'
 
 
@@ -95,6 +100,40 @@ def test_a_settings_file_without_hook_content_is_not_flagged(tmp_path: Path) -> 
 
     assert carried == set()
     assert REPLACED_RULE not in rules
+
+
+@pytest.mark.parametrize(
+    ("relative", "text", "rule"),
+    [
+        (".claude/settings.json", NOTIFICATION_FLAT, CLAUDE_HOOK_RULE),
+        (".claude/settings.json", INNER_HOOKS_ONLY, CLAUDE_HOOK_RULE),
+        (".cursor/hooks.json", CURSOR_STOP_FLAT, CURSOR_HOOK_RULE),
+    ],
+)
+def test_handlers_outside_a_hooks_key_are_flagged_whatever_their_event_name(
+    tmp_path: Path, relative: str, text: str, rule: str
+) -> None:
+    project = tmp_path / "proj"
+    _write(project / "CLAUDE.md", "# Project\n\nRun `pytest` before every commit.\n")
+    _write(
+        project / ".cursor" / "rules" / "main.mdc", "---\nalwaysApply: true\n---\n\nRun `pytest` before every commit.\n"
+    )
+    _write(project / relative, text)
+
+    carried, rules = _carried(tmp_path, project)
+
+    assert carried == {(relative, rule)}
+    assert REPLACED_RULE not in rules
+
+
+def test_a_string_array_beside_the_settings_is_not_hook_content(tmp_path: Path) -> None:
+    project = tmp_path / "proj"
+    _write(project / "CLAUDE.md", "# Project\n\nRun `pytest` before every commit.\n")
+    _write(project / ".claude" / "settings.json", STRING_ARRAY_NOTES)
+
+    carried, _ = _carried(tmp_path, project)
+
+    assert carried == set()
 
 
 def test_ails_test_runs_the_carried_check_against_the_rules_fixtures(tmp_path: Path) -> None:

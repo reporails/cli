@@ -33,6 +33,7 @@ SUBSYS_EXEMPT_LANES = {"architecture", "contract"}
 MAPPER_ENTRIES = {"map_instruction_files", "map_ruleset", "apply_keyed_heal"}
 INTERFACES = ROOT / "src" / "reporails_cli" / "interfaces"
 MODEL_MARKER = "requires_model"
+SPIED_ENTRY = "build_scope_map"
 MAPPER_MODULES = (".core.mapper.", ".core.pipeline.")
 MAPPER_ALIASES = {"pl", "mapping", "pipeline"}
 
@@ -115,6 +116,20 @@ def _stubs_mapper(node: ast.AST) -> bool:
     return False
 
 
+def _spies_on_scope_map(node: ast.AST) -> bool:
+    """Whether a function wraps the real `build_scope_map` to read the records it maps
+    (`monkeypatch.setattr(owner, "build_scope_map", spy)`); such a test needs the mapper to produce them."""
+    for sub in ast.walk(node):
+        if not (isinstance(sub, ast.Call) and isinstance(sub.func, ast.Attribute) and sub.func.attr == "setattr"):
+            continue
+        args = sub.args
+        if len(args) > 2 and isinstance(args[1], ast.Constant) and args[1].value == SPIED_ENTRY:
+            return True
+        if args and isinstance(args[0], ast.Constant) and str(args[0].value).rpartition(".")[2] == SPIED_ENTRY:
+            return True
+    return False
+
+
 def _pytestmark_names(body: list[ast.stmt]) -> set[str]:
     """Marker names set by a `pytestmark = [...]` assignment in a module or class body."""
     out: set[str] = set()
@@ -176,11 +191,13 @@ def _audit_file(path: Path, allowed_subsys: set[str], entries: set[str]) -> list
     gaps: list[tuple[str, str]] = []
     in_unit = "unit" in path.relative_to(TESTS).parts[:1]
     helpers = _reaching(tree.body, entries)
+    spies = {f.name for f in _functions(tree.body) if _spies_on_scope_map(f)}
     module_markers = _pytestmark_names(tree.body)
     for node, inherited in _tests(tree.body, module_markers):
         markers = _markers_on(node)
         reaches = _called_names(node) & entries or _called_names(node, bare_only=True) & helpers
-        if in_unit and reaches and not _stubs_mapper(node) and MODEL_MARKER not in markers | inherited:
+        spies_map = _spies_on_scope_map(node) or _called_names(node, bare_only=True) & spies
+        if in_unit and ((reaches and not _stubs_mapper(node)) or spies_map) and MODEL_MARKER not in markers | inherited:
             gaps.append((f"{path.relative_to(ROOT)}::{node.name}", "runs the mapper without requires_model"))
         label = f"{path.relative_to(ROOT)}::{node.name}"
         markers = markers | inherited
