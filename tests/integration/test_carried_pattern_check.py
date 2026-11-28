@@ -1,8 +1,9 @@
 """A rule that replaces another rule runs the pattern checks it carries, under `ails check` and `ails test`.
 
-The agent hook rules each replace `CORE:S:0027`, whose `has-hooks-key` check expects a `"hooks"` key. The
-carried check runs under the replacing rule's id: a settings file without the key is flagged under that
-agent's hook rule, never under the replaced one, and one agent's finding never hides another's.
+The agent hook rules each replace `CORE:S:0027`, whose `has-hooks-key` check forbids hook event handlers outside
+a `"hooks"` key. The carried check runs under the replacing rule's id: a settings file holding handlers outside
+the key is flagged under that agent's hook rule, never under the replaced one, and one agent's finding never
+hides another's. A settings file with no hook content is not flagged.
 """
 
 from __future__ import annotations
@@ -20,12 +21,13 @@ pytestmark = [pytest.mark.e2e, pytest.mark.subsys_cli_ux]
 
 BUNDLED_RULES = Path(__file__).resolve().parents[2] / "framework" / "rules"
 CARRIED_CHECK = "CORE.S.0027.has-hooks-key"
-CARRIED_MESSAGE = "No hooks configuration found"
+CARRIED_MESSAGE = 'Hook event configuration found outside a "hooks" key'
 REPLACED_RULE = "CORE:S:0027"
 CLAUDE_HOOK_RULE = "CLAUDE:S:0005"
 CODEX_HOOK_RULE = "CODEX:S:0003"
 
 NO_HOOKS = '{"permissions": {"deny": ["Read(**/.env*)"]}}\n'
+HOOKS_OUTSIDE_KEY = '{"Stop": [{"type": "command", "command": "echo stop"}]}\n'
 WITH_HOOKS = '{"hooks": {"Stop": [{"type": "command", "command": "echo stop"}]}}\n'
 
 
@@ -57,10 +59,10 @@ def _carried(tmp_path: Path, project: Path) -> tuple[set[tuple[str, str]], set[s
     return carried, {x["rule"] for _, x in findings}
 
 
-def test_a_settings_file_without_hooks_is_flagged_under_the_claude_hook_rule(tmp_path: Path) -> None:
+def test_a_settings_file_with_hooks_outside_the_key_is_flagged_under_the_claude_hook_rule(tmp_path: Path) -> None:
     project = tmp_path / "proj"
     _write(project / "CLAUDE.md", "# Project\n\nRun `pytest` before every commit.\n")
-    _write(project / ".claude" / "settings.json", NO_HOOKS)
+    _write(project / ".claude" / "settings.json", HOOKS_OUTSIDE_KEY)
     _write(project / ".claude" / "settings.local.json", WITH_HOOKS)
 
     carried, rules = _carried(tmp_path, project)
@@ -72,8 +74,8 @@ def test_a_settings_file_without_hooks_is_flagged_under_the_claude_hook_rule(tmp
 def test_two_agents_each_keep_their_own_carried_finding(tmp_path: Path) -> None:
     project = tmp_path / "proj"
     _write(project / "CLAUDE.md", "# Project\n\nRun `pytest` before every commit.\n")
-    _write(project / ".claude" / "settings.json", NO_HOOKS)
-    _write(project / ".codex" / "hooks.json", '{"version": 1}\n')
+    _write(project / ".claude" / "settings.json", HOOKS_OUTSIDE_KEY)
+    _write(project / ".codex" / "hooks.json", HOOKS_OUTSIDE_KEY)
     _write(project / ".codex" / "config.toml", 'model = "gpt-5"\n')
     _write(project / "AGENTS.md", "# Project\n\nRun `pytest` before every commit.\n")
 
@@ -84,17 +86,28 @@ def test_two_agents_each_keep_their_own_carried_finding(tmp_path: Path) -> None:
     assert REPLACED_RULE not in rules
 
 
+def test_a_settings_file_without_hook_content_is_not_flagged(tmp_path: Path) -> None:
+    project = tmp_path / "proj"
+    _write(project / "CLAUDE.md", "# Project\n\nRun `pytest` before every commit.\n")
+    _write(project / ".claude" / "settings.json", NO_HOOKS)
+
+    carried, rules = _carried(tmp_path, project)
+
+    assert carried == set()
+    assert REPLACED_RULE not in rules
+
+
 def test_ails_test_runs_the_carried_check_against_the_rules_fixtures(tmp_path: Path) -> None:
     rules = tmp_path / "rules"
     shutil.copytree(BUNDLED_RULES, rules)
     cases = rules / "claude" / "hook-valid-event-types" / "tests" / "cases"
     shutil.rmtree(cases, ignore_errors=True)
-    _write(cases / "fail-no-hooks-key" / ".claude" / "settings.json", NO_HOOKS)
+    _write(cases / "fail-hooks-outside-key" / ".claude" / "settings.json", HOOKS_OUTSIDE_KEY)
 
     result = _ails(tmp_path, "test", "-r", CLAUDE_HOOK_RULE, "--rules-root", str(rules), "-f", "json", cwd=tmp_path)
 
     rule = json.loads(result.stdout)["rules"][0]
     runs = {run["fixture"]: run for run in rule["check_runs"] if run["check_id"] == CARRIED_CHECK}
     assert rule["status"] == "passed"
-    assert runs["pass"]["message"] == "1 finding(s)"
-    assert runs["case fail-no-hooks-key"]["message"] == "0 finding(s)"
+    assert runs["pass"]["message"] == "0 finding(s)"
+    assert runs["case fail-hooks-outside-key"]["message"] == "1 finding(s)"

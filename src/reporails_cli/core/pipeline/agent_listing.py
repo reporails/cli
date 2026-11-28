@@ -31,7 +31,7 @@ def single_file_set(
     agent lists."""
 
     for agent in filtered:
-        held = _held_spelling(agent, path, listed)
+        held = _held_spelling(agent, path, listed, target)
         if held is not None:
             return [held]
     return [] if listing_agent(run, path, get_known_agents(run), target) is not None else [path]
@@ -41,26 +41,29 @@ def loading_agent(run: RunContext, path: Path, target: Path) -> str | None:
     """The agent that loads `path` under `target`: the first agent found there whose files hold it, else the first
     known agent whose file types classify it, else None."""
 
-    found = next((d.agent_type.id for d in detect_agents(run, target) if _holds(d, path)), None)
+    found = next((d.agent_type.id for d in detect_agents(run, target) if _holds(d, path, target)), None)
     return found if found is not None else listing_agent(run, path, get_known_agents(run), target)
 
 
-def _holds(agent: DetectedAgent, path: Path) -> bool:
+def _holds(agent: DetectedAgent, path: Path, target: Path) -> bool:
     """True when `path`, or the file it links to, is an instruction, rule or config file `agent` was found with."""
 
-    return _held_spelling(agent, path, path) is not None
+    return _held_spelling(agent, path, path, target) is not None
 
 
-def _held_spelling(agent: DetectedAgent, path: Path, prefer: Path) -> Path | None:
+def _held_spelling(agent: DetectedAgent, path: Path, prefer: Path, target: Path) -> Path | None:
     """The spelling `agent` lists the file `path` is, or links to, under: `prefer` when listed so, else the
-    first entry that resolves to it; None when the agent does not hold it."""
+    first entry that resolves to it; None when the agent does not hold it. When no entry lies under `target`,
+    `prefer` keeps its own name."""
 
     resolved = safe_resolve(path)
     files = (*agent.instruction_files, *agent.rule_files, *agent.config_files)
     held = [f for f in files if safe_resolve(f) == resolved]
     if not held:
         return None
-    return prefer if prefer in held else held[0]
+    if prefer in held or not any(f.is_relative_to(target) for f in held):
+        return prefer
+    return held[0]
 
 
 def listed_spelling(run: RunContext, path: Path, target: Path) -> Path:

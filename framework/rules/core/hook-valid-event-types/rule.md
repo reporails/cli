@@ -14,7 +14,7 @@ requires_capability: hooks
 
 # Hook Valid Event Types
 
-Config files must contain a `"hooks"` key. This base rule gates hook validation — agent-specific rules (Claude, Codex, Copilot, Cursor, Antigravity) supersede with checks for recognized event names per agent.
+A config file that holds hook event handlers must place them under a `"hooks"` key. A config file with no hook content, such as a permissions-only settings file, or whose hooks sit in a TOML table, is not reported. This base rule gates hook validation — agent-specific rules (Claude, Codex, Copilot, Cursor, Antigravity) supersede with checks for recognized event names per agent.
 
 ## Antipatterns
 
@@ -44,4 +44,4 @@ Config files must contain a `"hooks"` key. This base rule gates hook validation 
 
 ## Limitations
 
-Checks only for the presence of a `"hooks"` key via regex. Does not validate event type names. Agent-specific rules supersede with per-agent event name vocabularies.
+Reports a JSON config that lists a known hook event name as a handler array while holding no `"hooks"` key. Does not validate event type names or read TOML. Agent-specific rules supersede with per-agent event name vocabularies.

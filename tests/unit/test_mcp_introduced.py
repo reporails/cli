@@ -8,7 +8,6 @@ beyond the count it had at the brief, summed (a rule that fell never subtracts).
 from __future__ import annotations
 
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -17,6 +16,7 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.interfaces.mcp import remedy_brief
 from reporails_cli.interfaces.mcp.preservation import with_preservation
 from tests.fake_models import no_models
+from tests.fake_ruleset_map import fake_map
 
 
 def _payload(*rules: str) -> dict[str, Any]:
@@ -26,9 +26,9 @@ def _payload(*rules: str) -> dict[str, Any]:
 def _brief(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *rules: str) -> Path:
     file = tmp_path / "CLAUDE.md"
     file.write_text("# Project\n\nThe build uses a local cache.\n", encoding="utf-8")
-    fake_map = SimpleNamespace(atoms=(), files=())
+    stand_in = fake_map()
     monkeypatch.setattr(
-        remedy_brief, "run_pipeline_for_path", lambda path, full=False, **_k: (_payload(*rules), fake_map, 5.0)
+        remedy_brief, "run_pipeline_for_path", lambda path, full=False, **_k: (_payload(*rules), stand_in, 5.0)
     )
     location = {
         "order": 1, "element": "CLAUDE.md", "kind": "main", "loading": "session_start", "files": ["CLAUDE.md"],
@@ -42,8 +42,8 @@ def _brief(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *rules: str) -> Path
 
 
 def _after(file: Path, tmp_path: Path, *rules: str) -> dict[str, Any]:
-    fake_map = SimpleNamespace(atoms=(), files=())
-    return with_preservation(_payload(*rules), file, fake_map, 5.0, scan_root=tmp_path, home=tmp_path)["preservation"]
+    stand_in = fake_map()
+    return with_preservation(_payload(*rules), file, stand_in, 5.0, scan_root=tmp_path, home=tmp_path)["preservation"]
 
 
 @pytest.mark.unit
@@ -69,10 +69,10 @@ def test_introduced_is_zero_when_the_rewrite_adds_nothing(monkeypatch, tmp_path:
 @pytest.mark.subsys_server
 def test_the_file_reply_carries_accepted_and_a_lower_score_refuses_it(monkeypatch, tmp_path: Path) -> None:
     file = _brief(monkeypatch, tmp_path)
-    fake_map = SimpleNamespace(atoms=(), files=())
+    stand_in = fake_map()
 
-    kept = with_preservation(_payload(), file, fake_map, 5.0, scan_root=tmp_path, home=tmp_path)
-    lowered = with_preservation(_payload(), file, fake_map, 1.0, scan_root=tmp_path, home=tmp_path)
+    kept = with_preservation(_payload(), file, stand_in, 5.0, scan_root=tmp_path, home=tmp_path)
+    lowered = with_preservation(_payload(), file, stand_in, 1.0, scan_root=tmp_path, home=tmp_path)
 
     assert kept["preservation"]["ok"] is True
     assert kept["accepted"] is True

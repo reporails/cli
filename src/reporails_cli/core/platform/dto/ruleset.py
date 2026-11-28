@@ -12,6 +12,7 @@ consumers do not have to import from the `mapper/` subsystem.
 
 from __future__ import annotations
 
+from functools import cached_property
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -270,6 +271,15 @@ class RulesetSummary(BaseModel):  # type: ignore[explicit-any]  # pydantic: Base
     n_neutral: int
 
 
+def norm_file_key(path: str) -> str:
+    """Normalize a file path to the exact key used to group atoms/records by file.
+
+    An exact key (leading `./` stripped) matches a file's atoms without the substring bleed that let one
+    file's key match another's path.
+    """
+    return path[2:] if path.startswith("./") else path
+
+
 class RulesetMap(BaseModel):  # type: ignore[explicit-any]  # pydantic: BaseModel.__init__ takes **data: Any
     """Compact map of an instruction ruleset — the wire format."""
 
@@ -279,3 +289,11 @@ class RulesetMap(BaseModel):  # type: ignore[explicit-any]  # pydantic: BaseMode
     files: tuple[FileRecord, ...]
     atoms: tuple[Atom, ...]
     summary: RulesetSummary = Field(default_factory=lambda: RulesetSummary(n_atoms=0, n_charged=0, n_neutral=0))
+
+    @cached_property
+    def atoms_by_file(self) -> dict[str, tuple[Atom, ...]]:
+        """The atoms grouped by `norm_file_key` of their file, each group in `atoms` order. Built on first read."""
+        groups: dict[str, list[Atom]] = {}
+        for atom in self.atoms:
+            groups.setdefault(norm_file_key(atom.file_path), []).append(atom)
+        return {key: tuple(group) for key, group in groups.items()}

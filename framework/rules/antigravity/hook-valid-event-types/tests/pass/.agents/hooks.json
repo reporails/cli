@@ -1,0 +1,6 @@
+{
+  "hooks": {
+    "PreToolUse": [{ "command": "echo pre" }],
+    "Stop": [{ "command": "echo stop" }]
+  }
+}

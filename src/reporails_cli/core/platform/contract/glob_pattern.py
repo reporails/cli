@@ -107,13 +107,11 @@ def _find_chunk(parts: tuple[str, ...], chunk: tuple[_Segment, ...], start: int,
     return -1
 
 
-def _inner_span(
-    parts: tuple[str, ...], shape: _Shape, prefix: bool
-) -> tuple[int, int, tuple[tuple[_Segment, ...], ...]] | None:
+def _inner_span(parts: tuple[str, ...], shape: _Shape) -> tuple[int, int, tuple[tuple[_Segment, ...], ...]] | None:
     """The part of `parts` left between the glob's fixed first and last runs, and the runs still to place.
 
     `None` when the first run (unless the glob opens with `**`) or the last run (unless it ends
-    with `**`, or `prefix` lets the match stop early) does not match where it must.
+    with `**`) does not match where it must.
     """
     chunks, opens, ends, _ = shape
     size = len(parts)
@@ -123,7 +121,7 @@ def _inner_span(
         if len(first) > size or not _chunk_at(parts, 0, first):
             return None
         start, chunks = len(first), chunks[1:]
-    if not ends and not prefix and chunks:
+    if not ends and chunks:
         last = chunks[-1]
         end -= len(last)
         if end < start or not _chunk_at(parts, end, last):
@@ -132,25 +130,19 @@ def _inner_span(
     return start, end, chunks
 
 
-def _shape_matches(parts: tuple[str, ...], shape: _Shape, prefix: bool = False) -> bool:
+def _shape_matches(parts: tuple[str, ...], shape: _Shape) -> bool:
     """Whether path segments match a glob; a `**` segment spans zero or more directories.
 
     A trailing `**` needs at least one more path segment. Each run of segments between `**`
     segments is placed at its earliest position, which leaves the most room for the rest.
-    With `prefix`, the glob may match the segments or any leading part of them: the runs are
-    placed as for a trailing `**`, and the match may end before the last segment.
     """
-    if prefix and not parts:
-        return False
     if not shape.has_star:
         size = len(shape.chunks[0])
-        if prefix:
-            return size <= len(parts) and _chunk_at(parts, 0, shape.chunks[0])
         return size == len(parts) and _chunk_at(parts, 0, shape.chunks[0])
-    if shape.opens and (shape.ends or prefix):
+    if shape.opens and shape.ends:
         start, end, chunks = 0, len(parts), shape.chunks
     else:
-        span = _inner_span(parts, shape, prefix)
+        span = _inner_span(parts, shape)
         if span is None:
             return False
         start, end, chunks = span
@@ -203,7 +195,21 @@ def _path_parts(path: str) -> tuple[str, ...]:
     return tuple(path.split("/")) if path else ()
 
 
-def glob_matches(path: str, pattern: str, *, anchored: bool = False, prefix: bool = False) -> bool:
+def compile_glob(pattern: str, *, anchored: bool = False) -> Callable[[str], bool]:
+    """A matcher for `pattern`, built once and tested against any number of posix paths.
+
+    Pure function. The matcher answers as `glob_matches(path, pattern, anchored=anchored)` does.
+    """
+    shapes = _alternative_shapes(pattern, anchored)
+
+    def matches(path: str) -> bool:
+        parts = _path_parts(path)
+        return any(_shape_matches(parts, shape) for shape in shapes)
+
+    return matches
+
+
+def glob_matches(path: str, pattern: str, *, anchored: bool = False) -> bool:
     """Whether a posix path matches a glob pattern, one path segment at a time.
 
     Pure function. `*` and `?` stay inside one segment; a `**` segment spans zero or more
@@ -211,7 +217,5 @@ def glob_matches(path: str, pattern: str, *, anchored: bool = False, prefix: boo
     at least one more segment. A `{a,b}` group matches any of its alternatives. An anchored or
     absolute pattern must match the whole path;
     any other matches the path's trailing segments (`AGENTS.md` matches `pkg/AGENTS.md`).
-    With `prefix`, a path also matches when a folder above it does (`docs` matches `docs/a/b.md`).
     """
-    parts = _path_parts(path)
-    return any(_shape_matches(parts, shape, prefix) for shape in _alternative_shapes(pattern, anchored))
+    return compile_glob(pattern, anchored=anchored)(path)

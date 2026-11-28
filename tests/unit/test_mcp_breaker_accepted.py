@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -13,10 +12,11 @@ from reporails_cli.core.platform.adapters.git_ignore import git_check_ignore
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.interfaces.mcp import remedy_brief, server
 from tests.fake_models import no_models
+from tests.fake_ruleset_map import fake_map
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_server]
 
-_MAP = SimpleNamespace(atoms=(), files=())
+_MAP = fake_map()
 
 
 @pytest.fixture

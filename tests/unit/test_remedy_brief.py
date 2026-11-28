@@ -19,6 +19,7 @@ from reporails_cli.core.platform.adapters.git_ignore import git_check_ignore
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.interfaces.mcp import remedy_brief, server, snapshots
 from tests.fake_models import no_models
+from tests.fake_ruleset_map import fake_map
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_server]
 
@@ -55,7 +56,7 @@ requires_model = pytest.mark.skipif(not _has_onnx_model, reason="Bundled ONNX mo
 def _fake_map(files: tuple[Any, ...] = ()) -> Any:
     """A minimal stand-in for a mapper `RulesetMap` — `_brief_file_entry` only reads `.atoms`
     (via `atoms_for_file`) and `.files` (via `_file_loading` / `_file_agent`)."""
-    return SimpleNamespace(atoms=(), files=files)
+    return fake_map((), files)
 
 
 def _main_location(files: list[str]) -> dict[str, Any]:
@@ -300,9 +301,9 @@ def test_a_dilution_finding_does_not_make_its_line_deletable(monkeypatch, tmp_pa
         slots=None,
         imported_from="",
     )
-    fake_map = SimpleNamespace(atoms=(trimmable, control), files=())
+    built_map = fake_map((trimmable, control))
     monkeypatch.setattr(
-        remedy_brief, "run_pipeline_for_path", lambda path, full=False, **_k: ({"files": {}}, fake_map, None)
+        remedy_brief, "run_pipeline_for_path", lambda path, full=False, **_k: ({"files": {}}, built_map, None)
     )
 
     location = _main_location(["CLAUDE.md"])
@@ -326,7 +327,7 @@ def test_a_dilution_finding_does_not_make_its_line_deletable(monkeypatch, tmp_pa
     assert snap is not None
 
     after_finding_trimmed = "# Project\n\nThe build uses a local cache that survives restarts.\n"
-    trimmed_map = SimpleNamespace(atoms=(SimpleNamespace(**{**vars(control), "line": 3}),), files=())
+    trimmed_map = fake_map((SimpleNamespace(**{**vars(control), "line": 3}),))
     result = preservation.compare(snap, trimmed_map, after_finding_trimmed, score_after=None)
     assert result["lost_context"] == [
         {"line": 3, "text": "The api runs on port 8001 and reloads from the source tree on every edit."}
@@ -652,12 +653,12 @@ def _op_location(op: str, line: int, expect: dict[str, Any]) -> dict[str, Any]:
 
 def _brief_with(monkeypatch, tmp_path: Path, text: str, atoms: list[Any], location: dict[str, Any]) -> dict[str, Any]:
     (tmp_path / "CLAUDE.md").write_text(text, encoding="utf-8")
-    fake_map = SimpleNamespace(atoms=tuple(atoms), files=())
+    built_map = fake_map(atoms)
     monkeypatch.setattr(
-        remedy_brief, "run_pipeline_for_path", lambda path, full=False, **_k: ({"files": {}}, fake_map, None)
+        remedy_brief, "run_pipeline_for_path", lambda path, full=False, **_k: ({"files": {}}, built_map, None)
     )
     return remedy_brief.build_remedy_brief(
-        RunContext(), location, tmp_path, fake_map, preservation_contract=CONTRACT, models=no_models()
+        RunContext(), location, tmp_path, built_map, preservation_contract=CONTRACT, models=no_models()
     )
 
 
@@ -715,7 +716,7 @@ def test_asking_for_the_same_brief_again_keeps_the_original_baseline(monkeypatch
         RunContext(),
         location,
         tmp_path,
-        SimpleNamespace(atoms=tuple(atoms), files=()),
+        fake_map(atoms),
         preservation_contract=CONTRACT,
         models=no_models(),
     )
@@ -770,7 +771,7 @@ def test_a_brief_after_a_project_validate_takes_a_fresh_baseline(monkeypatch, tm
     file = tmp_path / "CLAUDE.md"
     atoms = [_atom(file, 3, "Dup `foo` line."), _atom(file, 5, "Keep `foo`.")]
     location = _op_location("dedupe", 3, {"keep": ["CLAUDE.md", 5]})
-    fake_map = SimpleNamespace(atoms=tuple(atoms), files=())
+    built_map = fake_map(atoms)
     _brief_with(monkeypatch, tmp_path, text, atoms, location)
     edited = "# T\n\nKeep `foo`.\n"
     file.write_text(edited, encoding="utf-8")
@@ -779,14 +780,14 @@ def test_a_brief_after_a_project_validate_takes_a_fresh_baseline(monkeypatch, tm
     monkeypatch.setattr(
         server,
         "run_pipeline_for_path",
-        lambda path, full=False, named=frozenset(), **_k: ({"files": {}}, fake_map, None),
+        lambda path, full=False, named=frozenset(), **_k: ({"files": {}}, built_map, None),
     )
     server.validate_states.clear()
     asyncio.run(
         server._run_validate(str(tmp_path), True, None, tmp_path, no_models(), run=RunContext(git_check_ignore()))
     )
     remedy_brief.build_remedy_brief(
-        RunContext(), location, tmp_path, fake_map, preservation_contract=CONTRACT, models=no_models()
+        RunContext(), location, tmp_path, built_map, preservation_contract=CONTRACT, models=no_models()
     )
     snap = snapshots.get_snapshot(file)
     assert snap is not None and snap.text == edited
@@ -813,7 +814,7 @@ def test_a_line_the_guide_lets_the_agent_delete_does_not_fail_the_check(monkeypa
     assert 3 in snap.relation_lines
     new = "# T\n\nKeep `foo`.\n\nOther `foo` thing.\n"
     file.write_text(new, encoding="utf-8")
-    fresh = SimpleNamespace(atoms=(_atom(file, 3, "Keep `foo`."), _atom(file, 5, "Other `foo` thing.")), files=())
+    fresh = fake_map((_atom(file, 3, "Keep `foo`."), _atom(file, 5, "Other `foo` thing.")))
     assert "lost_instructions" not in failed_checks(
         check_rewrite(snap, file, fresh, new, score=None, scan_root=tmp_path, environment_for=LocalProjectEnvironment)
     )

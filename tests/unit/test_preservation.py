@@ -28,6 +28,7 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.heal import Snapshot, SnapshotAtom
 from reporails_cli.core.platform.dto.ruleset import AtomSlots
 from reporails_cli.interfaces.mcp import snapshots
+from tests.fake_ruleset_map import fake_map
 
 _FILE = "/proj/.claude/agents/reviewer.md"
 
@@ -107,7 +108,7 @@ def _new_atom(
 
 
 def _new_map(atoms: tuple[SimpleNamespace, ...]) -> SimpleNamespace:
-    return SimpleNamespace(atoms=atoms)
+    return fake_map(atoms)
 
 
 def _env(root) -> LocalProjectEnvironment:

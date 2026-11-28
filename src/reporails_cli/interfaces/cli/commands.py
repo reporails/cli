@@ -41,6 +41,11 @@ def show_version() -> None:
     console.print(f"Install: {detect_install_method(npm_launched=consume_npm_launch()).value}")
 
 
+def _print_restart_line() -> None:
+    """Tell the user a running MCP server still runs the version it started with."""
+    console.print("Restart your agent (or its MCP connection) so a running reporails server picks up the new version.")
+
+
 def _update_engine() -> bool:
     """Upgrade the engine with the tool that installed it; True when it is current or was installed."""
     hint = npm_update_hint(detect_install_method(npm_launched=consume_npm_launch()))
@@ -68,12 +73,14 @@ def _update_engine() -> bool:
             console.print("[green]Already up to date.[/green]")
         else:
             console.print(f"[green]Updated.[/green] {output}")
+            _print_restart_line()
         return True
 
     # Maybe not installed as a tool yet — install instead
     result2 = run_uv_tool(uv, "install", "reporails-cli", "--force")
     if result2 is not None and result2.returncode == 0:
         console.print("[green]Installed latest version.[/green]")
+        _print_restart_line()
         return True
     detail = result2.stderr.strip() if result2 is not None else "uv could not be run or did not finish in time."
     console.print(f"[red]Update failed:[/red] {detail}")

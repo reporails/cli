@@ -1,0 +1,3 @@
+{
+  "Stop": [{ "type": "command", "command": "./cleanup.sh" }]
+}

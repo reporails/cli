@@ -1,6 +1,8 @@
 checks:
 - id: CORE.S.0027.has-hooks-key
   type: deterministic
-  expect: present
-  pattern-regex: '"hooks"\s*:'
-  message: No hooks configuration found
+  expect: absent
+  message: Hook event configuration found outside a "hooks" key
+  patterns:
+  - pattern-regex: '"(?:SessionStart|SessionEnd|UserPromptSubmit|PreToolUse|PostToolUse|PreInvocation|PostInvocation|Stop|sessionStart|sessionEnd|userPromptSubmitted|preToolUse|postToolUse|beforeShellExecution|afterShellExecution|beforeReadFile|afterFileEdit)"\s*:\s*\['
+  - pattern-not-regex: '"hooks"\s*:'

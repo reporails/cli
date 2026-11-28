@@ -2,8 +2,12 @@
 
 ### Added
 
+- `ails cache clear` stops the analysis daemon and removes the stored maps, keeping downloaded models, and says how much space it freed; the next `ails check` maps from scratch.
+
 ### Changed
 
+- `ails update` that installs a newer version ends by telling you to restart your agent (or its MCP connection), so a reporails server the agent started earlier picks up the new version.
+- A repeat `ails check` on an unchanged project runs faster: matching files to their parsed content, to declared file patterns and to excluded folders no longer compares every pair (about 15% less time on a warm check of a mid-sized project).
 - The reporails GitHub Action runs on Node.js 24: a workflow that uses it no longer shows GitHub's Node.js 20 deprecation warning for its setup and cache steps.
 - A markdown file you name that no agent loads is now checked and scored on its own, without cross-file findings, and no longer gets the broken-link check. A named file that an `@path` line in a Claude Code instruction file reaches is checked as Imported. Antigravity, Cursor, Codex and Copilot do not load a file through an `@path` line, so a file only such a line names is checked on its own. `ails check` says in one line which named files no agent loads, and the report lists them under Standalone.
 - With `--agent` or a configured `default_agent`, a file you name that another agent loads is not checked under the chosen agent: `ails check` and MCP `validate` list it as not evaluated, naming an agent your project uses that loads it. In `-f json` the row carries `"reason": "other_agent"` and an `"agent"` field.
@@ -20,7 +24,7 @@
 - The x-ray page names what a merged pill beside a spine holds, such as "1 hook load · 3 firings", instead of "2 stations".
 - `CORE:G:0011` and `CORE:G:0013` no longer report a file git ignores in your project, including a file reached through an `@path` line or through an ignored symlinked folder. Outside a git repository every file in the project still counts as committed.
 - `CORE:G:0015` checks a single very long line (70 KB and more), a long `nc` command included, within its time limit instead of reporting it as not evaluated, and still flags a long `curl -H "Authorization: Bearer …" … @.env` line and `nc host 9 < .env`, also with a flag that takes a number (`nc -w 3 host 9 < .env`).
-- `ails check` and `ails test` run the same checks for a rule, including the pattern checks a rule carries from the rule it replaces: each agent's hook rule now reports a hook settings file with no `"hooks"` key, and `ails test -r <rule>` runs those carried checks against the rule's fixtures. A custom check whose id does not start with its rule's id runs under neither command, and `ails test --lint` names it.
+- `ails check` and `ails test` run the same checks for a rule, including the pattern checks a rule carries from the rule it replaces: each agent's hook rule now reports hook settings placed outside a `"hooks"` key (a config file with no hook settings, or with a TOML `[hooks]` table, gets no such finding), and `ails test -r <rule>` runs those carried checks against the rule's fixtures. A custom check whose id does not start with its rule's id runs under neither command, and `ails test --lint` names it.
 - The x-ray page no longer shows "never fired" for a hook that did fire when its recorded firings carry no time.
 - The x-ray page matches a `FileChanged` or `StopFailure` hook's matcher against the values those events report, not against tool names.
 - A run in which no file gets a score shows `n/a` for Quality, never `10.0 / 10`.
@@ -35,6 +39,7 @@
 - A rule that expects text to be present now counts that text when it sits in a file the instruction file imports. For a rule that checks committed files only, an imported file git ignores does not count.
 - With `generic_scanning` on, `ails check` and MCP `validate` no longer report a "No matching files found" (`CORE:S:0039`) entry for the project when imported files are checked on their own.
 - A symlinked instruction file inside your project has its findings reported under the file it links to when both sit in the same folder depth, also when the link's name sorts first. A root `CLAUDE.md` that links into a subfolder stays your main file, with its findings.
+- A file under `~/.claude` that links to a file outside your project and home folder (a dotfiles setup) is reported under its `~/.claude` name again, relative to its user-level folder.
 - A check sends the same API key in its server handshake and its lint request, so a sign-in that finishes in another terminal while a check runs no longer gives the two requests different keys.
 
 ### Removed
@@ -43,4 +48,5 @@
 
 - Structural lint limits hold again on the 0.6.10 code.
 - The release gate test follows the PyPI publish action pin, which bundles the same twine.
+- The test suite no longer depends on the terminal width of the shell or interpreter that runs it.
 - A setting, the sign-in or an environment value that changes while a command runs no longer gives two parts of one result different values; command output is otherwise unchanged.

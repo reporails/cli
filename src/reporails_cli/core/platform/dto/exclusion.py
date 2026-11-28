@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import cached_property
+from pathlib import PurePosixPath
 from typing import Literal, get_args
 
-from reporails_cli.core.platform.contract.glob_pattern import escape_glob, glob_matches
 from reporails_cli.core.platform.contract.json_value import JsonObject
 
 
@@ -23,18 +22,14 @@ class FolderValue:
         if not self.anchored and len(self.parts) > 1:
             raise ValueError("a folder name holds one part; a folder path is anchored")
 
-    @cached_property
-    def glob(self) -> str:
-        """The folder as a glob that matches only that folder: any depth for a name, from the root for a path."""
-        if not self.anchored:
-            return "**/" + escape_glob(self.parts[0])
-        return "/".join(escape_glob(part) for part in self.parts)
-
     def holds(self, rel: str) -> bool:
         """True when the root-relative posix path `rel` is this folder or lies under it."""
         if not rel:
             return False
-        return glob_matches(rel, self.glob, anchored=True, prefix=True)
+        segments = PurePosixPath(rel).parts
+        if not self.anchored:
+            return self.parts[0] in segments
+        return segments[: len(self.parts)] == self.parts
 
     @property
     def text(self) -> str:

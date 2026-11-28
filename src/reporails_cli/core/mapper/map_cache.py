@@ -181,7 +181,8 @@ class MapCache:
         # Content-hash fingerprint of the bundled classification model files.
         self._charge: str = charge
         self._digest = _identity_digest(CACHE_VERSION, self._model, self._schema, self._segmentation, self._charge)
-        self._shard_dir = cache_dir / "map-atoms" / self._digest
+        self.atoms_dir = cache_dir / "map-atoms"
+        self._shard_dir = self.atoms_dir / self._digest
         # In-memory read-cache of shards touched this run; NOT a load-all.
         self._entries: dict[str, CachedFileEntry] = {}
         # Hashes whose shard write failed at put() time; retried on save().
@@ -205,7 +206,7 @@ class MapCache:
         the last `_STALE_IDENTITY_DAYS` days, which bounds the disk a retired
         configuration can leave behind.
         """
-        parent = self._shard_dir.parent  # <cache_dir>/map-atoms
+        parent = self.atoms_dir
         try:
             subdirs = [d for d in parent.iterdir() if d.is_dir()]
         except OSError:

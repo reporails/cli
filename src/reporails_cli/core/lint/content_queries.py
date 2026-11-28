@@ -13,7 +13,13 @@ from dataclasses import replace
 from reporails_cli.core.mapper.md_parser import wrapping_runs
 from reporails_cli.core.platform.contract.json_value import JsonValue, as_int, as_str, str_list
 from reporails_cli.core.platform.dto.lint import QueryResult
-from reporails_cli.core.platform.dto.ruleset import DESCRIPTION_FORMATS, LIST_OBJECT_ROLE, Atom, RulesetMap
+from reporails_cli.core.platform.dto.ruleset import (
+    DESCRIPTION_FORMATS,
+    LIST_OBJECT_ROLE,
+    Atom,
+    RulesetMap,
+    norm_file_key,
+)
 
 # A check's `args` mapping, as the rule file wrote it.
 QueryArgs = Mapping[str, JsonValue]
@@ -26,20 +32,9 @@ def _every_match(file_path: str, found: list[QueryResult]) -> QueryResult:
     return replace(found[0], matches=tuple(found))
 
 
-def _norm_key(path: str) -> str:
-    """Normalize a file path to the exact key used to group atoms/records by file.
-
-    Both `Atom.file_path` and `FileRecord.path` originate from the same
-    RulesetMap, so an exact key (leading `./` stripped) matches a file's atoms
-    without the substring bleed that let one file's key match another's path.
-    """
-    return path[2:] if path.startswith("./") else path
-
-
 def atoms_for_file(rm: RulesetMap, file_path: str) -> list[Atom]:
     """Get atoms belonging to a specific file (exact normalized path match)."""
-    key = _norm_key(file_path)
-    return [a for a in rm.atoms if _norm_key(a.file_path) == key]
+    return list(rm.atoms_by_file.get(norm_file_key(file_path), ()))
 
 
 def own_atoms(atoms: Iterable[Atom]) -> list[Atom]:
@@ -197,9 +192,9 @@ def has_valid_markdown(rm: RulesetMap, file_path: str, _args: QueryArgs) -> Quer
 def has_frontmatter_field(rm: RulesetMap, file_path: str, args: QueryArgs) -> QueryResult:
     """Check if the file record has specific frontmatter-derived fields."""
     field_name = as_str(args.get("field"))
-    key = _norm_key(file_path)
+    key = norm_file_key(file_path)
     for fr in rm.files:
-        if _norm_key(fr.path) != key:
+        if norm_file_key(fr.path) != key:
             continue
         if field_name == "scope" and fr.scope != "global":
             return QueryResult(True, file_path, 1, f"scope={fr.scope}")

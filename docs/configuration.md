@@ -129,6 +129,16 @@ Install a pinned version as shown (or `uvx --from "reporails-cli==<version>" ail
 
 When `ails` downloads the model inside GitHub Actions, it prints a line pointing to this section.
 
+## Clearing the stored maps
+
+`ails check` keeps the maps it produces under `~/.reporails/cache/`, so a repeat run on unchanged files is fast. They renew themselves when the version, the rules or the model change. To rule the stored maps out as the cause of a result, or to get their disk space back, run:
+
+```bash
+ails cache clear
+```
+
+It stops the background analysis daemon, removes the stored maps and prints the space freed; with nothing stored it says so and exits 0. The downloaded model, your config files, your sign-in and your rule packages stay. The next `ails check` maps from scratch and gives the same findings.
+
 ## Rule packages
 
 A rule package is a folder of your own rules, laid out like the bundled ones: one folder per rule, each holding a `rule.md` and, for rules with checks, a `checks.yml`.

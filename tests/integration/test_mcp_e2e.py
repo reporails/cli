@@ -24,6 +24,7 @@ from reporails_cli.core.platform.adapters.git_ignore import git_check_ignore
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.pipeline import NO_NAMED_PATHS
 from tests.fake_models import no_models
+from tests.fake_ruleset_map import fake_map
 
 # ---------------------------------------------------------------------------
 # Skip markers
@@ -1223,18 +1224,17 @@ class TestRemedyBrief:
     def test_a_brief_resets_call_count_but_leaves_consecutive_unchanged(self, monkeypatch, tmp_path: Path) -> None:
         """A served brief resets `call_count` every time (the agent is still working the
         loop); `consecutive_unchanged` — the actual no-progress guard — is untouched."""
-        from types import SimpleNamespace
 
         from reporails_cli.interfaces.mcp import remedy_brief, server
 
-        fake_map = SimpleNamespace(atoms=(), files=())
+        stand_in = fake_map()
         monkeypatch.setattr(
             server,
             "run_pipeline_for_path",
             lambda path, full=False, named=frozenset(), **_k: (self._payload(), None, None),
         )
         monkeypatch.setattr(
-            remedy_brief, "run_pipeline_for_path", lambda path, full=False, **_k: ({"files": {}}, fake_map, None)
+            remedy_brief, "run_pipeline_for_path", lambda path, full=False, **_k: ({"files": {}}, stand_in, None)
         )
         (tmp_path / "CLAUDE.md").write_text("# Project\n")
         _call_tool("validate", {"path": str(tmp_path)})
@@ -1253,18 +1253,16 @@ class TestRemedyBrief:
     def test_a_brief_returns_the_location_edits_slots_and_the_preservation_contract(
         self, monkeypatch, tmp_path: Path
     ) -> None:
-        from types import SimpleNamespace
-
         from reporails_cli.interfaces.mcp import remedy_brief, server
 
-        fake_map = SimpleNamespace(atoms=(), files=())
+        stand_in = fake_map()
         monkeypatch.setattr(
             server,
             "run_pipeline_for_path",
             lambda path, full=False, named=frozenset(), **_k: (self._payload(), None, None),
         )
         monkeypatch.setattr(
-            remedy_brief, "run_pipeline_for_path", lambda path, full=False, **_k: ({"files": {}}, fake_map, None)
+            remedy_brief, "run_pipeline_for_path", lambda path, full=False, **_k: ({"files": {}}, stand_in, None)
         )
         (tmp_path / "CLAUDE.md").write_text("# Project\n")
         _call_tool("validate", {"path": str(tmp_path)})
