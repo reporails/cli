@@ -462,7 +462,7 @@ class XrayServer:
         """The launch check's state and the tally of every file it covers; a failed check is refused with its text,
         and neither the home folder nor a folder holding it is checked as a project."""
         run = RunContext(git_check_ignore())
-        if run.home().anchors(self._root).home.is_relative_to(self._root):
+        if run.home().user_home_spellings[0].is_relative_to(self._root):
             return XrayCheck("refused", HOME_SKIPPED), {}
         try:
             refusal = server_gate(

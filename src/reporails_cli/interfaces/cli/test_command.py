@@ -178,19 +178,13 @@ def _discovered_rules(
         load_agent_config,
     )
 
-    config_path = run.rules().config_path(config_agent, root)
-    _, excludes = load_agent_config(
-        config_agent,
-        config_path,
-        run.rules().file_type_documents(config_agent, [root]),
-        run.rules().config_at(config_path).excludes,
-    )
-    agent_folders = {
-        folder_root: [folder for folder, _ in run.rules().configs_under(folder_root)]
-        for folder_root in [root, *package_roots]
-    }
+    _, excludes = load_agent_config(run.rules().agent_read(config_agent, root))
     return discover_rules(
-        agent_folders, filter_path=filter_path, filter_rule=filter_rule, excludes=excludes, agent=agent
+        run.rules().agent_folders([root, *package_roots]),
+        filter_path=filter_path,
+        filter_rule=filter_rule,
+        excludes=excludes,
+        agent=agent,
     )
 
 

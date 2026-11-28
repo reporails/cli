@@ -62,7 +62,7 @@ def _unlisted_loads(
 ) -> list[SourceEntry]:
     """A source for each loaded instruction file the listing does not hold; one inside the project can be checked,
     and carries the config values that keep it out of a project-wide check."""
-    items = unlisted_loads(records, known, frame.root, frame.expand_user)
+    items = unlisted_loads(records, known, frame.anchors.root, frame.expand_user)
     left_out = left_out_files(run, items, frame.anchors)
     return [
         SourceEntry(
@@ -71,8 +71,8 @@ def _unlisted_loads(
             wire,
             wire,
             tokens_est_of(size := file_size(item.path)),
-            count_for(frame.findings, item.path, frame.root),
-            is_actionable(item, frame.root, frame.expand_user),
+            count_for(frame.findings, item.path, frame.anchors.root),
+            is_actionable(item, frame.anchors.root, frame.expand_user),
             None,
             None,
             excluded=left_out.get(item.path, FileLeftOut()),
@@ -126,21 +126,25 @@ def build_sources(
         )
         for item in listed
     ]
-    by_real = {real_path(item.path, frame.root, frame.expand_user): item.path for item in listed}
+    by_real = {real_path(item.path, frame.anchors.root, frame.expand_user): item.path for item in listed}
     entries.extend(_unlisted_loads(run, records, by_real, frame))
     by_real.update(
-        {real_path(entry.path, frame.root, frame.expand_user): entry.id for entry in entries if entry.path is not None}
+        {
+            real_path(entry.path, frame.anchors.root, frame.expand_user): entry.id
+            for entry in entries
+            if entry.path is not None
+        }
     )
     by_run = {
-        name: by_real[real_path(path, frame.root, frame.expand_user)]
+        name: by_real[real_path(path, frame.anchors.root, frame.expand_user)]
         for name, path in frame.runnable.items()
-        if real_path(path, frame.root, frame.expand_user) in by_real
+        if real_path(path, frame.anchors.root, frame.expand_user) in by_real
     }
     entries.extend(mcp_sources(records, frame))
-    entries.extend(hook_sources(run.claude().hooks_switch(frame.root), records, artifacts, frame))
+    entries.extend(hook_sources(run.claude().hooks_switch(frame.anchors.root), records, artifacts, frame))
     return SourceTable(
         tuple(entries),
-        frame.root,
+        frame.anchors.root,
         frame.expand_user,
         by_real,
         by_run,

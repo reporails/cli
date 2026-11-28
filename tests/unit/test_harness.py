@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
 from pathlib import Path
 
 import pytest
 
 from reporails_cli.core.lint.harness import fixture_mapper
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.contract.json_value import JsonValue
+from reporails_cli.core.platform.dto.agent_read import AgentRead
 from reporails_cli.core.platform.dto.lint import LintError
 from reporails_cli.core.platform.dto.models import Check, FileTypeDeclaration
 from tests.fake_models import no_models
@@ -60,19 +59,12 @@ def _make_rule_dir(tmp_path: Path, slug: str, frontmatter: str, body: str = "") 
 
 def _folders(root: Path) -> dict[Path, list[Path]]:
     """The agent folders found under the rules root `root`, as rule discovery takes them."""
-    return {root: [folder for folder, _ in RunContext().rules().configs_under(root)]}
+    return RunContext().rules().agent_folders([root])
 
 
-def _agent_args(root: Path, agent: str) -> tuple[str, Path, Iterable[Mapping[str, JsonValue]], list[str]]:
+def _agent_read(root: Path, agent: str) -> AgentRead:
     """What `load_agent_config` takes for `agent`'s config under the rules root `root`."""
-    run = RunContext()
-    config_path = run.rules().config_path(agent, root)
-    return (
-        agent,
-        config_path,
-        run.rules().file_type_documents(agent, [root]),
-        run.rules().config_at(config_path).excludes,
-    )
+    return RunContext().rules().agent_read(agent, root)
 
 
 def _lint(root: Path, **filters: str) -> list[LintError]:
@@ -221,7 +213,7 @@ class TestLoadAgentConfig:
             "excludes:\n  - CORE:S:0010\n"
         )
 
-        file_types, excludes = load_agent_config(*_agent_args(tmp_path, "claude"))
+        file_types, excludes = load_agent_config(_agent_read(tmp_path, "claude"))
         type_names = {ft.name for ft in file_types}
         assert "main" in type_names
         assert excludes == ["CORE:S:0010"]
@@ -237,7 +229,7 @@ class TestLoadAgentConfig:
             "excludes:\n  - CORE:S:0042\n"
         )
 
-        _file_types, excludes = load_agent_config(*_agent_args(tmp_path, "generic"))
+        _file_types, excludes = load_agent_config(_agent_read(tmp_path, "generic"))
         assert excludes == ["CORE:S:0042"]
 
     @pytest.mark.unit
@@ -245,7 +237,7 @@ class TestLoadAgentConfig:
     def test_missing_config_returns_empty(self, tmp_path: Path) -> None:
         from reporails_cli.core.lint.harness import load_agent_config
 
-        file_types, excludes = load_agent_config(*_agent_args(tmp_path, "nonexistent"))
+        file_types, excludes = load_agent_config(_agent_read(tmp_path, "nonexistent"))
         assert file_types == []
         assert excludes == []
 

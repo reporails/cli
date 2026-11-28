@@ -89,4 +89,4 @@ def user_level_agent_dir(run: RunContext, target: Path) -> Path | None:
     outermost = outermost_agent_dir(agent_dir_names(run.rules().bundled_file_type_documents()), target)
     if outermost is None:
         return None
-    return outermost if outermost.parent.resolve() == run.home().anchors(target).home else None
+    return outermost if outermost.parent.resolve() == run.home().user_home_spellings[0] else None

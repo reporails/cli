@@ -25,7 +25,7 @@ from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.ruleset import Atom, RulesetMap
 from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.runtime.merger import overlapping_pairs
-from reporails_cli.core.platform.utils.utils import home_key, path_key
+from reporails_cli.core.platform.utils.utils import outside_home_key, path_key
 
 # ── Aggregate rule sets ───────────────────────────────────────────────
 
@@ -217,11 +217,11 @@ def friendly_name(filepath: str, tag: str, skill_dir: str | None = None) -> str:
     return p.name
 
 
-def short_path(file_path: str, homes: tuple[Path, ...]) -> str:
-    """Extract short display path for file headers; a path under the home folder (spelled as any of `homes`) reads
-    `~/...`."""
+def short_path(file_path: str, anchors: PathAnchors) -> str:
+    """Extract short display path for file headers; a path under the home folder (spelled as any of the homes of
+    `anchors`) reads `~/...`."""
     p = Path(file_path)
-    under_home = home_key(p, homes) if p.is_absolute() else None
+    under_home = outside_home_key(p, anchors) if p.is_absolute() else None
     if under_home is not None:
         if "memory" in p.parts:
             idx = p.parts.index("memory")
@@ -307,7 +307,7 @@ def element_namer(
         if kind := kinds.get(ftype):
             return Element(norm, PurePosixPath(norm).stem, kind, norm)
         outside = PurePosixPath(norm).is_absolute()
-        return Element(norm, short_path(path, anchors.homes) if outside else norm, "", norm)
+        return Element(norm, short_path(path, anchors) if outside else norm, "", norm)
 
     return element
 

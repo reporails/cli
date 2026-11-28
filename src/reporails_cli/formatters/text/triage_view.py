@@ -493,7 +493,7 @@ def print_file_card(
 
     console.print(f"  [dim]{border}[/dim] [bold]{name}[/bold]{f'  [dim]{stats}[/dim]' if stats else ''}")
     if verbose:
-        short = short_path(filepath, ctx.anchors.homes)
+        short = short_path(filepath, ctx.anchors)
         if short != name:
             console.print(f"  [dim]{border}   {short}[/dim]")
 

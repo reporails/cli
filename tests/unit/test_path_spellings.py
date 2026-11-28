@@ -12,7 +12,12 @@ import pytest
 from reporails_cli.core.discovery.walk import own_name_spellings
 from reporails_cli.core.pipeline.check_one import resolve_scan_target
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.utils.utils import config_pattern_matches, expand_home_pattern, home_key, path_key
+from reporails_cli.core.platform.utils.utils import (
+    config_pattern_matches,
+    expand_home_pattern,
+    outside_home_key,
+    path_key,
+)
 from reporails_cli.formatters.text.display_constants import short_path
 from reporails_cli.interfaces.cli.check_notices import _emit_unlisted_files
 
@@ -75,16 +80,16 @@ def test_a_home_pattern_is_written_out_once_per_home_spelling(aliased_home: tupl
 def test_a_path_is_home_relative_whichever_way_it_is_spelled(aliased_home: tuple[Path, Path], tmp_path: Path) -> None:
     home, written = aliased_home
     anchors = RunContext().home().anchors(tmp_path / "project")
-    assert home_key(home / ".claude" / "CLAUDE.md", anchors.homes) == "~/.claude/CLAUDE.md"
-    assert home_key(written / ".claude" / "CLAUDE.md", anchors.homes) == "~/.claude/CLAUDE.md"
-    assert home_key(home.parent / "elsewhere.md", anchors.homes) is None
+    assert outside_home_key(home / ".claude" / "CLAUDE.md", anchors) == "~/.claude/CLAUDE.md"
+    assert outside_home_key(written / ".claude" / "CLAUDE.md", anchors) == "~/.claude/CLAUDE.md"
+    assert outside_home_key(home.parent / "elsewhere.md", anchors) is None
 
 
 def test_a_finding_in_the_home_folder_is_named_with_a_tilde(aliased_home: tuple[Path, Path], tmp_path: Path) -> None:
     home, _written = aliased_home
     anchors = RunContext().home().anchors(tmp_path / "project")
     assert path_key(str(home / ".claude" / "CLAUDE.md"), anchors) == "~/.claude/CLAUDE.md"
-    assert short_path(str(home / ".claude" / "CLAUDE.md"), anchors.homes) == "~/.claude/CLAUDE.md"
+    assert short_path(str(home / ".claude" / "CLAUDE.md"), anchors) == "~/.claude/CLAUDE.md"
 
 
 def test_a_link_keeps_its_name_under_the_resolved_folder_spelling(aliased: tuple[Path, Path]) -> None:

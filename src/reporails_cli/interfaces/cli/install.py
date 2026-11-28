@@ -459,7 +459,7 @@ def install(
     )
 
     here = Path.cwd().resolve()
-    if project and here == RunContext().home().anchors(here).home:
+    if project and here == RunContext().home().user_home_spellings[0]:
         console.print("[red]Error:[/red] --project needs a project folder; run it inside one, not the home folder.")
         raise typer.Exit(2)
 

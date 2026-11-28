@@ -19,6 +19,7 @@ from reporails_cli.core.discovery.walk import list_dir
 from reporails_cli.core.lint.harness_models import _FIXTURE_EXCLUDES
 from reporails_cli.core.lint.regex.compiler import is_own_check
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue, as_str
+from reporails_cli.core.platform.dto.agent_read import AgentRead
 from reporails_cli.core.platform.dto.lint import RuleInfo, parent_rule_id
 from reporails_cli.core.platform.dto.models import (
     Check,
@@ -35,27 +36,13 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def load_agent_config(
-    agent: str,
-    config_path: Path,
-    documents: Iterable[Mapping[str, JsonValue]],
-    excludes: list[str],
-) -> tuple[list[FileTypeDeclaration], list[str]]:
-    """Read the file types of an agent config and return (file_types, excludes).
-
-    Args:
-        agent: Agent name (e.g., "claude").
-        config_path: Where the agent's `config.yml` is expected.
-        documents: The agent's `config.yml` mappings the file types are read from.
-        excludes: The exclude patterns the agent's config declares.
-
-    Returns:
-        Tuple of (file_type declarations, exclude_patterns); both empty when `config_path` does not exist.
-    """
-    if not config_path.exists():
-        logger.warning("Agent config not found: %s", config_path)
+def load_agent_config(read: AgentRead) -> tuple[list[FileTypeDeclaration], list[str]]:
+    """The file types and the exclude patterns of the agent config `read` holds, as (file_types, excludes); both
+    empty when its config path does not exist."""
+    if not read.config_path.exists():
+        logger.warning("Agent config not found: %s", read.config_path)
         return [], []
-    return load_file_types(documents, agent), excludes
+    return load_file_types(read.documents, read.agent), list(read.excludes)
 
 
 def _classify_fixture(

@@ -51,7 +51,7 @@ def _record(firing: HookFiring) -> EventRecord:
 
 
 def _unfired(records: list[EventRecord], frame: Frame) -> list[str]:
-    entries = hook_sources(RunContext().claude().hooks_switch(frame.root), records, [], frame)
+    entries = hook_sources(RunContext().claude().hooks_switch(frame.anchors.root), records, [], frame)
     return [e.name for e in entries if isinstance(e.detail, HookDetail) and not e.detail.firing_count]
 
 
@@ -118,7 +118,7 @@ def test_firings_without_a_time_never_read_as_never_fired(tmp_path: Path) -> Non
     records, _ = read_transcript(RunContext().now(), "claude", session, TranscriptCursor())
     assert [r.hook.command for r in records if r.hook] == ["./bash.sh"]
     frame = _declare(tmp_path / "p", {"PreToolUse": [_group("Bash", "./bash.sh")]})
-    sources = hook_sources(RunContext().claude().hooks_switch(frame.root), records, [], frame)
+    sources = hook_sources(RunContext().claude().hooks_switch(frame.anchors.root), records, [], frame)
     details = [e.detail for e in sources if isinstance(e.detail, HookDetail)]
     assert [d.firing_count for d in details] == [1]
     assert all("never" not in d.status for d in details)
@@ -127,7 +127,7 @@ def test_firings_without_a_time_never_read_as_never_fired(tmp_path: Path) -> Non
 
 def test_an_earlier_session_firing_naming_no_command_settles_every_handler_it_selects(tmp_path: Path) -> None:
     frame = _declare(tmp_path, {"PreToolUse": [_group("Bash", "./bash.sh"), _group("Edit", "./edit.sh")]})
-    entries = hook_sources(RunContext().claude().hooks_switch(frame.root), [], [], frame)
+    entries = hook_sources(RunContext().claude().hooks_switch(frame.anchors.root), [], [], frame)
     earlier = EarlierFirings(False, (EarlierFiring("old", TIME, 1.0, _firing("PreToolUse:Bash", "PreToolUse", None)),))
     settled = [
         e.name.endswith("bash.sh")

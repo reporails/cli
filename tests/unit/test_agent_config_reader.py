@@ -144,6 +144,20 @@ def test_a_broken_agent_config_warns_on_every_read(tmp_path: Path, caplog: pytes
     assert len(_skips(caplog)) == 2
 
 
+def test_display_names_fall_back_to_the_agent_id_when_the_config_has_no_name(tmp_path: Path) -> None:
+    _write(tmp_path, GOOD.encode())
+    folder = RulesFolder(lambda: tmp_path)
+    assert folder.display_names(["claude", "missing"]) == {"claude": "Claude", "missing": "missing"}
+
+
+def test_an_agent_read_holds_the_path_documents_and_excludes_of_one_agent(tmp_path: Path) -> None:
+    path = _write(tmp_path, (GOOD + "excludes: ['vendor/**']\n").encode())
+    read = RulesFolder(lambda: tmp_path / "other").agent_read("claude", tmp_path)
+    assert (read.agent, read.config_path) == ("claude", path)
+    assert [doc["prefix"] for doc in read.documents] == ["CLA"]
+    assert read.excludes == ("vendor/**",)
+
+
 def test_the_agent_config_mapping_cannot_be_modified(tmp_path: Path) -> None:
     data = read_agent_config(_write(tmp_path, GOOD.encode()))
     assert data is not None

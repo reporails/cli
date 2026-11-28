@@ -172,11 +172,11 @@ def _render_detail_cta(has_api_key: bool) -> None:
 def _render_cross_file_coordinates(
     has_api_key: bool,
     coordinates: tuple[CrossFileCoordinate, ...],
-    homes: tuple[Path, ...],
+    anchors: PathAnchors,
     sev_icons: dict[str, str],
     verbose: bool = False,
 ) -> None:
-    """Render the cross-file coordinates section (free tier); `homes` spells the home folder.
+    """Render the cross-file coordinates section (free tier); `anchors` spells the home folder.
 
     Only `repetition` and `overlap` coordinates reach here \u2014 `merge_results`
     drops `conflict` entries. A run names the pairs with the highest counts and counts
@@ -190,8 +190,8 @@ def _render_cross_file_coordinates(
     for coord in named:
         icon = sev_icons.get("warning", "\u25cf")
         s = "s" if coord.count != 1 else ""
-        short_1 = short_path(coord.file_1, homes)
-        short_2 = short_path(coord.file_2, homes)
+        short_1 = short_path(coord.file_1, anchors)
+        short_2 = short_path(coord.file_2, anchors)
         console.print(f"  {icon}  {short_1} \u2194 {short_2} \u2014 {coord.count} {coord.finding_type}{s}")
     if hidden:
         console.print(f"  [dim]{more_pairs_line(hidden)}[/dim]")
@@ -511,7 +511,7 @@ def _render_findings_and_scorecard(
     )
     _render_file_groups(groups, ctx)
     _render_cross_file_coordinates(
-        run.has_api_key(), result.cross_file_coordinates, anchors.homes, ctx.sev_icons, flags.verbose
+        run.has_api_key(), result.cross_file_coordinates, anchors, ctx.sev_icons, flags.verbose
     )
 
     item_health = None

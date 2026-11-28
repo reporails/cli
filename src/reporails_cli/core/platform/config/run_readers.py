@@ -3,7 +3,7 @@ it, the capability data, the config file paths and the config files read once pe
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 
 from reporails_cli.core.platform.config.bootstrap import (
@@ -26,6 +26,7 @@ from reporails_cli.core.platform.config.config import (
 )
 from reporails_cli.core.platform.config.vocabulary import load_capability_vocabulary
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue
+from reporails_cli.core.platform.dto.agent_read import AgentRead
 from reporails_cli.core.platform.dto.lexicon import CapabilityVocabulary
 from reporails_cli.core.platform.dto.results import AgentConfig, GlobalConfig, ProjectConfig
 
@@ -71,6 +72,11 @@ class RulesFolder:
         every call."""
         return tuple(iter_agent_configs(rules_dir))
 
+    def agent_folders(self, roots: Iterable[Path]) -> dict[Path, list[Path]]:
+        """The agent folders (each holding a readable `config.yml`) under each of `roots`, in path order; read on
+        every call."""
+        return {root: [folder for folder, _ in self.configs_under(root)] for root in roots}
+
     def file_type_documents(
         self, agent: str, rules_paths: Sequence[Path] | None = None
     ) -> Iterator[Mapping[str, JsonValue]]:
@@ -82,6 +88,21 @@ class RulesFolder:
             document = read_agent_config(path)
             if document is not None:
                 yield document
+
+    def agent_read(self, agent: str, rules_dir: Path) -> AgentRead:
+        """What is read for `agent`'s config under `rules_dir`: its config path, its file-type documents (from
+        `rules_dir`, then the rules root) and the excludes it declares. Read on every call."""
+        config_path = self.config_path(agent, rules_dir)
+        return AgentRead(
+            agent=agent,
+            config_path=config_path,
+            documents=tuple(self.file_type_documents(agent, [rules_dir])),
+            excludes=tuple(self.config_at(config_path).excludes),
+        )
+
+    def display_names(self, agents: Iterable[str]) -> dict[str, str]:
+        """Each of `agents` mapped to the name its config gives it, else the agent id."""
+        return {agent: self.config(agent).name or agent for agent in agents}
 
     def bundled_file_type_documents(self) -> Iterator[Mapping[str, JsonValue]]:
         """The top-level mapping of every readable `*/config.yml` in the rules folder that ships with the package,

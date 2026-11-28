@@ -21,7 +21,7 @@ from reporails_cli.core.platform.dto.discovery import RunExclusions
 from reporails_cli.core.platform.dto.lint import parent_rule_id
 from reporails_cli.core.platform.dto.models import Check, ClassifiedFile, FileMatch, Rule, Violation
 from reporails_cli.core.platform.policy.matching import match_files
-from reporails_cli.core.platform.utils.utils import home_key
+from reporails_cli.core.platform.utils.utils import outside_home_key
 
 if TYPE_CHECKING:
     from reporails_cli.core.platform.config.run_context import RunContext
@@ -252,7 +252,7 @@ def _classified_display(cf: ClassifiedFile, anchors: PathAnchors | None) -> str:
     except ValueError:
         pass
     if cf.properties.get("precedence") == "user" and cf.path.is_absolute():
-        under_home = home_key(cf.path, anchors.homes)
+        under_home = outside_home_key(cf.path, anchors)
         if under_home is not None:
             return under_home
     return cf.path.name

@@ -26,7 +26,7 @@ from reporails_cli.core.platform.dto.hooks import HookConfig
 from reporails_cli.core.platform.dto.results import DetectedFeatures, HookEntry, ProjectConfig
 from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.utils.hook_config import hook_sites, read_hook_config
-from reporails_cli.core.platform.utils.utils import home_key, is_rooted_pattern, matches_any_glob, path_key
+from reporails_cli.core.platform.utils.utils import is_rooted_pattern, matches_any_glob, path_key, under_anchors
 
 logger = logging.getLogger(__name__)
 
@@ -250,7 +250,7 @@ def _hook_file_label(path: Path, anchors: PathAnchors) -> str:
     """A hook file as shown to the user: project-relative, `~/`-relative in the home folder, else absolute. The
     root of `anchors` is the resolved project root."""
     resolved = safe_resolve(path)
-    if resolved.is_relative_to(anchors.root) or home_key(resolved, anchors.homes) is not None:
+    if under_anchors(resolved, anchors):
         return path_key(resolved.as_posix(), anchors)
     return path.as_posix()
 

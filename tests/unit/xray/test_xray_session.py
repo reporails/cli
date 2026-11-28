@@ -792,7 +792,7 @@ def test_the_settings_files_are_read_once_for_a_view_however_many_hook_configs_i
         return real_read(path, strict=strict)
 
     monkeypatch.setattr(claude_settings, "_read_json", counting)
-    sources = hook_sources(RunContext().claude().hooks_switch(frame.root), [], [], frame)
+    sources = hook_sources(RunContext().claude().hooks_switch(frame.anchors.root), [], [], frame)
     declared = [e for e in sources if isinstance(e.detail, HookDetail)]
     assert len(declared) == 3
     assert reads and max(reads.values()) == 1

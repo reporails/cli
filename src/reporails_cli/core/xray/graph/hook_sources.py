@@ -93,7 +93,7 @@ def _declared_hooks(
     """Each hook handler the hook configs declare: the listed hook config files and the settings files, each read
     once; `turned_off` names, for the file a hook is declared in, the settings file that turns hooks off."""
     found: list[DeclaredHook] = []
-    for path, real, config in _hook_configs(artifacts, frame.root, frame.expand_user, frame.settings_files):
+    for path, real, config in _hook_configs(artifacts, frame.anchors.root, frame.expand_user, frame.settings_files):
         wire = path_key(path, frame.anchors)
         plugin = _plugin_root(real)
         off = turned_off(real)
@@ -151,7 +151,7 @@ def _recovery(item: DeclaredHook, reason: CannotFire | None, frame: Frame) -> st
     if reason == "all_hooks_off":
         return None if item.hooks_off is None else f"disableAllHooks is true in {item.hooks_off}; set it to false there"
     plugin = Path(item.plugin_root) if item.plugin_root else None
-    found = hook_script(item.command, frame.root, frame.expand_user, plugin)
+    found = hook_script(item.command, frame.anchors.root, frame.expand_user, plugin)
     if found is None:
         return None
     path = found[0]
@@ -189,7 +189,7 @@ def _reason(item: DeclaredHook, frame: Frame) -> CannotFire | None:
     if item.hooks_off is not None:
         return "all_hooks_off"
     return cannot_fire(
-        item.command, frame.root, frame.expand_user, Path(item.plugin_root) if item.plugin_root else None
+        item.command, frame.anchors.root, frame.expand_user, Path(item.plugin_root) if item.plugin_root else None
     )
 
 
@@ -286,7 +286,7 @@ def _unfired_sources(declared: Sequence[DeclaredHook], ran: set[int], frame: Fra
             continue
         label = f"{item.event}:{item.matcher}" if item.matcher else item.event
         script = hook_script(
-            item.command, frame.root, frame.expand_user, Path(item.plugin_root) if item.plugin_root else None
+            item.command, frame.anchors.root, frame.expand_user, Path(item.plugin_root) if item.plugin_root else None
         )
         label = f"{label} \u00b7 {script[0].name if script else item.command.split()[0]}"
         source_id = f"hook:declared:{item.handler}"

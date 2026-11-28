@@ -77,7 +77,7 @@ def _emit_unlisted_files(
     that each is checked on its own, and scored unless the run is offline; files
     of another project are told to run the check in that project's folder. One file is named, several are counted.
     Under json/github the diagnosis owns stdout, so the notice goes to stderr."""
-    loader = (run.rules().config(agent).name or agent) if agent else "any agent in this project"
+    loader = run.rules().display_names([agent])[agent] if agent else "any agent in this project"
     checked = "checked" if run.environment().offline else "checked and scored"
     if root == run_folder and len(files) == 1:
         spelling = next((p for p in own_name_spellings(files[0]) if p.is_relative_to(root)), files[0])
@@ -107,7 +107,7 @@ def _emit_target_report(state: CheckState) -> None:
     if state.targets.output_format in MACHINE_READABLE_CHECK_FORMATS:
         return
     unevaluated = state.targets.unevaluated
-    names = {t.agent: state.run.rules().config(t.agent).name or t.agent for t in unevaluated if t.agent}
+    names = state.run.rules().display_names(t.agent for t in unevaluated if t.agent)
     lines = [n.text for n in state.targets.notices] + unevaluated_target_lines(unevaluated, names)
     for line in lines:
         console.print(f"[yellow]{escape_markup(line)}[/yellow]", soft_wrap=True)

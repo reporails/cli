@@ -123,7 +123,7 @@ def test_friendly_name_uses_parent_dir_when_present() -> None:
 @pytest.mark.subsys_cli_ux
 def test_short_path_ignores_uppercase_non_md_component() -> None:
     # `and`->`or` would slice at the uppercase non-.md "Foo/" component.
-    assert short_path("Foo/bar.txt", _ANCHORS.homes) == "bar.txt"
+    assert short_path("Foo/bar.txt", _ANCHORS) == "bar.txt"
 
 
 # --- index_atoms_by_norm_path: memo `is None` gate (L322) ------------------

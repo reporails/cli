@@ -98,6 +98,138 @@ FILE_OWNERS: dict[str, str] = {
     "platform/utils/version.py": "installed distribution metadata",
 }
 
+
+# ---- the direct file I/O detector (ast only) -----------------------------------------------
+
+_CONTENT_ATTRS = {"open", "read_text", "read_bytes", "write_text", "write_bytes"}
+_TREE_ATTRS = {"mkdir", "unlink", "rmdir", "touch", "rename", "symlink_to", "hardlink_to", "chmod"}
+_LISTING_ATTRS = {"iterdir", "glob", "rglob", "walk"}
+_IO_ATTRS = _CONTENT_ATTRS | _TREE_ATTRS | _LISTING_ATTRS
+_PATH_CLASSES = {"Path", "PurePath", "PosixPath", "WindowsPath"}
+# Attribute names that are a filesystem method on any object; `open`, `glob`, `walk` and `replace` are
+# also plain data or str attributes, so they count as a reference only on a `Path` class.
+_UNAMBIGUOUS_ATTRS = _IO_ATTRS - {"open", "glob", "walk"}
+_OS_CONTENT = {"open", "read", "write", "fdopen"}
+_OS_TREE = {
+    "replace", "rename", "remove", "unlink", "mkdir", "makedirs", "rmdir", "link", "symlink",
+    "chmod", "fchmod", "utime", "truncate", "removedirs",
+}  # fmt: skip
+_OS_LISTING = {"scandir", "listdir", "walk", "fwalk"}
+_MODULE_FUNCS: dict[str, set[str] | None] = {  # None = every function of the module
+    "os": _OS_CONTENT | _OS_TREE | _OS_LISTING,
+    "io": {"open", "FileIO", "open_code"},
+    "glob": {"glob", "iglob"},
+    # stdlib readers and writers handed a path
+    "zipfile": {"ZipFile"},
+    "tarfile": {"open", "TarFile"},
+    "shelve": {"open"},
+    "dbm": {"open"},
+    "sqlite3": {"connect"},
+    "gzip": {"open", "GzipFile"},
+    "bz2": {"open", "BZ2File"},
+    "lzma": {"open", "LZMAFile"},
+    "codecs": {"open"},
+    "fileinput": {"input", "FileInput"},
+    "mmap": {"mmap"},
+    "shutil": None,
+    "tempfile": None,
+}
+# Metadata probes read no content and change nothing; `probe_lines` reports them apart from `file_io_calls`.
+_PROBE_ATTRS = {"exists", "stat", "is_file", "is_dir", "resolve", "iterdir"}
+
+
+def module_names(tree: ast.Module, module: str) -> set[str]:
+    """The local names `module` is bound to: `import m`, `import m as x`, `import m.sub` (binds `m`)."""
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Import):
+            continue
+        for alias in node.names:
+            if alias.name == module:
+                names.add(alias.asname or module)
+            elif alias.name.startswith(f"{module}.") and not alias.asname:
+                names.add(module)
+    return names
+
+
+def _is_io(module: str, name: str) -> bool:
+    funcs = _MODULE_FUNCS[module]
+    return funcs is None or name in funcs
+
+
+def _from_imported(tree: ast.Module) -> dict[str, str]:
+    """Local name -> `module.func` for each file-I/O function imported by name from a watched module."""
+    return {
+        alias.asname or alias.name: f"{node.module}.{alias.name}"
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.module in _MODULE_FUNCS and node.level == 0
+        for alias in node.names
+        if _is_io(node.module, alias.name)
+    }
+
+
+def _attribute_label(func: ast.Attribute, call: ast.Call, aliases: dict[str, set[str]]) -> str | None:
+    """The label of a method or module-attribute call that touches the filesystem, else None."""
+    base = func.value
+    for mod, names in aliases.items():
+        if isinstance(base, ast.Name) and base.id in names:
+            return f"{mod}.{func.attr}" if _is_io(mod, func.attr) else None
+    if func.attr in _IO_ATTRS:
+        return f".{func.attr}"
+    if func.attr == "replace" and len(call.args) == 1 and not call.keywords:
+        return ".replace"
+    return None
+
+
+def _reference_label(node: ast.AST, aliases: dict[str, set[str]], from_names: dict[str, str]) -> str | None:
+    """The label of a file-I/O callable referenced as a value (not called here), else None.
+
+    `map(Path.read_text, ps)`, `_o = open`, `f = p.read_bytes`, `map(os.listdir, ps)`, `Z = zipfile.ZipFile`.
+    """
+    if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+        return "open" if node.id == "open" else from_names.get(node.id)
+    if not isinstance(node, ast.Attribute):
+        return None
+    base = node.value
+    for mod, names in aliases.items():
+        if isinstance(base, ast.Name) and base.id in names:
+            return f"{mod}.{node.attr}" if _is_io(mod, node.attr) else None
+    on_path_class = isinstance(base, ast.Name) and base.id in _PATH_CLASSES
+    if node.attr in _UNAMBIGUOUS_ATTRS or (on_path_class and (node.attr in _IO_ATTRS or node.attr == "replace")):
+        return f".{node.attr}"
+    return None
+
+
+def file_io_calls(tree: ast.Module) -> list[tuple[int, str]]:
+    """Every (line, label) of a detected file-I/O call, or reference to a file-I/O callable, in a module."""
+    aliases = {mod: module_names(tree, mod) for mod in _MODULE_FUNCS}
+    from_names = _from_imported(tree)
+    called = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
+    out: list[tuple[int, str]] = []
+    for node in ast.walk(tree):
+        label: str | None = None
+        if isinstance(node, ast.Call):
+            func = node.func
+            if isinstance(func, ast.Name):
+                label = "open" if func.id == "open" else from_names.get(func.id)
+            elif isinstance(func, ast.Attribute):
+                label = _attribute_label(func, node, aliases)
+        elif id(node) not in called and (ref := _reference_label(node, aliases, from_names)):
+            label = f"{ref} (reference)"
+        if label:
+            out.append((getattr(node, "lineno", 0), label))
+    return out
+
+
+def probe_lines(tree: ast.Module) -> list[int]:
+    """The lines of a metadata-probe call (`exists`, `stat`, `is_file`, `is_dir`, `resolve`, `iterdir`)."""
+    return [
+        node.lineno
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in _PROBE_ATTRS
+    ]
+
+
 _WHOLESALE_FUNCS = {
     "dataclasses.asdict",
     "dataclasses.astuple",
@@ -471,6 +603,7 @@ class Function:
     node: FunctionNode
     owner: TypeInfo | None
     calls: frozenset[str]
+    direct_io: bool
 
     def params(self) -> list[tuple[str, Type]]:
         """(name, declared type) of each parameter, `self` / `cls` left out."""
@@ -510,6 +643,7 @@ def package_functions(typed: TypedBuild, pkg_root: Path) -> list[Function]:
         pyast = ast.parse(xpath.read_text(encoding="utf-8"))
         index = _ast_functions(pyast)
         calls_at = _positions(pyast)[1]
+        io_lines = {line for line, _ in file_io_calls(pyast)} | set(probe_lines(pyast))
         for _, ctx_node in top_contexts(tree):
             for func in methods(ctx_node):
                 qual = func.fullname.removeprefix(f"{modname}.")
@@ -523,7 +657,8 @@ def package_functions(typed: TypedBuild, pkg_root: Path) -> list[Function]:
                     if pos in calls_at and (target := definition_name(expr, typed.types))
                 )
                 owner = None if func.info is FUNC_NO_INFO else func.info
-                out.append(Function(modname, rel, qual, func, node, owner, calls))
+                direct = any(node.lineno <= line <= (node.end_lineno or node.lineno) for line in io_lines)
+                out.append(Function(modname, rel, qual, func, node, owner, calls, direct))
     return out
 
 
@@ -550,16 +685,12 @@ def _unplain(typ: Type, own: set[str], run_name: str, aliases: frozenset[str] = 
     return isinstance(proper, TypeType) and _unplain(proper.item, own, run_name, aliases)
 
 
-def _io_modules(pkg: str) -> tuple[set[str], tuple[str, ...]]:
-    owners = {f"{pkg}.core.{rel.removesuffix('.py').replace('/', '.')}" for rel in FILE_OWNERS}
-    layers = (f"{pkg}.core.platform.adapters", f"{pkg}.core.platform.config")
-    return owners, layers
-
-
 def io_functions(functions: list[Function], pkg: str) -> set[str]:
-    """Fullnames of functions that do I/O: defined in a file-I/O owner, an adapter or config module, calling a
-    port method, or calling (through resolved targets, constructors included) any function that does."""
-    owners, layers = _io_modules(pkg)
+    """Fullnames of functions that do I/O: a direct file-I/O call or metadata probe in the body, a definition in
+    an adapter or config module, a call of a port method or a run-context method, or a call (through resolved
+    targets, constructors included) of any function that does."""
+    layers = (f"{pkg}.core.platform.adapters", f"{pkg}.core.platform.config")
+    run_name = f"{pkg}.core.platform.config.run_context.RunContext"
     own = {f.module for f in functions}
     by_name = {f.func.fullname: f for f in functions}
     init_of: dict[str, list[str]] = defaultdict(list)
@@ -570,12 +701,14 @@ def io_functions(functions: list[Function], pkg: str) -> set[str]:
     seed: set[str] = set()
     for fn in functions:
         name = fn.func.fullname
-        if fn.module in owners or fn.module.startswith(tuple(f"{p}." for p in layers)) or fn.module in layers:
+        if fn.direct_io or fn.module.startswith(tuple(f"{p}." for p in layers)) or fn.module in layers:
             seed.add(name)
         for target in fn.calls:
             callee = by_name.get(target)
-            if callee is not None and callee.owner is not None and callee.owner.is_protocol and callee.module in own:
-                seed.add(name)
+            if callee is not None and callee.owner is not None and callee.module in own:
+                port_or_run = callee.owner.is_protocol or callee.owner.fullname == run_name
+                if port_or_run:
+                    seed.add(name)
             for resolved in [target, *init_of.get(target, [])]:
                 callers[resolved].add(name)
     io = set(seed)
@@ -588,23 +721,32 @@ def io_functions(functions: list[Function], pkg: str) -> set[str]:
     return io
 
 
-def movable_counts(typed: TypedBuild, pkg_root: Path) -> tuple[Counter[str], Counter[str]]:
-    """Per node: (functions, movable functions). Movable = a module-level function or static method whose
-    parameters are all plain values (no run context, port Protocol or callable) and that does no I/O."""
+def movable_functions(typed: TypedBuild, pkg_root: Path) -> tuple[list[Function], set[str]]:
+    """(the module-level functions and static methods, the fullnames of those that are movable). Movable = all
+    parameters are plain values (no run context, port Protocol or callable) and the function does no I/O."""
     pkg = pkg_root.name
     functions = package_functions(typed, pkg_root)
     own = {f.module for f in functions}
     run_name = f"{pkg}.core.platform.config.run_context.RunContext"
     io = io_functions(functions, pkg)
+    eligible = [fn for fn in functions if fn.owner is None or fn.func.is_static]
+    movable = {
+        fn.func.fullname
+        for fn in eligible
+        if fn.func.fullname not in io and not any(_unplain(t, own, run_name) for _, t in fn.params())
+    }
+    return eligible, movable
+
+
+def movable_counts(typed: TypedBuild, pkg_root: Path) -> tuple[Counter[str], Counter[str]]:
+    """Per node: (functions, movable functions), as `movable_functions` defines them."""
+    eligible, movable_names = movable_functions(typed, pkg_root)
     total: Counter[str] = Counter()
     movable: Counter[str] = Counter()
-    for fn in functions:
-        if fn.owner is not None and not fn.func.is_static:
-            continue
+    for fn in eligible:
         node_name = ig.node_of(fn.module) or "(root)"
         total[node_name] += 1
-        plain = not any(_unplain(t, own, run_name) for _, t in fn.params())
-        if plain and fn.func.fullname not in io:
+        if fn.func.fullname in movable_names:
             movable[node_name] += 1
     return total, movable
 

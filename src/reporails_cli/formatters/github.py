@@ -117,7 +117,7 @@ def format_combined_annotations(
         f"::warning title=reporails::{escape_workflow_data(line)}"
         for line in unevaluated_target_lines(
             targets.unevaluated,
-            {t.agent: run.rules().config(t.agent).name or t.agent for t in targets.unevaluated if t.agent},
+            run.rules().display_names(t.agent for t in targets.unevaluated if t.agent),
         )
     )
     for f in result.findings:

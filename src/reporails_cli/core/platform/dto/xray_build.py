@@ -57,11 +57,6 @@ class Frame:
     # ("" for the main session).
     summaries: Mapping[str, Mapping[str, SummarySpan]] = field(default_factory=dict)
 
-    @property
-    def root(self) -> Path:
-        """The project root."""
-        return self.anchors.root
-
 
 @dataclass(frozen=True)
 class WorkflowReading:

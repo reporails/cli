@@ -452,7 +452,7 @@ def apply_rule_set(
     result: CombinedResult,
     resolved: Collection[str],
     known: Collection[str],
-    anchors: PathAnchors | None = None,
+    anchors: PathAnchors,
 ) -> CombinedResult:
     """Return `result` without the findings of a rule the run does not report.
 

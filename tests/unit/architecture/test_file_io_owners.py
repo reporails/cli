@@ -42,7 +42,8 @@ The floor checks which module a call is in, not what the call touches: file I/O 
 `FILE_OWNERS` is not checked against that owner's file family. Owners do I/O by design, and the
 `FILE_OWNERS` value is documentation, not a constraint.
 
-No exception list beyond the owner table. The scanners take the source files and their root, so the
+The detector (`file_io_calls`) lives in `scripts/call_shape.py` beside the owner table. No exception list
+beyond the owner table. The scanners take the source files and their root, so the
 planted tests below run the same code on tmp files.
 """
 
@@ -55,52 +56,16 @@ from pathlib import Path
 
 import pytest
 
-from tests.unit.architecture._module_aliases import module_names
-
 pytestmark = pytest.mark.architecture
 
 ROOT = Path(__file__).resolve().parent.parent.parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from call_shape import FILE_OWNERS  # noqa: E402
+from call_shape import FILE_OWNERS, file_io_calls  # noqa: E402
 
 SRC = ROOT / "src" / "reporails_cli"
 CORE = SRC / "core"
 ADAPTERS = "platform/adapters/"
-
-_CONTENT_ATTRS = {"open", "read_text", "read_bytes", "write_text", "write_bytes"}
-_TREE_ATTRS = {"mkdir", "unlink", "rmdir", "touch", "rename", "symlink_to", "hardlink_to", "chmod"}
-_LISTING_ATTRS = {"iterdir", "glob", "rglob", "walk"}
-_ATTRS = _CONTENT_ATTRS | _TREE_ATTRS | _LISTING_ATTRS
-_PATH_CLASSES = {"Path", "PurePath", "PosixPath", "WindowsPath"}
-# Attribute names that are a filesystem method on any object; `open`, `glob`, `walk` and `replace` are
-# also plain data or str attributes, so they count as a reference only on a `Path` class.
-_UNAMBIGUOUS_ATTRS = _ATTRS - {"open", "glob", "walk"}
-_OS_CONTENT = {"open", "read", "write", "fdopen"}
-_OS_TREE = {
-    "replace", "rename", "remove", "unlink", "mkdir", "makedirs", "rmdir", "link", "symlink",
-    "chmod", "fchmod", "utime", "truncate", "removedirs",
-}  # fmt: skip
-_OS_LISTING = {"scandir", "listdir", "walk", "fwalk"}
-_MODULE_FUNCS: dict[str, set[str] | None] = {  # None = every function of the module
-    "os": _OS_CONTENT | _OS_TREE | _OS_LISTING,
-    "io": {"open", "FileIO", "open_code"},
-    "glob": {"glob", "iglob"},
-    # stdlib readers and writers handed a path
-    "zipfile": {"ZipFile"},
-    "tarfile": {"open", "TarFile"},
-    "shelve": {"open"},
-    "dbm": {"open"},
-    "sqlite3": {"connect"},
-    "gzip": {"open", "GzipFile"},
-    "bz2": {"open", "BZ2File"},
-    "lzma": {"open", "LZMAFile"},
-    "codecs": {"open"},
-    "fileinput": {"input", "FileInput"},
-    "mmap": {"mmap"},
-    "shutil": None,
-    "tempfile": None,
-}
 
 
 @dataclass(frozen=True)
@@ -109,75 +74,6 @@ class Violation:
 
     rule: str
     detail: str
-
-
-def _is_io(module: str, name: str) -> bool:
-    funcs = _MODULE_FUNCS[module]
-    return funcs is None or name in funcs
-
-
-def _from_imported(tree: ast.Module) -> dict[str, str]:
-    """Local name -> `module.func` for each file-I/O function imported by name from a watched module."""
-    return {
-        alias.asname or alias.name: f"{node.module}.{alias.name}"
-        for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom) and node.module in _MODULE_FUNCS and node.level == 0
-        for alias in node.names
-        if _is_io(node.module, alias.name)
-    }
-
-
-def _attribute_label(func: ast.Attribute, call: ast.Call, aliases: dict[str, set[str]]) -> str | None:
-    """The label of a method or module-attribute call that touches the filesystem, else None."""
-    base = func.value
-    for mod, names in aliases.items():
-        if isinstance(base, ast.Name) and base.id in names:
-            return f"{mod}.{func.attr}" if _is_io(mod, func.attr) else None
-    if func.attr in _ATTRS:
-        return f".{func.attr}"
-    if func.attr == "replace" and len(call.args) == 1 and not call.keywords:
-        return ".replace"
-    return None
-
-
-def _reference_label(node: ast.AST, aliases: dict[str, set[str]], from_names: dict[str, str]) -> str | None:
-    """The label of a file-I/O callable referenced as a value (not called here), else None.
-
-    `map(Path.read_text, ps)`, `_o = open`, `f = p.read_bytes`, `map(os.listdir, ps)`, `Z = zipfile.ZipFile`.
-    """
-    if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
-        return "open" if node.id == "open" else from_names.get(node.id)
-    if not isinstance(node, ast.Attribute):
-        return None
-    base = node.value
-    for mod, names in aliases.items():
-        if isinstance(base, ast.Name) and base.id in names:
-            return f"{mod}.{node.attr}" if _is_io(mod, node.attr) else None
-    on_path_class = isinstance(base, ast.Name) and base.id in _PATH_CLASSES
-    if node.attr in _UNAMBIGUOUS_ATTRS or (on_path_class and (node.attr in _ATTRS or node.attr == "replace")):
-        return f".{node.attr}"
-    return None
-
-
-def file_io_calls(tree: ast.Module) -> list[tuple[int, str]]:
-    """Every (line, label) of a detected file-I/O call, or reference to a file-I/O callable, in a module."""
-    aliases = {mod: module_names(tree, mod) for mod in _MODULE_FUNCS}
-    from_names = _from_imported(tree)
-    called = {id(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
-    out: list[tuple[int, str]] = []
-    for node in ast.walk(tree):
-        label: str | None = None
-        if isinstance(node, ast.Call):
-            func = node.func
-            if isinstance(func, ast.Name):
-                label = "open" if func.id == "open" else from_names.get(func.id)
-            elif isinstance(func, ast.Attribute):
-                label = _attribute_label(func, node, aliases)
-        elif id(node) not in called and (ref := _reference_label(node, aliases, from_names)):
-            label = f"{ref} (reference)"
-        if label:
-            out.append((getattr(node, "lineno", 0), label))
-    return out
 
 
 def _rel(path: Path, root: Path) -> str:

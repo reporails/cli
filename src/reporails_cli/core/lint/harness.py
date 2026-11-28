@@ -537,20 +537,11 @@ def run_harness(
     prefix_map = _build_prefix_to_agent_map(run.rules().configs_under(rules_root))
     agent_cache: dict[str, tuple[list[FileTypeDeclaration], list[str]]] = {}
     for agent_name in {agent} | set(prefix_map.values()):
-        config_path = run.rules().config_path(agent_name, rules_root)
-        agent_cache[agent_name] = load_agent_config(
-            agent_name,
-            config_path,
-            run.rules().file_type_documents(agent_name, [rules_root]),
-            run.rules().config_at(config_path).excludes,
-        )
+        agent_cache[agent_name] = load_agent_config(run.rules().agent_read(agent_name, rules_root))
     default_file_types, default_excludes = agent_cache[agent]
 
     rules, selected = _discover_and_select(
-        {
-            root: [folder for folder, _ in run.rules().configs_under(root)]
-            for root in [rules_root, *(package_roots or [])]
-        },
+        run.rules().agent_folders([rules_root, *(package_roots or [])]),
         filter_path,
         filter_rule,
         default_excludes,

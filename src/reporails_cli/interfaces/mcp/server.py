@@ -371,7 +371,7 @@ async def validate_reply(
         if not has_text_view(payload, full=bool(full)):
             return _result(payload)
         state = validate_states.setdefault(state_key(key, folder.root, target_tokens(targets)), CircuitState())
-        names = {agent: run.rules().config(agent).name or agent for agent in get_known_agents(run)}
+        names = run.rules().display_names(get_known_agents(run))
         return _text_result(render_text_view(names, unseen_notices(payload, state.shown_notices)))
 
 

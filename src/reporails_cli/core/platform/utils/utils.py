@@ -265,13 +265,24 @@ def spell_home(home: Path) -> tuple[Path, ...]:
     return _spelled(str(home))
 
 
-def home_key(path: Path, homes: tuple[Path, ...]) -> str | None:
-    """`path` as `~/` and its `/`-separated path under the home folder, whichever way the home is spelled in
-    `homes`; None when it is not under it."""
+def _home_key(path: Path, homes: tuple[Path, ...]) -> str | None:
     for spelling in homes:
         if path.is_relative_to(spelling):
             return "~/" + path.relative_to(spelling).as_posix()
     return None
+
+
+def outside_home_key(path: Path, anchors: PathAnchors) -> str | None:
+    """`path` as `~/` and its `/`-separated path under the home folder, whichever way the home is spelled in
+    `anchors`; None when it is not under it, or when it sits in the project (the project wins)."""
+    if path.is_relative_to(anchors.root):
+        return None
+    return _home_key(path, anchors.homes)
+
+
+def under_anchors(path: Path, anchors: PathAnchors) -> bool:
+    """Whether `path` sits under the project root or the home folder of `anchors`."""
+    return path.is_relative_to(anchors.root) or _home_key(path, anchors.homes) is not None
 
 
 def path_key(path: str, anchors: PathAnchors | None) -> str:
@@ -288,7 +299,7 @@ def path_key(path: str, anchors: PathAnchors | None) -> str:
     if anchors is None:
         return p.as_posix()
     if p.is_absolute() and not p.is_relative_to(anchors.root):
-        return home_key(p, anchors.homes) or p.as_posix()
+        return outside_home_key(p, anchors) or p.as_posix()
     return (anchors.root / p).relative_to(anchors.root).as_posix()
 
 

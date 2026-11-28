@@ -290,7 +290,7 @@ class TestCrossFileCoordinatesPlural:
         coord = SimpleNamespace(count=2, file_1="a.md", file_2="b.md", finding_type="repetition")
         result = SimpleNamespace(cross_file_coordinates=(coord,))
         with display.console.capture() as cap:
-            _render_cross_file_coordinates(False, result.cross_file_coordinates, _ANCHORS.homes, get_sev_icons(True))
+            _render_cross_file_coordinates(False, result.cross_file_coordinates, _ANCHORS, get_sev_icons(True))
         # count=2 -> "repetitions"; `!= -> ==` drops the plural to "repetition".
         assert "repetitions" in cap.get()  # kills L136 `!= -> ==`
 
@@ -300,7 +300,7 @@ class TestCrossFileCoordinatesPlural:
         coord = SimpleNamespace(count=1, file_1="a.md", file_2="b.md", finding_type="repetition")
         result = SimpleNamespace(cross_file_coordinates=(coord,))
         with display.console.capture() as cap:
-            _render_cross_file_coordinates(False, result.cross_file_coordinates, _ANCHORS.homes, get_sev_icons(True))
+            _render_cross_file_coordinates(False, result.cross_file_coordinates, _ANCHORS, get_sev_icons(True))
         out = cap.get()
         assert "1 repetition" in out and "1 repetitions" not in out
 
@@ -317,7 +317,7 @@ class TestDetailCta:
         coord = SimpleNamespace(count=2, file_1="a.md", file_2="b.md", finding_type="repetition")
         result = SimpleNamespace(cross_file_coordinates=(coord,))
         with display.console.capture() as cap:
-            _render_cross_file_coordinates(False, result.cross_file_coordinates, _ANCHORS.homes, get_sev_icons(True))
+            _render_cross_file_coordinates(False, result.cross_file_coordinates, _ANCHORS, get_sev_icons(True))
         out = cap.get()
         assert "ails login" in out
         assert "reporails.com/account" not in out
@@ -328,7 +328,7 @@ class TestDetailCta:
         coord = SimpleNamespace(count=2, file_1="a.md", file_2="b.md", finding_type="repetition")
         result = SimpleNamespace(cross_file_coordinates=(coord,))
         with display.console.capture() as cap:
-            _render_cross_file_coordinates(True, result.cross_file_coordinates, _ANCHORS.homes, get_sev_icons(True))
+            _render_cross_file_coordinates(True, result.cross_file_coordinates, _ANCHORS, get_sev_icons(True))
         out = cap.get()
         assert "Upgrade to Pro" in out
         assert "reporails.com/account" in out
@@ -766,9 +766,7 @@ class TestCrossFileListIsCapped:
     @pytest.mark.subsys_cli_ux
     def test_names_the_highest_counts_and_counts_the_rest(self) -> None:
         with display.console.capture() as cap:
-            _render_cross_file_coordinates(
-                False, self._result(6).cross_file_coordinates, _ANCHORS.homes, get_sev_icons(True)
-            )
+            _render_cross_file_coordinates(False, self._result(6).cross_file_coordinates, _ANCHORS, get_sev_icons(True))
         out = cap.get()
         assert out.count("↔") == 3
         assert "a5.md" in out and "a4.md" in out and "a3.md" in out  # counts 6, 5, 4
@@ -781,7 +779,7 @@ class TestCrossFileListIsCapped:
     def test_verbose_names_every_pair(self) -> None:
         with display.console.capture() as cap:
             _render_cross_file_coordinates(
-                False, self._result(6).cross_file_coordinates, _ANCHORS.homes, get_sev_icons(True), verbose=True
+                False, self._result(6).cross_file_coordinates, _ANCHORS, get_sev_icons(True), verbose=True
             )
         out = cap.get()
         assert out.count("↔") == 6

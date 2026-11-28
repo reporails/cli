@@ -60,8 +60,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-
-from tests.unit.architecture._module_aliases import module_names
+from call_shape import module_names
 
 pytestmark = pytest.mark.architecture
 
@@ -384,7 +383,7 @@ def _containers(tree: ast.Module, records: frozenset[str]) -> dict[str, tuple[in
     return found
 
 
-def _module_aliases(tree: ast.Module, dotted: str, rel: str) -> set[str]:
+def _import_aliases(tree: ast.Module, dotted: str, rel: str) -> set[str]:
     """The local names the module `dotted` is bound to in the file `rel`."""
     names = module_names(tree, dotted)
     here = _dotted(rel).split(".")
@@ -457,7 +456,7 @@ def state_violations(sources: list[Path], root: Path, records: frozenset[str] = 
             for other, other_tree in trees.items():
                 if name not in mutated_names[other]:
                     continue
-                aliases = _module_aliases(other_tree, dotted, other)
+                aliases = _import_aliases(other_tree, dotted, other)
                 if any(
                     _hits(target, name, other == rel, aliases) and (path_annotated or in_path_fn)
                     for target, in_path_fn in mutations[other]
