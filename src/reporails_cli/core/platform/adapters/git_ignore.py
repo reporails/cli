@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -15,6 +16,8 @@ logger = logging.getLogger(__name__)
 _TIMEOUT = 30.0
 # `git check-ignore` exits 0 when it listed an ignored path and 1 when none of the paths is ignored.
 _ANSWERED = (0, 1)
+# git names the one path it refuses (a path inside a submodule) and answers for none of the batch.
+_REFUSED = re.compile(r"^fatal: Pathspec '(.+)' is in submodule", re.MULTILINE)
 
 
 def git_check_ignore() -> GitIgnored:
@@ -47,21 +50,29 @@ def git_check_ignore() -> GitIgnored:
 
 
 def _query(root: Path, names: list[str]) -> set[str]:
-    """The `names` (relative to `root`) git lists as ignored, one process for all of them."""
-    if not names:
-        return set()
-    result = run_program(
-        ["git", "check-ignore", "-z", "--stdin"],
-        timeout=_TIMEOUT,
-        cwd=root,
-        stdin_text="".join(f"{name}\0" for name in names),
-    )
-    if result is None:
-        return set()
-    if result.returncode not in _ANSWERED:
-        logger.warning("git check-ignore failed (%s): %s", result.returncode, result.stderr.strip())
-        return set()
-    return {name for name in result.stdout.split("\0") if name}
+    """The `names` (relative to `root`) git lists as ignored, one process for all of them.
+
+    A path git refuses to answer about (one inside a submodule) is left out and the rest asked again, so it
+    costs only itself.
+    """
+    remaining = list(names)
+    while remaining:
+        result = run_program(
+            ["git", "check-ignore", "-z", "--stdin"],
+            timeout=_TIMEOUT,
+            cwd=root,
+            stdin_text="".join(f"{name}\0" for name in remaining),
+        )
+        if result is None:
+            return set()
+        if result.returncode in _ANSWERED:
+            return {name for name in result.stdout.split("\0") if name}
+        refused = _REFUSED.search(result.stderr)
+        if refused is None or refused.group(1) not in remaining:
+            logger.warning("git check-ignore failed (%s): %s", result.returncode, result.stderr.strip())
+            return set()
+        remaining.remove(refused.group(1))
+    return set()
 
 
 def _resolved_inside_root(root: Path, path: Path) -> Path | None:

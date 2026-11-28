@@ -106,3 +106,46 @@ def test_a_file_behind_a_linked_folder_into_an_ignored_folder_is_ignored(tmp_pat
     (root / "link").symlink_to(root / "shared", target_is_directory=True)
 
     assert git_check_ignore()(root, [root / "link" / "x.md", root / "two.md"]) == {root / "link" / "x.md"}
+
+
+def _git(*args: str) -> None:
+    subprocess.run(
+        ["git", "-c", "protocol.file.allow=always", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+        check=True,
+        capture_output=True,
+    )
+
+
+def test_a_project_inside_another_repository_is_asked_in_its_own_repository(tmp_path: Path) -> None:
+    outer = tmp_path / "outer"
+    inner = outer / "tmp" / "proj"
+    inner.mkdir(parents=True)
+    (outer / ".gitignore").write_text("tmp/\n")
+    (inner / "CLAUDE.md").write_text("x\n")
+    (inner / "kept.md").write_text("x\n")
+    (inner / ".gitignore").write_text("kept.md\n")
+    _git("init", "-q", str(outer))
+    _git("init", "-q", str(inner))
+
+    assert git_check_ignore()(inner, [inner / "CLAUDE.md", inner / "kept.md"]) == {inner / "kept.md"}
+
+
+def test_a_path_inside_a_submodule_costs_only_that_path(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    library = tmp_path / "library"
+    library.mkdir()
+    (library / "CLAUDE.md").write_text("x\n")
+    _git("init", "-q", str(library))
+    _git("-C", str(library), "add", "CLAUDE.md")
+    _git("-C", str(library), "commit", "-q", "-m", "x")
+    root = tmp_path / "proj"
+    (root / "pkg").mkdir(parents=True)
+    (root / "pkg" / "CLAUDE.md").write_text("x\n")
+    (root / ".gitignore").write_text("pkg/\n")
+    _git("init", "-q", str(root))
+    _git("-C", str(root), "submodule", "add", "-q", str(library), "sub")
+
+    with caplog.at_level("WARNING"):
+        ignored = git_check_ignore()(root, [root / "sub" / "CLAUDE.md", root / "pkg" / "CLAUDE.md"])
+
+    assert ignored == {root / "pkg" / "CLAUDE.md"}
+    assert caplog.records == []
