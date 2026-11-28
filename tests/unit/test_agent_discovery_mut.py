@@ -323,7 +323,7 @@ def test_excluding_the_main_instruction_file_keeps_the_rule_files_through_the_pi
         detect_agents(RunContext(), tmp_path),
         tmp_path,
         parse_run_exclusions(tmp_path, (), ("CLAUDE.md",)),
-        (),
+        named_as_given=(),
     )
     files = get_all_instruction_files(RunContext(), tmp_path, filtered)
     assert rule in files
@@ -343,7 +343,7 @@ def test_rule_only_claude_project_keeps_its_rule_file_under_a_no_op_exclusion(tm
     def checked(exclude_dirs: list[str] | None) -> list[Path]:
         exclusions = parse_run_exclusions(tmp_path, exclude_dirs or (), ())
         _, _, _, filtered = resolve_agent_filters(
-            RunContext(), "claude", detect_agents(RunContext(), tmp_path), tmp_path, exclusions, ()
+            RunContext(), "claude", detect_agents(RunContext(), tmp_path), tmp_path, exclusions, named_as_given=()
         )
         return get_all_instruction_files(RunContext(), tmp_path, filtered)
 

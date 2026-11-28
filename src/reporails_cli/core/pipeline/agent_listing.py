@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Iterable
 from pathlib import Path
 
 from reporails_cli.core.classify import classify_files, load_file_types
 from reporails_cli.core.discovery.agent_config import categorize_file_type
 from reporails_cli.core.discovery.agents import detect_agents, get_known_agents
+from reporails_cli.core.discovery.exclusions import leaves_out
 from reporails_cli.core.discovery.project_root import agent_dir_names
-from reporails_cli.core.discovery.walk import own_name_spellings, safe_resolve
+from reporails_cli.core.discovery.walk import is_markdown_file, own_name_spellings, safe_resolve
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.discovery import DetectedAgent
+from reporails_cli.core.platform.dto.discovery import DetectedAgent, RunExclusions
 
 
 def claimed_by_other(run: RunContext, path: Path, agent: str, target: Path) -> bool:
@@ -152,3 +154,89 @@ def _classified_kind(run: RunContext, path: Path, agent: str, target: Path) -> s
     if bucket == "config":
         return "config_files"
     return "instruction_files"
+
+
+def place_named(
+    run: RunContext,
+    filtered: list[DetectedAgent],
+    detected: list[DetectedAgent],
+    exclusions: RunExclusions,
+    as_given: dict[Path, Path],
+    *,
+    effective_agent: str,
+    target: Path,
+    explicit: bool,
+) -> list[DetectedAgent]:
+    """`filtered` plus the named files no directory walk listed: a user pattern leaves them out, or no agent loads them.
+
+    Such a file (its folder pruned from the detection walk by a configured folder) goes to the
+    agent that listed it in ``detected``, else to the effective agent under the list its file type
+    maps to. With an explicit agent, a file another agent lists is not placed, nor is an unlisted
+    file only another agent's file types classify: those files are not part of the run. A named
+    file that is not markdown and no user pattern matches is not added. Lists are copied before they grow.
+    """
+
+    wanted = _unlisted_named(filtered, exclusions)
+    if not wanted:
+        return filtered
+    listed = by_resolved_path(detected)
+    out = [
+        DetectedAgent(
+            a.agent_type, list(a.instruction_files), list(a.config_files), list(a.rule_files), a.detected_directories
+        )
+        for a in filtered
+    ]
+    for path in wanted:
+        found = listed.get(path) or _placement(
+            run, path, as_given.get(path, path), effective_agent=effective_agent, target=target, explicit=explicit
+        )
+        if found is not None and not (explicit and found[0] != effective_agent):
+            _append_file(run, out, *found)
+    return out
+
+
+def _placement(
+    run: RunContext, path: Path, given: Path, *, effective_agent: str, target: Path, explicit: bool
+) -> tuple[str, str, Path] | None:
+    """`(agent id, list name, path)` for the named file `path` (written `given`) no agent lists, None when it is not
+    part of the run. An unpinned file no run agent classifies goes to the known agent that lists it."""
+
+    kind = kind_of(run, path, effective_agent, target)
+    if kind is None and explicit and claimed_by_other(run, path, effective_agent, target):
+        return None
+    owner = effective_agent
+    if kind is None and not explicit:
+        owner = listing_agent(run, given, get_known_agents(run), target) or effective_agent
+        kind = kind_of(run, given, owner, target)
+    return owner, kind or "instruction_files", path
+
+
+def _unlisted_named(filtered: list[DetectedAgent], exclusions: RunExclusions) -> list[Path]:
+    """The named paths `filtered` does not hold: those a user pattern matches, and the markdown files."""
+
+    if not exclusions.named:
+        return []
+    bare = dataclasses.replace(exclusions, named=frozenset())
+    held = set(by_resolved_path(filtered))
+    return sorted(p for p in exclusions.named if p not in held and (is_markdown_file(p) or leaves_out(bare, p)))
+
+
+def _append_file(run: RunContext, agents: list[DetectedAgent], owner: str, kind: str, path: Path) -> None:
+    """Add `path` to the `kind` list of the agent `owner`, adding that agent when it is absent."""
+
+    holder = next((a for a in agents if a.agent_type.id == owner), None)
+    known = get_known_agents(run)
+    if holder is None and owner in known:
+        holder = DetectedAgent(known[owner])
+        agents.append(holder)
+    if holder is not None:
+        getattr(holder, kind).append(path)
+
+
+def by_resolved_path(agents: list[DetectedAgent]) -> dict[Path, tuple[str, str, Path]]:
+    """Each file the agents list, keyed by its resolved path: `(agent id, list name, path as listed)`."""
+
+    return {safe_resolve(f): (a.agent_type.id, k, f) for a in agents for k in _KINDS for f in getattr(a, k)}
+
+
+_KINDS = ("instruction_files", "rule_files", "config_files")
