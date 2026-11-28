@@ -53,7 +53,9 @@ def _resolved_agent(project: Path) -> str:
     from reporails_cli.core.pipeline.mapping import resolve_agent_filters
 
     detected = detect_agents(RunContext(), project)
-    agent, _assumed, _mixed, _filtered = resolve_agent_filters(RunContext(), "", detected, project, None)
+    agent, _assumed, _mixed, _filtered = resolve_agent_filters(
+        RunContext(), "", detected, project, None, named_as_given=()
+    )
     return agent
 
 

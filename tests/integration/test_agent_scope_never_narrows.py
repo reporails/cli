@@ -93,6 +93,7 @@ def test_scope_equals_the_full_union_never_narrowed_by_distinctiveness(
         detected,
         project,
         load_run_exclusions(RunContext().project_config(project), project),
+        named_as_given=(),
     )
     scope = get_all_instruction_files(RunContext(), project, agents=filtered)
 

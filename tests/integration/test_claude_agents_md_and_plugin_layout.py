@@ -104,7 +104,9 @@ def _resolution(project: Path) -> tuple[str, bool, dict[str, str], set[str]]:
     from reporails_cli.core.pipeline.mapping import resolve_agent_filters
 
     detected = detect_agents(RunContext(), project)
-    effective, _assumed, mixed, filtered = resolve_agent_filters(RunContext(), "", detected, project)
+    effective, _assumed, mixed, filtered = resolve_agent_filters(
+        RunContext(), "", detected, project, None, named_as_given=()
+    )
     owners = {
         Path(p).relative_to(project).as_posix(): o for p, o in partition_by_native_owner(filtered, project).items()
     }
