@@ -73,7 +73,7 @@ def _snippets() -> list[tuple[str, ast.Module]]:
         for shell in _shell_texts(path):
             for block in _python_blocks(shell):
                 if f"from {PACKAGE}" in block:
-                    out += [(str(path.relative_to(ROOT)), tree) for tree in _with_nested(block)]
+                    out += [(path.relative_to(ROOT).as_posix(), tree) for tree in _with_nested(block)]
     return out
 
 
