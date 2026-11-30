@@ -397,13 +397,19 @@ def server_reachable(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("AILS_OFFLINE", raising=False)
 
 
-def ails_client(base_url: str, *, tier: str | None = None, api_key: str | None = None) -> Any:
-    """An `AilsClient` built with the server URL set in the environment, as a user sets it."""
-    from reporails_cli.core.platform.adapters.api_client import AilsClient
+def ails_client(base_url: str, *, tier: str | None = None, api_key: str | None = None, credential: Any = None) -> Any:
+    """An `AilsClient` built with the server URL set in the environment, as a user sets it.
 
+    `api_key` is a sign-in issued by the website at `base_url`, so it may go there; pass `credential` for any other.
+    """
+    from reporails_cli.core.platform.adapters.api_client import AilsClient
+    from reporails_cli.core.platform.dto.sign_in import Credential
+
+    if credential is None and api_key:
+        credential = Credential(api_key, base_url, "sign-in")
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("AILS_SERVER_URL", base_url)
-        return AilsClient(tier or "free", api_key=api_key)
+        return AilsClient(tier or "free", credential)
 
 
 def rules_from_checks(yml_paths: list[Path]) -> list[Rule]:

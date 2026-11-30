@@ -10,8 +10,9 @@ The model version is independent of the CLI version: a CLI upgrade that keeps
 ``MODEL_VERSION`` reuses the cached set, and bumping it fetches into a fresh cache dir.
 
 The download needs no account — from the default host, overridable to a
-mirror via ``AILS_MODEL_URL`` without a code change. A signed-in user's API key goes to
-the default host only, never to a mirror. Every functional file is verified against a
+mirror via ``AILS_MODEL_URL`` without a code change. A signed-in user's key goes only where
+it may be sent; a mirror it may not go to stops the download with an error naming the
+address. Every functional file is verified against a
 pinned sha256 before it enters the cache, so the host is trusted for availability only. A
 first run with no reachable host raises a clear :class:`ModelFetchError` rather than
 leaving a partial or HTML-interstitial artifact in the cache. ``AILS_MODEL_OFFLINE=1``
@@ -28,7 +29,7 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -44,6 +45,7 @@ from reporails_cli.core.mapper.model_manifest import (
     cache_models_dir,
     models_present,
 )
+from reporails_cli.core.platform.contract.errors import CredentialNotSentError
 from reporails_cli.core.platform.contract.http_get import HttpGet, HttpReply
 
 if TYPE_CHECKING:
@@ -52,9 +54,8 @@ if TYPE_CHECKING:
 
 # ─── Host ───────────────────────────────────────────────────
 
-# Default host: ``<base>/<asset>`` with the base below. Overridable to any
-# flat-keyed host (a mirror or internal cache) via ``AILS_MODEL_URL``.
-_DEFAULT_BASE = "https://models.reporails.com/{version}"
+# Default host: ``<base>/<asset>``. Overridable to any flat-keyed host (a mirror or
+# internal cache) via ``AILS_MODEL_URL``.
 _ENV_URL = "AILS_MODEL_URL"
 
 # Set to a truthy value to never download: only a model already on disk is used.
@@ -279,22 +280,21 @@ def cache_damaged(cache_dir: Path, version: str = MODEL_VERSION) -> bool:
 # ─── URL builder ──────────────────────────────────────────────────────
 
 
-def _base_url(model_url: str, version: str) -> str:
-    """Resolved host base URL: the `model_url` host override if set, else the default host."""
-    if model_url:
-        return model_url.rstrip("/")
-    return _DEFAULT_BASE.format(version=version)
+def _base_url(env: RunEnvironment, version: str) -> str:
+    """The model download address: the `AILS_MODEL_URL` override, else the default host's folder for `version`."""
+    return env.model_url.rstrip("/") or f"{env.default_model_url}/{version}"
 
 
-def _auth_headers(server_api_key: str | None, base: str, version: str) -> dict[str, str]:
-    """The user's API key as a bearer header when *base* is the default host.
+def _auth_headers(key_for: Callable[[str], str], base: str) -> dict[str, str]:
+    """The credential as a bearer header for *base*; empty when there is none.
 
-    Empty for any other base — a mirror never receives the key — and when no
-    key applies (none set, or one for a non-default diagnostics server).
+    Raises `ModelFetchError` when `key_for` refuses *base*, before anything is downloaded.
     """
-    if base != _DEFAULT_BASE.format(version=version):
-        return {}
-    return {"Authorization": f"Bearer {server_api_key}"} if server_api_key else {}
+    try:
+        key = key_for(base)
+    except CredentialNotSentError as exc:
+        raise ModelFetchError(str(exc)) from exc
+    return {"Authorization": f"Bearer {key}"} if key else {}
 
 
 def asset_name(rel: str) -> str:
@@ -393,7 +393,8 @@ def _download_all(root: Path, version: str, fetch: HttpGet, run: RunContext, *, 
     though *root* looks complete by size — a same-size content corruption the presence
     check cannot see, which is exactly what a forced repair is fixing.
     """
-    base = _base_url(run.environment().model_url, version)
+    base = _base_url(run.environment(), version)
+    headers = _auth_headers(run.api_key_for, base)
     total = len(FETCH_RELPATHS)
     parent = root.parent
     staging: Path | None = None
@@ -408,7 +409,6 @@ def _download_all(root: Path, version: str, fetch: HttpGet, run: RunContext, *, 
         if run.environment().in_github_actions:
             _print(_CI_CACHE_HINT)
         staging = Path(tempfile.mkdtemp(prefix=f".{version}.staging.", dir=parent))
-        headers = _auth_headers(run.server_api_key(), base, version)
         for i, rel in enumerate(FETCH_RELPATHS, start=1):
             if rel in kept:
                 _print(f"  [{i}/{total}] {rel} (kept)")

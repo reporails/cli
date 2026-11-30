@@ -159,7 +159,7 @@ def _flow_server_lint(state: CheckState, spinner: Status | None) -> None:
         response = offline_reply()
     else:
         local, structural_required = lint_request_local(state.run, _assemble_inputs(state))
-        response = AilsClient(state.run.tier(), state.run.diagnostics_api_key()).lint(
+        response = AilsClient(state.run.tier(), state.run.credential()).lint(
             state.pipeline.ruleset_map,
             local,
             structural_required,

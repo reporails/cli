@@ -84,7 +84,7 @@ The first run needs network access. If it cannot reach the download host, `ails 
 export AILS_MODEL_URL="https://mirror.example.com/reporails-model"
 ```
 
-`AILS_MODEL_URL` is the base URL; Reporails appends each model file's name to it, flattening any `/` in the file's own path to `__`, so a mirror serves one flat directory. To build one, run a check once on a machine that can reach the default host, then copy every file under `~/.reporails/cache/models/<version>/` to the mirror, naming each file by its path inside that folder with every `/` replaced by `__`. Unset, the model downloads from `https://models.reporails.com` — allow that host through a firewall or proxy for the first run. When you are signed in (`ails login` or `AILS_API_KEY`), that download carries your API key; the key is never sent to an `AILS_MODEL_URL` host.
+`AILS_MODEL_URL` is the base URL; Reporails appends each model file's name to it, flattening any `/` in the file's own path to `__`, so a mirror serves one flat directory. To build one, run a check once on a machine that can reach the default host, then copy every file under `~/.reporails/cache/models/<version>/` to the mirror, naming each file by its path inside that folder with every `/` replaced by `__`. Unset, the model downloads from `https://models.reporails.com` — allow that host through a firewall or proxy for the first run. When you are signed in (`ails login` or `AILS_API_KEY`), that download carries your API key. While you are signed in, an `AILS_MODEL_URL` host that your sign-in may not be sent to (see [Authentication](#authentication)) stops the download with an error naming it.
 
 To never download, set `AILS_MODEL_OFFLINE=1` (any value except 0, false, no or off turns it on). Reporails then uses a model already on disk and, without one, runs without the content checks.
 
@@ -384,6 +384,8 @@ ails logout       # sign this machine out
 The page also opens when your coding agent runs `ails login`, for example from the plugin's heal. When `BROWSER` is set, that is the browser it uses, which is how remote editors and containers open the page on your own machine. In CI it never opens.
 
 The sign-in is stored in `~/.reporails/credentials.yml` (`chmod 0600` on POSIX; Windows logs a warning, secure the file manually). When `AILS_API_KEY` is set, it is used instead of the sign-in.
+
+A sign-in goes only to the website it came from, that website's own service (a reporails.com sign-in reaches `https://api.reporails.com` and `https://models.reporails.com`) and this machine (`localhost`, `127.0.0.1`, `::1`); `AILS_API_KEY` counts as a reporails.com key. If `AILS_SERVER_URL`, `AILS_PLATFORM_URL` or `AILS_MODEL_URL` names anywhere else, the command stops before sending anything and names the address: unset the setting, or run `ails logout` then `ails login` at the website that serves it. A sign-in made before 0.6.10 records no website and is not sent anywhere: run `ails login` once to sign in again.
 
 For CI, create an API key on [reporails.com/account](https://reporails.com/account) and add it to your CI provider's secret store. `AILS_API_KEY` is the environment variable the CLI reads, so a job that runs `ails` directly must export the key under that name. Without it the run is anonymous. A GitHub Actions job using the `npm` package:
 

@@ -34,6 +34,24 @@ def _run_main(capsys, monkeypatch, payload: dict) -> dict[str, str]:
     return dict(line.split("=", 1) for line in out.strip().splitlines())
 
 
+class TestCredentialNotSent:
+    @pytest.mark.unit
+    @pytest.mark.subsys_diagnostic
+    def test_credential_not_sent_error_reads_as_its_own_result(self, capsys, monkeypatch):
+        payload = {"error": "credential_not_sent", "message": "key not sent to http://192.0.2.1:9"}
+        out = _run_main(capsys, monkeypatch, payload)
+        assert out["_RESULT"] == "credential-not-sent"
+        assert out["_SERVER_REASON"] == "credential_not_sent"
+        assert out["_SCORE"] == ""
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_diagnostic
+    def test_other_errors_stay_server_unavailable(self, capsys, monkeypatch):
+        out = _run_main(capsys, monkeypatch, {"error": "timeout", "message": "x"})
+        assert out["_RESULT"] == "server-unavailable"
+        assert out["_SERVER_REASON"] == "timeout"
+
+
 class TestServerErrorToken:
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic

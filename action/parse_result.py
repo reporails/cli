@@ -2,13 +2,17 @@
 """Parse CombinedResult JSON and emit shell variables for GitHub Actions.
 
 Usage: echo '<json>' | python3 parse_result.py
-Outputs: _SCORE=X.X  _LEVEL=LN  _VIOLATIONS=N  _RESULT=ok|server-unavailable
+Outputs: _SCORE=X.X  _LEVEL=LN  _VIOLATIONS=N  _RESULT=ok|server-unavailable|credential-not-sent
          _SERVER_REASON=<reason-token-or-empty>  _CONTENT_SKIPPED=true|false  (one per line, eval-safe)
 
 When the input is not JSON, or is the service-unreachable error object (a top-level
 `error`), the same lines print with `_SCORE`, `_LEVEL` and `_VIOLATIONS` empty,
 `_RESULT=server-unavailable` and `_SERVER_REASON` set to the error value (or
 `unparsed_output`); the exit code stays 0.
+
+A top-level `error` of `credential_not_sent` (the key may not go to the configured
+server; the step fails naming the refused address) prints `_RESULT=credential-not-sent`
+and `_SERVER_REASON=credential_not_sent` with the same empty score lines.
 
 _CONTENT_SKIPPED is true when the result carries `content_checks_skipped` (no model on
 disk): the score then does not reflect the content checks, so the min-score gate fails.
@@ -38,6 +42,7 @@ import re
 import sys
 
 _TOKEN_RE = re.compile(r"[A-Za-z0-9_]+")
+_CREDENTIAL_NOT_SENT = "credential_not_sent"
 
 
 def _server_error_token(server_error: object) -> str:
@@ -62,6 +67,9 @@ def main() -> None:
         d = json.load(sys.stdin)
     except json.JSONDecodeError:
         _emit("", "", "", "server-unavailable", "unparsed_output", False)
+        return
+    if isinstance(d, dict) and d.get("error") == _CREDENTIAL_NOT_SENT:
+        _emit("", "", "", "credential-not-sent", _CREDENTIAL_NOT_SENT, False)
         return
     if not isinstance(d, dict) or "error" in d:
         # A reply that is not a result: the service-unreachable error object, or other output.

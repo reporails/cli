@@ -68,3 +68,22 @@ def test_unreachable_reply_names_the_server_environment_not_a_flag(monkeypatch: 
     cli = server_gate(RunContext().environment(), "cli", lambda _surface: Handshake("unreachable"))
     assert cli is not None
     assert "--offline" in cli.message
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_cli_ux
+def test_a_credential_that_may_not_be_sent_stops_the_run_and_the_mcp_reply_names_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("AILS_OFFLINE", raising=False)
+    monkeypatch.delenv("AILS_DEV_MODE", raising=False)
+    from reporails_cli.core.pipeline.server_gate import server_gate
+
+    refusal = server_gate(
+        RunContext().environment(), "mcp", lambda _surface: Handshake("not_sent", message="not sent to http://x")
+    )
+    assert refusal == Refusal("credential_not_sent", "not sent to http://x")
+    assert tools.refusal_payload(refusal, RunContext()) == {
+        "error": "credential_not_sent",
+        "message": "not sent to http://x",
+    }

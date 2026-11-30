@@ -25,7 +25,7 @@ from reporails_cli.core.platform.adapters.workflow_wire import deserialize_workf
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.environment import EnvironmentFor
 from reporails_cli.core.platform.contract.http_get import HttpGet
-from reporails_cli.core.platform.dto.diagnostics import FindingItem
+from reporails_cli.core.platform.dto.diagnostics import FindingItem, FunnelError
 from reporails_cli.core.platform.dto.heal import HealOutcome, KeyedResult
 from reporails_cli.core.platform.dto.pipeline import MapStamp, Refusal
 from reporails_cli.core.platform.dto.ports import DaemonTransport, LintService
@@ -249,6 +249,7 @@ def test_check_reports_a_refusal_as_400_and_a_file_as_its_findings(
     class Run:
         scope = SimpleNamespace(scan_root=project)
         result = SimpleNamespace(findings=(finding,))
+        funnel_error = None
 
     monkeypatch.setattr(xray_server, "check_path", lambda path, root, *, lint, run, fetch, daemon, models: Run())
     monkeypatch.setattr(xray_server, "file_findings", lambda findings, file, anchors: tuple(findings))
@@ -1207,3 +1208,25 @@ def test_an_unreadable_project_config_is_answered_in_words_not_a_500(
     )
     assert sent.status_code == 422
     assert "config.yml" in sent.json()["error"]
+
+
+_NOT_SENT = "Your sign-in came from https://reporails.com and is not sent to https://evil.example."
+
+
+def test_check_and_heal_say_a_sign_in_was_not_sent_instead_of_answering_without_the_server(
+    client: TestClient, project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    finding = FindingItem(file="CLAUDE.md", line=3, severity="warning", rule="CORE:C:0053", message="Say it plainly")
+    run = SimpleNamespace(
+        ruleset_map=None,
+        result=SimpleNamespace(findings=(finding,), reply=SimpleNamespace(workflow=None, tier=None), offline=False),
+        funnel_error=FunnelError(error="credential_not_sent", message=_NOT_SENT),
+        scope=SimpleNamespace(scan_root=project, left_out=SimpleNamespace(exclusions=no_exclusions(project))),
+    )
+    for target in ("reporails_cli.interfaces.cli.xray_server.check_path", "reporails_cli.core.heal.apply.check_path"):
+        monkeypatch.setattr(target, lambda path, root, *, lint, run, fetch, daemon, models, fixture=run: fixture)
+    headers = {"X-Xray-Token": TOKEN, "Origin": ORIGIN}
+    checked = client.post("/check", json={"path": "CLAUDE.md"}, headers=headers)
+    assert checked.status_code == 400 and checked.json() == {"error": _NOT_SENT}
+    healed = client.post("/heal", json={"path": "CLAUDE.md"}, headers=headers).json()
+    assert healed["receipt"] == [_NOT_SENT]

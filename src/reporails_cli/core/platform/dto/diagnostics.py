@@ -63,6 +63,8 @@ class Notice:
 RETRYABLE_ERRORS = frozenset({"server_busy", "scoring_timeout", "timeout"})
 # The 401 tokens: the server did not accept the key it was sent.
 AUTH_REJECTED_ERRORS = frozenset({"invalid_api_key", "missing_or_invalid_api_key"})
+# The token of a run whose credential may not go to the server's address; no request was made.
+CREDENTIAL_NOT_SENT = "credential_not_sent"
 # The token of a run that was asked to make no server request; a choice, never a failure.
 OFFLINE_REQUESTED = "offline_requested"
 # Shown instead of "the sign-in ended" when a key made moments ago is rejected.
@@ -79,6 +81,7 @@ KNOWN_ERRORS = frozenset(
         "file_budget_exceeded",
         "scoring_limit_exceeded",
         "project_limit_reached",
+        CREDENTIAL_NOT_SENT,
         *AUTH_REJECTED_ERRORS,
         *RETRYABLE_ERRORS,
     }

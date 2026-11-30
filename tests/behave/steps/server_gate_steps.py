@@ -202,10 +202,12 @@ def step_json_error(context, kind: str, text: str) -> None:
     assert text in body["message"], body
 
 
-@then('the stdout is one "{prefix}" line saying "{text}"')
-def step_github_line(context, prefix: str, text: str) -> None:
+@then('the stdout is a "{prefix}" line saying "{text}" then the json error "{kind}"')
+def step_github_lines(context, prefix: str, text: str, kind: str) -> None:
     lines = context.result.stdout.strip().splitlines()
-    assert len(lines) == 1 and lines[0].startswith(prefix) and text in lines[0], context.result.stdout
+    assert len(lines) == 2 and lines[0].startswith(prefix) and text in lines[0], context.result.stdout
+    body = json.loads(lines[-1])
+    assert body["error"] == kind and text in body["message"], context.result.stdout
 
 
 @then('the MCP reply is the error "{kind}" saying "{text}"')

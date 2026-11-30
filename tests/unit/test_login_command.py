@@ -14,11 +14,14 @@ import yaml
 from typer.testing import CliRunner
 
 from reporails_cli.core.platform.adapters import programs
+from reporails_cli.core.platform.adapters.key_check import check_api_key
 from reporails_cli.core.platform.adapters.sign_in import revoke_sign_in
+from reporails_cli.core.platform.config import api_key, credentials
 from reporails_cli.core.platform.config.credentials import credentials_path, read_credentials
 from reporails_cli.core.platform.contract.errors import PlatformRefusedError, PlatformUnavailableError
+from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.diagnostics import STILL_REACHING_MESSAGE, Notice
-from reporails_cli.core.platform.dto.sign_in import KeyCheck, PollOutcome, SignedIn, SignInGrant
+from reporails_cli.core.platform.dto.sign_in import Credential, KeyCheck, PollOutcome, SignedIn, SignInGrant
 from reporails_cli.interfaces.cli import login_flow
 from reporails_cli.interfaces.cli.main import app
 
@@ -66,13 +69,13 @@ class _Site:
         self.poll_calls += 1
         return self.polls.pop(0) if self.polls else PollOutcome("pending")
 
-    def _revoke(self, site: str, token: str, issuer: str) -> None:
-        self.revoked.append(token)
+    def _revoke(self, site: str, credential: Credential) -> None:
+        self.revoked.append(credential.key)
         if self.revoke_error:
             raise self.revoke_error
 
-    def _check(self, key: str, tier: str) -> KeyCheck:
-        self.checked_keys.append(key)
+    def _check(self, credential: Credential, tier: str) -> KeyCheck:
+        self.checked_keys.append(credential.key)
         return self.check
 
 
@@ -110,7 +113,13 @@ def _store(record: dict[str, str]) -> Path:
     return path
 
 
-_LOGIN_RECORD = {"api_key": "tok-old", "account": "octo", "tier": "free", "signed_in_at": "2026-10-01T00:00:00+00:00"}
+_LOGIN_RECORD = {
+    "api_key": "tok-old",
+    "account": "octo",
+    "tier": "free",
+    "signed_in_at": "2026-10-01T00:00:00+00:00",
+    "site": "https://reporails.com",
+}
 
 
 # --- login: a fresh sign-in -------------------------------------------------
@@ -492,16 +501,38 @@ def test_login_when_the_server_is_unreachable_keeps_the_stored_sign_in(site: _Si
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 def test_login_does_not_send_the_stored_sign_in_to_another_server(site: _Site, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(login_flow, "check_api_key", check_api_key)
+    posts: list[str] = []
+    monkeypatch.setattr(httpx, "post", lambda url, **kw: posts.append(url) or httpx.Response(204))
     monkeypatch.setenv("AILS_SERVER_URL", "http://127.0.0.2:9000")
     _store(_LOGIN_RECORD)
     result = runner.invoke(app, ["login"])
     assert result.exit_code == 0
     assert "Signed in as @octo (Free)" in result.output
     assert "not confirmed" in result.output
-    assert "run `ails logout`, then `ails login`, to sign in again there" in result.output
-    assert site.checked_keys == []
+    assert "http://127.0.0.2:9000" in result.output
+    assert "`ails logout` then `ails login`" in result.output
+    assert posts == []
     assert site.poll_calls == 0
     assert read_credentials()["api_key"] == "tok-old"
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_cli_ux
+def test_login_with_a_sign_in_that_records_no_website_signs_in_again(
+    site: _Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(login_flow, "check_api_key", check_api_key)
+    posts: list[str] = []
+    monkeypatch.setattr(httpx, "post", lambda url, **kw: posts.append(url) or httpx.Response(204))
+    monkeypatch.setenv("AILS_SERVER_URL", "http://localhost:8001")
+    _store({k: v for k, v in _LOGIN_RECORD.items() if k != "site"})
+    site.polls = [_signed_in("pro")]
+    result = runner.invoke(app, ["login"])
+    assert result.exit_code == 0
+    assert "records no website; signing in again" in result.output
+    assert posts == []
+    assert read_credentials()["api_key"] == "tok-new"
 
 
 @pytest.mark.unit
@@ -509,10 +540,18 @@ def test_login_does_not_send_the_stored_sign_in_to_another_server(site: _Site, m
 def test_login_still_confirms_the_stored_sign_in_with_a_loopback_server(
     site: _Site, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(login_flow, "check_api_key", check_api_key)
+    seen: dict[str, str] = {}
+
+    def fake_post(url: str, **kw: object) -> httpx.Response:
+        seen.update(url=url, auth=str(dict(kw["headers"]).get("Authorization")))  # type: ignore[call-overload]
+        return httpx.Response(200, json={"tier": "free"}, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", fake_post)
     monkeypatch.setenv("AILS_SERVER_URL", "http://localhost:8001")
     _store(_LOGIN_RECORD)
     runner.invoke(app, ["login"])
-    assert site.checked_keys == ["tok-old"]
+    assert seen == {"url": "http://localhost:8001/v1/diagnose", "auth": "Bearer tok-old"}
 
 
 # --- logout -----------------------------------------------------------------
@@ -564,35 +603,73 @@ def _real_logout(site: _Site, monkeypatch: pytest.MonkeyPatch, platform: str) ->
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
-def test_logout_does_not_send_the_sign_in_to_a_website_that_did_not_issue_it(
-    site: _Site, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_logout_revokes_at_the_issuer_whatever_platform_url_says(site: _Site, monkeypatch: pytest.MonkeyPatch) -> None:
     posts = _real_logout(site, monkeypatch, "http://127.0.0.2:9000")
     path = _store({**_LOGIN_RECORD, "site": "https://reporails.com"})
     result = runner.invoke(app, ["logout"])
     assert result.exit_code == 0
-    assert posts == []
+    assert posts == ["https://reporails.com/api/auth/logout"]
     assert not path.exists()
-    assert "Logged out on this machine." in result.output
-    assert "not the website it came from; revoke it on reporails.com/account." in result.output
     assert "could not be revoked" not in result.output
 
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
-def test_logout_treats_a_record_without_a_site_as_issued_by_reporails_com(
+def test_logout_that_cannot_reach_the_issuer_names_the_issuer_to_revoke_on(
     site: _Site, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    site.revoke_error = PlatformUnavailableError("down")
+    _store({**_LOGIN_RECORD, "site": "https://reporails.ddev.site"})
+    monkeypatch.setenv("AILS_PLATFORM_URL", "http://localhost:9")
+    result = runner.invoke(app, ["logout"])
+    assert "revoke it on reporails.ddev.site/account." in result.output
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_cli_ux
+def test_login_over_a_sign_in_that_records_no_website_says_the_old_one_stays_active(
+    site: _Site, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(login_flow, "check_api_key", check_api_key)
+    monkeypatch.setattr(httpx, "post", lambda url, **kw: httpx.Response(204))
+    monkeypatch.setenv("AILS_SERVER_URL", "http://localhost:8001")
+    _store({k: v for k, v in _LOGIN_RECORD.items() if k != "site"})
+    site.polls = [_signed_in("pro")]
+    result = runner.invoke(app, ["login"])
+    assert result.exit_code == 0
+    assert result.output.count("stays active until you revoke it on the website it was made at") == 1
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_cli_ux
+@pytest.mark.parametrize("command", ["login", "logout"])
+def test_login_and_logout_read_the_credentials_file_once(
+    site: _Site, monkeypatch: pytest.MonkeyPatch, command: str
+) -> None:
+    reads: list[int] = []
+    real = credentials.load_credentials_record
+
+    def counted() -> JsonObject:
+        reads.append(1)
+        return real()
+
+    for module in (credentials, api_key, login_flow):
+        monkeypatch.setattr(module, "load_credentials_record", counted, raising=False)
+    _store(_LOGIN_RECORD)
+    site.polls = [_signed_in("pro")]
+    runner.invoke(app, [command])
+    assert len(reads) == 1
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_cli_ux
+def test_logout_does_not_send_a_record_without_a_site_anywhere(site: _Site, monkeypatch: pytest.MonkeyPatch) -> None:
     posts = _real_logout(site, monkeypatch, "https://reporails.com")
-    _store(_LOGIN_RECORD)
-    runner.invoke(app, ["logout"])
-    assert posts == ["https://reporails.com/api/auth/logout"]
-    posts.clear()
-    monkeypatch.setenv("AILS_PLATFORM_URL", "http://127.0.0.2:9000")
-    _store(_LOGIN_RECORD)
+    path = _store({k: v for k, v in _LOGIN_RECORD.items() if k != "site"})
     result = runner.invoke(app, ["logout"])
     assert posts == []
-    assert "revoke it on reporails.com/account." in result.output
+    assert not path.exists()
+    assert "The sign-in records no website, so it was not sent to https://reporails.com" in result.output
 
 
 @pytest.mark.unit

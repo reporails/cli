@@ -16,7 +16,12 @@ from reporails_cli.core.pipeline.mapping import map_instruction_files
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.environment import EnvironmentFor
 from reporails_cli.core.platform.contract.http_get import HttpGet
-from reporails_cli.core.platform.dto.diagnostics import AUTH_REJECTED_ERRORS, RemediationWorkflow, tiers_unpaid
+from reporails_cli.core.platform.dto.diagnostics import (
+    AUTH_REJECTED_ERRORS,
+    CREDENTIAL_NOT_SENT,
+    RemediationWorkflow,
+    tiers_unpaid,
+)
 from reporails_cli.core.platform.dto.heal import HealOutcome, KeyedResult, WriteScope
 from reporails_cli.core.platform.dto.pipeline import MapStamp, Refusal
 from reporails_cli.core.platform.dto.ports import DaemonTransport, LintService
@@ -37,7 +42,7 @@ HEAL_NO_FIXES_CODE = "heal_no_fixes"
 def heal_signed_in(has_api_key: bool, error: str | None) -> bool:
     """True when the run has a key and the server did not reject it in this same run (`error` is the
     run's server error token, if any)."""
-    return has_api_key and error not in AUTH_REJECTED_ERRORS
+    return has_api_key and error not in AUTH_REJECTED_ERRORS and error != CREDENTIAL_NOT_SENT
 
 
 def heal_withheld_for_run(
@@ -236,6 +241,8 @@ def heal_one(
     workflow = checked.result.reply.workflow
     if checked.ruleset_map is None or workflow is None:
         error = checked.funnel_error
+        if error is not None and error.error == CREDENTIAL_NOT_SENT:
+            return HealOutcome(None, error.message, checked.scope.scan_root)
         replied = heal_server_replied(
             mapped=checked.ruleset_map is not None, offline=checked.result.offline, rejected=error is not None
         )

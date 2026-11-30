@@ -10,6 +10,7 @@ from unittest.mock import patch
 import httpx
 import pytest
 
+from reporails_cli.core.heal.apply import heal_signed_in
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FunnelError
 from reporails_cli.core.platform.dto.ruleset import FileRecord, RulesetMap, RulesetSummary
@@ -127,6 +128,16 @@ def test_unexpected_500_keeps_the_bug_report_invitation() -> None:
     err = _lint(lambda *a, **k: _Reply(500, {"error": "upstream_error"}))
     assert err.error == "http_error"
     assert "Did you see an error" in _render(err)
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_api
+def test_a_credential_not_sent_shows_its_message_with_no_bug_report_invitation() -> None:
+    err = FunnelError(error="credential_not_sent", message="Your sign-in is not sent to https://evil.example.")
+    out = _render(err)
+    assert "not sent to https://evil.example" in " ".join(out.split())
+    assert "Did you see an error" not in out
+    assert not heal_signed_in(True, err.error)
 
 
 @pytest.mark.unit

@@ -14,11 +14,12 @@ from reporails_cli.core.platform.adapters.api_client import (
     _deserialize_per_file,
 )
 from reporails_cli.core.platform.config import api_key as api_key_mod
-from reporails_cli.core.platform.config.api_key import api_key_from_credentials
+from reporails_cli.core.platform.config.api_key import stored_credential
 from reporails_cli.core.platform.config.bootstrap import get_global_config_path
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.errors import (
     ConfigUnreadableError,
+    CredentialNotSentError,
     CredentialsUnreadableError,
 )
 from reporails_cli.core.platform.dto.diagnostics import LintResponse, LintResult
@@ -70,11 +71,11 @@ class TestFaultDistinction:
     @pytest.mark.unit
     @pytest.mark.subsys_api
     def test_missing_credentials_file_returns_empty(self, monkeypatch: pytest.MonkeyPatch, tmp_path: object) -> None:
-        """Genuine absence (no file) → "" with no raise."""
+        """Genuine absence (no file) → no credential, no raise."""
         from pathlib import Path
 
         monkeypatch.setattr(Path, "home", lambda: tmp_path)
-        assert api_key_from_credentials() == ""
+        assert stored_credential() is None
 
     @pytest.mark.unit
     @pytest.mark.subsys_api
@@ -87,7 +88,7 @@ class TestFaultDistinction:
         creds.write_text("api_key: [unterminated", encoding="utf-8")
         monkeypatch.setattr(Path, "home", lambda: tmp_path)
         with pytest.raises(CredentialsUnreadableError):
-            api_key_from_credentials()
+            stored_credential()
 
     @pytest.mark.unit
     @pytest.mark.subsys_api
@@ -135,15 +136,15 @@ class TestFaultDistinction:
         """A fault reading the credentials → no raise, no key for the diagnostics server, visible WARNING."""
         import logging
 
-        def _raise_creds() -> str:
+        def _raise_creds() -> None:
             raise CredentialsUnreadableError("corrupt")
 
-        monkeypatch.setattr(api_key_mod, "api_key_from_credentials", _raise_creds)
+        monkeypatch.setattr(api_key_mod, "stored_credential", _raise_creds)
 
         with caplog.at_level(logging.WARNING, logger="reporails_cli.core.platform.config.api_key"):
-            key = RunContext().diagnostics_api_key()
+            credential = RunContext().credential()
 
-        assert key is None
+        assert credential is None
         assert any(rec.levelno == logging.WARNING for rec in caplog.records)
 
 
@@ -993,41 +994,57 @@ def test_diagnose_request_dev_mode_uses_tier_header(monkeypatch: pytest.MonkeyPa
     [
         ("https://api.reporails.com", True),
         ("http://localhost:8001", True),
-        ("http://127.0.0.1:8001", True),
+        ("http://127.0.0.1:8787", True),
+        ("http://127.0.0.2:9000", False),
         ("https://staging.example.com", False),
         ("https://localhost.evil.example", False),
         ("https://evil.example/localhost", False),
     ],
 )
-def test_stored_key_goes_only_to_the_default_or_a_loopback_server(
+def test_the_request_carries_the_environment_key_or_stops_naming_the_server(
     monkeypatch: pytest.MonkeyPatch, server: str, sent: bool
 ) -> None:
+    """`AILS_API_KEY` counts as a reporails.com key: a request that may not carry it is not built."""
     monkeypatch.delenv("AILS_DEV_MODE", raising=False)
     monkeypatch.setenv("AILS_API_KEY", "rr_stored")
-    monkeypatch.setenv("AILS_SERVER_URL", server)
-    key = RunContext().diagnostics_api_key()
-    _, headers = ails_client(server, api_key=key).diagnose_request("a/b")
-    assert ("Authorization" in headers) is sent
+    credential = RunContext().credential()
+    for surface in (None, "mcp"):
+        client = ails_client(server, credential=credential)
+        if sent:
+            _, headers = client.diagnose_request("a/b", surface)
+            assert headers["Authorization"] == "Bearer rr_stored"
+            continue
+        with pytest.raises(CredentialNotSentError) as raised:
+            client.diagnose_request("a/b", surface)
+        assert raised.value.destination.startswith(server.split("/", 3)[0] + "//")
+        assert "AILS_API_KEY" in str(raised.value)
 
 
 @pytest.mark.unit
 @pytest.mark.subsys_api
-@pytest.mark.parametrize(
-    ("server", "sent"),
-    [
-        ("https://api.reporails.com", True),
-        ("http://localhost:8001", True),
-        ("http://127.0.0.2:9000", False),
-        ("https://staging.example.com", False),
-    ],
-)
-def test_the_client_attaches_the_key_only_for_the_default_or_a_loopback_server(
-    monkeypatch: pytest.MonkeyPatch, server: str, sent: bool
-) -> None:
-    """The key is withheld at the request itself, whatever key the caller handed the client."""
+def test_a_lint_to_a_server_the_key_may_not_reach_sends_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The lint answers `credential_not_sent` naming the server, and no request is made."""
+    from unittest.mock import patch
+
     monkeypatch.delenv("AILS_DEV_MODE", raising=False)
-    url, headers = ails_client(server, api_key="rr_stored").diagnose_request("a/b")
-    assert url.startswith(server)
-    assert ("Authorization" in headers) is sent
-    _, handshake = ails_client(server, api_key="rr_stored").diagnose_request("a/b", "mcp")
-    assert ("Authorization" in handshake) is sent
+    monkeypatch.setenv("AILS_API_KEY", "rr_stored")
+    client = ails_client("https://staging.example.com", credential=RunContext().credential())
+    with (
+        patch("reporails_cli.core.platform.adapters.api_client.project_payload", return_value=_payload_with_file()),
+        patch("httpx.post") as post,
+    ):
+        response = client.lint(_make_map(), anchors=_ANCHORS)
+    assert response.funnel_error is not None and response.funnel_error.error == "credential_not_sent"
+    assert "https://staging.example.com" in response.funnel_error.message
+    post.assert_not_called()
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_api
+def test_dev_mode_sends_no_key_and_asks_no_owner(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Dev mode names its own tier and never offers the credential, so no server is refused for it."""
+    monkeypatch.setenv("AILS_DEV_MODE", "1")
+    monkeypatch.setenv("AILS_API_KEY", "rr_stored")
+    client = ails_client("https://staging.example.com", credential=RunContext().credential())
+    _, headers = client.diagnose_request("a/b")
+    assert "Authorization" not in headers

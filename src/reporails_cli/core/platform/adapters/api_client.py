@@ -17,13 +17,14 @@ from reporails_cli.core.platform.adapters.notices_wire import NOTICES_HEADER, no
 from reporails_cli.core.platform.adapters.payload import encode_msgpack, mapped_paths, project_local, project_payload
 from reporails_cli.core.platform.adapters.rate_cooldown import active_cooldown, record_cooldown
 from reporails_cli.core.platform.adapters.workflow_wire import deserialize_workflow
-from reporails_cli.core.platform.config.api_key import key_for_host
+from reporails_cli.core.platform.config.api_key import api_key_for
 from reporails_cli.core.platform.config.bootstrap import env_flag, offline_requested
 from reporails_cli.core.platform.config.credentials import (
     refresh_stored_tier,
     signed_in_recently,
 )
-from reporails_cli.core.platform.config.endpoints import DEFAULT_SERVER_URL, server_url
+from reporails_cli.core.platform.config.endpoints import server_url
+from reporails_cli.core.platform.contract.errors import CredentialNotSentError
 from reporails_cli.core.platform.contract.json_value import (
     JsonObject,
     JsonValue,
@@ -34,6 +35,7 @@ from reporails_cli.core.platform.contract.json_value import (
     opt_int,
 )
 from reporails_cli.core.platform.dto.diagnostics import (
+    CREDENTIAL_NOT_SENT,
     DEFAULT_RETRY_AFTER_S,
     OFFLINE_REQUESTED,
     STILL_REACHING_MESSAGE,
@@ -55,7 +57,7 @@ from reporails_cli.core.platform.dto.diagnostics import (
 from reporails_cli.core.platform.dto.models import LocalEntry
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
 from reporails_cli.core.platform.dto.run import PathAnchors
-from reporails_cli.core.platform.dto.sign_in import Surface
+from reporails_cli.core.platform.dto.sign_in import Credential, Surface
 from reporails_cli.core.platform.policy.preflight import parse_error_body, preflight_oversized
 from reporails_cli.core.platform.utils.version import installed_version
 
@@ -102,9 +104,10 @@ class AilsClient:
     the default server. Returns None when the server is unreachable.
     """
 
-    def __init__(self, tier: str, api_key: str | None) -> None:
+    def __init__(self, tier: str, credential: Credential | None) -> None:
         self.base_url = server_url()
-        self.api_key = api_key or ""
+        self.credential = credential
+        self.api_key = credential.key if credential else ""
         self.tier = tier
 
     def lint(
@@ -189,9 +192,8 @@ class AilsClient:
         return replace(err, message=STILL_REACHING_MESSAGE)
 
     def _sent_stored_key(self) -> bool:
-        """True only for a request to the real service that carried the key as its Authorization header."""
-        dev_mode = env_flag("AILS_DEV_MODE")
-        return bool(self.api_key) and not dev_mode and self.base_url == DEFAULT_SERVER_URL
+        """True only for a request that carried the key as its Authorization header."""
+        return bool(self.api_key) and not env_flag("AILS_DEV_MODE")
 
     def _remember_tier(self, tier: str) -> None:
         """Keep the stored tier in step with the tier a server reply named (stored key only)."""
@@ -202,14 +204,14 @@ class AilsClient:
         """The diagnose URL and request headers for this client, for a body of `content_type`.
 
         With a `surface`, the URL is the handshake's and the headers also name that surface.
-        The key rides only to the default server or a loopback host.
+        Dev mode sends no key. Raises `CredentialNotSentError` when the credential may not go to the server.
         """
         base = self.base_url
         ua = _user_agent()
         if env_flag("AILS_DEV_MODE"):
             return f"{base}/diagnose", {"X-Tier": self.tier, "Content-Type": content_type, "User-Agent": ua}
         headers = {"Content-Type": content_type, "User-Agent": ua}
-        key = key_for_host(self.api_key, base, DEFAULT_SERVER_URL)
+        key = api_key_for(base, self.credential)
         if key:
             headers["Authorization"] = f"Bearer {key}"
         if surface is None:
@@ -218,7 +220,10 @@ class AilsClient:
 
     def _post_payload(self, body: bytes) -> LintResponse:
         """Execute the HTTP round-trip; isolated so _lint_remote stays within return-count budget."""
-        url, headers = self.diagnose_request("application/msgpack")
+        try:
+            url, headers = self.diagnose_request("application/msgpack")
+        except CredentialNotSentError as exc:
+            return LintResponse(funnel_error=FunnelError(error=CREDENTIAL_NOT_SENT, message=str(exc)))
         try:
             resp = httpx.post(url, content=body, headers=headers, timeout=_REQUEST_TIMEOUT_S)
             resp.raise_for_status()

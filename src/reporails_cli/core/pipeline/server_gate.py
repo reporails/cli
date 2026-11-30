@@ -40,10 +40,11 @@ def server_gate(environment: RunEnvironment, surface: Surface, handshake: Handsh
         case "refused":
             return Refusal("server_refused", answer.message or _DECLINED_MESSAGE)
         case "rejected":
-            if FunnelError(error=answer.error, message=answer.message).still_reaching:
-                return None
-            return Refusal("server_refused", _REJECTED_MESSAGE)
+            still_reaching = FunnelError(error=answer.error, message=answer.message).still_reaching
+            return None if still_reaching else Refusal("server_refused", _REJECTED_MESSAGE)
         case "unreachable":
             return Refusal("server_unreachable", _UNREACHABLE_MCP_MESSAGE if surface == "mcp" else _UNREACHABLE_MESSAGE)
+        case "not_sent":
+            return Refusal("credential_not_sent", answer.message)
         case "ok" | "no_verdict":
             return None

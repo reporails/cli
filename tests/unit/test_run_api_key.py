@@ -12,6 +12,7 @@ from reporails_cli.core.platform.adapters.key_check import handshake
 from reporails_cli.core.platform.adapters.server_lint import ServerLint
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.run import PathAnchors
+from reporails_cli.core.platform.dto.sign_in import Credential
 from reporails_cli.interfaces.mcp import server
 from tests.fake_models import no_models
 from tests.unit.test_key_check import _FakeGet, _handshake_reply
@@ -21,7 +22,7 @@ from tests.unit.test_notices_carry import _map
 def _sign_in(home: Path, key: str) -> None:
     credentials = home / ".reporails" / "credentials.yml"
     credentials.parent.mkdir(parents=True, exist_ok=True)
-    credentials.write_text(f"api_key: {key}\n", encoding="utf-8")
+    credentials.write_text(f"api_key: {key}\nsite: https://reporails.com\n", encoding="utf-8")
 
 
 @pytest.mark.unit
@@ -38,7 +39,7 @@ def test_handshake_and_lint_request_send_the_key_the_run_memoized(
     run = RunContext()
     assert run.has_api_key() is False
     get = _FakeGet(_handshake_reply(200, {"verdict": "ok"}))
-    handshake("cli", tier=run.tier(), api_key=run.diagnostics_api_key(), fetch=get)
+    handshake("cli", tier=run.tier(), credential=run.credential(), fetch=get)
 
     _sign_in(tmp_path, "rr_signed_in_mid_check")
     with (
@@ -48,7 +49,7 @@ def test_handshake_and_lint_request_send_the_key_the_run_memoized(
         ),
         patch("httpx.post") as post,
     ):
-        ServerLint(run.tier(), run.diagnostics_api_key()).lint(
+        ServerLint(run.tier(), run.credential()).lint(
             _map(), (), 0, anchors=PathAnchors(tmp_path, (tmp_path / "nowhere",))
         )
 
@@ -73,12 +74,12 @@ def test_one_validate_call_answers_signed_in_from_the_credential_its_run_memoize
     )
     reads: list[str] = []
 
-    def credential() -> str:
+    def credential() -> Credential | None:
         reads.append("read")
-        return "rr_first_read" if len(reads) == 1 else ""
+        return Credential("rr_first_read", "https://reporails.com", "sign-in") if len(reads) == 1 else None
 
-    monkeypatch.setattr("reporails_cli.core.platform.config.run_context.resolve_api_key", credential)
-    monkeypatch.setattr("reporails_cli.core.platform.config.api_key.resolve_api_key", credential)
+    monkeypatch.setattr("reporails_cli.core.platform.config.run_context.resolve_credential", credential)
+    monkeypatch.setattr("reporails_cli.core.platform.config.api_key.resolve_credential", credential)
     monkeypatch.setattr(
         server,
         "run_pipeline_for_path",

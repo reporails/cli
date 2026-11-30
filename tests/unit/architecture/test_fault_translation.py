@@ -31,6 +31,9 @@ _FAIL_ON_VIOLATION = True
 _KNOWN_EXCEPTIONS: set[tuple[str, str, str]] = {
     # Legitimate crash-firewall — PlatformError surfaced as a WARNING, session continues anonymous.
     ("src/reporails_cli/core/platform/config/api_key.py", "degrade_on_fault", "PlatformError"),
+    # Legitimate fail-closed reading — a destination that is not an address (a port that is not a number) has
+    # no origin, so the credential owner refuses it with `CredentialNotSentError`; nothing is sent.
+    ("src/reporails_cli/core/platform/config/api_key.py", "_origin", "ValueError"),
     # Legitimate logged-isolation — network / parse faults logged at WARNING, server call degrades.
     ("src/reporails_cli/core/platform/adapters/api_client.py", "_post_payload", "httpx.TimeoutException"),
     ("src/reporails_cli/core/platform/adapters/api_client.py", "_post_payload", "httpx.HTTPStatusError"),

@@ -21,7 +21,7 @@
 
 ### Fixed
 
-- `ails login` and `ails logout` no longer send your stored sign-in to a server set by `AILS_SERVER_URL` other than reporails' own or one on this machine, or sign out at an `AILS_PLATFORM_URL` other than the website the sign-in came from: `ails login` reports the sign-in as not confirmed and says how to sign in again there, and `ails logout` names the website where you can revoke it.
+- Your sign-in goes only to the website it came from, that website's own service and this machine, and an `AILS_API_KEY` counts as a reporails.com key. A check, the MCP `validate` tool, the x-ray page, the model download and `ails login` pointed anywhere else stop before sending anything and name the address and how to fix it (a refused model download prints `Error: …` and exits 2, and `ails login` reports the sign-in as not confirmed); `ails logout` always revokes the sign-in at the website that issued it whatever `AILS_PLATFORM_URL` says, or names where to revoke it. A sign-in made before this release records no website and stays active until you revoke it on the website it was made at, so sign in again once with `ails login`.
 - A file card on the x-ray page keeps its size and time inside the card, and cuts a longer line with an ellipsis (the full text stays in the tooltip).
 - The x-ray page names what a merged pill beside a spine holds, such as "1 hook load · 3 firings", instead of "2 stations".
 - `CORE:G:0011` and `CORE:G:0013` no longer report a file git ignores in your project, including a file reached through an `@path` line or through an ignored symlinked folder. A file inside a git submodule does not change how the other files are read. Outside a git repository every file in the project still counts as committed.

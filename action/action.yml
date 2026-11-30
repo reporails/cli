@@ -30,7 +30,7 @@ inputs:
     description: 'API key from reporails.com/account (create one for CI). Pass a secret, e.g. secrets.REPORAILS_API_KEY; the action exports it as AILS_API_KEY. Empty = anonymous tier.'
     default: ''
   server-url:
-    description: 'Override the diagnostic server URL. Defaults to production. Used for staging/dev deployments.'
+    description: 'Override the diagnostic server URL. Defaults to production. Used for staging/dev deployments. The api-key goes only to reporails'' own server or a server on the runner itself (localhost); with any other server-url and an api-key the step fails naming that address.'
     default: ''
 
 outputs:
@@ -47,10 +47,10 @@ outputs:
     description: 'Full JSON result'
     value: ${{ steps.check.outputs.result }}
   server-status:
-    description: 'Diagnostics server outcome for this run: "ok" or "server-unavailable" (rejected, timed out, or unreachable).'
+    description: 'Diagnostics server outcome for this run: "ok", "server-unavailable" (rejected, timed out, or unreachable) or "credential-not-sent" (the key may not go to the configured server address; nothing was sent and the step fails naming the address).'
     value: ${{ steps.check.outputs.server-status }}
   server-error:
-    description: 'Reason token when server-status is "server-unavailable" (e.g. rate_limit_exceeded, timeout, network_error). Empty otherwise.'
+    description: 'Reason token when server-status is "server-unavailable" (e.g. rate_limit_exceeded, timeout, network_error) or "credential-not-sent" (credential_not_sent). Empty otherwise.'
     value: ${{ steps.check.outputs.server-error }}
 
 runs:

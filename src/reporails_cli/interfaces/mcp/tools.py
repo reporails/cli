@@ -70,7 +70,7 @@ def refusal_payload(refusal: Refusal, run: RunContext) -> JsonObject:
             )
         case "model_downloading":
             return {"error": refusal.kind, "message": _MODEL_DOWNLOADING}
-        case "model_unavailable" | "server_refused" | "server_unreachable":
+        case "model_unavailable" | "server_refused" | "server_unreachable" | "credential_not_sent":
             return {"error": refusal.kind, "message": refusal.message}
         case "path_not_found" | "failed":
             return {"error": refusal.message}
@@ -99,7 +99,7 @@ def _server_refusal(run: RunContext) -> Refusal | None:
     refusal = server_gate(
         run.environment(),
         "mcp",
-        partial(handshake, tier=run.tier(), api_key=run.diagnostics_api_key(), fetch=http_get),
+        partial(handshake, tier=run.tier(), credential=run.credential(), fetch=http_get),
     )
     if refusal is None:
         _gate_passed["at"] = time.monotonic()
@@ -248,7 +248,7 @@ def run_pipeline_for_path(
         path,
         project_root,
         named,
-        lint=ServerLint(run.tier(), run.diagnostics_api_key()),
+        lint=ServerLint(run.tier(), run.credential()),
         run=run,
         fetch=http_get,
         daemon=UnixDaemonSocket(),

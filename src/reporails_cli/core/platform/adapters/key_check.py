@@ -7,11 +7,11 @@ import httpx
 from reporails_cli.core.platform.adapters.api_client import AilsClient
 from reporails_cli.core.platform.adapters.notices_wire import NOTICES_HEADER, notices_from_header
 from reporails_cli.core.platform.adapters.rate_cooldown import RATE_LIMIT_ERROR, active_cooldown, record_cooldown
-from reporails_cli.core.platform.contract.errors import PlatformUnavailableError
+from reporails_cli.core.platform.contract.errors import CredentialNotSentError, PlatformUnavailableError
 from reporails_cli.core.platform.contract.http_get import HttpGet
 from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.diagnostics import ACCOUNT_TIERS, AUTH_REJECTED_ERRORS, FunnelError
-from reporails_cli.core.platform.dto.sign_in import Handshake, HandshakeStatus, KeyCheck, Surface
+from reporails_cli.core.platform.dto.sign_in import Credential, Handshake, HandshakeStatus, KeyCheck, Surface
 from reporails_cli.core.platform.policy.preflight import parse_error_body
 from reporails_cli.core.platform.utils.utils import json_object
 
@@ -30,9 +30,12 @@ def _rejection(status: int, text: str) -> FunnelError | None:
     return None
 
 
-def check_api_key(api_key: str, tier: str) -> KeyCheck:
-    """Sends an empty request with the key; reads the tier and notices the reply carries, or the rejection."""
-    url, headers = AilsClient(tier, api_key=api_key).diagnose_request("application/json")
+def check_api_key(credential: Credential, tier: str) -> KeyCheck:
+    """Sends an empty request with the credential; reads the tier and notices the reply carries, or the rejection.
+
+    Raises `CredentialNotSentError` (no request is made) when the credential may not go to the server.
+    """
+    url, headers = AilsClient(tier, credential).diagnose_request("application/json")
     try:
         resp = httpx.post(url, content=b"{}", headers=headers, timeout=_TIMEOUT_S)
     except (httpx.HTTPError, OSError):
@@ -47,19 +50,23 @@ def check_api_key(api_key: str, tier: str) -> KeyCheck:
     return KeyCheck("unavailable", reason=f"the server answered HTTP {resp.status_code}")
 
 
-def handshake(surface: Surface, *, tier: str, api_key: str | None, fetch: HttpGet) -> Handshake:
+def handshake(surface: Surface, *, tier: str, credential: Credential | None, fetch: HttpGet) -> Handshake:
     """Asks the server whether it serves this caller: its verdict, or why there is none.
 
     No reply is `unreachable`, a rejected credential is `rejected` (worded as a sign-in still
     arriving when the key was just made), and any reply that holds no verdict (a missing route,
     a gateway error, an unreadable body) is `no_verdict`. While a rate-limit window is open (a 429 this
     caller received, here or on a check) the answer is a `refused` naming when it resets, with no request.
+    A credential that may not go to the server is `not_sent`, with no request.
     """
-    client = AilsClient(tier, api_key)
+    client = AilsClient(tier, credential)
     cooldown = active_cooldown(client.base_url, client.api_key)
     if cooldown is not None:
         return _rate_limited(cooldown)
-    url, headers = client.diagnose_request("application/json", surface)
+    try:
+        url, headers = client.diagnose_request("application/json", surface)
+    except CredentialNotSentError as exc:
+        return Handshake("not_sent", message=str(exc))
     try:
         with fetch(url, headers=headers, timeout=_HANDSHAKE_TIMEOUT_S, follow_redirects=False) as reply:
             status = reply.status
@@ -73,9 +80,7 @@ def handshake(surface: Surface, *, tier: str, api_key: str | None, fetch: HttpGe
     verdict = body.get("verdict")
     if verdict == "ok":
         return _verdict("ok", body)
-    if verdict == "refused":
-        return _verdict("refused", body)
-    return Handshake("no_verdict")
+    return _verdict("refused", body) if verdict == "refused" else Handshake("no_verdict")
 
 
 def _error_answer(client: AilsClient, status: int, text: str) -> Handshake | None:

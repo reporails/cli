@@ -16,8 +16,18 @@ class PlatformUnavailableError(PlatformError):
     """An external platform surface was unreachable or returned an unexpected response."""
 
 
-class SignInNotSentError(PlatformError):
-    """The sign-out was not sent: the website is not the one the sign-in came from."""
+class CredentialNotSentError(PlatformError):
+    """The credential in effect may not go to `destination`, so no request was sent.
+
+    `issuer` is the website the credential came from ("" when the stored sign-in records none) and
+    `source` is where it was read from (`environment` or `sign-in`). The message says how to fix it.
+    """
+
+    def __init__(self, message: str, *, destination: str, issuer: str, source: str) -> None:
+        super().__init__(message)
+        self.destination = destination
+        self.issuer = issuer
+        self.source = source
 
 
 class PlatformRefusedError(PlatformUnavailableError):

@@ -34,7 +34,7 @@ Feature: The server is asked for a verdict before any local work starts
     And the stdout is a json error "server_refused" saying "ails login"
     When I invoke "ails check -f github" against the service
     Then the run exits 1
-    And the stdout is one "::error::" line saying "ails login"
+    And the stdout is a "::error::" line saying "ails login" then the json error "server_refused"
 
   @e2e @regression
   Scenario: A rejected credential is told to sign in again

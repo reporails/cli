@@ -247,10 +247,7 @@ def test_swap_yields_to_concurrent_peer(tmp_path):
 @pytest.mark.subsys_map
 def test_env_override_wins_over_default_host(monkeypatch):
     monkeypatch.setenv("AILS_MODEL_URL", "https://cdn.example/models/")
-    assert (
-        model_fetch._base_url(RunContext().environment().model_url, model_fetch.MODEL_VERSION)
-        == "https://cdn.example/models"
-    )
+    assert model_fetch._base_url(RunContext().environment(), model_fetch.MODEL_VERSION) == "https://cdn.example/models"
 
 
 @pytest.mark.unit
@@ -258,11 +255,10 @@ def test_env_override_wins_over_default_host(monkeypatch):
 def test_default_host_used_when_no_override(monkeypatch):
     # The dev script's variable does not redirect the runtime fetch.
     monkeypatch.setenv("AILS_MODEL_BUCKET_URL", "https://bucket.example/models")
-    assert model_fetch._base_url(RunContext().environment().model_url, "m9") == "https://models.reporails.com/m9"
+    env = RunContext().environment()
+    assert model_fetch._base_url(env, "m9") == "https://models.reporails.com/m9"
     assert (
-        model_fetch._remote_url(
-            model_fetch._base_url(RunContext().environment().model_url, "m1"), "sample/onnx/model.onnx"
-        )
+        model_fetch._remote_url(model_fetch._base_url(env, "m1"), "sample/onnx/model.onnx")
         == "https://models.reporails.com/m1/sample__onnx__model.onnx"
     )
 
@@ -286,20 +282,44 @@ def test_api_key_sent_to_default_host(tmp_path, monkeypatch):
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
-def test_api_key_never_sent_to_a_mirror(tmp_path, monkeypatch):
+@pytest.mark.parametrize("source", ["environment", "sign-in"])
+def test_a_download_that_the_credential_may_not_reach_stops_naming_the_address(tmp_path, monkeypatch, source):
+    """A mirror the credential may not go to stops the download before any request, whichever source holds it."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.delenv("AILS_API_KEY", raising=False)
     monkeypatch.setenv("AILS_MODEL_URL", "https://mirror.example/models")
-    monkeypatch.delenv("AILS_SERVER_URL", raising=False)
-    monkeypatch.setenv("AILS_API_KEY", "rr_test_key")
+    if source == "environment":
+        monkeypatch.setenv("AILS_API_KEY", "rr_test_key")
+    else:
+        stored = tmp_path / ".reporails" / "credentials.yml"
+        stored.parent.mkdir(parents=True)
+        stored.write_text("api_key: rr_test_key\nsite: https://reporails.com\n", encoding="utf-8")
+    _cache_at(monkeypatch, tmp_path / "models" / model_fetch.MODEL_VERSION)
+    fake = _FakeClient()
+    _use_fake(monkeypatch, fake)
+    with pytest.raises(ModelFetchError, match=r"https://mirror\.example"):
+        model_fetch.ensure_models_present(_served_get, RunContext())
+    assert fake.calls == []
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_map
+def test_a_mirror_is_used_without_a_credential(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    monkeypatch.delenv("AILS_API_KEY", raising=False)
+    monkeypatch.setenv("AILS_MODEL_URL", "https://mirror.example/models")
     assert _fetch_headers(tmp_path, monkeypatch) == {}
 
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
-def test_key_for_another_server_not_sent(tmp_path, monkeypatch):
-    # A key paired with a local/staging diagnostics server stays off the default model host.
+def test_the_model_host_does_not_follow_the_diagnostics_server_setting(tmp_path, monkeypatch):
+    """The default model host is the credential's own, whatever server the cli is pointed at."""
     monkeypatch.setenv("AILS_SERVER_URL", "http://localhost:8001")
     monkeypatch.setenv("AILS_API_KEY", "rr_dev_key")
-    assert _fetch_headers(tmp_path, monkeypatch) == {}
+    assert _fetch_headers(tmp_path, monkeypatch) == {"Authorization": "Bearer rr_dev_key"}
 
 
 # ─── busy host ────────────────────────────────────────────────────────

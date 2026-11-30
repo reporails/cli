@@ -45,6 +45,7 @@ from reporails_cli.core.platform.adapters.server_lint import ServerLint
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.errors import ConfigUnreadableError
 from reporails_cli.core.platform.contract.json_value import JsonObject
+from reporails_cli.core.platform.dto.diagnostics import CREDENTIAL_NOT_SENT
 from reporails_cli.core.platform.dto.pipeline import CheckRun, Refusal
 from reporails_cli.core.platform.dto.xray import PickedSession, SessionPick, XrayCheck, XrayView
 from reporails_cli.core.platform.dto.xray_sources import FindingTally, XrayPeek
@@ -420,7 +421,7 @@ class XrayServer:
         return check_path(
             path,
             self._root,
-            lint=ServerLint(run.tier(), run.diagnostics_api_key()),
+            lint=ServerLint(run.tier(), run.credential()),
             run=run,
             fetch=http_get,
             daemon=UnixDaemonSocket(),
@@ -432,6 +433,8 @@ class XrayServer:
             checked = self._check_path(str(target), run)
             if isinstance(checked, Refusal):
                 return _refused(400, checked.text)
+            if checked.funnel_error is not None and checked.funnel_error.error == CREDENTIAL_NOT_SENT:
+                return _refused(400, checked.funnel_error.message)
             found = file_findings(checked.result.findings, target, run.home().anchors(checked.scope.scan_root))
             key = self._key(target)
             with self._view_lock:
@@ -469,7 +472,7 @@ class XrayServer:
             refusal = server_gate(
                 run.environment(),
                 "xray",
-                partial(handshake, tier=run.tier(), api_key=run.diagnostics_api_key(), fetch=http_get),
+                partial(handshake, tier=run.tier(), credential=run.credential(), fetch=http_get),
             )
             if refusal is not None:
                 return XrayCheck("refused", refusal.text), {}
@@ -494,7 +497,7 @@ class XrayServer:
             outcome = heal_one(
                 str(target),
                 self._root,
-                lint=ServerLint(run.tier(), run.diagnostics_api_key()),
+                lint=ServerLint(run.tier(), run.credential()),
                 environment_for=LocalProjectEnvironment,
                 run=run,
                 fetch=http_get,

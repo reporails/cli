@@ -27,6 +27,7 @@ RefusalKind = Literal[
     "model_unavailable",
     "server_refused",
     "server_unreachable",
+    "credential_not_sent",
     "failed",
 ]
 

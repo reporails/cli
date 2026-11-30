@@ -136,11 +136,13 @@ def _emit_heal_scope_refusal(output_format: str) -> None:
 
 def _emit_server_refusal(output_format: str, refusal: Refusal) -> None:
     """Emit the server's refusal to serve this run in the active output format."""
+    payload = json.dumps({"error": refusal.kind, "message": refusal.message})
     if output_format == "json":
-        print(json.dumps({"error": refusal.kind, "message": refusal.message}))
+        print(payload)
         return
     if output_format == "github":
         print(f"::error::{escape_workflow_data(refusal.message)}")
+        print(payload)
         return
     console.print(f"[red]\u2717[/red] {escape_markup(refusal.message)}")
 

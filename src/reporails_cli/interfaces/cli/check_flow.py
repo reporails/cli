@@ -527,7 +527,7 @@ def run_check_flow(state: CheckState) -> None:
     refusal = server_gate(
         state.run.environment(),
         "ci" if running_in_ci() else "cli",
-        partial(handshake, tier=state.run.tier(), api_key=state.run.diagnostics_api_key(), fetch=http_get),
+        partial(handshake, tier=state.run.tier(), credential=state.run.credential(), fetch=http_get),
     )
     if refusal is not None:
         _emit_server_refusal(state.targets.output_format, refusal)

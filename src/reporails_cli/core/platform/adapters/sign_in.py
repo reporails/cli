@@ -13,13 +13,10 @@ import httpx
 
 from reporails_cli.core.platform.adapters.api_client import _user_agent
 from reporails_cli.core.platform.adapters.notices_wire import notices_from_list
-from reporails_cli.core.platform.contract.errors import (
-    PlatformRefusedError,
-    PlatformUnavailableError,
-    SignInNotSentError,
-)
+from reporails_cli.core.platform.config.api_key import api_key_for
+from reporails_cli.core.platform.contract.errors import PlatformRefusedError, PlatformUnavailableError
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue, opt_int
-from reporails_cli.core.platform.dto.sign_in import PollOutcome, PollStatus, SignedIn, SignInGrant
+from reporails_cli.core.platform.dto.sign_in import Credential, PollOutcome, PollStatus, SignedIn, SignInGrant
 from reporails_cli.core.platform.policy.preflight import parse_retry_after
 from reporails_cli.core.platform.utils.utils import json_object
 
@@ -136,14 +133,13 @@ def poll_sign_in(site: str, device_code: str) -> PollOutcome:
     return PollOutcome("failed", code=code)
 
 
-def revoke_sign_in(site: str, token: str, issuer: str) -> None:
-    """Ask the website to end the sign-in `token` belongs to.
+def revoke_sign_in(site: str, credential: Credential) -> None:
+    """Ask the website to end the sign-in `credential` holds.
 
-    Raises `SignInNotSentError` when `site` is not `issuer`, the website the sign-in came from (no request
-    is made), and `PlatformUnavailableError` when the website is unreachable or does not answer 2xx.
+    Raises `CredentialNotSentError` when the credential may not go to `site` (no request is made), and
+    `PlatformUnavailableError` when the website is unreachable or does not answer 2xx.
     """
-    if site != issuer:
-        raise SignInNotSentError(f"The sign-in is not sent to {site}, which is not the website it came from")
-    resp = _post(f"{site}/api/auth/logout", headers={"Authorization": f"Bearer {token}"})
+    key = api_key_for(site, credential)
+    resp = _post(f"{site}/api/auth/logout", headers={"Authorization": f"Bearer {key}"})
     if not 200 <= resp.status_code < 300:
         raise PlatformUnavailableError(f"The website answered the sign-out with HTTP {resp.status_code}")

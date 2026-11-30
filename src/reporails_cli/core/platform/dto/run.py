@@ -18,6 +18,7 @@ class RunEnvironment:
     offline: bool  # AILS_OFFLINE: local checks only
     model_offline: bool  # AILS_MODEL_OFFLINE: the model is never downloaded
     model_url: str  # AILS_MODEL_URL: the model host override, "" when unset
+    default_model_url: str  # the model host used when `model_url` is unset
     dev_mode: bool  # AILS_DEV_MODE: the run talks to a local server
     stage_timing: bool  # AILS_STAGE_TIMING: stage timing is on
     ascii_mode: bool  # AILS_ASCII: plain ASCII output marks
