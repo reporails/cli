@@ -8,7 +8,7 @@ enforcement_required: true
 enforcement_mechanism: permission
 severity: medium
 backed_by: []
-match: {type: config}
+match: {type: [config, nested_config]}
 supersedes: CORE:G:0005
 source: https://learn.chatgpt.com/docs/config-file/config-advanced
 ---

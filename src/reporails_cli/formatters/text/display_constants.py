@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import shutil
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
@@ -189,7 +189,7 @@ def truncate(text: str, max_len: int) -> str:
     return text[: max_len - 1] + "\u2026"
 
 
-def friendly_name(filepath: str, tag: str, skill_dir: str | None = None) -> str:
+def friendly_name(filepath: str, tag: str, skill_dir: str | None = None, listed: Collection[str] = ()) -> str:
     """Extract a friendly display name from the tag. Falls back to filename.
 
     For `nested` files (subdirectory copies of CLAUDE.md / AGENTS.md /
@@ -197,7 +197,9 @@ def friendly_name(filepath: str, tag: str, skill_dir: str | None = None) -> str:
     — `web/CLAUDE.md` alone is ambiguous when the file actually lives at
     `packages/web/CLAUDE.md`. A skill's own `SKILL.md` is named for the skill; every other
     file in it (`skill_dir` is the skill's directory), a deeper `SKILL.md` included, shows
-    its path inside the skill folder (`ails/workflows/heal.md`).
+    its path inside the skill folder (`ails/workflows/heal.md`). Two files of `listed` (the files
+    the report shows) never share a label: a `parent/name` label another listed file also carries
+    gives way to the file's project-relative path.
     """
     p = Path(filepath)
     if skill_dir:
@@ -213,8 +215,19 @@ def friendly_name(filepath: str, tag: str, skill_dir: str | None = None) -> str:
         # Show the full relative path for nested files so the user can find them
         return p.as_posix()
     if p.parent.name and p.parent.name != ".":
-        return f"{p.parent.name}/{p.name}"
+        label = _parent_label(p)
+        # `.codex/config.toml` alone reads as the project-root file; name a dot-folder file below the root in full.
+        below_root_dot_folder = p.parent.name.startswith(".") and len(p.parts) > 2
+        in_full = not p.is_absolute() and (
+            below_root_dot_folder or any(o != filepath and _parent_label(Path(o)) == label for o in listed)
+        )
+        return p.as_posix() if in_full else label
     return p.name
+
+
+def _parent_label(p: Path) -> str:
+    """`parent/name` of a path, the bare name for a file at the root."""
+    return f"{p.parent.name}/{p.name}" if p.parent.name and p.parent.name != "." else p.name
 
 
 def short_path(file_path: str, anchors: PathAnchors) -> str:

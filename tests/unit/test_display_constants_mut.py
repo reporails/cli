@@ -118,6 +118,42 @@ def test_friendly_name_uses_parent_dir_when_present() -> None:
     assert friendly_name("web/file.md", "file") == "web/file.md"
 
 
+@pytest.mark.unit
+@pytest.mark.subsys_cli_ux
+def test_friendly_name_two_files_never_share_a_label() -> None:
+    listed = [".codex/hooks.json", "svc/.codex/hooks.json", "pkg/app/.codex/config.toml", ".codex/config.toml"]
+    assert [friendly_name(f, "config", None, listed) for f in listed] == listed
+    # no collision: the short label stays
+    assert friendly_name("svc/docs/a.md", "file", None, ["svc/docs/a.md", "a/b.md"]) == "docs/a.md"
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_cli_ux
+def test_friendly_name_lone_subfolder_dot_folder_file_shows_its_path() -> None:
+    # `.codex/config.toml` alone would read as the project-root file.
+    assert friendly_name("examples/x/.codex/config.toml", "config", None, ["examples/x/.codex/config.toml"]) == (
+        "examples/x/.codex/config.toml"
+    )
+    assert friendly_name("svc/.codex/hooks.json", "config", None, ["svc/.codex/hooks.json", "a/b.md"]) == (
+        "svc/.codex/hooks.json"
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_cli_ux
+def test_friendly_name_root_dot_folder_file_keeps_its_label() -> None:
+    assert friendly_name(".codex/config.toml", "config", None, [".codex/config.toml"]) == ".codex/config.toml"
+    assert friendly_name(".claude/settings.json", "config", None, [".claude/settings.json"]) == (
+        ".claude/settings.json"
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_cli_ux
+def test_friendly_name_rule_under_root_dot_folder_keeps_parent_label() -> None:
+    assert friendly_name(".claude/rules/a.md", "rules", None, [".claude/rules/a.md"]) == "rules/a.md"
+
+
 # --- short_path: uppercase .md detection (L286) ---------------------------
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux

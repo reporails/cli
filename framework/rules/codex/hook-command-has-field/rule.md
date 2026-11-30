@@ -8,7 +8,7 @@ enforcement_required: true
 enforcement_mechanism: hook
 severity: high
 backed_by: []
-match: {type: [config, hooks]}
+match: {type: [config, nested_config, hooks]}
 supersedes: CORE:S:0029
 source: https://learn.chatgpt.com/docs/hooks
 ---

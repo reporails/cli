@@ -207,7 +207,10 @@ file_types:
     loading: on_demand
     scopes:
       project:
-        patterns: [".codex/hooks.json"]
+        # Codex "checks `.codex` directories from the project root to the working directory" for
+        # hooks. The root pattern also marks a project as Codex when no agent is given (AGENTS.md
+        # alone does not); `**/` adds every subfolder's file.
+        patterns: [".codex/hooks.json", "**/.codex/hooks.json"]
         precedence: project
         vcs: committed
         maintainer: human
@@ -218,9 +221,8 @@ file_types:
         maintainer: human
 
   config:
-    # User-level singleton: ~/.codex/config.toml.
-    # Project-level chain: .codex/config.toml walked from project root to cwd
-    # (closest wins). Trusted projects only.
+    # The root `.codex/config.toml` and the user-level ~/.codex/config.toml. A `.codex/config.toml`
+    # in a subfolder is `nested_config`. Trusted projects only.
     source: https://learn.chatgpt.com/docs/config-file/config-advanced
     format: schema_validated
     scope: global
@@ -245,6 +247,26 @@ file_types:
         precedence: managed
         vcs: external
         maintainer: system
+
+  nested_config:
+    # A `.codex/config.toml` in a subfolder: Codex "walks from the project root to your current
+    # working directory and loads every `.codex/config.toml` it finds", so a file below the
+    # project root is read when Codex starts from its folder. It overrides a few keys of the
+    # root file, so rules that ask a question of the merged config (an access policy declared)
+    # read `config` alone. scope: nested keeps the files by location, as `nested_context` does.
+    source: https://learn.chatgpt.com/docs/config-file/config-advanced
+    format: schema_validated
+    scope: nested
+    activation: launch_subtree
+    cardinality: chain
+    lifecycle: static
+    loading: session_start
+    scopes:
+      project:
+        patterns: ["**/.codex/config.toml"]
+        precedence: project
+        vcs: committed
+        maintainer: human
 
   mcp:
     # MCP servers in [mcp_servers.<id>] tables. Both user and project config.toml

@@ -74,6 +74,8 @@ class CardContext:
     partners_of: Callable[[str], list[str]] | None = None
     # Scanned item count per surface label, as the Summary's surface rows state it.
     scanned_items: dict[str, int] = field(default_factory=dict)
+    # Every file the report lists, so two files never print under one label.
+    listed_files: frozenset[str] = frozenset()
 
 
 # ── Inline hints ──────────────────────────────────────────────────────
@@ -471,7 +473,7 @@ def _card_name(filepath: str, ctx: CardContext) -> str:
     elif skill_of is not None and PurePosixPath(norm).name == "SKILL.md":
         name = norm  # a SKILL.md in no skill is a plain file, named by its path
     else:
-        name = friendly_name(filepath, path_tag(ctx.surface_tables, filepath, skill_of, norm))
+        name = friendly_name(filepath, path_tag(ctx.surface_tables, filepath, skill_of, norm), None, ctx.listed_files)
     return f"{name}{_format_alias_suffix(filepath, ctx.index.aliases_by_file.get(filepath, []))}"
 
 

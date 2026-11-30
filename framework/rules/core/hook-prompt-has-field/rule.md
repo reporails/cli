@@ -8,7 +8,7 @@ enforcement_required: true
 enforcement_mechanism: hook
 severity: high
 backed_by: []
-match: {type: [config, hooks]}
+match: {type: [config, nested_config, hooks]}
 requires_capability: hooks
 ---
 

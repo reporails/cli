@@ -8,7 +8,7 @@ scorecard rendering lives in scorecard.py.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import NamedTuple
 
@@ -147,6 +147,7 @@ def _render_one_group(gkey: str, group_files: list[tuple[str, list[FindingItem]]
 
 def _render_file_groups(groups: dict[str, list[tuple[str, list[FindingItem]]]], ctx: CardContext) -> None:
     """Render all file groups with cards."""
+    ctx = replace(ctx, listed_files=frozenset(fp for files in groups.values() for fp, _ in files))
     for gkey in FILE_PANEL_ORDER:
         group_files = groups.get(gkey, [])
         if group_files:
