@@ -19,6 +19,7 @@ from reporails_cli.core.platform.adapters.key_check import check_api_key
 from reporails_cli.core.platform.adapters.notices_seen import due_notices, visible_notices
 from reporails_cli.core.platform.adapters.programs import open_in_browser
 from reporails_cli.core.platform.adapters.sign_in import poll_sign_in, revoke_sign_in, start_sign_in
+from reporails_cli.core.platform.config.api_key import diagnostics_server_api_key, issuing_site
 from reporails_cli.core.platform.config.credentials import (
     clear_credentials,
     credentials_path,
@@ -30,7 +31,12 @@ from reporails_cli.core.platform.config.credentials import (
 )
 from reporails_cli.core.platform.config.endpoints import platform_url
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.contract.errors import CredentialsUnreadableError, PlatformError, PlatformRefusedError
+from reporails_cli.core.platform.contract.errors import (
+    CredentialsUnreadableError,
+    PlatformError,
+    PlatformRefusedError,
+    SignInNotSentError,
+)
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_str
 from reporails_cli.core.platform.dto.diagnostics import ENTITLED_TIERS, STILL_REACHING_MESSAGE, Notice, tier_label
 from reporails_cli.core.platform.dto.sign_in import SignedIn, SignInGrant
@@ -105,6 +111,13 @@ def _confirm_stored_sign_in(run: RunContext, record: JsonObject, tier: str) -> N
     """Check the stored sign-in with the server. Returns only when it was rejected; otherwise exits 0."""
     stored_key = as_str(record.get("api_key"))
     account = as_str(record.get("account"))
+    if not diagnostics_server_api_key(stored_key):
+        console.print(
+            f"{_signed_in_line(account, as_str(record.get('tier')))} "
+            "(not confirmed: AILS_SERVER_URL points at another server, so your sign-in is not sent there; "
+            "run `ails logout`, then `ails login`, to sign in again there)"
+        )
+        raise typer.Exit(0)
     result = check_api_key(stored_key, tier)
     if result.status == "rejected":
         _note_rejected(stored_key)
@@ -180,13 +193,14 @@ def _wait_for_sign_in(site: str, grant: SignInGrant) -> SignedIn:
     raise typer.Exit(1)
 
 
-def _save(signed_in: SignedIn) -> None:
+def _save(signed_in: SignedIn, site: str) -> None:
     """Store the sign-in; exit 1 with one line when the file cannot be written."""
     record = {
         "api_key": signed_in.access_token,
         "account": signed_in.login,
         "tier": signed_in.tier,
         "signed_in_at": datetime.now(UTC).isoformat(),
+        "site": site,
     }
     try:
         write_credentials_file(credentials_path(), record)
@@ -212,8 +226,9 @@ def run_login() -> None:
     record = read_credentials()
     if record.get("api_key"):
         _confirm_stored_sign_in(run, record, run.tier())
-    signed_in = _sign_in_through_browser(platform_url())
-    _save(signed_in)
+    site = platform_url()
+    signed_in = _sign_in_through_browser(site)
+    _save(signed_in, site)
     console.print(_signed_in_line(signed_in.login, signed_in.tier))
     _print_notices(run, signed_in.notices)
     _print_tier_lines(signed_in.tier)
@@ -235,16 +250,26 @@ def run_logout() -> None:
         _note_env_still_authenticates()
         raise typer.Exit(0)
     revoked = True
+    not_sent = False
+    issuer = issuing_site(record)
     # Only a sign-in `ails login` made is revoked on the server: a key file without
     # `signed_in_at` may be a key the account also uses elsewhere.
     if record.get("signed_in_at"):
         try:
-            revoke_sign_in(platform_url(), token)
+            revoke_sign_in(platform_url(), token, issuer)
+        except SignInNotSentError:
+            not_sent = True
         except PlatformError:
             revoked = False
     clear_credentials()
     console.print("  Logged out on this machine.")
-    if not revoked:
+    if not_sent:
+        host = escape(urlparse(issuer).hostname or issuer)
+        console.print(
+            "  The sign-in was not sent to AILS_PLATFORM_URL, which is not the website it came from; "
+            f"revoke it on {host}/account."
+        )
+    elif not revoked:
         console.print("  The sign-in could not be revoked on the server; revoke it on reporails.com/account.")
     _note_env_still_authenticates()
 

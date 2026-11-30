@@ -24,3 +24,26 @@ Feature: `ails login` signs a machine in through the browser
     And the login output says "Logged out on this machine."
     And the website revoked the issued token
     And no sign-in is stored
+
+  @e2e @regression
+  Scenario: A stored sign-in is not sent to a server the environment points at
+    Given a recording website on an address that is not this machine's loopback
+    And a stored sign-in for "octo"
+    When I run "ails login" with "AILS_SERVER_URL" at that website
+    Then the login exits 0
+    And the login output says "not confirmed"
+    And the website received no request
+    When I run "ails logout" with "AILS_PLATFORM_URL" at that website
+    Then the login exits 0
+    And the login output says "not the website it came from; revoke it on reporails.com/account"
+    And the website received no request
+    And no sign-in is stored
+
+  @e2e @regression
+  Scenario: A sign-out reaches the website that issued the sign-in
+    Given a recording website on an address that is not this machine's loopback
+    And a stored sign-in for "octo" issued by that website
+    When I run "ails logout" with "AILS_PLATFORM_URL" at that website
+    Then the login exits 0
+    And the website received the revoke of the stored token
+    And no sign-in is stored

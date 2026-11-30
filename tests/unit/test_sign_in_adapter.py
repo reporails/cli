@@ -9,7 +9,11 @@ import pytest
 
 from reporails_cli.core.platform.adapters.sign_in import poll_sign_in, revoke_sign_in, start_sign_in
 from reporails_cli.core.platform.config.endpoints import DEFAULT_PLATFORM_URL, platform_url
-from reporails_cli.core.platform.contract.errors import PlatformRefusedError, PlatformUnavailableError
+from reporails_cli.core.platform.contract.errors import (
+    PlatformRefusedError,
+    PlatformUnavailableError,
+    SignInNotSentError,
+)
 
 _SITE = "http://site"
 _GRANT = {
@@ -175,11 +179,24 @@ def test_poll_names_an_unknown_error_code(monkeypatch: pytest.MonkeyPatch) -> No
 
 @pytest.mark.unit
 @pytest.mark.subsys_api
-def test_revoke_posts_the_bearer(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("site", [DEFAULT_PLATFORM_URL, "https://reporails.ddev.site", "http://127.0.0.2:9000"])
+def test_revoke_posts_the_bearer_to_the_website_that_issued_it(monkeypatch: pytest.MonkeyPatch, site: str) -> None:
     seen = _serve(monkeypatch, lambda r: httpx.Response(204))
-    revoke_sign_in(_SITE, "tok-1")
-    assert str(seen[0].url) == "http://site/api/auth/logout"
+    revoke_sign_in(site, "tok-1", site)
+    assert str(seen[0].url) == f"{site}/api/auth/logout"
     assert seen[0].headers["authorization"] == "Bearer tok-1"
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_api
+@pytest.mark.parametrize("site", ["http://127.0.0.2:9000", "https://staging.example.com", "http://localhost:9000"])
+def test_revoke_to_a_website_that_did_not_issue_it_raises_without_a_request(
+    monkeypatch: pytest.MonkeyPatch, site: str
+) -> None:
+    seen = _serve(monkeypatch, lambda r: httpx.Response(204))
+    with pytest.raises(SignInNotSentError):
+        revoke_sign_in(site, "tok-1", DEFAULT_PLATFORM_URL)
+    assert seen == []
 
 
 @pytest.mark.unit
@@ -188,7 +205,7 @@ def test_revoke_posts_the_bearer(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_revoke_that_fails_raises(monkeypatch: pytest.MonkeyPatch, reply: httpx.Response | Exception) -> None:
     _serve(monkeypatch, lambda r: reply)
     with pytest.raises(PlatformUnavailableError):
-        revoke_sign_in(_SITE, "tok-1")
+        revoke_sign_in(DEFAULT_PLATFORM_URL, "tok-1", DEFAULT_PLATFORM_URL)
 
 
 @pytest.mark.unit

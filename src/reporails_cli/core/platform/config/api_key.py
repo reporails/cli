@@ -7,8 +7,9 @@ from collections.abc import Callable
 from urllib.parse import urlsplit
 
 from reporails_cli.core.platform.config.credentials import env_api_key, load_credentials_record
-from reporails_cli.core.platform.config.endpoints import DEFAULT_SERVER_URL, server_url
+from reporails_cli.core.platform.config.endpoints import DEFAULT_PLATFORM_URL, DEFAULT_SERVER_URL, server_url
 from reporails_cli.core.platform.contract.errors import PlatformError
+from reporails_cli.core.platform.contract.json_value import JsonObject, as_str
 
 logger = logging.getLogger(__name__)
 
@@ -59,16 +60,25 @@ def default_server_api_key(key: str) -> str:
     return key
 
 
-def diagnostics_server_api_key(key: str) -> str:
-    """`key` for the diagnostics client: sent to the default server or a loopback dev stack, else "".
+def key_for_host(key: str, url: str, default_url: str) -> str:
+    """`key` when `url` is `default_url` or a loopback host, else "".
 
     Loopback (``localhost`` / ``127.0.0.1`` / ``::1``) is the user's own machine, so a stored key may
     go to a local dev server; any other host would be handed a credential the user does not control.
     """
-    url = server_url()
-    if url != DEFAULT_SERVER_URL and urlsplit(url).hostname not in _LOOPBACK_HOSTS:
+    if url != default_url and urlsplit(url).hostname not in _LOOPBACK_HOSTS:
         return ""
     return key
+
+
+def diagnostics_server_api_key(key: str) -> str:
+    """`key` for the diagnostics client: sent to the default server or a loopback dev stack, else ""."""
+    return key_for_host(key, server_url(), DEFAULT_SERVER_URL)
+
+
+def issuing_site(record: JsonObject) -> str:
+    """The website a stored sign-in came from: its `site` field, reporails.com for a record without one."""
+    return as_str(record.get("site")) or DEFAULT_PLATFORM_URL
 
 
 def has_api_key() -> bool:

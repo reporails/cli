@@ -616,7 +616,7 @@ class TestOutgoingHeaders:
             return _FakeResponse()
 
         with patch("httpx.post", side_effect=_fake_post):
-            client = ails_client("https://example.test", tier="pro", api_key="test-key")
+            client = ails_client("https://api.reporails.com", tier="pro", api_key="test-key")
             client.lint(rm, anchors=_ANCHORS)
 
         headers = captured["headers"]
@@ -962,8 +962,8 @@ class TestRateLimitCooldown:
 @pytest.mark.subsys_api
 def test_diagnose_request_sends_bearer_key_to_v1(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("AILS_DEV_MODE", raising=False)
-    url, headers = ails_client("https://x.example/", api_key="rr_k", tier="free").diagnose_request("a/b")
-    assert url == "https://x.example/v1/diagnose"
+    url, headers = ails_client("https://api.reporails.com/", api_key="rr_k", tier="free").diagnose_request("a/b")
+    assert url == "https://api.reporails.com/v1/diagnose"
     assert headers["Authorization"] == "Bearer rr_k"
     assert headers["Content-Type"] == "a/b"
 
@@ -1008,3 +1008,26 @@ def test_stored_key_goes_only_to_the_default_or_a_loopback_server(
     key = RunContext().diagnostics_api_key()
     _, headers = ails_client(server, api_key=key).diagnose_request("a/b")
     assert ("Authorization" in headers) is sent
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_api
+@pytest.mark.parametrize(
+    ("server", "sent"),
+    [
+        ("https://api.reporails.com", True),
+        ("http://localhost:8001", True),
+        ("http://127.0.0.2:9000", False),
+        ("https://staging.example.com", False),
+    ],
+)
+def test_the_client_attaches_the_key_only_for_the_default_or_a_loopback_server(
+    monkeypatch: pytest.MonkeyPatch, server: str, sent: bool
+) -> None:
+    """The key is withheld at the request itself, whatever key the caller handed the client."""
+    monkeypatch.delenv("AILS_DEV_MODE", raising=False)
+    url, headers = ails_client(server, api_key="rr_stored").diagnose_request("a/b")
+    assert url.startswith(server)
+    assert ("Authorization" in headers) is sent
+    _, handshake = ails_client(server, api_key="rr_stored").diagnose_request("a/b", "mcp")
+    assert ("Authorization" in handshake) is sent

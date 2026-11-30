@@ -141,3 +141,67 @@ def step_revoked(context) -> None:
 @then("no sign-in is stored")
 def step_none(context) -> None:
     assert not _stored(context).exists()
+
+
+class _Recorder(BaseHTTPRequestHandler):
+    """A website that records every request and answers 204."""
+
+    def log_message(self, format: str, *args: object) -> None:
+        return
+
+    def _record(self) -> None:
+        self.server.requests.append((self.command, self.path, self.headers.get("Authorization", "")))  # type: ignore[attr-defined]
+        self.send_response(204)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    do_POST = do_GET = _record  # noqa: N815
+
+
+@given("a recording website on an address that is not this machine's loopback")
+def step_recording_website(context) -> None:
+    try:
+        server = ThreadingHTTPServer(("127.0.0.2", 0), _Recorder)
+    except OSError:
+        context.scenario.skip("this platform does not bind 127.0.0.2")
+        return
+    server.requests = []  # type: ignore[attr-defined]
+    server.state = {"site": f"http://127.0.0.2:{server.server_address[1]}"}  # type: ignore[attr-defined]
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    context.website = server
+    context.add_cleanup(server.shutdown)
+    context.add_cleanup(server.server_close)
+
+
+@given('a stored sign-in for "{account}"')
+def step_stored_sign_in(context, account: str) -> None:
+    path = _stored(context)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    record = {"api_key": _TOKEN, "account": account, "tier": "pro", "signed_in_at": "2026-11-01T00:00:00+00:00"}
+    path.write_text(yaml.safe_dump(record), encoding="utf-8")
+
+
+@given('a stored sign-in for "{account}" issued by that website')
+def step_stored_issued_here(context, account: str) -> None:
+    step_stored_sign_in(context, account)
+    record = yaml.safe_load(_stored(context).read_text(encoding="utf-8"))
+    record["site"] = context.website.state["site"]
+    _stored(context).write_text(yaml.safe_dump(record), encoding="utf-8")
+
+
+@then("the website received the revoke of the stored token")
+def step_revoke_received(context) -> None:
+    assert context.website.requests == [("POST", "/api/auth/logout", f"Bearer {_TOKEN}")], context.website.requests
+
+
+@when('I run "{command}" with "{variable}" at that website')
+def step_run_with(context, command: str, variable: str) -> None:
+    parts = command.split()
+    assert parts[0] == "ails", command
+    env = {variable: context.website.state["site"], "DISPLAY": "", "WAYLAND_DISPLAY": ""}
+    context.result = run_ails(context.home, *parts[1:], home=context.home, timeout=60, env=env)
+
+
+@then("the website received no request")
+def step_no_request(context) -> None:
+    assert context.website.requests == [], context.website.requests

@@ -45,9 +45,9 @@ def _header(notices: list[dict[str, str]]) -> dict[str, str]:
 @pytest.mark.subsys_cli_ux
 def test_request_is_an_empty_json_body_with_the_bearer(monkeypatch: pytest.MonkeyPatch) -> None:
     seen = _patch(monkeypatch, _reply(200, {"tier": "free"}))
-    monkeypatch.setenv("AILS_SERVER_URL", "http://srv/")
+    monkeypatch.setenv("AILS_SERVER_URL", "http://localhost:8001/")
     check_api_key("tok_1", "free")
-    assert seen["url"] == "http://srv/v1/diagnose"
+    assert seen["url"] == "http://localhost:8001/v1/diagnose"
     headers = seen["headers"]
     assert isinstance(headers, dict)
     assert headers["Authorization"] == "Bearer tok_1"

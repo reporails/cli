@@ -16,6 +16,10 @@ class PlatformUnavailableError(PlatformError):
     """An external platform surface was unreachable or returned an unexpected response."""
 
 
+class SignInNotSentError(PlatformError):
+    """The sign-out was not sent: the website is not the one the sign-in came from."""
+
+
 class PlatformRefusedError(PlatformUnavailableError):
     """The website answered with a non-2xx status; carries the status and the seconds it asked to wait."""
 

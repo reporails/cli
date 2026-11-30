@@ -17,6 +17,7 @@ from reporails_cli.core.platform.adapters.notices_wire import NOTICES_HEADER, no
 from reporails_cli.core.platform.adapters.payload import encode_msgpack, mapped_paths, project_local, project_payload
 from reporails_cli.core.platform.adapters.rate_cooldown import active_cooldown, record_cooldown
 from reporails_cli.core.platform.adapters.workflow_wire import deserialize_workflow
+from reporails_cli.core.platform.config.api_key import key_for_host
 from reporails_cli.core.platform.config.bootstrap import env_flag, offline_requested
 from reporails_cli.core.platform.config.credentials import (
     refresh_stored_tier,
@@ -201,14 +202,16 @@ class AilsClient:
         """The diagnose URL and request headers for this client, for a body of `content_type`.
 
         With a `surface`, the URL is the handshake's and the headers also name that surface.
+        The key rides only to the default server or a loopback host.
         """
         base = self.base_url
         ua = _user_agent()
         if env_flag("AILS_DEV_MODE"):
             return f"{base}/diagnose", {"X-Tier": self.tier, "Content-Type": content_type, "User-Agent": ua}
         headers = {"Content-Type": content_type, "User-Agent": ua}
-        if self.api_key:
-            headers["Authorization"] = f"Bearer {self.api_key}"
+        key = key_for_host(self.api_key, base, DEFAULT_SERVER_URL)
+        if key:
+            headers["Authorization"] = f"Bearer {key}"
         if surface is None:
             return f"{base}/v1/diagnose", headers
         return f"{base}/v1/handshake", {**headers, "X-Reporails-Surface": surface}
