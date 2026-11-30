@@ -1,0 +1,4 @@
+model = "gpt-5"
+
+[hooks]
+PreToolUes = [ { hooks = [ { type = "command", command = "echo guard" } ] } ]

@@ -15,7 +15,6 @@ _RULES = Path(__file__).resolve().parents[2] / "framework" / "rules"
 _HOOKS = [
     ("claude/hook-valid-event-types", "CLAUDE:S:0005", ".claude/settings.json", "PostToolUze", "PostToolUse"),
     ("cursor/hook-valid-event-types", "CURSOR:S:0002", ".cursor/hooks.json", "postToolUze", "postToolUse"),
-    ("codex/hook-valid-event-types", "CODEX:S:0003", ".codex/hooks.json", "PostToolUze", "PostToolUse"),
     ("copilot/hook-valid-event-types", "COPILOT:S:0003", ".github/hooks/hooks.json", "PostToolUze", "PostToolUse"),
 ]
 

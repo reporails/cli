@@ -45,6 +45,17 @@ Hook event keys in `.codex/hooks.json` (or an inline `[hooks]` table in `config.
 }
 ```
 
+```toml
+[[hooks.PreToolUes]]
+[[hooks.PreToolUes.hooks]]
+type = "command"
+command = "echo hook"
+```
+
+The TOML form above is the same fail in `.codex/config.toml`; its pass counterpart uses `[[hooks.PreToolUse]]`.
+
 ## Limitations
 
-Checks that at least one recognized Codex event type is present, and separately flags a key shaped like an event name that isn't one of the 14 recognized names — so a typo next to a valid event is still caught.
+One structural check reads the `hooks` table of `.codex/hooks.json` and of `.codex/config.toml`. It reports each event name Codex does not recognise once, on the line where that event's first hook starts, however many hooks sit under it. Names are matched exactly, so `pretooluse` and `onToolUse` are reported, and a typo next to a valid event is still caught.
+
+It does not see an event with no hooks under it, or a `.codex/hooks.json` or `config.toml` that does not parse.

@@ -1,0 +1,1 @@
+{"hooks": {"Stop": [{"type":"command","command":"x"}], "onToolUse": [{"type":"command","command":"y"}]}}

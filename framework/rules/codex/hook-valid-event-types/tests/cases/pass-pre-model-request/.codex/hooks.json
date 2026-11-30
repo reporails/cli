@@ -1,0 +1,5 @@
+{
+  "hooks": {
+    "PreModelRequest": [{ "type": "command", "command": "echo pre" }]
+  }
+}
