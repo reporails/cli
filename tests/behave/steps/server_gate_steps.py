@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import json
 import socket
+import subprocess
+import sys
 import threading
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -130,6 +132,11 @@ def step_accepts(context) -> None:
     _serve(context, (200, _handshake_body("ok")))
 
 
+@given("a service that accepts the caller but answers the diagnosis with an empty body")
+def step_empty_diagnosis(context) -> None:
+    _serve(context, (200, _handshake_body("ok")), (200, {}))
+
+
 @given("a service that answers the handshake with HTTP {status:d}")
 def step_other_status(context, status: int) -> None:
     _serve(context, (status, {"error": "stand_in"}))
@@ -208,6 +215,67 @@ def step_github_lines(context, prefix: str, text: str, kind: str) -> None:
     assert len(lines) == 2 and lines[0].startswith(prefix) and text in lines[0], context.result.stdout
     body = json.loads(lines[-1])
     assert body["error"] == kind and text in body["message"], context.result.stdout
+
+
+@then('the last stdout line carries the server error "{kind}"')
+def step_last_line_server_error(context, kind: str) -> None:
+    lines = context.result.stdout.strip().splitlines()
+    assert lines, _output(context)
+    context.last_line = lines[-1]
+    try:
+        server_error = json.loads(context.last_line).get("server_error")
+    except json.JSONDecodeError:
+        raise AssertionError(f"last stdout line is not json:\n{_output(context)}") from None
+    assert isinstance(server_error, dict) and server_error.get("error") == kind, context.result.stdout
+
+
+def _action_script(name: str) -> str:
+    return str(Path(__file__).resolve().parents[3] / "action" / name)
+
+
+def _action_reads(context) -> list[str]:
+    """The lines `action/parse_result.py` prints for the last stdout line."""
+    parsed = subprocess.run(
+        [sys.executable, _action_script("parse_result.py")],
+        input=context.last_line,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    context.action_lines = parsed.stdout.splitlines()
+    return context.action_lines
+
+
+@then('the GitHub Action reads that line as server-unavailable with the reason "{reason}"')
+def step_action_reads(context, reason: str) -> None:
+    lines = _action_reads(context)
+    assert "_RESULT=server-unavailable" in lines, lines
+    assert f"_SERVER_REASON={reason}" in lines, lines
+
+
+@then("the GitHub Action reads that line as an offline run with no reason")
+def step_action_reads_offline(context) -> None:
+    lines = _action_reads(context)
+    assert "_RESULT=offline" in lines, lines
+    assert "_SERVER_REASON=" in lines, lines
+
+
+@then("the min-score gate of {minimum:d} skips that run with the offline warning")
+def step_gate_skips(context, minimum: int) -> None:
+    values = dict(line.split("=", 1) for line in context.action_lines)
+    env = {
+        "PATH": "/usr/bin:/bin",
+        "SCORE": values["_SCORE"],
+        "SERVER_STATUS": values["_RESULT"],
+        "SERVER_ERROR": values["_SERVER_REASON"],
+        "CONTENT_SKIPPED": values["_CONTENT_SKIPPED"],
+        "INPUT_MIN_SCORE": str(minimum),
+    }
+    gate = subprocess.run(
+        [sys.executable, _action_script("min_score_gate.py")], env=env, capture_output=True, text=True, check=False
+    )
+    assert gate.returncode == 0, gate.stdout + gate.stderr
+    assert "(offline run)" in gate.stdout, gate.stdout
 
 
 @then('the MCP reply is the error "{kind}" saying "{text}"')

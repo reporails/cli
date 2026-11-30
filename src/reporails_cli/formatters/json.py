@@ -187,9 +187,10 @@ def format_notices(notices: tuple[Notice, ...]) -> list[JsonValue]:
 def format_server_error(server_error: FunnelError | None, has_api_key: bool) -> JsonObject | None:
     """Format a `FunnelError` outcome (rejection / timeout / network failure) for JSON output.
 
-    `None` when a response arrived normally or no request was made, so a machine
-    consumer can tell a designed offline run (`offline: true`, `server_error: null`)
-    apart from an outage or rejection (`server_error` populated). `message` reuses `plain_cta` — the single markup-free
+    `None` when a response arrived normally or no request was made. A designed offline run
+    (`--offline` / `AILS_OFFLINE=1`) carries `offline: true` and `server_error` with
+    `error: "offline_requested"`, so a machine consumer tells it apart from an outage or
+    rejection by that token. `message` reuses `plain_cta` — the single markup-free
     serializer also used by the MCP `funnel` envelope
     (`interfaces/mcp/tools.py::_attach_funnel`) — so a machine consumer never sees the
     terminal CTA's `[link=...][bold]...[/bold][/link]` tags.

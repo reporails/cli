@@ -62,6 +62,12 @@ def parse_retry_after(raw: str | None) -> int | None:
     return int(text) if text.isdigit() else None
 
 
+def reply_tier(body: object) -> str:
+    """The tier a reply body names: its `tier` when a non-empty string, else empty (never `free`, never `None`)."""
+    tier = body.get("tier") if isinstance(body, dict) else None
+    return tier if isinstance(tier, str) else ""
+
+
 def parse_error_body(status_code: int, body_text: str, retry_after: str | None = None) -> FunnelError | None:
     """Parse a 4xx body, or a 503/504 body naming a busy or slow server, into a FunnelError.
 
@@ -86,14 +92,14 @@ def parse_error_body(status_code: int, body_text: str, retry_after: str | None =
         return None
     if error not in KNOWN_ERRORS:
         message = str(body.get("message", "")) or f"HTTP {status_code} ({error or 'unrecognized'})"
-        return _unknown_error(status_code, message, str(body.get("tier", "")))
+        return _unknown_error(status_code, message, reply_tier(body))
     reset_in = int(body.get("reset_in") or 0)
     if error in RETRYABLE_ERRORS:
         header = parse_retry_after(retry_after) or 0
         reset_in = reset_in or header or DEFAULT_RETRY_AFTER_S
     return FunnelError(
         error=error,
-        tier=str(body.get("tier", "")),
+        tier=reply_tier(body),
         limit=int(body.get("limit") or body.get("limit_bytes") or 0),
         size=int(body.get("size") or body.get("atoms") or body.get("bytes") or 0),
         files=int(body.get("files") or 0),

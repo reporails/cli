@@ -47,7 +47,7 @@ outputs:
     description: 'Full JSON result'
     value: ${{ steps.check.outputs.result }}
   server-status:
-    description: 'Diagnostics server outcome for this run: "ok", "server-unavailable" (rejected, timed out, or unreachable) or "credential-not-sent" (the key may not go to the configured server address; nothing was sent and the step fails naming the address).'
+    description: 'Diagnostics server outcome for this run: "ok", "offline" (the run was made with --offline or AILS_OFFLINE=1; no score, and the min-score gate is skipped with a warning), "server-unavailable" (rejected, timed out, or unreachable) or "credential-not-sent" (the key may not go to the configured server address; nothing was sent and the step fails naming the address).'
     value: ${{ steps.check.outputs.server-status }}
   server-error:
     description: 'Reason token when server-status is "server-unavailable" (e.g. rate_limit_exceeded, timeout, network_error) or "credential-not-sent" (credential_not_sent). Empty otherwise.'
@@ -213,31 +213,7 @@ runs:
         SERVER_ERROR: ${{ steps.check.outputs.server-error }}
         CONTENT_SKIPPED: ${{ steps.check.outputs.content-skipped }}
         INPUT_MIN_SCORE: ${{ inputs.min-score }}
-      run: |
-        python3 -c "
-        import os
-        import sys
-        raw = os.environ.get('SCORE', '').strip()
-        server_status = os.environ.get('SERVER_STATUS', '').strip()
-        server_error = os.environ.get('SERVER_ERROR', '').strip()
-        if os.environ.get('CONTENT_SKIPPED', '').strip() == 'true':
-            print('::error::Quality gate cannot run: content checks were skipped (no model)')
-            sys.exit(1)
-        if not raw:
-            if server_status == 'server-unavailable':
-                token = server_error or 'unknown'
-                print(f'::error::Quality gate cannot run: diagnostics server unavailable ({token})')
-                sys.exit(1)
-            print('::warning::No quality score available (offline run) — skipping min-score gate')
-            sys.exit(0)
-        score = float(raw)
-        threshold = float(os.environ['INPUT_MIN_SCORE'])
-        if score < threshold:
-            print(f'::error::Quality {score:.1f} is below minimum threshold {threshold:.1f}')
-            sys.exit(1)
-        else:
-            print(f'Quality {score:.1f} meets minimum threshold {threshold:.1f}')
-        "
+      run: python3 "$GITHUB_ACTION_PATH/min_score_gate.py"
 
     - name: Write step summary
       if: always()

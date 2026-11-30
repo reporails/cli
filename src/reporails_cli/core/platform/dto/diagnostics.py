@@ -411,7 +411,8 @@ class FunnelError:
 
     ``status`` carries the wire HTTP status when one exists (a parsed 4xx/5xx body); it is
     ``None`` for a local preflight rejection (no round-trip happened) and for the transport-level
-    tokens (``timeout``, ``network_error``, ``malformed_response``) where no status was received.
+    tokens (``timeout``, ``network_error``) where no status was received. ``malformed_response``
+    carries the reply's HTTP status when a reply arrived (a 2xx body that is not a report).
     """
 
     error: str

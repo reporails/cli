@@ -751,14 +751,64 @@ class TestDeserializePerFileImpactTier:
         assert fa.diagnostics[0].impact_tier == ""
 
 
-class TestTierForwardedOnMalformedReport:
+def _ok_reply(body: dict) -> object:
+    """A fake 200 `httpx` reply carrying `body`."""
+
+    class _Ok:
+        status_code = 200
+        text = ""
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict:
+            return body
+
+    return _Ok()
+
+
+def _lint_through(post, api_key: str = "") -> tuple[LintResponse, int]:  # type: ignore[no-untyped-def]
+    """Run one lint with `httpx.post` replaced by `post`; return the response and the number of posts made."""
+    from unittest.mock import MagicMock, patch
+
+    mock_post = MagicMock(side_effect=post)
+    with (
+        patch("reporails_cli.core.platform.adapters.api_client.project_payload", return_value=_payload_with_file()),
+        patch("httpx.post", mock_post),
+    ):
+        client = ails_client("https://example.test", api_key=api_key or None, tier="free")
+        client.api_key = api_key
+        response = client.lint(_make_map(), anchors=_ANCHORS)
+    return response, mock_post.call_count
+
+
+class TestBodyWithoutReportIsRefused:
     @pytest.mark.unit
     @pytest.mark.subsys_api
-    def test_tier_forwarded_when_report_missing(self) -> None:
-        """Regression: a 2xx response with a missing/garbled `report` but a real `tier`
-        was deserialized as tier 'free', silently relabeling a pro/anonymous session."""
-        result = _deserialize_lint_result({"tier": "pro"})
-        assert result.tier == "pro"
+    @pytest.mark.parametrize("body", [{}, {"tier": "pro"}, {"report": "x"}])
+    def test_a_body_without_a_report_object_is_refused(self, body: dict) -> None:
+        with pytest.raises(ValueError):
+            _deserialize_lint_result(body)
+
+    @staticmethod
+    def _post_200(body: dict) -> LintResponse:
+        return _lint_through(lambda *args, **kwargs: _ok_reply(body))[0]
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_api
+    def test_a_200_without_a_report_is_a_server_error_that_keeps_its_tier(self) -> None:
+        response = self._post_200({"tier": "pro"})
+        err = response.funnel_error
+        assert response.result is None
+        assert err is not None and err.error == "malformed_response"
+        assert (err.tier, err.status) == ("pro", 200)
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_api
+    def test_a_200_naming_no_tier_and_no_report_has_an_empty_tier(self) -> None:
+        err = self._post_200({}).funnel_error
+        assert err is not None and err.error == "malformed_response"
+        assert err.tier == ""
 
     @pytest.mark.unit
     @pytest.mark.subsys_api
@@ -770,17 +820,12 @@ class TestTierForwardedOnMalformedReport:
         no-tier fallback unreachable, because "server said free" and "server said
         nothing" became the same value.
         """
-        assert _deserialize_lint_result({}).tier == ""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_tier_is_empty_when_a_malformed_report_names_none(self) -> None:
-        assert _deserialize_lint_result({"report": "not-a-dict"}).tier == ""
+        assert _deserialize_lint_result({"report": {}}).tier == ""
 
     @pytest.mark.unit
     @pytest.mark.subsys_api
     def test_tier_is_empty_when_the_wire_sends_null(self) -> None:
-        assert _deserialize_lint_result({"tier": None}).tier == ""
+        assert _deserialize_lint_result({"report": {}, "tier": None}).tier == ""
 
 
 class TestRateLimitCooldown:
@@ -806,18 +851,7 @@ class TestRateLimitCooldown:
 
         return lambda *args, **kwargs: _FakeResponse()
 
-    def _lint(self, post, api_key: str = "") -> tuple[LintResponse, int]:  # type: ignore[no-untyped-def]
-        from unittest.mock import MagicMock, patch
-
-        mock_post = MagicMock(side_effect=post)
-        with (
-            patch("reporails_cli.core.platform.adapters.api_client.project_payload", return_value=_payload_with_file()),
-            patch("httpx.post", mock_post),
-        ):
-            client = ails_client("https://example.test", api_key=api_key or None, tier="free")
-            client.api_key = api_key
-            response = client.lint(_make_map(), anchors=_ANCHORS)
-        return response, mock_post.call_count
+    _lint = staticmethod(_lint_through)
 
     @pytest.mark.unit
     @pytest.mark.subsys_api
@@ -846,17 +880,8 @@ class TestRateLimitCooldown:
         _, calls = self._lint(self._fake_post(429, body), api_key="rr_same_key")
         assert calls == 1  # a free window is not held: the server decides again
 
-        class _Ok:
-            status_code = 200
-            text = ""
-
-            def raise_for_status(self) -> None:
-                return None
-
-            def json(self) -> dict[str, str]:
-                return {"tier": "pro"}
-
-        third, calls = self._lint(lambda *args, **kwargs: _Ok(), api_key="rr_same_key")
+        reply = _ok_reply({"report": {}, "tier": "pro"})
+        third, calls = self._lint(lambda *args, **kwargs: reply, api_key="rr_same_key")
         assert calls == 1
         assert third.funnel_error is None
         assert third.result is not None and third.result.tier == "pro"

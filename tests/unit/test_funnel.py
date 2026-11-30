@@ -194,6 +194,16 @@ class TestParseErrorBody:
 
     @pytest.mark.unit
     @pytest.mark.subsys_funnel
+    @pytest.mark.parametrize("tier", ["null", '["pro"]', "7", '""'])
+    @pytest.mark.parametrize("error", ["rate_limit_exceeded", "stand_in_unknown"])
+    def test_a_tier_that_is_not_a_text_reads_as_no_tier(self, error: str, tier: str) -> None:
+        """A 4xx body whose `tier` is null, a list or a number names no tier (never "None" or "7")."""
+        err = parse_error_body(429 if error == "rate_limit_exceeded" else 400, f'{{"error":"{error}","tier":{tier}}}')
+        assert err is not None
+        assert err.tier == ""
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_funnel
     @pytest.mark.parametrize(
         "body",
         [

@@ -13,6 +13,7 @@ from __future__ import annotations
 import importlib.util
 import json
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 
@@ -73,6 +74,33 @@ class TestServerErrorToken:
         malicious = "$(rm -rf /)"
         assert _server_error_token({"error": malicious}) == "unknown_error"
         assert "$(" not in _server_error_token({"error": malicious})
+
+
+class TestOfflineRequested:
+    _OFFLINE_ERROR: ClassVar[dict[str, object]] = {
+        "status": None,
+        "error": "offline_requested",
+        "message": "Server analysis did not run (--offline): local checks only.",
+        "tier": "",
+        "retryable": False,
+    }
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_diagnostic
+    def test_offline_requested_reads_as_offline_with_no_reason(self, capsys, monkeypatch):
+        payload = {"files": {}, "stats": {}, "quality": None, "offline": True, "server_error": self._OFFLINE_ERROR}
+        out = _run_main(capsys, monkeypatch, payload)
+        assert out["_RESULT"] == "offline"
+        assert out["_SERVER_REASON"] == ""
+        assert out["_SCORE"] == ""
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_diagnostic
+    def test_any_other_server_error_stays_server_unavailable(self, capsys, monkeypatch):
+        error = {**self._OFFLINE_ERROR, "error": "network_error"}
+        out = _run_main(capsys, monkeypatch, {"files": {}, "stats": {}, "quality": None, "server_error": error})
+        assert out["_RESULT"] == "server-unavailable"
+        assert out["_SERVER_REASON"] == "network_error"
 
 
 class TestMainEmitsServerOutcome:
@@ -183,40 +211,3 @@ class TestContentChecksSkipped:
         if flag is not None:
             payload["content_checks_skipped"] = flag
         assert _run_main(capsys, monkeypatch, payload)["_CONTENT_SKIPPED"] == expected
-
-
-def _gate_script() -> str:
-    import yaml
-
-    action = yaml.safe_load((Path(__file__).resolve().parents[2] / "action" / "action.yml").read_text())
-    step = next(s for s in action["runs"]["steps"] if s.get("name") == "Apply min-score gate")
-    return step["run"].split('python3 -c "', 1)[1].rsplit('"', 1)[0]
-
-
-class TestMinScoreGate:
-    def _gate(self, **env):
-        import subprocess
-        import sys
-
-        base = {
-            "SCORE": "",
-            "SERVER_STATUS": "ok",
-            "SERVER_ERROR": "",
-            "CONTENT_SKIPPED": "false",
-            "INPUT_MIN_SCORE": "5",
-        }
-        return subprocess.run(
-            [sys.executable, "-c", _gate_script()], env={**base, **env}, capture_output=True, text=True, check=False
-        )
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_fails_when_content_checks_were_skipped_even_with_passing_score(self):
-        proc = self._gate(SCORE="9.0", CONTENT_SKIPPED="true")
-        assert proc.returncode == 1
-        assert "content checks were skipped" in proc.stdout
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_passes_when_score_meets_threshold(self):
-        assert self._gate(SCORE="9.0").returncode == 0

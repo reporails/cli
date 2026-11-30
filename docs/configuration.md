@@ -421,7 +421,7 @@ And every output:
 | `level`      | The maturity level on the `L0`–`L7` ladder — see [Capability Levels](capability-levels.md). |
 | `violations` | Number of findings.                                                              |
 | `result`     | The full JSON result, in the shape documented under [Output format](#output-format). |
-| `server-status` | `ok` or `server-unavailable` — whether the diagnostics server actually answered this run. A `min-score` gate fails closed when `server-unavailable`, instead of silently passing on a missing score. |
+| `server-status` | `ok`, `offline`, `server-unavailable` or `credential-not-sent` — whether the diagnostics server actually answered this run. `offline` marks a run made with `--offline` or `AILS_OFFLINE=1` over a project with instruction files: there is no score, and the `min-score` gate skips with a warning, with or without a downloaded model. A `min-score` gate fails closed when `server-unavailable`, instead of silently passing on a missing score; `credential-not-sent` means the key may not go to the configured server address, nothing was sent and the step fails naming it. |
 | `server-error`  | The rejection/outage reason token (e.g. `rate_limit_exceeded`, `timeout`, `network_error`) when `server-status` is `server-unavailable`. Empty otherwise. |
 
 ```yaml

@@ -12,7 +12,7 @@ import pytest
 from reporails_cli.core.platform.adapters.api_client import _deserialize_lint_result
 from reporails_cli.core.platform.adapters.payload import project_payload
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.diagnostics import FindingItem, RulesetReport
+from reporails_cli.core.platform.dto.diagnostics import FindingItem
 from reporails_cli.core.platform.dto.models import LocalEntry
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
@@ -202,17 +202,17 @@ def test_quality_presence_reads_the_same_in_every_state(tmp_path: Path) -> None:
 
     normal = _combined(reply({"display_score": 6.4}))
     unscorable = _combined(reply({"display_score": None}))
-    missing_report = _combined({"tier": ""})
     offline = merge_results(RunContext(), [], [], None, project_root=Path("/proj"))
 
     # With no tier named, a present quality block reads as an entitled run and an absent one does not.
     assert normal.quality is not None and unscorable.quality is not None
-    assert missing_report.quality is None and offline.quality is None
+    assert offline.quality is None
     assert "Pro" in _banner(normal, tmp_path)
     assert "Pro" in _banner(unscorable, tmp_path)
-    assert "Pro" not in _banner(missing_report, tmp_path)
     assert offline.offline and "offline" in _text(offline, tmp_path).lower()
-    assert isinstance(_deserialize_lint_result({"tier": ""}).report, RulesetReport)
+    # A 2xx body with no `report` object is a malformed reply, never an empty report.
+    with pytest.raises(ValueError):
+        _deserialize_lint_result({"tier": ""})
 
 
 @pytest.mark.unit

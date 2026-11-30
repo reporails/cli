@@ -58,7 +58,7 @@ from reporails_cli.core.platform.dto.models import LocalEntry
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
 from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.dto.sign_in import Credential, Surface
-from reporails_cli.core.platform.policy.preflight import parse_error_body, preflight_oversized
+from reporails_cli.core.platform.policy.preflight import parse_error_body, preflight_oversized, reply_tier
 from reporails_cli.core.platform.utils.version import installed_version
 
 logger = logging.getLogger(__name__)
@@ -224,10 +224,14 @@ class AilsClient:
             url, headers = self.diagnose_request("application/msgpack")
         except CredentialNotSentError as exc:
             return LintResponse(funnel_error=FunnelError(error=CREDENTIAL_NOT_SENT, message=str(exc)))
+        reply: JsonValue = None
+        status = 0
         try:
             resp = httpx.post(url, content=body, headers=headers, timeout=_REQUEST_TIMEOUT_S)
+            status = resp.status_code
             resp.raise_for_status()
-            result = _deserialize_lint_result(resp.json())
+            reply = resp.json()
+            result = _deserialize_lint_result(reply)
             self._remember_tier(result.tier)
             return LintResponse(result=result, notices=_reply_notices(resp))
         except httpx.TimeoutException:
@@ -245,10 +249,14 @@ class AilsClient:
             )
         except (json.JSONDecodeError, KeyError, ValueError, TypeError) as exc:
             logger.warning("Remote diagnostic response malformed: %s", exc)
+            tier = reply_tier(reply)
+            self._remember_tier(tier)
             return LintResponse(
                 funnel_error=FunnelError(
                     error="malformed_response",
                     message="Diagnostics server returned an unreadable response",
+                    tier=tier,
+                    status=status,
                 )
             )
 
@@ -422,15 +430,15 @@ def _deserialize_cross_file_coordinates(data: JsonObject) -> tuple[CrossFileCoor
 
 
 def _deserialize_lint_result(data: JsonValue) -> LintResult:
-    """Deserialize API JSON response to LintResult; a body that is not an object is a malformed response."""
+    """Deserialize API JSON response to LintResult.
+
+    A body that is not an object, or that has no `report` object, is a malformed response (`ValueError`).
+    """
     if not isinstance(data, dict):
         raise ValueError(f"response body is {type(data).__name__}, not an object")
     report_data = data.get("report")
     if not isinstance(report_data, dict):
-        logger.warning("API response missing 'report' key or not a dict")
-        # Forward the server tier even on a malformed report — dropping it here silently
-        # relabels a pro/anonymous session as the default 'free' downstream.
-        return LintResult(report=RulesetReport(), tier=str(data.get("tier") or ""))
+        raise ValueError(f"response `report` is {type(report_data).__name__}, not an object")
 
     report = RulesetReport(
         per_file=_deserialize_per_file(report_data),
@@ -444,6 +452,6 @@ def _deserialize_lint_result(data: JsonValue) -> LintResult:
         hints=_deserialize_hints(data),
         cross_file_coordinates=_deserialize_cross_file_coordinates(data),
         # A response that names no tier stays EMPTY, never "free".
-        tier=str(data.get("tier") or ""),
+        tier=reply_tier(data),
         workflow=deserialize_workflow(data),
     )

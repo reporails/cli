@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
 from pathlib import Path
 
 import pytest
 
-# Load summary.py as a module since action/ is not a package
-_summary_path = Path(__file__).resolve().parents[2] / "action" / "summary.py"
+# Load summary.py as a module since action/ is not a package; the action runs it from its own
+# directory, so that directory is on the import path.
+_action_dir = Path(__file__).resolve().parents[2] / "action"
+if str(_action_dir) not in sys.path:
+    sys.path.insert(0, str(_action_dir))
+_summary_path = _action_dir / "summary.py"
 _spec = importlib.util.spec_from_file_location("summary", _summary_path)
 assert _spec and _spec.loader
 summary = importlib.util.module_from_spec(_spec)
@@ -196,6 +201,23 @@ class TestServerErrorCallout:
     def test_no_server_error_no_callout(self):
         md = generate_summary(_result())
         assert "Diagnostics server unavailable" not in md
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_diagnostic
+    def test_designed_offline_run_prints_no_unavailable_callout(self):
+        md = generate_summary(
+            _result(
+                server_error={
+                    "status": None,
+                    "error": "offline_requested",
+                    "message": "Server analysis did not run (--offline): local checks only.",
+                    "tier": "",
+                    "retryable": False,
+                }
+            )
+        )
+        assert "Diagnostics server unavailable" not in md
+        assert "| Mode | offline |" in md
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
