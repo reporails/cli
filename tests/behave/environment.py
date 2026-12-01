@@ -19,8 +19,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # `tests.suite_env
 from support import (
     LOCAL_API_ENV,
     LOCAL_API_URL,
+    acquire_local_api,
     daemon_started,
-    local_api_answers,
+    release_local_api,
     run_ails,
     scenario_home,
     start_shared_chrome,
@@ -36,6 +37,10 @@ from tests.suite_env import GIT_LOCATION_VARS
 for _name in GIT_LOCATION_VARS:
     os.environ.pop(_name, None)
 
+# Whether this process holds the local api (answering, or started by the suite). Module state: a `context`
+# attribute set inside a scenario hook goes out of scope with that scenario.
+_API = {"held": False}
+
 
 def before_all(context) -> None:
     # The pretty formatter holds the very sys.stdout object (formatter/base.py StreamOpener,
@@ -47,7 +52,6 @@ def before_all(context) -> None:
             reconfigure(encoding="utf-8", errors="replace")
     # The real model cache, read once with the real HOME, is shared into every scenario's own HOME.
     context.real_models = Path.home() / ".reporails" / "cache" / "models"
-    context.api_up = local_api_answers()
     context.api_skipped = []
     context.model_present = models_present(get_models_path(RunContext().home().cache_dir))
     context.model_skipped = []
@@ -58,9 +62,13 @@ def before_all(context) -> None:
 
 
 def before_scenario(context, scenario) -> None:
-    if "api" in scenario.tags and not context.api_up:
+    if "api" in scenario.tags and not _API["held"]:
+        # The first api-backed scenario asks for the api: an answering one is used, a silent one is started
+        # from the api repository when there is one. A run selecting no `@api` scenario never starts it.
+        _API["held"] = acquire_local_api()
+    if "api" in scenario.tags and not _API["held"]:
         context.api_skipped.append(scenario.name)
-        scenario.skip(f"local api not answering at {LOCAL_API_URL} — api-backed scenario NOT run")
+        scenario.skip(f"local api not answering at {LOCAL_API_URL} and not startable — api-backed scenario NOT run")
         return  # nothing is built for a skipped scenario, so nothing is left to tear down
     if "requires_model" in scenario.tags and not context.model_present:
         context.model_skipped.append(scenario.name)
@@ -82,6 +90,8 @@ def before_scenario(context, scenario) -> None:
 
 
 def after_all(context) -> None:
+    if _API["held"]:
+        release_local_api()  # stops the api only when the suite started it and no other process still uses it
     if context.chrome is not None:
         process, profile, _ = context.chrome
         process.terminate()

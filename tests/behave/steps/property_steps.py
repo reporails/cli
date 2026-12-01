@@ -2,21 +2,38 @@
 
 Every step reads the real binary's output: the `ails check` stdout/exit code in text, JSON and
 `github`, and the MCP server's `validate` payload over stdio. Nothing runs in-process.
+
+A scenario runs against one of three legs, by its tag: `@api` (a recording proxy in front of the local
+api: its replies are the real server's), `@standin` (the service stand-in answering one canned finding
+per file the request carries), or neither (offline, no server). Both service legs record every request
+the run sends, so a property can read what the content stage sent.
 """
 
 from __future__ import annotations
 
 import json
+from collections import Counter
+from collections.abc import Iterable
+from pathlib import Path, PurePosixPath
 
 from behave import given, then, when  # type: ignore[import-untyped]
 from support import (
+    FORMATS,
+    LOCAL_API_URL,
     RULE_ID,
+    ServiceRequest,
+    ServiceStandIn,
+    expected_checked_files,
+    finding_per_file,
     fixture_project,
     github_finding_keys,
+    handshake_body,
     json_finding_keys,
+    proxy_env,
     rule_ids_in,
     run_ails,
     run_all_formats,
+    service_env,
     text_finding_rules,
     write_config,
 )
@@ -29,9 +46,53 @@ def _stats(context) -> dict[str, int]:
     return json.loads(context.formats["json"].stdout)["stats"]
 
 
+# One short instruction per line, each naming its command: a file no agent loads, with nothing else in it.
+_PROMPT = "# Review\n\nUse `pytest` for tests.\n\nRun `ruff check` before committing.\n"
+
+# shape -> (the file written, relative to the project; what the command line names; the files the run must
+# content-check, written by hand: only the named file, never the project's own CLAUDE.md)
+_SHAPES = {
+    "a file no agent loads": ("prompts/review.md", "prompts/review.md", ["prompts/review.md"]),
+    "a folder holding such a file": ("prompts/review.md", "prompts", ["prompts/review.md"]),
+    "a standalone docs file": ("docs/guide.md", "docs/guide.md", ["docs/guide.md"]),
+    "a file outside the project": ("../sibling/review.md", "../sibling/review.md", ["../sibling/review.md"]),
+}
+
+
+def _service(context) -> ServiceStandIn | None:
+    """The service the scenario's runs talk to (started on first use, its address set as the run environment):
+    a recording proxy to the local api for `@api`, the canned stand-in for `@standin`, none when offline."""
+    if hasattr(context, "service"):
+        return context.service
+    tags = context.scenario.tags
+    context.service = None
+    if "api" in tags:
+        context.service = ServiceStandIn((200, handshake_body("ok")), forward_to=LOCAL_API_URL)
+        context.run_env = proxy_env(context.service.url)
+    elif "standin" in tags:
+        context.service = ServiceStandIn((200, handshake_body("ok")), finding_per_file)
+        context.run_env = service_env(context.service.url)
+    if context.service is not None:
+        context.add_cleanup(context.service.shutdown)
+        context.add_cleanup(context.service.server_close)
+    return context.service
+
+
 @given('the fixture project "{name}"')
 def step_fixture(context, name):
     context.project = fixture_project(context.tmpdir, name)
+    context.expected_files = [(context.project / rel).resolve() for rel in expected_checked_files(name)]
+
+
+@given("a project where {shape} is named on the command line")
+def step_named_shape(context, shape):
+    context.project = fixture_project(context.tmpdir, "claude_only")
+    file, target, expected = _SHAPES[shape]
+    written = (context.project / file).resolve()
+    written.parent.mkdir(parents=True, exist_ok=True)
+    written.write_text(_PROMPT, encoding="utf-8")
+    context.target = str(written) if shape == "a file outside the project" else target
+    context.expected_files = [(context.project / rel).resolve() for rel in expected]
 
 
 @given("a project config that cannot be read")
@@ -41,6 +102,7 @@ def step_unreadable_config(context):
 
 @when("I disable every rule the run reports")
 def step_disable_every_rule(context):
+    _service(context)
     baseline = json.loads(
         run_ails(context.project, "check", "--format", "json", home=context.home, env=context.run_env).stdout
     )
@@ -51,7 +113,20 @@ def step_disable_every_rule(context):
 
 @when("I run every output format")
 def step_run_every_format(context):
-    context.formats = run_all_formats(context.project, home=context.home, env=context.run_env)
+    service = _service(context)
+    context.formats = run_all_formats(
+        context.project,
+        home=context.home,
+        env=context.run_env,
+        target=getattr(context, "target", None),
+        service=service,
+    )
+    for name in FORMATS:
+        if service is not None and not [r for r in service.requests if r.run == name]:
+            raise AssertionError(
+                f"the {name} run never reached the service stand-in (no handshake, no diagnosis), "
+                "so nothing it did was checked"
+            )
     if "api" in context.scenario.tags:
         reached = (
             context.formats["mcp"].get("offline") is False
@@ -123,3 +198,153 @@ def step_unreadable_exits_two(context):
 @then("MCP replies config_unreadable")
 def step_mcp_config_unreadable(context):
     assert context.formats["mcp"].get("error") == "config_unreadable", f"got {context.formats['mcp'].get('error')!r}"
+
+
+# ---------------------------------------------------------------------------
+# The content stage and the service: what each run sent, and what the service's findings became
+# ---------------------------------------------------------------------------
+
+
+def _payload(context, name: str) -> dict:
+    """The structured report of format ``name``: the JSON document, or the MCP payload (text and `github` carry no
+    file list, so they read the JSON run's)."""
+    return context.formats["mcp"] if name == "mcp" else json.loads(context.formats["json"].stdout)
+
+
+def _unevaluated(payload: dict) -> dict[str, str]:
+    """The files a report lists as not evaluated, each with its reason."""
+    return {row["file"]: row.get("reason", "") for row in payload.get("not_evaluated", []) if row.get("kind") == "file"}
+
+
+def _reported_files(payload: dict) -> set[str]:
+    """Every instruction file the run reports: those with a finding or a score, and those it says it did not check."""
+    return {*payload.get("files", {}), *payload.get("file_scores", {}), *_unevaluated(payload)}
+
+
+def _sent(request: ServiceRequest) -> dict[str, int]:
+    """The files a diagnose request carries, each with the number of atoms (the content stage's output) it sends."""
+    body = request.payload
+    atoms = Counter(atom["fi"] for atom in body["atoms"])
+    return {record["path"]: atoms[index] for index, record in enumerate(body["files"])}
+
+
+def _diagnoses(context, name: str) -> list[ServiceRequest]:
+    service = context.service
+    assert service is not None, "this scenario runs without a service, so no request can be read"
+    return service.diagnoses(name)
+
+
+def _names(path: str, named: Path) -> bool:
+    """Whether a path the request or the report spells names the ``named`` file (relative spellings are rooted at
+    the project or at the file's own folder, so the tail of the absolute path decides)."""
+    spelled = PurePosixPath(path).as_posix()
+    return named.as_posix() == spelled or named.as_posix().endswith("/" + spelled.lstrip("/"))
+
+
+def _expected(context) -> list[Path]:
+    """The files the run must content-check, as the scenario's data lists them by hand (never read off a run)."""
+    expected = context.expected_files
+    assert expected, "the scenario lists no expected checked file"
+    return expected
+
+
+def _paths_naming(paths: Iterable[str], expected: Path) -> list[str]:
+    return [path for path in paths if _names(path, expected)]
+
+
+def _content_problems(context, name: str) -> list[str]:
+    """What is wrong with format ``name``'s run: an expected file the content stage never sent, or a report that
+    names a file nobody expected."""
+    requests = _diagnoses(context, name)
+    if not requests:
+        return [f"{name}: the run sent no diagnose request, so no file had its content checked"]
+    payload = _payload(context, name)
+    sent, unevaluated = _sent(requests[0]), _unevaluated(payload)
+    problems = []
+    for expected in _expected(context):
+        with_atoms = [path for path in _paths_naming(sent, expected) if sent[path] > 0]
+        reasons = [unevaluated[path] for path in _paths_naming(unevaluated, expected)]
+        if not (with_atoms or any(reasons)):
+            problems.append(
+                f"{name}: {expected.name} was expected to be content-checked but is neither in the request with an "
+                f"atom nor listed as not evaluated with a reason (request: {sorted(sent)}, "
+                f"not evaluated: {sorted(unevaluated)})"
+            )
+    unexpected = [
+        path for path in sorted(_reported_files(payload)) if not any(_names(path, e) for e in _expected(context))
+    ]
+    if unexpected:
+        problems.append(f"{name}: the report names files that were not expected to be checked: {unexpected}")
+    counted = sum(row["file_count"] for row in payload.get("surface_health", []))
+    if counted > len(sent) + len(unevaluated):
+        problems.append(
+            f"{name}: surface_health counts {counted} files, the request carries {len(sent)} and "
+            f"{len(unevaluated)} are not evaluated"
+        )
+    return problems
+
+
+@then("every checked file had its content check run")
+def step_content_checked(context):
+    problems = [problem for name in FORMATS for problem in _content_problems(context, name)]
+    assert not problems, "\n".join(problems)
+
+
+def _request_problems(context, name: str) -> list[str]:
+    """What is wrong with the one request format ``name``'s run sent: more or fewer than one, a file dropped, a file
+    carried that was not expected (or that the report lists as not evaluated)."""
+    requests = _diagnoses(context, name)
+    if len(requests) != 1:
+        return [f"{name}: expected one diagnose request, the run sent {len(requests)}"]
+    sent, unevaluated = _sent(requests[0]), _unevaluated(_payload(context, name))
+    dropped, extra = [], [path for path in sent if not any(_names(path, e) for e in _expected(context))]
+    for expected in _expected(context):
+        in_request = _paths_naming(sent, expected)
+        if _paths_naming(unevaluated, expected):
+            extra += in_request  # listed as not evaluated, so the request must not carry it
+        elif not in_request:
+            dropped.append(expected.name)
+    if dropped or extra:
+        return [f"{name}: dropped from the request {sorted(dropped)}, extra in the request {sorted(extra)}"]
+    return []
+
+
+@then("the content check was one request carrying exactly the checked files")
+def step_one_request(context):
+    problems = [problem for name in FORMATS for problem in _request_problems(context, name)]
+    assert not problems, "\n".join(problems)
+
+
+def _service_findings(request: ServiceRequest) -> list[tuple[str, str, int]]:
+    """(file, rule, line) of every finding the service answered the request with."""
+    assert request.status == 200, f"the service answered the diagnosis with HTTP {request.status}: {request.reply}"
+    report = request.reply["report"]  # type: ignore[index]
+    return [
+        (diagnostic.get("file", record["file"]), diagnostic["rule"], int(diagnostic["line"]))
+        for record in report.get("per_file", [])
+        for diagnostic in record.get("diagnostics", [])
+    ]
+
+
+def _missing_service_findings(context, name: str) -> list[str]:
+    """The findings the service answered format ``name``'s run with that the output of that format does not show."""
+    requests = _diagnoses(context, name)
+    assert len(requests) == 1, f"{name}: expected one diagnose request, the run sent {len(requests)}"
+    answered = _service_findings(requests[0])
+    assert answered, f"{name}: the service reported no finding, so nothing could be compared"
+    if name in ("json", "mcp"):
+        shown = {key[:3] for key in json_finding_keys(_payload(context, name))}
+        missing = sorted(set(answered) - shown)
+    elif name == "github":
+        shown = {key[:3] for key in github_finding_keys(context.formats["github"].stdout)}
+        missing = sorted(set(answered) - shown)
+    else:
+        shown_rules = Counter(text_finding_rules(context.formats["text"].stdout))
+        missing = sorted((Counter(rule for _, rule, _ in answered) - shown_rules).elements())
+    return [f"{name}: the service's finding is missing from the output: {finding}" for finding in missing]
+
+
+@then("the service's findings are in every output format")
+def step_service_findings(context):
+    problems = [problem for name in FORMATS for problem in _missing_service_findings(context, name)]
+    assert not problems, "\n".join(problems)
