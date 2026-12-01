@@ -287,6 +287,8 @@ class TestMain:
         assert "Warnings" in out
 
 
+@pytest.mark.unit
+@pytest.mark.subsys_diagnostic
 @pytest.mark.parametrize(
     ("kind", "message"),
     [
