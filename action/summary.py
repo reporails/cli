@@ -23,8 +23,23 @@ SEVERITY_ICONS = {
 }
 
 
+def _refusal_summary(result: dict) -> str:
+    """Markdown for a refused or failed run: a failure status naming the error kind and its message."""
+    kind = result["error"]
+    message = result.get("message")
+    lines = ["## Reporails Check", "", "| Metric | Value |", "|--------|-------|"]
+    lines.append(f"| Status | \u274c Fail \u2014 `{kind}` |")
+    lines.append("")
+    if isinstance(message, str) and message:
+        lines.append(f"> {message}")
+        lines.append("")
+    return "\n".join(lines)
+
+
 def generate_summary(result: dict) -> str:
     """Generate markdown summary from CombinedResult JSON."""
+    if isinstance(result.get("error"), str):
+        return _refusal_summary(result)
     lines: list[str] = []
 
     files = result.get("files", {})

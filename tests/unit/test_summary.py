@@ -285,3 +285,19 @@ class TestMain:
         out = capsys.readouterr().out
         assert "Reporails Check" in out
         assert "Warnings" in out
+
+
+@pytest.mark.parametrize(
+    ("kind", "message"),
+    [
+        ("credential_not_sent", "Your key was not sent to the server."),
+        ("server_refused", "The server refused this run: rate window used up."),
+    ],
+)
+def test_refusal_line_is_a_failure_naming_kind_and_message(kind: str, message: str) -> None:
+    """A result whose top level carries `error` is a refused run: failed, with the reason, never Pass."""
+    md = generate_summary({"error": kind, "message": message})
+    assert "Pass" not in md
+    assert "Fail" in md
+    assert kind in md
+    assert message in md

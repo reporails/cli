@@ -12,7 +12,7 @@ from reporails_cli.core.platform.contract.http_get import HttpGet
 from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.diagnostics import ACCOUNT_TIERS, AUTH_REJECTED_ERRORS, FunnelError
 from reporails_cli.core.platform.dto.sign_in import Credential, Handshake, HandshakeStatus, KeyCheck, Surface
-from reporails_cli.core.platform.policy.preflight import parse_error_body
+from reporails_cli.core.platform.policy.preflight import parse_error_body, reply_tier
 from reporails_cli.core.platform.utils.utils import json_object
 
 # Seconds to wait for the server's reply to a key check.
@@ -106,10 +106,10 @@ def _rate_limited(err: FunnelError) -> Handshake:
 
 def _verdict(status: HandshakeStatus, body: JsonObject) -> Handshake:
     """The handshake for a reply holding a verdict: its reason, message and tier, empty where the reply has none."""
-    reason, message, tier = body.get("reason"), body.get("message"), body.get("tier")
+    reason, message = body.get("reason"), body.get("message")
     return Handshake(
         status,
         reason=reason if isinstance(reason, str) else "",
         message=message if isinstance(message, str) else "",
-        tier=tier if isinstance(tier, str) else "",
+        tier=reply_tier(body),
     )
