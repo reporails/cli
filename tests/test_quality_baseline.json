@@ -1,5 +1,5 @@
 {
-  "tests/behave/steps/check_named_steps.py::contaminated-fixture": 2,
+  "tests/behave/steps/check_named_steps.py::contaminated-fixture": 1,
   "tests/behave/steps/check_steps.py::contaminated-fixture": 1,
   "tests/behave/steps/check_superseded_steps.py::if-guarded-assert": 2,
   "tests/behave/steps/check_superseded_steps.py::unguarded-all": 1,
@@ -42,7 +42,6 @@
   "tests/integration/test_model_fetch_integration.py::bare-skip": 1,
   "tests/integration/test_multislot_fanout.py::if-guarded-assert": 2,
   "tests/integration/test_multislot_fanout.py::unguarded-all": 2,
-  "tests/integration/test_named_markdown_scope.py::contaminated-fixture": 1,
   "tests/integration/test_paired_label_headings.py::contaminated-fixture": 2,
   "tests/integration/test_position_index_per_file.py::unguarded-all": 1,
   "tests/integration/test_preservation_wording.py::if-guarded-assert": 1,

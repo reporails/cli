@@ -12,8 +12,8 @@ from support import build_project, document, run_ails, run_mcp_validate, write_c
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.rules.registry import load_rules
 from tests.content_trigger import CONTENT_RULE as _TRIGGER_RULE
-from tests.content_trigger import DEAD_LINK_PROMPT as _DEAD_LINK_PROMPT
 from tests.content_trigger import TRIGGER_PROMPT as _PROMPT
+from tests.dead_link_trigger import DEAD_LINK_PROMPT as _DEAD_LINK_PROMPT
 
 _PROSE = "# Review\n\nAlways review the code carefully before you approve a change.\n"
 _CLAUDE = "# Project\n\n- Always run the tests before you commit.\n"

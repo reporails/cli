@@ -15,7 +15,8 @@ import pytest
 from typer.testing import CliRunner
 
 from reporails_cli.interfaces.cli.main import app
-from tests.content_trigger import CONTENT_RULE, DEAD_LINK_PROMPT
+from tests.content_trigger import CONTENT_RULE
+from tests.dead_link_trigger import DEAD_LINK_PROMPT
 
 runner = CliRunner()
 

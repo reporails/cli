@@ -9,5 +9,3 @@ from __future__ import annotations
 
 CONTENT_RULE = "CORE:C:0058"
 TRIGGER_PROMPT = "# Review notes\n\nRun `uv run pytest` and read the output before every commit.\n"
-# The same prompt with a link to a file that does not exist: the link finding is what a run that checks links reports.
-DEAD_LINK_PROMPT = TRIGGER_PROMPT + "\nSee [the notes](notes.md).\n"
