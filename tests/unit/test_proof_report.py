@@ -354,3 +354,81 @@ def test_survivors_are_listed_per_tier_as_well_as_across_tiers(tiny: _Run) -> No
     assert [(s["operator"], s["replacement"]) for s in module["survivors_by_tier"]["integration"]] == [
         ("force-branch", "True")
     ]
+
+
+# --- the shared unmutated-baseline verdict cache ---------------------------------------------------
+
+_SHARED = "tests/unit/test_shared.py::test_shared"
+_ONLY_A = "tests/unit/test_a.py::test_only_a"
+_ONLY_B = "tests/unit/test_b.py::test_only_b"
+
+
+def _baseline(
+    monkeypatch: pytest.MonkeyPatch,
+    ids: list[str],
+    red: set[str],
+    cache: Path | None,
+    fingerprint: str = "tree-1",
+) -> tuple[list[list[str]], dict[str, list[str]], str | None]:
+    """One module's baseline check over a fake runner: (the id lists run, red tests, skip reason)."""
+    calls: list[list[str]] = []
+
+    def fake_run_tier(tier: str, run_ids: list[str], settings: Any, timeout: int) -> dict[str, Any]:
+        calls.append(list(run_ids))
+        failed = sorted(i for i in run_ids if i in red)
+        return {"verdict": "caught" if failed else "survived", "failed": failed, "seconds": 0}
+
+    monkeypatch.setattr(proof_report, "run_tier", fake_run_tier)
+    settings = proof_report.Settings(
+        ("unit",), 1, 1, 1, 0, lambda line: None, baseline_cache=cache, fingerprint=fingerprint
+    )
+    red_found, reason = proof_report.baseline_check(("unit",), {"pytest": {"1": list(ids)}}, settings)
+    return calls, red_found, reason
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_second_module_baseline_runs_only_the_ids_the_first_did_not(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cache = tmp_path / "baseline.json"
+    first, _, _ = _baseline(monkeypatch, [_ONLY_A, _SHARED], set(), cache)
+    second, red, reason = _baseline(monkeypatch, [_ONLY_B, _SHARED], set(), cache)
+    assert first == [[_ONLY_A, _SHARED]]
+    assert second == [[_ONLY_B]]
+    assert (red, reason) == ({}, None)
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_cached_red_test_is_still_baseline_red_for_the_next_module(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cache = tmp_path / "baseline.json"
+    _baseline(monkeypatch, [_ONLY_A, _SHARED], {_SHARED}, cache)
+    calls, red, reason = _baseline(monkeypatch, [_ONLY_B, _SHARED], {_SHARED}, cache)
+    assert calls == [[_ONLY_B], [_ONLY_B]]
+    assert red == {"unit": [_SHARED]}
+    assert reason is None
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_changed_fingerprint_discards_the_cached_verdicts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    cache = tmp_path / "baseline.json"
+    _baseline(monkeypatch, [_SHARED], set(), cache, fingerprint="tree-1")
+    calls, _, _ = _baseline(monkeypatch, [_SHARED], set(), cache, fingerprint="tree-2")
+    assert calls == [[_SHARED]]
+    assert json.loads(cache.read_text(encoding="utf-8"))["fingerprint"] == "tree-2"
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_without_a_cache_every_module_runs_its_whole_covering_set(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first, _, _ = _baseline(monkeypatch, [_ONLY_A, _SHARED], {_SHARED}, None)
+    second, _, _ = _baseline(monkeypatch, [_ONLY_B, _SHARED], {_SHARED}, None)
+    assert first == [[_ONLY_A, _SHARED], [_ONLY_A]]
+    assert second == [[_ONLY_B, _SHARED], [_ONLY_B]]
+    assert list(tmp_path.iterdir()) == []

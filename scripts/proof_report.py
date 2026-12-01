@@ -4,7 +4,7 @@
     uv run python scripts/proof_report.py run --modules <a.py,b.py|guarantees> --max-mutants N \\
         --test-map <pytest map> --scenario-map <behave map> --out tests/proof/report.json \\
         [--tiers unit,integration,behave] [--log <file>] [--resume] [--timeout S] \\
-        [--confirm-kills N] [--max-covering K] [--behave-tags <expr>]
+        [--confirm-kills N] [--max-covering K] [--behave-tags <expr>] [--baseline-cache <file>]
     uv run python scripts/proof_report.py render --in tests/proof/report.json --out tests/proof/summary.md
     uv run python scripts/proof_report.py lookup --map <map.json> --module <rel path> --line N
 
@@ -21,7 +21,10 @@ classes, split across them in turn), then per mutant runs the tests that execute
 
 Each covering set is run green on the unmutated source first. A test that is red there is dropped from
 the module's covering sets and listed under `baseline_red` (a finding of its own); the module is skipped,
-loudly, only when a tier's whole covering set is red. The module is restored after every mutant and on
+loudly, only when a tier's whole covering set is red. `--baseline-cache FILE` keeps each test's unmutated
+verdict (pass or fail) keyed by the git trees of `src/` and `tests/` plus the uncommitted diff over them, so
+separate runs over other modules run only the tests not yet judged; a different code state starts a fresh
+cache, and a whole-run timeout or error is never cached. The module is restored after every mutant and on
 exit or signal. A mutant killed by a timeout is counted as killed but credits no test, since no test
 failed by name.
 
@@ -45,6 +48,7 @@ tool refuses to run in the main working tree: run it from a dedicated worktree.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import json
 import os
@@ -254,7 +258,11 @@ class Settings:
         confirm_kills: int = _CONFIRM_KILLS,
         max_covering: int = _MAX_COVERING,
         behave_tags: str | None = None,
+        baseline_cache: Path | None = None,
+        fingerprint: str = "",
     ) -> None:
+        self.baseline_cache = baseline_cache
+        self.fingerprint = fingerprint
         self.tiers = tiers
         self.max_mutants = max_mutants
         self.timeout = timeout
@@ -293,29 +301,92 @@ def _drop_ids(cover: dict[str, dict[str, list[str]]], tier: str, dropped: set[st
     cover[kind] = {line: [i for i in ids if i not in dropped] for line, ids in cover.get(kind, {}).items()}
 
 
+def code_fingerprint() -> str:
+    """The state of the code under test: the git tree ids of `src/` and `tests/` at HEAD plus a hash of the
+    uncommitted diff over them (a change under `scripts/` leaves it as is)."""
+
+    def git(*args: str) -> str:
+        return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout
+
+    trees = git("rev-parse", "HEAD:src", "HEAD:tests").split()
+    diff = hashlib.sha256(git("diff", "HEAD", "--", "src", "tests").encode()).hexdigest()
+    return "+".join([*trees, diff])
+
+
+def _read_verdicts(settings: Settings) -> dict[str, dict[str, str]]:
+    """The cached `{tier: {test id: pass|fail}}` when the cache file holds this code state, else empty."""
+    path = settings.baseline_cache
+    if path is None or not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict) or data.get("fingerprint") != settings.fingerprint:
+        return {}
+    verdicts = data.get("verdicts")
+    return verdicts if isinstance(verdicts, dict) else {}
+
+
+def _write_verdicts(settings: Settings, verdicts: dict[str, dict[str, str]]) -> None:
+    """Write the cache atomically (temp file + rename) so a killed run keeps what finished."""
+    path = settings.baseline_cache
+    if path is None:
+        return
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps({"fingerprint": settings.fingerprint, "verdicts": verdicts}, sort_keys=True), "utf-8")
+    tmp.replace(path)
+
+
+def _tier_baseline(
+    tier: str, ids: list[str], settings: Settings
+) -> tuple[list[str] | None, dict[str, Any] | None, bool]:
+    """`(failed, result, ran)` for `ids` on the unmutated source: `failed` the red ids (cached or new), or
+    `None` when a run gave no per-test verdict; `result` the last run's result, `ran` whether one happened."""
+    if settings.baseline_cache is None:
+        whole = run_tier(tier, ids, settings, settings.baseline_timeout)
+        unnamed = whole["verdict"] != "survived" and not whole["failed"]
+        return (None if unnamed else whole["failed"]), whole, True
+    verdicts = _read_verdicts(settings)
+    known = verdicts.setdefault(tier, {})
+    todo = [i for i in ids if i not in known]
+    result: dict[str, Any] | None = None
+    if todo:
+        result = run_tier(tier, todo, settings, settings.baseline_timeout)
+        if result["verdict"] != "survived" and not result["failed"]:
+            return None, result, True
+        for test_id in todo:
+            known[test_id] = "fail" if test_id in result["failed"] else "pass"
+        _write_verdicts(settings, verdicts)
+    return [i for i in ids if known[i] == "fail"], result, result is not None
+
+
 def baseline_check(
     tiers: tuple[str, ...], cover: dict[str, dict[str, list[str]]], settings: Settings
 ) -> tuple[dict[str, list[str]], str | None]:
     """Run each tier's covering set on the unmutated source: (red tests dropped from `cover`, skip reason).
 
     A red test is dropped and listed; the module is skipped only when a tier's whole covering set is red,
-    or a red run names no failing test, or the set is still red once the named ones are dropped.
+    or a red run names no failing test, or the set is still red once the named ones are dropped. With a
+    `baseline_cache`, a test already judged on this code state is not run again, and its cached verdict counts.
     """
     red: dict[str, list[str]] = {}
     for tier in tiers:
         ids = _tier_cover_ids(tier, cover)
         if not ids:
             continue
-        result = run_tier(tier, ids, settings, settings.baseline_timeout)
-        if result["verdict"] == "survived":
-            continue
-        failed = result["failed"]
+        failed, result, ran = _tier_baseline(tier, ids, settings)
+        if failed is None:
+            verdict = result["verdict"] if result else "error"
+            return red, f"{tier} baseline {verdict} on the unmutated source ({len(ids)} tests)"
         if not failed:
-            return red, f"{tier} baseline {result['verdict']} on the unmutated source ({len(ids)} tests)"
+            continue
         if set(failed) >= set(ids):
             return red, f"{tier} baseline: the whole covering set ({len(ids)} tests) is red: {', '.join(failed[:5])}"
         red[tier] = failed
         _drop_ids(cover, tier, set(failed))
+        if not ran:
+            continue
         again = run_tier(tier, _tier_cover_ids(tier, cover), settings, settings.baseline_timeout)
         if again["verdict"] != "survived":
             return (
@@ -732,6 +803,8 @@ def cmd_run(args: argparse.Namespace) -> int:
         args.confirm_kills,
         args.max_covering,
         args.behave_tags,
+        args.baseline_cache,
+        code_fingerprint() if args.baseline_cache is not None else "",
     )
     log(f"proof run: {len(pending)}/{len(modules)} modules, tiers={','.join(tiers)}, max-mutants={args.max_mutants}")
     for index, rel in enumerate(pending, 1):
@@ -777,6 +850,11 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--guarantees", type=Path, default=_DEFAULT_GUARANTEES)
     run.add_argument("--timeout", type=int, default=_MUTANT_TIMEOUT_S, help="seconds per tier per mutant")
     run.add_argument("--baseline-timeout", type=int, default=_BASELINE_TIMEOUT_S)
+    run.add_argument(
+        "--baseline-cache",
+        type=Path,
+        help="JSON file sharing unmutated-baseline verdicts across runs; valid for one src/ + tests/ state",
+    )
     run.add_argument("--test-timeout", type=int, default=_TEST_TIMEOUT_S, help="seconds per pytest test; 0 = none")
     run.add_argument(
         "--confirm-kills",
