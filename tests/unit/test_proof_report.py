@@ -1,0 +1,356 @@
+"""Unit tests for scripts/proof_report.py and scripts/test_coverage_map.py.
+
+A test counts as proven only with a recorded kill of a mutant planted in the code it guards. The
+suite builds a tiny package and tiny tests in a temp folder, maps them with the real pytest
+coverage map, probes the package with the real mutation probe, and reads the labels back:
+
+- a test that kills a mutant is `proven` and names that mutant;
+- a test that reaches the mutated line but kills nothing is `unproven`;
+- a test that reaches no sampled line is `unproven: not reached`;
+- a module whose covering tests are red on the unmutated source is skipped, loudly;
+- the tool refuses to run in the main working tree, on an unknown module, on a missing map.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+_SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
+_PKG = "tinypkg"
+
+
+def _load(name: str) -> Any:
+    spec = importlib.util.spec_from_file_location(name, _SCRIPTS / f"{name}.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+proof_report = _load("proof_report")
+test_coverage_map = _load("test_coverage_map")
+
+_CALC = f"src/{_PKG}/calc.py"
+_FILES = {
+    "pytest.ini": "[pytest]\npythonpath = src\n",
+    f"src/{_PKG}/__init__.py": "",
+    _CALC: 'def classify(n):\n    if n >= 10:\n        return "big"\n    return "small"\n',
+    f"src/{_PKG}/broken.py": "def double(n):\n    return n * 2\n",
+    f"src/{_PKG}/mixed.py": "def inc(n):\n    return n + 1\n",
+    f"src/{_PKG}/flaky_mod.py": "def one():\n    return 1\n",
+    f"src/{_PKG}/many.py": "def is_zero(n):\n    return n == 0\n",
+    "tests/unit/test_calc.py": (
+        f"from {_PKG}.calc import classify\n\n\n"
+        'def test_boundary_is_big():\n    assert classify(10) == "big"\n\n\n'
+        'def test_small_is_small():\n    assert classify(1) == "small"\n\n\n'
+        "def test_loose_reaches_but_proves_nothing():\n"
+        "    result = classify(11)\n    assert result is None or isinstance(result, str)\n"
+    ),
+    "tests/unit/test_broken.py": (
+        f"from {_PKG}.broken import double\n\n\ndef test_double_red():\n    assert double(2) == 5\n"
+    ),
+    "tests/unit/test_mixed.py": (
+        f"from {_PKG}.mixed import inc\n\n\n"
+        "def test_inc_green():\n    assert inc(1) == 2\n\n\n"
+        "def test_inc_red():\n    assert inc(1) == 3\n"
+    ),
+    # fails on the mutant's first run only (the counter file), so its kill does not confirm
+    "tests/unit/test_flaky_mod.py": (
+        f"from pathlib import Path\n\nfrom {_PKG}.flaky_mod import one\n\n\n"
+        "def test_flaky_kill():\n"
+        '    counter = Path(__file__).with_name("flaky.count")\n'
+        "    n = int(counter.read_text()) if counter.exists() else 0\n"
+        "    counter.write_text(str(n + 1))\n"
+        "    assert one() == 1 or n > 1\n"
+    ),
+    "tests/unit/test_many.py": (
+        f"from {_PKG}.many import is_zero\n\n\n"
+        "def test_a():\n    assert is_zero(0)\n\n\n"
+        "def test_b():\n    assert not is_zero(1)\n\n\n"
+        "def test_c():\n    assert is_zero(0)\n\n\n"
+        "def test_d():\n    assert not is_zero(2)\n"
+    ),
+    "tests/unit/test_unrelated.py": "def test_arithmetic():\n    assert 1 + 1 == 2\n",
+    "tests/integration/test_flow.py": (
+        f'from {_PKG}.calc import classify\n\n\ndef test_flow_boundary():\n    assert classify(10) == "big"\n'
+    ),
+}
+_BOUNDARY = "tests/unit/test_calc.py::test_boundary_is_big"
+_SMALL = "tests/unit/test_calc.py::test_small_is_small"
+_LOOSE = "tests/unit/test_calc.py::test_loose_reaches_but_proves_nothing"
+_UNRELATED = "tests/unit/test_unrelated.py::test_arithmetic"
+_FLOW = "tests/integration/test_flow.py::test_flow_boundary"
+_RED = "tests/unit/test_mixed.py::test_inc_red"
+_FLAKY = "tests/unit/test_flaky_mod.py::test_flaky_kill"
+_MANY = "tests/unit/test_many.py::test_"
+_MODULES = "calc.py,broken.py,mixed.py,flaky_mod.py"
+
+
+class _Run:
+    """The tiny project after one map build, one proof run and one resumed run."""
+
+    def __init__(
+        self, root: Path, report: dict[str, Any], capped: dict[str, Any], resume_log: str, calc_after: str
+    ) -> None:
+        self.root = root
+        self.report = report
+        self.capped = capped
+        self.resume_log = resume_log
+        self.calc_after = calc_after
+
+
+def _project(root: Path) -> None:
+    for rel, text in _FILES.items():
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+@pytest.fixture(scope="module")
+def tiny(tmp_path_factory: pytest.TempPathFactory) -> Iterator[_Run]:
+    root = tmp_path_factory.mktemp("proofproj")
+    _project(root)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.chdir(root)
+        mp.setattr(proof_report, "SRC_PREFIX", f"src/{_PKG}")
+        mp.setenv("MUTATION_PROBE_PYTEST", f"{sys.executable} -m pytest")
+        built = test_coverage_map.main(["build", "--out", "map.json", "--source", f"src/{_PKG}", "tests"])
+        assert built == 0
+        (root / "tests/unit/flaky.count").unlink(missing_ok=True)  # the map build ran the flaky test once
+        common = [
+            "--test-map",
+            "map.json",
+            "--out",
+            "report.json",
+            "--tiers",
+            "unit,integration",
+            "--max-mutants",
+            "10",
+            "--confirm-kills",
+            "1",
+        ]
+        first = proof_report.main(["run", "--modules", _MODULES, "--log", "run.log", *common])
+        assert first == 0
+        report = json.loads((root / "report.json").read_text(encoding="utf-8"))
+        again = proof_report.main(["run", "--modules", _MODULES, "--resume", "--log", "resume.log", *common])
+        assert again == 0
+        capped_args = ["--modules", "many.py", "--test-map", "map.json", "--out", "capped/report.json"]
+        (root / "capped").mkdir()
+        assert proof_report.main(["run", *capped_args, "--tiers", "unit", "--max-covering", "2"]) == 0
+        capped = json.loads((root / "capped/report.json").read_text(encoding="utf-8"))
+        yield _Run(root, report, capped, (root / "resume.log").read_text(encoding="utf-8"), (root / _CALC).read_text())
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_test_that_kills_a_mutant_is_proven_with_that_mutant(tiny: _Run) -> None:
+    entry = tiny.report["tests"][_BOUNDARY]
+    kills = {(k["operator"], k["replacement"]) for k in entry["kills"]}
+    assert entry["label"] == "proven"
+    assert ("swap", ">") in kills, "the boundary test is the only one that kills `>=` -> `>`"
+    assert tiny.report["tests"][_FLOW]["label"] == "proven"
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_test_that_reaches_the_line_but_kills_nothing_is_unproven(tiny: _Run) -> None:
+    entry = tiny.report["tests"][_LOOSE]
+    assert entry["reached"] > 0
+    assert entry["kills"] == []
+    assert entry["label"] == "unproven"
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_test_that_reaches_no_sampled_line_is_unproven_not_reached(tiny: _Run) -> None:
+    entry = tiny.report["tests"][_UNRELATED]
+    assert entry["reached"] == 0
+    assert entry["label"] == "unproven: not reached"
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_kill_rates_are_per_tier_over_the_one_sample(tiny: _Run) -> None:
+    rates = tiny.report["modules"]["calc.py"]["kill_rate"]
+    assert rates["unit"] == {"killed": 4, "planted": 4}
+    assert rates["integration"] == {"killed": 3, "planted": 4}
+    assert rates["any"] == {"killed": 4, "planted": 4, "survived_capped": 0}
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_module_with_red_covering_tests_is_skipped_and_named(tiny: _Run) -> None:
+    module = tiny.report["modules"]["broken.py"]
+    assert module["status"] == "skipped"
+    assert "baseline" in module["reason"]
+    assert "test_double_red" in module["reason"]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_source_is_restored_after_the_run(tiny: _Run) -> None:
+    assert tiny.calc_after == _FILES[_CALC]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_resume_skips_a_module_already_in_the_report(tiny: _Run) -> None:
+    assert "0/4 modules" in tiny.resume_log
+    assert " mutant " not in tiny.resume_log
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_test_map_has_the_scenario_map_shape(tiny: _Run) -> None:
+    mapping = json.loads((tiny.root / "map.json").read_text(encoding="utf-8"))
+    per_line = mapping[_CALC]
+    assert {_BOUNDARY, _SMALL, _LOOSE} <= set(per_line["2"])
+    assert per_line, "the mapped module has lines"
+    assert all(line.isdigit() for line in per_line)
+    sidecar = json.loads((tiny.root / "map.tests.json").read_text(encoding="utf-8"))
+    assert _UNRELATED in sidecar
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_refuses_to_run_in_the_main_working_tree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(proof_report, "MAIN_TREE", tmp_path)
+    code = proof_report.main(["run", "--modules", "calc.py", "--test-map", "map.json"])
+    assert code != 0
+    assert "main working tree" in capsys.readouterr().err
+    assert not (tmp_path / "tests/proof").exists()
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+@pytest.mark.parametrize(
+    ("argv", "named"),
+    [
+        (["--modules", "nope.py", "--test-map", "map.json"], "nope.py"),
+        (["--modules", "calc.py", "--test-map", "absent.json"], "absent.json"),
+        (["--modules", "calc.py", "--test-map", "map.json", "--tiers", "fuzz"], "fuzz"),
+    ],
+)
+def test_refuses_unknown_module_missing_map_and_unknown_tier(
+    tiny: _Run, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], argv: list[str], named: str
+) -> None:
+    monkeypatch.chdir(tiny.root)
+    monkeypatch.setattr(proof_report, "SRC_PREFIX", f"src/{_PKG}")
+    code = proof_report.main(["run", "--out", "never.json", "--tiers", "unit,integration", *argv])
+    assert code != 0
+    assert named in capsys.readouterr().err
+    assert not (tiny.root / "never.json").exists()
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+@pytest.mark.parametrize(
+    ("entry", "label"),
+    [
+        ({"reached": 3, "kills": [{"line": 1}]}, "proven"),
+        ({"reached": 3, "kills": []}, "unproven"),
+        ({"reached": 0, "kills": []}, "unproven: not reached"),
+    ],
+)
+def test_label_comes_from_the_kill_list_alone(entry: dict[str, Any], label: str) -> None:
+    assert proof_report.label_of(entry) == label
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_sample_spreads_the_cap_over_every_operator_class() -> None:
+    source = (
+        "def f(a, b, c, d, e, g):\n"
+        "    x = a >= b and c <= d or e == g\n"
+        "    y = a != b and c or d\n"
+        "    if x:\n        return y\n"
+        "    return x\n"
+    )
+    sites = proof_report.probe.mutation_sites(source)
+    classes = {s.operator for s in sites}
+    chosen = proof_report.sample_sites(sites, len(classes))
+    assert len(classes) == 3
+    assert {s.operator for s in chosen} == classes
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_failing_scenarios_are_read_from_behaves_plain_summary() -> None:
+    output = (
+        "    Given the number 9 is small ... failed in 0.000s\n"
+        "ASSERT FAILED: \n\n\n"
+        "Failing scenarios:\n"
+        "  features/x.feature:2  red one\n"
+        "  features/x.feature:11  out -- @1.2 \n\n"
+        "0 features passed, 1 failed, 0 skipped\n"
+    )
+    assert proof_report.parse_failed_scenarios(output) == ["features/x.feature:11", "features/x.feature:2"]
+    assert proof_report.parse_failed_scenarios("1 scenario passed, 0 failed\n") == []
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_failing_node_ids_are_read_from_the_short_summary_and_a_file_error_names_its_tests() -> None:
+    known = {"tests/unit/test_a.py::test_x[a - b]", "tests/unit/test_a.py::test_y", "tests/unit/test_b.py::test_z"}
+    output = "FAILED tests/unit/test_a.py::test_x[a - b] - assert 1 == 2\nERROR tests/unit/test_b.py\nPASSED nothing\n"
+    assert proof_report.parse_failed_ids(output, known) == [
+        "tests/unit/test_a.py::test_x[a - b]",
+        "tests/unit/test_b.py::test_z",
+    ]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_baseline_red_test_is_dropped_listed_and_the_module_still_probed(tiny: _Run) -> None:
+    module = tiny.report["modules"]["mixed.py"]
+    assert module["status"] == "probed"
+    assert module["baseline_red"] == {"unit": [_RED]}
+    assert tiny.report["tests"][_RED]["label"] == "unproven: baseline red"
+    assert tiny.report["tests"]["tests/unit/test_mixed.py::test_inc_green"]["label"] == "proven"
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_kill_that_does_not_reproduce_is_flaky_and_not_a_kill(tiny: _Run) -> None:
+    mutants = tiny.report["modules"]["flaky_mod.py"]["mutants"]
+    entry = tiny.report["tests"][_FLAKY]
+    assert [m["verdict"] for m in mutants] == ["flaky"]
+    assert mutants[0]["flaky_by"]["unit"] == [_FLAKY]
+    assert entry["kills"] == []
+    assert len(entry["flaky"]) == 1
+    assert entry["label"] == "unproven"
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_covering_set_over_the_cap_runs_an_even_pick_and_labels_the_rest_not_run(tiny: _Run) -> None:
+    swap = next(m for m in tiny.capped["modules"]["many.py"]["mutants"] if m["operator"] == "swap")
+    unit = swap["tiers"]["unit"]
+    assert (unit["covering"], unit["ran"], unit["capped"]) == (4, 2, True)
+    assert swap["killed_by"]["unit"] == [f"{_MANY}a", f"{_MANY}c"]
+    tests = tiny.capped["tests"]
+    assert {tests[f"{_MANY}{n}"]["label"] for n in "ac"} == {"proven"}
+    assert {tests[f"{_MANY}{n}"]["label"] for n in "bd"} == {"unproven: not run (capped)"}
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_survivors_are_listed_per_tier_as_well_as_across_tiers(tiny: _Run) -> None:
+    module = tiny.report["modules"]["calc.py"]
+    assert module["survivors"] == []
+    assert module["survivors_by_tier"]["unit"] == []
+    assert [(s["operator"], s["replacement"]) for s in module["survivors_by_tier"]["integration"]] == [
+        ("force-branch", "True")
+    ]

@@ -268,6 +268,78 @@ class TestConfirmKills:
         assert (fake_project / "mutated.count").read_text() == "1"
 
 
+class TestConfirmKillsSets:
+    """`confirm_kills` on sets of failing ids, the helper the per-test attribution shares with the probe."""
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    def test_failure_kept_only_when_every_rerun_fails_it_and_the_unmutated_run_passes_it(self):
+        confirmed, flaky = mutation_probe.confirm_kills(
+            {"a", "b", "c"},
+            rerun_mutant=lambda: {"a", "b"},
+            rerun_unmutated=lambda: {"b"},
+            reruns=1,
+        )
+        assert confirmed == {"a"}
+        assert flaky == {"b", "c"}
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    def test_unmutated_run_is_skipped_once_nothing_is_left_to_confirm(self):
+        calls: list[str] = []
+
+        def unmutated() -> set[str]:
+            calls.append("unmutated")
+            return set()
+
+        confirmed, flaky = mutation_probe.confirm_kills({"a"}, lambda: set(), unmutated, reruns=2)
+        assert confirmed == set()
+        assert flaky == {"a"}
+        assert calls == []
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    def test_zero_reruns_confirms_nothing_and_runs_nothing(self):
+        def boom() -> set[str]:
+            raise AssertionError("no re-run expected")
+
+        assert mutation_probe.confirm_kills({"a"}, boom, boom, reruns=0) == ({"a"}, set())
+
+
+class TestRestored:
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    def test_source_is_put_back_when_the_body_raises(self, tmp_path):
+        module = tmp_path / "m.py"
+        module.write_text("original")
+        with pytest.raises(RuntimeError, match="boom"), mutation_probe.restored(module, "original"):
+            module.write_text("mutant")
+            raise RuntimeError("boom")
+        assert module.read_text() == "original"
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    @pytest.mark.skipif(sys.platform == "win32", reason="SIGTERM has no handler hook on Windows")
+    def test_source_is_put_back_when_sigterm_kills_the_run(self, tmp_path):
+        module = tmp_path / "m.py"
+        module.write_text("original")
+        script = (
+            "import importlib.util, os, signal, sys\n"
+            f"spec = importlib.util.spec_from_file_location('mp', {str(_SCRIPT_PATH)!r})\n"
+            "mp = importlib.util.module_from_spec(spec)\n"
+            "sys.modules['mp'] = mp\n"
+            "spec.loader.exec_module(mp)\n"
+            "from pathlib import Path\n"
+            f"path = Path({str(module)!r})\n"
+            "with mp.restored(path, 'original'):\n"
+            "    path.write_text('mutant')\n"
+            "    os.kill(os.getpid(), signal.SIGTERM)\n"
+        )
+        done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, check=False)
+        assert done.returncode == 130, done.stderr
+        assert module.read_text() == "original"
+
+
 class TestValidationStamp:
     @pytest.fixture
     def repo(self, fake_project: Path, monkeypatch: pytest.MonkeyPatch) -> Path:

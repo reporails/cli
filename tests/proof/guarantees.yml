@@ -1,0 +1,85 @@
+# User-facing guarantees and the modules on their path, probed first by the suite proof.
+# Each guarantee names what a user relies on (README / docs), the modules whose defect would
+# break it, and the scenarios or properties that guard it. Paths are under src/reporails_cli/.
+
+guarantees:
+  - id: G01-checked-set
+    promise: "ails check checks every instruction file each agent loads, and every file or folder you name"
+    modules: [core/discovery/agents.py, core/discovery/agent_discovery.py, core/discovery/walk.py, core/discovery/exclusions.py, core/pipeline/named_targets.py, core/classify/generic_type.py, core/classify/link_walker.py, interfaces/cli/check_pipeline.py]
+    guards: [properties.feature P5, check.feature, check_targets.feature, discovery.feature]
+  - id: G02-content-stage-runs
+    promise: "every checked file's content is mapped and content-checked"
+    modules: [core/pipeline/check_one.py, core/pipeline/mapping.py, core/mapper/pipeline.py, core/lint/client_checks.py, core/lint/content_checker.py, core/lint/content_queries.py]
+    guards: [properties.feature P5, check.feature named-file scenarios]
+  - id: G03-server-findings
+    promise: "a run with content sends one diagnose request and shows the server's findings"
+    modules: [core/platform/adapters/api_client.py, core/platform/adapters/payload.py, core/platform/adapters/server_lint.py, core/pipeline/server_gate.py, core/platform/runtime/merger.py]
+    guards: [properties.feature P6, P7, server_gate.feature]
+  - id: G04-one-finding-set
+    promise: "text, JSON, github and MCP carry the same findings for one run"
+    modules: [formatters/json.py, formatters/github.py, formatters/mcp.py, formatters/mcp_view.py, formatters/text/display.py, formatters/text/rules.py, interfaces/cli/output_formats.py]
+    guards: [properties.feature one finding set]
+  - id: G05-totals
+    promise: "the total equals local + model + server findings"
+    modules: [core/platform/runtime/merger.py, core/pipeline/assemble.py]
+    guards: [properties.feature totals]
+  - id: G06-disabled-rules
+    promise: "a disabled rule appears in no output"
+    modules: [core/lint/suppression.py, core/lint/rule_runner.py, core/platform/rules/registry.py]
+    guards: [properties.feature disabled rule]
+  - id: G07-exit-codes
+    promise: "exit 0 on a clean or plain run, 1 under --strict with findings, 2 on an unreadable config"
+    modules: [interfaces/cli/check_command.py, interfaces/cli/check_flow.py, interfaces/cli/check_orchestration.py]
+    guards: [properties.feature exit codes, check.feature strict]
+  - id: G08-score-level
+    promise: "the score and capability level reflect the project"
+    modules: [formatters/text/score.py, formatters/text/scorecard.py, core/discovery/features.py, core/platform/policy/levels.py]
+    guards: [check.feature determinism]
+  - id: G09-mechanical-checks
+    promise: "structural checks (links, imports, sizes, frontmatter) report on the right files"
+    modules: [core/lint/harness.py, core/lint/harness_quality.py, core/lint/memory_checks.py]
+    guards: [check.feature, rules features]
+  - id: G10-heal
+    promise: "ails check --heal fixes what it can and puts back a fix that regresses"
+    modules: [core/heal/apply.py, core/heal/keyed.py, core/heal/fixers.py, core/heal/mechanical_fixers.py, core/heal/conformance.py, interfaces/cli/heal.py]
+    guards: [heal features]
+  - id: G11-mcp-validate
+    promise: "MCP validate returns the same verdict as ails check for the same paths"
+    modules: [interfaces/mcp/tools.py, interfaces/mcp/validate_targets.py, interfaces/mcp/validate_state.py, interfaces/mcp/server.py]
+    guards: [properties.feature MCP leg, test_mcp_matches_check_on_paths]
+  - id: G12-offline-notice
+    promise: "an offline run checks locally and says the server analysis did not run"
+    modules: [core/pipeline/server_gate.py, formatters/text/notices.py, interfaces/cli/check_notices.py]
+    guards: [server_gate.feature]
+  - id: G13-not-evaluated
+    promise: "a file that is not checked is listed with its reason"
+    modules: [formatters/listed_reasons.py, formatters/text/not_evaluated.py, core/pipeline/named_targets.py]
+    guards: [properties.feature P5, check_targets.feature]
+  - id: G14-model-availability
+    promise: "the model set is present or downloaded before content checks run"
+    modules: [core/mapper/model_fetch.py, core/mapper/model_store.py, core/mapper/models.py, core/mapper/model_manifest.py]
+    guards: [model download scenarios]
+  - id: G15-daemon-cache
+    promise: "a repeat check on an unchanged project returns the same result faster"
+    modules: [core/mapper/daemon.py, core/mapper/daemon_client.py, core/mapper/daemon_server.py, core/mapper/map_cache.py, core/mapper/full_map_cache.py]
+    guards: [check.feature determinism, cache features]
+  - id: G16-credential
+    promise: "a sign-in goes only to the site that issued it"
+    modules: [core/platform/config/api_key.py, core/platform/adapters/key_check.py, core/platform/adapters/sign_in.py]
+    guards: [login features]
+  - id: G17-agents
+    promise: "each supported agent's files are checked with that agent's rules"
+    modules: [core/discovery/agent_config.py, core/discovery/agent_surfaces.py, core/discovery/surface_config.py, core/lint/harness_discovery.py]
+    guards: [multi_agent fixtures, agent features]
+  - id: G18-github-action
+    promise: "the GitHub Action gates on min-score and reports the run in its summary"
+    modules: [formatters/github.py, interfaces/cli/check_support.py]
+    guards: [action tests]
+  - id: G19-config
+    promise: "project config (disabled rules, excludes, thresholds) is honoured, and an invalid value stops the run naming it"
+    modules: [core/platform/config/config.py, core/platform/config/run_context.py, core/platform/policy/exclusion.py]
+    guards: [properties.feature disabled rule, config features]
+  - id: G20-xray
+    promise: "ails xray shows what reached the agent's context in a session"
+    modules: [core/xray, core/eventbus, interfaces/cli/xray_server.py]
+    guards: [xray features]

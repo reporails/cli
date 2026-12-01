@@ -203,6 +203,8 @@ test_behave = "python scripts/behave_parallel.py"
 # passes. Diagnostic, not a gate: it names where tests miss real bugs so the catching
 # test can be added. Usage: uv run poe test_mutation src/<module>.py tests/unit/<test>.py [max]
 test_mutation = "python scripts/mutation_probe.py"
+# Label every test proven/unproven by the mutants it kills (needs a pytest map and a behave map; see scripts/proof_report.py).
+proof = "python scripts/proof_report.py"
 qa_fast = ["fmt", "lint_fix", "lint", "pylint_struct", "arch", "type", "test_markers", "test_quality", "test_lint", "test_unit"]
 qa = ["fmt", "lint_fix", "lint", "pylint_struct", "arch", "type", "test_markers", "test_quality", "test_lint", "test_unit", "test_integration", "test_smoke", "test_behave"]
 mcp_dev = "python -m reporails_cli.interfaces.mcp.server"

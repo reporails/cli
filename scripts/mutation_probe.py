@@ -80,6 +80,8 @@ import subprocess
 import sys
 import tokenize
 from collections import Counter
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
 
@@ -577,18 +579,69 @@ def _mutant_verdict(
     def run() -> str:
         return run_tests(args.target, args.timeout) if command is None else run_command(command, args.timeout)
 
+    def red() -> set[str]:
+        return set() if run() == "survived" else {"suite"}
+
+    def red_unmutated() -> set[str]:
+        args.src.write_text(original)  # the scenario set must be green on the unmutated source
+        return red()
+
     args.src.write_text(source)
     try:
         verdict = run()
-        for _ in range(args.confirm_kills if verdict == "caught" else 0):
-            if run() == "survived":
-                verdict = "flaky"  # the mutant passed on a re-run: the kill is not reproducible
-                break
+        if verdict == "caught" and not confirm_kills({"suite"}, red, red_unmutated, args.confirm_kills)[0]:
+            verdict = "flaky"  # a re-run passed on the mutant or failed on the unmutated source
     finally:
         args.src.write_text(original)
-    if verdict == "caught" and args.confirm_kills > 0 and run() != "survived":
-        verdict = "flaky"  # the scenario set is not green on the unmutated source
     return verdict, False
+
+
+@contextmanager
+def restored(path: Path, original: str) -> Iterator[None]:
+    """Write `original` back to `path` on every exit path: normal, exception, `atexit`, SIGTERM and SIGINT.
+
+    The signal handler is the one that matters when an outer timeout kills a hung run: `atexit` does not
+    fire on SIGTERM, so without it a killed probe leaves the module mutated on disk.
+    """
+
+    def _restore(*_: object) -> None:
+        path.write_text(original)
+
+    def _terminate(*_: object) -> None:
+        sys.exit(130)  # unwinds through the `finally` below, which restores
+
+    atexit.register(_restore)
+    previous = {sig: signal.signal(sig, _terminate) for sig in (signal.SIGTERM, signal.SIGINT)}
+    try:
+        yield
+    finally:
+        _restore()
+        atexit.unregister(_restore)
+        for sig, handler in previous.items():
+            signal.signal(sig, handler)
+
+
+def confirm_kills(
+    first: Iterable[str],
+    rerun_mutant: Callable[[], set[str]],
+    rerun_unmutated: Callable[[], set[str]],
+    reruns: int,
+) -> tuple[set[str], set[str]]:
+    """(confirmed, flaky) among the failures `first` of one mutant run (the flaky-suite guard).
+
+    A failure is confirmed only when it also fails on each of `reruns` further runs of the mutant and does
+    not fail on one run of the unmutated source. Each callable returns the set of failures of its run.
+    """
+    confirmed = set(first)
+    if not confirmed or reruns <= 0:
+        return confirmed, set()
+    for _ in range(reruns):
+        confirmed &= rerun_mutant()
+        if not confirmed:
+            break
+    if confirmed:
+        confirmed -= rerun_unmutated()
+    return confirmed, set(first) - confirmed
 
 
 def _summary(records: list[dict[str, object]]) -> dict[str, dict[str, int]]:
@@ -649,21 +702,6 @@ def main() -> int:
 
     original = src.read_text()
 
-    # Restore on EVERY exit path: after each mutant (the `finally` below), on a clean
-    # or exception exit (`atexit`), AND on SIGTERM/SIGINT. The signal handler is the
-    # one that matters when an outer timeout kills a hung run — `atexit` does NOT fire
-    # on SIGTERM, so without this a killed probe leaves the module mutated on disk.
-    def _restore(*_: object) -> None:
-        src.write_text(original)
-
-    def _terminate(*_: object) -> None:
-        _restore()
-        sys.exit(130)
-
-    atexit.register(_restore)
-    for _sig in (signal.SIGTERM, signal.SIGINT):
-        signal.signal(_sig, _terminate)
-
     sites = _sample(mutation_sites(original, args.operators), cap)
 
     coverage = _load_coverage(args)
@@ -672,7 +710,7 @@ def main() -> int:
     survivors: list[str] = []
     print(f"module={src.name} sites={len(sites)} timeout={timeout}s/mutant", flush=True)
 
-    try:
+    with restored(src, original):  # restored after every mutant AND on exit, SIGTERM and SIGINT
         for site in sites:
             source = apply_site(original, site)
             try:
@@ -687,8 +725,6 @@ def main() -> int:
                 survivors.append(
                     f"  L{site.row}: {shown}  [{site.operator}: {site.old[:20]!r} -> {site.new.strip()}] SURVIVED"
                 )
-    finally:
-        _restore()
 
     if args.json_out is not None:
         payload = {"mutants": records, "summary": _summary(records)}
