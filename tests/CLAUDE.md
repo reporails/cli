@@ -1,9 +1,28 @@
 # Tests
 
-Unit and integration tests for `reporails` CLI.
+Tests for the `reporails` CLI: `tests/unit/` (pytest, pure logic), `tests/integration/` (pytest, real components and I/O), `tests/behave/` (scenarios driving the real `ails` binary and MCP server).
 
-- Add unit tests in `tests/unit/` for new functions in `src/reporails_cli/`
-- Add integration tests in `tests/integration/` for changes to `src/reporails_cli/core/pipeline.py` or `src/reporails_cli/core/rule_runner.py`
-- Read existing `test_*.py` files fully before adding new ones — duplicate tests waste CI time
-- **Do not modify golden fixtures in `tests/fixtures/golden/`.* Update the corresponding expected output file alongside instead.*
-- When requirements are ambiguous, ask for clarification rather than guessing test behavior
+## Placement
+
+- Put a composed or user-facing guarantee in `tests/behave/` or `tests/integration/`.
+- Put pure logic the upper tiers cannot reach in `tests/unit/`, naming why in the test.
+- Read a module's existing tests fully before adding one; extend instead of duplicating.
+- Give every pytest test one lane marker and at least one `subsys_*` marker.
+- *Never modify golden fixtures in `tests/fixtures/golden/`; update the expected output file beside them.*
+
+## Proof
+
+Count a test as earned only after it went red on a planted bug in the code it guards. In 0.6.9, `ails check <file no agent loads>` ran zero content checks while its guard stayed green: the fixture carried a dead link, and the link finding alone put the file in the `files` map the scenario asserted.
+
+1. **Clean fixture**: give a fixture only the triggers its assertion is about; a dead link or a hedge word is a contaminant.
+2. **Own evidence**: assert the guarantee's own evidence and name the producer of each value — a content-rule finding on the file, `stats.m_probe_count`, or the file in the stand-in server's recorded diagnose request.
+3. **Partial red-proof**: break only the guarded stage (skip the content stage for one file), keep every other producer live, watch the guard go red, then restore.
+4. **No vacuous pass**: assert a collection non-empty before `all()` or a loop over it, and declare a missing prerequisite with `@pytest.mark.skipif(..., reason=...)`.
+
+*Never assert inside an `if`, never call `pytest.skip` inside a test body, and never assert a proxy another producer satisfies, such as presence in the `files` map.* `scripts/check_test_quality.py` in `uv run poe qa_fast` fails each of these; its baseline only shrinks.
+
+## Running
+
+- Run `uv run poe qa_fast` before every commit and `uv run poe qa` before a release.
+- Run `uv run behave tests/behave`; it resolves `ails` from `PATH`, so another venv's `bin` first tests that tree.
+- Keep every `git` call inside the test's own project; `tests/suite_env.py` drops `GIT_DIR` and its siblings.
