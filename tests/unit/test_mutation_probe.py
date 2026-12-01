@@ -14,6 +14,7 @@ a target `does_not_exist.py` that was never actually run.
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import json
 import subprocess
@@ -105,7 +106,8 @@ def fake_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def _probe(monkeypatch: pytest.MonkeyPatch, project: Path, *extra: str, command_tail: str = "") -> int:
     command = f"{sys.executable} {project / 'fake.py'}{command_tail}"
-    argv = ["mutation_probe.py", str(project / "mod.py"), "--cmd", command, "5", *extra]
+    default_operators = [] if "--operators" in extra else ["--operators", "swap"]
+    argv = ["mutation_probe.py", str(project / "mod.py"), "--cmd", command, "5", *default_operators, *extra]
     monkeypatch.setattr(sys, "argv", argv)
     return int(mutation_probe.main())
 
@@ -115,7 +117,109 @@ def _json_args(project: Path, *extra: str) -> tuple[str, ...]:
 
 
 def _verdicts(project: Path) -> list[str]:
-    return [str(r["verdict"]) for r in json.loads((project / "out.json").read_text())]
+    return [str(r["verdict"]) for r in json.loads((project / "out.json").read_text())["mutants"]]
+
+
+# --- operator classes: the stage-skip mutants (delete-call, early-return, force-branch) ---
+
+_STAGES = '''\
+def run(x):
+    """Run the stages."""
+    validate(x)
+    if x > 1:
+        return load(x)
+    return None
+
+
+def gen():
+    yield 1
+
+
+async def arun(x):
+    await go(x)
+    return 1
+'''
+
+
+def _mutants(source: str, operator: str) -> list[tuple[int, str]]:
+    """(row, mutated source) for every site of one operator class."""
+    sites = mutation_probe.mutation_sites(source, (operator,))
+    return [(s.row, mutation_probe.apply_site(source, s)) for s in sites]
+
+
+class TestOperatorClasses:
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    def test_delete_call_turns_a_bare_call_statement_into_pass(self) -> None:
+        mutants = _mutants(_STAGES, "delete-call")
+        assert [row for row, _ in mutants] == [3]  # `validate(x)` only: not the docstring, `await go(x)` or `return`
+        mutated = mutants[0][1]
+        ast.parse(mutated)
+        assert mutated.splitlines()[2] == "    pass"
+        assert "validate" not in mutated
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    def test_early_return_goes_after_the_docstring_and_skips_generators(self) -> None:
+        mutants = _mutants(_STAGES, "early-return")
+        assert [row for row, _ in mutants] == [3, 14]  # run() and arun(); the generator gen() has no site
+        first = mutants[0][1]
+        ast.parse(first)
+        assert first.splitlines()[1:4] == ['    """Run the stages."""', "    return", "    validate(x)"]
+        ast.parse(mutants[1][1])  # the async function parses too
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    def test_force_branch_forces_the_test_false_and_true(self) -> None:
+        mutants = _mutants(_STAGES, "force-branch")
+        assert [row for row, _ in mutants] == [4, 4]
+        texts = sorted(m.splitlines()[3] for _, m in mutants)
+        assert texts == ["    if False:", "    if True:"]
+        for _, mutated in mutants:
+            ast.parse(mutated)
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    def test_force_branch_skips_a_test_already_constant(self) -> None:
+        mutants = _mutants("if True:\n    pass\n", "force-branch")
+        assert [m.splitlines()[0] for _, m in mutants] == ["if False:"]
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    def test_swap_sites_still_found_through_the_shared_apply_path(self) -> None:
+        mutants = _mutants("def f(a):\n    return a == 1\n", "swap")
+        assert [m for _, m in mutants] == ["def f(a):\n    return a != 1\n"]
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    def test_multiline_call_and_non_ascii_text_are_replaced_whole(self) -> None:
+        source = 'def f():\n    s = "é"; stage(\n        1,\n    )\n'
+        mutants = _mutants(source, "delete-call")
+        assert [m for _, m in mutants] == ['def f():\n    s = "é"; pass\n']
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    def test_unknown_operator_class_exits_naming_the_allowed_ones(self, fake_project, monkeypatch) -> None:
+        with pytest.raises(SystemExit) as exc:
+            _probe(monkeypatch, fake_project, "--operators", "bogus")
+        message = str(exc.value)
+        assert "bogus" in message
+        for name in mutation_probe.OPERATORS:
+            assert name in message
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    def test_json_summary_counts_planted_killed_survived_per_class(self, fake_project, monkeypatch) -> None:
+        (fake_project / "mod.py").write_text("def f(a):\n    g(a)\n    return a == 1\n")
+        # the fake killer reds only on a mutant holding `!=`: the swap is killed, the stage-skip mutants survive
+        _probe(monkeypatch, fake_project, "--operators", "swap,delete-call,early-return", *_json_args(fake_project))
+        payload = json.loads((fake_project / "out.json").read_text())
+        assert payload["summary"] == {
+            "swap": {"planted": 1, "killed": 1, "survived": 0},
+            "delete-call": {"planted": 1, "killed": 0, "survived": 1},
+            "early-return": {"planted": 1, "killed": 0, "survived": 1},
+        }
+        assert {r["operator"] for r in payload["mutants"]} == {"swap", "delete-call", "early-return"}
 
 
 class TestConfirmKills:

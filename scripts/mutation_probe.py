@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bounded mutation probe — measures whether a test suite CATCHES real bugs.
 
-For each mutable OPERATOR TOKEN in a source module, apply one mutation, run the
+For each mutation site in a source module (one of four OPERATOR CLASSES, below), apply one mutation, run the
 target pytest path, and record CAUGHT (suite went red — the mutant was killed) or
 SURVIVED (suite stayed green — the bug would ship). The kill-rate is the honest
 measure of the suite's power: a test earns its place by killing mutants, not by
@@ -10,6 +10,13 @@ asserting shape.
     uv run python scripts/mutation_probe.py <src.py> <pytest_target> [max_mutants]
     uv run python scripts/mutation_probe.py <src.py> --cmd "<killing command>" [max_mutants] [--timeout S]
         [--scenarios-from <map.json>] [--json <out.json>] [--confirm-kills N] [--validation-stamp <file>]
+        [--operators swap,delete-call,early-return,force-branch]
+
+Operator classes (`--operators`, default all; an unknown name exits non-zero naming the allowed ones):
+  swap          an operator/keyword token swapped for its opposite (`>=` -> `>`, `and` -> `or`, `True` -> `False`, ...)
+  delete-call   an expression statement that is a bare call becomes `pass`   (a skipped stage / side effect)
+  early-return  `return` inserted as a function's first statement, after its docstring; generators skipped
+  force-branch  an `if` test replaced by `False`, and separately by `True`
 
 `--cmd` replaces the pytest target with an upper-tier killing command (e.g.
 `uv run behave tests/behave --tags=@offline --stop`): exit 0 = the mutant SURVIVED, any other
@@ -22,7 +29,9 @@ each mutant against only the scenarios that execute the mutated statement: the c
 arguments are replaced by `feature:line` ids. A scenario that never runs the mutated line cannot kill the
 mutant, so the verdict is the full run's. A mutant no scenario reaches is SURVIVED without running and
 counted as `uncovered`. The unmutated validation run stays the full command. `--json <out>` writes one
-`{line, col, original, replacement, verdict}` record per mutant, for tier-to-tier comparison.
+`{line, col, operator, original, replacement, verdict}` record per mutant under `"mutants"`, and under
+`"summary"` one `{"<class>": {"planted", "killed", "survived"}}` tally per operator class (planted = every
+mutant that parsed, killed = caught + hung, survived = ran green or reached by no scenario).
 
 `--confirm-kills N` (a flaky-suite guard): a mutant whose run fails is re-run up to N more times on
 the mutant, and once on the UNMUTATED source. It counts CAUGHT only when every re-run also fails and the
@@ -99,7 +108,22 @@ def _pytest_cmd() -> list[str]:
     return ["uv", "run", "pytest"]
 
 
-_Site = tuple[int, int, int, str, str]  # (row, col_start, col_end, old, new)
+class Site(NamedTuple):
+    """One planted mutation: replace source text [(row, col), (end_row, end_col)) with `new`.
+
+    Rows are 1-based, columns are 0-based character offsets (not the UTF-8 byte offsets `ast` reports).
+    """
+
+    row: int
+    col: int
+    end_row: int
+    end_col: int
+    old: str
+    new: str
+    operator: str
+
+
+OPERATORS = ("swap", "delete-call", "early-return", "force-branch")
 
 # Exact-string swaps at OPERATOR / keyword token positions — each a plausible bug.
 SWAPS: dict[str, str] = {
@@ -115,20 +139,114 @@ SWAPS: dict[str, str] = {
 }
 
 
-def mutation_sites(source: str) -> list[_Site]:
-    """(row, col_start, col_end, old, new) for every mutable operator token."""
-    sites: list[_Site] = []
+def _swap_sites(source: str) -> list[Site]:
+    sites: list[Site] = []
     try:
         for tok in tokenize.generate_tokens(io.StringIO(source).readline):
             if tok.type in (tokenize.OP, tokenize.NAME) and tok.string in SWAPS:
                 (r, c0), (_, c1) = tok.start, tok.end
-                sites.append((r, c0, c1, tok.string, SWAPS[tok.string]))
+                sites.append(Site(r, c0, r, c1, tok.string, SWAPS[tok.string], "swap"))
     except tokenize.TokenError:
         pass
     return sites
 
 
-def _sample(sites: list[_Site], cap: int) -> list[_Site]:
+def _char_col(line: str, byte_col: int) -> int:
+    """`ast`'s UTF-8 byte column as a character column of `line`."""
+    return len(line.encode("utf-8")[:byte_col].decode("utf-8", errors="ignore"))
+
+
+def _span(lines: list[str], node: ast.expr | ast.stmt) -> tuple[int, int, int, int]:
+    """(row, col, end_row, end_col) of `node` in character columns."""
+    end_row = node.end_lineno or node.lineno
+    return (
+        node.lineno,
+        _char_col(lines[node.lineno - 1], node.col_offset),
+        end_row,
+        _char_col(lines[end_row - 1], node.end_col_offset or 0),
+    )
+
+
+def _text(lines: list[str], span: tuple[int, int, int, int]) -> str:
+    row, col, end_row, end_col = span
+    if row == end_row:
+        return lines[row - 1][col:end_col]
+    return lines[row - 1][col:] + "".join(lines[row : end_row - 1]) + lines[end_row - 1][:end_col]
+
+
+def _is_generator(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    """True when `fn` itself yields (a `return` inserted in a generator would end it, not skip a stage)."""
+    stack: list[ast.AST] = list(fn.body)
+    while stack:
+        node = stack.pop()
+        if isinstance(node, (ast.Yield, ast.YieldFrom)):
+            return True
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+            continue
+        stack.extend(ast.iter_child_nodes(node))
+    return False
+
+
+def _is_docstring(stmt: ast.stmt) -> bool:
+    return isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str)
+
+
+def _is_placeholder(stmt: ast.stmt) -> bool:
+    """`pass` or `...`: a body with nothing to skip."""
+    if isinstance(stmt, ast.Pass):
+        return True
+    return isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant) and stmt.value.value is Ellipsis
+
+
+def _early_return_site(lines: list[str], fn: ast.FunctionDef | ast.AsyncFunctionDef) -> Site | None:
+    body = fn.body[1:] if _is_docstring(fn.body[0]) else fn.body
+    if not body or _is_placeholder(body[0]) or _is_generator(fn):
+        return None
+    first = body[0]
+    col = _char_col(lines[first.lineno - 1], first.col_offset)
+    if lines[first.lineno - 1][:col].strip():
+        return None  # the statement shares its line with the `def` or a docstring: no clean insertion point
+    return Site(first.lineno, col, first.lineno, col, "", "return\n" + " " * col, "early-return")
+
+
+def _ast_sites(source: str, operators: tuple[str, ...]) -> list[Site]:
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return []
+    lines = io.StringIO(source).readlines()
+    sites: list[Site] = []
+    for node in ast.walk(tree):
+        if "delete-call" in operators and isinstance(node, ast.Expr) and isinstance(node.value, ast.Call):
+            span = _span(lines, node)
+            sites.append(Site(*span, _text(lines, span), "pass", "delete-call"))
+        elif "early-return" in operators and isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            site = _early_return_site(lines, node)
+            if site is not None:
+                sites.append(site)
+        elif "force-branch" in operators and isinstance(node, ast.If):
+            span = _span(lines, node.test)
+            old = _text(lines, span)
+            sites.extend(Site(*span, old, forced, "force-branch") for forced in ("False", "True") if old != forced)
+    return sites
+
+
+def mutation_sites(source: str, operators: tuple[str, ...] = OPERATORS) -> list[Site]:
+    """Every mutation site of the chosen operator classes, in source order."""
+    sites = _swap_sites(source) if "swap" in operators else []
+    sites.extend(_ast_sites(source, operators))
+    return sorted(sites, key=lambda s: (s.row, s.col, s.operator, s.new))
+
+
+def apply_site(source: str, site: Site) -> str:
+    """`source` with `site` planted; the one apply path every operator class shares."""
+    starts = [0]
+    for line in io.StringIO(source).readlines():
+        starts.append(starts[-1] + len(line))
+    return source[: starts[site.row - 1] + site.col] + site.new + source[starts[site.end_row - 1] + site.end_col :]
+
+
+def _sample(sites: list[Site], cap: int) -> list[Site]:
     """Even stride sample across the whole file, never a top-of-file truncation."""
     if cap <= 0:
         return []  # a non-positive cap probes nothing; never divide by zero below
@@ -326,6 +444,18 @@ class _Args(NamedTuple):
     json_out: Path | None = None
     confirm_kills: int = 0
     stamp: Path | None = None
+    operators: tuple[str, ...] = OPERATORS
+
+
+def _operators(text: str | None) -> tuple[str, ...]:
+    """The operator classes named by `--operators` (all when absent); an unknown name refuses the run."""
+    if text is None:
+        return OPERATORS
+    names = tuple(n.strip() for n in text.split(",") if n.strip())
+    unknown = [n for n in names if n not in OPERATORS]
+    if unknown or not names:
+        raise SystemExit(f"unknown operator class {', '.join(unknown) or repr(text)}; allowed: {', '.join(OPERATORS)}")
+    return names
 
 
 def _parse_args(raw: list[str]) -> _Args | None:
@@ -336,6 +466,8 @@ def _parse_args(raw: list[str]) -> _Args | None:
     argv, json_text = _option(argv, "--json")
     argv, confirm_text = _option(argv, "--confirm-kills")
     argv, stamp_text = _option(argv, "--validation-stamp")
+    argv, operators_text = _option(argv, "--operators")
+    operators = _operators(operators_text)
     confirm = int(confirm_text) if confirm_text is not None else 0
     stamp = Path(stamp_text) if stamp_text is not None else None
     scenarios_from = Path(map_text) if map_text is not None else None
@@ -347,7 +479,7 @@ def _parse_args(raw: list[str]) -> _Args | None:
         raise SystemExit("--scenarios-from needs --cmd")
     if stamp is not None and command is None:
         raise SystemExit("--validation-stamp needs --cmd")
-    extra = (scenarios_from, json_out, confirm, stamp)
+    extra = (scenarios_from, json_out, confirm, stamp, operators)
     if command is not None:
         return _Args(Path(argv[0]), "", command, int(argv[1]) if len(argv) > 1 else 60, timeout, *extra)
     return _Args(Path(argv[0]), argv[1], None, int(argv[2]) if len(argv) > 2 else 60, timeout, *extra)
@@ -405,9 +537,16 @@ def _validate_baseline(args: _Args) -> str | None:
     return error
 
 
-def _record(row: int, col: int, old: str, new: str, verdict: str, *, uncovered: bool = False) -> dict[str, object]:
+def _record(site: Site, verdict: str, *, uncovered: bool = False) -> dict[str, object]:
     """One mutant's JSON record."""
-    rec: dict[str, object] = {"line": row, "col": col, "original": old, "replacement": new, "verdict": verdict}
+    rec: dict[str, object] = {
+        "line": site.row,
+        "col": site.col,
+        "operator": site.operator,
+        "original": site.old,
+        "replacement": site.new.strip(),
+        "verdict": verdict,
+    }
     if uncovered:
         rec["uncovered"] = True
     return rec
@@ -452,6 +591,19 @@ def _mutant_verdict(
     return verdict, False
 
 
+def _summary(records: list[dict[str, object]]) -> dict[str, dict[str, int]]:
+    """Per operator class: mutants planted (parsed), killed (caught or hung) and survived."""
+    summary: dict[str, dict[str, int]] = {}
+    for r in records:
+        if r["verdict"] == "invalid":
+            continue
+        tally = summary.setdefault(str(r["operator"]), {"planted": 0, "killed": 0, "survived": 0})
+        tally["planted"] += 1
+        tally["killed"] += r["verdict"] in ("caught", "hang")
+        tally["survived"] += r["verdict"] == "survived"
+    return summary
+
+
 def _report(args: _Args, records: list[dict[str, object]], survivors: list[str]) -> None:
     """Print the kill-rate summary, the flaky mutants and the survivors."""
     tally = Counter(str(r["verdict"]) for r in records)
@@ -469,6 +621,10 @@ def _report(args: _Args, records: list[dict[str, object]], survivors: list[str])
         f"({tally['survived']} survived, {tally['invalid']} invalid-skipped{flaky_note}{error_note})",
         flush=True,
     )
+    for name, per_class in _summary(records).items():
+        print(
+            f"  {name}: {per_class['planted']} planted, {per_class['killed']} killed, {per_class['survived']} survived"
+        )
     flaky_sites = [f"{r['line']}:{r['col']}" for r in records if r["verdict"] == "flaky"]
     if flaky_sites:
         print(f"FLAKY (a re-run disagreed; counted neither caught nor survived; line:col): {', '.join(flaky_sites)}")
@@ -508,8 +664,7 @@ def main() -> int:
     for _sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(_sig, _terminate)
 
-    lines = original.splitlines(keepends=True)
-    sites = _sample(mutation_sites(original), cap)
+    sites = _sample(mutation_sites(original, args.operators), cap)
 
     coverage = _load_coverage(args)
 
@@ -518,25 +673,26 @@ def main() -> int:
     print(f"module={src.name} sites={len(sites)} timeout={timeout}s/mutant", flush=True)
 
     try:
-        for row, c0, c1, old, new in sites:
-            line = lines[row - 1]
-            trial = lines.copy()
-            trial[row - 1] = line[:c0] + new + line[c1:]
-            source = "".join(trial)
+        for site in sites:
+            source = apply_site(original, site)
             try:
                 compile(source, str(src), "exec")
             except SyntaxError:
-                records.append(_record(row, c0, old, new, "invalid"))  # never miscount as caught
+                records.append(_record(site, "invalid"))  # never miscount as caught
                 continue
-            verdict, is_uncovered = _mutant_verdict(args, original, source, row, coverage)
-            records.append(_record(row, c0, old, new, verdict, uncovered=is_uncovered))
+            verdict, is_uncovered = _mutant_verdict(args, original, source, site.row, coverage)
+            records.append(_record(site, verdict, uncovered=is_uncovered))
             if verdict == "survived":
-                survivors.append(f"  L{row}: {line.strip()[:66]}  [{old} -> {new}] SURVIVED")
+                shown = original.splitlines()[site.row - 1].strip()[:66]
+                survivors.append(
+                    f"  L{site.row}: {shown}  [{site.operator}: {site.old[:20]!r} -> {site.new.strip()}] SURVIVED"
+                )
     finally:
         _restore()
 
     if args.json_out is not None:
-        args.json_out.write_text(json.dumps(records, indent=1), encoding="utf-8")
+        payload = {"mutants": records, "summary": _summary(records)}
+        args.json_out.write_text(json.dumps(payload, indent=1), encoding="utf-8")
     _report(args, records, survivors)
     return 0
 
