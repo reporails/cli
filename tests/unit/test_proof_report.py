@@ -202,8 +202,9 @@ def test_source_is_restored_after_the_run(tiny: _Run) -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
-def test_resume_skips_a_module_already_in_the_report(tiny: _Run) -> None:
-    assert "0/4 modules" in tiny.resume_log
+def test_resume_skips_a_probed_module_and_reruns_only_the_skipped_one(tiny: _Run) -> None:
+    assert "1/4 modules" in tiny.resume_log
+    assert "module 1/1 broken.py" in tiny.resume_log
     assert " mutant " not in tiny.resume_log
 
 
@@ -525,3 +526,81 @@ def test_excluded_tests_never_reach_the_runner_and_unknown_ids_are_dropped(
     assert ran
     assert reached == {_BOUNDARY}
     assert any(_SMALL in line for line in logged)
+
+
+# --- the baseline runs only what the sampled mutants will run ----------------------------------------------
+
+_WIDE_IDS = [f"tests/unit/test_wide.py::test_{n}" for n in range(8)]
+
+
+def _probe_wide(
+    root: Path, monkeypatch: pytest.MonkeyPatch, cap: int
+) -> tuple[list[tuple[int, list[str]]], dict[str, Any]]:
+    """probe_module over calc.py, every line covered by eight tests; the fake runner records (timeout, ids)."""
+    monkeypatch.chdir(root)
+    monkeypatch.setattr(proof_report, "SRC_PREFIX", f"src/{_PKG}")
+    runs: list[tuple[int, list[str]]] = []
+
+    def fake_run_tier(tier: str, ids: list[str], settings: Any, timeout: int) -> dict[str, Any]:
+        runs.append((timeout, list(ids)))
+        return {"verdict": "survived", "failed": [], "seconds": 0}
+
+    monkeypatch.setattr(proof_report, "run_tier", fake_run_tier)
+    settings = proof_report.Settings(("unit",), 3, 11, 22, 0, lambda line: None, max_covering=cap)
+    cover = {"pytest": {str(n): list(_WIDE_IDS) for n in range(1, 5)}}
+    entry = proof_report.probe_module("calc.py", cover, settings, {})
+    return runs, entry
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_baseline_receives_only_the_union_of_the_sampled_mutants_capped_picks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _project(tmp_path)
+    runs, entry = _probe_wide(tmp_path, monkeypatch, 2)
+    baseline = [ids for timeout, ids in runs if timeout == 22]
+    mutant_ids = {i for timeout, ids in runs if timeout == 11 for i in ids}
+    assert entry["status"] == "probed"
+    assert baseline
+    assert mutant_ids
+    assert set(baseline[0]) == mutant_ids
+    assert len(baseline[0]) < len(_WIDE_IDS)
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_mutant_record_keeps_the_full_covering_count_and_is_capped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _project(tmp_path)
+    _, entry = _probe_wide(tmp_path, monkeypatch, 2)
+    records = [m for m in entry["mutants"] if m["verdict"] != "invalid"]
+    assert records
+    assert {(m["tiers"]["unit"]["covering"], m["tiers"]["unit"]["ran"]) for m in records} == {(8, 2)}
+    assert {m["capped"] for m in records} == {True}
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_resume_reruns_a_skipped_module_and_keeps_a_probed_one(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(proof_report, "SRC_PREFIX", f"src/{_PKG}")
+    (tmp_path / "map.json").write_text("{}", encoding="utf-8")
+    kept = {"status": "probed", "marker": "kept"}
+    (tmp_path / "r.json").write_text(
+        json.dumps({"modules": {"calc.py": kept, "mixed.py": {"status": "skipped", "reason": "x"}}, "tests": {}}),
+        encoding="utf-8",
+    )
+    probed: list[str] = []
+
+    def fake_probe_module(rel: str, cover: Any, settings: Any, tests: Any) -> dict[str, Any]:
+        probed.append(rel)
+        return {"status": "probed", "marker": "fresh"}
+
+    monkeypatch.setattr(proof_report, "probe_module", fake_probe_module)
+    monkeypatch.setattr(proof_report, "write_report", lambda *args: None)
+    argv = ["run", "--modules", "calc.py,mixed.py", "--tiers", "unit", "--test-map", "map.json", "--out", "r.json"]
+    assert proof_report.main([*argv, "--resume"]) == 0
+    assert probed == ["mixed.py"]

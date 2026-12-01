@@ -488,6 +488,26 @@ def pick_covering(ids: list[str], limit: int) -> list[str]:
     return sorted(probe._sample(ids, limit))
 
 
+def covering_pick(tier: str, cover: dict[str, dict[str, list[str]]], lines: range, limit: int) -> list[str]:
+    """The ids of `tier` a mutant on `lines` runs: the capped even pick of the ids `cover` lists for them."""
+    return pick_covering(tier_ids(tier, cover, lines), limit)
+
+
+def baseline_cover(
+    cover: dict[str, dict[str, list[str]]], original: str, sites: list[Any], settings: Settings
+) -> dict[str, dict[str, list[str]]]:
+    """A copy of `cover` holding only the ids the sampled `sites` will run (their capped picks, every tier)."""
+    keep: set[str] = set()
+    for site in sites:
+        lines = probe._statement_lines(original, site.row)
+        for tier in settings.tiers:
+            keep.update(covering_pick(tier, cover, lines, settings.max_covering))
+    return {
+        kind: {line: [i for i in ids if i in keep] for line, ids in per_line.items()}
+        for kind, per_line in cover.items()
+    }
+
+
 def _combine(tiers: dict[str, dict[str, Any]]) -> str:
     verdicts = [t["verdict"] for t in tiers.values()]
     for verdict in ("caught", "hang", "flaky", "error"):
@@ -532,8 +552,13 @@ def probe_mutant(
     cover: dict[str, dict[str, list[str]]],
     rel: str,
     settings: Settings,
+    full: dict[str, dict[str, list[str]]] | None = None,
 ) -> dict[str, Any]:
-    """Plant `site`, run the covering tests per tier, restore. The mutant record."""
+    """Plant `site`, run the baselined covering tests (`cover`) per tier, restore. The mutant record.
+
+    `full` is the module's whole covering set, which the record's `covering` counts; it defaults to `cover`.
+    """
+    full = cover if full is None else full
     lines = probe._statement_lines(original, site.row)
     record: dict[str, Any] = {
         "module": rel,
@@ -553,8 +578,8 @@ def probe_mutant(
         compile(mutant, str(path), "exec")
     except SyntaxError:
         return {**record, "verdict": "invalid"}
-    every = {t: tier_ids(t, cover, lines) for t in settings.tiers}
-    ran = {t: pick_covering(ids, settings.max_covering) for t, ids in every.items()}
+    every = {t: tier_ids(t, full, lines) for t in settings.tiers}
+    ran = {t: covering_pick(t, cover, lines, settings.max_covering) for t in settings.tiers}
     path.write_text(mutant)
     try:
         for tier, ids in ran.items():
@@ -629,26 +654,30 @@ def probe_module(
     path = Path(SRC_PREFIX) / rel
     original = path.read_text()
     _prune_cover(cover, settings, rel)
-    red, failure = baseline_check(settings.tiers, cover, settings)
+    every = probe.mutation_sites(original)
+    if settings.mutants_from is None:
+        sites = sample_sites(every, settings.max_mutants)
+    else:
+        sites, _ = select_sites(every, settings.mutants_from.get(rel, []))
+    baselined = baseline_cover(cover, original, sites, settings)
+    red, failure = baseline_check(settings.tiers, baselined, settings)
     for tier, ids in red.items():
+        _drop_ids(cover, tier, set(ids))
         for test_id in ids:
-            _test_entry(tests, test_id, tier)["baseline_red"].append(rel)
+            reds = _test_entry(tests, test_id, tier)["baseline_red"]
+            if rel not in reds:
+                reds.append(rel)
     if red:
         settings.log(f"{rel} baseline_red " + "; ".join(f"{t}={len(ids)}" for t, ids in red.items()))
     if failure is not None:
         print(f"SKIPPED {rel}: {failure}", file=sys.stderr, flush=True)
         settings.log(f"{rel} SKIPPED {failure}")
         return {"status": "skipped", "reason": failure, "baseline_red": red}
-    every = probe.mutation_sites(original)
-    if settings.mutants_from is None:
-        sites = sample_sites(every, settings.max_mutants)
-    else:
-        sites, _ = select_sites(every, settings.mutants_from.get(rel, []))
     settings.log(f"{rel} sites={len(every)} sampled={len(sites)}")
     mutants: list[dict[str, Any]] = []
     with probe.restored(path, original):
         for i, site in enumerate(sites, 1):
-            record = probe_mutant(site, original, cover, rel, settings)
+            record = probe_mutant(site, original, baselined, rel, settings, cover)
             mutants.append(record)
             _credit(tests, record)
             detail = " ".join(f"{t}={v['verdict']}/{v['ran']}of{v['covering']}" for t, v in record["tiers"].items())
@@ -889,7 +918,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     report: dict[str, Any] = {"modules": {}, "tests": {}}
     if args.resume and args.out.is_file():
         report = json.loads(args.out.read_text(encoding="utf-8"))
-    pending = [m for m in modules if m not in report["modules"]]
+    pending = [m for m in modules if report["modules"].get(m, {"status": "skipped"}).get("status") == "skipped"]
     keys = [f"{SRC_PREFIX}/{m}" for m in pending]
     covers = {kind: read_cover(path, keys) for kind, path in maps.items() if needs[kind] and path is not None}
     universe: dict[str, str] = {}
