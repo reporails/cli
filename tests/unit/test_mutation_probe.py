@@ -204,6 +204,7 @@ class TestOperatorClasses:
             _probe(monkeypatch, fake_project, "--operators", "bogus")
         message = str(exc.value)
         assert "bogus" in message
+        assert mutation_probe.OPERATORS
         for name in mutation_probe.OPERATORS:
             assert name in message
 

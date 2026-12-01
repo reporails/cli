@@ -99,7 +99,6 @@
   "tests/unit/test_sign_in_adapter.py::if-guarded-assert": 1,
   "tests/unit/test_skill_folder_reporting.py::unguarded-all": 2,
   "tests/unit/test_skill_membership_rules.py::unguarded-all": 1,
-  "tests/unit/test_standalone_file.py::contaminated-fixture": 1,
   "tests/unit/test_subagent_hook_facts.py::if-guarded-assert": 1,
   "tests/unit/test_test_command_mut.py::if-guarded-assert": 2,
   "tests/unit/test_tier_refresh.py::if-guarded-assert": 2,
