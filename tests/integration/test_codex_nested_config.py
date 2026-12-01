@@ -35,7 +35,7 @@ def _rules_by_file(monkeypatch: pytest.MonkeyPatch, project: Path) -> dict[str, 
     monkeypatch.chdir(project)
     result = runner.invoke(app, ["check", ".", "--agent", "codex", "-f", "json"])
     assert result.exit_code == 0, result.output
-    files = json.loads(result.output).get("files") or {}
+    files = json.loads(result.stdout).get("files") or {}
     return {name: [f["rule"] for f in body["findings"]] for name, body in files.items()}
 
 
@@ -70,6 +70,7 @@ def test_nested_config_and_hooks_are_listed_and_judged(tmp_path: Path, monkeypat
 
 
 @pytest.mark.e2e
+@pytest.mark.requires_model
 @pytest.mark.subsys_classify
 def test_nested_override_file_gets_no_access_policy_finding(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _project(tmp_path)
@@ -82,6 +83,7 @@ def test_nested_override_file_gets_no_access_policy_finding(tmp_path: Path, monk
 
 
 @pytest.mark.e2e
+@pytest.mark.requires_model
 @pytest.mark.subsys_classify
 def test_root_config_without_access_policy_still_gets_one(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _project(tmp_path, root_config='model = "gpt-5"\n')
@@ -126,7 +128,7 @@ def _autodetect(monkeypatch: pytest.MonkeyPatch, project: Path) -> dict:
     monkeypatch.chdir(project)
     result = runner.invoke(app, ["check", ".", "-f", "json"])
     assert result.exit_code == 0, result.output
-    return json.loads(result.output)
+    return json.loads(result.stdout)
 
 
 @pytest.mark.e2e
