@@ -30,6 +30,9 @@ COPILOT = ".github/copilot-instructions.md"
 PROMPT = "prompts/review.md"
 LINK = "docs/copy.md"
 OTHER_AGENT = ("not_evaluated", "other_agent", "copilot")
+# The one deliberate trigger of `PROMPT`: a sentence holding two instructions. Only the content stage, the rules that
+# read the mapped sentences of a file, reports it, so a prompt carrying it was checked by that stage.
+CONTENT_RULE = "CORE:C:0058"
 
 
 @pytest.fixture
@@ -51,8 +54,7 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "# Copilot\n\nRun `npm test` before each commit.\n\nSee [guide](docs/missing-guide.md).\n", encoding="utf-8"
     )
     (root / PROMPT).write_text(
-        "# review prompt\n\nYou should probably try to check the code carefully.\nSee [notes](missing.md).\n",
-        encoding="utf-8",
+        "# Review notes\n\nRun `uv run pytest` and read the output before every commit.\n", encoding="utf-8"
     )
     (root / "notes.txt").write_text("NEVER edit files under `dist/`.\n", encoding="utf-8")
     monkeypatch.chdir(root)
@@ -76,11 +78,14 @@ def _mcp(project: Path, path: str, targets: list[str] | None = None) -> dict:
 
 
 def _outcome(payload: dict, name: str) -> tuple:
-    """What a run did with the named file: its `not_evaluated` row, else the rules it was checked with."""
+    """What a run did with the named file: its `not_evaluated` row, else the rules it was checked with, else
+    `("missing",)`: a file in neither place was dropped, and is never read as checked with no finding."""
     for row in payload["not_evaluated"]:
         if row.get("file") == name:
             return ("not_evaluated", row["reason"], row.get("agent", ""))
-    findings = payload["files"].get(name, {"findings": []})["findings"]
+    if name not in payload["files"]:
+        return ("missing",)
+    findings = payload["files"][name]["findings"]
     return ("checked", tuple(sorted((f["rule"], f["line"]) for f in findings)))
 
 
@@ -100,6 +105,9 @@ def test_each_named_path_is_checked_or_reported_with_a_reason(project: Path) -> 
     assert [name for name in named if not _accounted(payload, name)] == []
     assert _outcome(payload, COPILOT) == OTHER_AGENT
     assert PROMPT in payload["capability_paths"]
+    assert CONTENT_RULE in _rules(payload, PROMPT), (
+        f"{PROMPT} was named but its content was not checked: {payload['files']}"
+    )
     assert {"kind": "file", "file": "notes.txt", "reason": "not_markdown"} in payload["not_evaluated"]
 
 
@@ -141,7 +149,9 @@ def test_the_same_named_file_gets_the_same_outcome_in_every_invocation_shape(pro
 
     assert set(copilot_shapes.values()) == {OTHER_AGENT}, copilot_shapes
     assert len(set(prompt_shapes.values())) == 1, prompt_shapes
-    assert next(iter(prompt_shapes.values()))[0] == "checked"
+    [outcome] = set(prompt_shapes.values())
+    assert outcome[0] == "checked", f"{PROMPT} was dropped by a shape: {prompt_shapes}"
+    assert CONTENT_RULE in [rule for rule, _ in outcome[1]], f"{PROMPT} carries no {CONTENT_RULE} finding: {outcome}"
 
 
 @pytest.mark.unit
@@ -236,6 +246,7 @@ def test_a_file_a_capability_target_lists_is_checked_alike_on_cli_and_mcp_target
     cli = _cli("main", "referenced")
     mcp = _mcp(referencing, str(referencing), ["main", "referenced"])
 
+    assert cli["files"] and mcp["files"], "a run that reports no file compares nothing"
     assert {name: _rules(mcp, name) for name in mcp["files"]} == {name: _rules(cli, name) for name in cli["files"]}
 
 

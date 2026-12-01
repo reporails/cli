@@ -15,7 +15,7 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from tests.fake_daemon import FakeDaemonTransport
 from tests.fake_models import no_models
 
-_PROMPT = "# review prompt\n\nYou should probably try to check the code carefully.\nSee [notes](missing.md).\n"
+_PROMPT = "# Review notes\n\nRun `uv run pytest` and read the output before every commit.\n"
 
 
 def _project(tmp_path: Path) -> tuple[Path, dict[str, Path]]:

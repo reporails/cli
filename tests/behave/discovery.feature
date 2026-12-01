@@ -13,7 +13,7 @@ Feature: `ails check` discovers, classifies, and ranks instruction surfaces
     Given a git project with a CLAUDE.md, a rules file, and an agent file
     When I run "ails check --format json"
     Then the check exits 0
-    And the json files map contains CLAUDE.md, the rules file, and the agent file
+    And the json surface_health counts CLAUDE.md, the rules file, and the agent file
     And the json surfaces classify them as Main, Rules, and Agents
 
   @e2e

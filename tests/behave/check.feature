@@ -134,17 +134,19 @@ Feature: `ails check` scores and validates instruction files end-to-end
     Given a git project with a "prompts/review.md" that no agent loads
     When I run "ails check" on the named target "prompts/review.md" as json
     Then the check exits 0
-    And the json files map contains "prompts/review.md"
+    And "prompts/review.md" carries a "CORE:C:0058" finding
     And the text run of "prompts/review.md" shows it in the Standalone panel
 
   @e2e @regression @requires_model
   Scenario: A named file carries no format-matched rule and a file reached only by a link keeps the Referenced panel
     Given a git project with a "prompts/review.md" that no agent loads
     When I run "ails check" on the named target "prompts/review.md" as json
-    Then no path-scoped rule file rule is reported for "prompts/review.md"
+    Then "prompts/review.md" carries a "CORE:C:0058" finding
+    And no path-scoped rule file rule is reported for "prompts/review.md"
     Given a git project whose CLAUDE.md links "prompts/review.md" under generic_scanning
     When I run "ails check" with no target as json
-    Then no path-scoped rule file rule is reported for "prompts/review.md"
+    Then "prompts/review.md" carries a "CORE:S:0056" finding
+    And no path-scoped rule file rule is reported for "prompts/review.md"
     And "prompts/review.md" is in the Referenced panel with no score of its own
 
   @e2e @regression
@@ -199,7 +201,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
   Scenario: A named file reached only by a link gets no broken-link check
     Given a git project whose CLAUDE.md links "prompts/linked.md" and sets generic_scanning
     When I run "ails check" on the named targets "CLAUDE.md" and "prompts/linked.md" as json
-    Then "prompts/linked.md" carries no "CORE:S:0056"
+    Then "prompts/linked.md" is checked and carries no "CORE:S:0056"
 
   @e2e @regression @requires_model
   Scenario: A named file no agent loads in an agents folder is not counted as an agent
@@ -230,7 +232,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
   Scenario: A named folder checks the markdown files under it
     Given a git project with a "prompts/review.md" that no agent loads
     When I run "ails check" on the named target "./prompts" as json
-    Then the json files map contains "prompts/review.md"
+    Then "prompts/review.md" carries a "CORE:C:0058" finding
     When I run "ails check" on the named target "prompts" as text
     Then the output does not ask to create a CLAUDE.md
 

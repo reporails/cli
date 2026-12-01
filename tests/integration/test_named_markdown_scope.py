@@ -19,7 +19,12 @@ from reporails_cli.interfaces.cli.main import app
 runner = CliRunner()
 
 MAIN_FILE = "# Project\n\nRun `uv run pytest tests/` before every commit.\n"
-PROMPT = "# Review prompt\n\nReview the diff for bugs.\nSee [the notes](notes.md).\n"
+# One deliberate content trigger: a sentence holding two instructions, which only the content stage (the rules that
+# read the mapped sentences of a file) reports as `CORE:C:0058`. The dead link is what the link check would report.
+CONTENT_RULE = "CORE:C:0058"
+PROMPT = (
+    "# Review notes\n\nRun `uv run pytest` and read the output before every commit.\n\nSee [the notes](notes.md).\n"
+)
 STYLE = "# Style\n\nUse four spaces for indentation in `src/`.\n"
 PATH_RULES = {"CLAUDE:S:0012", "CORE:S:0038", "CURSOR:S:0001", "CORE:S:0026"}
 
@@ -70,9 +75,10 @@ def test_named_prompt_gets_no_path_scoped_or_format_matched_rule_while_the_linke
 
     assert not {rule for rule, _, _ in named_rules} & PATH_RULES, named_rules
     assert not {rule for rule, _, _ in linked_rules} & PATH_RULES, linked_rules
+    # The named file's content was checked: the content stage found its one trigger, never an empty finding list.
     # A standalone file gets no format-matched rule, so the broken-link check does not run on it;
-    # the same file reached by a link is checked like any linked file and gets that finding.
-    assert named_rules == []
+    # the same file reached by a link is a referenced file: it gets the link check and no content-stage finding.
+    assert [rule for rule, _, _ in named_rules] == [CONTENT_RULE], named_rules
     assert [rule for rule, _, _ in linked_rules] == ["CORE:S:0056"], linked_rules
 
 

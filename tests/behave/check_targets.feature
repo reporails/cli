@@ -18,19 +18,20 @@ Feature: `ails check` reports the targets it did not check, and names what it wa
   Scenario: A named file brings in the file it imports under generic_scanning
     Given a git project whose CLAUDE.md imports "docs/extra.md" under generic_scanning
     When I run "ails check" on the named target "CLAUDE.md" as json
-    Then the json files map contains "docs/extra.md"
+    Then "docs/extra.md" carries a "CORE:C:0058" finding
 
   @e2e @regression
   Scenario: A named file brings in the file its links reach under generic_scanning
     Given a git project whose CLAUDE.md links "prompts/review.md" under generic_scanning
     When I run "ails check" on the named target "CLAUDE.md" as json
-    Then the json files map contains "prompts/review.md"
+    Then "prompts/review.md" carries a "CORE:S:0056" finding
 
   @e2e @regression
   Scenario: A named agent folder leaves out its worktree copies and plan files
     Given a git project whose ".claude" folder holds a rule, a worktree copy and a plan file
     When I run "ails check" on the named target ".claude" as json
-    Then the json files map holds no file under ".claude/worktrees/" or ".claude/plans/"
+    Then ".claude/rules/style.md" carries a content-stage finding
+    And the json files map holds no file under ".claude/worktrees/" or ".claude/plans/"
 
   @e2e @regression
   Scenario: A target nothing was checked for is reported in the github format
@@ -73,7 +74,7 @@ Feature: `ails check` reports the targets it did not check, and names what it wa
   Scenario: A file and a folder named together are both checked
     Given a git project with a "docs" folder holding "guide.md"
     When I run "ails check" on the named targets "CLAUDE.md" and "docs" as json
-    Then the json files map contains "docs/guide.md"
+    Then "docs/guide.md" carries a "CORE:C:0058" finding
 
 
   @e2e @regression

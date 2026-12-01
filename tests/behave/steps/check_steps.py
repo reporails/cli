@@ -159,6 +159,9 @@ def step_run_elsewhere(context, target):
 @then('the json files map contains only "{name}"')
 def step_json_files_only(context, name):
     assert sorted(_json_files(context)) == [name], sorted(_json_files(context))
+    # `files` holds the files with findings, so the key alone proves any producer ran: the file must carry a finding
+    # of a rule that reads its mapped sentences.
+    context.execute_steps(f'Then "{name}" carries a content-stage finding')
 
 
 @then("that file carries none of the disabled rules")
