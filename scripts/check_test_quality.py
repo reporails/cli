@@ -4,7 +4,8 @@
 AST rules (a "test body" is a `test_*` function or one decorated with behave
 `given` / `when` / `then` / `step`):
 
-- `if-guarded-assert`: an `assert` nested inside an `if`/`elif`/`else` (passes when the branch is skipped).
+- `if-guarded-assert`: an `assert` nested inside an `if`/`elif`/`else` (passes when the branch is skipped),
+  or an `assert` over a conditional expression with a constant-true arm.
 - `loop-guarded-assert`: an `assert` under a `while`, or in the `else` of a `for` (may never run).
 - `try-guarded-assert`: an `assert` in a `try`'s `except`/`else`/`finally` (an assert in the plain `try:` body is fine).
 - `match-guarded-assert`: an `assert` inside a `match` `case`.
@@ -88,6 +89,22 @@ def _call_name(call: ast.Call) -> str:
 # --- branch-guarded asserts -------------------------------------------------------------------------
 
 
+def _truthy_literal(node: ast.expr) -> bool:
+    """A constant, or a non-empty tuple/list/set/dict literal, that is always true."""
+    if isinstance(node, ast.Constant):
+        return bool(node.value)
+    if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+        return bool(node.elts)
+    return isinstance(node, ast.Dict) and bool(node.keys)
+
+
+def _constant_arm_assert(node: ast.AST) -> bool:
+    """An `assert` whose test is a conditional expression with an always-true arm."""
+    if not (isinstance(node, ast.Assert) and isinstance(node.test, ast.IfExp)):
+        return False
+    return _truthy_literal(node.test.body) or _truthy_literal(node.test.orelse)
+
+
 def _branch_guarded(func: FuncNode) -> list[Hit]:
     """Asserts under an `if`, loop `else`/`while`, `try` handler/`else`/`finally`, or `match` case."""
     found: dict[int, tuple[str, str]] = {}
@@ -99,7 +116,10 @@ def _branch_guarded(func: FuncNode) -> list[Hit]:
                     found.setdefault(sub.lineno, (rule, message))
 
     for node in ast.walk(func):  # breadth-first: the outermost guard names the line
-        if isinstance(node, ast.If):
+        if _constant_arm_assert(node):
+            msg = "assert over a conditional expression with a constant-true arm passes when that arm is chosen"
+            found.setdefault(node.lineno, ("if-guarded-assert", msg))
+        elif isinstance(node, ast.If):
             msg = "assert inside an if/else branch passes when the branch is skipped"
             collect([*node.body, *node.orelse], "if-guarded-assert", msg)
         elif isinstance(node, ast.While):

@@ -13,6 +13,8 @@ import pytest
 
 from tests.behave import support
 
+pytestmark = [pytest.mark.unit, pytest.mark.subsys_gates]
+
 
 @pytest.fixture
 def lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:

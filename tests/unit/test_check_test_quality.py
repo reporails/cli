@@ -162,7 +162,19 @@ BRANCH_SHAPES = [
         "if-statement-vs-conditional-expression",
         "def test_a(x):\n    if x:\n        assert x\n",
         "if-guarded-assert",
-        "def test_a(x):\n    assert (x if x else 1)\n",
+        "def test_a(x):\n    assert (x if x else x + 1)\n",
+    ),
+    (
+        "conditional-expression-true-else-arm",
+        "def test_a(x, cond):\n    assert (x == 1) if cond else True\n",
+        "if-guarded-assert",
+        "def test_a(x, cond):\n    assert (x == 1) if cond else x\n",
+    ),
+    (
+        "conditional-expression-truthy-body-arm",
+        "def test_a(x, cond):\n    assert 'ok' if cond else x\n",
+        "if-guarded-assert",
+        "def test_a(x, cond):\n    assert x if cond else x + 1\n",
     ),
 ]
 

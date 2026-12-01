@@ -21,6 +21,8 @@ from typing import Any
 
 import pytest
 
+pytestmark = [pytest.mark.unit, pytest.mark.subsys_gates]
+
 _SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 
 
