@@ -23,7 +23,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import NamedTuple
@@ -177,12 +177,24 @@ def fixture_project(root: Path, name: str) -> Path:
     return project
 
 
-def expected_checked_files(name: str) -> list[str]:
-    """The project-relative paths the fixture ``name`` holds that a run must content-check, as written by hand in
-    its `expected_checked.txt` (never computed from a run)."""
-    listed = (FIXTURE_PROJECTS / name / EXPECTED_CHECKED).read_text(encoding="utf-8").split()
-    assert listed, f"fixture {name!r} lists no expected checked file"
-    return listed
+def parse_expected_files(lines: Iterable[str]) -> dict[str, str]:
+    """Each project-relative path the run must account for, with its expected outcome: ``""`` when it is
+    content-checked, else the `not_evaluated` reason the run must list it with. A line is ``path`` (checked)
+    or ``path reason`` (not evaluated, for that reason)."""
+    expected: dict[str, str] = {}
+    for line in lines:
+        path, _, reason = line.strip().partition(" ")
+        expected[path] = reason.strip()
+    return expected
+
+
+def expected_files(name: str) -> dict[str, str]:
+    """The files the fixture ``name`` holds that a run must account for, as written by hand in its
+    `expected_checked.txt` (never computed from a run): see `parse_expected_files` for the line form."""
+    listed = (FIXTURE_PROJECTS / name / EXPECTED_CHECKED).read_text(encoding="utf-8").splitlines()
+    expected = parse_expected_files(line for line in listed if line.strip())
+    assert expected, f"fixture {name!r} lists no expected file"
+    return expected
 
 
 def write_config(project: Path, text: str) -> Path:

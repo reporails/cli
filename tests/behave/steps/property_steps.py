@@ -23,12 +23,13 @@ from support import (
     RULE_ID,
     ServiceRequest,
     ServiceStandIn,
-    expected_checked_files,
+    expected_files,
     finding_per_file,
     fixture_project,
     github_finding_keys,
     handshake_body,
     json_finding_keys,
+    parse_expected_files,
     proxy_env,
     rule_ids_in,
     run_ails,
@@ -38,6 +39,8 @@ from support import (
     write_config,
 )
 
+from tests.content_trigger import CONTENT_QUERY_PROMPT, CONTENT_QUERY_RULE
+
 _CLI_FORMATS = ("text", "json", "github")
 _STRICT_ARGS = {"text": ["-v"], "json": ["--format", "json"], "github": ["--format", "github"]}
 
@@ -46,11 +49,12 @@ def _stats(context) -> dict[str, int]:
     return json.loads(context.formats["json"].stdout)["stats"]
 
 
-# One short instruction per line, each naming its command: a file no agent loads, with nothing else in it.
-_PROMPT = "# Review\n\nUse `pytest` for tests.\n\nRun `ruff check` before committing.\n"
+# A file no agent loads, with exactly one trigger, which only the content-query rules report (`CONTENT_QUERY_RULE`).
+_PROMPT = CONTENT_QUERY_PROMPT
 
 # shape -> (the file written, relative to the project; what the command line names; the files the run must
-# content-check, written by hand: only the named file, never the project's own CLAUDE.md)
+# account for, written by hand in the `expected_checked.txt` line form: only the named file checked, never the
+# project's own CLAUDE.md)
 _SHAPES = {
     "a file no agent loads": ("prompts/review.md", "prompts/review.md", ["prompts/review.md"]),
     "a folder holding such a file": ("prompts/review.md", "prompts", ["prompts/review.md"]),
@@ -78,10 +82,15 @@ def _service(context) -> ServiceStandIn | None:
     return context.service
 
 
+def _rooted(project: Path, expected: dict[str, str]) -> dict[Path, str]:
+    """The expected files (path -> `not_evaluated` reason, empty when content-checked) rooted at the project."""
+    return {(project / rel).resolve(): reason for rel, reason in expected.items()}
+
+
 @given('the fixture project "{name}"')
 def step_fixture(context, name):
     context.project = fixture_project(context.tmpdir, name)
-    context.expected_files = [(context.project / rel).resolve() for rel in expected_checked_files(name)]
+    context.expected_files = _rooted(context.project, expected_files(name))
 
 
 @given("a project where {shape} is named on the command line")
@@ -92,7 +101,7 @@ def step_named_shape(context, shape):
     written.parent.mkdir(parents=True, exist_ok=True)
     written.write_text(_PROMPT, encoding="utf-8")
     context.target = str(written) if shape == "a file outside the project" else target
-    context.expected_files = [(context.project / rel).resolve() for rel in expected]
+    context.expected_files = _rooted(context.project, parse_expected_files(expected))
 
 
 @given("a project config that cannot be read")
@@ -241,8 +250,9 @@ def _names(path: str, named: Path) -> bool:
     return named.as_posix() == spelled or named.as_posix().endswith("/" + spelled.lstrip("/"))
 
 
-def _expected(context) -> list[Path]:
-    """The files the run must content-check, as the scenario's data lists them by hand (never read off a run)."""
+def _expected(context) -> dict[Path, str]:
+    """The files the run must account for, each with the `not_evaluated` reason it must carry (empty when it must be
+    content-checked), as the scenario's data lists them by hand (never read off a run)."""
     expected = context.expected_files
     assert expected, "the scenario lists no expected checked file"
     return expected
@@ -261,14 +271,22 @@ def _content_problems(context, name: str) -> list[str]:
     payload = _payload(context, name)
     sent, unevaluated = _sent(requests[0]), _unevaluated(payload)
     problems = []
-    for expected in _expected(context):
+    for expected, reason in _expected(context).items():
         with_atoms = [path for path in _paths_naming(sent, expected) if sent[path] > 0]
-        reasons = [unevaluated[path] for path in _paths_naming(unevaluated, expected)]
-        if not (with_atoms or any(reasons)):
+        listed = [unevaluated[path] for path in _paths_naming(unevaluated, expected)]
+        if reason and listed != [reason]:
             problems.append(
-                f"{name}: {expected.name} was expected to be content-checked but is neither in the request with an "
-                f"atom nor listed as not evaluated with a reason (request: {sorted(sent)}, "
-                f"not evaluated: {sorted(unevaluated)})"
+                f"{name}: {expected.name} was expected not evaluated for {reason!r}, the report lists {listed}"
+            )
+        elif not reason and listed:
+            problems.append(
+                f"{name}: {expected.name} was expected to be content-checked but the report lists it as not evaluated "
+                f"({listed})"
+            )
+        elif not reason and not with_atoms:
+            problems.append(
+                f"{name}: {expected.name} was expected to be content-checked but is not in the request with an atom "
+                f"(request: {sorted(sent)})"
             )
     unexpected = [
         path for path in sorted(_reported_files(payload)) if not any(_names(path, e) for e in _expected(context))
@@ -292,16 +310,16 @@ def step_content_checked(context):
 
 def _request_problems(context, name: str) -> list[str]:
     """What is wrong with the one request format ``name``'s run sent: more or fewer than one, a file dropped, a file
-    carried that was not expected (or that the report lists as not evaluated)."""
+    carried that was not expected (or that is expected not evaluated)."""
     requests = _diagnoses(context, name)
     if len(requests) != 1:
         return [f"{name}: expected one diagnose request, the run sent {len(requests)}"]
-    sent, unevaluated = _sent(requests[0]), _unevaluated(_payload(context, name))
+    sent = _sent(requests[0])
     dropped, extra = [], [path for path in sent if not any(_names(path, e) for e in _expected(context))]
-    for expected in _expected(context):
+    for expected, reason in _expected(context).items():
         in_request = _paths_naming(sent, expected)
-        if _paths_naming(unevaluated, expected):
-            extra += in_request  # listed as not evaluated, so the request must not carry it
+        if reason:
+            extra += in_request  # expected not evaluated, so the request must not carry it
         elif not in_request:
             dropped.append(expected.name)
     if dropped or extra:
@@ -347,4 +365,33 @@ def _missing_service_findings(context, name: str) -> list[str]:
 @then("the service's findings are in every output format")
 def step_service_findings(context):
     problems = [problem for name in FORMATS for problem in _missing_service_findings(context, name)]
+    assert not problems, "\n".join(problems)
+
+
+def _content_finding_problems(context, name: str) -> list[str]:
+    """What format ``name``'s output lacks of the content-query rules' own evidence: a `CONTENT_QUERY_RULE` finding
+    on each expected file (the stand-in answers with another rule), and in the structured reports a client-check count
+    that covers the files."""
+    expected, payload = _expected(context), _payload(context, name)
+    if name == "text":
+        shown = text_finding_rules(context.formats["text"].stdout).count(CONTENT_QUERY_RULE)
+        return (
+            [f"text: {shown} {CONTENT_QUERY_RULE} findings for {len(expected)} files"] if shown < len(expected) else []
+        )
+    keys = github_finding_keys(context.formats["github"].stdout) if name == "github" else json_finding_keys(payload)
+    on_files = [path for path, rule, *_ in keys if rule == CONTENT_QUERY_RULE]
+    problems = [
+        f"{name}: no {CONTENT_QUERY_RULE} finding on {path.name} (found on {on_files})"
+        for path in expected
+        if not _paths_naming(on_files, path)
+    ]
+    counted = payload["stats"]["client_check_count"] if name in ("json", "mcp") else len(expected)
+    if counted < len(expected):
+        problems.append(f"{name}: client_check_count {counted} is below the {len(expected)} files")
+    return problems
+
+
+@then("the content stage's own finding is on every checked file in every output format")
+def step_content_stage_finding(context):
+    problems = [problem for name in FORMATS for problem in _content_finding_problems(context, name)]
     assert not problems, "\n".join(problems)

@@ -10,8 +10,11 @@ Feature: Every `ails check` run holds the same properties in every output format
     - text, JSON, `github` and MCP carry one finding set for the same run;
     - the exit code matches the findings and the run state;
     - every file the run reports had its content check run: its atoms are in the one request the
-      run sent to the service, or the report lists it as not evaluated with a reason;
+      run sent to the service, or, for a file the scenario's list expects not evaluated, the report lists
+      it with exactly that reason (a file expected checked is never listed as not evaluated);
     - that one request carries exactly the checked files, no file dropped and none extra;
+    - a file named on the command line carries the content stage's own finding (a content rule only that
+      stage reports) in text, JSON, `github` and MCP;
     - the findings the service answers with appear in text, JSON, `github` and MCP.
 
   A run talks to one of three things, by its examples' tag. `@offline` examples run with no server.
@@ -121,6 +124,7 @@ Feature: Every `ails check` run holds the same properties in every output format
     When I run every output format
     Then every checked file had its content check run
     And the content check was one request carrying exactly the checked files
+    And the content stage's own finding is on every checked file in every output format
     And the service's findings are in every output format
 
     @offline @standin @requires_model
