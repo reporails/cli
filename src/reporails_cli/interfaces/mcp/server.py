@@ -14,14 +14,18 @@ from pathlib import Path
 
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 
+from reporails_cli.core.discovery.agents import get_known_agents
 from reporails_cli.core.mapper.model_manifest import ModelFetchError
 from reporails_cli.core.mapper.models import Models
 from reporails_cli.core.pipeline.check_one import resolve_scan_target
+from reporails_cli.core.platform.adapters.git_ignore import git_check_ignore
 from reporails_cli.core.platform.adapters.http_get import http_get
+from reporails_cli.core.platform.config.bootstrap import env_flag
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.errors import ConfigUnreadableError
-from reporails_cli.core.platform.contract.json_value import JsonObject, as_list, as_str
+from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
+from reporails_cli.core.platform.dto.targets import TargetSelection
 from reporails_cli.core.platform.observability.log_levels import configure_logging
 from reporails_cli.core.platform.observability.stage_timer import get_stage_timer
 from reporails_cli.core.platform.utils.utils import compact_json
@@ -35,7 +39,7 @@ from reporails_cli.interfaces.mcp.idle_release import lifespan_releasing, touch_
 from reporails_cli.interfaces.mcp.prepare import prepare_for_path
 from reporails_cli.interfaces.mcp.preservation import breaker_reply, with_preservation
 from reporails_cli.interfaces.mcp.project_folder import ProjectFolder, ToolContext, resolve_project_folder
-from reporails_cli.interfaces.mcp.remedy_brief import build_remedy_brief
+from reporails_cli.interfaces.mcp.remedy_reply import stored_workflow_brief
 from reporails_cli.interfaces.mcp.rule_tools import explain_tool, preflight_tool
 from reporails_cli.interfaces.mcp.scan_fingerprint import (
     combine_scan_inputs,
@@ -57,8 +61,11 @@ from reporails_cli.interfaces.mcp.validate_state import (
     validate_states,
 )
 from reporails_cli.interfaces.mcp.validate_targets import (
+    TargetContext,
+    folder_tokens,
     keep_target_locations,
     named_files,
+    read_target_context,
     resolve_validate_targets,
     target_tokens,
     validate_target_report,
@@ -71,6 +78,7 @@ from reporails_cli.interfaces.mcp.xray_tool import xray_page
 
 
 def _serve_remedy_brief(
+    run: RunContext,
     path: str,
     location: int,
     targets: list[str] | None = None,
@@ -81,83 +89,16 @@ def _serve_remedy_brief(
 ) -> JsonObject:
     """`remedy_brief`'s reply; an unreadable config file answers `config_unreadable` naming the file and line."""
     try:
-        return _remedy_brief_reply(path, location, targets, has_guide, project_root, models=models)
+        return stored_workflow_brief(
+            run, path, location, targets, has_guide=has_guide, project_root=project_root, models=models
+        )
     except ConfigUnreadableError as exc:
         return _config_unreadable(exc)
 
 
-def _unbriefable(no_location: bool, location: int, count: int) -> JsonObject:
-    """The error reply for a stored workflow a brief cannot be built from: no such location, or no
-    preservation contract (a brief without it holds the rewrite to no rules)."""
-    if no_location:
-        return {
-            "error": "location_not_found",
-            "message": f"The workflow has no location {location}; it has {count}.",
-        }
-    return {
-        "error": "contract_missing",
-        "message": (
-            "This path's last validate carried no preservation contract, so a brief would hold the rewrite "
-            "to no rules. Call validate again; if it stays missing, the server reply lacks it."
-        ),
-    }
-
-
-def _remedy_brief_reply(
-    path: str, location: int, targets: list[str] | None, has_guide: bool, project_root: Path, *, models: Models
+def _with_feedback(
+    run: RunContext, payload: JsonObject, target: Path, scan_root: Path, project_root: Path
 ) -> JsonObject:
-    """`remedy_brief(path, location, targets, has_guide)`'s body: a caller without the rewrite
-    guide (`has_guide` false) is refused with `plugin_update_required` before anything else. Reads
-    the last `validate(path, targets)`'s stored workflow and scan root and builds the location's
-    rewrite brief, never running `validate`'s pipeline. A served brief resets the path's
-    `call_count` so a multi-round pass survives past `MAX_CALLS`; `consecutive_unchanged` is untouched.
-
-    An unpaid or offline caller's `validate` never carries a `workflow` key at all (a
-    DIFFERENT cause from never having called `validate`): `workflow_requires_pro` names that
-    real cause, never "call validate first" — which would send the agent straight back into
-    `validate`'s own circuit breaker, with no way to learn the brief is what it actually lacks.
-    """
-    if not has_guide:
-        return {
-            "error": "plugin_update_required",
-            "message": (
-                "This version of reporails needs the reporails plugin 0.6.2 or later. "
-                "Update the plugin, then run heal again."
-            ),
-        }
-    state = validate_states.get(state_key(path, project_root, target_tokens(targets)))
-    if state is None or not state.full_payload:
-        return {
-            "error": "no_workflow",
-            "message": "Call validate for this path (and these targets) first; remedy_brief reads its workflow.",
-        }
-    if "workflow" not in state.full_payload:
-        return {
-            "error": "workflow_requires_pro",
-            "message": (
-                "The rewrite brief is a Pro feature. This path's last validate carried no rewrite "
-                "workflow to brief from — calling validate again will not produce one."
-            ),
-        }
-    workflow = state.full_payload.get("workflow")
-    if not isinstance(workflow, dict):
-        return {
-            "error": "no_workflow",
-            "message": "Call validate for this path (and these targets) first; remedy_brief reads its workflow.",
-        }
-    locations = as_list(workflow.get("locations"))
-    loc = next((entry for entry in locations if isinstance(entry, dict) and entry.get("order") == location), None)
-    contract = as_str(workflow.get("preservation_contract"))
-    if loc is None or not contract:
-        return _unbriefable(loc is None, location, len(locations))
-    scan_root = state.scan_root or Path(path).resolve()
-    reply = build_remedy_brief(loc, scan_root, state.last_ruleset_map, preservation_contract=contract, models=models)
-    if "error" not in reply:
-        state.call_count = 0
-    return reply
-
-
-def _with_feedback(payload: JsonObject, target: Path, scan_root: Path, project_root: Path) -> JsonObject:
     """Add the `feedback` block to `payload` when `target` is a file `remedy_brief`
     snapshotted — same gate as `with_preservation`, so the two blocks always ride together on
     a snapshotted file's reply."""
@@ -167,7 +108,7 @@ def _with_feedback(payload: JsonObject, target: Path, scan_root: Path, project_r
         return payload
     state = validate_states.get(state_key(str(scan_root), project_root, ()))
     stored = state.full_payload if state is not None else None
-    return {**payload, "feedback": [*file_feedback(payload, target, scan_root, stored)]}
+    return {**payload, "feedback": [*file_feedback(run, payload, target, scan_root, stored)]}
 
 
 async def _fresh_validate_payload(
@@ -182,9 +123,12 @@ async def _fresh_validate_payload(
     """Run the pipeline fresh (never served from `state.full_payload`): resolve `tokens` first,
     narrow `workflow.locations` to them (`keep_target_locations`) and memoize the map/score on
     `state`. Returns `(payload, ruleset_map, score)`, or the target-resolution error payload."""
-    selection: tuple[set[Path], set[Path]] | None = None
+    selection: TargetSelection | None = None
+    context: TargetContext | None = None
+    tokens = folder_tokens(run, Path(path), scan_root, tokens)
     if tokens:
-        resolved = await asyncio.to_thread(resolve_validate_targets, run, tokens, scan_root)
+        context = await asyncio.to_thread(read_target_context, run, tokens, scan_root)
+        resolved = await asyncio.to_thread(resolve_validate_targets, run, tokens, scan_root, context)
         if isinstance(resolved, dict):
             return resolved
         selection = resolved
@@ -197,13 +141,19 @@ async def _fresh_validate_payload(
         project_root=scan_root,
         run=run,
         models=models,
-        report=partial(validate_target_report, run, tokens, scan_root) if tokens else None,
+        report=partial(validate_target_report, run, scan_root, context=context) if context is not None else None,
+        keep_shown=partial(
+            keep_target_locations,
+            dirs=selection.dirs,
+            anchors=run.home().anchors(scan_root),
+            tokens=tokens,
+        )
+        if selection is not None
+        else None,
     )
-    if selection is not None and "files" in payload:
-        payload = keep_target_locations(payload, *selection, scan_root, tokens)
     if "files" in payload:
         state.full_payload = payload
-        state.unpaid_reply = unpaid_signed_in_reply(payload)
+        state.unpaid_reply = unpaid_signed_in_reply(payload, run)
         state.scan_root = scan_root
         state.last_ruleset_map = ruleset_map
         state.last_score = score
@@ -253,12 +203,11 @@ def _config_unreadable(exc: ConfigUnreadableError) -> JsonObject:
 
 
 async def _run_validate(
-    path: str, full: bool, targets: list[str] | None, project_root: Path, models: Models
+    path: str, full: bool, targets: list[str] | None, project_root: Path, models: Models, *, run: RunContext
 ) -> JsonObject:
     """The `validate` payload; an unreadable config file answers `config_unreadable` naming the file and line."""
     try:
         # A refusal or a model not ready yet is not a validate attempt: answer before the counters move.
-        run = RunContext()  # this call's one read of the project, shared by every step below
         model_error = await asyncio.to_thread(unserved_or_model_not_ready_error, run)
         if model_error is not None:
             return model_error
@@ -295,14 +244,14 @@ async def _validate_reply(
     # The mtime hash walks the scan root the pipeline discovers from: a FILE target's root is its
     # enclosing project, never the bare file path (which reads as an empty directory and would
     # keep a same-content repeat validate from ever hitting the cached reply).
-    scan_root = resolve_scan_target(target, project_root)[0]
+    scan_root = resolve_scan_target(run, target, project_root)[0]
 
     state, unchanged, base_hash = await _begin_validate_call(
         path, target_tokens(targets), full, target, scan_root, project_root=project_root, run=run
     )
 
     if state.call_count > MAX_CALLS or state.consecutive_unchanged >= MAX_UNCHANGED:
-        return await breaker_reply(state, target, scan_root)
+        return await breaker_reply(state, target, run.home().anchors(scan_root))
 
     if not target.exists():
         return {"error": "path_not_found", "message": f"Path not found: {target}"}
@@ -322,7 +271,7 @@ async def _validate_reply(
         if is_retryable_reply(payload):
             state.full_payload, state.last_mtime_hash = None, ""
             state.consecutive_unchanged -= unchanged and not full
-            return payload if full else bound_validate_payload(payload)
+            return payload if full else bound_validate_payload(run, payload)
         # The run may have mapped other files than the last one did: store the fingerprint of
         # the list the next call will read, so the two compare like with like.
         state.last_mtime_hash = await asyncio.to_thread(
@@ -332,11 +281,18 @@ async def _validate_reply(
         )
 
     # `with_preservation` is CPU/IO work: run it off the event loop so it never blocks a concurrent tool call.
-    payload = await asyncio.to_thread(with_preservation, payload, target, ruleset_map, score, scan_root)
-    payload = await asyncio.to_thread(_with_feedback, payload, target, scan_root, project_root)
+    payload = await asyncio.to_thread(
+        with_preservation,
+        payload,
+        target,
+        ruleset_map,
+        score,
+        anchors=run.home().anchors(scan_root),
+    )
+    payload = await asyncio.to_thread(_with_feedback, run, payload, target, scan_root, project_root)
     if target.is_dir():
-        await asyncio.to_thread(record_kept_files, payload, scan_root)
-    return with_rule_labels(payload) if full else bound_validate_payload(payload)
+        await asyncio.to_thread(record_kept_files, payload, scan_root, run)
+    return with_rule_labels(run, payload) if full else bound_validate_payload(run, payload)
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -405,16 +361,18 @@ async def validate_reply(
 ) -> CallToolResult:
     """Validate instruction files; see the tool description for the response shape."""
     touch_activity()
-    with get_stage_timer().run("mcp validate"):
+    run = RunContext(git_check_ignore())  # this call's one read of the project, shared by every step below
+    with get_stage_timer().run("mcp validate", enabled=run.environment().stage_timing):
         folder = await resolve_project_folder(path, ctx)
         if not isinstance(folder, ProjectFolder):
             return _result(folder)
         key = str(folder.target)
-        payload = await _run_validate(key, bool(full), targets, folder.root, models)
+        payload = await _run_validate(key, bool(full), targets, folder.root, models, run=run)
         if not has_text_view(payload, full=bool(full)):
             return _result(payload)
         state = validate_states.setdefault(state_key(key, folder.root, target_tokens(targets)), CircuitState())
-        return _text_result(render_text_view(unseen_notices(payload, state.shown_notices)))
+        names = run.rules().display_names(get_known_agents(run))
+        return _text_result(render_text_view(names, unseen_notices(payload, state.shown_notices)))
 
 
 _PREPARE_DESCRIPTION = (
@@ -428,12 +386,15 @@ _PREPARE_DESCRIPTION = (
 async def prepare_reply(models: Models, ctx: ToolContext, path: str, targets: list[str] | None) -> CallToolResult:
     """Map the files `validate` would check; see the tool description."""
     touch_activity()
-    with get_stage_timer().run("mcp prepare"):
+    run = RunContext(git_check_ignore())
+    with get_stage_timer().run("mcp prepare", enabled=run.environment().stage_timing):
         folder = await resolve_project_folder(path, ctx)
         if not isinstance(folder, ProjectFolder):
             return _result(folder)
         try:
-            return _result(await asyncio.to_thread(prepare_for_path, str(folder.target), targets, folder.root, models))
+            return _result(
+                await asyncio.to_thread(prepare_for_path, run, str(folder.target), targets, folder.root, models)
+            )
         except ConfigUnreadableError as exc:
             return _result(_config_unreadable(exc))
 
@@ -459,12 +420,14 @@ async def remedy_brief_reply(
 ) -> CallToolResult:
     """Return the rewrite brief for one workflow location; see the tool description."""
     touch_activity()
-    with get_stage_timer().run("mcp remedy_brief"):
+    run = RunContext(git_check_ignore())
+    with get_stage_timer().run("mcp remedy_brief", enabled=run.environment().stage_timing):
         folder = await resolve_project_folder(path, ctx)
         if not isinstance(folder, ProjectFolder):
             return _result(folder)
         brief = await asyncio.to_thread(
             _serve_remedy_brief,
+            run,
             str(folder.target),
             int(location),
             targets,
@@ -489,9 +452,10 @@ _PREFLIGHT_DESCRIPTION = (
 async def preflight(capability: str, agent: str = "") -> CallToolResult:
     """Return workflow-ordered rules for authoring a file of `capability`."""
     touch_activity()
-    with get_stage_timer().run("mcp preflight"):
+    run = RunContext(git_check_ignore())
+    with get_stage_timer().run("mcp preflight", enabled=run.environment().stage_timing):
         try:
-            return _result(preflight_tool(capability, agent))
+            return _result(preflight_tool(run, capability, agent))
         except ConfigUnreadableError as exc:
             return _result(_config_unreadable(exc))
 
@@ -509,9 +473,10 @@ async def explain(rule_id: str) -> str:
     Text-only by design: no structured output mirror. The unknown-rule error is a JSON string.
     """
     touch_activity()
-    with get_stage_timer().run("mcp explain"):
+    run = RunContext(git_check_ignore())
+    with get_stage_timer().run("mcp explain", enabled=run.environment().stage_timing):
         try:
-            result = explain_tool(rule_id)
+            result = explain_tool(run, rule_id)
         except ConfigUnreadableError as exc:
             result = _config_unreadable(exc)
     return result if isinstance(result, str) else json.dumps(result)
@@ -531,12 +496,13 @@ _XRAY_ANNOTATIONS = ToolAnnotations(read_only_hint=False, idempotent_hint=True)
 async def xray(ctx: ToolContext, path: str = ".", session: str = "") -> CallToolResult:
     """Start the project's x-ray page in the background; see the tool description."""
     touch_activity()
-    with get_stage_timer().run("mcp xray"):
+    run = RunContext()
+    with get_stage_timer().run("mcp xray", enabled=run.environment().stage_timing):
         folder = await resolve_project_folder(path, ctx)
         if not isinstance(folder, ProjectFolder):
             return _result(folder)
         try:
-            return _result(await asyncio.to_thread(xray_page, str(folder.target), session))
+            return _result(await asyncio.to_thread(xray_page, run, str(folder.target), session))
         except ConfigUnreadableError as exc:
             return _result(_config_unreadable(exc))
 
@@ -549,7 +515,7 @@ def _prewarm_models() -> None:
 
     # On failure `validate` retries and reports the error to the caller.
     with contextlib.suppress(ModelFetchError):
-        ensure_models_available(http_get)
+        ensure_models_available(http_get, RunContext())
 
 
 def build_server(models: Models) -> StrictArgsMCPServer:
@@ -585,7 +551,7 @@ def build_server(models: Models) -> StrictArgsMCPServer:
 
 def main() -> None:
     """Entry point for the MCP server (stdio transport)."""
-    configure_logging()
+    configure_logging(stage_timing=env_flag("AILS_STAGE_TIMING"))
     threading.Thread(target=_prewarm_models, name="model-prewarm", daemon=True).start()
     build_server(Models(http_get)).run("stdio")
 

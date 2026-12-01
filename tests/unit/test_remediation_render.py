@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.platform.adapters.workflow_wire import deserialize_workflow
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import (
     ListedFinding,
     LocationFinding,
@@ -22,6 +23,8 @@ from reporails_cli.core.platform.dto.diagnostics import (
 )
 from reporails_cli.core.platform.dto.platform import CombinedResult, CombinedStats, ServerReply
 from reporails_cli.formatters.json import format_combined_result
+
+_ROOT = Path("/proj")
 
 
 def _result(**overrides: object) -> CombinedResult:
@@ -251,7 +254,7 @@ def test_render_workflow_present_in_json() -> None:
         ),
         summary="sum",
     )
-    data = format_combined_result(_result(reply=ServerReply(workflow=wf)))
+    data = format_combined_result(RunContext(), _result(reply=ServerReply(workflow=wf)), _ROOT)
     loc = data["workflow"]["locations"][0]
     assert data["workflow"]["summary"] == "sum"
     assert loc["order"] == 1 and "tier" not in loc and loc["kind"] == "main"
@@ -296,7 +299,7 @@ def test_render_normalizes_absolute_location_paths() -> None:
         ),
         summary="s",
     )
-    loc = format_combined_result(_result(reply=ServerReply(workflow=wf)), project_root=Path("/home/u/proj"))[
+    loc = format_combined_result(RunContext(), _result(reply=ServerReply(workflow=wf)), Path("/home/u/proj"))[
         "workflow"
     ]["locations"][0]
     assert loc["element"] == ".claude/rules/style.md"
@@ -330,7 +333,7 @@ def test_render_carries_finding_impact_tier() -> None:
         ),
         summary="s",
     )
-    data = format_combined_result(_result(reply=ServerReply(workflow=wf)))
+    data = format_combined_result(RunContext(), _result(reply=ServerReply(workflow=wf)), _ROOT)
     assert data["workflow"]["locations"][0]["findings"][0]["impact_tier"] == "gate_mover"
 
 
@@ -341,14 +344,14 @@ def test_render_carries_listed_reason_code() -> None:
         listed=(ListedFinding(rule="CORE:S:0039", reason="cosmetic", count=2),),
         summary="s",
     )
-    data = format_combined_result(_result(reply=ServerReply(workflow=wf)))
+    data = format_combined_result(RunContext(), _result(reply=ServerReply(workflow=wf)), _ROOT)
     assert data["workflow"]["listed"] == [{"rule": "CORE:S:0039", "reason": "cosmetic", "count": 2}]
 
 
 @pytest.mark.unit
 @pytest.mark.subsys_diagnostic
 def test_render_workflow_omitted_when_absent() -> None:
-    data = format_combined_result(_result(reply=ServerReply(workflow=None)))
+    data = format_combined_result(RunContext(), _result(reply=ServerReply(workflow=None)), _ROOT)
     assert "workflow" not in data
 
 
@@ -360,7 +363,9 @@ def test_render_empty_workflow_still_renders() -> None:
     exactly like the anon/offline case (no `workflow` key at all), so a paid clean project's
     own client read "no workflow" and told the user heal needs a paid account."""
     data = format_combined_result(
-        _result(reply=ServerReply(workflow=RemediationWorkflow(locations=(), listed=(), summary="none")))
+        RunContext(),
+        _result(reply=ServerReply(workflow=RemediationWorkflow(locations=(), listed=(), summary="none"))),
+        _ROOT,
     )
     assert data["workflow"]["locations"] == []
     assert data["workflow"]["summary"] == "none"
@@ -372,7 +377,7 @@ def test_render_empty_workflow_still_renders() -> None:
 def test_render_workflow_present_via_listed_alone() -> None:
     # No locations but a non-empty `listed` still counts as a workflow to render.
     wf = RemediationWorkflow(listed=(ListedFinding(rule="CORE:S:0039", reason="cosmetic", count=2),), summary="s")
-    data = format_combined_result(_result(reply=ServerReply(workflow=wf)))
+    data = format_combined_result(RunContext(), _result(reply=ServerReply(workflow=wf)), _ROOT)
     assert data["workflow"]["locations"] == []
     assert data["workflow"]["listed"] == [{"rule": "CORE:S:0039", "reason": "cosmetic", "count": 2}]
 
@@ -403,7 +408,7 @@ def test_render_carries_relations_with_relative_paths() -> None:
         ),
         summary="s",
     )
-    loc = format_combined_result(_result(reply=ServerReply(workflow=wf)), project_root=Path("/proj"))["workflow"][
+    loc = format_combined_result(RunContext(), _result(reply=ServerReply(workflow=wf)), Path("/proj"))["workflow"][
         "locations"
     ][0]
     assert loc["relations"] == [
@@ -444,7 +449,7 @@ def test_render_carries_a_move_s_expected_coordinates_relative() -> None:
         ),
         summary="s",
     )
-    data = format_combined_result(_result(reply=ServerReply(workflow=wf)), project_root=Path("/proj"))
+    data = format_combined_result(RunContext(), _result(reply=ServerReply(workflow=wf)), Path("/proj"))
     finding = data["workflow"]["locations"][0]["findings"][0]
     assert finding["op"] == "move" and finding["expect"] == {"after": ["CLAUDE.md", 2, 1]}
     assert "message" not in finding and "remedy" not in finding

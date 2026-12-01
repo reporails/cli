@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from datetime import UTC, datetime
 
 HOOK_COMMAND = "hook"
 DEFAULT_HOOK_AGENT = "claude"
@@ -34,16 +35,32 @@ def _run_hook(args: list[str]) -> None:
         from reporails_cli.core.eventbus.port import subscribe
 
         # pylint: disable-next=import-outside-toplevel  # startup: the hook path must not load the CLI
+        from reporails_cli.core.platform.config.bootstrap import env_flag, get_xray_log_dir
+
+        # pylint: disable-next=import-outside-toplevel  # startup: the hook path must not load the CLI
+        from reporails_cli.core.platform.config.claude_settings import claude_cleanup_period_days
+
+        # pylint: disable-next=import-outside-toplevel  # startup: the hook path must not load the CLI
+        from reporails_cli.core.platform.config.config import get_rules_path
+
+        # pylint: disable-next=import-outside-toplevel  # startup: the hook path must not load the CLI
         from reporails_cli.core.platform.observability.log_levels import configure_logging
 
         # pylint: disable-next=import-outside-toplevel  # startup: the hook path must not load the CLI
         from reporails_cli.core.platform.observability.stage_timer import get_stage_timer, mark_event
 
-        configure_logging(stage_timing_only=True)
+        stage_timing = env_flag("AILS_STAGE_TIMING")
+        configure_logging(stage_timing=stage_timing, stage_timing_only=True)
         agent = _hook_agent(args)
         subscribe(mark_event)
-        with get_stage_timer().run(f"hook {agent}"):
-            record_payload(agent, sys.stdin.buffer.read())
+        with get_stage_timer().run(f"hook {agent}", enabled=stage_timing):
+            record_payload(
+                get_xray_log_dir(),
+                agent,
+                sys.stdin.buffer.read(),
+                now=lambda: datetime.now(UTC),
+                cleanup_days=lambda root: claude_cleanup_period_days(root, get_rules_path()),
+            )
     except BaseException:  # pylint: disable=broad-exception-caught  # the hook must never fail or print into the agent's session
         pass
     sys.exit(0)

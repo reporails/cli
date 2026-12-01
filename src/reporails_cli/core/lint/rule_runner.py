@@ -12,19 +12,21 @@ from __future__ import annotations
 
 import contextlib
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from reporails_cli.core.classify import classify_files, load_file_types
 from reporails_cli.core.lint.content_checker import run_content_checks
 from reporails_cli.core.lint.mechanical.runner import run_mechanical_checks
 from reporails_cli.core.lint.regex import run_checks
-from reporails_cli.core.lint.regex.compiler import display_severity
+from reporails_cli.core.lint.regex.compiler import checks_run, display_severity
 from reporails_cli.core.mapper.skills import skill_entry_paths, skill_membership
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import SEVERITY_RANK
 from reporails_cli.core.platform.dto.discovery import RunExclusions
+from reporails_cli.core.platform.dto.lint import parent_rule_id
 from reporails_cli.core.platform.dto.models import ClassifiedFile, Execution, LocalFinding, Rule, RuleType
+from reporails_cli.core.platform.dto.ports import GitIgnored
 from reporails_cli.core.platform.dto.results import ConfiguredRoot, ProjectConfig
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
 from reporails_cli.core.platform.policy.matching import deterministic_targets
@@ -34,6 +36,7 @@ logger = logging.getLogger(__name__)
 
 
 def _collect_mechanical_findings(
+    run: RunContext,
     rules: dict[str, Rule],
     project_dir: Path,
     classified: list[ClassifiedFile],
@@ -47,7 +50,13 @@ def _collect_mechanical_findings(
     mechanical_rules = {k: v for k, v in rules.items() if v.execution == Execution.LOCAL}
     findings: list[LocalFinding] = []
     for v in run_mechanical_checks(
-        mechanical_rules, project_dir, classified, scoped=scoped, project_checks=project_checks, exclusions=exclusions
+        run,
+        mechanical_rules,
+        project_dir,
+        classified,
+        scoped=scoped,
+        project_checks=project_checks,
+        exclusions=exclusions,
     ):
         file_path = v.location.rsplit(":", 1)[0] if ":" in v.location else v.location
         line = 0
@@ -70,8 +79,8 @@ def _collect_mechanical_findings(
 
 
 def _has_deterministic_checks(rule: Rule) -> bool:
-    """Return True if the rule contains at least one deterministic check."""
-    return any(c.type == "deterministic" for c in rule.checks)
+    """Whether the rule runs at least one deterministic check."""
+    return any(c.type == "deterministic" for c in checks_run(rule.id, rule.checks, parent_rule_id(rule)))
 
 
 def _min_lines_overrides(thresholds: Mapping[str, Mapping[str, int]]) -> dict[str, int]:
@@ -91,6 +100,8 @@ def _collect_deterministic_findings(
     classified: list[ClassifiedFile],
     *,
     thresholds: Mapping[str, Mapping[str, int]],
+    git_ignored: GitIgnored | None,
+    expand_user: Callable[[str], str],
 ) -> list[LocalFinding]:
     """Run deterministic checks against matched target files.
 
@@ -116,6 +127,8 @@ def _collect_deterministic_findings(
                 min_lines_overrides=min_lines_overrides,
                 fix_by_rule={rule.id: rule.fix} if rule.fix else None,
                 skill_entries=skill_entries,
+                git_ignored=git_ignored,
+                expand_user=expand_user,
             )
         )
     return findings
@@ -146,6 +159,7 @@ def _loaded_files(instruction_files: list[Path], classified: list[ClassifiedFile
 
 
 def _classify_agent_files(
+    run: RunContext,
     project_dir: Path,
     instruction_files: list[Path],
     agent: str,
@@ -153,25 +167,21 @@ def _classify_agent_files(
     *,
     skills: Mapping[str, str] | None = None,
     exclusions: RunExclusions | None = None,
+    git_ignored: GitIgnored | None,
 ) -> list[ClassifiedFile]:
     """Classify `instruction_files` with `agent`'s file types, link-reached generic files included when
-    the project's `config` turns `generic_scanning` on."""
-    file_types = load_file_types(agent or "generic", config=config)
+    the project's `config` turns `generic_scanning` on; a file `git_ignored` lists reads `vcs: gitignored`."""
+    file_types = load_file_types(run.rules().file_type_documents(agent or "generic"), agent or "generic", config=config)
     return classify_files(
         project_dir,
         instruction_files,
         file_types,
+        run,
         generic_scanning=config.generic_scanning,
         skills=skills,
         exclusions=exclusions,
+        git_ignored=git_ignored,
     )
-
-
-def _rule_roots(run: RunContext, project_dir: Path) -> tuple[ConfiguredRoot, ConfiguredRoot]:
-    """The project folder and the folder scanned, each with its config. A run's `project_dir` is always a folder,
-    so both are the one root."""
-    root = run.configured_root(project_dir)
-    return root, root
 
 
 def run_m_probes(
@@ -194,18 +204,31 @@ def run_m_probes(
     later pass (project-wide checks alone). `skills` maps each file in a skill to its
     skill folder; when given, only those files are typed `skills`.
     """
-    project, scan = _rule_roots(run, project_dir)
-    rules = load_rules(project=project, scan=scan, agent=agent)
+    project = run.configured_root(project_dir)
+    rules = load_rules(run, project=project, agent=agent)
     generic_scanning = project.config.generic_scanning
     classified = _classify_agent_files(
-        project_dir, instruction_files, agent, project.config, skills=skills, exclusions=exclusions
+        run,
+        project_dir,
+        instruction_files,
+        agent,
+        project.config,
+        skills=skills,
+        exclusions=exclusions,
+        git_ignored=run.git_ignored,
     )
     effective_files = _extend_with_generic(_loaded_files(instruction_files, classified), classified, generic_scanning)
 
     findings: list[LocalFinding] = []
     findings.extend(
         _collect_mechanical_findings(
-            rules, project_dir, classified, scoped=scoped, project_checks=project_checks, exclusions=exclusions
+            run,
+            rules,
+            project_dir,
+            classified,
+            scoped=scoped,
+            project_checks=project_checks,
+            exclusions=exclusions,
         )
     )
     if project_checks != "only":
@@ -216,6 +239,8 @@ def run_m_probes(
                 effective_files,
                 classified,
                 thresholds=project.config.rule_thresholds,
+                git_ignored=run.git_ignored,
+                expand_user=run.expand_user,
             )
         )
 
@@ -224,21 +249,23 @@ def run_m_probes(
 
 
 def _replaced_core_rules(
-    project: ConfiguredRoot, scan: ConfiguredRoot, agent_ids: list[str], core_rules: dict[str, Rule]
+    run: RunContext, project: ConfiguredRoot, agent_ids: list[str], core_rules: dict[str, Rule]
 ) -> dict[str, set[str]]:
     """For each core rule an agent's own rule supersedes, the agents whose rule replaces it."""
     replaced_by: dict[str, set[str]] = {}
     for agent_id in agent_ids:
-        for rule in load_rules(project=project, scan=scan, agent=agent_id).values():
+        for rule in load_rules(run, project=project, agent=agent_id).values():
             if rule.supersedes in core_rules:
                 replaced_by.setdefault(rule.supersedes, set()).add(agent_id)
     return replaced_by
 
 
 def _files_by_first_agent(
+    run: RunContext,
     project_dir: Path,
     config: ProjectConfig,
     pairs: list[tuple[str, list[Path]]],
+    *,
     skills: Mapping[str, str] | None,
     exclusions: RunExclusions,
 ) -> dict[Path, tuple[str, ClassifiedFile]]:
@@ -246,7 +273,14 @@ def _files_by_first_agent(
     seen: dict[Path, tuple[str, ClassifiedFile]] = {}
     for agent_id, agent_files in pairs:
         for cf in _classify_agent_files(
-            project_dir, agent_files, agent_id, config, skills=skills, exclusions=exclusions
+            run,
+            project_dir,
+            agent_files,
+            agent_id,
+            config,
+            skills=skills,
+            exclusions=exclusions,
+            git_ignored=run.git_ignored,
         ):
             seen.setdefault(cf.path, (agent_id, cf))
     return seen
@@ -266,10 +300,10 @@ def _project_wide_findings(
     A core rule that an agent's own rule replaces does not judge that agent's files: the
     agent's pass already reports them under the agent's rule.
     """
-    project, scan = _rule_roots(run, project_dir)
-    rules = load_rules(project=project, scan=scan, agent="")
-    seen = _files_by_first_agent(project_dir, project.config, pairs, skills, exclusions)
-    replaced_by = _replaced_core_rules(project, scan, [agent_id for agent_id, _ in pairs if agent_id], rules)
+    project = run.configured_root(project_dir)
+    rules = load_rules(run, project=project, agent="")
+    seen = _files_by_first_agent(run, project_dir, project.config, pairs, skills=skills, exclusions=exclusions)
+    replaced_by = _replaced_core_rules(run, project, [agent_id for agent_id, _ in pairs if agent_id], rules)
     groups: dict[frozenset[str], dict[str, Rule]] = {}
     for rule_id, rule in rules.items():
         groups.setdefault(frozenset(replaced_by.get(rule_id, ())), {})[rule_id] = rule
@@ -277,6 +311,7 @@ def _project_wide_findings(
         finding
         for skipped_agents, group in groups.items()
         for finding in _collect_mechanical_findings(
+            run,
             group,
             project_dir,
             [cf for owner, cf in seen.values() if owner not in skipped_agents],
@@ -343,19 +378,21 @@ def run_content_quality_checks(
     if ruleset_map is None:
         return []
 
-    project, scan = _rule_roots(run, project_dir)
-    rules = load_rules(project=project, scan=scan, agent=agent)
+    project = run.configured_root(project_dir)
+    rules = load_rules(run, project=project, agent=agent)
 
     # Classify files so content_checker can respect rule.match targeting
     classified: list[ClassifiedFile] = []
     if instruction_files:
         classified = _classify_agent_files(
+            run,
             project_dir,
             instruction_files,
             agent,
             project.config,
             skills=skill_membership(ruleset_map),
             exclusions=exclusions,
+            git_ignored=run.git_ignored,
         )
 
     return run_content_checks(ruleset_map, rules, classified)

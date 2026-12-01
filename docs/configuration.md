@@ -84,7 +84,7 @@ The first run needs network access. If it cannot reach the download host, `ails 
 export AILS_MODEL_URL="https://mirror.example.com/reporails-model"
 ```
 
-`AILS_MODEL_URL` is the base URL; Reporails appends each model file's name to it, flattening any `/` in the file's own path to `__`, so a mirror serves one flat directory. To build one, run a check once on a machine that can reach the default host, then copy every file under `~/.reporails/cache/models/<version>/` to the mirror, naming each file by its path inside that folder with every `/` replaced by `__`. Unset, the model downloads from `https://models.reporails.com` — allow that host through a firewall or proxy for the first run. When you are signed in (`ails login` or `AILS_API_KEY`), that download carries your API key; the key is never sent to an `AILS_MODEL_URL` host.
+`AILS_MODEL_URL` is the base URL; Reporails appends each model file's name to it, flattening any `/` in the file's own path to `__`, so a mirror serves one flat directory. To build one, run a check once on a machine that can reach the default host, then copy every file under `~/.reporails/cache/models/<version>/` to the mirror, naming each file by its path inside that folder with every `/` replaced by `__`. Unset, the model downloads from `https://models.reporails.com` — allow that host through a firewall or proxy for the first run. When you are signed in (`ails login` or `AILS_API_KEY`), that download carries your API key. While you are signed in, an `AILS_MODEL_URL` host that your sign-in may not be sent to (see [Authentication](#authentication)) stops the download with an error naming it.
 
 To never download, set `AILS_MODEL_OFFLINE=1` (any value except 0, false, no or off turns it on). Reporails then uses a model already on disk and, without one, runs without the content checks.
 
@@ -128,6 +128,18 @@ steps:
 Install a pinned version as shown (or `uvx --from "reporails-cli==<version>" ails check` where `uv` is set up). A pinned `npx @reporails/cli@<version>` or `npm install -g @reporails/cli@<version>` runs exactly that version from 0.6.5 on (earlier npm releases ran the latest release whatever version was named), so it can key the cache too; a bare `npx @reporails/cli` runs the latest release unless a copy is installed globally or in the project, where npx runs that copy. `actions/cache` saves only when the job succeeds: a job that fails on `ails check --strict` findings saves nothing, and the next run downloads the model again. The GitHub Action keeps the model even when the check fails.
 
 When `ails` downloads the model inside GitHub Actions, it prints a line pointing to this section.
+
+## Clearing the stored maps
+
+`ails check` keeps the maps it produces under `~/.reporails/cache/`, so a repeat run on unchanged files is fast. They renew themselves when the version, the rules or the model change. To rule the stored maps out as the cause of a result, or to get their disk space back, run:
+
+```bash
+ails cache clear
+```
+
+It stops the background analysis daemon, removes the stored maps and prints the space freed; with nothing stored it says so and exits 0. The downloaded model, your config files, your sign-in and your rule packages stay. The next `ails check` maps from scratch and gives the same findings.
+
+If the daemon is still busy with a check in another terminal, `ails cache clear` removes nothing, says the daemon is still running and exits 1; run it again once that check finishes. A stored map it cannot remove (a folder you cannot write to, say) is named on its own line, the rest is cleared, and it exits 1. A stored map folder that is a link to somewhere else loses only the link; what it points to stays.
 
 ## Rule packages
 
@@ -335,6 +347,8 @@ When on, the discovery walker follows links out of classified files (bounded dep
 
 Structural and formatting rules still fire on both kinds; main-shape rules (tech stack, MCP docs) do not. Default is off so anonymous tryouts against third-party repos stay quiet.
 
+A markdown file you name on the command line is classed the same way with the setting on or off: one an `@` import reaches is `Imported`, and one no agent loads and no `@` import reaches is checked and scored on its own, under a `Standalone` panel, without cross-file findings or the broken-link check, even when a markdown link reaches it.
+
 ## Strict mode and minimum score
 
 By default, `ails check` always exits 0 (so it doesn't break workflows). To make it exit non-zero on any finding:
@@ -371,6 +385,8 @@ The page also opens when your coding agent runs `ails login`, for example from t
 
 The sign-in is stored in `~/.reporails/credentials.yml` (`chmod 0600` on POSIX; Windows logs a warning, secure the file manually). When `AILS_API_KEY` is set, it is used instead of the sign-in.
 
+A sign-in goes only to the website it came from, that website's own service (a reporails.com sign-in reaches `https://api.reporails.com` and `https://models.reporails.com`) and this machine (`localhost`, `127.0.0.1`, `::1`); `AILS_API_KEY` counts as a reporails.com key. If `AILS_SERVER_URL`, `AILS_PLATFORM_URL` or `AILS_MODEL_URL` names anywhere else, the command stops before sending anything and names the address: unset the setting, or run `ails logout` then `ails login` at the website that serves it. A sign-in made before 0.6.10 records no website and is not sent anywhere: run `ails login` once to sign in again.
+
 For CI, create an API key on [reporails.com/account](https://reporails.com/account) and add it to your CI provider's secret store. `AILS_API_KEY` is the environment variable the CLI reads, so a job that runs `ails` directly must export the key under that name. Without it the run is anonymous. A GitHub Actions job using the `npm` package:
 
 ```yaml
@@ -405,7 +421,7 @@ And every output:
 | `level`      | The maturity level on the `L0`–`L7` ladder — see [Capability Levels](capability-levels.md). |
 | `violations` | Number of findings.                                                              |
 | `result`     | The full JSON result, in the shape documented under [Output format](#output-format). |
-| `server-status` | `ok` or `server-unavailable` — whether the diagnostics server actually answered this run. A `min-score` gate fails closed when `server-unavailable`, instead of silently passing on a missing score. |
+| `server-status` | `ok`, `offline`, `server-unavailable` or `credential-not-sent` — whether the diagnostics server actually answered this run. `offline` marks a run made with `--offline` or `AILS_OFFLINE=1` over a project with instruction files: there is no score, and the `min-score` gate skips with a warning, with or without a downloaded model. A `min-score` gate fails closed when `server-unavailable`, instead of silently passing on a missing score; `credential-not-sent` means the key may not go to the configured server address, nothing was sent and the step fails naming it. |
 | `server-error`  | The rejection/outage reason token (e.g. `rate_limit_exceeded`, `timeout`, `network_error`) when `server-status` is `server-unavailable`. Empty otherwise. |
 
 ```yaml
@@ -486,7 +502,7 @@ A run the service refuses to serve, or cannot reach, produces no report. Before 
 
 `notices` is a list of short messages about your account, such as a failed payment, Pro ending on a date, Pro having ended, or an announcement. Each entry is `{id, level, text, url, kind}`: `level` is `info` or `warn`, `kind` is `notice` or `promo` (an announcement), and `url` is `""` when there is no link. The list is `[]` when there are no messages. Text output prints warnings on every run and other messages once a day. An announcement shows on every run whatever its level, and `ails check --no-promo` or `AILS_NO_PROMO=1` hides announcements; messages about your account still show. `--format json` and the MCP `validate` reply carry every message (announcements left out when hidden), and `--format github` leaves announcements out of its annotations. If you build on the JSON, show each notice to the user.
 
-`not_evaluated` lists the checks that did not finish on a file, as `{rule, file}`; it is `[]` when every check finished. A check that runs out of time on a very large file reports no finding for that file rather than a guess, so a rule named here was neither passed nor failed there. Text output names them in one line per file under the results.
+`not_evaluated` lists what the run did not check; it is `[]` when everything named was checked and every check finished. Every item has a `kind` and a `reason`. A `check` item, `{kind, rule, file, reason}` with `reason` `timeout`, is a check that ran out of time on a very large file: it reports no finding for that file rather than a guess, so the rule was neither passed nor failed there. A `file` item, `{kind, file, reason}`, is a file or folder you named that was not checked, with an `agent` id added when `reason` is `other_agent` (another agent loads the file). A `capability` item, `{kind, capability, reason}`, is a capability word such as `@skills` with nothing to check (`no_files`) or that the agent does not have (`unknown_capability`). The report carries `format_version` `2`. Text output names the unfinished checks in one line per file under the results.
 
 `excluded` lists what you left out of the run, as `{dirs, files, imported_text_counted}`. `dirs` and `files` are the patterns you pass on the command line (`--exclude-dirs`, `--exclude-files`) joined with `exclude_dirs` and `exclude_files` from your config, sorted and without repeats; neither replaces the other. Both are `[]` when you excluded nothing, and the folders skipped by default (such as `node_modules`) are not listed. A folder name matches that folder at any depth; a value with a `/` (`.claude/rules`) is a folder path from the project root and is listed that way, with a single folder at the root listed as `./docs`; a trailing `/` is ignored. A file or capability you name on the command line is checked even inside a left-out folder. On a run whose targets are all named files, the patterns a named file matches are not listed; a run that also covers a folder or a capability listing lists them. A run of a single file lists none. `imported_text_counted` is `true` when text a checked file imports with `@path` comes from a left-out file (that text still counts inside the importing file), and `false` otherwise. When `dirs` or `files` is non-empty, the score covers only the rest of the project.
 

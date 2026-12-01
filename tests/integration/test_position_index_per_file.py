@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
+
 _onnx_path = (
     Path(__file__).resolve().parents[2]
     / "src"
@@ -45,7 +47,7 @@ def test_position_index_is_per_file_across_map_ruleset(tmp_path: Path) -> None:
     )
 
     models = no_models()
-    ruleset = map_ruleset([a, b], models=models, root=tmp_path, cache_dir=None)
+    ruleset = map_ruleset(RunContext(), [a, b], models=models, root=tmp_path, cache_dir=None)
 
     by_file: dict[str, list[int]] = {}
     for atom in ruleset.atoms:

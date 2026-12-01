@@ -1,24 +1,32 @@
 """Path-based file-type tagging — the single source for `path -> surface tag`.
 
 Distinct from `classify_files` (config-driven, returns `ClassifiedFile` with a resolved
-`file_type`): this is the lightweight path-shape classifier used where only the path is in
-hand — the formatter's surface grouping and the lint suppressor's surface resolution both call
-`classify_file`, so the structural-directory precedence lives in ONE place and cannot drift
-between them.
+`file_type`): this is the lightweight path-shape classifier for when only the path is in
+hand. `classify_file` maps a path to its surface tag, with the structural-directory
+precedence defined here.
 """
 
 from __future__ import annotations
 
-import functools
+from collections.abc import Iterable, Mapping
 from pathlib import Path, PurePosixPath
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.discovery.agent_config import bundled_file_types
 from reporails_cli.core.discovery.agent_discovery import MEMORY_SURFACES
-from reporails_cli.core.discovery.agent_surfaces import agent_main_names
+from reporails_cli.core.discovery.agent_surfaces import (
+    agent_main_literal_paths,
+    agent_main_names,
+    agent_rule_surface_markers,
+)
 from reporails_cli.core.discovery.walk import safe_resolve
 from reporails_cli.core.platform.contract.errors import BundledConfigMissingError
 from reporails_cli.core.platform.contract.glob_pattern import glob_matches
-from reporails_cli.core.platform.contract.json_value import as_object, pattern_list
+from reporails_cli.core.platform.contract.json_value import JsonValue, as_object, pattern_list
+from reporails_cli.core.platform.dto.discovery import AgentSurfaceTables
+
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
 
 _CONFIG_NAMES = frozenset(("settings.json", ".mcp.json", "config.yml", "settings.local.json"))
 
@@ -43,17 +51,16 @@ def _dir_name_from_pattern(pattern: str) -> str | None:
     return literals[-1] if literals else None
 
 
-@functools.lru_cache(maxsize=1)
-def _memory_surface_dirs() -> frozenset[str]:
+def _memory_surface_dirs(documents: Iterable[Mapping[str, JsonValue]]) -> frozenset[str]:
     """Return the set of directory names that mark a memory surface.
 
-    Derived once from the bundled `framework/rules/*/config.yml` `memory` +
+    Derived from the bundled agent config `documents`, the `framework/rules/*/config.yml` `memory` +
     `subagent_memory` file_type scope patterns, so a memory scope added to config
     is recognized here without a second edit and every declared scope is covered.
     Raises `BundledConfigMissingError` when no bundled config declares a memory scope.
     """
     names: set[str] = set()
-    for file_types in bundled_file_types():
+    for file_types in bundled_file_types(documents):
         for ft_name, ft in file_types.items():
             if ft_name not in MEMORY_SURFACES or not isinstance(ft, dict):
                 continue
@@ -67,11 +74,10 @@ def _memory_surface_dirs() -> frozenset[str]:
     return frozenset(names)
 
 
-@functools.lru_cache(maxsize=1)
-def _config_surface_patterns() -> tuple[str, ...]:
+def _config_surface_patterns(documents: Iterable[Mapping[str, JsonValue]]) -> tuple[str, ...]:
     """Lowercased glob patterns for every declared machine-config surface.
 
-    Derived once from the bundled `framework/rules/*/config.yml`: every file_type
+    Derived from the bundled `framework/rules/*/config.yml`: every file_type
     whose `format` is `schema_validated`, over all of its scope patterns. Same shape
     as `_memory_surface_dirs` — config is the source, so a surface added there is
     recognized here without a second edit.
@@ -84,7 +90,7 @@ def _config_surface_patterns() -> tuple[str, ...]:
     `BundledConfigMissingError` when no bundled config declares one.
     """
     patterns: set[str] = set()
-    for file_types in bundled_file_types():
+    for file_types in bundled_file_types(documents):
         for ft in file_types.values():
             if not isinstance(ft, dict) or ft.get("format") != _SCHEMA_VALIDATED:
                 continue
@@ -99,7 +105,23 @@ def _config_surface_patterns() -> tuple[str, ...]:
     return tuple(sorted(patterns))
 
 
-def _matches_config_surface(path: str) -> bool:
+def agent_surface_tables(run: RunContext) -> AgentSurfaceTables:
+    """Build the agent-config tables (memory dirs, config patterns, main names and paths, rule markers)
+    from the bundled agent configs. Raises `BundledConfigMissingError` when no bundled config declares a memory
+    surface, a machine-config surface or a main instruction file."""
+    rule_dir_names, rule_filename_globs = agent_rule_surface_markers(run)
+    documents = tuple(run.rules().bundled_file_type_documents())
+    return AgentSurfaceTables(
+        memory_dirs=_memory_surface_dirs(documents),
+        config_patterns=_config_surface_patterns(documents),
+        main_names=agent_main_names(run),
+        main_literal_paths=agent_main_literal_paths(run),
+        rule_dir_names=rule_dir_names,
+        rule_filename_globs=rule_filename_globs,
+    )
+
+
+def _matches_config_surface(config_patterns: tuple[str, ...], path: str) -> bool:
     """True when the lowercased posix path matches a declared machine-config surface pattern.
 
     The patterns are project-root-relative while the caller holds a path of unknown anchoring
@@ -107,10 +129,10 @@ def _matches_config_surface(path: str) -> bool:
     path's trailing segments. A pattern ending in `**` (a whole config directory, e.g.
     `.gemini/extensions/**`) matches any file inside that directory.
     """
-    return any(glob_matches(path, pattern) for pattern in _config_surface_patterns())
+    return any(glob_matches(path, pattern) for pattern in config_patterns)
 
 
-def classify_file(filepath: str, root: Path | None = None) -> str:
+def classify_file(tables: AgentSurfaceTables, filepath: str, root: Path | None = None) -> str:
     """Classify a file path into a surface tag: a config file-type key (`main`, `memory`,
     `skills:<dir>`, `agents:<stem>`, `rules:<stem>`) or a display grouping (`nested`, `config`,
     `file`).
@@ -134,22 +156,24 @@ def classify_file(filepath: str, root: Path | None = None) -> str:
         return f"rules:{p.stem}"
 
     # Check name-based and directory-based categories
-    tag = _classify_by_name(name, parts, p, root)
+    tag = _classify_by_name(tables, name, parts, p, root)
     return tag if tag else "file"
 
 
-def _classify_by_name(name: str, parts: tuple[str, ...], p: Path | None = None, root: Path | None = None) -> str:
+def _classify_by_name(
+    tables: AgentSurfaceTables, name: str, parts: tuple[str, ...], p: Path | None = None, root: Path | None = None
+) -> str:
     """Classify by filename or directory membership. Returns empty string if unrecognized."""
     if name in _CONFIG_NAMES:
         return "config"
-    if _memory_surface_dirs() & set(parts):
+    if tables.memory_dirs & set(parts):
         return "memory"
     # A declared machine-config surface wins over a main-file name inside it.
-    if _matches_config_surface(PurePosixPath(*parts).as_posix().lower()):
+    if _matches_config_surface(tables.config_patterns, PurePosixPath(*parts).as_posix().lower()):
         return "config"
     # Case-sensitive — matches discovery (walk_glob) and agent specs.
     # Wrong-case copies (e.g. `agents.md` lowercase) are not instruction files.
-    if name in agent_main_names():
+    if name in tables.main_names:
         # Files at the project root are `main`; subdirectory copies of the
         # same filename are `nested` (per scope: nested in agent.schema.yml).
         # With a scan `root`, compare parents directly so an ABSOLUTE path

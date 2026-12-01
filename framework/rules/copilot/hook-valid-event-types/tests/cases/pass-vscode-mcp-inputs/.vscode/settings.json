@@ -1,0 +1,5 @@
+{
+  "mcp": {
+    "inputs": [{ "type": "promptString", "id": "k", "description": "key" }]
+  }
+}

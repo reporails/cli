@@ -235,7 +235,7 @@ def test_a_finding_whose_dependency_reports_on_its_file_is_neither_shown_nor_sen
     )
 
     result = assemble_result(RunContext(), inputs)
-    entries, _total = lint_request_local(inputs)
+    entries, _total = lint_request_local(RunContext(), inputs)
 
     assert [f.rule for f in result.findings] == ["CORE:S:0002"]
     assert result.stats.total_findings == 1
@@ -256,7 +256,7 @@ def test_silencing_a_dependency_inline_does_not_bring_back_the_finding_that_depe
     )
 
     result = assemble_result(RunContext(), inputs)
-    entries, _total = lint_request_local(inputs)
+    entries, _total = lint_request_local(RunContext(), inputs)
 
     assert result.findings == ()
     assert entries == []
@@ -379,7 +379,7 @@ def test_stamping_served_tiers_without_a_workflow_returns_the_same_result():
     from reporails_cli.core.platform.runtime.merger import stamp_served_tiers
 
     result = CombinedResult()
-    assert stamp_served_tiers(result) is result
+    assert stamp_served_tiers(result, RunContext().home().anchors(Path("/proj"))) is result
 
 
 @pytest.mark.unit
@@ -481,7 +481,7 @@ def test_heal_exclude_naming_several_files_names_them_all_in_one_sentence(tmp_pa
         {"workflow": {"summary": "s", "locations": [loc(i, f) for i, f in enumerate(files, 1)]}}
     )
 
-    out = list_heal_excluded(workflow, lambda rel: rel.startswith("a/"), lambda f: f)
+    out = list_heal_excluded(workflow, lambda rel: rel.startswith("a/"), RunContext().home().anchors(tmp_path))
 
     [entry] = out.listed
     assert entry.count == 2

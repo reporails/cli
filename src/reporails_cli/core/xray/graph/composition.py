@@ -12,7 +12,7 @@ its records hold; what the estimates leave of the total is the system prompt and
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 
 from reporails_cli.core.platform.dto.events import (
     DELTA_KINDS,
@@ -23,11 +23,9 @@ from reporails_cli.core.platform.dto.events import (
 )
 from reporails_cli.core.platform.dto.xray_build import (
     AgentRecords,
-    Frame,
     HarnessSlot,
-    SourceTable,
 )
-from reporails_cli.core.platform.dto.xray_compaction import IN_CONTEXT_FILE_STATES, XrayCompaction
+from reporails_cli.core.platform.dto.xray_compaction import IN_CONTEXT_FILE_STATES, XrayCompaction, XrayFileState
 from reporails_cli.core.platform.dto.xray_composition import (
     COMPOSITION_KEYS,
     ESTIMATED_KEYS,
@@ -42,6 +40,7 @@ from reporails_cli.core.platform.dto.xray_composition import (
 from reporails_cli.core.platform.dto.xray_graph import (
     SourceKind,
 )
+from reporails_cli.core.platform.dto.xray_sources import SourceEntry
 from reporails_cli.core.xray.derive import context_of, frame_time, tokens_of
 
 # The category each source kind's loads count in; a kind not listed (an MCP server) falls in the remainder.
@@ -60,42 +59,43 @@ type Added = tuple[float, CompositionKey, int, str | None]
 type Spoken = tuple[float, CompositionKey | None, int, frozenset[str]]
 
 
-def _left(compaction: XrayCompaction) -> frozenset[str]:
-    """The sources `compaction` took out of the agent's context: its files whose content it did not put back."""
-    return frozenset(item.source for item in compaction.files if item.state not in IN_CONTEXT_FILE_STATES)
+def _left(files: Sequence[XrayFileState]) -> frozenset[str]:
+    """The sources a compaction with the file states `files` took out of the agent's context: its files whose
+    content it did not put back."""
+    return frozenset(item.source for item in files if item.state not in IN_CONTEXT_FILE_STATES)
 
 
-def _left_between(own: AgentRecords, source: str, after: float, before: float) -> bool:
-    """Whether a compaction between the two times took `source` out of the agent's context."""
-    return any(after < item.t < before and source in _left(item) for item in own.compactions)
+def _left_between(compactions: Sequence[XrayCompaction], source: str, after: float, before: float) -> bool:
+    """Whether a compaction among `compactions` between the two times took `source` out of the agent's context."""
+    return any(after < item.t < before and source in _left(item.files) for item in compactions)
 
 
-def _load_deltas(own: AgentRecords, sources: SourceTable) -> list[Added]:
+def _load_deltas(own: AgentRecords, by_id: Mapping[str, SourceEntry]) -> list[Added]:
     """The loads of the agent in time order: a file counts once however often it loads, a hook firing each time."""
     found: list[Added] = []
     seen: dict[str, float] = {}
     for load in sorted((item for item in own.loads if item.t is not None), key=lambda item: item.t or 0.0):
-        entry = sources.get(load.source)
+        entry = by_id.get(load.source)
         category = None if entry is None else _LOAD_CATEGORY.get(entry.kind)
         if category is None or load.t is None or load.chars is None:
             continue
         if category != "hook_notes":
-            if load.source in seen and not _left_between(own, load.source, seen[load.source], load.t):
+            if load.source in seen and not _left_between(own.compactions, load.source, seen[load.source], load.t):
                 continue
             seen[load.source] = load.t
         found.append((load.t, category, load.chars, load.source))
     return found
 
 
-def _listing_sizes(own: AgentRecords, frame: Frame, kind: HarnessKind) -> list[tuple[float, int]]:
+def _listing_sizes(records: Sequence[EventRecord], t0: float, kind: HarnessKind) -> list[tuple[float, int]]:
     """The size in characters of the `kind` harness item at each of its records: the first row, then the delta rows
     of a list kind up to the first compaction, summed as the harness items are."""
     found: list[tuple[float, int]] = []
     slot: HarnessSlot | None = None
     compacted = False
-    for record in own.records:
+    for record in records:
         entry = record.harness
-        moment = frame_time(frame, record)
+        moment = frame_time(t0, record.time)
         if record.event == "post_compact":
             compacted = True
         if record.event != "harness" or entry is None or entry.kind != kind or moment is None:
@@ -110,30 +110,30 @@ def _listing_sizes(own: AgentRecords, frame: Frame, kind: HarnessKind) -> list[t
     return found
 
 
-def _skill_listing_deltas(own: AgentRecords, frame: Frame) -> list[Added]:
+def _skill_listing_deltas(records: Sequence[EventRecord], t0: float) -> list[Added]:
     """The change in the skills listing's characters at each of its records."""
     found: list[Added] = []
     held = 0
-    for moment, size in _listing_sizes(own, frame, "skill_list"):
+    for moment, size in _listing_sizes(records, t0, "skill_list"):
         found.append((moment, "skill_listing", size - held, None))
         held = size
     return found
 
 
-def listing_chars(own: AgentRecords, frame: Frame, kind: HarnessKind, reply_t: float) -> int:
+def listing_chars(records: Sequence[EventRecord], t0: float, kind: HarnessKind, reply_t: float) -> int:
     """The characters the `kind` harness item held at `reply_t`; 0 when none of its records came by then."""
-    return next((size for moment, size in reversed(_listing_sizes(own, frame, kind)) if moment <= reply_t), 0)
+    return next((size for moment, size in reversed(_listing_sizes(records, t0, kind)) if moment <= reply_t), 0)
 
 
-def _spoken_deltas(own: AgentRecords, frame: Frame, brief_chars: int | None) -> list[Spoken]:
+def _spoken_deltas(own: AgentRecords, t0: float, brief_chars: int | None) -> list[Spoken]:
     """What the conversation and the tool results grew by in characters at each record, and every compaction."""
     found: list[Spoken] = []
     none: frozenset[str] = frozenset()
-    left = {item.t: _left(item) for item in own.compactions}
+    left = {item.t: _left(item.files) for item in own.compactions}
     if brief_chars is not None:
         found.append((float("-inf"), "conversation", brief_chars, none))
     for record in own.records:
-        moment = frame_time(frame, record)
+        moment = frame_time(t0, record.time)
         if moment is None:
             continue
         if record.event == "post_compact":
@@ -147,13 +147,13 @@ def _spoken_deltas(own: AgentRecords, frame: Frame, brief_chars: int | None) -> 
     return found
 
 
-def _usages(records: Sequence[EventRecord], frame: Frame) -> list[tuple[float, TokenUsage]]:
+def _usages(records: Sequence[EventRecord], t0: float) -> list[tuple[float, TokenUsage]]:
     """The replies among `records` with their usage, in time order."""
     found = [
         (moment, record.usage)
         for record in records
         if record.event == "assistant_usage" and record.usage is not None
-        if (moment := frame_time(frame, record)) is not None
+        if (moment := frame_time(t0, record.time)) is not None
     ]
     return sorted(found, key=lambda item: item[0])
 
@@ -228,10 +228,10 @@ def _sweep(
 
 
 def _timeline(
-    own: AgentRecords, sources: SourceTable, frame: Frame, brief_chars: int | None
+    own: AgentRecords, by_id: Mapping[str, SourceEntry], t0: float, brief_chars: int | None
 ) -> tuple[list[Added], list[Spoken]]:
-    added = sorted([*_load_deltas(own, sources), *_skill_listing_deltas(own, frame)], key=lambda item: item[0])
-    spoken = sorted(_spoken_deltas(own, frame, brief_chars), key=lambda item: item[0])
+    added = sorted([*_load_deltas(own, by_id), *_skill_listing_deltas(own.records, t0)], key=lambda item: item[0])
+    spoken = sorted(_spoken_deltas(own, t0, brief_chars), key=lambda item: item[0])
     return added, spoken
 
 
@@ -341,17 +341,17 @@ def _sized_by(measures: Sequence[RequestMeasure | None]) -> list[RequestMeasure 
 
 
 def composition_series(
-    own: AgentRecords, sources: SourceTable, frame: Frame, brief_chars: int | None
+    own: AgentRecords, by_id: Mapping[str, SourceEntry], t0: float, brief_chars: int | None
 ) -> tuple[XrayComposition, tuple[CarriedReply, ...]]:
     """The composition of the agent's context at each of its replies, and for each reply the characters each source
-    carried in it; `brief_chars` is the size of the task brief a subagent was launched with (None for the main
-    agent)."""
-    added, spoken = _timeline(own, sources, frame, brief_chars)
+    carried in it; `by_id` holds the sources by id, `t0` is the session's first time and `brief_chars` the size of
+    the task brief a subagent was launched with (None for the main agent)."""
+    added, spoken = _timeline(own, by_id, t0, brief_chars)
     sizes = _request_sizes(own.records)
     # the sweep reuses one table of held characters, so each reply keeps its own copy
     swept = [
         (moment, usage, dict(held), by_source)
-        for moment, usage, held, by_source in _sweep(added, spoken, _usages(own.records, frame))
+        for moment, usage, held, by_source in _sweep(added, spoken, _usages(own.records, t0))
     ]
     measures = [_measure(usage, sizes) for _, usage, _, _ in swept]
     sized = _sized_by(measures)

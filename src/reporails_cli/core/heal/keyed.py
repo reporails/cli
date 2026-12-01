@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from pathlib import Path
 
 from reporails_cli.core.discovery.walk import safe_resolve
@@ -15,11 +15,11 @@ from reporails_cli.core.heal.preservation import check_rewrite, failed_checks, t
 from reporails_cli.core.lint.suppression import finding_surface
 from reporails_cli.core.platform.contract.environment import EnvironmentFor
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue, as_int
-from reporails_cli.core.platform.dto.diagnostics import RemediationWorkflow, walk_findings
-from reporails_cli.core.platform.dto.heal import KeyedResult
+from reporails_cli.core.platform.dto.diagnostics import WorkflowLocation, walk_findings
+from reporails_cli.core.platform.dto.discovery import AgentSurfaceTables
+from reporails_cli.core.platform.dto.heal import KeyedResult, WriteScope
 from reporails_cli.core.platform.dto.heal_plan import Edit, HealOp, Plan, PlanOp, is_heal_op
 from reporails_cli.core.platform.dto.ruleset import Atom, RulesetMap
-from reporails_cli.core.platform.runtime.merger import normalize_finding_path
 from reporails_cli.core.platform.utils.file_read import read_file_bytes, read_file_text
 
 logger = logging.getLogger(__name__)
@@ -38,7 +38,7 @@ _DESCRIPTIONS: dict[HealOp, str] = {
 
 def _aliases(path: str, target: Path) -> set[str]:
     p = Path(path)
-    out = {path, str(safe_resolve(p)), normalize_finding_path(path)}
+    out = {path, str(safe_resolve(p)), Path(path).as_posix()}
     with contextlib.suppress(ValueError):
         out.add(str(p.relative_to(target)))
     return out
@@ -79,15 +79,15 @@ def heal_op(op: object, rule: str) -> HealOp | None:
 
 
 def build_ops(
-    workflow: RemediationWorkflow,
-    atoms_by_file: Mapping[str, list[Atom]],
+    locations: Sequence[WorkflowLocation],
+    atoms_by_file: Mapping[str, Sequence[Atom]],
     target: Path,
 ) -> tuple[list[PlanOp], set[tuple[str, int, int | None, str]]]:
-    """The ops of the workflow: every finding, member and relation that carries an `op`, as the server sent it,
-    and their keys (the places a decision may be asked)."""
+    """The ops of the workflow's `locations`: every finding, member and relation that carries an `op`, as the
+    server sent it, and their keys (the places a decision may be asked)."""
     resolve = mapped_path_resolver(atoms_by_file, target)
     ops: list[PlanOp] = []
-    for loc in workflow.locations:
+    for loc in locations:
         for f in walk_findings(loc.findings):
             file = resolve(f.file)
             op = heal_op(f.op, f.rule)
@@ -121,14 +121,7 @@ def _text(lines: list[str], endings: list[str], new: list[str], where: Mapping[i
     return "".join(out)
 
 
-def _group(atoms: Iterable[Atom]) -> dict[str, list[Atom]]:
-    out: dict[str, list[Atom]] = {}
-    for a in atoms:
-        out.setdefault(a.file_path, []).append(a)
-    return out
-
-
-def _partners(atoms_by_file: Mapping[str, list[Atom]]) -> dict[tuple[str, int], Atom]:
+def _partners(atoms_by_file: Mapping[str, Sequence[Atom]]) -> dict[tuple[str, int], Atom]:
     return {(f, a.line): a for f, atoms in atoms_by_file.items() for a in atoms}
 
 
@@ -153,15 +146,15 @@ def _readable(path: Path) -> tuple[list[str], list[str]] | None:
 
 
 def _plan_for(
-    ruleset_map: RulesetMap,
+    atoms_by_file: Mapping[str, Sequence[Atom]],
     target: Path,
-    workflow: RemediationWorkflow,
+    locations: Sequence[WorkflowLocation],
     raw: Mapping[str, tuple[list[str], list[str]]],
     sup: Mapping[str, set[int]],
 ) -> tuple[Plan, set[tuple[str, int, int | None, str]]]:
     """The plan for the eligible files `raw` holds, and the keys of the places a decision may be asked."""
-    eligible = {f: a for f, a in _group(ruleset_map.atoms).items() if f in raw}
-    ops, workflow_keys = build_ops(workflow, eligible, target)
+    eligible = {f: a for f, a in atoms_by_file.items() if f in raw}
+    ops, workflow_keys = build_ops(locations, eligible, target)
     ops = drop_suppressed_ops((o for o in ops if o.file in raw), sup)
     plan = drop_suppressed_edits(build_plan(ops, eligible, {f: r[0] for f, r in raw.items()}, _partners(eligible)), sup)
     return plan, workflow_keys
@@ -170,25 +163,25 @@ def _plan_for(
 def keyed_heal(
     ruleset_map: RulesetMap,
     target: Path,
-    workflow: RemediationWorkflow,
+    locations: Sequence[WorkflowLocation],
     *,
     dry_run: bool,
-    allowed_files: set[Path] | None,
-    suppressed: Mapping[Path, set[int]] | None,
+    scope: WriteScope,
     remap: Callable[[list[Path]], RulesetMap | None],
     environment_for: EnvironmentFor,
+    surface_tables: AgentSurfaceTables,
 ) -> KeyedResult:
     """Fix each finding at its own place, list the places left to a decision, and put back a file whose result
     departs from its plan (a re-map of the touched files is read; `dry_run` writes and checks nothing)."""
     result = KeyedResult()
-    raw, sup = _eligible(_group(ruleset_map.atoms), allowed_files, suppressed or {})
-    plan, decision_keys = _plan_for(ruleset_map, target, workflow, raw, sup)
+    raw, sup = _eligible(ruleset_map.atoms_by_file, scope.allowed_files, scope.suppressed or {}, surface_tables)
+    plan, decision_keys = _plan_for(ruleset_map.atoms_by_file, target, locations, raw, sup)
     result.decisions = [
         {"file": s.file, "line": s.line, "op": s.op, "rule": s.rule}
         for s in plan.slots
         if (s.file, s.line, s.pi, s.op) in decision_keys
     ]
-    originals = {} if dry_run else _write(plan, raw)
+    originals = {} if dry_run else _write(plan.edits, raw)
     result.put_back = (
         _put_back(
             plan,
@@ -207,14 +200,17 @@ def keyed_heal(
 
 
 def _eligible(
-    atoms_by_file: Mapping[str, list[Atom]], allowed_files: set[Path] | None, suppressed: Mapping[Path, set[int]]
+    atoms_by_file: Mapping[str, Sequence[Atom]],
+    allowed_files: Collection[Path] | None,
+    suppressed: Mapping[Path, set[int]],
+    tables: AgentSurfaceTables,
 ) -> tuple[dict[str, tuple[list[str], list[str]]], dict[str, set[int]]]:
     """The mapped files heal may write, with their lines and endings, and the suppressed lines of each."""
     raw: dict[str, tuple[list[str], list[str]]] = {}
     sup: dict[str, set[int]] = {}
     for file in atoms_by_file:
         path = Path(file)
-        if not path.is_file() or finding_surface(file) == "config":
+        if not path.is_file() or finding_surface(tables, file) == "config":
             continue
         resolved = safe_resolve(path)
         if allowed_files is not None and resolved not in allowed_files:
@@ -226,12 +222,12 @@ def _eligible(
     return raw, sup
 
 
-def _write(plan: Plan, raw: Mapping[str, tuple[list[str], list[str]]]) -> dict[str, bytes]:
+def _write(edits: Sequence[Edit], raw: Mapping[str, tuple[list[str], list[str]]]) -> dict[str, bytes]:
     """Write each file's edits; the original bytes of every file written."""
     originals: dict[str, bytes] = {}
-    for file in sorted({e.file for e in plan.edits}):
+    for file in sorted({e.file for e in edits}):
         lines, endings = raw[file]
-        body, where = apply_edits(lines, [e for e in plan.edits if e.file == file])
+        body, where = apply_edits(lines, [e for e in edits if e.file == file])
         originals[file] = read_file_bytes(Path(file))
         write_bytes(Path(file), _text(lines, endings, body, where).encode("utf-8"))
     return originals
@@ -320,7 +316,7 @@ def _put_back(
             write_bytes(Path(file), originals[file])
             out.append({"file": file, "op": "", "rule": "", "line": 0, "check": REMAP_CHECK})
         return out
-    fresh = _group(fresh_map.atoms)
+    fresh = fresh_map.atoms_by_file
     for file in touched:
         one = Plan(tuple(e for e in plan.edits if e.file == file), tuple(s for s in plan.slots if s.file == file))
         found = check_plan(one, {file: raw[file][0]}, {file: read_lines(Path(file))[0]}, {file: fresh.get(file, ())})

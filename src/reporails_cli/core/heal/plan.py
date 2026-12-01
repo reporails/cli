@@ -43,16 +43,15 @@ def _scripted(
 ) -> tuple[Edit | None, str]:
     """The edit a script makes for the op, or None with the one change a refused split allows ("" for any other)."""
     if op.op == "dedupe":
-        return dedupe(op, atoms, lines, _partner(op, partner_atoms)), ""
+        return dedupe(op, atoms, lines, _partner(op.expect.get("keep") or [], partner_atoms)), ""
     if op.op == "split":
         outcome = split_or_reason(op, atoms, lines)
         return (outcome, "") if isinstance(outcome, Edit) else (None, outcome)
     return TRANSFORMS[op.op](op, atoms, lines), ""
 
 
-def _partner(op: PlanOp, partner_atoms: Mapping[PartnerKey, Atom] | None) -> Atom | None:
-    """The partner atom `expect["keep"]` names, when the caller passed it."""
-    keep = op.expect.get("keep") or []
+def _partner(keep: Sequence[object], partner_atoms: Mapping[PartnerKey, Atom] | None) -> Atom | None:
+    """The partner atom the `keep` entry (file, line) names, when the caller passed the partners."""
     if not partner_atoms or len(keep) != 2:
         return None
     return partner_atoms.get((str(keep[0]), int(str(keep[1]))))

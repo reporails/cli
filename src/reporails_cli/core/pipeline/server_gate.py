@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from reporails_cli.core.platform.config.bootstrap import env_flag, offline_requested
 from reporails_cli.core.platform.dto.diagnostics import FunnelError
 from reporails_cli.core.platform.dto.pipeline import Refusal
 from reporails_cli.core.platform.dto.ports import Handshaker
+from reporails_cli.core.platform.dto.run import RunEnvironment
 from reporails_cli.core.platform.dto.sign_in import Surface
 
 _UNREACHABLE_MESSAGE = (
@@ -26,24 +26,25 @@ _REJECTED_MESSAGE = (
 )
 
 
-def server_gate(surface: Surface, handshake: Handshaker) -> Refusal | None:
+def server_gate(environment: RunEnvironment, surface: Surface, handshake: Handshaker) -> Refusal | None:
     """The `Refusal` when the server will not serve this caller, else `None`.
 
-    `handshake` asks the server. Nothing is asked when local checks only were requested or the run talks to a
-    local server (`AILS_DEV_MODE`). A reply that holds no verdict, or a key rejected moments after sign-in, lets
+    `handshake` asks the server. Nothing is asked when `environment` requests local checks only or talks to a
+    local server (dev mode). A reply that holds no verdict, or a key rejected moments after sign-in, lets
     the run go on.
     """
-    if offline_requested() or env_flag("AILS_DEV_MODE"):
+    if environment.offline or environment.dev_mode:
         return None
     answer = handshake(surface)
     match answer.status:
         case "refused":
             return Refusal("server_refused", answer.message or _DECLINED_MESSAGE)
         case "rejected":
-            if FunnelError(error=answer.error, message=answer.message).still_reaching:
-                return None
-            return Refusal("server_refused", _REJECTED_MESSAGE)
+            still_reaching = FunnelError(error=answer.error, message=answer.message).still_reaching
+            return None if still_reaching else Refusal("server_refused", _REJECTED_MESSAGE)
         case "unreachable":
             return Refusal("server_unreachable", _UNREACHABLE_MCP_MESSAGE if surface == "mcp" else _UNREACHABLE_MESSAGE)
+        case "not_sent":
+            return Refusal("credential_not_sent", answer.message)
         case "ok" | "no_verdict":
             return None

@@ -8,7 +8,7 @@ severity: medium
 backed_by: [agentic-coding-adoption-github, awesome-copilot-meta-instructions, builder-ai-instruction-best-practices,
   claude-md-guide, developer-context-cursor-study, fowler-context-engineering-agents,
   microsoft-awesome-copilot-blog, rules-directory-mechanics]
-match: {type: config}
+match: {type: [config, editor_settings]}
 ---
 
 # Expected Directories Exist

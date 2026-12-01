@@ -19,11 +19,12 @@ from reporails_cli.core.lint.content_queries import (
     has_non_italic_constraints,
 )
 from reporails_cli.core.mapper.parse import tokenize
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
 
 
 def _rm(md: str, path: str = "rules.md") -> RulesetMap:
-    atoms = tokenize(md)
+    atoms = tokenize(md, RunContext().home().cache_dir)
     for a in atoms:
         a.file_path = path
     return RulesetMap(
@@ -40,7 +41,7 @@ def _rm(md: str, path: str = "rules.md") -> RulesetMap:
 def test_fenced_constraint_appearance_fields_are_empty() -> None:
     # `Never use **mock**` is a CONSTRAINT carrying LITERAL `**`; the rendered-
     # appearance fields must stay empty so no bold/italic check can read them.
-    atoms = tokenize("```\nNever use **mock** in the test suite.\n```\n")
+    atoms = tokenize("```\nNever use **mock** in the test suite.\n```\n", RunContext().home().cache_dir)
     fenced = [a for a in atoms if a.format == "code_block"]
     assert fenced and fenced[0].charge_value == -1
     assert fenced[0].bold_tokens == []
@@ -62,7 +63,7 @@ def test_italic_constraints_skips_fenced_constraint_but_count_holds() -> None:
 @pytest.mark.subsys_map
 def test_client_bold_check_skips_fenced_directive_but_count_holds() -> None:
     rm = _rm("```\nAlways run the **full suite** before every commit.\n```\n")
-    findings = run_client_checks(rm)
+    findings = run_client_checks(rm.atoms_by_file)
     assert not [f for f in findings if f.check_id == "bold"]
     assert has_directive_atoms(rm, "rules.md", {}).found is True
 
@@ -73,4 +74,4 @@ def test_client_unformatted_check_skips_fenced_line() -> None:
     # A bare code-ish token inside a fence is already in a code container, so the
     # "wrap in backticks" appearance check must not fire on it.
     rm = _rm("```\nNever call rm -rf on the cache directory during a build.\n```\n")
-    assert not [f for f in run_client_checks(rm) if f.check_id == "format"]
+    assert not [f for f in run_client_checks(rm.atoms_by_file) if f.check_id == "format"]

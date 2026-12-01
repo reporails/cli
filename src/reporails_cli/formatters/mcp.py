@@ -14,6 +14,7 @@ from typing import NamedTuple
 
 from reporails_cli.core.mapper.md_parser import file_lines
 from reporails_cli.core.mapper.parse import parse_blocks
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue, as_list, as_object, as_str, str_list
 from reporails_cli.core.platform.dto.diagnostics import walk_findings
 from reporails_cli.core.platform.utils.utils import compact_json
@@ -81,7 +82,7 @@ def _collect_rule_ids(node: JsonValue, out: set[str]) -> None:
             _collect_rule_ids(item, out)
 
 
-def rules_block(payload: JsonObject) -> JsonObject:
+def rules_block(run: RunContext, payload: JsonObject) -> JsonObject:
     """`{<canonical rule id>: {"title": ..., "url": ...}}` for every rule id named anywhere in
     `payload`, once each. A rule id with neither a resolvable title nor a docs url is omitted.
     The key set is sorted for stability.
@@ -91,17 +92,17 @@ def rules_block(payload: JsonObject) -> JsonObject:
     _collect_rule_ids(payload, rule_ids)
     rules: JsonObject = {}
     for rule_id in rule_ids:
-        label = rule_label(rule_id)
+        label = rule_label(run, rule_id)
         if label:
             rules[rule_id] = {**label}
     return dict(sorted(rules.items()))
 
 
-def with_rule_labels(payload: JsonObject) -> JsonObject:
+def with_rule_labels(run: RunContext, payload: JsonObject) -> JsonObject:
     """Add a top-level `rules` map (title + docs url, once per rule id) to a `validate`
     reply. A no-op when `payload` carries no rule id to label (error / needs_install
     shapes, or an empty result)."""
-    rules = rules_block(payload)
+    rules = rules_block(run, payload)
     if not rules:
         return payload
     return {**payload, "rules": rules}
@@ -306,14 +307,28 @@ def _compression(payload: JsonObject) -> JsonObject | None:
     }
 
 
-def bound_validate_payload(payload: JsonObject, **limits: int) -> JsonObject:
+def bound_validate_payload(run: RunContext, payload: JsonObject, **limits: int) -> JsonObject:
     """`_bounded_payload` plus the reply's `compression` block, counted from the unbounded payload."""
-    bounded = {k: v for k, v in _bounded_payload(payload, **limits).items() if k != "file_scores"}
+    bounded = {k: v for k, v in _bounded_payload(run, payload, **limits).items() if k != "file_scores"}
     compression = _compression(payload)
     return {**bounded, "compression": compression} if compression else bounded
 
 
+def _bounded_without_files(run: RunContext, payload: JsonObject) -> JsonObject:
+    """A reply with no `files` content and no cross-file rows (every targeted file is clean).
+
+    It can still carry a `workflow` with more locations than the small-reply budget allows,
+    so the index applies: those locations drop their `findings` / `relations`."""
+    indexed_workflow = _workflow_index(payload.get("workflow"))
+    if indexed_workflow is payload.get("workflow"):
+        return with_rule_labels(run, payload)
+    return with_rule_labels(
+        run, _with_targeted_detail({**payload, "workflow": indexed_workflow}, payload.get("workflow"))
+    )
+
+
 def _bounded_payload(
+    run: RunContext,
     payload: JsonObject,
     *,
     per_file_limit: int = _ENVELOPE_PER_FILE_LIMIT,
@@ -345,17 +360,7 @@ def _bounded_payload(
     """
     files = payload.get("files")
     if not isinstance(files, dict) or not (files or payload.get("cross_file") or payload.get("cross_file_coordinates")):
-        # A targeted reply can legitimately have no `files` content and no `cross_file` /
-        # `cross_file_coordinates` (every targeted file is clean) while still carrying a
-        # `workflow` with more locations than the small-reply budget allows — the index still
-        # applies so those locations drop their `findings`/`relations`, same as the
-        # non-early-return path below.
-        indexed_workflow = _workflow_index(payload.get("workflow"))
-        if indexed_workflow is payload.get("workflow"):
-            return with_rule_labels(payload)
-        return with_rule_labels(
-            _with_targeted_detail({**payload, "workflow": indexed_workflow}, payload.get("workflow"))
-        )
+        return _bounded_without_files(run, payload)
 
     workflow = _workflow_index(payload.get("workflow"))
     # A paid response carries the remediation `workflow` — the location index the coding
@@ -386,7 +391,7 @@ def _bounded_payload(
         and cross_file.shown == cross_file.total
         and coordinates.shown == coordinates.total
     ):
-        return with_rule_labels(payload)
+        return with_rule_labels(run, payload)
 
     bounded: JsonObject = {**payload, "files": kept}
     if workflow is not payload.get("workflow"):
@@ -400,7 +405,7 @@ def _bounded_payload(
         cross_file_coordinates=(coordinates.shown, coordinates.total),
         workflow_present=workflow_present,
     )
-    return with_rule_labels(_with_targeted_detail(bounded, payload.get("workflow")))
+    return with_rule_labels(run, _with_targeted_detail(bounded, payload.get("workflow")))
 
 
 # ---------------------------------------------------------------------------

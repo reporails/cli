@@ -30,19 +30,31 @@ def test_guard_mechanical_run_sees_files_created_between_runs(tmp_path: Path, mo
 
     def spy(*_args: object, **_kwargs: object) -> tuple[None, None]:
         found = _resolve_glob_targets(
-            ".claude/skills/*/SKILL.md", tmp_path, load_run_exclusions(RunContext(), tmp_path)
+            ".claude/skills/*/SKILL.md", tmp_path, load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
         )
         seen.append(sorted(p.parent.name for p in found))
         return None, None
 
     monkeypatch.setattr(runner, "dispatch_single_check", spy)
-    check = Check(id="c", type="mechanical", check="file_exists")
+    check = Check(id="CORE.S.9999.c", type="mechanical", check="file_exists")
     rule = Rule(id="CORE:S:9999", title="t", category="structure", type="mechanical", checks=[check])
 
-    run_mechanical_checks({rule.id: rule}, tmp_path, [], exclusions=load_run_exclusions(RunContext(), tmp_path))
+    run_mechanical_checks(
+        RunContext(),
+        {rule.id: rule},
+        tmp_path,
+        [],
+        exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
+    )
     (skills / "beta").mkdir()
     (skills / "beta" / "SKILL.md").write_text("x\n", encoding="utf-8")
-    run_mechanical_checks({rule.id: rule}, tmp_path, [], exclusions=load_run_exclusions(RunContext(), tmp_path))
+    run_mechanical_checks(
+        RunContext(),
+        {rule.id: rule},
+        tmp_path,
+        [],
+        exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
+    )
 
     assert seen == [["alpha"], ["alpha", "beta"]]
 
@@ -55,9 +67,9 @@ def test_guard_relative_root_matches_glob(tmp_path: Path, monkeypatch: pytest.Mo
     monkeypatch.chdir(tmp_path)
     expected = Path(".claude/rules/x.md")
     assert ci_glob(Path("."), ".claude/rules/*.md", no_exclusions(Path("."))) == [expected]
-    assert _resolve_glob_targets(".claude/rules/*.md", Path("."), load_run_exclusions(RunContext(), Path("."))) == [
-        expected
-    ]
+    assert _resolve_glob_targets(
+        ".claude/rules/*.md", Path("."), load_run_exclusions(RunContext().project_config(Path(".")), Path("."))
+    ) == [expected]
     assert list(walk_glob_matches(Path("."), "**/*.md", no_exclusions(Path(".")))) == [expected]
 
 

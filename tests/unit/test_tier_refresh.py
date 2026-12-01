@@ -14,10 +14,11 @@ import pytest
 import yaml
 
 from reporails_cli.core.platform.config.credentials import effective_tier
-from reporails_cli.core.platform.config.endpoints import DEFAULT_SERVER_URL
+from reporails_cli.core.platform.config.endpoints import DEFAULT_PLATFORM_URL, DEFAULT_SERVER_URL
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FunnelError
 from tests.conftest import ails_client
-from tests.unit.test_api_client import _make_map, _payload_with_file
+from tests.unit.test_api_client import _ANCHORS, _make_map, _payload_with_file
 
 pytestmark = pytest.mark.usefixtures("server_reachable")
 
@@ -27,7 +28,8 @@ _ROOT = Path("/tmp/reporails-test-scan-root")
 def _seed(home: Path, tier: str, key: str = "rr_stored") -> Path:
     path = home / ".reporails" / "credentials.yml"
     path.parent.mkdir(parents=True)
-    path.write_text(yaml.dump({"api_key": key, "account": "octocat", "tier": tier}), encoding="utf-8")
+    record = {"api_key": key, "account": "octocat", "tier": tier, "site": DEFAULT_PLATFORM_URL}
+    path.write_text(yaml.dump(record), encoding="utf-8")
     path.chmod(0o600)
     return path
 
@@ -71,11 +73,13 @@ def _lint(
         monkeypatch.setenv("AILS_DEV_MODE", "1")
     if env_key:
         monkeypatch.setenv("AILS_API_KEY", env_key)
+    monkeypatch.setenv("AILS_SERVER_URL", base_url)
+    credential = RunContext().credential()
     with (
         patch("reporails_cli.core.platform.adapters.api_client.project_payload", return_value=_payload_with_file()),
         patch("httpx.post", return_value=reply),
     ):
-        return ails_client(base_url).lint(_make_map(), root=_ROOT)
+        return ails_client(base_url, credential=credential).lint(_make_map(), anchors=_ANCHORS)
 
 
 def _stored(path: Path) -> dict[str, str]:
@@ -87,7 +91,7 @@ def _stored(path: Path) -> dict[str, str]:
 def test_free_to_pro_refreshes_stored_tier_and_status(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     path = _seed(tmp_path, "free")
     _lint(monkeypatch, tmp_path, _Ok("pro"))
-    assert _stored(path) == {"api_key": "rr_stored", "account": "octocat", "tier": "pro"}
+    assert _stored(path) == {"api_key": "rr_stored", "account": "octocat", "tier": "pro", "site": DEFAULT_PLATFORM_URL}
     if sys.platform != "win32":  # POSIX mode bits are not enforced on Windows
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert effective_tier() == "pro"
@@ -146,10 +150,11 @@ def test_unwritable_credentials_never_break_a_check(monkeypatch: pytest.MonkeyPa
 
 @pytest.mark.unit
 @pytest.mark.subsys_api
-def test_non_default_server_leaves_file_alone(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_a_server_the_key_may_not_reach_leaves_file_alone(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     path = _seed(tmp_path, "free")
     before = path.read_text(encoding="utf-8")
-    _lint(monkeypatch, tmp_path, _Ok("pro"), base_url="http://localhost:8001")
+    response = _lint(monkeypatch, tmp_path, _Ok("pro"), base_url="https://staging.example.com")
+    assert response.funnel_error is not None and response.funnel_error.error == "credential_not_sent"
     assert path.read_text(encoding="utf-8") == before
 
 

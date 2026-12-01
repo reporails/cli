@@ -12,6 +12,8 @@ from __future__ import annotations
 import json
 import os
 
+from parse_result import RESULT_OFFLINE, is_offline_requested
+
 SEVERITY_ICONS = {
     "error": "\u274c",
     "high": "\U0001f7e0",
@@ -21,8 +23,23 @@ SEVERITY_ICONS = {
 }
 
 
+def _refusal_summary(result: dict) -> str:
+    """Markdown for a refused or failed run: a failure status naming the error kind and its message."""
+    kind = result["error"]
+    message = result.get("message")
+    lines = ["## Reporails Check", "", "| Metric | Value |", "|--------|-------|"]
+    lines.append(f"| Status | \u274c Fail \u2014 `{kind}` |")
+    lines.append("")
+    if isinstance(message, str) and message:
+        lines.append(f"> {message}")
+        lines.append("")
+    return "\n".join(lines)
+
+
 def generate_summary(result: dict) -> str:
     """Generate markdown summary from CombinedResult JSON."""
+    if isinstance(result.get("error"), str):
+        return _refusal_summary(result)
     lines: list[str] = []
 
     files = result.get("files", {})
@@ -46,20 +63,20 @@ def generate_summary(result: dict) -> str:
     lines.append("## Reporails Check")
     lines.append("")
 
-    # A rejection, timeout, or network failure reads identically to a designed
-    # offline run below (`Mode | offline`, no score) unless called out here \u2014 the
-    # reason a `min-score` gate silently skipped instead of failing.
-    if isinstance(server_error, dict):
+    # A server error (rejection, timeout, network failure) and a designed offline run
+    # both leave the run with no score; this callout names the server error and its
+    # reason, so the summary does not read like an offline run.
+    if isinstance(server_error, dict) and not is_offline_requested(server_error):
         reason = server_error.get("error", "unknown_error")
         http_status = server_error.get("status")
         detail = f" (HTTP {http_status})" if http_status else ""
         lines.append(
             f"> \u26a0\ufe0f **Diagnostics server unavailable \u2014 `{reason}`{detail}.** "
-            "Findings below are from local checks only; no quality score or min-score gate ran."
+            "Findings below are from local checks only; there is no quality score."
         )
         lines.append("")
 
-    mode = "offline" if offline else "online"
+    mode = RESULT_OFFLINE if offline else "online"
     lines.append("| Metric | Value |")
     lines.append("|--------|-------|")
     lines.append(f"| Status | {status} |")

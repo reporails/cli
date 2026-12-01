@@ -8,28 +8,30 @@ import pytest
 
 from reporails_cli.core.platform.adapters import api_client as api_client_mod
 from reporails_cli.core.platform.adapters.api_client import (
-    AilsClient,
     _deserialize_cross_file_coordinates,
     _deserialize_hints,
     _deserialize_lint_result,
     _deserialize_per_file,
 )
 from reporails_cli.core.platform.config import api_key as api_key_mod
-from reporails_cli.core.platform.config.api_key import api_key_from_credentials
+from reporails_cli.core.platform.config.api_key import stored_credential
 from reporails_cli.core.platform.config.bootstrap import get_global_config_path
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.errors import (
     ConfigUnreadableError,
+    CredentialNotSentError,
     CredentialsUnreadableError,
 )
 from reporails_cli.core.platform.dto.diagnostics import LintResponse, LintResult
 from reporails_cli.core.platform.dto.ruleset import FileRecord, RulesetMap, RulesetSummary
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.policy.preflight import UNIVERSAL_ATOM_CAP, WIRE_MAX_FILES, preflight_oversized
 from tests.conftest import ails_client
 
 pytestmark = pytest.mark.usefixtures("server_reachable")
 
 _ROOT = Path("/tmp/reporails-test-scan-root")
+_ANCHORS = PathAnchors(_ROOT, (Path("/nonexistent-home"),))
 
 
 def _make_map() -> RulesetMap:
@@ -48,7 +50,7 @@ class TestAilsClient:
     @pytest.mark.subsys_api
     def test_lint_empty_response_on_unreachable_server(self) -> None:
         client = ails_client("https://localhost:1")
-        response = client.lint(_make_map(), root=_ROOT)
+        response = client.lint(_make_map(), anchors=_ANCHORS)
         assert isinstance(response, LintResponse)
         assert response.result is None
 
@@ -69,11 +71,11 @@ class TestFaultDistinction:
     @pytest.mark.unit
     @pytest.mark.subsys_api
     def test_missing_credentials_file_returns_empty(self, monkeypatch: pytest.MonkeyPatch, tmp_path: object) -> None:
-        """Genuine absence (no file) → "" with no raise."""
+        """Genuine absence (no file) → no credential, no raise."""
         from pathlib import Path
 
         monkeypatch.setattr(Path, "home", lambda: tmp_path)
-        assert api_key_from_credentials() == ""
+        assert stored_credential() is None
 
     @pytest.mark.unit
     @pytest.mark.subsys_api
@@ -86,7 +88,7 @@ class TestFaultDistinction:
         creds.write_text("api_key: [unterminated", encoding="utf-8")
         monkeypatch.setattr(Path, "home", lambda: tmp_path)
         with pytest.raises(CredentialsUnreadableError):
-            api_key_from_credentials()
+            stored_credential()
 
     @pytest.mark.unit
     @pytest.mark.subsys_api
@@ -131,19 +133,18 @@ class TestFaultDistinction:
     def test_client_degrades_to_anonymous_on_corrupt_credentials(
         self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """AilsClient() with a fault on read → no raise, anonymous tier, visible WARNING."""
+        """A fault reading the credentials → no raise, no key for the diagnostics server, visible WARNING."""
         import logging
 
-        def _raise_creds() -> str:
+        def _raise_creds() -> None:
             raise CredentialsUnreadableError("corrupt")
 
-        monkeypatch.setattr(api_key_mod, "api_key_from_credentials", _raise_creds)
+        monkeypatch.setattr(api_key_mod, "stored_credential", _raise_creds)
 
-        with caplog.at_level(logging.WARNING, logger="reporails_cli.core.platform.adapters.api_client"):
-            client = AilsClient("free")
+        with caplog.at_level(logging.WARNING, logger="reporails_cli.core.platform.config.api_key"):
+            credential = RunContext().credential()
 
-        assert client.api_key == ""
-        assert client.tier == "free"
+        assert credential is None
         assert any(rec.levelno == logging.WARNING for rec in caplog.records)
 
 
@@ -187,7 +188,7 @@ class TestScanRootThreading:
     def test_lint_threads_the_given_root_into_the_wire_payload(
         self, monkeypatch: pytest.MonkeyPatch, tmp_path: object
     ) -> None:
-        """`lint(root=...)` must pass that exact root to `project_payload`, not `Path.cwd()`.
+        """`lint(anchors=...)` must pass that exact root to `project_payload`, not `Path.cwd()`.
 
         The terminal's cwd is a different directory from the checked project, so a call
         that silently fell back to `Path.cwd()` would thread the wrong root and this
@@ -203,8 +204,8 @@ class TestScanRootThreading:
 
         captured: list[object] = []
 
-        def _fake_project_payload(ruleset_map: object, root: object) -> dict:
-            captured.append(root)
+        def _fake_project_payload(ruleset_map: object, anchors: PathAnchors) -> dict:
+            captured.append(anchors.root)
             return _payload_with_file()
 
         with (
@@ -215,7 +216,7 @@ class TestScanRootThreading:
             patch("httpx.post") as mock_post,
         ):
             client = ails_client("https://example.test", tier="pro")
-            client.lint(_make_map(), root=project_root)
+            client.lint(_make_map(), anchors=PathAnchors(project_root, (Path("/nonexistent-home"),)))
 
         assert captured == [project_root]
         assert mock_post.call_count == 1
@@ -238,8 +239,8 @@ class TestScanRootThreading:
 
         captured: list[object] = []
 
-        def _fake_project_local(local: object, mapped: object, root: object) -> dict:
-            captured.append(root)
+        def _fake_project_local(local: object, mapped: object, anchors: PathAnchors) -> dict:
+            captured.append(anchors.root)
             return {"local": []}
 
         local = (LocalEntry(rule="r", file=str(project_root / "CLAUDE.md"), line=1, severity="warning", check=""),)
@@ -256,7 +257,7 @@ class TestScanRootThreading:
             patch("httpx.post") as mock_post,
         ):
             client = ails_client("https://example.test", tier="pro")
-            client.lint(_make_map(), local, root=project_root)
+            client.lint(_make_map(), local, anchors=PathAnchors(project_root, (Path("/nonexistent-home"),)))
 
         assert captured == [project_root]
         assert mock_post.call_count == 1
@@ -326,7 +327,7 @@ class TestPayloadCaps:
             patch("httpx.post") as mock_post,
         ):
             client = ails_client("https://example.test", tier="pro")
-            response = client.lint(rm, root=_ROOT)
+            response = client.lint(rm, anchors=_ANCHORS)
         assert response.result is None
         assert response.funnel_error is not None
         assert response.funnel_error.error == "file_cap_exceeded"
@@ -361,7 +362,7 @@ class TestPayloadCaps:
             patch("httpx.post") as mock_post,
         ):
             client = ails_client("https://example.test", tier="pro")
-            response = client.lint(rm, root=_ROOT)
+            response = client.lint(rm, anchors=_ANCHORS)
         assert response.result is None
         assert response.funnel_error is None
         mock_post.assert_not_called()
@@ -401,7 +402,7 @@ class TestTransportFailureFunnelError:
             patch("httpx.post", side_effect=_raise_timeout),
         ):
             client = ails_client("https://example.test", tier="pro")
-            response = client.lint(_make_map(), root=_ROOT)
+            response = client.lint(_make_map(), anchors=_ANCHORS)
         assert response.result is None
         assert response.funnel_error is not None
         assert response.funnel_error.error == "timeout"
@@ -422,7 +423,7 @@ class TestTransportFailureFunnelError:
             patch("httpx.post", side_effect=_raise_connect_error),
         ):
             client = ails_client("https://example.test", tier="pro")
-            response = client.lint(_make_map(), root=_ROOT)
+            response = client.lint(_make_map(), anchors=_ANCHORS)
         assert response.result is None
         assert response.funnel_error is not None
         assert response.funnel_error.error == "network_error"
@@ -449,7 +450,7 @@ class TestTransportFailureFunnelError:
             patch("httpx.post", side_effect=_fake_post),
         ):
             client = ails_client("https://example.test", tier="pro")
-            response = client.lint(_make_map(), root=_ROOT)
+            response = client.lint(_make_map(), anchors=_ANCHORS)
         assert response.result is None
         assert response.funnel_error is not None
         assert response.funnel_error.error == "http_error"
@@ -477,7 +478,7 @@ class TestTransportFailureFunnelError:
             patch("httpx.post", side_effect=_fake_post),
         ):
             client = ails_client("https://example.test", tier="pro")
-            response = client.lint(_make_map(), root=_ROOT)
+            response = client.lint(_make_map(), anchors=_ANCHORS)
         assert response.result is None
         assert response.funnel_error is not None
         assert response.funnel_error.error == "malformed_response"
@@ -502,7 +503,7 @@ class TestTransportFailureFunnelError:
             patch("httpx.post", return_value=_FakeResponse()),
         ):
             client = ails_client("https://example.test", tier="pro")
-            response = client.lint(_make_map(), root=_ROOT)
+            response = client.lint(_make_map(), anchors=_ANCHORS)
         assert response.result is None
         assert response.funnel_error is not None
         assert response.funnel_error.error == "malformed_response"
@@ -570,7 +571,7 @@ class TestOutgoingHeaders:
 
         with patch("httpx.post", side_effect=_fake_post):
             client = ails_client("https://example.test", tier="anonymous", api_key=None)
-            client.lint(rm, root=_ROOT)
+            client.lint(rm, anchors=_ANCHORS)
 
         ua = captured["headers"].get("User-Agent", "")
         assert ua.startswith("reporails-cli/"), (
@@ -616,8 +617,8 @@ class TestOutgoingHeaders:
             return _FakeResponse()
 
         with patch("httpx.post", side_effect=_fake_post):
-            client = ails_client("https://example.test", tier="pro", api_key="test-key")
-            client.lint(rm, root=_ROOT)
+            client = ails_client("https://api.reporails.com", tier="pro", api_key="test-key")
+            client.lint(rm, anchors=_ANCHORS)
 
         headers = captured["headers"]
         assert headers.get("User-Agent", "").startswith("reporails-cli/")
@@ -750,14 +751,64 @@ class TestDeserializePerFileImpactTier:
         assert fa.diagnostics[0].impact_tier == ""
 
 
-class TestTierForwardedOnMalformedReport:
+def _ok_reply(body: dict) -> object:
+    """A fake 200 `httpx` reply carrying `body`."""
+
+    class _Ok:
+        status_code = 200
+        text = ""
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict:
+            return body
+
+    return _Ok()
+
+
+def _lint_through(post, api_key: str = "") -> tuple[LintResponse, int]:  # type: ignore[no-untyped-def]
+    """Run one lint with `httpx.post` replaced by `post`; return the response and the number of posts made."""
+    from unittest.mock import MagicMock, patch
+
+    mock_post = MagicMock(side_effect=post)
+    with (
+        patch("reporails_cli.core.platform.adapters.api_client.project_payload", return_value=_payload_with_file()),
+        patch("httpx.post", mock_post),
+    ):
+        client = ails_client("https://example.test", api_key=api_key or None, tier="free")
+        client.api_key = api_key
+        response = client.lint(_make_map(), anchors=_ANCHORS)
+    return response, mock_post.call_count
+
+
+class TestBodyWithoutReportIsRefused:
     @pytest.mark.unit
     @pytest.mark.subsys_api
-    def test_tier_forwarded_when_report_missing(self) -> None:
-        """Regression: a 2xx response with a missing/garbled `report` but a real `tier`
-        was deserialized as tier 'free', silently relabeling a pro/anonymous session."""
-        result = _deserialize_lint_result({"tier": "pro"})
-        assert result.tier == "pro"
+    @pytest.mark.parametrize("body", [{}, {"tier": "pro"}, {"report": "x"}])
+    def test_a_body_without_a_report_object_is_refused(self, body: dict) -> None:
+        with pytest.raises(ValueError):
+            _deserialize_lint_result(body)
+
+    @staticmethod
+    def _post_200(body: dict) -> LintResponse:
+        return _lint_through(lambda *args, **kwargs: _ok_reply(body))[0]
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_api
+    def test_a_200_without_a_report_is_a_server_error_that_keeps_its_tier(self) -> None:
+        response = self._post_200({"tier": "pro"})
+        err = response.funnel_error
+        assert response.result is None
+        assert err is not None and err.error == "malformed_response"
+        assert (err.tier, err.status) == ("pro", 200)
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_api
+    def test_a_200_naming_no_tier_and_no_report_has_an_empty_tier(self) -> None:
+        err = self._post_200({}).funnel_error
+        assert err is not None and err.error == "malformed_response"
+        assert err.tier == ""
 
     @pytest.mark.unit
     @pytest.mark.subsys_api
@@ -769,17 +820,12 @@ class TestTierForwardedOnMalformedReport:
         no-tier fallback unreachable, because "server said free" and "server said
         nothing" became the same value.
         """
-        assert _deserialize_lint_result({}).tier == ""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_tier_is_empty_when_a_malformed_report_names_none(self) -> None:
-        assert _deserialize_lint_result({"report": "not-a-dict"}).tier == ""
+        assert _deserialize_lint_result({"report": {}}).tier == ""
 
     @pytest.mark.unit
     @pytest.mark.subsys_api
     def test_tier_is_empty_when_the_wire_sends_null(self) -> None:
-        assert _deserialize_lint_result({"tier": None}).tier == ""
+        assert _deserialize_lint_result({"report": {}, "tier": None}).tier == ""
 
 
 class TestRateLimitCooldown:
@@ -805,18 +851,7 @@ class TestRateLimitCooldown:
 
         return lambda *args, **kwargs: _FakeResponse()
 
-    def _lint(self, post, api_key: str = "") -> tuple[LintResponse, int]:  # type: ignore[no-untyped-def]
-        from unittest.mock import MagicMock, patch
-
-        mock_post = MagicMock(side_effect=post)
-        with (
-            patch("reporails_cli.core.platform.adapters.api_client.project_payload", return_value=_payload_with_file()),
-            patch("httpx.post", mock_post),
-        ):
-            client = ails_client("https://example.test", api_key=api_key or None, tier="free")
-            client.api_key = api_key
-            response = client.lint(_make_map(), root=_ROOT)
-        return response, mock_post.call_count
+    _lint = staticmethod(_lint_through)
 
     @pytest.mark.unit
     @pytest.mark.subsys_api
@@ -845,17 +880,8 @@ class TestRateLimitCooldown:
         _, calls = self._lint(self._fake_post(429, body), api_key="rr_same_key")
         assert calls == 1  # a free window is not held: the server decides again
 
-        class _Ok:
-            status_code = 200
-            text = ""
-
-            def raise_for_status(self) -> None:
-                return None
-
-            def json(self) -> dict[str, str]:
-                return {"tier": "pro"}
-
-        third, calls = self._lint(lambda *args, **kwargs: _Ok(), api_key="rr_same_key")
+        reply = _ok_reply({"report": {}, "tier": "pro"})
+        third, calls = self._lint(lambda *args, **kwargs: reply, api_key="rr_same_key")
         assert calls == 1
         assert third.funnel_error is None
         assert third.result is not None and third.result.tier == "pro"
@@ -962,8 +988,8 @@ class TestRateLimitCooldown:
 @pytest.mark.subsys_api
 def test_diagnose_request_sends_bearer_key_to_v1(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("AILS_DEV_MODE", raising=False)
-    url, headers = ails_client("https://x.example/", api_key="rr_k", tier="free").diagnose_request("a/b")
-    assert url == "https://x.example/v1/diagnose"
+    url, headers = ails_client("https://api.reporails.com/", api_key="rr_k", tier="free").diagnose_request("a/b")
+    assert url == "https://api.reporails.com/v1/diagnose"
     assert headers["Authorization"] == "Bearer rr_k"
     assert headers["Content-Type"] == "a/b"
 
@@ -972,7 +998,6 @@ def test_diagnose_request_sends_bearer_key_to_v1(monkeypatch: pytest.MonkeyPatch
 @pytest.mark.subsys_api
 def test_diagnose_request_without_key_sends_no_authorization(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("AILS_DEV_MODE", raising=False)
-    monkeypatch.setattr(api_client_mod, "diagnostics_server_api_key", lambda: "")
     _, headers = ails_client("https://x.example", tier="free").diagnose_request("a/b")
     assert "Authorization" not in headers
 
@@ -994,16 +1019,57 @@ def test_diagnose_request_dev_mode_uses_tier_header(monkeypatch: pytest.MonkeyPa
     [
         ("https://api.reporails.com", True),
         ("http://localhost:8001", True),
-        ("http://127.0.0.1:8001", True),
+        ("http://127.0.0.1:8787", True),
+        ("http://127.0.0.2:9000", False),
         ("https://staging.example.com", False),
         ("https://localhost.evil.example", False),
         ("https://evil.example/localhost", False),
     ],
 )
-def test_stored_key_goes_only_to_the_default_or_a_loopback_server(
+def test_the_request_carries_the_environment_key_or_stops_naming_the_server(
     monkeypatch: pytest.MonkeyPatch, server: str, sent: bool
 ) -> None:
+    """`AILS_API_KEY` counts as a reporails.com key: a request that may not carry it is not built."""
     monkeypatch.delenv("AILS_DEV_MODE", raising=False)
     monkeypatch.setenv("AILS_API_KEY", "rr_stored")
-    _, headers = ails_client(server).diagnose_request("a/b")
-    assert ("Authorization" in headers) is sent
+    credential = RunContext().credential()
+    for surface in (None, "mcp"):
+        client = ails_client(server, credential=credential)
+        if sent:
+            _, headers = client.diagnose_request("a/b", surface)
+            assert headers["Authorization"] == "Bearer rr_stored"
+            continue
+        with pytest.raises(CredentialNotSentError) as raised:
+            client.diagnose_request("a/b", surface)
+        assert raised.value.destination.startswith(server.split("/", 3)[0] + "//")
+        assert "AILS_API_KEY" in str(raised.value)
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_api
+def test_a_lint_to_a_server_the_key_may_not_reach_sends_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The lint answers `credential_not_sent` naming the server, and no request is made."""
+    from unittest.mock import patch
+
+    monkeypatch.delenv("AILS_DEV_MODE", raising=False)
+    monkeypatch.setenv("AILS_API_KEY", "rr_stored")
+    client = ails_client("https://staging.example.com", credential=RunContext().credential())
+    with (
+        patch("reporails_cli.core.platform.adapters.api_client.project_payload", return_value=_payload_with_file()),
+        patch("httpx.post") as post,
+    ):
+        response = client.lint(_make_map(), anchors=_ANCHORS)
+    assert response.funnel_error is not None and response.funnel_error.error == "credential_not_sent"
+    assert "https://staging.example.com" in response.funnel_error.message
+    post.assert_not_called()
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_api
+def test_dev_mode_sends_no_key_and_asks_no_owner(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Dev mode names its own tier and never offers the credential, so no server is refused for it."""
+    monkeypatch.setenv("AILS_DEV_MODE", "1")
+    monkeypatch.setenv("AILS_API_KEY", "rr_stored")
+    client = ails_client("https://staging.example.com", credential=RunContext().credential())
+    _, headers = client.diagnose_request("a/b")
+    assert "Authorization" not in headers

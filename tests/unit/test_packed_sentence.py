@@ -37,7 +37,7 @@ def _atom(line: int, text: str, charge_value: int = 1, fmt: str = "prose", kind:
 
 
 def _packed(atoms: list[Atom]) -> list[tuple[int, str]]:
-    return [(f.line, f.message) for f in run_client_checks(_map(atoms)) if f.rule == RULE]
+    return [(f.line, f.message) for f in run_client_checks(_map(atoms).atoms_by_file) if f.rule == RULE]
 
 
 @pytest.mark.unit

@@ -4,12 +4,15 @@ hand on, as numbers, names and paths."""
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from functools import cached_property
 from pathlib import Path
+from types import MappingProxyType
 from typing import NamedTuple
 
 from reporails_cli.core.platform.dto.events import EventRecord, HarnessEntry, HarnessKind
 from reporails_cli.core.platform.dto.mcp import McpDeclaration
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.dto.transcript import SummarySpan
 from reporails_cli.core.platform.dto.workflows import WorkflowAgent, WorkflowRefused, WorkflowRun, WorkflowStatus
 from reporails_cli.core.platform.dto.xray import AdapterVocabulary
@@ -32,10 +35,12 @@ from reporails_cli.core.platform.dto.xray_sources import FindingTally, SourceEnt
 @dataclass(frozen=True)
 class Frame:
     """What a derivation reads beside the records: the session's first time, the project, its findings and the
-    files a run name can stand for, the agent definition files and whether the session is still going."""
+    files a run name can stand for, the agent definition files, whether the session is still going, the home folder and
+    how a `~` path is written out."""
 
     t0: float
-    root: Path
+    # The project root and the user's home folder, which a path is named against.
+    anchors: PathAnchors
     findings: Mapping[str, FindingTally]
     # Absolute path of the skill or command file each run name stands for.
     runnable: Mapping[str, str]
@@ -43,6 +48,8 @@ class Frame:
     agent_files: Mapping[str, int]
     # Whether the session's transcript was written recently enough that the session is still going.
     live: bool
+    # How a leading `~` of a path is written out.
+    expand_user: Callable[[str], str]
     # The MCP servers the configuration declares, and the entries `~/.claude.json` turns off for the project.
     mcp: tuple[McpDeclaration, ...] = ()
     mcp_off: frozenset[str] = frozenset()
@@ -126,19 +133,33 @@ class HarnessSlot:
 
 @dataclass(frozen=True)
 class SourceTable:
-    """The sources in listing order, with the lookups from a file path or a skill or command name to its id and the
-    kinds whose loads the session does not record."""
+    """The sources in listing order, with the lookups from a file path or a skill or command name to its id, from an
+    id to its source (the first of the listing when two share it) and the kinds whose loads the session does not
+    record."""
 
     entries: tuple[SourceEntry, ...]
     root: Path
+    expand_user: Callable[[str], str]
     by_real: Mapping[str, str]
     by_run: Mapping[str, str]
     # The kinds whose loads the session records nowhere: nothing can be said of whether a source of one loaded.
     unrecorded: frozenset[SourceKind] = frozenset()
 
+    @cached_property
+    def by_id(self) -> Mapping[str, SourceEntry]:
+        """Each source by its id, read from `entries`; when two share one, the first of the listing."""
+        by_id: dict[str, SourceEntry] = {}
+        for entry in self.entries:
+            by_id.setdefault(entry.id, entry)
+        return MappingProxyType(by_id)
+
+    def with_entries(self, entries: tuple[SourceEntry, ...]) -> SourceTable:
+        """This table over other entries; the id lookup follows them."""
+        return replace(self, entries=entries)
+
     def get(self, source_id: str) -> SourceEntry | None:
         """The source with id `source_id`, or None when the session has none."""
-        return next((entry for entry in self.entries if entry.id == source_id), None)
+        return self.by_id.get(source_id)
 
 
 @dataclass(frozen=True)

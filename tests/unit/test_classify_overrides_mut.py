@@ -75,7 +75,7 @@ def test_generic_scanning_off_by_default(tmp_path: Path) -> None:
     )
     # No generic_scanning arg -> default False -> the linked notes.md is NOT
     # pulled in as a generic file. `False -> True` would add it.
-    result = classify_files(tmp_path, [claude, notes], [ft])
+    result = classify_files(tmp_path, [claude, notes], [ft], RunContext())
     assert len(result) == 1
     assert all(cf.file_type != "generic" for cf in result)
 
@@ -90,6 +90,6 @@ def test_substring_freeform_format_is_not_freeform(tmp_path: Path) -> None:
     # guards the list branch; `and`->`or` makes `"freeform" in "xfreeform"`
     # fire and wrongly detect content_format.
     ft = FileTypeDeclaration(name="main", patterns=("CLAUDE.md",), properties={"format": "xfreeform"})
-    result = classify_files(tmp_path, [md], [ft])
+    result = classify_files(tmp_path, [md], [ft], RunContext())
     assert len(result) == 1
     assert "content_format" not in result[0].properties

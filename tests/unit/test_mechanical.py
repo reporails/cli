@@ -51,13 +51,13 @@ class TestFileExists:
     @pytest.mark.subsys_lint
     def test_file_found(self, tmp_path: Path) -> None:
         (tmp_path / "CLAUDE.md").write_text("# Hello")
-        result = file_exists(tmp_path, with_run_exclusions(tmp_path, {}), _cf(tmp_path, "CLAUDE.md"))
+        result = file_exists(RunContext(), tmp_path, with_run_exclusions(tmp_path, {}), _cf(tmp_path, "CLAUDE.md"))
         assert result.passed
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_file_not_found(self, tmp_path: Path) -> None:
-        result = file_exists(tmp_path, with_run_exclusions(tmp_path, {}), _cf(tmp_path, "CLAUDE.md"))
+        result = file_exists(RunContext(), tmp_path, with_run_exclusions(tmp_path, {}), _cf(tmp_path, "CLAUDE.md"))
         assert not result.passed
 
 
@@ -66,13 +66,13 @@ class TestDirectoryExists:
     @pytest.mark.subsys_lint
     def test_exists(self, tmp_path: Path) -> None:
         (tmp_path / ".claude" / "rules").mkdir(parents=True)
-        result = directory_exists(tmp_path, with_run_exclusions(tmp_path, {"path": ".claude/rules"}), [])
+        result = directory_exists(RunContext(), tmp_path, with_run_exclusions(tmp_path, {"path": ".claude/rules"}), [])
         assert result.passed
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_missing(self, tmp_path: Path) -> None:
-        result = directory_exists(tmp_path, with_run_exclusions(tmp_path, {"path": ".claude/rules"}), [])
+        result = directory_exists(RunContext(), tmp_path, with_run_exclusions(tmp_path, {"path": ".claude/rules"}), [])
         assert not result.passed
 
 
@@ -88,7 +88,9 @@ class TestDirectoryContains:
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_missing_directory_fails(self, tmp_path: Path) -> None:
-        result = directory_contains(tmp_path, with_run_exclusions(tmp_path, {"path": "rules", "min": 1}), [])
+        result = directory_contains(
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"path": "rules", "min": 1}), []
+        )
         assert not result.passed  # kills `passed=False -> True` on the not-found branch
 
     @pytest.mark.unit
@@ -99,7 +101,7 @@ class TestDirectoryContains:
         (d / "a.md").write_text("x")
         (d / "b.md").write_text("y")
         result = directory_contains(
-            tmp_path, with_run_exclusions(tmp_path, {"path": "rules", "pattern": "*.md", "min": 2}), []
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"path": "rules", "pattern": "*.md", "min": 2}), []
         )
         assert result.passed  # kills `passed=True -> False` on the satisfied branch
 
@@ -110,7 +112,7 @@ class TestDirectoryContains:
         d.mkdir()
         (d / "a.md").write_text("x")
         result = directory_contains(
-            tmp_path, with_run_exclusions(tmp_path, {"path": "rules", "pattern": "*.md", "min": 2}), []
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"path": "rules", "pattern": "*.md", "min": 2}), []
         )
         assert not result.passed  # kills `passed=False -> True` on the too-few branch
 
@@ -121,7 +123,7 @@ class TestDirectoryContains:
         d.mkdir()
         (d / "a.md").write_text("x")
         result = directory_contains(
-            tmp_path, with_run_exclusions(tmp_path, {"path": "rules", "pattern": "*.md", "min": 1}), []
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"path": "rules", "pattern": "*.md", "min": 1}), []
         )
         assert result.passed  # kills the off-by-one `len(matches) >= min_count -> >`
 
@@ -144,7 +146,7 @@ class TestFileCountBounds:
     @pytest.mark.subsys_lint
     def test_count_at_min_boundary_passes(self, tmp_path: Path) -> None:
         result = file_count(
-            tmp_path, with_run_exclusions(tmp_path, {"min": 2, "max": 5}), self._two_real_files(tmp_path)
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"min": 2, "max": 5}), self._two_real_files(tmp_path)
         )
         assert result.passed  # kills `min_count <= count -> <`
 
@@ -152,7 +154,7 @@ class TestFileCountBounds:
     @pytest.mark.subsys_lint
     def test_count_at_max_boundary_passes(self, tmp_path: Path) -> None:
         result = file_count(
-            tmp_path, with_run_exclusions(tmp_path, {"min": 1, "max": 2}), self._two_real_files(tmp_path)
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"min": 1, "max": 2}), self._two_real_files(tmp_path)
         )
         assert result.passed  # kills `count <= max_count -> <`
 
@@ -160,7 +162,7 @@ class TestFileCountBounds:
     @pytest.mark.subsys_lint
     def test_below_min_fails(self, tmp_path: Path) -> None:
         result = file_count(
-            tmp_path, with_run_exclusions(tmp_path, {"min": 3, "max": 5}), self._two_real_files(tmp_path)
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"min": 3, "max": 5}), self._two_real_files(tmp_path)
         )
         assert not result.passed  # kills `passed=True -> False` when out of bounds
 
@@ -170,13 +172,13 @@ class TestGitTracked:
     @pytest.mark.subsys_lint
     def test_git_dir_present(self, tmp_path: Path) -> None:
         (tmp_path / ".git").mkdir()
-        result = git_tracked(tmp_path, with_run_exclusions(tmp_path, {}), [])
+        result = git_tracked(RunContext(), tmp_path, with_run_exclusions(tmp_path, {}), [])
         assert result.passed
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_no_git(self, tmp_path: Path) -> None:
-        result = git_tracked(tmp_path, with_run_exclusions(tmp_path, {}), [])
+        result = git_tracked(RunContext(), tmp_path, with_run_exclusions(tmp_path, {}), [])
         assert not result.passed
 
 
@@ -185,14 +187,18 @@ class TestLineCount:
     @pytest.mark.subsys_lint
     def test_within_bounds(self, tmp_path: Path) -> None:
         (tmp_path / "CLAUDE.md").write_text("line1\nline2\nline3\n")
-        result = line_count(tmp_path, with_run_exclusions(tmp_path, {"max": 10}), _cf(tmp_path, "CLAUDE.md"))
+        result = line_count(
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"max": 10}), _cf(tmp_path, "CLAUDE.md")
+        )
         assert result.passed
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_exceeds_max(self, tmp_path: Path) -> None:
         (tmp_path / "CLAUDE.md").write_text("\n".join(f"line{i}" for i in range(50)))
-        result = line_count(tmp_path, with_run_exclusions(tmp_path, {"max": 10}), _cf(tmp_path, "CLAUDE.md"))
+        result = line_count(
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"max": 10}), _cf(tmp_path, "CLAUDE.md")
+        )
         assert not result.passed
         assert result.location == "CLAUDE.md:0"
 
@@ -202,14 +208,18 @@ class TestByteSize:
     @pytest.mark.subsys_lint
     def test_within_bounds(self, tmp_path: Path) -> None:
         (tmp_path / "CLAUDE.md").write_text("small")
-        result = byte_size(tmp_path, with_run_exclusions(tmp_path, {"max": 1000}), _cf(tmp_path, "CLAUDE.md"))
+        result = byte_size(
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"max": 1000}), _cf(tmp_path, "CLAUDE.md")
+        )
         assert result.passed
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_exceeds_max(self, tmp_path: Path) -> None:
         (tmp_path / "CLAUDE.md").write_text("x" * 1000)
-        result = byte_size(tmp_path, with_run_exclusions(tmp_path, {"max": 100}), _cf(tmp_path, "CLAUDE.md"))
+        result = byte_size(
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"max": 100}), _cf(tmp_path, "CLAUDE.md")
+        )
         assert not result.passed
         assert result.location == "CLAUDE.md:0"
 
@@ -220,7 +230,7 @@ class TestContentAbsent:
     def test_pattern_absent(self, tmp_path: Path) -> None:
         (tmp_path / "CLAUDE.md").write_text("# Hello")
         result = content_absent(
-            tmp_path, with_run_exclusions(tmp_path, {"pattern": "FORBIDDEN"}), _cf(tmp_path, "CLAUDE.md")
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"pattern": "FORBIDDEN"}), _cf(tmp_path, "CLAUDE.md")
         )
         assert result.passed
 
@@ -229,7 +239,7 @@ class TestContentAbsent:
     def test_pattern_present(self, tmp_path: Path) -> None:
         (tmp_path / "CLAUDE.md").write_text("# FORBIDDEN content here")
         result = content_absent(
-            tmp_path, with_run_exclusions(tmp_path, {"pattern": "FORBIDDEN"}), _cf(tmp_path, "CLAUDE.md")
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"pattern": "FORBIDDEN"}), _cf(tmp_path, "CLAUDE.md")
         )
         assert not result.passed
 
@@ -238,7 +248,7 @@ class TestContentAbsent:
     def test_invalid_regex_returns_failure(self, tmp_path: Path) -> None:
         (tmp_path / "CLAUDE.md").write_text("# Hello")
         result = content_absent(
-            tmp_path, with_run_exclusions(tmp_path, {"pattern": "[invalid"}), _cf(tmp_path, "CLAUDE.md")
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"pattern": "[invalid"}), _cf(tmp_path, "CLAUDE.md")
         )
         assert not result.passed
         assert "invalid regex" in result.message
@@ -260,7 +270,9 @@ class TestContentAbsentMultiFile:
             ("CLAUDE.md", "main"),
             (".claude/rules/bad.md", "rules"),
         )
-        result = content_absent(tmp_path, with_run_exclusions(tmp_path, {"pattern": "FORBIDDEN"}), classified)
+        result = content_absent(
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"pattern": "FORBIDDEN"}), classified
+        )
         assert not result.passed
         assert "bad.md" in result.message
 
@@ -277,7 +289,9 @@ class TestContentAbsentMultiFile:
             ("CLAUDE.md", "main"),
             (".claude/rules/also_clean.md", "rules"),
         )
-        result = content_absent(tmp_path, with_run_exclusions(tmp_path, {"pattern": "FORBIDDEN"}), classified)
+        result = content_absent(
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"pattern": "FORBIDDEN"}), classified
+        )
         assert result.passed
 
     @pytest.mark.unit
@@ -293,7 +307,9 @@ class TestContentAbsentMultiFile:
             ("CLAUDE.md", "main"),
             (".claude/rules/also_bad.md", "rules"),
         )
-        result = content_absent(tmp_path, with_run_exclusions(tmp_path, {"pattern": "FORBIDDEN"}), classified)
+        result = content_absent(
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"pattern": "FORBIDDEN"}), classified
+        )
         assert not result.passed
         assert "CLAUDE.md" in result.message
 
@@ -310,7 +326,9 @@ class TestContentAbsentMultiFile:
             ("CLAUDE.md", "main"),
             (".claude/rules/risky.md", "rules"),
         )
-        result = content_absent(tmp_path, with_run_exclusions(tmp_path, {"pattern": r"api_key\s*=\s*\S+"}), classified)
+        result = content_absent(
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"pattern": r"api_key\s*=\s*\S+"}), classified
+        )
         assert not result.passed
         assert "risky.md" in result.message
 
@@ -321,7 +339,9 @@ class TestContentAbsentMultiFile:
         (tmp_path / "CLAUDE.md").write_text("")
         (tmp_path / "AGENTS.md").write_text("")
         classified = _cf(tmp_path, "CLAUDE.md", "AGENTS.md")
-        result = content_absent(tmp_path, with_run_exclusions(tmp_path, {"pattern": "anything"}), classified)
+        result = content_absent(
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"pattern": "anything"}), classified
+        )
         assert result.passed
 
 
@@ -338,7 +358,7 @@ class TestRunMechanicalChecks:
             match=FileMatch(),
             checks=[
                 Check(
-                    id=f"{rule_id}:check:0001",
+                    id=f"{rule_id.replace(':', '.')}.check",
                     type="mechanical",
                     check=check_name,
                     args=args,
@@ -353,7 +373,11 @@ class TestRunMechanicalChecks:
         rules = {"CORE:S:0001": self._rule("CORE:S:0001", "file_exists")}
         classified = _cf(tmp_path, "CLAUDE.md")
         violations = run_mechanical_checks(
-            rules, tmp_path, classified, exclusions=load_run_exclusions(RunContext(), tmp_path)
+            RunContext(),
+            rules,
+            tmp_path,
+            classified,
+            exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
         )
         assert len(violations) == 0
 
@@ -363,18 +387,28 @@ class TestRunMechanicalChecks:
         rules = {"CORE:S:0001": self._rule("CORE:S:0001", "file_exists")}
         classified = _cf(tmp_path, "CLAUDE.md")
         violations = run_mechanical_checks(
-            rules, tmp_path, classified, exclusions=load_run_exclusions(RunContext(), tmp_path)
+            RunContext(),
+            rules,
+            tmp_path,
+            classified,
+            exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
         )
         assert len(violations) == 1
         assert violations[0].rule_id == "CORE:S:0001"
         assert violations[0].severity == Severity.CRITICAL
-        assert violations[0].check_id == "CORE:S:0001:check:0001"
+        assert violations[0].check_id == "CORE.S.0001.check"
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_unknown_check_skipped(self, tmp_path: Path) -> None:
         rules = {"CORE:S:0001": self._rule("CORE:S:0001", "nonexistent_check")}
-        violations = run_mechanical_checks(rules, tmp_path, [], exclusions=load_run_exclusions(RunContext(), tmp_path))
+        violations = run_mechanical_checks(
+            RunContext(),
+            rules,
+            tmp_path,
+            [],
+            exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
+        )
         assert len(violations) == 0
 
     @pytest.mark.unit
@@ -388,7 +422,11 @@ class TestRunMechanicalChecks:
         }
         classified = _cf(tmp_path, "CLAUDE.md")
         violations = run_mechanical_checks(
-            rules, tmp_path, classified, exclusions=load_run_exclusions(RunContext(), tmp_path)
+            RunContext(),
+            rules,
+            tmp_path,
+            classified,
+            exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
         )
         assert len(violations) == 1
         assert violations[0].rule_id == "CORE:S:0004"
@@ -408,7 +446,11 @@ class TestRunMechanicalChecks:
             (".claude/rules/big.md", "rules"),
         )
         violations = run_mechanical_checks(
-            rules, tmp_path, classified, exclusions=load_run_exclusions(RunContext(), tmp_path)
+            RunContext(),
+            rules,
+            tmp_path,
+            classified,
+            exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
         )
         assert len(violations) == 1
         assert violations[0].location == ".claude/rules/big.md:0"
@@ -434,7 +476,7 @@ class TestSkillEntrypointPresent:
         self._make_skill(tmp_path, "alpha")
         self._make_skill(tmp_path, "beta")
         classified = _cf(tmp_path, ".claude/skills/alpha/SKILL.md", ".claude/skills/beta/SKILL.md", file_type="skills")
-        result = skill_entrypoint_present(tmp_path, with_run_exclusions(tmp_path, {}), classified)
+        result = skill_entrypoint_present(RunContext(), tmp_path, with_run_exclusions(tmp_path, {}), classified)
         assert result.passed
 
     @pytest.mark.unit
@@ -450,7 +492,7 @@ class TestSkillEntrypointPresent:
         (tmp_path / ".claude" / "skills" / "nofile").mkdir()
         args = {"_exclusions": parse_run_exclusions(tmp_path, left_out, ())}
         result = skill_entrypoint_present(
-            tmp_path, with_run_exclusions(tmp_path, args), self._classified_alpha(tmp_path)
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, args), self._classified_alpha(tmp_path)
         )
         assert result.passed is not listed
         assert ("nofile" in result.message) is listed
@@ -464,7 +506,7 @@ class TestSkillEntrypointPresent:
         (broken / "notes.md").write_text("no entry point here\n")
         # Only the real skill is discovered/classified; the broken sibling is found by enumeration.
         classified = self._classified_alpha(tmp_path)
-        result = skill_entrypoint_present(tmp_path, with_run_exclusions(tmp_path, {}), classified)
+        result = skill_entrypoint_present(RunContext(), tmp_path, with_run_exclusions(tmp_path, {}), classified)
         assert not result.passed
         assert ".claude/skills/broken" in result.message
         assert result.location == ".claude/skills/broken:0"
@@ -472,7 +514,7 @@ class TestSkillEntrypointPresent:
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_no_skill_files_passes_vacuously(self, tmp_path: Path) -> None:
-        result = skill_entrypoint_present(tmp_path, with_run_exclusions(tmp_path, {}), [])
+        result = skill_entrypoint_present(RunContext(), tmp_path, with_run_exclusions(tmp_path, {}), [])
         assert result.passed
 
     @pytest.mark.unit
@@ -504,7 +546,12 @@ class TestSkillEntrypointPresent:
         assert (
             len(
                 run_mechanical_checks(
-                    rules, tmp_path, classified, scoped=False, exclusions=load_run_exclusions(RunContext(), tmp_path)
+                    RunContext(),
+                    rules,
+                    tmp_path,
+                    classified,
+                    scoped=False,
+                    exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
                 )
             )
             == 1
@@ -512,7 +559,12 @@ class TestSkillEntrypointPresent:
         assert (
             len(
                 run_mechanical_checks(
-                    rules, tmp_path, classified, scoped=True, exclusions=load_run_exclusions(RunContext(), tmp_path)
+                    RunContext(),
+                    rules,
+                    tmp_path,
+                    classified,
+                    scoped=True,
+                    exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
                 )
             )
             == 0
@@ -532,7 +584,7 @@ class TestScopedProjectChecks:
             match=FileMatch(),
             checks=[
                 Check(
-                    id=f"{rule_id}:check:0001",
+                    id=f"{rule_id.replace(':', '.')}.check",
                     type="mechanical",
                     check=check_name,
                     args=args,
@@ -550,7 +602,12 @@ class TestScopedProjectChecks:
         assert (
             len(
                 run_mechanical_checks(
-                    rules, tmp_path, classified, scoped=False, exclusions=load_run_exclusions(RunContext(), tmp_path)
+                    RunContext(),
+                    rules,
+                    tmp_path,
+                    classified,
+                    scoped=False,
+                    exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
                 )
             )
             == 1
@@ -558,7 +615,12 @@ class TestScopedProjectChecks:
         assert (
             len(
                 run_mechanical_checks(
-                    rules, tmp_path, classified, scoped=True, exclusions=load_run_exclusions(RunContext(), tmp_path)
+                    RunContext(),
+                    rules,
+                    tmp_path,
+                    classified,
+                    scoped=True,
+                    exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
                 )
             )
             == 0
@@ -573,7 +635,12 @@ class TestScopedProjectChecks:
         assert (
             len(
                 run_mechanical_checks(
-                    rules, tmp_path, classified, scoped=True, exclusions=load_run_exclusions(RunContext(), tmp_path)
+                    RunContext(),
+                    rules,
+                    tmp_path,
+                    classified,
+                    scoped=True,
+                    exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
                 )
             )
             == 1
@@ -581,12 +648,13 @@ class TestScopedProjectChecks:
         assert (
             len(
                 run_mechanical_checks(
+                    RunContext(),
                     rules,
                     tmp_path,
                     classified,
                     scoped=True,
                     project_checks="defer",
-                    exclusions=load_run_exclusions(RunContext(), tmp_path),
+                    exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
                 )
             )
             == 0
@@ -594,12 +662,13 @@ class TestScopedProjectChecks:
         assert (
             len(
                 run_mechanical_checks(
+                    RunContext(),
                     rules,
                     tmp_path,
                     classified,
                     scoped=True,
                     project_checks="only",
-                    exclusions=load_run_exclusions(RunContext(), tmp_path),
+                    exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
                 )
             )
             == 1
@@ -614,7 +683,12 @@ class TestScopedProjectChecks:
         assert (
             len(
                 run_mechanical_checks(
-                    rules, tmp_path, classified, scoped=False, exclusions=load_run_exclusions(RunContext(), tmp_path)
+                    RunContext(),
+                    rules,
+                    tmp_path,
+                    classified,
+                    scoped=False,
+                    exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
                 )
             )
             == 1
@@ -622,7 +696,12 @@ class TestScopedProjectChecks:
         assert (
             len(
                 run_mechanical_checks(
-                    rules, tmp_path, classified, scoped=True, exclusions=load_run_exclusions(RunContext(), tmp_path)
+                    RunContext(),
+                    rules,
+                    tmp_path,
+                    classified,
+                    scoped=True,
+                    exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
                 )
             )
             == 0
@@ -643,7 +722,12 @@ class TestScopedProjectChecks:
         assert (
             len(
                 run_mechanical_checks(
-                    rules, tmp_path, classified, scoped=False, exclusions=load_run_exclusions(RunContext(), tmp_path)
+                    RunContext(),
+                    rules,
+                    tmp_path,
+                    classified,
+                    scoped=False,
+                    exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
                 )
             )
             == 0
@@ -661,7 +745,12 @@ class TestScopedProjectChecks:
         assert (
             len(
                 run_mechanical_checks(
-                    rules, tmp_path, classified, scoped=False, exclusions=load_run_exclusions(RunContext(), tmp_path)
+                    RunContext(),
+                    rules,
+                    tmp_path,
+                    classified,
+                    scoped=False,
+                    exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
                 )
             )
             == 1
@@ -679,7 +768,12 @@ class TestScopedProjectChecks:
         assert (
             len(
                 run_mechanical_checks(
-                    rules, tmp_path, classified, scoped=False, exclusions=load_run_exclusions(RunContext(), tmp_path)
+                    RunContext(),
+                    rules,
+                    tmp_path,
+                    classified,
+                    scoped=False,
+                    exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
                 )
             )
             == 0
@@ -696,7 +790,12 @@ class TestScopedProjectChecks:
         assert (
             len(
                 run_mechanical_checks(
-                    rules, tmp_path, classified, scoped=False, exclusions=load_run_exclusions(RunContext(), tmp_path)
+                    RunContext(),
+                    rules,
+                    tmp_path,
+                    classified,
+                    scoped=False,
+                    exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
                 )
             )
             == 0
@@ -711,7 +810,12 @@ class TestScopedProjectChecks:
         assert (
             len(
                 run_mechanical_checks(
-                    rules, tmp_path, classified, scoped=True, exclusions=load_run_exclusions(RunContext(), tmp_path)
+                    RunContext(),
+                    rules,
+                    tmp_path,
+                    classified,
+                    scoped=True,
+                    exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
                 )
             )
             == 1
@@ -764,14 +868,18 @@ class TestTypeSafetyInChecks:
     @pytest.mark.subsys_lint
     def test_byte_size_string_max(self, tmp_path: Path) -> None:
         (tmp_path / "CLAUDE.md").write_text("short")
-        result = byte_size(tmp_path, with_run_exclusions(tmp_path, {"max": "100"}), _cf(tmp_path, "CLAUDE.md"))
+        result = byte_size(
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"max": "100"}), _cf(tmp_path, "CLAUDE.md")
+        )
         assert result.passed
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_byte_size_invalid_max(self, tmp_path: Path) -> None:
         (tmp_path / "CLAUDE.md").write_text("short")
-        result = byte_size(tmp_path, with_run_exclusions(tmp_path, {"max": "invalid"}), _cf(tmp_path, "CLAUDE.md"))
+        result = byte_size(
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"max": "invalid"}), _cf(tmp_path, "CLAUDE.md")
+        )
         # invalid → float("inf"), so any file passes
         assert result.passed
 
@@ -779,14 +887,18 @@ class TestTypeSafetyInChecks:
     @pytest.mark.subsys_lint
     def test_line_count_string_max(self, tmp_path: Path) -> None:
         (tmp_path / "CLAUDE.md").write_text("line1\nline2\n")
-        result = line_count(tmp_path, with_run_exclusions(tmp_path, {"max": "100"}), _cf(tmp_path, "CLAUDE.md"))
+        result = line_count(
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"max": "100"}), _cf(tmp_path, "CLAUDE.md")
+        )
         assert result.passed
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_line_count_invalid_max(self, tmp_path: Path) -> None:
         (tmp_path / "CLAUDE.md").write_text("line1\nline2\n")
-        result = line_count(tmp_path, with_run_exclusions(tmp_path, {"max": "invalid"}), _cf(tmp_path, "CLAUDE.md"))
+        result = line_count(
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"max": "invalid"}), _cf(tmp_path, "CLAUDE.md")
+        )
         assert result.passed
 
 
@@ -812,7 +924,7 @@ class TestResolveLocationMainFile:
             (".claude/skills/integrations/SKILL.md", "skills"),
             ("CLAUDE.md", "main"),
         )
-        assert resolve_location(rule, classified) == "CLAUDE.md:0"
+        assert resolve_location(RunContext().home().anchors(tmp_path), rule.match, classified) == "CLAUDE.md:0"
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -823,7 +935,7 @@ class TestResolveLocationMainFile:
             (".claude/skills/SKILL.md", "skills"),
             ("CLAUDE.md", "main"),
         )
-        assert resolve_location(rule, classified) == "CLAUDE.md:0"
+        assert resolve_location(RunContext().home().anchors(tmp_path), rule.match, classified) == "CLAUDE.md:0"
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -834,15 +946,17 @@ class TestResolveLocationMainFile:
             (".claude/skills/SKILL.md", "skills"),
             (".claude/rules/foo.md", "rules"),
         )
-        # No main type — falls back to first classified file
-        assert resolve_location(rule, classified) == "SKILL.md:0"
+        # No main type — falls back to the first classified file under the project
+        assert resolve_location(RunContext().home().anchors(tmp_path), rule.match, classified) == (
+            ".claude/skills/SKILL.md:0"
+        )
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_no_match_returns_dot(self) -> None:
         rule = self._rule_with_match(None)
         classified = _cf(Path("/tmp"), "CLAUDE.md")
-        assert resolve_location(rule, classified) == ".:0"
+        assert resolve_location(RunContext().home().anchors(Path("/tmp")), rule.match, classified) == ".:0"
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -853,7 +967,9 @@ class TestResolveLocationMainFile:
             (".claude/settings.json", "config"),
             ("CLAUDE.md", "main"),
         )
-        assert resolve_location(rule, classified) == "settings.json:0"
+        assert resolve_location(RunContext().home().anchors(tmp_path), rule.match, classified) == (
+            ".claude/settings.json:0"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -866,32 +982,38 @@ class TestCountAtMost:
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_within_threshold(self, tmp_path: Path) -> None:
-        result = count_at_most(tmp_path, with_run_exclusions(tmp_path, {"threshold": 3, "items": ["a", "b"]}), [])
+        result = count_at_most(
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"threshold": 3, "items": ["a", "b"]}), []
+        )
         assert result.passed
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_at_threshold(self, tmp_path: Path) -> None:
-        result = count_at_most(tmp_path, with_run_exclusions(tmp_path, {"threshold": 2, "items": ["a", "b"]}), [])
+        result = count_at_most(
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"threshold": 2, "items": ["a", "b"]}), []
+        )
         assert result.passed
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_exceeds_threshold(self, tmp_path: Path) -> None:
-        result = count_at_most(tmp_path, with_run_exclusions(tmp_path, {"threshold": 1, "items": ["a", "b", "c"]}), [])
+        result = count_at_most(
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"threshold": 1, "items": ["a", "b", "c"]}), []
+        )
         assert not result.passed
         assert "exceeds" in result.message
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_empty_list_passes(self, tmp_path: Path) -> None:
-        result = count_at_most(tmp_path, with_run_exclusions(tmp_path, {"threshold": 0}), [])
+        result = count_at_most(RunContext(), tmp_path, with_run_exclusions(tmp_path, {"threshold": 0}), [])
         assert result.passed
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_default_threshold_zero(self, tmp_path: Path) -> None:
-        result = count_at_most(tmp_path, with_run_exclusions(tmp_path, {"items": ["a"]}), [])
+        result = count_at_most(RunContext(), tmp_path, with_run_exclusions(tmp_path, {"items": ["a"]}), [])
         assert not result.passed
 
 
@@ -899,32 +1021,38 @@ class TestCountAtLeast:
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_meets_minimum(self, tmp_path: Path) -> None:
-        result = count_at_least(tmp_path, with_run_exclusions(tmp_path, {"threshold": 2, "items": ["a", "b", "c"]}), [])
+        result = count_at_least(
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"threshold": 2, "items": ["a", "b", "c"]}), []
+        )
         assert result.passed
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_at_minimum(self, tmp_path: Path) -> None:
-        result = count_at_least(tmp_path, with_run_exclusions(tmp_path, {"threshold": 2, "items": ["a", "b"]}), [])
+        result = count_at_least(
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"threshold": 2, "items": ["a", "b"]}), []
+        )
         assert result.passed
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_below_minimum(self, tmp_path: Path) -> None:
-        result = count_at_least(tmp_path, with_run_exclusions(tmp_path, {"threshold": 3, "items": ["a"]}), [])
+        result = count_at_least(
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"threshold": 3, "items": ["a"]}), []
+        )
         assert not result.passed
         assert "below" in result.message
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_empty_list_fails_default(self, tmp_path: Path) -> None:
-        result = count_at_least(tmp_path, with_run_exclusions(tmp_path, {}), [])
+        result = count_at_least(RunContext(), tmp_path, with_run_exclusions(tmp_path, {}), [])
         assert not result.passed
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_default_threshold_one(self, tmp_path: Path) -> None:
-        result = count_at_least(tmp_path, with_run_exclusions(tmp_path, {"items": ["a"]}), [])
+        result = count_at_least(RunContext(), tmp_path, with_run_exclusions(tmp_path, {"items": ["a"]}), [])
         assert result.passed
 
 
@@ -933,21 +1061,21 @@ class TestExtractImports:
     @pytest.mark.subsys_lint
     def test_inline_code_decorator_not_an_import(self, tmp_path: Path) -> None:
         (tmp_path / "rules.md").write_text("Use `@pytest.mark.parametrize` when cases share the same shape.\n")
-        result = extract_imports(tmp_path, with_run_exclusions(tmp_path, {}), _cf(tmp_path, "rules.md"))
+        result = extract_imports(RunContext(), tmp_path, with_run_exclusions(tmp_path, {}), _cf(tmp_path, "rules.md"))
         assert (result.annotations or {}).get("discovered_imports", []) == []
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_real_path_import_detected(self, tmp_path: Path) -> None:
         (tmp_path / "rules.md").write_text("See @docs/guide.md and @README for setup.\n")
-        result = extract_imports(tmp_path, with_run_exclusions(tmp_path, {}), _cf(tmp_path, "rules.md"))
+        result = extract_imports(RunContext(), tmp_path, with_run_exclusions(tmp_path, {}), _cf(tmp_path, "rules.md"))
         assert result.annotations["discovered_imports"] == ["rules.md::docs/guide.md::1", "rules.md::README::1"]
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_email_not_an_import(self, tmp_path: Path) -> None:
         (tmp_path / "rules.md").write_text("Contact me@example.com for access.\n")
-        result = extract_imports(tmp_path, with_run_exclusions(tmp_path, {}), _cf(tmp_path, "rules.md"))
+        result = extract_imports(RunContext(), tmp_path, with_run_exclusions(tmp_path, {}), _cf(tmp_path, "rules.md"))
         assert (result.annotations or {}).get("discovered_imports", []) == []
 
 
@@ -959,7 +1087,7 @@ class TestCheckImportTargetsExist:
         (tmp_path / "config.md").write_text("# Config")
         entries = ["CLAUDE.md::rules.md::1", "CLAUDE.md::config.md::2"]
         result = check_import_targets_exist(
-            tmp_path, with_run_exclusions(tmp_path, {"discovered_imports": entries}), []
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"discovered_imports": entries}), []
         )
         assert result.passed
 
@@ -969,7 +1097,7 @@ class TestCheckImportTargetsExist:
         (tmp_path / "rules.md").write_text("# Rules")
         entries = ["CLAUDE.md::rules.md::1", "CLAUDE.md::missing.md::3"]
         result = check_import_targets_exist(
-            tmp_path, with_run_exclusions(tmp_path, {"discovered_imports": entries}), []
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"discovered_imports": entries}), []
         )
         assert not result.passed
         assert result.occurrences == [("CLAUDE.md:3", "Unresolved imports: missing.md")]
@@ -980,8 +1108,12 @@ class TestCheckImportTargetsExist:
         (tmp_path / "docs").mkdir()
         (tmp_path / "docs" / "CLAUDE.md").write_text("See @setup.md\n")
         (tmp_path / "docs" / "setup.md").write_text("# Setup")
-        found = extract_imports(tmp_path, with_run_exclusions(tmp_path, {}), _cf(tmp_path, "docs/CLAUDE.md"))
-        result = check_import_targets_exist(tmp_path, with_run_exclusions(tmp_path, found.annotations), [])
+        found = extract_imports(
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {}), _cf(tmp_path, "docs/CLAUDE.md")
+        )
+        result = check_import_targets_exist(
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, found.annotations), []
+        )
         assert result.passed
 
     @pytest.mark.unit
@@ -990,8 +1122,10 @@ class TestCheckImportTargetsExist:
         (tmp_path / "docs").mkdir()
         (tmp_path / "docs" / "a.md").write_text("# A")
         (tmp_path / "CLAUDE.md").write_text("See @docs/a.md\n")
-        found = extract_imports(tmp_path, with_run_exclusions(tmp_path, {}), _cf(tmp_path, "CLAUDE.md"))
-        assert check_import_targets_exist(tmp_path, with_run_exclusions(tmp_path, found.annotations), []).passed
+        found = extract_imports(RunContext(), tmp_path, with_run_exclusions(tmp_path, {}), _cf(tmp_path, "CLAUDE.md"))
+        assert check_import_targets_exist(
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, found.annotations), []
+        ).passed
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -1001,9 +1135,14 @@ class TestCheckImportTargetsExist:
         (skill / "SKILL.md").write_text("# S\n\nSee @missing.md\n")
         (tmp_path / "CLAUDE.md").write_text("# Project\n")
         found = extract_imports(
-            tmp_path, with_run_exclusions(tmp_path, {}), _cf(tmp_path, "CLAUDE.md", ".claude/skills/s/SKILL.md")
+            RunContext(),
+            tmp_path,
+            with_run_exclusions(tmp_path, {}),
+            _cf(tmp_path, "CLAUDE.md", ".claude/skills/s/SKILL.md"),
         )
-        result = check_import_targets_exist(tmp_path, with_run_exclusions(tmp_path, found.annotations), [])
+        result = check_import_targets_exist(
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, found.annotations), []
+        )
         assert not result.passed
         assert result.occurrences == [(".claude/skills/s/SKILL.md:3", "Unresolved imports: missing.md")]
 
@@ -1014,9 +1153,11 @@ class TestCheckImportTargetsExist:
         (tmp_path / "CLAUDE.md").write_text("@one.md\n")
         (tmp_path / "docs" / "CLAUDE.md").write_text("@two.md\n")
         found = extract_imports(
-            tmp_path, with_run_exclusions(tmp_path, {}), _cf(tmp_path, "CLAUDE.md", "docs/CLAUDE.md")
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {}), _cf(tmp_path, "CLAUDE.md", "docs/CLAUDE.md")
         )
-        result = check_import_targets_exist(tmp_path, with_run_exclusions(tmp_path, found.annotations), [])
+        result = check_import_targets_exist(
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, found.annotations), []
+        )
         assert result.occurrences == [
             ("CLAUDE.md:1", "Unresolved imports: one.md"),
             ("docs/CLAUDE.md:1", "Unresolved imports: two.md"),
@@ -1032,12 +1173,14 @@ class TestCheckImportTargetsExist:
         doc = outside / "CLAUDE.md"
         doc.write_text("See @notes.md\n")
         classified = [ClassifiedFile(path=doc, file_type="main")]
-        found = extract_imports(project, with_run_exclusions(project, {}), classified)
-        assert check_import_targets_exist(project, with_run_exclusions(project, found.annotations), []).occurrences == [
-            (f"{doc}:1", "Unresolved imports: notes.md")
-        ]
+        found = extract_imports(RunContext(), project, with_run_exclusions(project, {}), classified)
+        assert check_import_targets_exist(
+            RunContext(), project, with_run_exclusions(project, found.annotations), []
+        ).occurrences == [(f"{doc}:1", "Unresolved imports: notes.md")]
         (outside / "notes.md").write_text("# Notes")
-        assert check_import_targets_exist(project, with_run_exclusions(project, found.annotations), []).passed
+        assert check_import_targets_exist(
+            RunContext(), project, with_run_exclusions(project, found.annotations), []
+        ).passed
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -1050,20 +1193,20 @@ class TestCheckImportTargetsExist:
         project = tmp_path / "project"
         project.mkdir()
         (project / "CLAUDE.md").write_text("See @~/x.md and @~/y.md\n")
-        found = extract_imports(project, with_run_exclusions(project, {}), _cf(project, "CLAUDE.md"))
-        result = check_import_targets_exist(project, with_run_exclusions(project, found.annotations), [])
+        found = extract_imports(RunContext(), project, with_run_exclusions(project, {}), _cf(project, "CLAUDE.md"))
+        result = check_import_targets_exist(RunContext(), project, with_run_exclusions(project, found.annotations), [])
         assert result.occurrences == [("CLAUDE.md:1", "Unresolved imports: ~/y.md")]
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_empty_imports_pass(self, tmp_path: Path) -> None:
-        result = check_import_targets_exist(tmp_path, with_run_exclusions(tmp_path, {}), [])
+        result = check_import_targets_exist(RunContext(), tmp_path, with_run_exclusions(tmp_path, {}), [])
         assert result.passed
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_no_metadata_key_pass(self, tmp_path: Path) -> None:
-        result = check_import_targets_exist(tmp_path, with_run_exclusions(tmp_path, {"threshold": 5}), [])
+        result = check_import_targets_exist(RunContext(), tmp_path, with_run_exclusions(tmp_path, {"threshold": 5}), [])
         assert result.passed
 
 
@@ -1073,7 +1216,10 @@ class TestFilenameMatchesPattern:
     def test_matches(self, tmp_path: Path) -> None:
         (tmp_path / "CLAUDE.md").write_text("# Hello")
         result = filename_matches_pattern(
-            tmp_path, with_run_exclusions(tmp_path, {"pattern": r"^[A-Z]+\.md$"}), _cf(tmp_path, "CLAUDE.md")
+            RunContext(),
+            tmp_path,
+            with_run_exclusions(tmp_path, {"pattern": r"^[A-Z]+\.md$"}),
+            _cf(tmp_path, "CLAUDE.md"),
         )
         assert result.passed
 
@@ -1082,7 +1228,10 @@ class TestFilenameMatchesPattern:
     def test_no_match(self, tmp_path: Path) -> None:
         (tmp_path / "CLAUDE.md").write_text("# Hello")
         result = filename_matches_pattern(
-            tmp_path, with_run_exclusions(tmp_path, {"pattern": r"^[a-z]+\.md$"}), _cf(tmp_path, "CLAUDE.md")
+            RunContext(),
+            tmp_path,
+            with_run_exclusions(tmp_path, {"pattern": r"^[a-z]+\.md$"}),
+            _cf(tmp_path, "CLAUDE.md"),
         )
         assert not result.passed
         assert "do not match" in result.message
@@ -1092,7 +1241,9 @@ class TestFilenameMatchesPattern:
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_no_pattern_fails(self, tmp_path: Path) -> None:
-        result = filename_matches_pattern(tmp_path, with_run_exclusions(tmp_path, {}), _cf(tmp_path, "CLAUDE.md"))
+        result = filename_matches_pattern(
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {}), _cf(tmp_path, "CLAUDE.md")
+        )
         assert not result.passed
 
     @pytest.mark.unit
@@ -1100,7 +1251,7 @@ class TestFilenameMatchesPattern:
     def test_invalid_regex_fails(self, tmp_path: Path) -> None:
         (tmp_path / "CLAUDE.md").write_text("# Hello")
         result = filename_matches_pattern(
-            tmp_path, with_run_exclusions(tmp_path, {"pattern": "[invalid"}), _cf(tmp_path, "CLAUDE.md")
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"pattern": "[invalid"}), _cf(tmp_path, "CLAUDE.md")
         )
         assert not result.passed
         assert "invalid regex" in result.message
@@ -1110,34 +1261,34 @@ class TestFileAbsent:
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_file_not_present_passes(self, tmp_path: Path) -> None:
-        result = file_absent(tmp_path, with_run_exclusions(tmp_path, {"pattern": "README.md"}), [])
+        result = file_absent(RunContext(), tmp_path, with_run_exclusions(tmp_path, {"pattern": "README.md"}), [])
         assert result.passed
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_file_present_fails(self, tmp_path: Path) -> None:
         (tmp_path / "README.md").write_text("# README")
-        result = file_absent(tmp_path, with_run_exclusions(tmp_path, {"pattern": "README.md"}), [])
+        result = file_absent(RunContext(), tmp_path, with_run_exclusions(tmp_path, {"pattern": "README.md"}), [])
         assert not result.passed
         assert "Forbidden" in result.message
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_glob_pattern_no_match_passes(self, tmp_path: Path) -> None:
-        result = file_absent(tmp_path, with_run_exclusions(tmp_path, {"pattern": "**/*.lock"}), [])
+        result = file_absent(RunContext(), tmp_path, with_run_exclusions(tmp_path, {"pattern": "**/*.lock"}), [])
         assert result.passed
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_glob_pattern_match_fails(self, tmp_path: Path) -> None:
         (tmp_path / "package-lock.json").write_text("{}")
-        result = file_absent(tmp_path, with_run_exclusions(tmp_path, {"pattern": "**/*.json"}), [])
+        result = file_absent(RunContext(), tmp_path, with_run_exclusions(tmp_path, {"pattern": "**/*.json"}), [])
         assert not result.passed
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_no_pattern_fails(self, tmp_path: Path) -> None:
-        result = file_absent(tmp_path, with_run_exclusions(tmp_path, {}), [])
+        result = file_absent(RunContext(), tmp_path, with_run_exclusions(tmp_path, {}), [])
         assert not result.passed
         assert "no pattern" in result.message
 
@@ -1159,7 +1310,7 @@ class TestMatchTypeScoping:
         )
         # With _match_type scoping to main, only CLAUDE.md is checked
         args = {"pattern": r"(?i)^(CLAUDE|AGENTS)\.md$", "_match_type": "main"}
-        result = filename_matches_pattern(tmp_path, with_run_exclusions(tmp_path, args), classified)
+        result = filename_matches_pattern(RunContext(), tmp_path, with_run_exclusions(tmp_path, args), classified)
         assert result.passed
 
     @pytest.mark.unit
@@ -1176,7 +1327,7 @@ class TestMatchTypeScoping:
         )
         # Without _match_type, falls back to all classified files — core-rules.md fails regex
         args = {"pattern": r"(?i)^(CLAUDE|AGENTS)\.md$"}
-        result = filename_matches_pattern(tmp_path, with_run_exclusions(tmp_path, args), classified)
+        result = filename_matches_pattern(RunContext(), tmp_path, with_run_exclusions(tmp_path, args), classified)
         assert not result.passed
         assert result.occurrences is not None
         assert any("core-rules.md" in msg for _loc, msg in result.occurrences)
@@ -1191,7 +1342,7 @@ class TestMatchTypeScoping:
         (skills / "SKILL.md").write_text("# Skill")
         args = {"pattern": "README.md", "_match_type": "skills"}
         classified = [ClassifiedFile(path=skills / "SKILL.md", file_type="skills")]
-        result = file_absent(tmp_path, with_run_exclusions(tmp_path, args), classified)
+        result = file_absent(RunContext(), tmp_path, with_run_exclusions(tmp_path, args), classified)
         assert result.passed
 
     @pytest.mark.unit
@@ -1204,7 +1355,7 @@ class TestMatchTypeScoping:
         (skills / "README.md").write_text("# Bad")
         args = {"pattern": "README.md", "_match_type": "skills"}
         classified = [ClassifiedFile(path=skills / "SKILL.md", file_type="skills")]
-        result = file_absent(tmp_path, with_run_exclusions(tmp_path, args), classified)
+        result = file_absent(RunContext(), tmp_path, with_run_exclusions(tmp_path, args), classified)
         assert not result.passed
         assert "README.md" in result.message
 
@@ -1218,7 +1369,7 @@ class TestMatchTypeScoping:
         (skill / "docs" / "README.md").write_text("# Bad")
         args = {"pattern": "README.md", "_match_type": "skills"}
         classified = [ClassifiedFile(path=skill / "SKILL.md", file_type="skills")]
-        result = file_absent(tmp_path, with_run_exclusions(tmp_path, args), classified)
+        result = file_absent(RunContext(), tmp_path, with_run_exclusions(tmp_path, args), classified)
         assert not result.passed
         assert result.message == "Forbidden file exists: .claude/skills/foo/docs/README.md"
 
@@ -1227,7 +1378,7 @@ class TestMatchTypeScoping:
     def test_file_absent_unscoped_finds_root_readme(self, tmp_path: Path) -> None:
         """Without _match_type, file_absent searches from project root (original behavior)."""
         (tmp_path / "README.md").write_text("# Project")
-        result = file_absent(tmp_path, with_run_exclusions(tmp_path, {"pattern": "README.md"}), [])
+        result = file_absent(RunContext(), tmp_path, with_run_exclusions(tmp_path, {"pattern": "README.md"}), [])
         assert not result.passed
 
     @pytest.mark.unit
@@ -1237,7 +1388,7 @@ class TestMatchTypeScoping:
         classified files of either type must render `No config/hooks files classified`,
         never the Python list repr `No ['config', 'hooks'] files classified`."""
         args = {"pattern": "forbidden.md", "_match_type": ["config", "hooks"]}
-        result = file_absent(tmp_path, with_run_exclusions(tmp_path, args), [])
+        result = file_absent(RunContext(), tmp_path, with_run_exclusions(tmp_path, args), [])
         assert result.passed
         assert result.message == "No config/hooks files classified"
         assert "[" not in result.message
@@ -1262,7 +1413,7 @@ class TestMatchTypeScoping:
             ClassifiedFile(path=hooks_dir / "forbidden.md", file_type="hooks"),
             ClassifiedFile(path=config_dir / "settings.md", file_type="config"),
         ]
-        result = file_absent(tmp_path, with_run_exclusions(tmp_path, args), classified)
+        result = file_absent(RunContext(), tmp_path, with_run_exclusions(tmp_path, args), classified)
         # The forbidden file lives under hooks-area, which is out of the config-anchored
         # scope, so it is not found — passed is True precisely because scope resolution
         # is deterministic (config) rather than accidental (hooks).
@@ -1289,7 +1440,7 @@ class TestMatchTypeScoping:
         # surface even though the path glob matches it.
         classified = _cf(tmp_path, "CLAUDE.md")
         args = {"pattern": r"^CLAUDE\.md$", "path": "docs/**/*.md"}
-        result = filename_matches_pattern(tmp_path, with_run_exclusions(tmp_path, args), classified)
+        result = filename_matches_pattern(RunContext(), tmp_path, with_run_exclusions(tmp_path, args), classified)
         assert result.passed
 
         # When notes.md is also classified, the path glob narrows to it.
@@ -1298,7 +1449,9 @@ class TestMatchTypeScoping:
             ("CLAUDE.md", "main"),
             ("docs/notes.md", "generic"),
         )
-        result_both = filename_matches_pattern(tmp_path, with_run_exclusions(tmp_path, args), classified_both)
+        result_both = filename_matches_pattern(
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, args), classified_both
+        )
         assert not result_both.passed
         assert result_both.occurrences is not None
         assert any("notes.md" in msg for _loc, msg in result_both.occurrences)

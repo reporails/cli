@@ -5,9 +5,9 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from reporails_cli.core.platform.dto.attachments import WHOLE_FILE_ATTACHMENT_KINDS
+from reporails_cli.core.platform.dto.attachments import WHOLE_FILE_ATTACHMENT_KINDS, FileAttachment
 from reporails_cli.core.platform.dto.events import ASSISTANT_ROW_KINDS, EventRecord, SubagentMeta, is_note_kind
-from reporails_cli.core.platform.dto.workflows import WorkflowAgent, WorkflowStatus
+from reporails_cli.core.platform.dto.workflows import WorkflowStatus
 from reporails_cli.core.platform.dto.xray_build import (
     AgentRecords,
     AgentReply,
@@ -41,12 +41,14 @@ from reporails_cli.core.platform.dto.xray_graph import (
     XrayPrompt,
     XrayUsage,
 )
-from reporails_cli.core.platform.utils.utils import relative_wire_path
+from reporails_cli.core.platform.dto.xray_sources import SourceEntry
+from reporails_cli.core.platform.utils.utils import given_path_key
 from reporails_cli.core.xray.cost import agent_cost
 from reporails_cli.core.xray.derive import (
     build_compactions,
     build_harness,
     epoch,
+    first_reply,
     frame_time,
     peak_context,
     replies_of,
@@ -68,11 +70,11 @@ MAIN_ID = "main"
 _KIND: NodeKind = "agent"
 
 
-def _results(group: Sequence[EventRecord], frame: Frame) -> dict[str, CallResult]:
+def _results(group: Sequence[EventRecord], t0: float) -> dict[str, CallResult]:
     """The result of each call among `group`, by the call's id."""
     return {
         record.tool.use_id: CallResult(
-            frame_time(frame, record) or 0.0, record.tool.chars, record.tool.error is True, record.tool.launch_ack
+            frame_time(t0, record.time) or 0.0, record.tool.chars, record.tool.error is True, record.tool.launch_ack
         )
         for record in group
         if record.event == "tool_result" and record.tool is not None and record.tool.use_id is not None
@@ -89,9 +91,9 @@ def _calls(
         if record.event != "tool_call" or tool is None or tool.use_id is None:
             continue
         category = tool.category or "other"
-        path = relative_wire_path(tool.path, frame.root) if tool.path else None
+        path = given_path_key(tool.path, frame.anchors) if tool.path else None
         result = results.get(tool.use_id)
-        called = frame_time(frame, record)
+        called = frame_time(frame.t0, record.time)
         chars = tool.chars if category == "handback" else None if result is None else result.chars
         found.append(
             ProducedCall(
@@ -111,26 +113,24 @@ def _calls(
     return tuple(found)
 
 
-def _at_start(reading: LoadReading, record: EventRecord) -> bool:
-    """Whether a record came before the agent's first reply."""
-    moment = epoch(record.time)
-    return moment is not None and moment < reading.first
+def _at_start(first: float, time: str) -> bool:
+    """Whether a record written at `time` came before the agent's first reply, at `first`."""
+    moment = epoch(time)
+    return moment is not None and moment < first
 
 
-def _source_load(sid: str | None, t: float | None, reading: LoadReading) -> list[LoadEvent]:
-    """A load by the agent's own doing (a run, a read) of the source `sid`; none when `sid` is no source."""
-    entry = reading.sources.get(sid) if sid else None
+def _source_load(entry: SourceEntry | None, t: float | None) -> list[LoadEvent]:
+    """A load by the agent's own doing (a run, a read) of the source `entry`; none when it is no source."""
     return [] if entry is None else [LoadEvent(entry.id, t, entry.tokens_est, "agent", None, entry.chars)]
 
 
-def _attachment_loads(record: EventRecord, t: float | None, reading: LoadReading) -> list[LoadEvent]:
+def _attachment_loads(attached: FileAttachment | None, t: float | None, sources: SourceTable) -> list[LoadEvent]:
     """The source a file attachment puts into the context: the whole file for an attachment of its text, an
     unsized load for an edit snippet; none for an attachment that only names a file."""
-    attached = record.attachment
     if attached is None:
         return []
-    sid = for_path(reading.sources, attached.path)
-    entry = reading.sources.get(sid) if sid else None
+    sid = for_path(sources, attached.path)
+    entry = sources.get(sid) if sid else None
     if entry is None:
         return []
     if attached.kind in WHOLE_FILE_ATTACHMENT_KINDS:
@@ -145,7 +145,7 @@ def _harness_loads(record: EventRecord, reading: LoadReading) -> list[LoadEvent]
     entry = record.harness
     if entry is None:
         return []
-    t = frame_time(reading.frame, record)
+    t = frame_time(reading.frame.t0, record.time)
     if entry.kind == "mcp_instructions":
         trigger: LoadTrigger = "session_start" if reading.is_main else "inherited"
         return [LoadEvent(mcp_id(name), t, tokens_of(chars), trigger, None, chars) for name, chars in entry.added]
@@ -160,12 +160,15 @@ def _record_loads(record: EventRecord, reading: LoadReading) -> list[LoadEvent]:
         return _instruction_load(record, reading)
     if record.event == "harness":
         return _harness_loads(record, reading)
-    t = frame_time(reading.frame, record)
+    t = frame_time(reading.frame.t0, record.time)
+    sources = reading.sources
     if record.event == "skill_run" and record.skill is not None and not record.skill.forked:
-        return _source_load(reading.sources.by_run.get(record.skill.name), t, reading)
+        sid = sources.by_run.get(record.skill.name)
+        return _source_load(sources.get(sid) if sid else None, t)
     if record.event == "tool_call" and record.tool is not None and record.tool.category == "read" and record.tool.path:
-        return _source_load(for_path(reading.sources, record.tool.path), t, reading)
-    return _attachment_loads(record, t, reading)
+        sid = for_path(sources, record.tool.path)
+        return _source_load(sources.get(sid) if sid else None, t)
+    return _attachment_loads(record.attachment, t, sources)
 
 
 def _instruction_load(record: EventRecord, reading: LoadReading) -> list[LoadEvent]:
@@ -176,15 +179,15 @@ def _instruction_load(record: EventRecord, reading: LoadReading) -> list[LoadEve
     entry = reading.sources.get(sid) if sid else None
     if entry is None:
         return []
-    t = frame_time(reading.frame, record)
+    t = frame_time(reading.frame.t0, record.time)
     if load.memory_type == "nested":
         return [LoadEvent(entry.id, t, entry.tokens_est, "path_match", None, entry.chars)]
-    early = _at_start(reading, record)
+    early = _at_start(reading.first, record.time)
     trigger: LoadTrigger = "session_start" if reading.is_main else "inherited" if early else "agent"
     return [LoadEvent(entry.id, t, entry.tokens_est, trigger, None, entry.chars)]
 
 
-def _final_reply(group: Sequence[EventRecord], frame: Frame) -> AgentReply | None:
+def _final_reply(group: Sequence[EventRecord], t0: float) -> AgentReply | None:
     """The text the agent's last assistant record carries; None when that record is a tool call or the agent never
     replied."""
     last = next(
@@ -193,10 +196,10 @@ def _final_reply(group: Sequence[EventRecord], frame: Frame) -> AgentReply | Non
     )
     if last is None or last.reply is None:
         return None
-    return AgentReply(frame_time(frame, last) or 0.0, last.reply.chars, last.reply.synthetic)
+    return AgentReply(frame_time(t0, last.time) or 0.0, last.reply.chars, last.reply.synthetic)
 
 
-def _firings(group: Sequence[EventRecord], frame: Frame) -> tuple[Firing, ...]:
+def _firings(group: Sequence[EventRecord], t0: float) -> tuple[Firing, ...]:
     """Each hook firing among `group` that blocked or added text, in time order: a firing that did neither causes no
     load."""
     found = [
@@ -204,7 +207,7 @@ def _firings(group: Sequence[EventRecord], frame: Frame) -> tuple[Firing, ...]:
         for record in group
         if record.hook is not None
         and (record.hook.decision == "blocked" or record.hook.chars > 0)
-        and (moment := frame_time(frame, record)) is not None
+        and (moment := frame_time(t0, record.time)) is not None
     ]
     return tuple(sorted(found))
 
@@ -212,18 +215,18 @@ def _firings(group: Sequence[EventRecord], frame: Frame) -> tuple[Firing, ...]:
 def _own(key: str, group: list[EventRecord], frame: Frame, context: ProducerContext) -> AgentRecords:
     sources = context.sources
     replies = replies_of(group)
-    results = _results(group, frame)
-    reading = LoadReading(frame, sources, replies.points[0][0] if replies.points else float("inf"), key == MAIN_ID)
+    results = _results(group, frame.t0)
+    reading = LoadReading(frame, sources, first_reply(replies.points), key == MAIN_ID)
     loads = tuple(load for record in group for load in _record_loads(record, reading))
-    times = tuple(sorted(moment for record in group if (moment := frame_time(frame, record)) is not None))
-    firings = _firings(group, frame)
+    times = tuple(sorted(moment for record in group if (moment := frame_time(frame.t0, record.time)) is not None))
+    firings = _firings(group, frame.t0)
     cuts = sorted(
         moment
         for record in group
-        if record.event == "post_compact" and (moment := frame_time(frame, record)) is not None
+        if record.event == "post_compact" and (moment := frame_time(frame.t0, record.time)) is not None
     )
-    kinds = instruction_kinds(context.vocabulary)
-    regrouped = restart_reloads(loads, firings, cuts, times[0] if times else 0.0, sources=sources, kinds=kinds)
+    kinds = instruction_kinds(context.vocabulary.source_kinds)
+    regrouped = restart_reloads(loads, firings, cuts, times[0] if times else 0.0, by_id=sources.by_id, kinds=kinds)
     return AgentRecords(
         key=key,
         records=group,
@@ -233,7 +236,7 @@ def _own(key: str, group: list[EventRecord], frame: Frame, context: ProducerCont
         loads=loads,
         compactions=build_compactions(group, replies, frame, file_states(group, sources, regrouped)),
         times=times,
-        reply=_final_reply(group, frame),
+        reply=_final_reply(group, frame.t0),
         firings=firings,
     )
 
@@ -241,19 +244,20 @@ def _own(key: str, group: list[EventRecord], frame: Frame, context: ProducerCont
 def _given(own: AgentRecords, sources: SourceTable) -> tuple[list[XrayGiven], list[XrayGiven]]:
     """What the agent started with besides its task prompt: its harness items, and the instruction files it loaded
     before its first reply."""
-    harness = [XrayGiven(item.label, item.tokens_est, None) for item in build_harness(own.records, own.replies) or ()]
+    first = first_reply(own.replies.points)
+    harness = [XrayGiven(item.label, item.tokens_est, None) for item in build_harness(own.records, first) or ()]
     loaded: list[XrayGiven] = []
-    for record in start_loads(own.records, own.replies):
+    for record in start_loads(own.records, first):
         entry = sources.get(for_path(sources, record.load.path) or "") if record.load is not None else None
         if entry is not None:
             loaded.append(XrayGiven(entry.name, entry.tokens_est, entry.id))
     return harness, loaded
 
 
-def _prompts(own: AgentRecords, frame: Frame) -> tuple[XrayPrompt, ...]:
+def _prompts(records: Sequence[EventRecord], t0: float) -> tuple[XrayPrompt, ...]:
     typed = [
-        XrayPrompt(record.prompt.id, frame_time(frame, record) or 0.0, tokens_of(record.prompt.chars))
-        for record in own.records
+        XrayPrompt(record.prompt.id, frame_time(t0, record.time) or 0.0, tokens_of(record.prompt.chars))
+        for record in records
         if record.event == "prompt_submit" and record.prompt is not None
     ]
     return tuple(sorted(typed, key=lambda item: item.t))
@@ -269,8 +273,10 @@ def _detail(
     down, back, outcome, source = handoff
     frame = world.frame
     series = tuple((moment - frame.t0, context) for moment, context in own.replies.points)
-    peak = peak_context(own.replies, own.compactions)
-    series_of = composition_series(own, world.context.sources, frame, None if own.key == MAIN_ID else _brief_chars(own))
+    peak = peak_context(own.replies.points, own.compactions)
+    series_of = composition_series(
+        own, world.context.sources.by_id, frame.t0, None if own.key == MAIN_ID else _brief_chars(own.records)
+    )
     composition, carried = series_of
     return XrayAgentDetail(
         context_start=series[0][1] if series else None,
@@ -280,24 +286,24 @@ def _detail(
         back=XrayBack(back, peak // back if outcome == "returned" and peak is not None and back else None, source),
         outcome=outcome,
         given=tuple(given),
-        prompts=_prompts(own, frame) if own.key == MAIN_ID else (),
+        prompts=_prompts(own.records, frame.t0) if own.key == MAIN_ID else (),
         brief=down.task_tokens_est is not None,
         usage=XrayUsage(
-            agent_cost(own.records, world.context.prices, frame.t0, carried, world.context.sources),
+            agent_cost(own.records, world.context.prices.models, frame.t0, carried, world.context.sources),
             composition,
         ),
-        in_context=build_in_context(own, run_type, series_of, world, _brief_chars(own)),
+        in_context=build_in_context(own, run_type, series_of, world, _brief_chars(own.records)),
     )
 
 
-def _run_type(own: AgentRecords) -> str | None:
+def _run_type(records: Sequence[EventRecord]) -> str | None:
     """The agent type a subagent was launched as; None for the main agent and for a run that names none."""
-    return next((r.subagent_type for r in own.records if r.event == "subagent_run"), None)
+    return next((r.subagent_type for r in records if r.event == "subagent_run"), None)
 
 
-def _brief_chars(own: AgentRecords) -> int | None:
+def _brief_chars(records: Sequence[EventRecord]) -> int | None:
     """The size in characters of the task brief a subagent was launched with; None when its records hold none."""
-    meta = _launch(own.records)
+    meta = _launch(records)
     return None if meta is None else meta.brief_chars
 
 
@@ -368,8 +374,8 @@ def main_records(records: Sequence[EventRecord]) -> list[EventRecord]:
     return [record for record in records if record.subagent_id is None]
 
 
-def _spine(own: AgentRecords, detail: XrayAgentDetail) -> ProducedSpine:
-    return ProducedSpine(detail.series, own.loads, own.calls, own.compactions, own.times, own.firings)
+def _spine(own: AgentRecords, series: tuple[tuple[float, int], ...]) -> ProducedSpine:
+    return ProducedSpine(series, own.loads, own.calls, own.compactions, own.times, own.firings)
 
 
 def _main_node(own: AgentRecords, world: AgentWorld) -> ProducedNode:
@@ -386,17 +392,18 @@ def _main_node(own: AgentRecords, world: AgentWorld) -> ProducedNode:
         start=0.0,
         end=world.session_end,
         detail=detail,
-        spine=_spine(own, detail),
+        spine=_spine(own, detail.series),
     )
 
 
 def _workflow_handoff(
-    own: AgentRecords, status: WorkflowStatus, agent: WorkflowAgent, live: bool
+    end: float, status: WorkflowStatus, result_chars: int | None, live: bool
 ) -> tuple[AgentOutcome, tuple[int | None, float | None, OutputSource | None]]:
-    """How an agent of a workflow run ended and what it handed back: the output the run accepted from it, at its
-    last record; with none, stopped when the run was stopped, running while the run and the session go on."""
-    if agent.result_chars is not None:
-        return "returned", (tokens_of(agent.result_chars), own.end, "handback")
+    """How an agent of a workflow run ended and what it handed back: the output of `result_chars` characters the run
+    accepted from it, at its last record (`end`); with none, stopped when the run was stopped, running while the run
+    and the session go on."""
+    if result_chars is not None:
+        return "returned", (tokens_of(result_chars), end, "handback")
     if status == "killed":
         return "stopped", (None, None, None)
     return ("running" if live and status == "running" else "no_handback"), (None, None, None)
@@ -413,7 +420,8 @@ def _handoff(
         outcome = _outcome(meta, own, result, world.frame.live)
         back = _back(meta, own, result, outcome)
     else:
-        outcome, back = _workflow_handoff(own, *workflow, world.frame.live)
+        status, agent = workflow
+        outcome, back = _workflow_handoff(own.end, status, agent.result_chars, world.frame.live)
     return Handoff(down, back[0], own.start if launch is None else launch.t, back[1], outcome, back[2])
 
 
@@ -437,7 +445,7 @@ def _subagent_given(
 def _sub_node(
     own: AgentRecords, parent: AgentRecords, meta: SubagentMeta | None, world: AgentWorld
 ) -> tuple[ProducedNode, XrayEdge]:
-    run_type = _run_type(own)
+    run_type = _run_type(own.records)
     task, given, down = _subagent_given(own, meta, run_type, world)
     handoff = _handoff(own, parent, meta, down, world)
     detail = _detail(own, given, (down, handoff.back, handoff.outcome, handoff.source), world, run_type)
@@ -450,7 +458,7 @@ def _sub_node(
         start=own.start,
         end=own.end,
         detail=detail,
-        spine=_spine(own, detail),
+        spine=_spine(own, detail.series),
     )
     edge = XrayEdge(
         parent.key,
@@ -475,7 +483,7 @@ def _groups(records: Sequence[EventRecord]) -> dict[str, list[EventRecord]]:
 
 def _world(records: Sequence[EventRecord], frame: Frame, context: ProducerContext) -> AgentWorld:
     """What every agent of `records` is read against."""
-    times = sorted(moment for record in records if (moment := frame_time(frame, record)) is not None)
+    times = sorted(moment for record in records if (moment := frame_time(frame.t0, record.time)) is not None)
     return AgentWorld(frame, context, times[-1] if times else 0.0)
 
 
@@ -488,9 +496,9 @@ def agent_context_at(
     if group is None:
         return None
     own = _own(agent, group, frame, context)
-    brief = _brief_chars(own)
-    series = composition_series(own, context.sources, frame, brief)
-    return build_in_context(own, _run_type(own), series, _world(records, frame, context), brief, moment=moment)
+    brief = _brief_chars(own.records)
+    series = composition_series(own, context.sources.by_id, frame.t0, brief)
+    return build_in_context(own, _run_type(own.records), series, _world(records, frame, context), brief, moment=moment)
 
 
 def produce_agents(records: Sequence[EventRecord], frame: Frame, context: ProducerContext) -> Produced:

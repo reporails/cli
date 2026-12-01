@@ -7,13 +7,14 @@ from pathlib import Path
 
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.events import EventRecord, TokenUsage
 from reporails_cli.core.platform.dto.xray_build import SourceTable
 from reporails_cli.core.xray.cost import agent_cost, load_price_list, prices_for, reply_cost
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
 
-NO_SOURCES = SourceTable((), Path(), {}, {})
+NO_SOURCES = SourceTable((), Path(), RunContext().expand_user, {}, {})
 T0 = datetime(2026, 11, 1, 10, 0, 0, tzinfo=UTC)
 
 
@@ -53,12 +54,12 @@ def test_a_reply_with_the_split_prices_each_class_of_token_at_its_rate() -> None
         output_tokens=500,
     )
     expected = (1_000 * 5 + 1_000 * 6.25 + 2_000 * 10 + 10_000 * 0.5 + 500 * 25) / 1_000_000
-    assert reply_cost(usage, load_price_list()) == pytest.approx(expected)
+    assert reply_cost(usage, load_price_list().models) == pytest.approx(expected)
     assert expected == pytest.approx(0.04875)
 
 
 def test_a_reply_without_the_split_prices_its_writes_at_the_5m_rate_and_is_counted() -> None:
-    prices = load_price_list()
+    prices = load_price_list().models
     usage = _usage("claude-opus-4-8", cache_creation_input_tokens=4_000, output_tokens=0)
     assert reply_cost(usage, prices) == pytest.approx(4_000 * 6.25 / 1_000_000)
     found = agent_cost([_record(usage, 0)], prices, T0.timestamp(), (), NO_SOURCES)
@@ -71,7 +72,7 @@ def test_a_reply_without_the_split_prices_its_writes_at_the_5m_rate_and_is_count
 
 
 def test_an_unknown_model_has_no_cost_and_is_named() -> None:
-    prices = load_price_list()
+    prices = load_price_list().models
     mystery = _usage("claude-mystery-9", input_tokens=1_000, output_tokens=1)
     assert reply_cost(mystery, prices) is None
     known = _usage("claude-sonnet-5-5", input_tokens=1_000_000, output_tokens=0)
@@ -85,7 +86,7 @@ def test_an_unknown_model_has_no_cost_and_is_named() -> None:
 
 
 def test_haiku_5_5_switches_to_its_long_prompt_rates_above_100000_tokens() -> None:
-    prices = load_price_list()
+    prices = load_price_list().models
     at_limit = _usage("claude-haiku-5-5", input_tokens=100_000, output_tokens=1_000)
     over = _usage("claude-haiku-5-5", input_tokens=100_001, output_tokens=1_000)
     assert reply_cost(at_limit, prices) == pytest.approx((100_000 * 0.1 + 1_000 * 0.5) / 1_000_000)
@@ -96,7 +97,7 @@ def test_haiku_5_5_switches_to_its_long_prompt_rates_above_100000_tokens() -> No
 
 
 def test_a_dated_model_id_matches_its_entry_and_a_longer_name_does_not() -> None:
-    prices = load_price_list()
+    prices = load_price_list().models
     dated = prices_for("claude-opus-4-5-20251101", prices)
     assert dated is not None and dated.rate.input == 5
     old = prices_for("claude-opus-4-20250514", prices)
@@ -106,7 +107,7 @@ def test_a_dated_model_id_matches_its_entry_and_a_longer_name_does_not() -> None
 
 
 def test_cache_hit_rate_is_cache_reads_over_total_context_across_replies() -> None:
-    prices = load_price_list()
+    prices = load_price_list().models
     first = _usage("claude-sonnet-5-5", input_tokens=100, cache_creation_input_tokens=900, output_tokens=10)
     second = _usage("claude-sonnet-5-5", input_tokens=100, cache_read_input_tokens=900, output_tokens=10)
     found = agent_cost([_record(first, 5), _record(second, 65)], prices, T0.timestamp(), (), NO_SOURCES)

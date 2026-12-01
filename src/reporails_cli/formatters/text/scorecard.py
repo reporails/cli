@@ -13,15 +13,18 @@ from pathlib import Path
 
 from rich.text import Text
 
-from reporails_cli.core.discovery.agent_surfaces import agent_main_literal_paths, agent_rule_surface_markers
-from reporails_cli.core.platform.config.api_key import has_api_key
-from reporails_cli.core.platform.dto.diagnostics import FileAnalysis, FindingItem, FindingSeverity
-from reporails_cli.core.platform.dto.models import CATEGORY_CODES
+from reporails_cli.core.classify.generic_type import GENERIC_TYPE_NAME, STANDALONE_TYPE_NAME
+from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.dto.diagnostics import FileAnalysis, FindingItem, FindingSeverity, FunnelError, Hint
+from reporails_cli.core.platform.dto.discovery import AgentSurfaceTables
+from reporails_cli.core.platform.dto.models import CATEGORY_CODES, Level
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.policy.levels import LEVEL_LABELS
 from reporails_cli.core.platform.rules.rules_query import rule_title
-from reporails_cli.core.platform.runtime.merger import normalize_finding_path, overlapping_pairs
+from reporails_cli.core.platform.runtime.merger import overlapping_pairs
+from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.formatters.text.display_constants import (
     HEALTH_BAR_WIDTH,
     HRULE,
@@ -36,7 +39,6 @@ from reporails_cli.formatters.text.display_constants import (
     more_pairs_line,
     partner_list,
     path_tag,
-    skill_lookup,
 )
 from reporails_cli.formatters.text.funnel_cta import PRO_HEAL_FOOTER_LINE, UNPAID_PITCH_LINE, upgrade_link_line
 from reporails_cli.formatters.text.health import SurfaceHealth, count_tag, mean_display_score
@@ -57,12 +59,12 @@ __all__ = ["ScopeInfo", "ScorecardDetail", "compute_score", "compute_surface_sco
 # ── Score computation ─────────────────────────────────────────────────
 
 
-def _hint_totals(result: CombinedResult) -> tuple[int, int]:
-    """Sum hint error and warning counts from result.hints."""
-    if not result.hints:
+def _hint_totals(hints: tuple[Hint, ...]) -> tuple[int, int]:
+    """Sum the error and warning counts of `hints`."""
+    if not hints:
         return 0, 0
-    errors = sum(h.error_count for h in result.hints)
-    warnings = sum(h.warning_count for h in result.hints)
+    errors = sum(h.error_count for h in hints)
+    warnings = sum(h.warning_count for h in hints)
     return errors, warnings
 
 
@@ -82,13 +84,16 @@ _SURFACE_NAMES = {
 # a false signal; its findings surface in the Referenced file-panel group instead.
 
 
-def _surface_key(rel: str, ft_by_path: dict[str, str], skill_of: dict[str, str] | None) -> str:
+def _surface_key(
+    tables: AgentSurfaceTables, rel: str, ft_by_path: dict[str, str], skill_of: dict[str, str] | None
+) -> str:
     """Surface tag for a path.
 
     A file inside a skill folder is on the Skills surface first, whatever else marks it. With a
     skill lookup (a ruleset map is present) membership alone decides Skills, so a `SKILL.md`
     outside every skill folder is a plain file; without one the path-based tag decides.
-    `@`-import-reached files (`file_type == "generic"`, eager) map to the Imported surface; every
+    `@`-import-reached files (`file_type == "generic"`, eager) map to the Imported surface and a named
+    file no agent loads (`standalone`) to a surface of its own, which carries no bar; every
     other path takes the `path_tag` tag, corrected for two shapes a path-only, Claude-shaped
     classifier cannot see on its own: an agent whose main file sits one fixed directory deep
     (Copilot) reads as `nested`, and a path-scoped rule surface named or extended differently
@@ -98,37 +103,49 @@ def _surface_key(rel: str, ft_by_path: dict[str, str], skill_of: dict[str, str] 
     """
     if skill_of is not None and rel in skill_of:
         return "skills"
-    if ft_by_path.get(rel, "") == "generic":
+    file_type = ft_by_path.get(rel, "")
+    if file_type == GENERIC_TYPE_NAME:
         return "imported"
-    tag = path_tag(rel, skill_of).split(":")[0]
-    if tag in RECLASSIFIABLE_PATH_TAGS and rel.lstrip("/") in agent_main_literal_paths():
+    if file_type == STANDALONE_TYPE_NAME:
+        return file_type
+    tag = path_tag(tables, rel, skill_of).split(":")[0]
+    if tag in RECLASSIFIABLE_PATH_TAGS and rel.lstrip("/") in tables.main_literal_paths:
         return "main"
     if tag == "file":
         parts = Path(rel).parts
         name = Path(rel).name
-        dir_names, filename_globs = agent_rule_surface_markers()
-        if dir_names & set(parts) and any(fnmatch.fnmatchcase(name, g) for g in filename_globs):
+        if tables.rule_dir_names & set(parts) and any(fnmatch.fnmatchcase(name, g) for g in tables.rule_filename_globs):
             return "rules"
     return tag
 
 
 def _surface_paths(
-    ruleset_map: RulesetMap | None, root: Path, ft_by_path: dict[str, str], skill_of: dict[str, str] | None
+    tables: AgentSurfaceTables,
+    ruleset_map: RulesetMap | None,
+    anchors: PathAnchors,
+    *,
+    ft_by_path: dict[str, str],
+    skill_of: dict[str, str] | None,
 ) -> dict[str, set[str]]:
     """Files per surface from the ruleset map's authoritative file list."""
     surface_paths: dict[str, set[str]] = {}
     if ruleset_map is not None:
         try:
             for fr in ruleset_map.files:
-                rel = normalize_finding_path(fr.path, root)
-                surface_paths.setdefault(_surface_key(rel, ft_by_path, skill_of), set()).add(rel)
+                rel = path_key(fr.path, anchors)
+                surface_paths.setdefault(_surface_key(tables, rel, ft_by_path, skill_of), set()).add(rel)
         except (AttributeError, TypeError):
             pass
     return surface_paths
 
 
 def _group_by_surface[T: (FindingItem, FileAnalysis)](
-    items: Iterable[T], root: Path, ft_by_path: dict[str, str], skill_of: dict[str, str] | None
+    tables: AgentSurfaceTables,
+    items: Iterable[T],
+    anchors: PathAnchors,
+    *,
+    ft_by_path: dict[str, str],
+    skill_of: dict[str, str] | None,
 ) -> dict[str, list[T]]:
     """Group findings or per-file analyses by surface, re-normalizing defensively.
 
@@ -137,7 +154,7 @@ def _group_by_surface[T: (FindingItem, FileAnalysis)](
     """
     grouped: dict[str, list[T]] = {}
     for it in items:
-        key = _surface_key(normalize_finding_path(it.file, root), ft_by_path, skill_of)
+        key = _surface_key(tables, path_key(it.file, anchors), ft_by_path, skill_of)
         grouped.setdefault(key, []).append(it)
     return grouped
 
@@ -148,15 +165,13 @@ def _surface_health(
     analyses: list[FileAnalysis],
     *,
     known_paths: set[str] | None,
-    root: Path,
+    anchors: PathAnchors,
     skill_of: dict[str, str] | None,
 ) -> SurfaceHealth:
     """Health record of one surface from its findings, analyses and discovered files."""
     by_severity = Counter(f.severity for f in findings)
     # Files: prefer mapper discovery, fall back to the files findings/analysis name.
-    paths = known_paths or {
-        normalize_finding_path(p, root) for p in [*(f.file for f in findings), *(a.file for a in analyses)]
-    }
+    paths = known_paths or {path_key(p, anchors) for p in [*(f.file for f in findings), *(a.file for a in analyses)]}
     return SurfaceHealth(
         name=_SURFACE_NAMES.get(key, key.title()),
         # Mean of the reported per-file display scores over the surface's files.
@@ -170,34 +185,35 @@ def _surface_health(
 
 
 def compute_surface_scores(
+    tables: AgentSurfaceTables,
     result: CombinedResult,
+    anchors: PathAnchors,
+    *,
     ruleset_map: RulesetMap | None = None,
-    project_root: Path | str | None = None,
     file_type_by_path: dict[str, str] | None = None,
-    skill_of: dict[str, str] | None = None,
+    skill_of: dict[str, str] | None,
 ) -> list[SurfaceHealth]:
     """Compute per-surface health scores from combined result.
 
     When ruleset_map is provided, file counts come from the mapper's
     discovery (all scanned files), not just files with findings.
 
-    `project_root` is used to relativize `ruleset_map.files` paths before
+    The project root of `anchors` is used to relativize `ruleset_map.files` paths before
     classification — `classify_file` distinguishes `main` (root-level) from
     `nested` (subdirectory copies) by path-component count, which only works
     on relative paths. `result.findings` and `result.per_file_analysis`
     already carry relative paths; `ruleset_map.files` does not.
     """
 
-    root = Path(project_root) if project_root is not None else Path.cwd()
-
     # Per-path classifier file_type (computed at the composition root for generic-scanned
     # files) routes `@`-import-reached files to the Imported surface.
     ft_by_path = file_type_by_path or {}
-    skill_of = skill_lookup(ruleset_map, root) if skill_of is None else skill_of
 
-    surface_paths = _surface_paths(ruleset_map, root, ft_by_path, skill_of)
-    surface_findings = _group_by_surface(result.findings, root, ft_by_path, skill_of)
-    surface_analysis = _group_by_surface(result.per_file_analysis, root, ft_by_path, skill_of)
+    surface_paths = _surface_paths(tables, ruleset_map, anchors, ft_by_path=ft_by_path, skill_of=skill_of)
+    surface_findings = _group_by_surface(tables, result.findings, anchors, ft_by_path=ft_by_path, skill_of=skill_of)
+    surface_analysis = _group_by_surface(
+        tables, result.per_file_analysis, anchors, ft_by_path=ft_by_path, skill_of=skill_of
+    )
 
     # Collect all surfaces from any source
     all_keys = set(surface_findings) | set(surface_analysis) | set(surface_paths)
@@ -207,7 +223,7 @@ def compute_surface_scores(
             surface_findings.get(key, []),
             surface_analysis.get(key, []),
             known_paths=surface_paths.get(key),
-            root=root,
+            anchors=anchors,
             skill_of=skill_of,
         )
         for key in SURFACE_BAR_ORDER
@@ -321,7 +337,7 @@ def _render_overlap_groups(groups: list[tuple[str, list[str]]], n_pairs: int) ->
 
 
 def _render_cross_file_counts(
-    result: CombinedResult, project_root: Path | None = None, element_of: Callable[[str], Element] | None = None
+    result: CombinedResult, anchors: PathAnchors, element_of: Callable[[str], Element] | None = None
 ) -> None:
     """Render the cross-file repetition and topic-overlap counts.
     With detailed rows the headline counts the element pairs named below; else the `stats` count stands.
@@ -335,7 +351,7 @@ def _render_cross_file_counts(
         return
     groups: list[tuple[str, list[str]]] = []
     if pairs := overlapping_pairs(result.cross_file):
-        element_of = element_of or element_namer(None, project_root)
+        element_of = element_of or element_namer(None, anchors, None)
         groups = group_element_pairs([(element_of(file_1), element_of(file_2)) for file_1, file_2 in pairs])
         n_pairs = sum(len(partners) for _head, partners in groups)
         if not n_pairs:
@@ -400,29 +416,31 @@ def _fit(text: str, width: int) -> str:
     return cut.rstrip() + "…"
 
 
-def _rule_label(rule: str, message: str) -> str:
+def _rule_label(run: RunContext, rule: str, message: str) -> str:
     """What a Top-rules row says about a rule: its title, else the message's first sentence."""
-    return rule_title(rule) or _first_sentence(message)
+    return rule_title(run, rule) or _first_sentence(message)
 
 
-def _top_rule_row(rule: str, count: int, severity: str, message: str, widths: tuple[int, int, int]) -> str:
+def _top_rule_row(
+    run: RunContext, rule: str, count: int, *, severity: str, message: str, widths: tuple[int, int, int]
+) -> str:
     """One Top-rules row; `widths` is (rule column, count column, snippet) in characters."""
     rule_w, count_w, snippet_w = widths
     label = _RULE_SEVERITY_LABEL.get(severity, severity)
-    snippet = _fit(_rule_label(rule, message), snippet_w)
+    snippet = _fit(_rule_label(run, rule, message), snippet_w)
     # Hyperlink the ID but pad by its visible length — the link markup is zero-width.
-    url = rule_docs_url(rule)
+    url = rule_docs_url(run, rule)
     rule_cell = f"[link={url}]{rule}[/link]" if url else rule
     pad = " " * max(0, rule_w - len(rule))
     return f"    {rule_cell}{pad} x{count:<{count_w}} {label}  {snippet}"
 
 
-def _render_top_rules(result: CombinedResult, verbose: bool = True) -> None:
+def _render_top_rules(run: RunContext, all_findings: tuple[FindingItem, ...], verbose: bool = True) -> None:
     """Render the Top-rules block in the whole-repo scorecard.
 
     Outside verbose output the documentation conventions are left out, as they are in the file cards.
     """
-    findings, _ = split_conventions(result.findings, verbose)
+    findings, _ = split_conventions(all_findings, verbose)
     if not findings:
         return
     rows = _top_rule_rows(findings)
@@ -438,14 +456,14 @@ def _render_top_rules(result: CombinedResult, verbose: bool = True) -> None:
     fixed = 4 + rule_w + 1 + count_w + 1 + 6 + 2
     snippet_w = max(20, tw - fixed - 2)
     for rule, count, severity, message in rows:
-        console.print(_top_rule_row(rule, count, severity, message, (rule_w, count_w, snippet_w)))
+        console.print(
+            _top_rule_row(run, rule, count, severity=severity, message=message, widths=(rule_w, count_w, snippet_w))
+        )
 
 
 def _render_results_summary(
     result: CombinedResult,
-    hint_errors: int,
-    hint_warnings: int,
-    project_root: Path | None = None,
+    anchors: PathAnchors,
     element_of: Callable[[str], Element] | None = None,
 ) -> None:
     """Render pro diagnostics + cross-file counts.
@@ -454,6 +472,7 @@ def _render_results_summary(
     line, so it is not repeated here.
     """
     pro_total = sum(h.count for h in result.hints) if result.hints else 0
+    hint_errors, hint_warnings = _hint_totals(result.hints)
     if pro_total:
         console.print()
         pro_parts = []
@@ -464,7 +483,7 @@ def _render_results_summary(
         pro_detail = f" ({' \u00b7 '.join(pro_parts)})" if pro_parts else ""
         console.print(f"  [dim]+ {counted(pro_total, 'Pro diagnostic')}{pro_detail}[/dim]")
 
-    _render_cross_file_counts(result, project_root, element_of)
+    _render_cross_file_counts(result, anchors, element_of)
 
 
 # ── Scorecard ─────────────────────────────────────────────────────────
@@ -474,13 +493,13 @@ def _render_results_summary(
 class ScorecardDetail:
     """What the summary lists beneath the verdict: health bars and the path context for findings."""
 
+    anchors: PathAnchors
     surface_health: list[SurfaceHealth] | None = None
     item_health: list[SurfaceHealth] | None = None
-    project_root: Path | None = None
     element_of: Callable[[str], Element] | None = None
 
 
-def _render_agent_and_level(result: CombinedResult, agent: str) -> None:
+def _render_agent_and_level(level: Level, agent: str) -> None:
     """Render the Agent and Level lines."""
     if agent:
         console.print(f"  Agent: {agent.title()}")
@@ -488,7 +507,6 @@ def _render_agent_and_level(result: CombinedResult, agent: str) -> None:
         console.print("  Agent: not determined, only the rules every agent shares ran")
         console.print("  [dim]Name your agent: --agent <name>, or ails config set default_agent <name>[/dim]")
 
-    level = result.level
     label = LEVEL_LABELS.get(level, "Unknown")
     console.print(f"  Level: {level.value} [bold]{label}[/bold]")
 
@@ -514,7 +532,7 @@ def _render_health_bars(has_quality: bool, scope: ScopeInfo | None, detail: Scor
         render_item_health(item_health)
 
 
-def _render_tier_footer(result: CombinedResult, tier: str) -> None:
+def _render_tier_footer(has_api_key: bool, server_error: FunnelError | None, tier: str) -> None:
     """One line per run for an unpaid tier, in place of any per-finding remedy.
 
     The reply carries none for an anonymous or free run. The line is keyed on whether a
@@ -522,12 +540,12 @@ def _render_tier_footer(result: CombinedResult, tier: str) -> None:
     `ails login` is sent to a dead end. Never claims a fix for every
     finding — only that Pro adds the remedies and the order to apply them.
     """
-    refused = result.reply.server_error is not None
+    refused = server_error is not None
 
     if tier == "free" and not refused:
         console.print()
         console.print(UNPAID_PITCH_LINE)
-        if has_api_key():
+        if has_api_key:
             console.print(upgrade_link_line())
         else:
             console.print("  \u2192 sign in with [bold]ails login[/bold], then upgrade to Pro")
@@ -537,15 +555,15 @@ def _render_tier_footer(result: CombinedResult, tier: str) -> None:
 
 
 def print_scorecard(
+    run: RunContext,
     result: CombinedResult,
-    has_quality: bool,
     *,
     tier: str = "",
     elapsed_ms: float = 0,
     agent: str = "",
     scope: ScopeInfo | None = None,
     verbose: bool = False,
-    detail: ScorecardDetail | None = None,
+    detail: ScorecardDetail,
 ) -> None:
     """Print the bottom scorecard — the payoff users scroll to.
 
@@ -553,19 +571,19 @@ def print_scorecard(
     (capability listing)} renders below the scope block. Single-surface
     single-file runs render neither — the top `Score:` covers it.
     """
-    detail = detail or ScorecardDetail()
-    hint_errors, hint_warnings = _hint_totals(result)
+    hint_errors, _ = _hint_totals(result.hints)
 
     console.print(f"  [dim]\u2500\u2500 Summary {HRULE}[/dim]\n")
 
-    _render_verdict_block(result, has_quality, elapsed_ms, hint_errors=hint_errors, verbose=verbose)
-    _render_agent_and_level(result, agent)
+    has_quality = result.quality is not None
+    _render_verdict_block(run, result, has_quality, elapsed_ms, hint_errors=hint_errors, verbose=verbose)
+    _render_agent_and_level(result.level, agent)
     _render_health_bars(has_quality, scope, detail)
 
-    _render_top_rules(result, verbose)
+    _render_top_rules(run, result.findings, verbose)
 
-    _render_results_summary(result, hint_errors, hint_warnings, detail.project_root, detail.element_of)
+    _render_results_summary(result, detail.anchors, detail.element_of)
 
-    _render_tier_footer(result, tier)
+    _render_tier_footer(run.has_api_key(), result.reply.server_error, tier)
 
     console.print()

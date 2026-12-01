@@ -12,6 +12,7 @@ from contextlib import nullcontext
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from reporails_cli.core.classify.generic_type import standalone_files
 from reporails_cli.core.heal.record import heal_regressions
 from reporails_cli.core.lint.client_checks import run_client_checks
 from reporails_cli.core.lint.regex.not_evaluated import not_evaluated_scope
@@ -19,16 +20,18 @@ from reporails_cli.core.lint.rule_runner import run_content_quality_checks, run_
 from reporails_cli.core.mapper.skills import skill_membership
 from reporails_cli.core.pipeline.assemble import assemble_result, lint_request_local, with_exclusions
 from reporails_cli.core.pipeline.mapping import agent_file_pairs, map_instruction_files
+from reporails_cli.core.pipeline.named_targets import shown_paths
 from reporails_cli.core.platform.adapters.api_client import AilsClient, offline_reply
 from reporails_cli.core.platform.adapters.daemon_socket import UnixDaemonSocket
 from reporails_cli.core.platform.adapters.notices_seen import visible_notices
-from reporails_cli.core.platform.dto.pipeline import AssembleInputs
+from reporails_cli.core.platform.dto.pipeline import AssembleInputs, MapStamp
 from reporails_cli.core.platform.observability.stage_timer import Stopwatch, get_stage_timer
 from reporails_cli.formatters.text.path_filter import filter_result_to_paths, filter_ruleset_map_to_paths
 from reporails_cli.interfaces.cli.check_notices import _agent_is_pinned
 from reporails_cli.interfaces.cli.check_orchestration import logger
 from reporails_cli.interfaces.cli.helpers import console
 from reporails_cli.interfaces.cli.output_formats import MACHINE_READABLE_CHECK_FORMATS
+from reporails_cli.interfaces.daemon_child import new_daemon_run
 
 if TYPE_CHECKING:
     from rich.status import Status
@@ -59,7 +62,7 @@ def _flow_pipeline(state: CheckState) -> None:
     state.pipeline.stopwatch = Stopwatch()
 
     state.pipeline.stage_timer = get_stage_timer()
-    state.pipeline.stage_timer.reset()
+    state.pipeline.stage_timer.reset(enabled=state.run.environment().stage_timing)
 
     show_progress = sys.stdout.isatty() and state.targets.output_format not in MACHINE_READABLE_CHECK_FORMATS
     progress: Callable[[str], None] = (
@@ -81,13 +84,14 @@ def _flow_pipeline(state: CheckState) -> None:
                 spinner.update("[bold]Mapping...[/bold]")
             progress("Mapping instruction files...")
             state.pipeline.ruleset_map = map_instruction_files(
+                state.run,
                 state.targets.target,
-                [f for f in state.scope.instruction_files if f not in state.scope.unloaded],
+                state.scope.instruction_files,
                 progress=map_progress,
-                filtered_agents=state.scope.filtered,
-                mapper=state.run.project_config(state.targets.target).mapper,
+                stamp=MapStamp(state.scope.filtered, standalone_files(state.scope.exclusions.unlisted)),
                 daemon=UnixDaemonSocket(),
                 models=state.models,
+                new_daemon_run=new_daemon_run,
             )
         except (ImportError, RuntimeError) as exc:
             logger.warning("Mapper unavailable: %s. Content checks skipped.", exc)
@@ -143,7 +147,7 @@ def _run_content_checks(state: CheckState) -> None:
             state.run, ruleset_map, state.targets.target, files, agent=agent_id, exclusions=state.scope.exclusions
         )
     ]
-    state.pipeline.client_findings = run_client_checks(ruleset_map)
+    state.pipeline.client_findings = run_client_checks(ruleset_map.atoms_by_file)
 
 
 def _flow_server_lint(state: CheckState, spinner: Status | None) -> None:
@@ -154,9 +158,12 @@ def _flow_server_lint(state: CheckState, spinner: Status | None) -> None:
     if state.pipeline.ruleset_map is None:
         response = offline_reply()
     else:
-        local, structural_required = lint_request_local(_assemble_inputs(state))
-        response = AilsClient(state.run.tier()).lint(
-            state.pipeline.ruleset_map, local, structural_required, root=state.targets.target
+        local, structural_required = lint_request_local(state.run, _assemble_inputs(state))
+        response = AilsClient(state.run.tier(), state.run.credential()).lint(
+            state.pipeline.ruleset_map,
+            local,
+            structural_required,
+            anchors=state.run.home().anchors(state.targets.target),
         )
     state.pipeline.lint_result = response.result if response else None
     state.pipeline.funnel_error = response.funnel_error if response else None
@@ -204,13 +211,20 @@ def _flow_assemble(state: CheckState) -> None:
     if state.targets.single_file is not None:
         state.render.capability_paths = {state.targets.single_file}
     if state.render.capability_paths:
-        shown_paths = state.render.capability_paths | set(state.scope.imported)
-        state.render.display_result = filter_result_to_paths(state.render.result, shown_paths, state.targets.target)
+        visible = shown_paths(
+            state.targets.target,
+            state.render.capability_paths,
+            state.scope.imported,
+            state.scope.file_type_by_path,
+        )
+        state.render.display_result = filter_result_to_paths(
+            state.render.result, visible, state.run.home().anchors(state.targets.target)
+        )
         state.render.display_map = filter_ruleset_map_to_paths(
-            state.pipeline.ruleset_map, shown_paths, state.targets.target
+            state.pipeline.ruleset_map, visible, state.targets.target
         )
     else:
         state.render.display_result = state.render.result
         state.render.display_map = state.pipeline.ruleset_map
     shown = state.render.display_result
-    state.render.heal_regressions = heal_regressions(shown, state.targets.target)
+    state.render.heal_regressions = heal_regressions(shown, state.targets.target, state.run)

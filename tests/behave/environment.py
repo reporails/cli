@@ -27,6 +27,9 @@ from support import (
     stop_xray_pages,
 )
 
+from reporails_cli.core.mapper.model_manifest import get_models_path, models_present
+from reporails_cli.core.platform.config.run_context import RunContext
+
 
 def before_all(context) -> None:
     # The pretty formatter holds the very sys.stdout object (formatter/base.py StreamOpener,
@@ -40,6 +43,8 @@ def before_all(context) -> None:
     context.real_models = Path.home() / ".reporails" / "cache" / "models"
     context.api_up = local_api_answers()
     context.api_skipped = []
+    context.model_present = models_present(get_models_path(RunContext().home().cache_dir))
+    context.model_skipped = []
     # One browser serves every x-ray page script of this process (each opens its own tab in it).
     context.chrome = None if os.environ.get("XRAY_CDP_URL") else start_shared_chrome()
     if context.chrome is not None:
@@ -51,6 +56,10 @@ def before_scenario(context, scenario) -> None:
         context.api_skipped.append(scenario.name)
         scenario.skip(f"local api not answering at {LOCAL_API_URL} — api-backed scenario NOT run")
         return  # nothing is built for a skipped scenario, so nothing is left to tear down
+    if "requires_model" in scenario.tags and not context.model_present:
+        context.model_skipped.append(scenario.name)
+        scenario.skip("the mapper model is not on disk — model-backed scenario NOT run")
+        return
     run_anyway = os.environ.get("AILS_RUN_WINDOWS_UNVERIFIED")
     if "windows_unverified" in scenario.tags and sys.platform == "win32" and not run_anyway:
         scenario.skip("not yet verified on Windows: this scenario fails there and is tracked for a fix")
@@ -76,6 +85,14 @@ def after_all(context) -> None:
             process.kill()
         shutil.rmtree(profile, ignore_errors=True)
         os.environ.pop("XRAY_CDP_URL", None)
+    if context.model_skipped:
+        banner = "!" * 78
+        print(
+            f"\n{banner}\nLOUD SKIP: {len(context.model_skipped)} model-backed scenario(s) did NOT run — "
+            f"the mapper model is not on disk.\n"
+            f"Put the model in place, then re-run `uv run behave --tags=requires_model`.\n{banner}",
+            file=sys.__stderr__,
+        )
     if context.api_skipped:
         banner = "!" * 78
         print(

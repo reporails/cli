@@ -193,37 +193,37 @@ def _same_sentence(p: Pair) -> bool:
     return " ".join(p.old_sentence.lower().split()) == " ".join(p.new_sentence.lower().split())
 
 
-def _known_words(old_by_line: ByLine, p: Pair) -> set[str]:
-    """The words the author's instruction has, each with its singular and plural spelling: for a
+def _known_words(old_by_line: ByLine, old: SnapshotAtom) -> set[str]:
+    """The words the author's instruction `old` has, each with its singular and plural spelling: for a
     prohibition its own plain text and the uncharged atoms that continue it (a word only a
     neighbouring instruction has is not among them), for any other instruction every atom of its
     line."""
-    atoms = old_by_line.get(p.old.line, ())
-    if p.old.charge_value < 0:
-        known = set(words_of(p.old.plain_text)) | set(continuation(atoms, p.old))
+    atoms = old_by_line.get(old.line, ())
+    if old.charge_value < 0:
+        known = set(words_of(old.plain_text)) | set(continuation(atoms, old))
     else:
         known = {w for atom in atoms for w in words_of(atom.plain_text)}
     return known | {f for w in known for f in word_forms(w)}
 
 
-def _heading(p: Pair, section: Section) -> list[str]:
-    """The words of the heading `p`'s original sits under: its section's heading atom, else the heading
-    the mapper gave the atom."""
-    return heading_words(section) or words_of(p.old.heading_context)
+def _heading(heading_context: str, section: Section) -> list[str]:
+    """The words of the heading an original sits under: its section's heading atom, else the
+    `heading_context` the mapper gave the atom."""
+    return heading_words(section) or words_of(heading_context)
 
 
-def _kind_narrows(p: Pair, kind: list[str], span: list[str], section: Section) -> bool:
+def _kind_narrows(old: SnapshotAtom, kind: list[str], span: list[str], section: Section) -> bool:
     """Whether words given to an instruction whose verb took no object narrow it: they are a list
     (`span`, from the first to the last of them, holds an `and` / `or`), the section's heading lists
     kinds and `kind` is one of them, or another line of the section names `kind` beside others.
     A kind nothing else names is the referent the line left implied."""
     if CONDITION_CONJUNCTIONS & set(span):
         return True
-    heading = _heading(p, section)
+    heading = _heading(old.heading_context, section)
     forms = {f for w in heading for f in word_forms(w)}
     if lists_kinds(heading) and all(w in forms for w in kind):
         return True
-    return named_beside_others(section, p.old, kind)
+    return named_beside_others(section, old, kind)
 
 
 def _listed_heads(atom: AtomView, known: set[str]) -> set[str]:
@@ -300,15 +300,15 @@ def _narrows(p: Pair, known: set[str], section: Section) -> bool:
         return False
     if quantified_insert(p) or moved_before_head(p) or _scope_gains_construct(p):
         return True
-    heading = _heading(p, section)
+    heading = _heading(p.old.heading_context, section)
     referent = set() if lists_kinds(heading) else {f for w in heading for f in word_forms(w)}
     covered = covered_tokens(p)
     unsafe = _gained_unsafe(p, covered, known, referent)
     if not unsafe:
-        return fresh_place(p, covered)
+        return fresh_place(p.old, covered)
     if took_no_object(p.old):
         span = [w for w, _c, _s, _p in covered[unsafe[0] : unsafe[-1] + 1]]
-        return _kind_narrows(p, [covered[i][0] for i in unsafe], span, section)
+        return _kind_narrows(p.old, [covered[i][0] for i in unsafe], span, section)
     return True
 
 
@@ -321,7 +321,7 @@ def narrowed_instructions(pairs: list[Pair], old_by_line: ByLine) -> list[JsonOb
     return [
         p.entry()
         for p in pairs
-        if not _same_sentence(p) and _narrows(p, _known_words(old_by_line, p), sections.get(p.old.line, []))
+        if not _same_sentence(p) and _narrows(p, _known_words(old_by_line, p.old), sections.get(p.old.line, []))
     ]
 
 

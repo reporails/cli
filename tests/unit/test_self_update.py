@@ -31,7 +31,7 @@ class TestDetectInstallMethod:
             json.dumps({"dir_info": {"editable": True}}) if name == "direct_url.json" else None
         )
         with patch("reporails_cli.core.install.self_update.distribution", return_value=mock_dist):
-            assert detect_install_method() == InstallMethod.DEV
+            assert detect_install_method(npm_launched=False) == InstallMethod.DEV
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
@@ -44,7 +44,7 @@ class TestDetectInstallMethod:
         }.get(name)
         mock_dist.files = []
         with patch("reporails_cli.core.install.self_update.distribution", return_value=mock_dist):
-            assert detect_install_method() == InstallMethod.UV
+            assert detect_install_method(npm_launched=False) == InstallMethod.UV
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
@@ -57,7 +57,7 @@ class TestDetectInstallMethod:
         }.get(name)
         mock_dist.files = []
         with patch("reporails_cli.core.install.self_update.distribution", return_value=mock_dist):
-            assert detect_install_method() == InstallMethod.PIP
+            assert detect_install_method(npm_launched=False) == InstallMethod.PIP
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
@@ -73,7 +73,7 @@ class TestDetectInstallMethod:
         mock_dist.files = [mock_file]
         mock_dist.locate_file.return_value = "/home/user/.local/pipx/venvs/reporails-cli/lib/python3.12/site-packages"
         with patch("reporails_cli.core.install.self_update.distribution", return_value=mock_dist):
-            assert detect_install_method() == InstallMethod.PIPX
+            assert detect_install_method(npm_launched=False) == InstallMethod.PIPX
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
@@ -82,7 +82,7 @@ class TestDetectInstallMethod:
         with patch(
             "reporails_cli.core.install.self_update.distribution", side_effect=PackageNotFoundError("reporails-cli")
         ):
-            assert detect_install_method() == InstallMethod.UNKNOWN
+            assert detect_install_method(npm_launched=False) == InstallMethod.UNKNOWN
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
@@ -92,7 +92,7 @@ class TestDetectInstallMethod:
         mock_dist.read_text.return_value = None
         mock_dist.files = []
         with patch("reporails_cli.core.install.self_update.distribution", return_value=mock_dist):
-            assert detect_install_method() == InstallMethod.PIP
+            assert detect_install_method(npm_launched=False) == InstallMethod.PIP
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
@@ -105,4 +105,4 @@ class TestDetectInstallMethod:
         }.get(name)
         mock_dist.files = []
         with patch("reporails_cli.core.install.self_update.distribution", return_value=mock_dist):
-            assert detect_install_method() == InstallMethod.UV
+            assert detect_install_method(npm_launched=False) == InstallMethod.UV

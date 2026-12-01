@@ -18,6 +18,7 @@ from reporails_cli.core.heal.preservation.snapshot import is_hedge_fragment
 from reporails_cli.core.mapper.asides import aside_spans
 from reporails_cli.core.mapper.classify import restrictor_clause
 from reporails_cli.core.mapper.classify_lexicon import CONDITION_OPENERS, SCOPE_PHRASE_PREPOSITIONS, words_of
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.ruleset import Atom, AtomSlots, RulesetMap
 
 _FILE = "/proj/CLAUDE.md"
@@ -274,7 +275,7 @@ def test_a_code_colon_in_an_atom_the_slot_model_did_not_decode_opens_no_list() -
     from reporails_cli.core.mapper.parse import tokenize
 
     def prose(text: str) -> list[Any]:
-        atoms = [a for a in tokenize(text + "\n") if a.plain_text]
+        atoms = [a for a in tokenize(text + "\n", RunContext().home().cache_dir) if a.plain_text]
         read_text_spans(atoms)
         return atoms
 

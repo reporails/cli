@@ -1,0 +1,7 @@
+{
+  "launch": {
+    "configurations": [
+      { "type": "node-terminal", "request": "launch", "name": "Run npm dev", "command": "npm run dev" }
+    ]
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "version": 1,
+  "preToolUse": [{ "type": "command", "bash": "./guard.sh" }]
+}

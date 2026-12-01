@@ -22,10 +22,20 @@ SUITE_DEFAULTS = {
 }
 
 
+# The shared CLI console fixes its width from `COLUMNS` when it is built at import, before a test's
+# `CliRunner(env={"COLUMNS": ...})` applies. An ambient width would wrap asserted output, so none is
+# inherited and the runner's value is the only one the console sees.
+DROPPED_VARS = ("COLUMNS",)
+
+
 def suite_env(base: Mapping[str, str], *, drop_ci: bool = True) -> dict[str, str]:
     """`base` without any `AILS_*` key (and without CI markers unless `drop_ci` is off), plus the suite defaults."""
     drop = ("AILS_",)
     kept = {
-        k: v for k, v in base.items() if not k.upper().startswith(drop) and not (drop_ci and k.upper() in CI_ENV_VARS)
+        k: v
+        for k, v in base.items()
+        if not k.upper().startswith(drop)
+        and k.upper() not in DROPPED_VARS
+        and not (drop_ci and k.upper() in CI_ENV_VARS)
     }
     return {**kept, **SUITE_DEFAULTS}

@@ -3,8 +3,8 @@
 from reporails_cli.core.classify import load_file_types
 from reporails_cli.core.discovery.agents import get_known_agents
 from reporails_cli.core.lint.rule_pages import load_rule_examples, rule_page_data, rule_page_summary
-from reporails_cli.core.platform.config.config import is_initialized
-from reporails_cli.core.platform.config.vocabulary import load_capability_vocabulary
+from reporails_cli.core.pipeline.check_one import rules_missing_message
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.models import Rule
 from reporails_cli.core.platform.rules.registry import infer_agent_from_rule_id, load_rules
@@ -13,20 +13,20 @@ from reporails_cli.formatters import mcp as mcp_formatter
 from reporails_cli.interfaces.mcp.tools import _rules_missing_payload, _unknown_agent_error
 
 
-def _known_capabilities(agent: str) -> set[str]:
+def _known_capabilities(run: RunContext, agent: str) -> set[str]:
     """Every capability keyword `preflight(capability=..., agent=...)` accepts for `agent` — its
     own declared `file_types`, or the union across every known agent when `agent` is empty (the
     same agent-agnostic union `rules_for_capability` mixes into a no-agent reply) — plus the
     vocabulary's input-form words, fold aliases, and virtual (classifier-synthesized)
     capabilities."""
 
-    agents = [agent] if agent else list(get_known_agents())
-    vocab = load_capability_vocabulary()
-    declared = {decl.name for a in agents for decl in load_file_types(a)}
+    agents = [agent] if agent else list(get_known_agents(run))
+    vocab = run.capabilities().vocabulary()
+    declared = {decl.name for a in agents for decl in load_file_types(run.rules().file_type_documents(a), a)}
     return declared | set(vocab.input_forms) | set(vocab.fold) | set(vocab.virtual)
 
 
-def preflight_tool(capability: str, agent: str = "") -> JsonObject:
+def preflight_tool(run: RunContext, capability: str, agent: str = "") -> JsonObject:
     """Return workflow-ordered rules for authoring a file of `capability`.
 
     Backs `/reporails:ails preflight <capability>` in the plugin. Returns the
@@ -46,15 +46,15 @@ def preflight_tool(capability: str, agent: str = "") -> JsonObject:
     known list, mirroring the CLI's `_validate_agent` / `TargetError` shape.
     """
 
-    if not is_initialized():
-        return _rules_missing_payload()
+    if not run.is_initialized():
+        return _rules_missing_payload(rules_missing_message(run.rules_root()))
     if not capability:
         return {"error": "capability argument is required (e.g. 'skills', 'agents', 'rules', 'main')"}
-    if agent and agent not in get_known_agents():
-        return _unknown_agent_error(agent)
+    if agent and agent not in get_known_agents(run):
+        return _unknown_agent_error(agent, run)
 
-    capability = load_capability_vocabulary().input_forms.get(capability, capability)
-    known = _known_capabilities(agent)
+    capability = run.capabilities().vocabulary().input_forms.get(capability, capability)
+    known = _known_capabilities(run, agent)
     if capability not in known:
         return {
             "error": "unknown_capability",
@@ -63,7 +63,7 @@ def preflight_tool(capability: str, agent: str = "") -> JsonObject:
         }
 
     agents = [agent] if agent else None
-    rules = rules_for_capability(capability, agents=agents)
+    rules = rules_for_capability(run, capability, agents=agents)
 
     return {
         "capability": capability,
@@ -76,7 +76,7 @@ def preflight_tool(capability: str, agent: str = "") -> JsonObject:
 def _serialize_preflight_rule(rule: Rule) -> JsonObject:
     """Shape one rule for the preflight response payload."""
 
-    examples = load_rule_examples(rule)
+    examples = load_rule_examples(rule.md_path)
     payload: JsonObject = rule_page_summary(rule)
     if examples.get("pass"):
         payload["pass_example"] = examples["pass"]
@@ -85,11 +85,11 @@ def _serialize_preflight_rule(rule: Rule) -> JsonObject:
     return payload
 
 
-def explain_tool(rule_id: str) -> str | JsonObject:
+def explain_tool(run: RunContext, rule_id: str) -> str | JsonObject:
     """Get detailed info about a specific rule."""
     rule_id_upper = rule_id.upper()
     agent = infer_agent_from_rule_id(rule_id_upper)
-    rules = load_rules(agent=agent)
+    rules = load_rules(run, agent=agent)
 
     if rule_id_upper not in rules:
         return {

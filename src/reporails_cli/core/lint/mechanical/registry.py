@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.lint.mechanical.checks import (
     CheckArgs,
@@ -43,8 +44,11 @@ from reporails_cli.core.lint.mechanical.hook_handlers import hook_handlers
 from reporails_cli.core.platform.dto.checks import CheckResult
 from reporails_cli.core.platform.dto.models import ClassifiedFile
 
-# A mechanical check: the project root, the check's arguments and the classified files in scope.
-type MechanicalCheck = Callable[[Path, CheckArgs, list[ClassifiedFile]], CheckResult]
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
+
+# A mechanical check: the run, the project root, the check's arguments and the classified files in scope.
+type MechanicalCheck = Callable[[RunContext, Path, CheckArgs, list[ClassifiedFile]], CheckResult]
 
 # Registry of mechanical checks
 MECHANICAL_CHECKS: dict[str, MechanicalCheck] = {

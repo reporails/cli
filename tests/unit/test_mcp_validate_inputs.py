@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import json
+import shutil
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
+from reporails_cli.core.platform.adapters.git_ignore import git_check_ignore
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.interfaces.mcp import server
 from tests.fake_models import no_models
 
@@ -50,7 +53,9 @@ def runs(monkeypatch: pytest.MonkeyPatch) -> list[int]:
 
 
 def _call(project: Path, full: bool = False) -> dict[str, Any]:
-    return asyncio.run(server._run_validate(str(project), full, None, project, no_models()))
+    return asyncio.run(
+        server._run_validate(str(project), full, None, project, no_models(), run=RunContext(git_check_ignore()))
+    )
 
 
 def _rewrite(path: Path, text: str) -> None:
@@ -218,7 +223,16 @@ def mapped(project: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[list[int], l
 
 
 def _call_path(path: Path, full: bool = False) -> dict[str, Any]:
-    return asyncio.run(server._run_validate(str(path), full, None, path if path.is_dir() else path.parent, no_models()))
+    return asyncio.run(
+        server._run_validate(
+            str(path),
+            full,
+            None,
+            path if path.is_dir() else path.parent,
+            no_models(),
+            run=RunContext(git_check_ignore()),
+        )
+    )
 
 
 @pytest.mark.unit
@@ -440,12 +454,12 @@ def test_funnel_envelope_names_retryable_and_retry_after() -> None:
     from reporails_cli.core.platform.dto.diagnostics import FunnelError
     from reporails_cli.interfaces.mcp.tools import _attach_funnel
 
-    busy = _attach_funnel({}, FunnelError(error="server_busy", reset_in=7))
+    busy = _attach_funnel({}, FunnelError(error="server_busy", reset_in=7), RunContext())
     assert busy["funnel"]["retryable"] is True and busy["funnel"]["retry_after"] == 7
     assert busy["server_error"]["retryable"] is True
-    bare = _attach_funnel({}, FunnelError(error="timeout"))
+    bare = _attach_funnel({}, FunnelError(error="timeout"), RunContext())
     assert bare["funnel"]["retry_after"] == 10
-    limit = _attach_funnel({}, FunnelError(error="rate_limit_exceeded"))
+    limit = _attach_funnel({}, FunnelError(error="rate_limit_exceeded"), RunContext())
     assert limit["funnel"]["retryable"] is False and limit["funnel"]["retry_after"] is None
 
 
@@ -458,7 +472,7 @@ def test_still_reaching_reply_is_not_cached_and_never_trips_the_breaker(
     from reporails_cli.interfaces.mcp.tools import _attach_funnel
 
     err = FunnelError(error="invalid_api_key", status=401, message=STILL_REACHING_MESSAGE)
-    pipeline_replies.extend(_attach_funnel({"files": {}, "stats": {}}, err) for _ in range(3))
+    pipeline_replies.extend(_attach_funnel({"files": {}, "stats": {}}, err, RunContext()) for _ in range(3))
     for _ in range(3):
         reply = _call(project)
         assert reply.get("error") is None
@@ -470,8 +484,7 @@ def test_still_reaching_reply_is_not_cached_and_never_trips_the_breaker(
 @pytest.mark.subsys_server
 def test_a_validate_target_no_file_was_checked_for_is_reported_with_its_reason(tmp_path: Path) -> None:
     """A folder of images, a folder a setting excludes and a non-markdown file each name their reason."""
-    from reporails_cli.core.platform.config.run_context import RunContext
-    from reporails_cli.interfaces.mcp.validate_targets import validate_target_report
+    from reporails_cli.interfaces.mcp.validate_targets import read_target_context, validate_target_report
 
     (tmp_path / "CLAUDE.md").write_text("# P\n", encoding="utf-8")
     (tmp_path / "assets").mkdir()
@@ -480,8 +493,9 @@ def test_a_validate_target_no_file_was_checked_for_is_reported_with_its_reason(t
     (tmp_path / "prompts" / "review.md").write_text("# R\n", encoding="utf-8")
     (tmp_path / ".ails").mkdir()
     (tmp_path / ".ails" / "config.yml").write_text("exclude_dirs: [prompts]\n", encoding="utf-8")
+    tokens = ("assets", "prompts", "assets/logo.png")
     report = validate_target_report(
-        RunContext(), ("assets", "prompts", "assets/logo.png"), tmp_path, [tmp_path / "CLAUDE.md"]
+        RunContext(), tmp_path, [tmp_path / "CLAUDE.md"], read_target_context(RunContext(), tokens, tmp_path)
     )
     assert {(t.target, t.reason) for t in report.unevaluated} == {
         ("assets", "no_markdown"),
@@ -494,8 +508,7 @@ def test_a_validate_target_no_file_was_checked_for_is_reported_with_its_reason(t
 @pytest.mark.subsys_server
 def test_a_validate_target_of_another_project_is_listed_as_that_projects_file(tmp_path: Path) -> None:
     """A settings file of a project outside the scan root is `other_project`; an image there stays `not_markdown`."""
-    from reporails_cli.core.platform.config.run_context import RunContext
-    from reporails_cli.interfaces.mcp.validate_targets import validate_target_report
+    from reporails_cli.interfaces.mcp.validate_targets import read_target_context, validate_target_report
 
     here = tmp_path / "here"
     here.mkdir()
@@ -506,7 +519,10 @@ def test_a_validate_target_of_another_project_is_listed_as_that_projects_file(tm
     settings.write_text("{}\n", encoding="utf-8")
     image = other / "logo.png"
     image.write_bytes(b"\x89PNG")
-    report = validate_target_report(RunContext(), (str(settings), str(image)), here, [here / "CLAUDE.md"])
+    tokens = (str(settings), str(image))
+    report = validate_target_report(
+        RunContext(), here, [here / "CLAUDE.md"], read_target_context(RunContext(), tokens, here)
+    )
     assert {(t.target, t.reason) for t in report.unevaluated} == {
         (str(settings), "other_project"),
         (str(image), "not_markdown"),
@@ -514,26 +530,53 @@ def test_a_validate_target_of_another_project_is_listed_as_that_projects_file(tm
 
 
 def _validate(project: Path, targets: list[str]) -> dict[str, Any]:
-    return asyncio.run(server._run_validate(str(project), True, targets, project, no_models()))
+    return asyncio.run(
+        server._run_validate(str(project), True, targets, project, no_models(), run=RunContext(git_check_ignore()))
+    )
+
+
+def _recorded_map(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    """Spy on the map `validate` builds: the loading of each mapped file's record, by file name."""
+    from reporails_cli.core.pipeline import check_one
+
+    loadings: dict[str, str] = {}
+    real = check_one.build_scope_map
+
+    def spy(run: Any, scope: Any, daemon: Any, models: Any) -> Any:
+        mapped, error = real(run, scope, daemon, models)
+        if mapped is not None:
+            loadings.update({Path(record.path).name: record.loading for record in mapped.files})
+        return mapped, error
+
+    monkeypatch.setattr(check_one, "build_scope_map", spy)
+    return loadings
 
 
 @pytest.mark.unit
+@pytest.mark.requires_model
 @pytest.mark.subsys_server
-def test_validate_of_a_file_path_still_checks_a_named_folder(project: Path) -> None:
+def test_validate_of_a_file_path_still_checks_a_named_folder(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """`validate(path=<file>, targets=[folder])` checks the folder's markdown, as `ails check <file> <folder>` does."""
     (project / "docs").mkdir()
-    # A link to a missing file: a finding the folder's markdown gets, so the reply lists the file.
     (project / "docs" / "guide.md").write_text(
         "# Guide\n\nAlways review the code carefully.\nSee [notes](notes.md).\n", encoding="utf-8"
     )
-    reply = asyncio.run(server._run_validate(str(project / "CLAUDE.md"), True, ["docs/"], project, no_models()))
-    assert any(key.endswith("guide.md") for key in reply["files"]), reply
+    loadings = _recorded_map(monkeypatch)
+    reply = asyncio.run(
+        server._run_validate(
+            str(project / "CLAUDE.md"), True, ["docs/"], project, no_models(), run=RunContext(git_check_ignore())
+        )
+    )
+    assert loadings.get("guide.md") == "standalone", loadings
     assert reply["not_evaluated"] == []
 
 
 @pytest.mark.unit
+@pytest.mark.requires_model
 @pytest.mark.subsys_server
-def test_validate_checks_a_linked_folder_outside_the_project_as_check_does(project: Path, tmp_path: Path) -> None:
+def test_validate_checks_a_linked_folder_outside_the_project_as_check_does(
+    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A folder linked to a folder outside the project is checked for its markdown, not reported as holding none."""
     outside = tmp_path / "outside" / "ext"
     outside.mkdir(parents=True)
@@ -541,8 +584,9 @@ def test_validate_checks_a_linked_folder_outside_the_project_as_check_does(proje
         "# Notes\n\nAlways review the code carefully.\nSee [more](more.md).\n", encoding="utf-8"
     )
     (project / "linked").symlink_to(outside, target_is_directory=True)
+    loadings = _recorded_map(monkeypatch)
     reply = _validate(project, ["linked"])
-    assert any(key.endswith("notes.md") for key in reply["files"]), reply
+    assert loadings.get("notes.md") == "standalone", loadings
     assert [item for item in reply["not_evaluated"] if item.get("file") == "linked"] == []
 
 
@@ -570,4 +614,132 @@ def test_validate_lists_a_capability_the_agent_lacks_instead_of_failing(project:
     reply = _validate(project, ["@nosuchthing"])
     assert "error" not in reply, reply
     assert reply["format_version"]
-    assert {"file": "@nosuchthing", "reason": "unknown_capability"} in reply["not_evaluated"]
+    assert {"kind": "capability", "capability": "@nosuchthing", "reason": "unknown_capability"} in reply[
+        "not_evaluated"
+    ]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_server
+def test_validate_with_a_path_target_gives_the_findings_ails_check_gives(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`validate(targets=["main", <file>])` and `ails check main <file>` report the same rules for the same file:
+    naming a file narrows the run, so a project-wide count bound (`file_count`) is not judged on the narrowed set."""
+    from typer.testing import CliRunner
+
+    from reporails_cli.interfaces.cli.main import app
+
+    shutil.rmtree(project / ".claude")
+    (project / ".ails").mkdir()
+    (project / ".ails" / "config.yml").write_text("generic_scanning: true\n", encoding="utf-8")
+    (project / "CLAUDE.md").write_text(
+        "# Project\n\nUse `uv run pytest tests/` for every test run in this repository.\n\n"
+        "Read [the review prompt](prompts/review.md) before each review.\n",
+        encoding="utf-8",
+    )
+    (project / "prompts").mkdir()
+    (project / "prompts" / "review.md").write_text(
+        "# Review\n\nAlways run the linter before you comment on a change.\n", encoding="utf-8"
+    )
+    monkeypatch.chdir(project)
+    cli = CliRunner().invoke(app, ["check", "main", "prompts/review.md", "-f", "json", "--offline"])
+    assert cli.exit_code in (0, 1), cli.output
+    cli_rules = sorted(f["rule"] for f in json.loads(cli.stdout)["files"]["CLAUDE.md"]["findings"])
+    reply = _validate(project, ["main", "prompts/review.md"])
+    mcp_rules = sorted(f["rule"] for f in reply["files"]["CLAUDE.md"]["findings"])
+    assert "CORE:S:0010" not in mcp_rules, mcp_rules
+    assert mcp_rules == cli_rules
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_server
+def test_validate_lists_a_target_when_the_run_has_no_instruction_file(project: Path) -> None:
+    """A project of images and plain markdown: `validate(targets=["assets"])` lists `assets` as `ails check` does."""
+    (project / "CLAUDE.md").unlink()
+    shutil.rmtree(project / ".claude")
+    (project / "assets").mkdir()
+    (project / "assets" / "logo.png").write_bytes(b"\x89PNG")
+    reply = _validate(project, ["assets"])
+    assert {"kind": "file", "file": "assets", "reason": "no_markdown"} in reply["not_evaluated"], reply
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_server
+def test_validate_lists_a_target_a_setting_excludes_when_nothing_else_is_left(project: Path) -> None:
+    """`exclude_files: ["*.md"]` leaves no instruction file: the named folder is still listed with its reason."""
+    shutil.rmtree(project / ".claude")
+    (project / ".ails").mkdir()
+    (project / ".ails" / "config.yml").write_text('exclude_files: ["*.md"]\n', encoding="utf-8")
+    (project / "notes").mkdir()
+    (project / "notes" / "a.md").write_text("# A\n", encoding="utf-8")
+    reply = _validate(project, ["notes"])
+    assert {"kind": "file", "file": "notes", "reason": "excluded"} in reply["not_evaluated"], reply
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_server
+def test_validate_of_a_capability_on_a_two_agent_project_names_the_agents_as_ails_check_does(project: Path) -> None:
+    """Claude and Codex with no default agent: `skills` is ambiguous, so `validate` refuses as `ails check skills`
+    exits 2, naming the agents and how to pick one."""
+    (project / ".codex").mkdir()
+    (project / ".codex" / "config.toml").write_text('model = "x"\n', encoding="utf-8")
+    (project / "AGENTS.md").write_text("# Agents\n\nRun the tests with pytest.\n", encoding="utf-8")
+    for root, name in ((".claude/skills", "deploy"), (".agents/skills", "release")):
+        skill = project / root / name / "SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text(f"---\nname: {name}\ndescription: Does {name}.\n---\n\nDo {name}.\n", encoding="utf-8")
+    reply = _validate(project, ["skills"])
+    assert reply.get("error") == "multiple_agents", reply
+    assert "claude" in reply["message"] and "codex" in reply["message"]
+    # `validate` takes no agent argument: the only way to pick one is the project's `default_agent`.
+    assert "default_agent" in reply["message"] and "--agent" not in reply["message"]
+    assert "files" not in reply
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_server
+def test_validate_reads_the_targets_and_the_agents_once(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """One `validate` call reads its targets and detects the agents for them once, not once per use."""
+    from reporails_cli.interfaces.mcp import validate_targets
+
+    (project / "docs").mkdir()
+    (project / "docs" / "guide.md").write_text("# Guide\n\nRun the tests.\n", encoding="utf-8")
+    reads: list[int] = []
+    detections: list[int] = []
+    real_read, real_detect = validate_targets.read_targets, validate_targets.detect_agents
+    monkeypatch.setattr(validate_targets, "read_targets", lambda *a, **k: (reads.append(1), real_read(*a, **k))[1])
+    monkeypatch.setattr(
+        validate_targets, "detect_agents", lambda *a, **k: (detections.append(1), real_detect(*a, **k))[1]
+    )
+    _validate(project, ["docs"])
+    assert (len(reads), len(detections)) == (1, 1)
+
+
+@pytest.mark.unit
+@pytest.mark.requires_model
+@pytest.mark.subsys_server
+def test_validate_of_a_file_target_scores_and_maps_only_that_file(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`validate(targets=["prompts/review.md"])` covers that file alone, as `ails check prompts/review.md` does:
+    the project's `CLAUDE.md` is neither mapped nor scored beside it."""
+    (project / "prompts").mkdir()
+    (project / "prompts" / "review.md").write_text("# Review\n\nAlways run the linter.\n", encoding="utf-8")
+    loadings = _recorded_map(monkeypatch)
+    _validate(project, ["prompts/review.md"])
+    assert set(loadings) == {"review.md"}, loadings
+
+
+@pytest.mark.unit
+@pytest.mark.requires_model
+@pytest.mark.subsys_server
+def test_validate_of_two_targets_maps_only_those_files(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`validate(targets=["docs", "prompts/review.md"])` covers the folder's files and that file only."""
+    (project / "docs").mkdir()
+    (project / "docs" / "guide.md").write_text("# Guide\n\nRun the tests.\n", encoding="utf-8")
+    (project / "prompts").mkdir()
+    (project / "prompts" / "review.md").write_text("# Review\n\nAlways run the linter.\n", encoding="utf-8")
+    loadings = _recorded_map(monkeypatch)
+    _validate(project, ["docs", "prompts/review.md"])
+    assert set(loadings) == {"guide.md", "review.md"}, loadings

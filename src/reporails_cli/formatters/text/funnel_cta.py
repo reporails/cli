@@ -14,7 +14,6 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from rich.markup import escape as escape_markup
 from rich.markup import render as render_markup
 
-from reporails_cli.core.platform.config.api_key import has_api_key
 from reporails_cli.core.platform.dto.diagnostics import (
     DEFAULT_RETRY_AFTER_S,
     OFFLINE_REQUESTED,
@@ -81,29 +80,24 @@ def no_score_reason(err: object) -> str:
     return "server diagnostics unavailable"
 
 
-def _has_key() -> bool:
-    """True when this CLI holds an API key (env override or stored credentials)."""
-
-    return has_api_key()
-
-
-def _cta_tier(err: FunnelError) -> str:
+def _cta_tier(tier: str, has_api_key: bool) -> str:
     """Return the tier key for template + URL selection.
 
     The copy depends on whether the caller already holds a key, not on the wire
     label alone. A keyless caller must be told to sign in first; a keyed caller must not be
     sent to a login they already completed. So an unentitled wire tier resolves
     to ``free`` when a key is held and ``anonymous`` when none is, and every
-    other wire tier (``pro``) passes through.
+    other wire tier (``pro``) passes through. `has_api_key` is True when an API key is held (env
+    override or stored credentials).
     """
     # For an unentitled tier the copy that converts depends on whether the caller can already act
     # on an upgrade link.
-    if err.tier in UNENTITLED_TIERS or not err.tier:
-        return "free" if _has_key() else "anonymous"
-    return err.tier
+    if tier in UNENTITLED_TIERS or not tier:
+        return "free" if has_api_key else "anonymous"
+    return tier
 
 
-def _cta_upgrade_url(err: FunnelError) -> str:
+def _cta_upgrade_url(err: FunnelError, has_api_key: bool) -> str:
     """Return the URL for the CTA arrow.
 
     Prefers the server-provided ``upgrade_url``. When absent, a keyed-``free``
@@ -112,7 +106,7 @@ def _cta_upgrade_url(err: FunnelError) -> str:
     """
     if err.upgrade_url:
         return err.upgrade_url
-    if _cta_tier(err) == "free" and err.error in _FREE_SUBSCRIBE_ERRORS:
+    if _cta_tier(err.tier, has_api_key) == "free" and err.error in _FREE_SUBSCRIBE_ERRORS:
         return _SUBSCRIBE_URL
     return err.support_url
 
@@ -158,7 +152,7 @@ def merge_utm(url: str) -> str:
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(params), parts.fragment))
 
 
-def format_cta(err: FunnelError, *, command_line: bool = True) -> str:
+def format_cta(err: FunnelError, has_api_key: bool, *, command_line: bool = True) -> str:
     """Render the assessment-box CTA for a funnel error.
 
     A server-supplied ``err.message`` is escaped (`rich.markup.escape`) before it enters
@@ -174,10 +168,10 @@ def format_cta(err: FunnelError, *, command_line: bool = True) -> str:
 
     if err.retryable:
         return retry_text(err)
-    url = merge_utm(_cta_upgrade_url(err))
+    url = merge_utm(_cta_upgrade_url(err, has_api_key))
     if err.message and err.error not in _LOCAL_TEMPLATE_ERRORS:
         return _with_url(escape_markup(err.message), url)
-    tier = _cta_tier(err)
+    tier = _cta_tier(err.tier, has_api_key)
     template = _CTA_TEMPLATES.get((err.error, tier)) or _CTA_TEMPLATES.get((err.error, "*"))
     if template is None:
         return _with_url(f"{err.error.replace('_', ' ').capitalize()}.", url)
@@ -228,7 +222,7 @@ def retry_text(err: FunnelError) -> str:
     return f"The diagnostics request took too long. Try again in {wait}."
 
 
-def plain_cta(err: FunnelError) -> str:
+def plain_cta(err: FunnelError, has_api_key: bool) -> str:
     """Render the CTA as plain text — no Rich markup, safe for machine consumers.
 
     Single source for `formatters/json.py::format_server_error`'s `message` field and
@@ -240,7 +234,7 @@ def plain_cta(err: FunnelError) -> str:
     output.
     """
 
-    return render_markup(format_cta(err, command_line=False), emoji=False).plain
+    return render_markup(format_cta(err, has_api_key, command_line=False), emoji=False).plain
 
 
 def _short_url_label(url: str) -> str:

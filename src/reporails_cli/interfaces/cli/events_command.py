@@ -20,6 +20,9 @@ def events_command(
     from reporails_cli.core.eventbus.query import (  # pylint: disable=import-outside-toplevel  # startup: loads when the command runs
         read_events,
     )
+    from reporails_cli.core.platform.config.run_context import (  # pylint: disable=import-outside-toplevel  # startup: loads when the command runs
+        RunContext,
+    )
     from reporails_cli.core.platform.utils.utils import (  # pylint: disable=import-outside-toplevel  # startup: loads when the command runs
         compact_json,
     )
@@ -27,5 +30,5 @@ def events_command(
     if output_format not in EVENTS_FORMATS:
         typer.echo(f"Error: --format must be one of: {', '.join(EVENTS_FORMATS)}", err=True)
         raise typer.Exit(2)
-    records, next_offset = read_events(session, after)
+    records, next_offset = read_events(RunContext().home().xray_log_dir, session, after)
     typer.echo(compact_json({"session": session, "next": next_offset, "records": [r.to_json() for r in records]}))

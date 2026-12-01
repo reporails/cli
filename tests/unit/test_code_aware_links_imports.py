@@ -22,6 +22,7 @@ from reporails_cli.core.lint.mechanical.checks_links import (
 )
 from reporails_cli.core.mapper.imports import expand_imports, import_refs
 from reporails_cli.core.mapper.structure import code_ranges, link_targets
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import ClassifiedFile
 
 _CODE = [
@@ -52,9 +53,9 @@ def test_code_holds_no_link_or_import(text: str, tmp_path: Path) -> None:
     assert link_targets(text) == []
     assert import_refs(text) == []
     assert _outgoing_links(doc) == []
-    assert not (extract_markdown_links(tmp_path, {}, classified).annotations or {})
-    assert not (extract_imports(tmp_path, {}, classified).annotations or {})
-    assert expand_imports(text, doc, doc.parent) == text
+    assert not (extract_markdown_links(RunContext(), tmp_path, {}, classified).annotations or {})
+    assert not (extract_imports(RunContext(), tmp_path, {}, classified).annotations or {})
+    assert expand_imports(text, doc, doc.parent, RunContext().expand_user) == text
 
 
 @pytest.mark.unit
@@ -63,7 +64,7 @@ def test_code_holds_no_link_or_import(text: str, tmp_path: Path) -> None:
 def test_import_depth_skips_code(text: str, tmp_path: Path) -> None:
     (tmp_path / "t.md").write_text("@t.md\n")
     _doc, classified = _classified(tmp_path, text)
-    assert import_depth(tmp_path, {"max": 0}, classified).passed
+    assert import_depth(RunContext(), tmp_path, {"max": 0}, classified).passed
 
 
 @pytest.mark.unit
@@ -73,7 +74,7 @@ def test_reference_definition_is_a_link_at_its_line(tmp_path: Path) -> None:
     doc, classified = _classified(tmp_path, text)
     assert link_targets(text) == [(3, "t.md")]
     assert [(p.name, verb) for p, verb in _outgoing_links(doc)] == [("t.md", "read")]
-    annotations = extract_markdown_links(tmp_path, {}, classified).annotations
+    annotations = extract_markdown_links(RunContext(), tmp_path, {}, classified).annotations
     assert annotations == {"discovered_markdown_links": ["CLAUDE.md::t.md::3"]}
 
 
@@ -89,7 +90,7 @@ def test_link_whose_text_is_a_code_span_is_a_link(tmp_path: Path) -> None:
     text = "Use [`name`](t.md) here.\n"
     _doc, classified = _classified(tmp_path, text)
     assert link_targets(text) == [(1, "t.md")]
-    assert extract_markdown_links(tmp_path, {}, classified).annotations == {
+    assert extract_markdown_links(RunContext(), tmp_path, {}, classified).annotations == {
         "discovered_markdown_links": ["CLAUDE.md::t.md::1"]
     }
 
@@ -129,7 +130,7 @@ def test_expansion_splices_import_after_a_code_span(tmp_path: Path) -> None:
     (tmp_path / "child.md").write_text("CHILD")
     src = tmp_path / "CLAUDE.md"
     text = "``@child.md`` then @child.md\n"
-    assert expand_imports(text, src, src.parent) == "``@child.md`` then CHILD\n"
+    assert expand_imports(text, src, src.parent, RunContext().expand_user) == "``@child.md`` then CHILD\n"
 
 
 @pytest.mark.unit
@@ -148,8 +149,8 @@ def _write_docs(root: Path, *names: str) -> None:
 
 def _broken(root: Path, text: str) -> list[str]:
     _doc, classified = _classified(root, text)
-    found = extract_markdown_links(root, {}, classified).annotations or {}
-    result = check_markdown_link_targets_exist(root, found, classified)
+    found = extract_markdown_links(RunContext(), root, {}, classified).annotations or {}
+    result = check_markdown_link_targets_exist(RunContext(), root, found, classified)
     return [message for _where, message in result.occurrences or []]
 
 

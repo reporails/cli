@@ -20,28 +20,31 @@ import typer
 
 from reporails_cli.core.classify.capability_paths import TargetError
 from reporails_cli.core.classify.focus_expansion import resolve_capability_spec
+from reporails_cli.core.classify.generic_type import standalone_files
 from reporails_cli.core.discovery.exclusions import load_run_exclusions
-from reporails_cli.core.discovery.walk import file_under_target
-from reporails_cli.core.heal.apply import suppressed_by_path
-from reporails_cli.core.pipeline.check_one import resolve_scan_target
-from reporails_cli.core.pipeline.mapping import discover_scope
-from reporails_cli.core.pipeline.named_targets import markdown_folders, markdown_under_folders, shown_path
+from reporails_cli.core.discovery.walk import file_under_target, shown_path
+from reporails_cli.core.heal.apply import apply_keyed_heal, heal_remap, suppressed_by_path
+from reporails_cli.core.pipeline.agent_listing import listed_spelling
+from reporails_cli.core.pipeline.check_one import is_folder_in_project, resolve_scan_target
+from reporails_cli.core.pipeline.named_targets import markdown_folders, markdown_under_folders
+from reporails_cli.core.platform.adapters.daemon_socket import UnixDaemonSocket
 from reporails_cli.core.platform.adapters.notices_seen import due_notices
+from reporails_cli.core.platform.adapters.project_environment import LocalProjectEnvironment
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.classify import UnresolvedSkill
 from reporails_cli.core.platform.dto.diagnostics import AUTH_REJECTED_ERRORS, FunnelError
 from reporails_cli.core.platform.dto.discovery import RunExclusions
-from reporails_cli.core.platform.dto.heal import HealRegression
+from reporails_cli.core.platform.dto.heal import HealRegression, WriteScope
 from reporails_cli.core.platform.dto.platform import CombinedResult
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.dto.targets import TargetReport
 from reporails_cli.core.platform.observability.log_levels import quiet_loggers
 from reporails_cli.core.platform.observability.stage_timer import Stopwatch, get_stage_timer
-from reporails_cli.core.platform.runtime.merger import normalize_finding_path
+from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.formatters import github as github_formatter
 from reporails_cli.formatters import json as json_formatter
 from reporails_cli.formatters.text.display import TextExtras, print_text_result
 from reporails_cli.interfaces.cli.heal import (
-    _apply_keyed_fixes,
     _collect_section_suggestions,
     _output_heal_results,
 )
@@ -143,28 +146,35 @@ def _folder_markdown(state: CheckState) -> set[Path]:
     if not folders:
         return set()
     exclusions = load_run_exclusions(
-        state.run, state.targets.target, state.inputs.exclude_dirs, state.inputs.exclude_files
+        state.run.project_config(state.targets.target),
+        state.targets.target,
+        state.inputs.exclude_dirs,
+        state.inputs.exclude_files,
     )
     return markdown_under_folders(folders, exclusions)
 
 
-def project_files(state: CheckState) -> list[Path]:
-    """The files a whole-project scan of the run's scan root covers, listed as a run without a named file lists them."""
-    config = state.run.project_config(state.targets.target)
-    agent = state.inputs.agent or config.default_agent
-    return discover_scope(
-        state.run, state.targets.target, agent, state.inputs.exclude_dirs, state.inputs.exclude_files
-    ).files
-
-
-def scan_scope(single_path: Path | None, project_root: Path) -> tuple[Path | None, Path, Path | None]:
+def scan_scope(run: RunContext, single_path: Path | None, project_root: Path) -> tuple[Path | None, Path, Path | None]:
     """The `(subtree, scan_root, single_file)` of a lone path target, read as `.` when there is no target:
     the scan root and file the shared target rule picks, and the folder target narrower than the root
     (None for a file or the whole project)."""
     target = project_root if single_path is None else single_path
-    scan_root, single_file = resolve_scan_target(target, project_root)
-    narrower = target.is_dir() and target != scan_root and target.is_relative_to(scan_root)
+    scan_root, single_file = resolve_scan_target(run, target, project_root)
+    narrower = is_folder_in_project(run, target, project_root)
     return (target if narrower else None), scan_root, single_file
+
+
+def _named_spellings(
+    run: RunContext, instruction_files: list[Path], path_targets: set[Path], target: Path
+) -> list[Path]:
+    """`instruction_files`, each file a named file reaches under another name spelled as a run naming only that
+    file reports it (`listed_spelling`); a file some named file spells as itself keeps its spelling."""
+    named = sorted(t for t in path_targets if t.is_file())
+    spelled: list[Path] = []
+    for f in instruction_files:
+        spellings = [listed_spelling(run, t, target) for t in named if file_under_target(f, t)]
+        spelled.append(f if not spellings or f in spellings else spellings[0])
+    return list(dict.fromkeys(spelled))
 
 
 def _narrow_to_path_targets(instruction_files: list[Path], path_targets: set[Path]) -> list[Path]:
@@ -183,6 +193,7 @@ def _validate_output_format(output_format: str | None) -> None:
 class RenderContext(NamedTuple):
     """Where a result renders from and how: the scan root, the files in scope, and the text flags."""
 
+    run: RunContext
     project_root: Path
     capability_paths: set[Path]
     file_type_by_path: dict[str, str] | None = None
@@ -198,6 +209,7 @@ def _emit_json(
 ) -> None:
     """Print the result as one JSON object, with the run's elapsed time and any named paths."""
     data = json_formatter.format_combined_result(
+        context.run,
         result,
         ruleset_map=ruleset_map,
         project_root=context.project_root,
@@ -240,6 +252,7 @@ def _dispatch_output(
     if output_format == "github":
         print(
             github_formatter.format_combined_annotations(
+                context.run,
                 result_for_output,
                 ruleset_map=ruleset_map,
                 project_root=context.project_root,
@@ -251,6 +264,7 @@ def _dispatch_output(
         return
     # Only the notices due today are shown; JSON above carries them all.
     print_text_result(
+        context.run,
         replace(
             result_for_output,
             reply=replace(result_for_output.reply, notices=due_notices(result_for_output.reply.notices)),
@@ -259,9 +273,8 @@ def _dispatch_output(
         context.ascii_mode,
         context.verbose,
         ruleset_map=ruleset_map,
-        funnel_error=funnel_error,
         project_root=context.project_root,
-        extras=TextExtras(context.file_type_by_path, context.heal_regressions, context.aliases),
+        extras=TextExtras(context.file_type_by_path, context.heal_regressions, context.aliases, funnel_error),
     )
 
 
@@ -308,19 +321,23 @@ def _run_heal_pass(
         # A line the author annotated with an `ails-disable-line` directive is reviewed —
         # heal must not mechanically rewrite it. Key the suppressed lines by resolved path
         # so they match the atom files regardless of path form.
-        suppressed = suppressed_by_path(scope.instruction_files, target)
+        suppressed = suppressed_by_path(scope.instruction_files, run.home().anchors(target), run.expand_user)
         # The mechanical pass writes only within the scoped `instruction_files` set — it
         # cannot rewrite a mapped file outside scope. Section suggestions never write.
         if show and ruleset_map is not None and workflow is not None:
             console.print("[bold]Applying fixes...[/bold]")
-        keyed = _apply_keyed_fixes(
+        root = run.configured_root(target)
+        keyed = apply_keyed_heal(
+            run,
             ruleset_map,
-            run.configured_root(target),
+            root,
             workflow,
             dry_run=dry_run,
-            allowed_files=scope.instruction_files,
-            suppressed=suppressed,
-            models=scope.models,
+            scope=WriteScope(scope.instruction_files, suppressed),
+            environment_for=LocalProjectEnvironment,
+            remap=heal_remap(
+                run, root.root, UnixDaemonSocket(), scope.models, standalone_files(scope.exclusions.unlisted)
+            ),
         )
         suggested = _collect_section_suggestions(
             run,
@@ -334,14 +351,14 @@ def _run_heal_pass(
         )
     heal_ms = round(stopwatch.ms, 1)
     _output_heal_results(
-        keyed.fixes,
+        run,
+        keyed,
         suggested,
         dry_run=dry_run,
         elapsed_ms=heal_ms,
         output_format=output_format,
         console=console,
         notices=notices,
-        keyed=keyed,
     )
 
 
@@ -354,7 +371,7 @@ def _run_heal_pass(
 def _should_exit_strict(
     strict: bool,
     capability_paths: set[Path],
-    project_root: Path,
+    anchors: PathAnchors,
     result: CombinedResult,
     funnel_error: FunnelError | None = None,
 ) -> bool:
@@ -365,11 +382,11 @@ def _should_exit_strict(
         return True
     if capability_paths:
         # Key the scope set with the SAME normalization the display filter uses
-        # (`normalize_finding_path`), not a plain relative path. The two diverge for
+        # (`path_key`), not a plain relative path. The two diverge for
         # user-scope paths (`~/.claude/...`), so a strict run on such a target could
         # exit 0 while the display showed errors for it.
 
-        rel_keys = {normalize_finding_path(str(p), project_root) for p in capability_paths}
+        rel_keys = {path_key(str(p), anchors) for p in capability_paths}
         return any(f.file in rel_keys for f in result.findings)
     return bool(result.findings)
 

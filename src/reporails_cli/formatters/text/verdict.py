@@ -13,9 +13,10 @@ from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
 
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FindingItem
 from reporails_cli.core.platform.dto.models import SEVERITY_ORDER, Severity
-from reporails_cli.core.platform.dto.platform import CombinedResult
+from reporails_cli.core.platform.dto.platform import CombinedResult, Omissions
 from reporails_cli.core.platform.rules.rules_query import rule_severity
 from reporails_cli.formatters.text.display_constants import (
     conventions_phrase,
@@ -38,8 +39,12 @@ def compute_score(result: CombinedResult, has_quality: bool) -> float | None:
     Returns `None` when the project has quality data but no scorable content (the
     reported `display_score` is itself `None` — no file had any charged atoms), so the
     caller renders "n/a (no scorable content)" rather than raising or fabricating 0.0.
+    Also `None` when the run holds per-file rows and none of them carries a score: a reported
+    project score then covers no scored file, so it is not shown.
     """
     if has_quality and result.quality is not None:
+        if result.per_file_analysis and all(fa.display_score is None for fa in result.per_file_analysis):
+            return None
         score = result.quality.display_score
         return float(score) if score is not None else None
     return 0.0
@@ -87,9 +92,11 @@ def _render_quality_line(result: CombinedResult, has_quality: bool, elapsed_s: s
 
 
 def _render_verdict_block(
+    run: RunContext,
     result: CombinedResult,
     has_quality: bool,
     elapsed_ms: float,
+    *,
     hint_errors: int = 0,
     verbose: bool = False,
 ) -> None:
@@ -102,20 +109,19 @@ def _render_verdict_block(
     """
     elapsed_s = f"  [dim]({elapsed_ms / 1000:.1f}s)[/dim]" if elapsed_ms else ""
     score = _render_quality_line(result, has_quality, elapsed_s)
-    render_excluded_line(result, scored=score is not None)
+    render_excluded_line(result.omissions, scored=score is not None)
 
     findings = list(result.findings or [])
     visible_errors = [f for f in findings if f.severity == "error"]
 
-    _render_fix_now(visible_errors, hint_errors)
+    _render_fix_now(run, visible_errors, hint_errors)
     listed, conventions = split_conventions(findings, verbose)
     _render_findings_line(len(listed), verbose, len(conventions))
 
 
-def render_excluded_line(result: CombinedResult, *, scored: bool) -> None:
+def render_excluded_line(omissions: Omissions, *, scored: bool) -> None:
     """The folders and files the user left out of the run, under the Quality line; nothing when none were."""
 
-    omissions = result.omissions
     phrase = excluded_phrase(
         omissions.excluded_dirs,
         omissions.excluded_files,
@@ -136,13 +142,13 @@ _GRADE_RANK = {LeverageTier.GATE_MOVER: 0, LeverageTier.CONDITIONAL: 1, Leverage
 _UNGRADED_RANK = len(_GRADE_RANK)
 
 
-def _severity_rank(rule_id: str) -> int:
+def _severity_rank(run: RunContext, rule_id: str) -> int:
     """The registry severity rank of a rule (most severe lowest); after every ranked severity when none is known."""
-    severity = rule_severity(rule_id)
+    severity = rule_severity(run, rule_id)
     return SEVERITY_ORDER[Severity(severity)] if severity else len(SEVERITY_ORDER)
 
 
-def _top_error_rule(errors: list[FindingItem]) -> tuple[str, int]:
+def _top_error_rule(run: RunContext, errors: list[FindingItem]) -> tuple[str, int]:
     """The rule id with the most error findings and its count.
 
     Ties break on the strongest grade the reply put on the rule's errors (`gate_mover`, then
@@ -154,13 +160,13 @@ def _top_error_rule(errors: list[FindingItem]) -> tuple[str, int]:
     for f in errors:
         rule = f.rule or ""
         counts[rule] += 1
-        tier = resolve_leverage(f)
+        tier = resolve_leverage(f.impact_tier)
         grade[rule] = min(grade.get(rule, _UNGRADED_RANK), _GRADE_RANK[tier] if tier else _UNGRADED_RANK)
-    rule = min(counts, key=lambda r: (-counts[r], grade[r], _severity_rank(r), r))
+    rule = min(counts, key=lambda r: (-counts[r], grade[r], _severity_rank(run, r), r))
     return rule, counts[rule]
 
 
-def _render_fix_now(errors: list[FindingItem], hint_errors: int) -> None:
+def _render_fix_now(run: RunContext, errors: list[FindingItem], hint_errors: int) -> None:
     """The next action: the error count and one entry point. Omitted when nothing is listed.
 
     On the free tier the errors held back as Pro diagnostics are named beside the visible
@@ -170,8 +176,8 @@ def _render_fix_now(errors: list[FindingItem], hint_errors: int) -> None:
     if not errors:
         return
     gated = f" [dim]({hint_errors:,} more in Pro)[/dim]" if hint_errors else ""
-    rule, n = _top_error_rule(errors)
-    url = rule_docs_url(rule)
+    rule, n = _top_error_rule(run, errors)
+    url = rule_docs_url(run, rule)
     rule_cell = f"[link={url}]{rule}[/link]" if url else rule
     count = f" ({counted(n, 'error')})" if n > 1 else ""
     console.print(

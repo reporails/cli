@@ -7,8 +7,9 @@ from pathlib import Path
 
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.platform import Omissions
-from reporails_cli.formatters.text.scorecard import compute_surface_scores
+from tests.fake_surfaces import surface_scores
 
 
 @dataclass
@@ -44,7 +45,7 @@ class TestComputeSurfaceScores:
         absolute_main = (tmp_path / "CLAUDE.md").as_posix()
         ruleset = _RulesetMap(files=(_FileRecord(path=absolute_main),))
 
-        surfaces = compute_surface_scores(_Result(), ruleset_map=ruleset, project_root=tmp_path)
+        surfaces = surface_scores(_Result(), tmp_path, tmp_path / "home", ruleset_map=ruleset)
 
         names = {s.name: s.file_count for s in surfaces}
         assert names.get("Main") == 1
@@ -57,7 +58,7 @@ class TestComputeSurfaceScores:
         nested_path = (tmp_path / "packages" / "web" / "CLAUDE.md").as_posix()
         ruleset = _RulesetMap(files=(_FileRecord(path=nested_path),))
 
-        surfaces = compute_surface_scores(_Result(), ruleset_map=ruleset, project_root=tmp_path)
+        surfaces = surface_scores(_Result(), tmp_path, tmp_path / "home", ruleset_map=ruleset)
 
         names = {s.name: s.file_count for s in surfaces}
         assert names.get("Nested") == 1
@@ -73,7 +74,7 @@ class TestComputeSurfaceScores:
         main_path = (tmp_path / ".github" / "copilot-instructions.md").as_posix()
         ruleset = _RulesetMap(files=(_FileRecord(path=main_path),))
 
-        surfaces = compute_surface_scores(_Result(), ruleset_map=ruleset, project_root=tmp_path)
+        surfaces = surface_scores(_Result(), tmp_path, tmp_path / "home", ruleset_map=ruleset)
 
         names = {s.name: s.file_count for s in surfaces}
         assert names.get("Main") == 1
@@ -87,7 +88,7 @@ class TestComputeSurfaceScores:
         rule_path = (tmp_path / ".cursor" / "rules" / "testing.mdc").as_posix()
         ruleset = _RulesetMap(files=(_FileRecord(path=rule_path),))
 
-        surfaces = compute_surface_scores(_Result(), ruleset_map=ruleset, project_root=tmp_path)
+        surfaces = surface_scores(_Result(), tmp_path, tmp_path / "home", ruleset_map=ruleset)
 
         names = {s.name: s.file_count for s in surfaces}
         assert names.get("Rules") == 1
@@ -100,7 +101,7 @@ class TestComputeSurfaceScores:
         rule_path = (tmp_path / ".github" / "instructions" / "python.instructions.md").as_posix()
         ruleset = _RulesetMap(files=(_FileRecord(path=rule_path),))
 
-        surfaces = compute_surface_scores(_Result(), ruleset_map=ruleset, project_root=tmp_path)
+        surfaces = surface_scores(_Result(), tmp_path, tmp_path / "home", ruleset_map=ruleset)
 
         names = {s.name: s.file_count for s in surfaces}
         assert names.get("Rules") == 1
@@ -111,7 +112,7 @@ class TestComputeSurfaceScores:
         """An Antigravity project's root `GEMINI.md` is its Main surface, as `AGENTS.md` is."""
         ruleset = _RulesetMap(files=(_FileRecord(path=(tmp_path / "GEMINI.md").as_posix()),))
 
-        surfaces = compute_surface_scores(_Result(), ruleset_map=ruleset, project_root=tmp_path)
+        surfaces = surface_scores(_Result(), tmp_path, tmp_path / "home", ruleset_map=ruleset)
 
         names = {s.name: s.file_count for s in surfaces}
         assert names.get("Main") == 1
@@ -123,7 +124,7 @@ class TestComputeSurfaceScores:
         """A `GEMINI.md` in a subdirectory is a Nested copy, as a nested `AGENTS.md` is."""
         ruleset = _RulesetMap(files=(_FileRecord(path=(tmp_path / "pkg" / "GEMINI.md").as_posix()),))
 
-        surfaces = compute_surface_scores(_Result(), ruleset_map=ruleset, project_root=tmp_path)
+        surfaces = surface_scores(_Result(), tmp_path, tmp_path / "home", ruleset_map=ruleset)
 
         names = {s.name: s.file_count for s in surfaces}
         assert names.get("Nested") == 1
@@ -155,6 +156,7 @@ class _VerdictResult:
     quality: _Quality | None
     stats: _Stats
     findings: tuple = ()
+    per_file_analysis: tuple = ()
     omissions: Omissions = field(default_factory=Omissions)
 
 
@@ -174,6 +176,25 @@ class TestConventionsInFindingsLine:
             ),
         )
         with console.capture() as cap:
-            _render_verdict_block(result, has_quality=True, elapsed_ms=0)
+            _render_verdict_block(RunContext(), result, has_quality=True, elapsed_ms=0)
         out = " ".join(cap.get().split())
         assert "Findings 1 total · 2 documentation conventions not present · -v to list them" in out
+
+
+class TestQualityLineWithNothingScored:
+    @pytest.mark.unit
+    @pytest.mark.subsys_diagnostic
+    def test_reported_score_is_not_shown_when_no_file_is_scored(self) -> None:
+        from reporails_cli.core.platform.dto.diagnostics import FileAnalysis, QualityResult
+        from reporails_cli.core.platform.dto.platform import CombinedResult
+        from reporails_cli.formatters.text.scorecard import _render_verdict_block, console
+
+        result = CombinedResult(
+            quality=QualityResult(display_score=10.0),
+            per_file_analysis=(FileAnalysis(file="notes.md", display_score=None),),
+        )
+        with console.capture() as cap:
+            _render_verdict_block(RunContext(), result, has_quality=True, elapsed_ms=0)
+        out = " ".join(cap.get().split())
+        assert "10.0" not in out
+        assert "Quality n/a (no scorable content)" in out

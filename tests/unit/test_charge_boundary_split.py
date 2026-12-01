@@ -8,11 +8,18 @@ import pytest
 from reporails_cli.core.mapper import bio_pipeline
 from reporails_cli.core.mapper.classify import classify_charge
 from reporails_cli.core.mapper.parse import tokenize
+from reporails_cli.core.platform.config.run_context import RunContext
 from tests.fake_models import no_models
 
 
 def _mapped(text: str) -> list:
-    return [a for a in bio_pipeline.apply_multislot(list(tokenize(text)), no_models()) if a.kind != "heading"]
+    return [
+        a
+        for a in bio_pipeline.apply_multislot(
+            list(tokenize(text, RunContext().home().cache_dir)), no_models(), RunContext()
+        )
+        if a.kind != "heading"
+    ]
 
 
 def _signs(text: str) -> list[int]:
@@ -126,7 +133,7 @@ _LABELLED_CLAUSE_CHARGED_CASES = [
 @pytest.mark.subsys_map
 @pytest.mark.parametrize("text", _META_NEUTRAL_CASES)
 def test_reference_meta_label_is_neutral(text: str) -> None:
-    atoms = [a for a in tokenize(text, "legacy") if a.kind != "heading"]
+    atoms = [a for a in tokenize(text, RunContext().home().cache_dir, "legacy") if a.kind != "heading"]
     assert all(a.charge_value == 0 for a in atoms), f"{text!r} -> {[a.charge_value for a in atoms]}"
 
 
@@ -134,7 +141,7 @@ def test_reference_meta_label_is_neutral(text: str) -> None:
 @pytest.mark.subsys_map
 @pytest.mark.parametrize("text", _META_CONTROL_CASES)
 def test_charged_colon_line_stays_charged(text: str) -> None:
-    atoms = [a for a in tokenize(text, "legacy") if a.kind != "heading"]
+    atoms = [a for a in tokenize(text, RunContext().home().cache_dir, "legacy") if a.kind != "heading"]
     assert any(a.charge_value != 0 for a in atoms), f"{text!r} wrongly neutralised"
 
 
@@ -142,7 +149,7 @@ def test_charged_colon_line_stays_charged(text: str) -> None:
 @pytest.mark.subsys_map
 @pytest.mark.parametrize("text", _NON_INSTRUCTION_NEUTRAL_CASES)
 def test_narration_and_bare_no_are_neutral(text: str) -> None:
-    atoms = [a for a in tokenize(text, "legacy") if a.kind != "heading"]
+    atoms = [a for a in tokenize(text, RunContext().home().cache_dir, "legacy") if a.kind != "heading"]
     assert all(a.charge_value == 0 for a in atoms), f"{text!r} -> {[a.charge_value for a in atoms]}"
 
 
@@ -150,7 +157,7 @@ def test_narration_and_bare_no_are_neutral(text: str) -> None:
 @pytest.mark.subsys_map
 @pytest.mark.parametrize("text", _REAL_PROHIBITION_CASES)
 def test_real_prohibition_stays_charged(text: str) -> None:
-    atoms = [a for a in tokenize(text, "legacy") if a.kind != "heading"]
+    atoms = [a for a in tokenize(text, RunContext().home().cache_dir, "legacy") if a.kind != "heading"]
     assert any(a.charge_value != 0 for a in atoms), f"{text!r} wrongly neutralised"
 
 
@@ -158,7 +165,7 @@ def test_real_prohibition_stays_charged(text: str) -> None:
 @pytest.mark.subsys_map
 @pytest.mark.parametrize("text", _LABELLED_CLAUSE_CHARGED_CASES)
 def test_instruction_before_a_see_pointer_stays_charged(text: str) -> None:
-    atoms = [a for a in tokenize(text, "legacy") if a.kind != "heading"]
+    atoms = [a for a in tokenize(text, RunContext().home().cache_dir, "legacy") if a.kind != "heading"]
     assert any(a.charge_value != 0 for a in atoms), f"{text!r} wrongly neutralised"
 
 
@@ -166,7 +173,11 @@ def test_instruction_before_a_see_pointer_stays_charged(text: str) -> None:
 @pytest.mark.subsys_map
 def test_pointer_reference_title_with_and_is_still_a_pointer() -> None:
     # `and` inside a reference title is not a clause break — the line still points.
-    atoms = [a for a in tokenize("Knowledge: see the build and deploy guide", "legacy") if a.kind != "heading"]
+    atoms = [
+        a
+        for a in tokenize("Knowledge: see the build and deploy guide", RunContext().home().cache_dir, "legacy")
+        if a.kind != "heading"
+    ]
     assert all(a.charge_value == 0 for a in atoms), [(a.text, a.charge_value) for a in atoms]
 
 

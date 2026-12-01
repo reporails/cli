@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.mapper.imports import expand_imports, expand_imports_with_origins
+from reporails_cli.core.platform.config.run_context import RunContext
 
 SECRET = "TOP-SECRET-OUTSIDE-TEXT"
 EXCLUDED = "EXCLUDED-FOLDER-TEXT"
@@ -26,8 +27,8 @@ def _expanded_both(content: str, source: Path) -> list[str]:
     """The text both expansion entry points produce for `content`, written into `source`."""
     source.write_text(content, encoding="utf-8")
     return [
-        expand_imports(content, source, source.parent),
-        expand_imports_with_origins(content, source, source.parent)[0],
+        expand_imports(content, source, source.parent, RunContext().expand_user),
+        expand_imports_with_origins(content, source, source.parent, RunContext().expand_user)[0],
     ]
 
 

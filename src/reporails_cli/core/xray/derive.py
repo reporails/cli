@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -46,9 +46,10 @@ def context_of(usage: TokenUsage) -> int:
     return usage.input_tokens + usage.cache_creation_input_tokens + usage.cache_read_input_tokens
 
 
-def real_path(path: str, root: Path) -> str:
-    """The resolved path a shown or absolute path names, for comparing two names of one file."""
-    return str(safe_resolve(root / Path(path).expanduser()))
+def real_path(path: str, root: Path, expand_user: Callable[[str], str]) -> str:
+    """The resolved path a shown or absolute path names, for comparing two names of one file; a leading `~` is
+    written out by `expand_user`."""
+    return str(safe_resolve(root / expand_user(path)))
 
 
 def count_for(findings: Mapping[str, FindingTally], path: str, root: Path) -> FindingTally | None:
@@ -61,10 +62,11 @@ def count_for(findings: Mapping[str, FindingTally], path: str, root: Path) -> Fi
         return None
 
 
-def frame_time(frame: Frame, record: EventRecord) -> float | None:
-    """Seconds from the session's first transcript record to `record`, None for an unparsable time."""
-    moment = epoch(record.time)
-    return None if moment is None else moment - frame.t0
+def frame_time(t0: float, time: str) -> float | None:
+    """Seconds from the session's first transcript record (`t0`) to the record written at `time`, None for an
+    unparsable time."""
+    moment = epoch(time)
+    return None if moment is None else moment - t0
 
 
 def file_size(path: str) -> int | None:
@@ -106,9 +108,10 @@ def latest_model(records: Sequence[EventRecord]) -> str | None:
     return max(models)[1] if models else None
 
 
-def window_of(replies: Replies) -> XrayWindow | None:
-    """The extended window once a main reply's context exceeds the standard one; None before."""
-    if any(context > WINDOW_STANDARD for _, context in replies.points):
+def window_of(points: Sequence[tuple[float, int]]) -> XrayWindow | None:
+    """The extended window once a main reply's context (`points`: time, context) exceeds the standard one; None
+    before."""
+    if any(context > WINDOW_STANDARD for _, context in points):
         return XrayWindow(WINDOW_EXTENDED, "observed")
     return None
 
@@ -160,16 +163,21 @@ def _compaction(
     )
 
 
-def peak_context(replies: Replies, compactions: Sequence[XrayCompaction]) -> int | None:
-    """The highest context the session reached: a main reply, or the context just before a compaction."""
-    seen = [context for _, context in replies.points]
+def peak_context(points: Sequence[tuple[float, int]], compactions: Sequence[XrayCompaction]) -> int | None:
+    """The highest context the session reached: a main reply (`points`: time, context), or the context just before
+    a compaction."""
+    seen = [context for _, context in points]
     seen.extend(compaction.before for compaction in compactions if compaction.before is not None)
     return max(seen, default=None)
 
 
-def start_loads(records: Sequence[EventRecord], replies: Replies) -> list[EventRecord]:
-    """The loads among `records` timed before the first of `replies`."""
-    first = replies.points[0][0] if replies.points else float("inf")
+def first_reply(points: Sequence[tuple[float, int]]) -> float:
+    """The time of the first of the replies `points` (time, context); infinity when there is none."""
+    return points[0][0] if points else float("inf")
+
+
+def start_loads(records: Sequence[EventRecord], first: float) -> list[EventRecord]:
+    """The loads among `records` timed before `first`, the time of the first reply."""
     return [
         record
         for record in records
@@ -177,9 +185,8 @@ def start_loads(records: Sequence[EventRecord], replies: Replies) -> list[EventR
     ]
 
 
-def start_notes(records: Sequence[EventRecord], replies: Replies) -> list[EventRecord]:
-    """The session-start hook notes among `records` timed before the first of `replies`."""
-    first = replies.points[0][0] if replies.points else float("inf")
+def start_notes(records: Sequence[EventRecord], first: float) -> list[EventRecord]:
+    """The session-start hook notes among `records` timed before `first`, the time of the first reply."""
     return [
         record
         for record in records
@@ -191,11 +198,11 @@ def start_notes(records: Sequence[EventRecord], replies: Replies) -> list[EventR
     ]
 
 
-def build_harness(records: Sequence[EventRecord], replies: Replies) -> tuple[XrayHarnessItem, ...] | None:
+def build_harness(records: Sequence[EventRecord], first: float) -> tuple[XrayHarnessItem, ...] | None:
     """The harness's own context in the main session: the first record of each kind, a list kind's delta rows
-    summed up to the first compaction, and every session-start hook note timed before the first reply; None
-    when the records hold no harness record."""
-    started = {id(record) for record in start_notes(records, replies)}
+    summed up to the first compaction, and every session-start hook note timed before `first`, the time of the
+    first reply; None when the records hold no harness record."""
+    started = {id(record) for record in start_notes(records, first)}
     slots: list[HarnessSlot] = []
     by_kind: dict[str, HarnessSlot] = {}
     compacted = False

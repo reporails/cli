@@ -3,8 +3,10 @@ capability-or-folder words, unknown capabilities and the JSON format version."""
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from behave import given, then, when  # type: ignore[import-untyped]
-from support import build_project, document, run_ails, write_claude
+from support import build_project, document, run_ails, run_mcp_validate, write_claude
 
 _PROSE = "# Review\n\nAlways review the code carefully before you approve a change.\n"
 _CLAUDE = "# Project\n\n- Always run the tests before you commit.\n"
@@ -82,6 +84,52 @@ def step_imported_doc(context):
     (context.project / ".ails" / "config.yml").write_text("generic_scanning: true\n", encoding="utf-8")
 
 
+@given('a git project whose CLAUDE.md imports "docs/extra.md" and sets no generic_scanning')
+def step_imported_doc_unscanned(context):
+    context.project = build_project(context.tmpdir)
+    write_claude(context.project, _CLAUDE + "\n@docs/extra.md\n")
+    (context.project / "docs").mkdir()
+    (context.project / "docs" / "extra.md").write_text(_PROMPT, encoding="utf-8")
+
+
+def _linked_project(context, scanning: bool):
+    context.project = build_project(context.tmpdir)
+    write_claude(context.project, _CLAUDE + "\nSee [p](prompts/linked.md).\n")
+    (context.project / "prompts").mkdir()
+    (context.project / "prompts" / "linked.md").write_text(_PROMPT, encoding="utf-8")
+    if scanning:
+        (context.project / ".ails").mkdir()
+        (context.project / ".ails" / "config.yml").write_text("generic_scanning: true\n", encoding="utf-8")
+
+
+@given('a git project whose CLAUDE.md links "prompts/linked.md" and sets no generic_scanning')
+def step_linked_unscanned(context):
+    _linked_project(context, False)
+
+
+@given('a git project whose CLAUDE.md links "prompts/linked.md" and sets generic_scanning')
+def step_linked_scanned(context):
+    _linked_project(context, True)
+
+
+@then('"{name}" is called standalone in the text run')
+def step_is_standalone(context, name):
+    output = _output(context)
+    said = f"{name} is not loaded by any agent in this project; checked on its own, without cross-file findings."
+    assert said in output, output
+
+
+@when('I run "ails check" as text on the named targets "{first}" and "{second}"')
+def step_run_two_named_text(context, first, second):
+    context.result = run_ails(context.project, "check", first, second, "--offline", home=context.home)
+
+
+@then('"{name}" is not called standalone in the text run')
+def step_not_standalone(context, name):
+    output = _output(context)
+    assert "Standalone" not in output and "checked and scored on its own" not in output, output
+
+
 @given('a git project with a "prompts/Up.MD" file')
 def step_upper_md(context):
     context.project = build_project(context.tmpdir)
@@ -135,10 +183,10 @@ def step_files_contain(context, name):
     assert name in document(context.result)["files"], sorted(document(context.result)["files"])
 
 
-@then('the text run of "{name}" shows it in the Referenced panel')
-def step_referenced_panel(context, name):
+@then('the text run of "{name}" shows it in the Standalone panel')
+def step_standalone_panel(context, name):
     context.result = run_ails(context.project, "check", name, "--offline", home=context.home)
-    assert "Referenced" in _output(context), _output(context)
+    assert "Standalone" in _output(context), _output(context)
 
 
 def _finding_set(context, name):
@@ -198,7 +246,13 @@ def step_no_create_hint(context):
 @then('the json not_evaluated lists "{name}" with the reason "{reason}"')
 def step_not_evaluated_target(context, name, reason):
     items = document(context.result)["not_evaluated"]
-    assert {"file": name, "reason": reason} in items, items
+    assert {"kind": "file", "file": name, "reason": reason} in items, items
+
+
+@then('the json not_evaluated lists the capability "{name}" with the reason "{reason}"')
+def step_not_evaluated_capability(context, name, reason):
+    items = document(context.result)["not_evaluated"]
+    assert {"kind": "capability", "capability": name, "reason": reason} in items, items
 
 
 @then('the output names "{name}" as not checked and does not ask to create a CLAUDE.md')
@@ -302,7 +356,9 @@ def step_run_config_file(context, fmt):
 def step_config_not_evaluated(context, reason):
     doc = document(context.result)
     assert doc["files"] == {}, sorted(doc["files"])
-    assert doc["not_evaluated"] == [{"file": context.config_file, "reason": reason}], doc["not_evaluated"]
+    assert doc["not_evaluated"] == [{"kind": "file", "file": context.config_file, "reason": reason}], doc[
+        "not_evaluated"
+    ]
 
 
 @then("the output says to run ails check in that project's folder")
@@ -353,3 +409,169 @@ def step_nothing_unchecked(context):
 @then("the json not_evaluated is empty")
 def step_json_not_evaluated_empty(context):
     assert document(context.result)["not_evaluated"] == [], document(context.result)["not_evaluated"]
+
+
+_NAMED_PROMPT = "# {name} prompt\n\nYou should probably try to check the code carefully.\nSee [notes](missing.md).\n"
+_NAMED_CLAUDE = "# Project\n\nRun `uv run pytest` before every commit.\n\nNEVER edit files under `dist/`.\n"
+
+
+@given('a git project with CLAUDE.md and prompts "review.md", "plan.md" and "fix.md" that no agent loads')
+def step_named_prompts_project(context):
+    context.project = build_project(context.tmpdir)
+    write_claude(context.project, _NAMED_CLAUDE)
+    (context.project / "prompts").mkdir()
+    for name in ("review", "plan", "fix"):
+        (context.project / "prompts" / f"{name}.md").write_text(_NAMED_PROMPT.format(name=name), encoding="utf-8")
+
+
+def _run_api(context, targets, fmt):
+    context.result = run_ails(
+        context.project, "check", *targets, "--format", fmt, home=context.home, env=context.run_env
+    )
+
+
+@when('I run "ails check" against the local api on the named target "{target}" as {fmt}')
+def step_run_api_named(context, target, fmt):
+    _run_api(context, [target], fmt)
+
+
+@when('I run "ails check" against the local api on the named targets "{a}" "{b}" "{c}" "{d}" as {fmt}')
+def step_run_api_batch(context, a, b, c, d, fmt):
+    _run_api(context, [a, b, c, d], fmt)
+
+
+@then('"{name}" is scored and carries "{rule}" and not "{absent}"')
+def step_scored_with_rule(context, name, rule, absent):
+    data = document(context.result)
+    assert name in data["file_scores"], data["file_scores"]
+    rules = {r for r, _, _ in _finding_set(context, name)}
+    assert rule in rules and absent not in rules, sorted(rules)
+
+
+@when('I keep the score of "{name}"')
+def step_keep_score(context, name):
+    context.kept_score = document(context.result)["file_scores"][name]
+
+
+@then('every prompts file is scored and the score of "{name}" equals the kept one')
+def step_batch_scores(context, name):
+    scores = document(context.result)["file_scores"]
+    for prompt in ("prompts/review.md", "prompts/plan.md", "prompts/fix.md"):
+        assert prompt in scores, scores
+    assert scores[name] == context.kept_score, (scores, context.kept_score)
+
+
+# -- one class per named file: validate and check agree, a link does not load a file, one notice --
+
+
+@given('a git project whose CLAUDE.md is a link to "docs/main.md"')
+def step_linked_claude(context):
+    context.project = build_project(context.tmpdir)
+    (context.project / "docs").mkdir()
+    (context.project / "docs" / "main.md").write_text(_NAMED_CLAUDE, encoding="utf-8")
+    (context.project / "CLAUDE.md").symlink_to(Path("docs") / "main.md")  # a `/` in a link target breaks it on Windows
+
+
+def _validate(context, arguments):
+    context.mcp_reply = run_mcp_validate(
+        context.project,
+        home=context.home,
+        env={"AILS_OFFLINE": "1", "AILS_PROJECT_DIR": str(context.project)},
+        arguments={**arguments, "full": True},
+    )
+
+
+@when('MCP validate checks the path "{name}"')
+def step_validate_path(context, name):
+    _validate(context, {"path": str(context.project / name)})
+
+
+@when('MCP validate checks the project with targets "{name}"')
+def step_validate_targets(context, name):
+    _validate(context, {"path": str(context.project), "targets": [name]})
+
+
+def _surfaces(payload):
+    return [s["name"] for s in payload.get("surface_health", [])]
+
+
+def _rules_by_file(payload):
+    return {path: sorted(f["rule"] for f in entry["findings"]) for path, entry in payload.get("files", {}).items()}
+
+
+@then("the validate reply has the findings of the check and a Main surface")
+def step_validate_matches_check(context):
+    checked = _rules_by_file(document(context.result))
+    assert checked, "the check found nothing to compare"
+    assert _rules_by_file(context.mcp_reply) == checked, (_rules_by_file(context.mcp_reply), checked)
+    assert _surfaces(context.mcp_reply) == ["Main"], _surfaces(context.mcp_reply)
+
+
+@then("the validate reply shows an Imported surface")
+def step_validate_imported(context):
+    assert "Imported" in _surfaces(context.mcp_reply), _surfaces(context.mcp_reply)
+
+
+@then('"{name}" carries no "{rule}"')
+def step_carries_no_rule(context, name, rule):
+    entry = document(context.result)["files"].get(name, {"findings": []})
+    rules = {f["rule"] for f in entry["findings"]}
+    assert rule not in rules, sorted(rules)
+
+
+@given('a git project with CLAUDE.md and an unlisted "docs/agents/reviewer.md"')
+def step_unlisted_agents_folder(context):
+    context.project = build_project(context.tmpdir)
+    write_claude(context.project, _NAMED_CLAUDE)
+    (context.project / "docs" / "agents").mkdir(parents=True)
+    (context.project / "docs" / "agents" / "reviewer.md").write_text(_PROMPT, encoding="utf-8")
+
+
+@then("the text run shows no Agents surface and counts no agent")
+def step_no_agents(context):
+    output = _output(context)
+    assert "Agents (" not in output and "1 agent" not in output, output
+    assert "Standalone" in output, output
+
+
+@then('the text run shows "{name}" in the Referenced panel')
+def step_in_referenced_panel(context, name):
+    output = _output(context)
+    assert "Referenced" in output and name in output.split("Referenced", 1)[1], output
+    assert "Standalone" not in output and "checked and scored on its own" not in output, output
+
+
+@given("a git project with four prompts no agent loads")
+def step_four_prompts(context):
+    context.project = build_project(context.tmpdir)
+    write_claude(context.project, _NAMED_CLAUDE)
+    (context.project / "prompts").mkdir()
+    for name in ("a", "b", "c", "d"):
+        (context.project / "prompts" / f"{name}.md").write_text(_NAMED_PROMPT.format(name=name), encoding="utf-8")
+
+
+@then("one notice says 4 named files are not loaded by any agent in this project")
+def step_one_count_notice(context):
+    lines = [line for line in (context.result.stdout + context.result.stderr).splitlines() if "not loaded by" in line]
+    assert len(lines) == 1 and "4 named files are not loaded by any agent in this project" in lines[0], lines
+
+
+@given('a git project with CLAUDE.md and a ".github/copilot-instructions.md"')
+def step_claude_and_copilot(context):
+    context.project = build_project(context.tmpdir)
+    write_claude(context.project, _NAMED_CLAUDE)
+    (context.project / ".github").mkdir()
+    (context.project / ".github" / "copilot-instructions.md").write_text(_PROMPT, encoding="utf-8")
+
+
+@then('the output does not say "{name}" is not loaded')
+def step_not_unloaded(context, name):
+    output = _output(context)
+    assert "not loaded by" not in output and "Standalone" not in output, output
+
+
+@then('the output reports "{name}" not evaluated because Copilot loads it')
+def step_other_agent_row(context, name):
+    data = document(context.result)
+    row = {"kind": "file", "file": name, "reason": "other_agent", "agent": "copilot"}
+    assert row in data["not_evaluated"], data["not_evaluated"]

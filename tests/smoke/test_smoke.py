@@ -22,7 +22,8 @@ import pytest
 from typer.testing import CliRunner
 
 from reporails_cli.core.platform.adapters.daemon_socket import UnixDaemonSocket
-from reporails_cli.core.platform.dto.results import MapperConfig
+from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.dto.pipeline import MapStamp
 from reporails_cli.interfaces.cli.main import app
 from tests.fake_models import no_models
 
@@ -48,7 +49,7 @@ def _model_installed() -> bool:
 
     # The bundled embed model is needed for a content/client finding; the NLTK
     # tagger dependency was removed, so only the ONNX asset is checked now.
-    return (get_models_path() / "minilm-l6-v2" / "onnx" / "model.onnx").is_file()
+    return (get_models_path(RunContext().home().cache_dir) / "minilm-l6-v2" / "onnx" / "model.onnx").is_file()
 
 
 # The bundled ONNX model + NLTK data are gitignored and absent in CI, so
@@ -1542,7 +1543,12 @@ def _serve_fixes(monkeypatch: pytest.MonkeyPatch, project: Path) -> None:
 
     path = project / "CLAUDE.md"
     mapped = map_instruction_files(
-        project, [path], spawn_daemon=False, mapper=MapperConfig(), daemon=UnixDaemonSocket(), models=no_models()
+        RunContext(),
+        project,
+        [path],
+        daemon=UnixDaemonSocket(),
+        models=no_models(),
+        stamp=MapStamp(),
     )
     line = next(i for i, t in enumerate(path.read_text().splitlines(), 1) if "**IMPORTANT**" in t)
     pi = next(a.position_index for a in mapped.atoms if a.line == line)

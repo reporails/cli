@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import NamedTuple
 
 import regex as re
 from pydantic import BaseModel
 
 from reporails_cli.core.platform.dto.diagnostics import FindingSeverity
-from reporails_cli.core.platform.dto.models import Check, FieldProblem
+from reporails_cli.core.platform.dto.models import Check, FieldProblem, Rule
 
 
 @dataclass(frozen=True)
@@ -120,11 +121,19 @@ class CoverageGap:
     reason: str
 
 
+class CheckKey(NamedTuple):
+    """A compiled check as one rule runs it: a check carried from a replaced rule runs under each child rule."""
+
+    rule_id: str
+    check_id: str
+
+
 @dataclass(frozen=True)
 class CompiledCheck:
-    """A single compiled regex check from a YAML rule file."""
+    """A single compiled regex check from a YAML rule file, as run under the rule `rule_id`."""
 
     id: str
+    rule_id: str  # the rule the check runs under: the one its id names, or the one that carries it from its parent
     message: str
     severity: FindingSeverity
     patterns: tuple[re.Pattern[str], ...]  # AND — all must match
@@ -135,6 +144,11 @@ class CompiledCheck:
     follow_imports: bool = False  # True → also read the text an `@path` import splices in, reporting at its source
     entry_only: bool = False  # True → only a skill's entry file is checked, once the run records skills
     min_lines: int = 0  # > 0 → a file shorter than this many lines is neither failing nor passing the check
+
+    @property
+    def key(self) -> CheckKey:
+        """The check under its rule: what a scan result and an unfinished search are recorded against."""
+        return CheckKey(self.rule_id, self.id)
 
 
 @dataclass
@@ -148,10 +162,15 @@ class CompiledRuleSet:
 class ScanOutcome:
     """What a scan found, for the checks to be judged against (see `emit_expect_findings`)."""
 
-    matched_pairs: set[tuple[str, str]]
-    match_details: dict[tuple[str, str], list[tuple[int, str, str]]]
+    matched_pairs: set[tuple[CheckKey, str]]
+    match_details: dict[tuple[CheckKey, str], list[tuple[int, str, str]]]
     scanned_files: list[str]
     scan_root: Path | None = None
     fix_by_rule: dict[str, str] = field(default_factory=dict)
     skill_entries: set[Path] | None = None
-    not_evaluated: set[tuple[str, str]] = field(default_factory=set)
+    not_evaluated: set[tuple[CheckKey, str]] = field(default_factory=set)
+
+
+def parent_rule_id(rule: Rule | RuleInfo) -> str:
+    """The id of the rule `rule` supersedes or inherits; empty when it has no parent."""
+    return rule.supersedes or rule.inherited or ""

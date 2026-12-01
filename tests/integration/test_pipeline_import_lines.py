@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
+
 _onnx_path = (
     Path(__file__).resolve().parents[2]
     / "src"
@@ -56,7 +58,7 @@ def test_map_ruleset_import_lines_stable_across_cache_hit(tmp_path: Path) -> Non
     models = no_models()
 
     def _lines_by_text(paths: list[Path]) -> dict[str, int]:
-        ruleset = map_ruleset(paths, models=models, root=tmp_path, cache_dir=cache_dir)
+        ruleset = map_ruleset(RunContext(), paths, models=models, root=tmp_path, cache_dir=cache_dir)
         return {a.text: a.line for a in ruleset.atoms if a.kind != "heading"}
 
     cold = _lines_by_text([main])

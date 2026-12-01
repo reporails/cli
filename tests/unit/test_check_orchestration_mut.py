@@ -19,6 +19,7 @@ from reporails_cli.core.discovery.exclusions import no_exclusions
 from reporails_cli.core.discovery.walk import file_under_target
 from reporails_cli.core.platform.config import vocabulary as vocab_mod
 from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.config.run_readers import Capabilities
 from reporails_cli.core.platform.dto.lexicon import CapabilityVocabulary
 from reporails_cli.interfaces.cli import check_orchestration as orch
 from tests.fake_models import no_models
@@ -82,8 +83,10 @@ def test_nonexistent_target_returns_false(tmp_path):
 def _patch_vocab(monkeypatch, *, virtual=None, fold=None, decls=None):
     vocab = CapabilityVocabulary(virtual=list(virtual or []), fold=dict(fold or {}))
     monkeypatch.setattr(vocab_mod, "load_capability_vocabulary", lambda: vocab)
-    monkeypatch.setattr(cap_paths, "load_capability_vocabulary", lambda: vocab)
-    monkeypatch.setattr(cap_paths, "available_capabilities", lambda agent, project_root=None: list(decls or []))
+    monkeypatch.setattr(Capabilities, "vocabulary", lambda _self: vocab)
+    monkeypatch.setattr(
+        cap_paths, "available_capabilities", lambda _documents, agent, project_root=None: list(decls or [])
+    )
 
 
 @pytest.mark.unit
@@ -91,7 +94,7 @@ def _patch_vocab(monkeypatch, *, virtual=None, fold=None, decls=None):
 def test_virtual_capability_is_declared(monkeypatch, tmp_path):
     """A virtual capability must be declared (L189 `return True`)."""
     _patch_vocab(monkeypatch, virtual=["referenced"], decls=[])
-    assert cap_paths.capability_declared("referenced", "claude", tmp_path) is True
+    assert cap_paths.capability_declared(RunContext(), "referenced", "claude", tmp_path) is True
 
 
 @pytest.mark.unit
@@ -99,7 +102,7 @@ def test_virtual_capability_is_declared(monkeypatch, tmp_path):
 def test_config_declared_capability(monkeypatch, tmp_path):
     """A capability present in the agent's decls is declared (L192 `return True`)."""
     _patch_vocab(monkeypatch, decls=["rules"])
-    assert cap_paths.capability_declared("rules", "claude", tmp_path) is True
+    assert cap_paths.capability_declared(RunContext(), "rules", "claude", tmp_path) is True
 
 
 @pytest.mark.unit
@@ -107,14 +110,14 @@ def test_config_declared_capability(monkeypatch, tmp_path):
 def test_fold_without_declared_member_is_not_declared(monkeypatch, tmp_path):
     """A fold whose members are NOT in decls must NOT declare (L194 `and`)."""
     _patch_vocab(monkeypatch, fold={"agent": ["agents"]}, decls=["other"])
-    assert cap_paths.capability_declared("agent", "claude", tmp_path) is False
+    assert cap_paths.capability_declared(RunContext(), "agent", "claude", tmp_path) is False
 
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 def test_fold_with_declared_member_is_declared(monkeypatch, tmp_path):
     _patch_vocab(monkeypatch, fold={"agent": ["agents"]}, decls=["agents"])
-    assert cap_paths.capability_declared("agent", "claude", tmp_path) is True
+    assert cap_paths.capability_declared(RunContext(), "agent", "claude", tmp_path) is True
 
 
 # --- L298: _should_exit_strict short-circuit ---
@@ -125,7 +128,7 @@ def test_fold_with_declared_member_is_declared(monkeypatch, tmp_path):
 def test_should_exit_strict_false_when_not_strict(tmp_path):
     """Not-strict must always be False (L298 `return False`)."""
     result = SimpleNamespace(findings=[SimpleNamespace(file="a.md")])
-    assert orch._should_exit_strict(False, set(), tmp_path, result) is False
+    assert orch._should_exit_strict(False, set(), RunContext().home().anchors(tmp_path), result) is False
 
 
 # --- L253: _emit_stage_timing gate ---
@@ -189,7 +192,7 @@ def test_dispatch_json_prints_json_not_text(monkeypatch, capsys, tmp_path):
     """output_format 'json' must route to JSON, not text (L216 `==`)."""
     text_calls = _patch_dispatch(monkeypatch)
     orch._dispatch_output(
-        "json", object(), object(), 1.0, funnel_error=None, context=orch.RenderContext(tmp_path, set())
+        "json", object(), object(), 1.0, funnel_error=None, context=orch.RenderContext(RunContext(), tmp_path, set())
     )
     out = capsys.readouterr().out
     assert '"ok"' in out
@@ -202,7 +205,7 @@ def test_dispatch_github_prints_annotations_not_text(monkeypatch, capsys, tmp_pa
     """output_format 'github' must route to GitHub, not text (L230 `==`)."""
     text_calls = _patch_dispatch(monkeypatch)
     orch._dispatch_output(
-        "github", object(), object(), 1.0, funnel_error=None, context=orch.RenderContext(tmp_path, set())
+        "github", object(), object(), 1.0, funnel_error=None, context=orch.RenderContext(RunContext(), tmp_path, set())
     )
     out = capsys.readouterr().out
     assert "GHANNOT" in out
@@ -288,15 +291,15 @@ def test_undeclared_capability_message_shows_none(monkeypatch, tmp_path):
 # --- L276: heal-pass show flag ---
 
 
+def _fake_mech(run, ruleset_map, target, workflow, *, dry_run, scope, environment_for, remap):
+    return SimpleNamespace(fixes=[], decisions=[], put_back=[])
+
+
 def _run_heal_capture(monkeypatch, *, isatty, output_format):
     captured = {}
     import reporails_cli.core.lint.suppression as supp
 
-    def _fake_mech(ruleset_map, target, workflow, *, dry_run, allowed_files, suppressed, models):
-        return SimpleNamespace(fixes=[], decisions=[], put_back=[])
-
     monkeypatch.setattr(supp, "suppressed_lines", lambda *a, **k: {})
-    monkeypatch.setattr(orch, "_apply_keyed_fixes", _fake_mech)
     monkeypatch.setattr(orch, "console", SimpleNamespace(print=lambda *a, **k: captured.setdefault("show", True)))
     monkeypatch.setattr(orch, "_collect_section_suggestions", lambda *a, **k: [])
     monkeypatch.setattr(orch, "_output_heal_results", lambda *a, **k: None)
@@ -317,6 +320,7 @@ def _run_heal_capture(monkeypatch, *, isatty, output_format):
 @pytest.mark.subsys_cli_ux
 def test_heal_show_false_when_not_tty(monkeypatch):
     """No TTY => show is False regardless of format (L276 `and`)."""
+    monkeypatch.setattr("reporails_cli.interfaces.cli.check_orchestration.apply_keyed_heal", _fake_mech)
     assert _run_heal_capture(monkeypatch, isatty=False, output_format="text") is False
 
 
@@ -324,10 +328,12 @@ def test_heal_show_false_when_not_tty(monkeypatch):
 @pytest.mark.subsys_cli_ux
 def test_heal_show_false_for_json_even_on_tty(monkeypatch):
     """JSON output => show is False even on a TTY (L276 `!=`)."""
+    monkeypatch.setattr("reporails_cli.interfaces.cli.check_orchestration.apply_keyed_heal", _fake_mech)
     assert _run_heal_capture(monkeypatch, isatty=True, output_format="json") is False
 
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 def test_heal_show_true_on_tty_text(monkeypatch):
+    monkeypatch.setattr("reporails_cli.interfaces.cli.check_orchestration.apply_keyed_heal", _fake_mech)
     assert _run_heal_capture(monkeypatch, isatty=True, output_format="text") is True

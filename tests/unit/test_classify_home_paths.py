@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.classify import classify_files, load_file_types
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.utils.utils import config_pattern_matches
 
 
@@ -36,21 +37,32 @@ class TestConfigPatternMatchesExpandsHome:
     def test_home_rooted_leaf_pattern_matches_the_absolute_path_it_found(self, home: Path) -> None:
         """`~/.claude/CLAUDE.md` matches the absolute path discovery expanded to find it."""
         rel_path = (home / ".claude" / "CLAUDE.md").as_posix()
-        assert config_pattern_matches(rel_path, "~/.claude/CLAUDE.md")
+        assert config_pattern_matches(
+            rel_path, "~/.claude/CLAUDE.md", home=RunContext().home().user_home, expand_user=RunContext().expand_user
+        )
 
     @pytest.mark.unit
     @pytest.mark.subsys_classify
     def test_home_rooted_directory_glob_matches_an_entry_file_inside_it(self, home: Path) -> None:
         """A trailing-slash home pattern (`~/.claude/projects/*/memory/`) matches a note inside."""
         rel_path = (home / ".claude" / "projects" / "proj-slug" / "memory" / "notes.md").as_posix()
-        assert config_pattern_matches(rel_path, "~/.claude/projects/*/memory/")
+        assert config_pattern_matches(
+            rel_path,
+            "~/.claude/projects/*/memory/",
+            home=RunContext().home().user_home,
+            expand_user=RunContext().expand_user,
+        )
 
     @pytest.mark.unit
     @pytest.mark.subsys_classify
     def test_project_relative_path_is_unaffected_by_a_home_pattern_in_the_same_list(self) -> None:
         """A project file still matches its own project pattern first, home pattern present or not."""
-        assert config_pattern_matches("CLAUDE.md", "**/CLAUDE.md")
-        assert not config_pattern_matches("CLAUDE.md", "~/.claude/CLAUDE.md")
+        assert config_pattern_matches(
+            "CLAUDE.md", "**/CLAUDE.md", home=RunContext().home().user_home, expand_user=RunContext().expand_user
+        )
+        assert not config_pattern_matches(
+            "CLAUDE.md", "~/.claude/CLAUDE.md", home=RunContext().home().user_home, expand_user=RunContext().expand_user
+        )
 
 
 class TestClassifyFilesTypesHomeRootedFiles:
@@ -67,8 +79,8 @@ class TestClassifyFilesTypesHomeRootedFiles:
         sibling = memory_dir / "notes.md"
         sibling.write_text("# Notes\n", encoding="utf-8")
 
-        file_types = load_file_types("claude")
-        classified = {cf.path: cf for cf in classify_files(project, [index, sibling], file_types)}
+        file_types = load_file_types(RunContext().rules().file_type_documents("claude"), "claude")
+        classified = {cf.path: cf for cf in classify_files(project, [index, sibling], file_types, RunContext())}
 
         assert classified[index].file_type == "memory"
         assert classified[index].properties.get("loading") == "session_start"
@@ -86,8 +98,8 @@ class TestClassifyFilesTypesHomeRootedFiles:
         user_file = user_dir / "CLAUDE.md"
         user_file.write_text("# User memory\n", encoding="utf-8")
 
-        file_types = load_file_types("claude")
-        classified = classify_files(project, [user_file], file_types)
+        file_types = load_file_types(RunContext().rules().file_type_documents("claude"), "claude")
+        classified = classify_files(project, [user_file], file_types, RunContext())
 
         assert len(classified) == 1
         assert classified[0].file_type == "main"
@@ -101,8 +113,8 @@ class TestClassifyFilesTypesHomeRootedFiles:
         main = project / "CLAUDE.md"
         main.write_text("# Project\n", encoding="utf-8")
 
-        file_types = load_file_types("claude")
-        classified = classify_files(project, [main], file_types)
+        file_types = load_file_types(RunContext().rules().file_type_documents("claude"), "claude")
+        classified = classify_files(project, [main], file_types, RunContext())
 
         assert len(classified) == 1
         assert classified[0].file_type == "main"

@@ -12,6 +12,7 @@ from typing import Literal, NamedTuple
 
 from reporails_cli.core.platform.dto.exclusion import FolderValue
 from reporails_cli.core.platform.dto.hooks import HookConfig
+from reporails_cli.core.platform.dto.models import ClassifiedFile
 from reporails_cli.core.platform.dto.results import ProjectConfig
 
 DEFAULT_EXCLUDE_DIRS: frozenset[str] = frozenset(
@@ -85,6 +86,9 @@ class DetectedAgent:
     config_files: list[Path] = field(default_factory=list)
     rule_files: list[Path] = field(default_factory=list)
     detected_directories: dict[str, str] = field(default_factory=dict)
+    # Set when the run holds this agent only for files the user named, placed on behalf of the run's agent
+    # `stands_for`: the project's level reads that agent's surfaces, not this one's.
+    stands_for: str = ""
 
 
 @dataclass(frozen=True)
@@ -94,6 +98,7 @@ class RunExclusions:
     `dirs` and `files` are the user's folders and file globs (command line plus config).
     `prunes` is what directory walks ask: it adds the built-in defaults to the user's folders.
     `named` holds the resolved files the user named; they are never left out.
+    `unlisted` holds the class of each named markdown file no agent lists, at its resolved path.
     `roots` is the root as given and, when different, resolved.
     """
 
@@ -102,6 +107,12 @@ class RunExclusions:
     dirs: tuple[FolderValue, ...] = ()
     files: tuple[str, ...] = ()
     named: frozenset[Path] = frozenset()
+    unlisted: tuple[ClassifiedFile, ...] = field(default=(), hash=False)
+
+    @cached_property
+    def unlisted_by_path(self) -> dict[Path, ClassifiedFile]:
+        """`unlisted`, keyed by resolved path."""
+        return {cf.path: cf for cf in self.unlisted}
 
     @cached_property
     def prefixes(self) -> tuple[str, ...]:
@@ -194,6 +205,21 @@ class SurfaceScan:
     exclusions: RunExclusions
     roots_by_marker: dict[str, list[Path]] = field(default_factory=dict)
     hook_configs: dict[Path, HookConfig | None] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class AgentSurfaceTables:
+    """The agent-config tables a path-only classifier reads: directory names that mark a memory
+    surface, lowercased machine-config surface patterns, the file names every agent's main file
+    type reads, the fixed relative paths a main file type pins, and the directory names and filename
+    globs that mark a path-scoped rule file."""
+
+    memory_dirs: frozenset[str]
+    config_patterns: tuple[str, ...]
+    main_names: frozenset[str]
+    main_literal_paths: frozenset[str]
+    rule_dir_names: frozenset[str]
+    rule_filename_globs: tuple[str, ...]
 
 
 @dataclass(frozen=True)

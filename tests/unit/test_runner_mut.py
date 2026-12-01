@@ -21,12 +21,14 @@ from reporails_cli.core.lint.regex.runner import (
     _resolve_scan_targets,
     _scan_all_targets,
 )
-from reporails_cli.core.platform.dto.lint import CompiledCheck
+from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.dto.lint import CheckKey, CompiledCheck
 from reporails_cli.core.platform.utils.utils import strip_frontmatter
 
 
 def _make_check(
     check_id: str = "C1",
+    rule_id: str = "T:S:0001",
     *,
     patterns: tuple[regex.Pattern[str], ...] = (),
     negative_patterns: tuple[regex.Pattern[str], ...] = (),
@@ -36,6 +38,7 @@ def _make_check(
 ) -> CompiledCheck:
     return CompiledCheck(
         id=check_id,
+        rule_id=rule_id,
         message="m",
         severity="warning",
         patterns=patterns,
@@ -112,7 +115,7 @@ def test_scan_emits_every_match(tmp_path: Path) -> None:
     f = tmp_path / "CLAUDE.md"
     f.write_text("alpha beta", encoding="utf-8")
 
-    sarif = _scan_all_targets([f], tmp_path, [check], {})
+    sarif = _scan_all_targets([f], tmp_path, [check], {}, RunContext().expand_user)
     results = sarif["runs"][0]["results"]
     assert sum(1 for r in results if r["ruleId"] == "M1") == 2
 
@@ -130,9 +133,9 @@ def test_scan_emits_every_match(tmp_path: Path) -> None:
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 def test_emit_findings_rule_id_from_three_part_check_id() -> None:
-    """A 3-part check id maps to a colon-joined rule id (L518 `>=->>`)."""
+    """A finding is reported under the rule its check runs under."""
     findings = emit_expect_findings(
-        [_make_check("CORE.S.0013")],
+        [_make_check("CORE.S.0013", "CORE:S:0013")],
         matched_pairs=set(),
         match_details={},
         scanned_files=["f.md"],
@@ -147,8 +150,8 @@ def test_emit_findings_absent_message_falls_back_to_check_message() -> None:
     """An empty match message falls back to the check message (L538 `or->and`)."""
     findings = emit_expect_findings(
         [replace(_make_check("C1", every_match=True), message="fallback message")],
-        matched_pairs={("C1", "f.md")},
-        match_details={("C1", "f.md"): [(5, "", "")]},
+        matched_pairs={(CheckKey("T:S:0001", "C1"), "f.md")},
+        match_details={(CheckKey("T:S:0001", "C1"), "f.md"): [(5, "", "")]},
         scanned_files=["f.md"],
     )
     assert len(findings) == 1

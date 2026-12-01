@@ -30,7 +30,7 @@ Feature: Every `ails check` run holds the same properties in every output format
       | settings_json |
       | directives    |
 
-    @api
+    @api @requires_model
     Examples:
       | fixture     |
       | claude_only |
@@ -53,7 +53,7 @@ Feature: Every `ails check` run holds the same properties in every output format
       | settings_json |
       | directives    |
 
-    @api
+    @api @requires_model
     Examples:
       | fixture     |
       | claude_only |

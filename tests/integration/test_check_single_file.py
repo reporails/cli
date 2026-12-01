@@ -313,3 +313,38 @@ def test_mixed_agent_capability_target_errors_clearly(tmp_path: Path, monkeypatc
     # Explicit --agent bypasses the mixed-agent guard (no false 'multiple agents').
     forced = runner.invoke(app, ["check", "skills", "--agent", "claude"])
     assert "multiple agents detected" not in forced.output
+
+
+@pytest.mark.e2e
+@pytest.mark.subsys_cli_ux
+@pytest.mark.requires_model
+def test_a_project_named_from_its_parent_gets_its_own_level(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`ails check proj` run from a parent no agent uses gives the level `ails check .` gives inside `proj`:
+    a sibling project's `.claude/agents/` adds no sub-agent level to it."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    parent = tmp_path / "work"
+    project = parent / "proj"
+    project.mkdir(parents=True)
+    (project / "CLAUDE.md").write_text(
+        "# Project\n\nRun `uv run pytest tests/` before every commit.\n", encoding="utf-8"
+    )
+    sibling = parent / "other"
+    (sibling / ".claude" / "agents").mkdir(parents=True)
+    (sibling / "CLAUDE.md").write_text("# Other\n\nRun `make test` before every commit.\n", encoding="utf-8")
+    (sibling / ".claude" / "agents" / "reviewer.md").write_text(
+        "---\nname: reviewer\ndescription: Reviews a diff.\n---\nReview the diff.\n", encoding="utf-8"
+    )
+
+    monkeypatch.chdir(parent)
+    from_parent = runner.invoke(app, ["check", str(project), "-f", "json", "--offline"])
+    monkeypatch.chdir(project)
+    from_inside = runner.invoke(app, ["check", ".", "-f", "json", "--offline"])
+    assert from_parent.exit_code == 0, from_parent.output
+    assert from_inside.exit_code == 0, from_inside.output
+
+    inside_level = json.loads(from_inside.stdout)["level"]
+    assert inside_level == "L1"
+    assert json.loads(from_parent.stdout)["level"] == inside_level

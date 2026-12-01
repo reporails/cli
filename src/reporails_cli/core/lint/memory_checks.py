@@ -142,11 +142,13 @@ def _check_frontmatter(
 
 def validate_memory_files(
     files: Iterable[FileRecord],
+    project_root: Path,
 ) -> list[LocalFinding]:
     """Validate memory index files — check links and frontmatter.
 
     Args:
         files: The ruleset map's file records; those typed as a memory surface are validated.
+        project_root: The folder a record's relative path is read from.
 
     Returns:
         List of LocalFinding for memory index issues.
@@ -160,7 +162,7 @@ def validate_memory_files(
 
         fp = Path(file_path)
         if not fp.is_absolute():
-            fp = Path.cwd() / fp
+            fp = project_root / fp
 
         try:
             raw = read_file_text(fp, errors="replace")

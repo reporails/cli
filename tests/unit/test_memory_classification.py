@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import shutil
+import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -55,15 +58,18 @@ class TestMemoryClassification:
         receive file_type=subagent_memory, NOT generic.
         """
         result = discover_from_config(
-            RunContext(), memory_fixture, "claude", load_run_exclusions(RunContext(), memory_fixture)
+            RunContext(),
+            memory_fixture,
+            "claude",
+            load_run_exclusions(RunContext().project_config(memory_fixture), memory_fixture),
         )
         assert result is not None
         instruction, _rule, _config = result
 
-        fts = load_config_file_types("claude")
+        fts = load_config_file_types(RunContext().rules().file_type_documents("claude"))
         assert fts is not None
         file_types = _parse_file_types(fts)
-        classified = classify_files(memory_fixture, instruction, file_types, generic_scanning=True)
+        classified = classify_files(memory_fixture, instruction, file_types, RunContext(), generic_scanning=True)
 
         memory_files = {
             cf.path.relative_to(memory_fixture).as_posix(): cf.file_type
@@ -84,15 +90,18 @@ class TestMemoryClassification:
     def test_main_still_classifies_to_main(self, memory_fixture: Path) -> None:
         """CLAUDE.md at project root still gets file_type=main — fix did not regress main routing."""
         result = discover_from_config(
-            RunContext(), memory_fixture, "claude", load_run_exclusions(RunContext(), memory_fixture)
+            RunContext(),
+            memory_fixture,
+            "claude",
+            load_run_exclusions(RunContext().project_config(memory_fixture), memory_fixture),
         )
         assert result is not None
         instruction, _rule, _config = result
 
-        fts = load_config_file_types("claude")
+        fts = load_config_file_types(RunContext().rules().file_type_documents("claude"))
         assert fts is not None
         file_types = _parse_file_types(fts)
-        classified = classify_files(memory_fixture, instruction, file_types, generic_scanning=False)
+        classified = classify_files(memory_fixture, instruction, file_types, RunContext(), generic_scanning=False)
 
         root_claude = next(
             (
@@ -116,26 +125,37 @@ class TestMemoryClassification:
         (mem / "topic.md").write_text("# a recalled topic\n")
         (tmp_path / "CLAUDE.md").write_text("# Project\n")
 
-        result = discover_from_config(RunContext(), tmp_path, "claude", load_run_exclusions(RunContext(), tmp_path))
+        result = discover_from_config(
+            RunContext(), tmp_path, "claude", load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
+        )
         assert result is not None
         instruction, _rule, _config = result
-        fts = load_config_file_types("claude")
+        fts = load_config_file_types(RunContext().rules().file_type_documents("claude"))
         assert fts is not None
-        classified = classify_files(tmp_path, instruction, _parse_file_types(fts), generic_scanning=False)
+        classified = classify_files(tmp_path, instruction, _parse_file_types(fts), RunContext(), generic_scanning=False)
 
         by_name = {cf.path.name: cf for cf in classified if cf.file_type == "subagent_memory"}
         assert by_name["MEMORY.md"].properties.get("loading") == "session_start"
         assert by_name["topic.md"].properties.get("loading") == "on_demand"
 
 
+@pytest.fixture
+def short_root() -> Iterator[Path]:
+    """A scratch folder near the temp root: the memory folder's name spells the whole project path, so a project
+    under pytest's deep temp path passes Windows' 260-character path limit."""
+    root = Path(tempfile.mkdtemp(prefix="rv"))
+    yield root
+    shutil.rmtree(root, ignore_errors=True)
+
+
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_memory_folder_is_found_for_a_project_path_with_underscore_and_dot(tmp_path: Path, monkeypatch) -> None:
+def test_memory_folder_is_found_for_a_project_path_with_underscore_and_dot(short_root: Path, monkeypatch) -> None:
     from reporails_cli.core.discovery.memory_locator import memory_entries_for_agent
 
-    project = tmp_path / "rv_mem.proj"
+    project = short_root / "rv_mem.proj"
     project.mkdir()
-    home = tmp_path / "home"
+    home = short_root / "home"
     folder = home / ".claude" / "projects" / claude_project_folder_name(project) / "memory"
     folder.mkdir(parents=True)
     (folder / "MEMORY.md").write_text("# Memory\n", encoding="utf-8")

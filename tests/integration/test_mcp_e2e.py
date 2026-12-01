@@ -20,8 +20,11 @@ from unittest.mock import patch
 
 import pytest
 
+from reporails_cli.core.platform.adapters.git_ignore import git_check_ignore
 from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.dto.pipeline import NO_NAMED_PATHS
 from tests.fake_models import no_models
+from tests.fake_ruleset_map import fake_map
 
 # ---------------------------------------------------------------------------
 # Skip markers
@@ -85,7 +88,16 @@ def _bounded_reply(path: Path) -> dict[str, Any]:
     the text view, so the wiring tests read the payload the view is rendered from."""
     from reporails_cli.interfaces.mcp.server import _run_validate
 
-    return _run_async(_run_validate(str(path), False, None, path if path.is_dir() else path.parent, no_models()))
+    return _run_async(
+        _run_validate(
+            str(path),
+            False,
+            None,
+            path if path.is_dir() else path.parent,
+            no_models(),
+            run=RunContext(git_check_ignore()),
+        )
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -298,7 +310,7 @@ class TestValidateTool:
         """When the rules folder holds no `core` rules, validate returns a structured
         `needs_install` payload that names the folder and says to reinstall the package or fix
         `framework_path`, and does not point at a rules download."""
-        with patch("reporails_cli.core.pipeline.check_one.is_initialized", return_value=False):
+        with patch.object(RunContext, "is_initialized", return_value=False):
             text = _call_tool("validate", {"path": str(tmp_path)})
         data = json.loads(text)
         assert data.get("needs_install") is True
@@ -313,7 +325,7 @@ class TestValidateTool:
     def test_runtime_error_returns_error_json(self, level2_project: Path) -> None:
         """RuntimeError from scope_for_path must return JSON error, not crash."""
         with (
-            patch("reporails_cli.core.pipeline.check_one.is_initialized", return_value=True),
+            patch.object(RunContext, "is_initialized", return_value=True),
             patch(
                 "reporails_cli.core.pipeline.check_one.scope_for_path",
                 side_effect=RuntimeError("Unsupported operating system"),
@@ -387,7 +399,11 @@ class TestValidateTargets:
         monkeypatch.setattr(
             server,
             "run_pipeline_for_path",
-            lambda path, full=False, named=frozenset(), **_k: (self._PAYLOAD, None, None),
+            lambda path, full=False, named=NO_NAMED_PATHS, keep_shown=None, **_k: (
+                keep_shown(self._PAYLOAD, set(named.narrow)) if keep_shown is not None else self._PAYLOAD,
+                None,
+                None,
+            ),
         )
         return _skills_project(tmp_path)
 
@@ -397,7 +413,11 @@ class TestValidateTargets:
     def test_a_capability_target_keeps_only_its_locations(self, project: Path) -> None:
         from reporails_cli.interfaces.mcp import server
 
-        data = _run_async(server._run_validate(str(project), True, ["skills"], project, no_models()))
+        data = _run_async(
+            server._run_validate(
+                str(project), True, ["skills"], project, no_models(), run=RunContext(git_check_ignore())
+            )
+        )
         wf = data["workflow"]
         assert [(loc["order"], loc["element"]) for loc in wf["locations"]] == [
             (1, "the `backlog` skill"),
@@ -413,9 +433,17 @@ class TestValidateTargets:
     def test_one_element_and_a_typed_word_read_like_ails_check(self, project: Path) -> None:
         from reporails_cli.interfaces.mcp import server
 
-        one = _run_async(server._run_validate(str(project), True, ["skill:release"], project, no_models()))
+        one = _run_async(
+            server._run_validate(
+                str(project), True, ["skill:release"], project, no_models(), run=RunContext(git_check_ignore())
+            )
+        )
         assert [loc["element"] for loc in one["workflow"]["locations"]] == ["the `release` skill"]
-        path = _run_async(server._run_validate(str(project), True, [".claude/agents"], project, no_models()))
+        path = _run_async(
+            server._run_validate(
+                str(project), True, [".claude/agents"], project, no_models(), run=RunContext(git_check_ignore())
+            )
+        )
         assert [loc["element"] for loc in path["workflow"]["locations"]] == ["the `reviewer` agent"]
 
     @pytest.mark.e2e
@@ -425,27 +453,55 @@ class TestValidateTargets:
     def test_remedy_brief_reads_the_targeted_view_and_the_whole_view_keeps_its_numbering(self, project: Path) -> None:
         from reporails_cli.interfaces.mcp import server
 
-        _run_async(server._run_validate(str(project), True, ["skills"], project, no_models()))
+        _run_async(
+            server._run_validate(
+                str(project), True, ["skills"], project, no_models(), run=RunContext(git_check_ignore())
+            )
+        )
         brief = server._serve_remedy_brief(
-            str(project), 1, ["skills"], has_guide=True, project_root=project, models=no_models()
+            RunContext(git_check_ignore()),
+            str(project),
+            1,
+            ["skills"],
+            has_guide=True,
+            project_root=project,
+            models=no_models(),
         )
         assert brief["location"]["element"] == "the `backlog` skill"
         assert (
-            server._serve_remedy_brief(str(project), 1, has_guide=True, project_root=project, models=no_models())[
-                "error"
-            ]
+            server._serve_remedy_brief(
+                RunContext(git_check_ignore()),
+                str(project),
+                1,
+                has_guide=True,
+                project_root=project,
+                models=no_models(),
+            )["error"]
             == "no_workflow"
         )
-        _run_async(server._run_validate(str(project), True, None, project, no_models()))
+        _run_async(
+            server._run_validate(str(project), True, None, project, no_models(), run=RunContext(git_check_ignore()))
+        )
         assert (
-            server._serve_remedy_brief(str(project), 1, has_guide=True, project_root=project, models=no_models())[
-                "location"
-            ]["element"]
+            server._serve_remedy_brief(
+                RunContext(git_check_ignore()),
+                str(project),
+                1,
+                has_guide=True,
+                project_root=project,
+                models=no_models(),
+            )["location"]["element"]
             == "CLAUDE.md"
         )
         assert (
             server._serve_remedy_brief(
-                str(project), 1, ["skills"], has_guide=True, project_root=project, models=no_models()
+                RunContext(git_check_ignore()),
+                str(project),
+                1,
+                ["skills"],
+                has_guide=True,
+                project_root=project,
+                models=no_models(),
             )["location"]["element"]
             == "the `backlog` skill"
         )
@@ -456,7 +512,11 @@ class TestValidateTargets:
     def test_a_target_that_names_nothing_is_a_structured_error(self, project: Path) -> None:
         from reporails_cli.interfaces.mcp import server
 
-        missing = _run_async(server._run_validate(str(project), True, ["skills:nope"], project, no_models()))
+        missing = _run_async(
+            server._run_validate(
+                str(project), True, ["skills:nope"], project, no_models(), run=RunContext(git_check_ignore())
+            )
+        )
         assert missing["error"] == "target_not_found"
         assert "nope" in missing["message"]
 
@@ -521,7 +581,7 @@ class TestHealExcludeComposed:
 
         from reporails_cli.formatters.mcp_view import render_text_view
 
-        listed = [line for line in render_text_view(_bounded_reply(project)).splitlines() if "\u00d71" in line]
+        listed = [line for line in render_text_view({}, _bounded_reply(project)).splitlines() if "\u00d71" in line]
         assert listed and "(CLAUDE.md)" in listed[0]
 
 
@@ -584,8 +644,8 @@ class TestExplainTool:
         """Explaining a known rule should return readable text with rule ID and title."""
         from reporails_cli.interfaces.mcp.rule_tools import explain_tool
 
-        monkeypatch.setattr("reporails_cli.core.platform.rules.registry.get_rules_dir", lambda: dev_rules_dir)
-        result = explain_tool("CORE:S:0002")
+        monkeypatch.setattr(RunContext, "rules_root", lambda _self: dev_rules_dir)
+        result = explain_tool(RunContext(), "CORE:S:0002")
         assert isinstance(result, str)
         assert "CORE:S:0002" in result
         assert "Section Headers Present" in result
@@ -855,7 +915,11 @@ class TestCircuitBreaker:
         claude_md.write_text("# Project\n")
 
         def validate() -> dict:
-            return _run_async(server._run_validate(str(tmp_path), False, None, tmp_path, no_models()))
+            return _run_async(
+                server._run_validate(
+                    str(tmp_path), False, None, tmp_path, no_models(), run=RunContext(git_check_ignore())
+                )
+            )
 
         # Round 1: 6 validate calls, each with a file edit so no unchanged-repeat trips first.
         for i in range(6):
@@ -864,7 +928,9 @@ class TestCircuitBreaker:
             assert data.get("error") != "circuit_breaker", data
 
         # A served remedy_brief resets call_count for this path before the next tier's round.
-        brief = server._serve_remedy_brief(str(tmp_path), 1, has_guide=True, project_root=tmp_path, models=no_models())
+        brief = server._serve_remedy_brief(
+            RunContext(git_check_ignore()), str(tmp_path), 1, has_guide=True, project_root=tmp_path, models=no_models()
+        )
         assert "error" not in brief, brief
 
         # Round 2: 5 more validate calls (11 total across the run) must not trip.
@@ -969,7 +1035,7 @@ class TestPreflightToolHelper:
     def test_returns_rules_for_capability(self) -> None:
         from reporails_cli.interfaces.mcp.rule_tools import preflight_tool
 
-        result = preflight_tool("skill")
+        result = preflight_tool(RunContext(), "skill")
         assert result.get("capability") == "skills"
         assert "rules" in result
         assert "error" not in result
@@ -989,8 +1055,8 @@ class TestPreflightToolHelper:
         from reporails_cli.core.platform.rules.rules_query import load_all_rules
         from reporails_cli.interfaces.mcp.rule_tools import preflight_tool
 
-        universal = sum(1 for r in load_all_rules() if r.match is None or r.match.type is None)
-        result = preflight_tool(word)
+        universal = sum(1 for r in load_all_rules(RunContext()) if r.match is None or r.match.type is None)
+        result = preflight_tool(RunContext(), word)
         assert result["capability"] == key
         assert result["count"] > universal
         assert rule_id in {r["id"] for r in result["rules"]}
@@ -1001,7 +1067,7 @@ class TestPreflightToolHelper:
     def test_empty_capability_returns_error(self) -> None:
         from reporails_cli.interfaces.mcp.rule_tools import preflight_tool
 
-        result = preflight_tool("")
+        result = preflight_tool(RunContext(), "")
         assert "error" in result
 
     @pytest.mark.e2e
@@ -1013,7 +1079,7 @@ class TestPreflightToolHelper:
         return a plausible-looking generic rule set. It must instead name the typo."""
         from reporails_cli.interfaces.mcp.rule_tools import preflight_tool
 
-        result = preflight_tool("no-such-type")
+        result = preflight_tool(RunContext(), "no-such-type")
         assert result["error"] == "unknown_capability"
         assert result["capability"] == "no-such-type"
         assert "skills" in result["known_capabilities"]
@@ -1027,7 +1093,7 @@ class TestPreflightToolHelper:
         mirroring the CLI's own `_validate_agent` shape."""
         from reporails_cli.interfaces.mcp.rule_tools import preflight_tool
 
-        result = preflight_tool("skills", agent="no-such-agent")
+        result = preflight_tool(RunContext(), "skills", agent="no-such-agent")
         assert result["error"] == "Unknown agent: no-such-agent"
         assert "claude" in result["known_agents"]
 
@@ -1058,7 +1124,7 @@ class TestDisplayScoreHelper:
             quality=None,
         )
 
-        assert display_score(result, target, tmp_path) == 4.2
+        assert display_score(result, target, RunContext().home().anchors(tmp_path)) == 4.2
 
     @pytest.mark.e2e
     @pytest.mark.subsys_server
@@ -1074,7 +1140,7 @@ class TestDisplayScoreHelper:
             quality=SimpleNamespace(display_score=6.5),
         )
 
-        assert display_score(result, target, tmp_path) == 6.5
+        assert display_score(result, target, RunContext().home().anchors(tmp_path)) == 6.5
 
 
 # ---------------------------------------------------------------------------
@@ -1156,18 +1222,17 @@ class TestRemedyBrief:
     def test_a_brief_resets_call_count_but_leaves_consecutive_unchanged(self, monkeypatch, tmp_path: Path) -> None:
         """A served brief resets `call_count` every time (the agent is still working the
         loop); `consecutive_unchanged` — the actual no-progress guard — is untouched."""
-        from types import SimpleNamespace
 
         from reporails_cli.interfaces.mcp import remedy_brief, server
 
-        fake_map = SimpleNamespace(atoms=(), files=())
+        stand_in = fake_map()
         monkeypatch.setattr(
             server,
             "run_pipeline_for_path",
             lambda path, full=False, named=frozenset(), **_k: (self._payload(), None, None),
         )
         monkeypatch.setattr(
-            remedy_brief, "run_pipeline_for_path", lambda path, full=False, **_k: ({"files": {}}, fake_map, None)
+            remedy_brief, "run_pipeline_for_path", lambda path, full=False, **_k: ({"files": {}}, stand_in, None)
         )
         (tmp_path / "CLAUDE.md").write_text("# Project\n")
         _call_tool("validate", {"path": str(tmp_path)})
@@ -1186,18 +1251,16 @@ class TestRemedyBrief:
     def test_a_brief_returns_the_location_edits_slots_and_the_preservation_contract(
         self, monkeypatch, tmp_path: Path
     ) -> None:
-        from types import SimpleNamespace
-
         from reporails_cli.interfaces.mcp import remedy_brief, server
 
-        fake_map = SimpleNamespace(atoms=(), files=())
+        stand_in = fake_map()
         monkeypatch.setattr(
             server,
             "run_pipeline_for_path",
             lambda path, full=False, named=frozenset(), **_k: (self._payload(), None, None),
         )
         monkeypatch.setattr(
-            remedy_brief, "run_pipeline_for_path", lambda path, full=False, **_k: ({"files": {}}, fake_map, None)
+            remedy_brief, "run_pipeline_for_path", lambda path, full=False, **_k: ({"files": {}}, stand_in, None)
         )
         (tmp_path / "CLAUDE.md").write_text("# Project\n")
         _call_tool("validate", {"path": str(tmp_path)})
@@ -1381,7 +1444,7 @@ class TestFileFeedback:
                 ]
             },
         }
-        feedback = feedback.file_feedback(payload, Path("/proj/CLAUDE.md"), Path("/proj"), None)
+        feedback = feedback.file_feedback(RunContext(), payload, Path("/proj/CLAUDE.md"), Path("/proj"), None)
         assert feedback == [
             {"rule": "B", "line": 8, "message": "gate issue", "op": "split", "impact_tier": "gate_mover"},
             {"rule": "A", "line": 3, "message": "cosmetic issue", "op": "rewrite", "impact_tier": "cosmetic"},
@@ -1407,7 +1470,7 @@ class TestFileFeedback:
                 "locations": [{"order": 1, "files": ["CLAUDE.md"], "findings": []}],
             },
         }
-        feedback = feedback.file_feedback(payload, Path("/proj/CLAUDE.md"), Path("/proj"), None)
+        feedback = feedback.file_feedback(RunContext(), payload, Path("/proj/CLAUDE.md"), Path("/proj"), None)
         # No `impact_tier`, so weight ties and the line number decides.
         assert feedback == [
             {"rule": "Y", "line": 2, "message": "m2", "impact_tier": ""},
@@ -1480,7 +1543,9 @@ class TestFileFeedback:
             }
         }
 
-        feedback = feedback.file_feedback(single_file_payload, Path("/proj/CLAUDE.md"), Path("/proj"), stored)
+        feedback = feedback.file_feedback(
+            RunContext(), single_file_payload, Path("/proj/CLAUDE.md"), Path("/proj"), stored
+        )
 
         assert feedback == [
             {
@@ -1522,7 +1587,9 @@ class TestFileFeedback:
             "workflow": {"locations": [{"order": 1, "files": ["CLAUDE.md"], "findings": []}]},
         }
 
-        feedback = feedback.file_feedback(single_file_payload, Path("/proj/CLAUDE.md"), Path("/proj"), stored)
+        feedback = feedback.file_feedback(
+            RunContext(), single_file_payload, Path("/proj/CLAUDE.md"), Path("/proj"), stored
+        )
 
         assert feedback == [{"rule": "X", "line": 5, "message": "m1", "fix": "fix1", "impact_tier": ""}]
 
@@ -1543,7 +1610,7 @@ class TestFileFeedback:
             }
         }
 
-        feedback = feedback.file_feedback(payload, Path("/proj/CLAUDE.md"), Path("/proj"), None)
+        feedback = feedback.file_feedback(RunContext(), payload, Path("/proj/CLAUDE.md"), Path("/proj"), None)
 
         assert feedback == [
             {
@@ -1561,7 +1628,7 @@ class TestFileFeedback:
         from reporails_cli.interfaces.mcp import feedback
 
         payload = {"files": {"CLAUDE.md": {"count": 0, "findings": []}}}
-        assert feedback.file_feedback(payload, Path("/proj/CLAUDE.md"), Path("/proj"), None) == []
+        assert feedback.file_feedback(RunContext(), payload, Path("/proj/CLAUDE.md"), Path("/proj"), None) == []
 
     @pytest.mark.e2e
     @pytest.mark.subsys_server
@@ -1570,7 +1637,7 @@ class TestFileFeedback:
 
         findings = [{"rule": f"R{i}", "line": i, "message": "m", "fix": "f"} for i in range(20)]
         payload = {"files": {"CLAUDE.md": {"count": 20, "findings": findings}}}
-        feedback = feedback.file_feedback(payload, Path("/proj/CLAUDE.md"), Path("/proj"), None)
+        feedback = feedback.file_feedback(RunContext(), payload, Path("/proj/CLAUDE.md"), Path("/proj"), None)
         assert len(feedback) == 15
         assert [f["line"] for f in feedback] == list(range(15)), "weakest-first ties break on line, ascending"
 
@@ -1623,8 +1690,10 @@ class TestFeedbackWiring:
         target = tmp_path / "CLAUDE.md"
         target.write_text("# Project\n")
         monkeypatch.setattr(snapshots, "has_snapshot", lambda p: True)
-        assert "feedback" not in server._with_feedback({"error": "x"}, target, tmp_path, tmp_path)
-        assert "feedback" not in server._with_feedback({"needs_install": True}, target, tmp_path, tmp_path)
+        assert "feedback" not in server._with_feedback(RunContext(), {"error": "x"}, target, tmp_path, tmp_path)
+        assert "feedback" not in server._with_feedback(
+            RunContext(), {"needs_install": True}, target, tmp_path, tmp_path
+        )
 
 
 def _wf_finding(rule: str, line: int, tier: str = "cosmetic", message: str = "m") -> dict[str, Any]:
@@ -1729,7 +1798,7 @@ class TestFeedbackNewKinds:
                 ]
             },
         }
-        feedback = feedback.file_feedback(payload, Path("/proj/CLAUDE.md"), Path("/proj"), stored)
+        feedback = feedback.file_feedback(RunContext(), payload, Path("/proj/CLAUDE.md"), Path("/proj"), stored)
         assert len(feedback) == 15
         assert [f["rule"] for f in feedback[:2]] == ["NEWERR", "NEWWARN"]
         assert [f["rule"] for f in feedback[2:5]] == ["OLD0", "OLD1", "OLD2"]
@@ -1747,7 +1816,7 @@ class TestFeedbackNewKinds:
                 }
             }
         }
-        feedback = feedback.file_feedback(payload, Path("/proj/CLAUDE.md"), Path("/proj"), None)
+        feedback = feedback.file_feedback(RunContext(), payload, Path("/proj/CLAUDE.md"), Path("/proj"), None)
         assert [f["rule"] for f in feedback] == ["CORE:G:0002"]
 
 

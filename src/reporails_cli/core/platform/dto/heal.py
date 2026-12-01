@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple
@@ -18,6 +19,15 @@ class HealOutcome(NamedTuple):
     written: KeyedResult | None
     withheld: str
     scan_root: Path
+
+
+@dataclass(frozen=True)
+class WriteScope:
+    """Where a keyed heal may write: the files it may touch (`None` for every mapped file) and, by resolved path,
+    the lines an `ails-disable-line` directive leaves alone."""
+
+    allowed_files: Collection[Path] | None
+    suppressed: Mapping[Path, set[int]] | None
 
 
 @dataclass(frozen=True)

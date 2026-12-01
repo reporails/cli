@@ -38,7 +38,9 @@ class TestDeclLocationMatches:
         # Kills L289 `and -> or`: `or` would enter the clamp on a loose-leaf
         # pattern and reject the nested file via in_ancestor_chain.
         nested = tmp_path / "sub" / "CLAUDE.md"
-        assert location_matches_mode(nested, _decl("global", "on_demand"), {tmp_path}, "**/CLAUDE.md") is True
+        assert (
+            location_matches_mode(nested, _decl("global", "on_demand").properties, {tmp_path}, "**/CLAUDE.md") is True
+        )
 
     @pytest.mark.unit
     @pytest.mark.subsys_classify
@@ -47,7 +49,10 @@ class TestDeclLocationMatches:
         # through to an unconditional match.
         # Kills L292 `return True -> False`.
         f = tmp_path / "anywhere.md"
-        assert location_matches_mode(f, _decl("global", "session_start"), {tmp_path}, ".claude/rules/git.md") is True
+        assert (
+            location_matches_mode(f, _decl("global", "session_start").properties, {tmp_path}, ".claude/rules/git.md")
+            is True
+        )
 
     @pytest.mark.unit
     @pytest.mark.subsys_classify
@@ -57,7 +62,7 @@ class TestDeclLocationMatches:
         # Kills L293 `== -> !=`: the mutant skips the nested branch and returns
         # the default True.
         root_file = tmp_path / "CLAUDE.md"
-        assert location_matches_mode(root_file, _decl("nested"), {tmp_path}, "**/CLAUDE.md") is False
+        assert location_matches_mode(root_file, _decl("nested").properties, {tmp_path}, "**/CLAUDE.md") is False
 
 
 # ── is_loose_leaf_pattern (L305) ────────────────────────────────────

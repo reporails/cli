@@ -5,13 +5,16 @@ from __future__ import annotations
 from dataclasses import asdict
 from enum import Enum
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+from reporails_cli.core.discovery.file_tags import agent_surface_tables
 from reporails_cli.core.heal.record import file_scores
 from reporails_cli.core.mapper.bio_graphs import multislot_available
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue
 from reporails_cli.core.platform.dto.diagnostics import (
     CLIENT_CHECK_KINDS,
     DEFAULT_RETRY_AFTER_S,
+    FileAnalysis,
     FindingItem,
     FunnelError,
     Hint,
@@ -25,18 +28,23 @@ from reporails_cli.core.platform.dto.heal import HealRegression
 from reporails_cli.core.platform.dto.models import CATEGORY_CODES, Level
 from reporails_cli.core.platform.dto.platform import CombinedResult, Omissions
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.dto.targets import TargetReport, UnevaluatedTarget
-from reporails_cli.core.platform.runtime.merger import normalize_finding_path
+from reporails_cli.core.platform.utils.utils import path_key
+from reporails_cli.formatters.text.display_constants import skill_lookup
 from reporails_cli.formatters.text.funnel_cta import plain_cta
 from reporails_cli.formatters.text.scorecard import compute_surface_scores
 from reporails_cli.formatters.triage import classify_regime, resolve_leverage, tally_rules
+
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
 
 # The report of a run that named no target nothing was checked for.
 NO_TARGET_REPORT = TargetReport()
 
 # The version of the JSON this module writes for `ails check` and the MCP `validate` reply.
 # It rises when a key is renamed, retyped or removed; a key added beside the others leaves it as is.
-OUTPUT_FORMAT_VERSION = 1
+OUTPUT_FORMAT_VERSION = 2
 
 
 def _category_for_rule(rule_id: str) -> str:
@@ -55,19 +63,19 @@ def _category_for_rule(rule_id: str) -> str:
     return category.value if category else ""
 
 
-def _regime_by_file(result: CombinedResult, project_root: Path) -> dict[str, JsonObject]:
+def _regime_by_file(per_file_analysis: tuple[FileAnalysis, ...], anchors: PathAnchors) -> dict[str, JsonObject]:
     """Build a file-keyed map of the per-file triage tier token.
 
     Keyed by project-relative path; empty for offline runs.
     """
 
     out: dict[str, JsonObject] = {}
-    for fa in result.per_file_analysis:
+    for fa in per_file_analysis:
         regime = classify_regime(fa.stats)
         if regime is not None:
             # Key by the same project-relative form the `files` dict uses
             # (findings are already normalized; server `per_file` is absolute).
-            out[normalize_finding_path(fa.file, project_root)] = {
+            out[path_key(fa.file, anchors)] = {
                 "triage_tier": regime.tier.value,
             }
     return out
@@ -90,7 +98,7 @@ def _file_entry(findings: list[JsonValue], regime: JsonObject | None) -> JsonObj
     return entry
 
 
-def _format_workflow(wf: RemediationWorkflow, project_root: Path) -> JsonObject:
+def _format_workflow(wf: RemediationWorkflow, anchors: PathAnchors) -> JsonObject:
     """Serialize the remediation location index for agent consumption.
 
     Each location is a harness element (the root main file, a skill dir, an agent file, a
@@ -108,7 +116,7 @@ def _format_workflow(wf: RemediationWorkflow, project_root: Path) -> JsonObject:
     """
 
     def _rel(path: str) -> str:
-        return normalize_finding_path(path, project_root) if path else path
+        return path_key(path, anchors) if path else path
 
     def _expect(expect: JsonObject) -> JsonObject:
         return {
@@ -176,12 +184,13 @@ def format_notices(notices: tuple[Notice, ...]) -> list[JsonValue]:
     return [{"id": n.id, "level": n.level, "text": n.text, "url": n.url, "kind": n.kind} for n in notices]
 
 
-def format_server_error(server_error: FunnelError | None) -> JsonObject | None:
+def format_server_error(server_error: FunnelError | None, has_api_key: bool) -> JsonObject | None:
     """Format a `FunnelError` outcome (rejection / timeout / network failure) for JSON output.
 
-    `None` when a response arrived normally or no request was made, so a machine
-    consumer can tell a designed offline run (`offline: true`, `server_error: null`)
-    apart from an outage or rejection (`server_error` populated). `message` reuses `plain_cta` — the single markup-free
+    `None` when a response arrived normally or no request was made. A designed offline run
+    (`--offline` / `AILS_OFFLINE=1`) carries `offline: true` and `server_error` with
+    `error: "offline_requested"`, so a machine consumer tells it apart from an outage or
+    rejection by that token. `message` reuses `plain_cta` — the single markup-free
     serializer also used by the MCP `funnel` envelope
     (`interfaces/mcp/tools.py::_attach_funnel`) — so a machine consumer never sees the
     terminal CTA's `[link=...][bold]...[/bold][/link]` tags.
@@ -192,7 +201,7 @@ def format_server_error(server_error: FunnelError | None) -> JsonObject | None:
     return {
         "status": server_error.status,
         "error": server_error.error,
-        "message": plain_cta(server_error),
+        "message": plain_cta(server_error, has_api_key),
         "tier": server_error.tier,
         "upgrade_url": server_error.upgrade_url,
         "retryable": server_error.retryable,
@@ -201,7 +210,10 @@ def format_server_error(server_error: FunnelError | None) -> JsonObject | None:
 
 
 def empty_result_payload(
-    project_root: Path | None = None, excluded: tuple[tuple[str, ...], tuple[str, ...]] = ((), ())
+    run: RunContext,
+    project_root: Path,
+    excluded: tuple[tuple[str, ...], tuple[str, ...]] = ((), ()),
+    targets: TargetReport = NO_TARGET_REPORT,
 ) -> JsonObject:
     """The standard envelope for a run that found nothing to check.
 
@@ -210,12 +222,13 @@ def empty_result_payload(
     top-level keys, `files: {}`, zeroed `stats`, `quality: null`, `level: "L0"`.
     Emitting a smaller, differently-shaped payload instead made every machine
     consumer branch on two incompatible envelopes for the same command. `excluded` is the
-    `(folders, file globs)` the run left out, so a run they emptied still names them.
+    `(folders, file globs)` the run left out, so a run they emptied still names them; `targets` names the
+    targets nothing was checked for.
     """
 
     dirs, files = excluded
     left_out = CombinedResult(omissions=Omissions(excluded_dirs=dirs, excluded_files=files))
-    return format_combined_result(left_out, project_root=project_root)
+    return format_combined_result(run, left_out, project_root, targets=targets)
 
 
 # `format_combined_result`'s `ruleset_map` when the caller says nothing about mapping;
@@ -229,7 +242,7 @@ class _NotStated(Enum):
 _MAP_NOT_STATED = _NotStated.MAP_NOT_STATED
 
 
-def _finding_entry(f: FindingItem, project_root: Path) -> JsonObject:
+def _finding_entry(f: FindingItem, anchors: PathAnchors) -> JsonObject:
     """One finding as its per-file JSON entry.
 
     `leverage` is additive (raw `severity` is unchanged — the machine baseline); it appears only
@@ -248,7 +261,7 @@ def _finding_entry(f: FindingItem, project_root: Path) -> JsonObject:
         "category": _category_for_rule(f.rule),
         "message": f.message,
     }
-    grade = resolve_leverage(f)
+    grade = resolve_leverage(f.impact_tier)
     if grade is not None:
         entry["leverage"] = grade.value
     if f.check_id in CLIENT_CHECK_KINDS:
@@ -258,7 +271,7 @@ def _finding_entry(f: FindingItem, project_root: Path) -> JsonObject:
     if f.convention:
         entry["convention"] = True
     if f.partner_file:
-        entry["partner_file"] = normalize_finding_path(f.partner_file, project_root)
+        entry["partner_file"] = path_key(f.partner_file, anchors)
     if f.partner_line is not None:
         entry["partner_line"] = f.partner_line
     if f.overlap_pct is not None:
@@ -289,12 +302,21 @@ def _cross_file_blocks(result: CombinedResult) -> JsonObject:
 
 
 def _surface_health(
-    result: CombinedResult, ruleset_map: RulesetMap | None, root: Path, file_type_by_path: dict[str, str] | None
+    run: RunContext,
+    result: CombinedResult,
+    ruleset_map: RulesetMap | None,
+    anchors: PathAnchors,
+    file_type_by_path: dict[str, str] | None,
 ) -> list[JsonValue]:
     """The per-surface score rows of a combined result."""
 
     surfaces = compute_surface_scores(
-        result, ruleset_map=ruleset_map, project_root=root, file_type_by_path=file_type_by_path
+        agent_surface_tables(run),
+        result,
+        anchors,
+        ruleset_map=ruleset_map,
+        file_type_by_path=file_type_by_path,
+        skill_of=skill_lookup(run, ruleset_map, anchors),
     )
     return [
         {
@@ -311,16 +333,37 @@ def _surface_health(
 def _not_evaluated_items(
     timeouts: tuple[tuple[str, str], ...], unevaluated: tuple[UnevaluatedTarget, ...]
 ) -> list[JsonValue]:
-    """The `not_evaluated` list: a `{rule, file}` item per timed-out check, then a `{file, reason}` item per target."""
-    items: list[JsonValue] = [{"rule": rule, "file": file} for rule, file in timeouts]
-    items.extend({"file": t.target, "reason": t.reason} for t in unevaluated)
+    """The `not_evaluated` list, every item carrying `kind` and `reason`: a `check` item per timed-out check
+    (`rule`, `file`, reason `timeout`), a `file` item per unchecked file or folder (`file`, plus the `agent` id
+    that loads it when the reason is `other_agent`) and a `capability` item per unchecked capability word
+    (`capability`)."""
+    items: list[JsonValue] = [{"kind": "check", "rule": r, "file": f, "reason": "timeout"} for r, f in timeouts]
+    for t in unevaluated:
+        if t.kind == "capability":
+            items.append({"kind": "capability", "capability": t.target, "reason": t.reason})
+        else:
+            agent = {"agent": t.agent} if t.agent else {}
+            items.append({"kind": "file", "file": t.target, "reason": t.reason, **agent})
     return items
 
 
+def _files_block(result: CombinedResult, anchors: PathAnchors) -> JsonObject:
+    """Findings grouped by file for agent consumption (agents work file-by-file), most findings first."""
+    by_file: dict[str, list[JsonValue]] = {}
+    for f in result.findings:
+        by_file.setdefault(f.file, []).append(_finding_entry(f, anchors))
+    regime_by_file = _regime_by_file(result.per_file_analysis, anchors)
+    return {
+        fp: _file_entry(findings, regime_by_file.get(fp))
+        for fp, findings in sorted(by_file.items(), key=lambda x: -len(x[1]))
+    }
+
+
 def format_combined_result(
+    run: RunContext,
     result: CombinedResult,
+    project_root: Path,
     ruleset_map: RulesetMap | _NotStated | None = _MAP_NOT_STATED,
-    project_root: Path | None = None,
     file_type_by_path: dict[str, str] | None = None,
     *,
     heal_regressions: tuple[HealRegression, ...] = (),
@@ -329,10 +372,11 @@ def format_combined_result(
     """Format CombinedResult as JSON dict.
 
     Args:
+        run: The run's context: its home folder and credential
         result: CombinedResult from merger
+        project_root: Root to relativize paths against
         ruleset_map: Optional RulesetMap for accurate file counts; an explicit `None` marks
             a run whose files could not be mapped (`content_checks_skipped` is then true)
-        project_root: Root to relativize regime keys against (defaults to cwd)
         file_type_by_path: Generic-scan file types, so surface_health routes @-imports
             to the Imported surface consistently with the text view
         heal_regressions: The healed files the run shows slipping, for the `heal_regressions` block
@@ -343,13 +387,7 @@ def format_combined_result(
         Dict with findings, stats, compliance, tier, category info.
     """
 
-    # Group findings by file for agent consumption — agents work file-by-file.
-    root = project_root or Path.cwd()
-    by_file: dict[str, list[JsonValue]] = {}
-    for f in result.findings:
-        by_file.setdefault(f.file, []).append(_finding_entry(f, root))
-
-    regime_by_file = _regime_by_file(result, root)
+    anchors = run.home().anchors(project_root)
 
     # A project with no instruction files (level L0) has nothing to map: that is an empty run,
     # not a failed one.
@@ -359,7 +397,7 @@ def format_combined_result(
     data: JsonObject = {
         "format_version": OUTPUT_FORMAT_VERSION,
         "offline": result.offline,
-        "server_error": format_server_error(result.reply.server_error),
+        "server_error": format_server_error(result.reply.server_error, run.has_api_key()),
         "tier": result.reply.tier,
         "notices": format_notices((*result.reply.notices, *targets.notices)),
         "not_evaluated": _not_evaluated_items(result.omissions.not_evaluated, targets.unevaluated),
@@ -378,22 +416,19 @@ def format_combined_result(
         # mapped, or the bundled models were unavailable. A machine
         # consumer (CI, a coding agent) would otherwise read a smaller finding count
         # from a degraded run as a cleaner project than a full run produced.
-        "content_checks_skipped": map_failed or not multislot_available(),
+        "content_checks_skipped": map_failed or not multislot_available(run.home().cache_dir),
         "heal_regressions": [
             {"file": r.file, "score_before": r.score_before, "score_after": r.score_after, "rules": dict(r.rules)}
             for r in heal_regressions
         ],
-        "file_scores": dict(file_scores(result, root).items()),
-        "files": {
-            fp: _file_entry(findings, regime_by_file.get(fp))
-            for fp, findings in sorted(by_file.items(), key=lambda x: -len(x[1]))
-        },
+        "file_scores": dict(file_scores(result.per_file_analysis, anchors).items()),
+        "files": _files_block(result, anchors),
         "stats": {k: v for k, v in asdict(result.stats).items() if k != "agents"},  # `agents` is text-summary only
     }
     data.update(_cross_file_blocks(result))
     if result.hints:
         data["pro"] = _pro_summary(result.hints)
-    surfaces = _surface_health(result, mapped, project_root or Path.cwd(), file_type_by_path)
+    surfaces = _surface_health(run, result, mapped, anchors, file_type_by_path)
     if surfaces:
         data["surface_health"] = surfaces
     data["top_rules"] = _aggregate_top_rules(result.findings)
@@ -403,7 +438,7 @@ def format_combined_result(
     # paid result ("nothing to rewrite"), not the absence of the paid feature.
     workflow = result.reply.workflow
     if workflow is not None:
-        data["workflow"] = _format_workflow(workflow, project_root or Path.cwd())
+        data["workflow"] = _format_workflow(workflow, anchors)
     return data
 
 

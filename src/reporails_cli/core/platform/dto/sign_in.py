@@ -11,6 +11,17 @@ from typing import Literal
 
 from reporails_cli.core.platform.dto.diagnostics import Notice
 
+CredentialSource = Literal["environment", "sign-in"]
+
+
+@dataclass(frozen=True)
+class Credential:
+    """The API key in effect, the website that issued it ("" when a stored sign-in records none), where it was read."""
+
+    key: str
+    issuer: str
+    source: CredentialSource
+
 
 @dataclass(frozen=True)
 class SignInGrant:
@@ -65,7 +76,7 @@ class KeyCheck:
 # The command or tool asking the server about this caller.
 Surface = Literal["cli", "mcp", "xray", "ci"]
 
-HandshakeStatus = Literal["ok", "refused", "rejected", "unreachable", "no_verdict"]
+HandshakeStatus = Literal["ok", "refused", "rejected", "unreachable", "no_verdict", "not_sent"]
 
 
 @dataclass(frozen=True)
@@ -74,7 +85,8 @@ class Handshake:
 
     `ok` and `refused` carry the server's verdict (`refused` names its `reason` and `message`);
     `rejected` means the credential was refused, with the server's `error` and `message`;
-    `unreachable` means no reply came; `no_verdict` means a reply that holds no verdict.
+    `unreachable` means no reply came; `no_verdict` means a reply that holds no verdict; `not_sent`
+    means the credential may not go to the server, so nothing was asked, and `message` says why.
     """
 
     status: HandshakeStatus

@@ -37,9 +37,9 @@ def _fence_key(body: str) -> str:
     return " ".join(body.split())
 
 
-def _sections(structure: DocumentStructure, line: int) -> int:
-    """The section `line` sits in: the count of headings at or before it."""
-    return bisect_right(structure.headings, line)
+def _sections(headings: Sequence[int], line: int) -> int:
+    """The section `line` sits in: the count of the `headings` (their lines, in order) at or before it."""
+    return bisect_right(headings, line)
 
 
 def _removed_multiset(before: list[str], after: list[str]) -> int:
@@ -110,18 +110,19 @@ def structure_totals(
     }
 
 
-def _is_detached(p_match: Atom, d_match: Atom, blocks: dict[int, int]) -> bool:
-    """Whether the matched prohibition lands neither in the matched directive's block nor in
-    the block right after it — detached means apart, not merely a different (adjacent) block."""
-    d_block, p_block = blocks.get(d_match.line), blocks.get(p_match.line)
+def _is_detached(p_line: int, d_line: int, blocks: dict[int, int]) -> bool:
+    """Whether the matched prohibition (on line `p_line`) lands neither in the matched directive's block (on
+    line `d_line`) nor in the block right after it — detached means apart, not merely a different (adjacent)
+    block."""
+    d_block, p_block = blocks.get(d_line), blocks.get(p_line)
     return d_block is not None and p_block is not None and p_block not in (d_block, d_block + 1)
 
 
 def detached_constraints(
-    snap_atoms: list[SnapshotAtom], matched_new_for: dict[int, Atom], new_structure: DocumentStructure
+    snap_atoms: list[SnapshotAtom], matched_new_for: dict[int, Atom], blocks: dict[int, int]
 ) -> list[JsonObject]:
-    """A snapshot prohibition that shared its line with a directive, now detached from it."""
-    blocks = new_structure.block_of
+    """A snapshot prohibition that shared its line with a directive, now detached from it; `blocks` maps
+    each line of the new text to the block it sits in."""
     out: list[JsonObject] = []
     for atoms_here in by_line(snap_atoms).values():
         prohibitions = [a for a in atoms_here if a.charge_value == -1]
@@ -132,7 +133,7 @@ def detached_constraints(
                 continue
             for d in directives:
                 d_match = matched_new_for.get(id(d))
-                if d_match is not None and _is_detached(p_match, d_match, blocks):
+                if d_match is not None and _is_detached(p_match.line, d_match.line, blocks):
                     out.append({"line": p.line, "text": p.text})
                     break
     return out
@@ -189,12 +190,12 @@ def moved_list_items(
     already sits in is not either. A split list's home is anchored to its own section, so the
     item that stayed is never the one reported."""
     new_groups = dict(new_structure.list_items)
-    group_section = {group: _sections(new_structure, line) for line, group in new_groups.items()}
+    group_section = {group: _sections(new_structure.headings, line) for line, group in new_groups.items()}
     new_by_group = _by_list(new_atoms, new_groups)
     out: list[JsonObject] = []
     for members in _by_list(snap_atoms, dict(snapshot_structure.list_items)).values():
         landings = {id(m): _list_landing(m, matched_new_for, new_groups) for m in members}
-        home = _home_group(members, landings, _sections(snapshot_structure, members[0].line), group_section)
+        home = _home_group(members, landings, _sections(snapshot_structure.headings, members[0].line), group_section)
         if home is not None:
             out.extend(_moved_off_home(members, landings, home, new_by_group))
     return out

@@ -7,9 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.discovery import agent_config, file_tags, project_root
+from reporails_cli.core.discovery import file_tags, project_root
 from reporails_cli.core.mapper import inspect as mapper_inspect
 from reporails_cli.core.platform.config import config as platform_config
+from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.config.run_readers import RulesFolder
 from reporails_cli.core.platform.contract.errors import BundledConfigMissingError
 
 
@@ -18,20 +20,15 @@ def broken_rules_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """A bundled-rules folder holding one agent config that is not valid YAML."""
     (tmp_path / "broken").mkdir()
     (tmp_path / "broken" / "config.yml").write_text("file_types: [unclosed\n  - : :\n", encoding="utf-8")
-    monkeypatch.setattr(agent_config, "get_bundled_rules_path", lambda: tmp_path)
-    cached = (project_root.root_markers, file_tags._memory_surface_dirs, file_tags._config_surface_patterns)
-    for fn in cached:
-        fn.cache_clear()
-    yield tmp_path
-    for fn in cached:
-        fn.cache_clear()
+    monkeypatch.setattr(RulesFolder, "bundled_path", lambda _self: tmp_path)
+    return tmp_path
 
 
 @pytest.mark.unit
 @pytest.mark.subsys_runtime
 def test_root_markers_warns_about_an_unreadable_agent_config(broken_rules_dir: Path, caplog) -> None:
     with caplog.at_level(logging.WARNING, logger=platform_config.logger.name):
-        assert project_root.root_markers() == ()
+        assert project_root.root_markers(RunContext().rules().bundled_file_type_documents()) == ()
     assert str(broken_rules_dir / "broken" / "config.yml") in caplog.text
 
 
@@ -39,7 +36,7 @@ def test_root_markers_warns_about_an_unreadable_agent_config(broken_rules_dir: P
 @pytest.mark.subsys_runtime
 def test_memory_surface_dirs_warns_about_an_unreadable_agent_config(broken_rules_dir: Path, caplog) -> None:
     with caplog.at_level(logging.WARNING, logger=platform_config.logger.name), pytest.raises(BundledConfigMissingError):
-        file_tags._memory_surface_dirs()
+        file_tags._memory_surface_dirs(RunContext().rules().bundled_file_type_documents())
     assert str(broken_rules_dir / "broken" / "config.yml") in caplog.text
 
 
@@ -47,7 +44,7 @@ def test_memory_surface_dirs_warns_about_an_unreadable_agent_config(broken_rules
 @pytest.mark.subsys_runtime
 def test_config_surface_patterns_warns_about_an_unreadable_agent_config(broken_rules_dir: Path, caplog) -> None:
     with caplog.at_level(logging.WARNING, logger=platform_config.logger.name), pytest.raises(BundledConfigMissingError):
-        file_tags._config_surface_patterns()
+        file_tags._config_surface_patterns(RunContext().rules().bundled_file_type_documents())
     assert str(broken_rules_dir / "broken" / "config.yml") in caplog.text
 
 
@@ -59,11 +56,11 @@ def test_unreadable_tokenizer_file_is_warned(tmp_path: Path, monkeypatch: pytest
     models = tmp_path / "minilm-l6-v2"
     models.mkdir()
     (models / "tokenizer.json").write_text("not json", encoding="utf-8")
-    monkeypatch.setattr("reporails_cli.core.mapper.atom_build.get_models_path", lambda: tmp_path)
+    monkeypatch.setattr("reporails_cli.core.mapper.atom_build.get_models_path", lambda _run: tmp_path)
     atom_build._subword_tokenizer.cache_clear()
     try:
         with caplog.at_level(logging.WARNING, logger=atom_build.logger.name):
-            assert atom_build._subword_tokenizer() is None
+            assert atom_build._subword_tokenizer(str(models / "tokenizer.json")) is None
     finally:
         atom_build._subword_tokenizer.cache_clear()
     assert "tokenizer.json" in caplog.text
@@ -74,14 +71,16 @@ def test_unreadable_tokenizer_file_is_warned(tmp_path: Path, monkeypatch: pytest
 def test_a_fault_while_reading_credentials_is_not_hidden_by_error_rendering(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from reporails_cli.formatters.text import funnel_cta
+    from reporails_cli.core.platform.dto.diagnostics import FunnelError
+    from reporails_cli.interfaces.mcp import tools
 
     def boom() -> bool:
         raise RuntimeError("credential store exploded")
 
-    monkeypatch.setattr("reporails_cli.formatters.text.funnel_cta.has_api_key", boom)
+    run = RunContext()
+    monkeypatch.setattr(run, "has_api_key", boom)
     with pytest.raises(RuntimeError, match="credential store exploded"):
-        funnel_cta._has_key()
+        tools._attach_funnel({}, FunnelError(error="rate_limit_exceeded"), run)
 
 
 @pytest.mark.unit
@@ -107,9 +106,9 @@ def test_key_and_extra_key_checks_leave_a_block_that_is_not_yaml_to_the_yaml_che
     from reporails_cli.core.lint.mechanical.checks_advanced import frontmatter_extra_keys, frontmatter_valid_yaml
 
     files = _broken_rule(tmp_path)
-    assert frontmatter_key(tmp_path, {"key": "paths"}, files).passed
-    assert frontmatter_extra_keys(tmp_path, {"allowed": ["paths"]}, files).passed
-    result = frontmatter_valid_yaml(tmp_path, {}, files)
+    assert frontmatter_key(RunContext(), tmp_path, {"key": "paths"}, files).passed
+    assert frontmatter_extra_keys(RunContext(), tmp_path, {"allowed": ["paths"]}, files).passed
+    result = frontmatter_valid_yaml(RunContext(), tmp_path, {}, files)
     assert result.passed is False
     assert result.occurrences is not None and result.occurrences[0][0] == "r.md:4"
 

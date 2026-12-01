@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.classify import classify_files, load_file_types
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import ClassifiedFile
 
 FIXTURE_ROOT = Path(__file__).resolve().parent.parent / "fixtures" / "link-source-attribution"
@@ -25,8 +26,8 @@ def _walk_md_files(root: Path) -> list[Path]:
 def _classify(case: str) -> tuple[Path, list[ClassifiedFile]]:
     scan_root = FIXTURE_ROOT / case
     files = _walk_md_files(scan_root)
-    file_types = load_file_types("claude")
-    classified = classify_files(scan_root, files, file_types, generic_scanning=True)
+    file_types = load_file_types(RunContext().rules().file_type_documents("claude"), "claude")
+    classified = classify_files(scan_root, files, file_types, RunContext(), generic_scanning=True)
     return scan_root, classified
 
 

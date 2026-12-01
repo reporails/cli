@@ -8,7 +8,9 @@ locations, files, and cross-file entries that hold one of them.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from collections.abc import Set as AbstractSet
 from pathlib import Path
+from typing import NamedTuple
 
 from reporails_cli.core.classify.capability_paths import TargetError
 from reporails_cli.core.classify.focus_expansion import resolve_capability_spec
@@ -16,12 +18,20 @@ from reporails_cli.core.discovery.agents import detect_agents
 from reporails_cli.core.discovery.exclusions import load_run_exclusions
 from reporails_cli.core.discovery.walk import safe_resolve
 from reporails_cli.core.lint.suppression import renumbered_json
+from reporails_cli.core.pipeline.check_one import is_folder_in_project
 from reporails_cli.core.pipeline.mapping import resolve_agent_filters
-from reporails_cli.core.pipeline.named_targets import markdown_under_folders, read_targets, target_report
+from reporails_cli.core.pipeline.named_targets import (
+    markdown_under_folders,
+    multiple_agents_message,
+    read_targets,
+    target_report,
+)
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue, as_list, as_object, as_str, str_list
 from reporails_cli.core.platform.dto.discovery import RunExclusions
-from reporails_cli.core.platform.dto.targets import TargetReading, TargetReport
+from reporails_cli.core.platform.dto.pipeline import NO_NAMED_PATHS, NamedPaths
+from reporails_cli.core.platform.dto.run import PathAnchors
+from reporails_cli.core.platform.dto.targets import TargetReading, TargetReport, TargetSelection
 from reporails_cli.interfaces.mcp.remedy_brief import resolve_from_root
 
 
@@ -30,40 +40,59 @@ def target_tokens(targets: list[str] | None) -> tuple[str, ...]:
     return tuple(sorted({t.strip() for t in targets or () if t and t.strip()}))
 
 
-def named_files(selection: tuple[set[Path], set[Path]] | None) -> frozenset[Path]:
-    """The files a resolved target selection names directly (none for no selection)."""
-    return frozenset(selection[0]) if selection is not None else frozenset()
+def folder_tokens(run: RunContext, target: Path, project_root: Path, tokens: tuple[str, ...]) -> tuple[str, ...]:
+    """The tokens a `validate` call reads: its `tokens`, or the folder itself when `target` is a folder inside the
+    project and no token is given, so the folder is read as `ails check <folder>` reads it."""
+    return tokens or ((str(target),) if is_folder_in_project(run, target, project_root) else ())
 
 
-def _target_context(run: RunContext, scan_root: Path) -> tuple[RunExclusions, str]:
-    """The `(exclusions, effective agent)` that read the target tokens under `scan_root`."""
-    exclusions = load_run_exclusions(run, scan_root)
-    effective_agent, _, _, _ = resolve_agent_filters(
+def named_files(selection: TargetSelection | None) -> NamedPaths:
+    """The files a resolved target selection names directly, those of them a capability target lists, and the files
+    and folders a run covers alone (none for no selection)."""
+    if selection is None:
+        return NO_NAMED_PATHS
+    return NamedPaths(selection.files, selection.listing, selection.files | selection.dirs)
+
+
+class TargetContext(NamedTuple):
+    """What reading `tokens` under one scan root needs, computed once per `validate` call: the tokens as read, the
+    run's exclusions, the effective agent, whether several agents are detected with none chosen, and their ids."""
+
+    reading: TargetReading
+    exclusions: RunExclusions
+    effective_agent: str
+    mixed: bool
+    agents: tuple[str, ...]
+
+
+def read_target_context(run: RunContext, tokens: tuple[str, ...], scan_root: Path) -> TargetContext:
+    """`tokens` read the way `ails check` reads its targets (a relative path against `scan_root`), with the
+    exclusions and agents they are read under."""
+    exclusions = load_run_exclusions(run.project_config(scan_root), scan_root)
+    effective_agent, _assumed, mixed, filtered = resolve_agent_filters(
         run,
         run.project_config(scan_root).default_agent,
         detect_agents(run, scan_root),
         scan_root,
         exclusions,
+        named_as_given=(),
     )
-    return exclusions, effective_agent
-
-
-def read_validate_targets(run: RunContext, tokens: tuple[str, ...], scan_root: Path) -> TargetReading:
-    """`tokens` read the way `ails check` reads its targets, a relative path against `scan_root`."""
-    return read_targets(run, tokens, "", scan_root, base=scan_root)
+    reading = read_targets(run, tokens, "", scan_root, base=scan_root)
+    return TargetContext(
+        reading, exclusions, effective_agent, mixed, tuple(sorted({d.agent_type.id for d in filtered}))
+    )
 
 
 def validate_target_report(
-    run: RunContext, tokens: tuple[str, ...], scan_root: Path, checked: list[Path]
+    run: RunContext, scan_root: Path, checked: list[Path], context: TargetContext
 ) -> TargetReport:
-    """The targets among `tokens` that none of the `checked` files came from, each with its reason."""
-    exclusions, effective_agent = _target_context(run, scan_root)
+    """The targets of `context` that none of the `checked` files came from, each with its reason."""
     return target_report(
         run,
-        read_validate_targets(run, tokens, scan_root),
+        context.reading,
         checked,
-        exclusions=exclusions,
-        effective_agent=effective_agent,
+        exclusions=context.exclusions,
+        effective_agent=context.effective_agent,
         project_root=scan_root,
     )
 
@@ -93,23 +122,31 @@ def _capability_files(
 
 
 def resolve_validate_targets(
-    run: RunContext, tokens: tuple[str, ...], scan_root: Path
-) -> tuple[set[Path], set[Path]] | JsonObject:
+    run: RunContext, tokens: tuple[str, ...], scan_root: Path, context: TargetContext | None = None
+) -> TargetSelection | JsonObject:
     """The files and directories `tokens` name under `scan_root`, read the way `ails check` reads
     its targets (`skills`, `skills:<name>`, `agents:<name>`, `@main`, a path; a typed word such
     as `skill` reads as its config key). A relative path is read against `scan_root`. The markdown
     under a named folder is named too, as `ails check` checks it. A capability the agent lacks
-    names nothing (the report lists it). Returns `(files, dirs)` — every path resolved — or a
-    `target_not_found` error payload."""
+    names nothing (the report lists it). Returns the files, the folders and the files a capability
+    lists, every path resolved, or a `target_not_found` error payload. A capability target on a project of
+    several agents with none chosen is a `multiple_agents` error, as `ails check` refuses it. `context` is the
+    call's one reading of the tokens."""
 
-    exclusions, effective_agent = _target_context(run, scan_root)
-    reading = read_validate_targets(run, tokens, scan_root)
+    ctx = context or read_target_context(run, tokens, scan_root)
+    reading, exclusions = ctx.reading, ctx.exclusions
     if reading.missing:
         return {"error": "target_not_found", "message": f"Path not found: {reading.missing[0].path}"}
-    named = _capability_files(run, reading.capability_specs, effective_agent, scan_root, exclusions)
+    if reading.capability_specs and ctx.mixed:
+        return {
+            "error": "multiple_agents",
+            "message": multiple_agents_message(ctx.agents, reading.capability_words[0], agent_flag=False),
+        }
+    named = _capability_files(run, reading.capability_specs, ctx.effective_agent, scan_root, exclusions)
     if isinstance(named, dict):
         return named
     files, dirs = named
+    listing = frozenset(files)
     folders = [p for p in reading.path_targets if p.is_dir() and p != scan_root]
     for path in reading.path_targets:
         if path.is_dir():
@@ -117,11 +154,15 @@ def resolve_validate_targets(
         else:
             files.add(safe_resolve(path))
     files |= {safe_resolve(f) for f in markdown_under_folders(folders, exclusions)}
-    return files, dirs
+    return TargetSelection(frozenset(files), frozenset(dirs), listing)
 
 
 def keep_target_locations(
-    payload: JsonObject, files: set[Path], dirs: set[Path], scan_root: Path, tokens: tuple[str, ...]
+    payload: JsonObject,
+    files: AbstractSet[Path],
+    dirs: AbstractSet[Path],
+    anchors: PathAnchors,
+    tokens: tuple[str, ...],
 ) -> JsonObject:
     """`payload` narrowed to a targeted file (a file in `files`, or under one of `dirs`):
     `files` keeps only the entries keyed by a targeted path, and `cross_file` and
@@ -138,7 +179,7 @@ def keep_target_locations(
     whole-project."""
 
     def targeted(rel: str) -> bool:
-        path = resolve_from_root(rel, scan_root)
+        path = resolve_from_root(rel, anchors)
         return path in files or any(path.is_relative_to(d) for d in dirs)
 
     workflow = payload.get("workflow")

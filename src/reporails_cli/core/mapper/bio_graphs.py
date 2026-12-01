@@ -17,34 +17,34 @@ _ENC_B_NAME = "charge_encoder_encB.onnx"
 _HEAD_B_NAME = "multislot_head_encB.onnx"
 
 
-def _enc_a_path() -> Path:
+def _enc_a_path(cache_dir: Path) -> Path:
     """Path to the bundled `_ENC_A_NAME` model file."""
-    return get_models_path() / _ENC_A_NAME
+    return get_models_path(cache_dir) / _ENC_A_NAME
 
 
-def _head_a_path() -> Path:
+def _head_a_path(cache_dir: Path) -> Path:
     """Path to the bundled `_HEAD_A_NAME` model file."""
-    return get_models_path() / _HEAD_A_NAME
+    return get_models_path(cache_dir) / _HEAD_A_NAME
 
 
-def _enc_b_path() -> Path:
+def _enc_b_path(cache_dir: Path) -> Path:
     """Path to the bundled `_ENC_B_NAME` model file."""
-    return get_models_path() / _ENC_B_NAME
+    return get_models_path(cache_dir) / _ENC_B_NAME
 
 
-def _head_b_path() -> Path:
+def _head_b_path(cache_dir: Path) -> Path:
     """Path to the bundled `_HEAD_B_NAME` model file."""
-    return get_models_path() / _HEAD_B_NAME
+    return get_models_path(cache_dir) / _HEAD_B_NAME
 
 
-def multislot_available() -> bool:
+def multislot_available(cache_dir: Path) -> bool:
     """True when onnxruntime + tokenizers import and all four model graphs exist."""
     have_libs = all(importlib.util.find_spec(m) is not None for m in ("onnxruntime", "tokenizers"))
-    graphs = (_enc_a_path(), _head_a_path(), _enc_b_path(), _head_b_path())
+    graphs = (_enc_a_path(cache_dir), _head_a_path(cache_dir), _enc_b_path(cache_dir), _head_b_path(cache_dir))
     return have_libs and all(p.is_file() for p in graphs)
 
 
-def multislot_fingerprint() -> str:
+def multislot_fingerprint(cache_dir: Path) -> str:
     """Cache-identity token for the classification models the mapper reads.
 
     Returns a content hash (see `graph_content_hash`) over the model files, so
@@ -54,16 +54,16 @@ def multislot_fingerprint() -> str:
     required file is missing.
     """
     paths = (
-        _enc_a_path(),
-        _head_a_path(),
-        _enc_b_path(),
-        _head_b_path(),
-        get_models_path() / EMBEDDER_SUBDIR / "onnx" / "model.onnx",
-        get_models_path() / EMBEDDER_SUBDIR / "tokenizer.json",
+        _enc_a_path(cache_dir),
+        _head_a_path(cache_dir),
+        _enc_b_path(cache_dir),
+        _head_b_path(cache_dir),
+        get_models_path(cache_dir) / EMBEDDER_SUBDIR / "onnx" / "model.onnx",
+        get_models_path(cache_dir) / EMBEDDER_SUBDIR / "tokenizer.json",
     )
     parts = []
     for path in paths:
         if not path.is_file():
             return "none"
-        parts.append(graph_content_hash(path))
+        parts.append(graph_content_hash(path, cache_dir))
     return "|".join(parts)

@@ -19,7 +19,7 @@ from reporails_cli.core.platform.dto.xray_sources import (
     SourceEntry,
     XrayArtifact,
 )
-from reporails_cli.core.platform.utils.utils import relative_wire_path
+from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.core.xray.artifacts import is_actionable, left_out_files, unlisted_loads, winners
 from reporails_cli.core.xray.derive import count_for, file_size, real_path, tokens_est_of
 from reporails_cli.core.xray.graph.hook_sources import hook_sources
@@ -54,7 +54,7 @@ def source_label(entry: SourceEntry) -> str:
 
 def for_path(table: SourceTable, path: str) -> str | None:
     """The id of the source the file at `path` is, or None when it is no source."""
-    return table.by_real.get(real_path(path, table.root))
+    return table.by_real.get(real_path(path, table.root, table.expand_user))
 
 
 def _unlisted_loads(
@@ -62,17 +62,17 @@ def _unlisted_loads(
 ) -> list[SourceEntry]:
     """A source for each loaded instruction file the listing does not hold; one inside the project can be checked,
     and carries the config values that keep it out of a project-wide check."""
-    items = unlisted_loads(records, known, frame.root)
-    left_out = left_out_files(run, items, frame.root)
+    items = unlisted_loads(records, known, frame.anchors.root, frame.expand_user)
+    left_out = left_out_files(run, items, frame.anchors)
     return [
         SourceEntry(
-            wire := relative_wire_path(item.path, frame.root),
+            wire := path_key(item.path, frame.anchors),
             SOURCE_KIND_OF_ARTIFACT[item.kind],
             wire,
             wire,
             tokens_est_of(size := file_size(item.path)),
-            count_for(frame.findings, item.path, frame.root),
-            is_actionable(item, frame.root),
+            count_for(frame.findings, item.path, frame.anchors.root),
+            is_actionable(item, frame.anchors.root, frame.expand_user),
             None,
             None,
             excluded=left_out.get(item.path, FileLeftOut()),
@@ -118,23 +118,37 @@ def build_sources(
         )
         for item in listed
     ]
-    by_real = {real_path(item.path, frame.root): item.path for item in listed}
+    by_real = {real_path(item.path, frame.anchors.root, frame.expand_user): item.path for item in listed}
     entries.extend(_unlisted_loads(run, records, by_real, frame))
-    by_real.update({real_path(entry.path, frame.root): entry.id for entry in entries if entry.path is not None})
+    by_real.update(
+        {
+            real_path(entry.path, frame.anchors.root, frame.expand_user): entry.id
+            for entry in entries
+            if entry.path is not None
+        }
+    )
     by_run = {
-        name: by_real[real_path(path, frame.root)]
+        name: by_real[real_path(path, frame.anchors.root, frame.expand_user)]
         for name, path in frame.runnable.items()
-        if real_path(path, frame.root) in by_real
+        if real_path(path, frame.anchors.root, frame.expand_user) in by_real
     }
     entries.extend(mcp_sources(records, frame))
-    entries.extend(hook_sources(records, artifacts, frame))
-    return SourceTable(tuple(entries), frame.root, by_real, by_run, _unrecorded_kinds(records))
+    entries.extend(hook_sources(run.claude().hooks_switch(frame.anchors.root), records, artifacts, frame))
+    return SourceTable(
+        tuple(entries),
+        frame.anchors.root,
+        frame.expand_user,
+        by_real,
+        by_run,
+        _unrecorded_kinds(records),
+    )
 
 
-def ran_sources(records: Sequence[EventRecord], table: SourceTable) -> set[str]:
-    """The ids of the skill and command sources any agent ran, a forked run included."""
+def ran_sources(records: Sequence[EventRecord], by_run: Mapping[str, str]) -> set[str]:
+    """The ids of the skill and command sources any agent ran, a forked run included; `by_run` holds the source id
+    of each skill or command name."""
     return {
-        table.by_run[record.skill.name]
+        by_run[record.skill.name]
         for record in records
-        if record.event == "skill_run" and record.skill is not None and record.skill.name in table.by_run
+        if record.event == "skill_run" and record.skill is not None and record.skill.name in by_run
     }

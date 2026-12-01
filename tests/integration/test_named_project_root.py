@@ -40,7 +40,7 @@ def _sample(root: Path, *, git: bool = True) -> Path:
 def _run(monkeypatch: pytest.MonkeyPatch, cwd: Path, *args: str) -> dict:
     monkeypatch.chdir(cwd)
     result = runner.invoke(app, ["check", *args, "-f", "json"])
-    return json.loads(result.output[result.output.index("{") :])
+    return json.loads(result.stdout)
 
 
 def _outcome(data: dict) -> tuple[list[str], object, object]:
@@ -116,3 +116,23 @@ def test_outside_folder_without_git_holding_sample_content_needs_no_marker(
     assert "README.md" not in inside["files"], sorted(inside["files"])
     assert _outcome(named) == _outcome(inside)
     assert named["not_evaluated"] == inside["not_evaluated"]
+
+
+@pytest.mark.e2e
+@pytest.mark.subsys_cli_ux
+@pytest.mark.requires_model
+def test_default_agent_names_the_agent_in_the_standalone_notice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A configured `default_agent` pins the run like `--agent`: the notice names that agent."""
+    project = _git_project(tmp_path / "proj")
+    (project / "CLAUDE.md").write_text(MAIN_FILE, encoding="utf-8")
+    (project / ".ails").mkdir()
+    (project / ".ails" / "config.yml").write_text("default_agent: claude\n", encoding="utf-8")
+    (project / "prompts").mkdir()
+    (project / "prompts" / "review.md").write_text(NOTES, encoding="utf-8")
+    monkeypatch.chdir(project)
+
+    result = runner.invoke(app, ["check", "prompts/review.md", "-f", "json", "--offline"])
+
+    assert "not loaded by Claude Code" in result.stderr, result.stderr

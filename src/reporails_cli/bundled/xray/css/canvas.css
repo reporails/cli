@@ -104,7 +104,7 @@ button.pill-arch{border:0;font-family:inherit;cursor:pointer}
 .snode.find .kl{background:rgba(242,166,110,.15);color:var(--find2)}
 .snode .sx{display:flex;flex-direction:column;min-width:0;line-height:1.25}
 .snode .sn{font-size:calc(11.5px / var(--z,1));font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.snode .ss{font-size:calc(10.5px / var(--z,1));color:var(--t3);white-space:nowrap}
+.snode .ss{font-size:calc(10.5px / var(--z,1));color:var(--t3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .snode.lgroup{border-style:dashed}
 .snode.dim{background:transparent;border-color:rgba(255,255,255,.05);color:var(--t3)}
 .snode.dim .kl,.snode.find.dim .kl{background:transparent;color:var(--t3)}

@@ -12,6 +12,7 @@ import sys
 
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.interfaces.cli import check_support
 
 
@@ -71,9 +72,9 @@ def test_resume_check_timeout_skips_rearm_when_nothing_was_left(monkeypatch):
 def test_ensure_model_or_exit_announces_content_checks_skipped(monkeypatch, capsys):
     """REGRESSION: `AILS_MODEL_OFFLINE` with no (or only a partial) model set on
     disk must say content checks were skipped, not score on with no notice."""
-    monkeypatch.setattr(check_support, "ensure_models_available", lambda _fetch: None)
+    monkeypatch.setattr(check_support, "ensure_models_available", lambda _fetch, _run: None)
 
-    assert check_support._ensure_model_or_exit() is False
+    assert check_support._ensure_model_or_exit(RunContext()) is False
 
     err = capsys.readouterr().err
     assert "content checks were skipped" in err
@@ -85,8 +86,8 @@ def test_ensure_model_or_exit_announces_content_checks_skipped(monkeypatch, caps
 def test_ensure_model_or_exit_is_silent_when_the_model_is_available(monkeypatch, capsys):
     from pathlib import Path
 
-    monkeypatch.setattr(check_support, "ensure_models_available", lambda _fetch: Path("/some/model/dir"))
+    monkeypatch.setattr(check_support, "ensure_models_available", lambda _fetch, _run: Path("/some/model/dir"))
 
-    assert check_support._ensure_model_or_exit() is True
+    assert check_support._ensure_model_or_exit(RunContext()) is True
 
     assert capsys.readouterr().err == ""

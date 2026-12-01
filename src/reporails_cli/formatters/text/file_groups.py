@@ -6,32 +6,45 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
+from reporails_cli.core.classify.generic_type import GENERIC_TYPE_NAME, REFERENCED_TYPE_NAME, STANDALONE_TYPE_NAME
 from reporails_cli.core.discovery.file_aliases import compute_same_dir_content_aliases
-from reporails_cli.core.platform.dto.diagnostics import SEVERITY_RANK, FindingItem, Hint
-from reporails_cli.core.platform.dto.platform import CombinedResult
-from reporails_cli.core.platform.runtime.merger import normalize_finding_path
+from reporails_cli.core.platform.dto.diagnostics import SEVERITY_RANK, FileAnalysis, FindingItem, Hint
+from reporails_cli.core.platform.dto.discovery import AgentSurfaceTables
+from reporails_cli.core.platform.dto.run import PathAnchors
+from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.formatters.text.display_constants import path_tag
 from reporails_cli.formatters.triage import Regime, classify_regime
 
 
-def group_key(filepath: str, ft: dict[str, str], root: Path, skill_of: dict[str, str] | None) -> str:
+def group_key(
+    tables: AgentSurfaceTables,
+    filepath: str,
+    ft: dict[str, str],
+    anchors: PathAnchors,
+    *,
+    skill_of: dict[str, str] | None,
+) -> str:
     """File-group key for a path: `skills` for a file inside a skill folder first, then `imported` /
-    `referenced` by classifier type, else the path-based tag (a `SKILL.md` outside every skill
+    `referenced` / `standalone` by classifier type, else the path-based tag (a `SKILL.md` outside every skill
     folder is a plain file whenever a skill lookup exists)."""
 
-    norm = normalize_finding_path(filepath, root)
+    norm = path_key(filepath, anchors)
     if skill_of is not None and norm in skill_of:
         return "skills"
     file_type = ft.get(norm, "")
-    if file_type in ("generic", "referenced"):
-        return "imported" if file_type == "generic" else "referenced"
-    return path_tag(filepath, skill_of, norm).split(":")[0]
+    if file_type == GENERIC_TYPE_NAME:
+        return "imported"
+    if file_type in (REFERENCED_TYPE_NAME, STANDALONE_TYPE_NAME):
+        return file_type
+    return path_tag(tables, filepath, skill_of, norm).split(":")[0]
 
 
 def build_file_groups(
-    result: CombinedResult,
+    tables: AgentSurfaceTables,
+    findings: tuple[FindingItem, ...],
+    anchors: PathAnchors,
+    *,
     file_type_by_path: dict[str, str] | None = None,
-    project_root: Path | None = None,
     skill_of: dict[str, str] | None = None,
     aliases_by_file: dict[str, list[str]] | None = None,
 ) -> dict[str, list[tuple[str, list[FindingItem]]]]:
@@ -46,18 +59,17 @@ def build_file_groups(
     goes to the `skills` group.
     """
     ft = file_type_by_path or {}
-    root = project_root or Path.cwd()
     by_file: dict[str, list[FindingItem]] = {}
-    for f in result.findings:
+    for f in findings:
         by_file.setdefault(f.file, []).append(f)
     by_file = _fold_alias_items(by_file, aliases_by_file, lambda f: (f.line, f.rule, f.message))
 
     groups: dict[str, list[tuple[str, list[FindingItem]]]] = {}
-    for filepath, findings in by_file.items():
+    for filepath, file_findings in by_file.items():
         if filepath in (".", ".:0"):
             continue
-        key = group_key(filepath, ft, root, skill_of)
-        groups.setdefault(key, []).append((filepath, findings))
+        key = group_key(tables, filepath, ft, anchors, skill_of=skill_of)
+        groups.setdefault(key, []).append((filepath, file_findings))
 
     for group_files in groups.values():
         group_files.sort(key=lambda x: (min(SEVERITY_RANK.get(f.severity, 9) for f in x[1]), -len(x[1])))
@@ -94,13 +106,13 @@ def _fold_alias_items[T](
 
 
 def build_hints_by_file(
-    hints: Iterable[Hint], project_root: Path, aliases_by_file: dict[str, list[str]] | None = None
+    hints: Iterable[Hint], anchors: PathAnchors, aliases_by_file: dict[str, list[str]] | None = None
 ) -> dict[str, list[Hint]]:
     """Build a file-keyed index of hints for inline display; an alias file's hints fold into its canonical's."""
     result: dict[str, list[Hint]] = {}
     if hints:
         for h in hints:
-            norm = normalize_finding_path(h.file, project_root)
+            norm = path_key(h.file, anchors)
             result.setdefault(norm, []).append(h)
     return _fold_alias_items(
         result,
@@ -109,7 +121,7 @@ def build_hints_by_file(
     )
 
 
-def build_regime_by_file(result: CombinedResult, project_root: Path) -> dict[str, Regime]:
+def build_regime_by_file(per_file_analysis: tuple[FileAnalysis, ...], anchors: PathAnchors) -> dict[str, Regime]:
     """Build a file-keyed index of per-file regimes from server analysis stats.
 
     Empty for offline runs (no `per_file_analysis`) — callers then render the
@@ -117,15 +129,15 @@ def build_regime_by_file(result: CombinedResult, project_root: Path) -> dict[str
     """
 
     regimes: dict[str, Regime] = {}
-    for fa in result.per_file_analysis:
+    for fa in per_file_analysis:
         regime = classify_regime(fa.stats)
         if regime is not None:
-            regimes[normalize_finding_path(fa.file, project_root)] = regime
+            regimes[path_key(fa.file, anchors)] = regime
     return regimes
 
 
 def build_aliases_by_file(
-    project_root: Path, result: CombinedResult, discovered: dict[Path, list[Path]]
+    anchors: PathAnchors, findings: tuple[FindingItem, ...], discovered: dict[Path, list[Path]]
 ) -> dict[str, list[str]]:
     """Combine discovery-time symlink aliases with display-time same-dir content aliases.
 
@@ -139,19 +151,18 @@ def build_aliases_by_file(
 
     out: dict[str, list[str]] = {}
     for canonical, alias_paths in discovered.items():
-        key = normalize_finding_path(str(canonical), project_root)
-        values = [normalize_finding_path(str(a), project_root) for a in alias_paths]
+        key = path_key(str(canonical), anchors)
+        values = [path_key(str(a), anchors) for a in alias_paths]
         if values:
             out[key] = values
 
     finding_paths: set[Path] = set()
-    if result.findings:
-        for f in result.findings:
-            p = Path(f.file)
-            finding_paths.add(p if p.is_absolute() else (project_root / p))
+    for f in findings:
+        p = Path(f.file)
+        finding_paths.add(p if p.is_absolute() else (anchors.root / p))
     for canonical, alias_paths in compute_same_dir_content_aliases(finding_paths).items():
-        key = normalize_finding_path(str(canonical), project_root)
-        values = [normalize_finding_path(str(a), project_root) for a in alias_paths]
+        key = path_key(str(canonical), anchors)
+        values = [path_key(str(a), anchors) for a in alias_paths]
         if values:
             out.setdefault(key, []).extend(values)
     return out

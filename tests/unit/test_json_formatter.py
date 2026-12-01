@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import (
     CrossFileCoordinate,
     FindingItem,
@@ -19,6 +20,8 @@ from reporails_cli.core.platform.dto.platform import CombinedResult, CombinedSta
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
 from reporails_cli.core.platform.dto.targets import TargetReport, UnevaluatedTarget
 from reporails_cli.formatters.json import format_combined_result
+
+_ROOT = Path("/proj")
 
 
 def _result(**overrides: object) -> CombinedResult:
@@ -44,7 +47,7 @@ class TestQualityNullDisplayScore:
         # any charged atoms (previously it fabricated the floor value 1.0). The JSON
         # formatter must pass that null through verbatim, not raise on `float(None)`.
         quality = QualityResult(display_score=None)
-        data = format_combined_result(_result(quality=quality))
+        data = format_combined_result(RunContext(), _result(quality=quality), _ROOT)
         assert data["quality"] is None
         assert data["quality"] != 1.0
 
@@ -54,17 +57,29 @@ class TestFormatVersion:
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
-    def test_format_version_is_pinned_at_one(self) -> None:
-        assert format_combined_result(_result())["format_version"] == 1
+    def test_format_version_is_pinned_at_two(self) -> None:
+        assert format_combined_result(RunContext(), _result(), _ROOT)["format_version"] == 2
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
-    def test_targets_nothing_was_checked_for_join_the_pattern_timeouts(self) -> None:
+    def test_every_not_evaluated_item_has_one_typed_shape(self) -> None:
         omitted = _result(omissions=Omissions(not_evaluated=(("CORE:C:0001", "a.md"),)))
-        data = format_combined_result(omitted, targets=TargetReport((UnevaluatedTarget("assets", "no_markdown"),)))
+        report = TargetReport(
+            (
+                UnevaluatedTarget("assets", "no_markdown"),
+                UnevaluatedTarget("@skils", "unknown_capability"),
+                UnevaluatedTarget("skills", "no_files"),
+                UnevaluatedTarget("AGENTS.md", "other_agent", "codex"),
+            )
+        )
+        data = format_combined_result(RunContext(), omitted, _ROOT, targets=report)
+        assert data["format_version"] == 2
         assert data["not_evaluated"] == [
-            {"rule": "CORE:C:0001", "file": "a.md"},
-            {"file": "assets", "reason": "no_markdown"},
+            {"kind": "check", "rule": "CORE:C:0001", "file": "a.md", "reason": "timeout"},
+            {"kind": "file", "file": "assets", "reason": "no_markdown"},
+            {"kind": "capability", "capability": "@skils", "reason": "unknown_capability"},
+            {"kind": "capability", "capability": "skills", "reason": "no_files"},
+            {"kind": "file", "file": "AGENTS.md", "reason": "other_agent", "agent": "codex"},
         ]
 
 
@@ -76,7 +91,7 @@ class TestServerErrorSection:
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_successful_result_serializes_server_error_null(self) -> None:
-        data = format_combined_result(_result(offline=False, reply=ServerReply(tier="pro")))
+        data = format_combined_result(RunContext(), _result(offline=False, reply=ServerReply(tier="pro")), _ROOT)
         assert data["server_error"] is None
         assert data["offline"] is False
 
@@ -84,7 +99,7 @@ class TestServerErrorSection:
     @pytest.mark.subsys_diagnostic
     def test_offline_by_design_serializes_server_error_null(self) -> None:
         """No server call at all (offline=True, no funnel error) is not a rejection."""
-        data = format_combined_result(_result(offline=True))
+        data = format_combined_result(RunContext(), _result(offline=True), _ROOT)
         assert data["server_error"] is None
         assert data["offline"] is True
 
@@ -92,7 +107,9 @@ class TestServerErrorSection:
     @pytest.mark.subsys_diagnostic
     def test_401_invalid_api_key_populates_server_error(self) -> None:
         server_error = FunnelError(error="unknown_error", message="API key not recognized", status=401)
-        data = format_combined_result(_result(offline=True, reply=ServerReply(server_error=server_error)))
+        data = format_combined_result(
+            RunContext(), _result(offline=True, reply=ServerReply(server_error=server_error)), _ROOT
+        )
         assert data["offline"] is True  # `offline` semantics unchanged by this fix
         assert data["server_error"] == {
             "status": 401,
@@ -113,7 +130,9 @@ class TestServerErrorSection:
             status=413,
             upgrade_url="https://reporails.com/account?utm_source=cli",
         )
-        data = format_combined_result(_result(offline=True, reply=ServerReply(server_error=server_error)))
+        data = format_combined_result(
+            RunContext(), _result(offline=True, reply=ServerReply(server_error=server_error)), _ROOT
+        )
         se = data["server_error"]
         assert se["status"] == 413
         assert se["error"] == "payload_too_large"
@@ -125,7 +144,9 @@ class TestServerErrorSection:
     @pytest.mark.subsys_diagnostic
     def test_timeout_has_no_http_status(self) -> None:
         server_error = FunnelError(error="timeout", reset_in=10)
-        data = format_combined_result(_result(offline=True, reply=ServerReply(server_error=server_error)))
+        data = format_combined_result(
+            RunContext(), _result(offline=True, reply=ServerReply(server_error=server_error)), _ROOT
+        )
         se = data["server_error"]
         assert se["status"] is None
         assert se["error"] == "timeout"
@@ -142,7 +163,9 @@ class TestServerErrorSection:
         server_error = FunnelError(
             error="rate_limit_exceeded", tier="free", limit=5, upgrade_url="https://reporails.com/account"
         )
-        data = format_combined_result(_result(offline=True, reply=ServerReply(server_error=server_error)))
+        data = format_combined_result(
+            RunContext(), _result(offline=True, reply=ServerReply(server_error=server_error)), _ROOT
+        )
         message = data["server_error"]["message"]
         assert "[link=" not in message
         assert "[bold]" not in message
@@ -156,7 +179,9 @@ class TestServerErrorSection:
         `[/bold]` must not raise `rich.errors.MarkupError` when it enters the JSON
         `server_error.message` field, and must survive as literal text, not be swallowed."""
         server_error = FunnelError(error="unknown_error", tier="free", message="Server said [/bold] oops")
-        data = format_combined_result(_result(offline=True, reply=ServerReply(server_error=server_error)))
+        data = format_combined_result(
+            RunContext(), _result(offline=True, reply=ServerReply(server_error=server_error)), _ROOT
+        )
         assert "[/bold]" in data["server_error"]["message"]
 
     @pytest.mark.unit
@@ -165,7 +190,9 @@ class TestServerErrorSection:
         """A server `message` containing a `:name:` shortcode must render as literal text
         in machine-consumed JSON output, never substituted into an emoji glyph."""
         server_error = FunnelError(error="unknown_error", tier="free", message="Uh oh :smile: try again")
-        data = format_combined_result(_result(offline=True, reply=ServerReply(server_error=server_error)))
+        data = format_combined_result(
+            RunContext(), _result(offline=True, reply=ServerReply(server_error=server_error)), _ROOT
+        )
         assert ":smile:" in data["server_error"]["message"]
 
 
@@ -177,7 +204,7 @@ class TestProSection:
             Hint(file="a.md", diagnostic_type="CORE:C:0044", count=5, error_count=2, warning_count=3),
             Hint(file="b.md", diagnostic_type="CORE:C:0047", count=3, error_count=0, warning_count=3),
         )
-        data = format_combined_result(_result(hints=hints))
+        data = format_combined_result(RunContext(), _result(hints=hints), _ROOT)
         assert "pro" in data
         assert data["pro"]["count"] == 8
         assert data["pro"]["errors"] == 2
@@ -186,7 +213,7 @@ class TestProSection:
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_no_pro_section_without_hints(self) -> None:
-        data = format_combined_result(_result())
+        data = format_combined_result(RunContext(), _result(), _ROOT)
         assert "pro" not in data
 
 
@@ -198,7 +225,7 @@ class TestCrossFileCoordinatesSection:
             CrossFileCoordinate(file_1="a.md", file_2="b.md", finding_type="conflict", count=2),
             CrossFileCoordinate(file_1="c.md", file_2="d.md", finding_type="repetition", count=1),
         )
-        data = format_combined_result(_result(cross_file_coordinates=coords))
+        data = format_combined_result(RunContext(), _result(cross_file_coordinates=coords), _ROOT)
         assert "cross_file_coordinates" in data
         assert len(data["cross_file_coordinates"]) == 2
         assert data["cross_file_coordinates"][0]["type"] == "conflict"
@@ -207,7 +234,7 @@ class TestCrossFileCoordinatesSection:
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_no_coordinates_section_when_empty(self) -> None:
-        data = format_combined_result(_result())
+        data = format_combined_result(RunContext(), _result(), _ROOT)
         assert "cross_file_coordinates" not in data
 
 
@@ -239,7 +266,7 @@ class TestLeverageAndRegime:
                 check_id="bold",
             ),
         )
-        data = format_combined_result(_result(findings=findings))
+        data = format_combined_result(RunContext(), _result(findings=findings), _ROOT)
         by_rule = {e["rule"]: e for e in data["files"]["a.md"]["findings"]}
         # A client check reports under its rule id (the check that raised it is kept under `label`).
         assert by_rule["CORE:C:0044"]["leverage"] == "conditional"
@@ -259,10 +286,12 @@ class TestLeverageAndRegime:
                 file="a.md", line=2, severity="warning", rule="CORE:C:0044", message="y", impact_tier="gate_mover"
             ),
         )
-        data = format_combined_result(_result(findings=findings))
+        data = format_combined_result(RunContext(), _result(findings=findings), _ROOT)
         graded = {e["rule"]: ("leverage" in e) for e in data["files"]["a.md"]["findings"]}
         assert graded == {"CORE:C:0042": False, "CORE:C:0044": True}
-        assert '"leverage"' not in json.dumps(format_combined_result(_result(findings=findings[:1])))
+        assert '"leverage"' not in json.dumps(
+            format_combined_result(RunContext(), _result(findings=findings[:1]), _ROOT)
+        )
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
@@ -276,7 +305,7 @@ class TestLeverageAndRegime:
                 stats={"triage_tier": "partial"},
             ),
         )
-        data = format_combined_result(_result(findings=findings, per_file_analysis=per_file))
+        data = format_combined_result(RunContext(), _result(findings=findings, per_file_analysis=per_file), _ROOT)
         regime = data["files"]["a.md"]["regime"]
         # Public JSON exposes only the opaque triage tier token.
         assert regime == {"triage_tier": "partial"}
@@ -295,7 +324,7 @@ class TestLeverageAndRegime:
                 stats={"triage_tier": "strict"},
             ),
         )
-        data = format_combined_result(_result(findings=findings, per_file_analysis=per_file))
+        data = format_combined_result(RunContext(), _result(findings=findings, per_file_analysis=per_file), _ROOT)
         assert "regime" not in data["files"]["a.md"]
 
     @pytest.mark.unit
@@ -319,11 +348,11 @@ class TestLeverageAndRegime:
         result = _result(findings=findings, per_file_analysis=per_file)
         # With the correct root the absolute per_file path relativizes to the
         # finding key, so the regime attaches.
-        data = format_combined_result(result, project_root=root)
+        data = format_combined_result(RunContext(), result, root)
         assert "regime" in data["files"][".claude/rules/x.md"]
-        # With the wrong root (cwd) the absolute path falls outside it, the key
+        # With a wrong root the absolute path falls outside it, the key
         # diverges, and the regime drops — the bug single-file scans hit.
-        stray = format_combined_result(result)
+        stray = format_combined_result(RunContext(), result, Path("/tmp/elsewhere"))
         assert "regime" not in stray["files"][".claude/rules/x.md"]
 
     @pytest.mark.unit
@@ -344,11 +373,14 @@ class TestLeverageAndRegime:
         )
         result = _result(findings=findings, per_file_analysis=per_file)
         scored = {
-            s["name"]: s["score"] for s in format_combined_result(result, project_root=root).get("surface_health", [])
+            s["name"]: s["score"] for s in format_combined_result(RunContext(), result, root).get("surface_health", [])
         }
         assert scored.get("Main") == 8.0
-        # Wrong root (cwd): the absolute per_file path misroutes out of Main, the score drops.
-        stray = {s["name"]: s["score"] for s in format_combined_result(result).get("surface_health", [])}
+        # Wrong root: the absolute per_file path misroutes out of Main, the score drops.
+        stray = {
+            s["name"]: s["score"]
+            for s in format_combined_result(RunContext(), result, Path("/tmp/elsewhere")).get("surface_health", [])
+        }
         assert stray.get("Main") != 8.0
 
     @pytest.mark.unit
@@ -362,10 +394,10 @@ class TestLeverageAndRegime:
         findings = (FindingItem(file="docs/imp.md", line=1, severity="warning", rule="CORE:C:0044", message="x"),)
         per_file = (FileAnalysis(file="/tmp/proj/docs/imp.md", display_score=6.0),)
         result = _result(findings=findings, per_file_analysis=per_file)
-        with_ft = format_combined_result(result, project_root=root, file_type_by_path={"docs/imp.md": "generic"})
+        with_ft = format_combined_result(RunContext(), result, root, file_type_by_path={"docs/imp.md": "generic"})
         assert "Imported" in {s["name"] for s in with_ft.get("surface_health", [])}
         # Without the map the file routes by path, not to Imported.
-        without_ft = format_combined_result(result, project_root=root)
+        without_ft = format_combined_result(RunContext(), result, root)
         assert "Imported" not in {s["name"] for s in without_ft.get("surface_health", [])}
 
     @pytest.mark.unit
@@ -374,7 +406,7 @@ class TestLeverageAndRegime:
         from reporails_cli.core.platform.dto.diagnostics import FindingItem
 
         findings = (FindingItem(file="a.md", line=1, severity="warning", rule="CORE:C:0044", message="x"),)
-        data = format_combined_result(_result(findings=findings))
+        data = format_combined_result(RunContext(), _result(findings=findings), _ROOT)
         assert "regime" not in data["files"]["a.md"]
 
 
@@ -382,19 +414,19 @@ class TestTierExposure:
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_tier_present_at_top_level(self) -> None:
-        data = format_combined_result(_result(reply=ServerReply(tier="pro")))
+        data = format_combined_result(RunContext(), _result(reply=ServerReply(tier="pro")), _ROOT)
         assert data["tier"] == "pro"
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_tier_empty_when_offline(self) -> None:
-        data = format_combined_result(_result())
+        data = format_combined_result(RunContext(), _result(), _ROOT)
         assert data["tier"] == ""
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_tier_pass_through_for_anonymous(self) -> None:
-        data = format_combined_result(_result(reply=ServerReply(tier="anonymous")))
+        data = format_combined_result(RunContext(), _result(reply=ServerReply(tier="anonymous")), _ROOT)
         assert data["tier"] == "anonymous"
 
 
@@ -417,7 +449,7 @@ class TestPerFindingCategory:
         from reporails_cli.core.platform.dto.diagnostics import FindingItem
 
         findings = (FindingItem(file="a.md", line=1, severity="error", rule=rule_id, message="x"),)
-        data = format_combined_result(_result(findings=findings))
+        data = format_combined_result(RunContext(), _result(findings=findings), _ROOT)
         entry = data["files"]["a.md"]["findings"][0]
         assert entry["category"] == expected
 
@@ -438,7 +470,7 @@ class TestPerFindingCategory:
                 check_id="format",
             ),
         )
-        data = format_combined_result(_result(findings=findings))
+        data = format_combined_result(RunContext(), _result(findings=findings), _ROOT)
         entry = data["files"]["a.md"]["findings"][0]
         assert entry["rule"] == "CORE:E:0003"
         assert entry["label"] == "format"
@@ -456,7 +488,7 @@ class TestSurfaceCategoryBreakdown:
             FindingItem(file="CLAUDE.md", line=2, severity="warning", rule="CORE:C:0002", message="x"),
             FindingItem(file="CLAUDE.md", line=3, severity="error", rule="CORE:S:0001", message="x"),
         )
-        data = format_combined_result(_result(findings=findings))
+        data = format_combined_result(RunContext(), _result(findings=findings), _ROOT)
         sh = data["surface_health"][0]
         breakdown = sh["category_breakdown"]
         assert sum(breakdown.values()) == sh["finding_count"]
@@ -472,7 +504,7 @@ class TestSurfaceCategoryBreakdown:
             FindingItem(file="CLAUDE.md", line=1, severity="error", rule="CORE:C:0001", message="x"),
             FindingItem(file="CLAUDE.md", line=2, severity="warning", rule="CORE:E:0003", message="x"),
         )
-        data = format_combined_result(_result(findings=findings))
+        data = format_combined_result(RunContext(), _result(findings=findings), _ROOT)
         sh = data["surface_health"][0]
         assert sh["finding_count"] == 2
         assert sum(sh["category_breakdown"].values()) == 2
@@ -497,7 +529,7 @@ class TestTopRulesSeverityBreakdown:
                 for n in range(2, 71)
             ],
         )
-        data = format_combined_result(_result(findings=findings))
+        data = format_combined_result(RunContext(), _result(findings=findings), _ROOT)
         entry = next(r for r in data["top_rules"] if r["rule"] == "CORE:C:0042")
         assert entry["count"] == 70
         assert entry["severity"] == "error"
@@ -513,7 +545,7 @@ class TestTopRulesSeverityBreakdown:
             FindingItem(file="a.md", line=1, severity="warning", rule="CORE:S:0001", message="x"),
             FindingItem(file="a.md", line=2, severity="warning", rule="CORE:S:0001", message="x"),
         )
-        data = format_combined_result(_result(findings=findings))
+        data = format_combined_result(RunContext(), _result(findings=findings), _ROOT)
         entry = next(r for r in data["top_rules"] if r["rule"] == "CORE:S:0001")
         assert entry["errors"] == 0
         assert entry["warnings"] == 2
@@ -530,15 +562,15 @@ class TestContentChecksSkippedFlag:
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_flag_true_when_classification_models_unavailable(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr("reporails_cli.formatters.json.multislot_available", lambda: False)
-        data = format_combined_result(_result())
+        monkeypatch.setattr("reporails_cli.formatters.json.multislot_available", lambda _run: False)
+        data = format_combined_result(RunContext(), _result(), _ROOT)
         assert data["content_checks_skipped"] is True
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_flag_false_when_classification_models_available(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr("reporails_cli.formatters.json.multislot_available", lambda: True)
-        data = format_combined_result(_result())
+        monkeypatch.setattr("reporails_cli.formatters.json.multislot_available", lambda _run: True)
+        data = format_combined_result(RunContext(), _result(), _ROOT)
         assert data["content_checks_skipped"] is False
 
 
@@ -548,16 +580,23 @@ class TestContentChecksSkippedWhenMappingFailed:
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_flag_true_when_the_run_could_not_map_its_files(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr("reporails_cli.formatters.json.multislot_available", lambda: True)
-        assert format_combined_result(_result(level=Level.L2), ruleset_map=None)["content_checks_skipped"] is True
+        monkeypatch.setattr("reporails_cli.formatters.json.multislot_available", lambda _run: True)
+        assert (
+            format_combined_result(RunContext(), _result(level=Level.L2), _ROOT, ruleset_map=None)[
+                "content_checks_skipped"
+            ]
+            is True
+        )
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_flag_false_when_the_run_mapped_its_files(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr("reporails_cli.formatters.json.multislot_available", lambda: True)
+        monkeypatch.setattr("reporails_cli.formatters.json.multislot_available", lambda _run: True)
         assert (
             format_combined_result(
+                RunContext(),
                 _result(),
+                _ROOT,
                 ruleset_map=RulesetMap(schema_version="1", embedding_model="m", generated_at="t", files=(), atoms=()),
             )["content_checks_skipped"]
             is False
@@ -566,8 +605,8 @@ class TestContentChecksSkippedWhenMappingFailed:
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_flag_false_for_a_project_with_no_instruction_files(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr("reporails_cli.formatters.json.multislot_available", lambda: True)
-        data = format_combined_result(CombinedResult(), ruleset_map=None)
+        monkeypatch.setattr("reporails_cli.formatters.json.multislot_available", lambda _run: True)
+        data = format_combined_result(RunContext(), CombinedResult(), _ROOT, ruleset_map=None)
         assert data["content_checks_skipped"] is False
 
 
@@ -584,7 +623,9 @@ class TestConventionMarker:
             ),
             FindingItem(file="CLAUDE.md", line=3, severity="warning", rule="CORE:S:0010", message="Count"),
         )
-        data = format_combined_result(_result(findings=findings, stats=CombinedStats(total_findings=2, warnings=2)))
+        data = format_combined_result(
+            RunContext(), _result(findings=findings, stats=CombinedStats(total_findings=2, warnings=2)), _ROOT
+        )
         rows = data["files"]["CLAUDE.md"]["findings"]
         assert len(rows) == 2
         assert [r.get("convention", False) for r in rows] == [True, False]
@@ -606,7 +647,7 @@ class TestOverlapPartner:
             partner_line=7,
             overlap_pct=40,
         )
-        data = format_combined_result(_result(findings=(item,)), project_root=tmp_path)
+        data = format_combined_result(RunContext(), _result(findings=(item,)), tmp_path)
         entry = data["files"]["CLAUDE.md"]["findings"][0]
         assert entry["partner_file"] == "docs/AGENTS.md"
         assert entry["partner_line"] == 7
@@ -616,7 +657,7 @@ class TestOverlapPartner:
     @pytest.mark.subsys_diagnostic
     def test_finding_without_a_partner_carries_no_partner_keys(self, tmp_path: Path) -> None:
         item = FindingItem(file="CLAUDE.md", line=3, severity="warning", rule="CORE:C:0001", message="m")
-        data = format_combined_result(_result(findings=(item,)), project_root=tmp_path)
+        data = format_combined_result(RunContext(), _result(findings=(item,)), tmp_path)
         entry = data["files"]["CLAUDE.md"]["findings"][0]
         assert not {"partner_file", "partner_line", "overlap_pct"} & entry.keys()
 
@@ -626,14 +667,16 @@ class TestExcludedBlock:
     @pytest.mark.subsys_diagnostic
     def test_lists_what_the_user_left_out(self) -> None:
         data = format_combined_result(
-            _result(omissions=Omissions(excluded_dirs=("agents",), excluded_files=("*.generated.md",)))
+            RunContext(),
+            _result(omissions=Omissions(excluded_dirs=("agents",), excluded_files=("*.generated.md",))),
+            _ROOT,
         )
         assert data["excluded"] == {"dirs": ["agents"], "files": ["*.generated.md"], "imported_text_counted": False}
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_present_and_empty_when_nothing_was_excluded(self) -> None:
-        assert format_combined_result(_result())["excluded"] == {
+        assert format_combined_result(RunContext(), _result(), _ROOT)["excluded"] == {
             "dirs": [],
             "files": [],
             "imported_text_counted": False,
@@ -644,8 +687,8 @@ class TestExcludedBlock:
     def test_survives_the_bounded_mcp_payload(self) -> None:
         from reporails_cli.formatters.mcp import bound_validate_payload
 
-        data = format_combined_result(_result(omissions=Omissions(excluded_dirs=("agents",))))
-        assert bound_validate_payload(data)["excluded"] == {
+        data = format_combined_result(RunContext(), _result(omissions=Omissions(excluded_dirs=("agents",))), _ROOT)
+        assert bound_validate_payload(RunContext(), data)["excluded"] == {
             "dirs": ["agents"],
             "files": [],
             "imported_text_counted": False,
@@ -656,9 +699,13 @@ class TestExcludedBlock:
     def test_an_empty_run_carries_the_exclusions(self) -> None:
         from reporails_cli.formatters.json import empty_result_payload
 
-        payload = empty_result_payload(None, (("agents",), ("a.md",)))
+        payload = empty_result_payload(RunContext(), _ROOT, (("agents",), ("a.md",)))
         assert payload["excluded"] == {"dirs": ["agents"], "files": ["a.md"], "imported_text_counted": False}
-        assert empty_result_payload()["excluded"] == {"dirs": [], "files": [], "imported_text_counted": False}
+        assert empty_result_payload(RunContext(), _ROOT)["excluded"] == {
+            "dirs": [],
+            "files": [],
+            "imported_text_counted": False,
+        }
 
 
 @pytest.mark.unit
@@ -672,7 +719,7 @@ def test_a_listed_excluded_entry_names_its_files_relative_to_the_root(tmp_path: 
             ListedFinding("X:2", "no-gain", 1),
         )
     )
-    out = format_combined_result(_result(reply=ServerReply(workflow=wf)), project_root=tmp_path)
+    out = format_combined_result(RunContext(), _result(reply=ServerReply(workflow=wf)), tmp_path)
     listed = out["workflow"]["listed"]
     assert listed[0]["files"] == ["sub/CLAUDE.md"]
     assert "files" not in listed[1]
@@ -683,7 +730,9 @@ def test_a_listed_excluded_entry_names_its_files_relative_to_the_root(tmp_path: 
 def test_github_annotates_a_target_nothing_was_checked_for() -> None:
     from reporails_cli.formatters.github import format_combined_annotations
 
-    out = format_combined_annotations(_result(), targets=TargetReport((UnevaluatedTarget("assets", "no_files"),)))
+    out = format_combined_annotations(
+        RunContext(), _result(), _ROOT, targets=TargetReport((UnevaluatedTarget("assets", "no_files"),))
+    )
     lines = out.splitlines()
     assert lines[0].startswith("::warning title=reporails::assets not checked")
-    assert '"not_evaluated": [{"file": "assets", "reason": "no_files"}]' in lines[-1]
+    assert '"not_evaluated": [{"kind": "capability", "capability": "assets", "reason": "no_files"}]' in lines[-1]

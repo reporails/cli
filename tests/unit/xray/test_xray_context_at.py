@@ -43,7 +43,7 @@ def _long(root: Path) -> list[EventRecord]:
 
 
 def _at(root: Path, records: Sequence[EventRecord], moment: float, agent: str = "main") -> XrayInContext | None:
-    frame = Frame(epoch(at(0)) or 0.0, root, {}, {}, {}, False)
+    frame = Frame(epoch(at(0)) or 0.0, RunContext().home().anchors(root), {}, {}, {}, False, RunContext().expand_user)
     artifacts = build_artifacts(RunContext(), _files(root), {}, root, advertised={})
     return context_at(
         list(records),

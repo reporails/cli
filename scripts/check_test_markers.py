@@ -33,6 +33,7 @@ SUBSYS_EXEMPT_LANES = {"architecture", "contract"}
 MAPPER_ENTRIES = {"map_instruction_files", "map_ruleset", "apply_keyed_heal"}
 INTERFACES = ROOT / "src" / "reporails_cli" / "interfaces"
 MODEL_MARKER = "requires_model"
+SPIED_ENTRY = "build_scope_map"
 MAPPER_MODULES = (".core.mapper.", ".core.pipeline.")
 MAPPER_ALIASES = {"pl", "mapping", "pipeline"}
 
@@ -91,26 +92,65 @@ def _called_names(node: ast.AST, *, bare_only: bool = False) -> set[str]:
     return out
 
 
+def _patch_calls(node: ast.AST) -> list[ast.Call]:
+    """The `setattr(...)`, `patch(...)` and `patch.object(...)` calls inside `node` that carry a target."""
+    out: list[ast.Call] = []
+    for sub in ast.walk(node):
+        if not (isinstance(sub, ast.Call) and sub.args):
+            continue
+        func = sub.func
+        name = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else ""
+        owner = func.value if isinstance(func, ast.Attribute) else None
+        owner_name = owner.id if isinstance(owner, ast.Name) else owner.attr if isinstance(owner, ast.Attribute) else ""
+        if name in {"setattr", "patch"} or (name == "object" and owner_name == "patch"):
+            out.append(sub)
+    return out
+
+
 def _stubs_mapper(node: ast.AST) -> bool:
     """Whether a test replaces a part of the mapper or its pipeline (`monkeypatch.setattr` / `patch`).
 
     A target is the dotted string (`"reporails_cli.core.mapper.daemon.start_daemon"`), a mapper entry
     replaced where a consumer imported it (`"reporails_cli.interfaces.mcp.tools.map_instruction_files"`),
     or the module the test imported the pipeline as (`pl`, `mapping`)."""
-    for sub in ast.walk(node):
-        if not isinstance(sub, ast.Call):
-            continue
-        func = sub.func
-        name = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else ""
-        if name not in {"setattr", "patch"} or not sub.args:
-            continue
-        target = sub.args[0]
+    for call in _patch_calls(node):
+        target = call.args[0]
         if isinstance(target, ast.Constant) and isinstance(target.value, str):
             if any(part in target.value for part in MAPPER_MODULES):
                 return True
             if target.value.rpartition(".")[2] in MAPPER_ENTRIES:
                 return True
         elif isinstance(target, ast.Name) and target.id in MAPPER_ALIASES:
+            return True
+    return False
+
+
+def _names_spied_entry(node: ast.AST, real: set[str]) -> bool:
+    """Whether `node` refers to the real `build_scope_map`, by attribute, name or a name bound to it."""
+    for sub in ast.walk(node):
+        if isinstance(sub, ast.Attribute) and sub.attr == SPIED_ENTRY:
+            return True
+        if isinstance(sub, ast.Name) and (sub.id == SPIED_ENTRY or sub.id in real):
+            return True
+    return False
+
+
+def _spies_on_scope_map(node: ast.AST) -> bool:
+    """Whether a function replaces `build_scope_map` with something that calls through to the real one
+    (`wraps=`, or a replacement that uses the real function or a name bound to it); such a test needs
+    the mapper to produce the records it reads. A replacement that never reaches the real function is a stub."""
+    real: set[str] = set()
+    for sub in ast.walk(node):
+        if isinstance(sub, ast.Assign) and _names_spied_entry(sub.value, real):
+            real.update(t.id for t in sub.targets if isinstance(t, ast.Name))
+        elif isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef)) and _names_spied_entry(sub, real):
+            real.add(sub.name)
+    for call in _patch_calls(node):
+        named = [a.value for a in call.args[:2] if isinstance(a, ast.Constant) and isinstance(a.value, str)]
+        if SPIED_ENTRY not in {n.rpartition(".")[2] for n in named}:
+            continue
+        replacement = [*call.args[1:], *(k.value for k in call.keywords)]
+        if any(k.arg == "wraps" for k in call.keywords) or any(_names_spied_entry(r, real) for r in replacement):
             return True
     return False
 
@@ -176,11 +216,14 @@ def _audit_file(path: Path, allowed_subsys: set[str], entries: set[str]) -> list
     gaps: list[tuple[str, str]] = []
     in_unit = "unit" in path.relative_to(TESTS).parts[:1]
     helpers = _reaching(tree.body, entries)
+    spies = {f.name for f in _functions(tree.body) if _spies_on_scope_map(f)}
     module_markers = _pytestmark_names(tree.body)
     for node, inherited in _tests(tree.body, module_markers):
         markers = _markers_on(node)
         reaches = _called_names(node) & entries or _called_names(node, bare_only=True) & helpers
-        if in_unit and reaches and not _stubs_mapper(node) and MODEL_MARKER not in markers | inherited:
+        params = {a.arg for a in node.args.args + node.args.kwonlyargs}
+        spies_map = _spies_on_scope_map(node) or (_called_names(node, bare_only=True) | params) & spies
+        if in_unit and ((reaches and not _stubs_mapper(node)) or spies_map) and MODEL_MARKER not in markers | inherited:
             gaps.append((f"{path.relative_to(ROOT)}::{node.name}", "runs the mapper without requires_model"))
         label = f"{path.relative_to(ROOT)}::{node.name}"
         markers = markers | inherited

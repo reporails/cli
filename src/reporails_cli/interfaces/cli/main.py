@@ -20,6 +20,7 @@ from reporails_cli.interfaces.cli import (
     test_command,
     xray_command,
 )
+from reporails_cli.interfaces.cli.cache_command import cache_app
 from reporails_cli.interfaces.cli.config_command import config_app
 from reporails_cli.interfaces.cli.daemon_cmd import daemon_app
 from reporails_cli.interfaces.cli.stopwords_command import stopwords_app
@@ -58,6 +59,7 @@ def main() -> None:
 
 
 app.add_typer(config_app, rich_help_panel="Account & setup")
+app.add_typer(cache_app, rich_help_panel="Maintenance")
 app.add_typer(daemon_app, hidden=True)
 app.add_typer(stopwords_app, hidden=True)
 

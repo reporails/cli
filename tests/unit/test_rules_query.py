@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import (
     Category,
     FileMatch,
@@ -13,7 +14,6 @@ from reporails_cli.core.platform.dto.models import (
     RuleType,
     Severity,
 )
-from reporails_cli.core.platform.rules import rules_query
 from reporails_cli.core.platform.rules.rules_query import (
     filter_rules_by_capability,
     filter_rules_by_severity,
@@ -49,7 +49,7 @@ def _make_rule(
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 def test_list_known_agents_includes_claude_excludes_core() -> None:
-    agents = list_known_agents()
+    agents = list_known_agents(RunContext().rules_root())
     assert "claude" in agents
     assert "core" not in agents
 
@@ -57,21 +57,21 @@ def test_list_known_agents_includes_claude_excludes_core() -> None:
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 def test_list_known_agents_empty_when_dir_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(rules_query, "get_rules_dir", lambda: tmp_path / "missing")
-    assert list_known_agents() == []
+    monkeypatch.setattr(RunContext, "rules_root", lambda _self: tmp_path / "missing")
+    assert list_known_agents(RunContext().rules_root()) == []
 
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 def test_load_all_rules_includes_core() -> None:
-    rules = load_all_rules()
+    rules = load_all_rules(RunContext())
     assert any(r.id.startswith("CORE:") for r in rules)
 
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 def test_load_all_rules_with_agent_filters_namespace() -> None:
-    rules = load_all_rules(agents=["claude"])
+    rules = load_all_rules(RunContext(), agents=["claude"])
     prefixes = {r.id.split(":")[0] for r in rules}
     assert prefixes <= {"CORE", "CLAUDE"}
 
@@ -81,7 +81,7 @@ def test_load_all_rules_with_agent_filters_namespace() -> None:
 def test_filter_by_capability_keeps_universal_rules() -> None:
     universal = _make_rule("CORE:S:9001", match=FileMatch())
     skill_only = _make_rule("CORE:S:9002", match=FileMatch(type="skills"))
-    out = filter_rules_by_capability([universal, skill_only], "agent")
+    out = filter_rules_by_capability(RunContext().capabilities().vocabulary(), [universal, skill_only], "agent")
     ids = {r.id for r in out}
     assert "CORE:S:9001" in ids
     assert "CORE:S:9002" not in ids
@@ -92,10 +92,21 @@ def test_filter_by_capability_keeps_universal_rules() -> None:
 def test_filter_by_capability_specific_type() -> None:
     skill_rule = _make_rule("CORE:S:9003", match=FileMatch(type="skills"))
     agent_rule = _make_rule("CORE:S:9004", match=FileMatch(type="agents"))
-    assert {r.id for r in filter_rules_by_capability([skill_rule, agent_rule], "skills")} == {"CORE:S:9003"}
+    assert {
+        r.id
+        for r in filter_rules_by_capability(
+            RunContext().capabilities().vocabulary(), [skill_rule, agent_rule], "skills"
+        )
+    } == {"CORE:S:9003"}
     # The word a user types resolves to the config key it names.
-    assert {r.id for r in filter_rules_by_capability([skill_rule, agent_rule], "skill")} == {"CORE:S:9003"}
-    assert {r.id for r in filter_rules_by_capability([skill_rule, agent_rule], "agent")} == {"CORE:S:9004"}
+    assert {
+        r.id
+        for r in filter_rules_by_capability(RunContext().capabilities().vocabulary(), [skill_rule, agent_rule], "skill")
+    } == {"CORE:S:9003"}
+    assert {
+        r.id
+        for r in filter_rules_by_capability(RunContext().capabilities().vocabulary(), [skill_rule, agent_rule], "agent")
+    } == {"CORE:S:9004"}
 
 
 @pytest.mark.unit
@@ -107,7 +118,9 @@ def test_filter_by_capability_main_fold_strict() -> None:
     nested = _make_rule("CORE:S:9007", match=FileMatch(type="nested_context"))
     child = _make_rule("CORE:S:9008", match=FileMatch(type="child_instruction"))
     other = _make_rule("CORE:S:9009", match=FileMatch(type="skills"))
-    out = filter_rules_by_capability([main_rule, override, nested, child, other], "main")
+    out = filter_rules_by_capability(
+        RunContext().capabilities().vocabulary(), [main_rule, override, nested, child, other], "main"
+    )
     assert {r.id for r in out} == {"CORE:S:9005", "CORE:S:9006"}
 
 
@@ -115,7 +128,7 @@ def test_filter_by_capability_main_fold_strict() -> None:
 @pytest.mark.subsys_lint
 def test_filter_by_capability_list_type() -> None:
     multi = _make_rule("CORE:S:9008", match=FileMatch(type=["skills", "agents"]))
-    assert len(filter_rules_by_capability([multi], "agents")) == 1
+    assert len(filter_rules_by_capability(RunContext().capabilities().vocabulary(), [multi], "agents")) == 1
 
 
 @pytest.mark.unit
@@ -161,7 +174,7 @@ def test_sort_stable_by_id() -> None:
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 def test_rules_for_capability_composite() -> None:
-    rules = rules_for_capability("skill", agents=["claude"])
+    rules = rules_for_capability(RunContext(), "skill", agents=["claude"])
     assert len(rules) > 0
     assert rules[0].category == Category.STRUCTURE
 
@@ -169,13 +182,13 @@ def test_rules_for_capability_composite() -> None:
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 def test_find_rule_by_id() -> None:
-    assert find_rule_by_id("CORE:S:0024") is not None
-    assert find_rule_by_id("CORE:S:9999") is None
+    assert find_rule_by_id(RunContext(), "CORE:S:0024") is not None
+    assert find_rule_by_id(RunContext(), "CORE:S:9999") is None
 
 
 @pytest.mark.unit
 @pytest.mark.subsys_diagnostic
 def test_rule_severity_is_a_bundled_rules_severity_and_empty_when_unknown() -> None:
-    bundled = load_all_rules()[0]
-    assert rule_severity(bundled.id) == bundled.severity.value
-    assert rule_severity("CORE:Z:9999") == ""
+    bundled = load_all_rules(RunContext())[0]
+    assert rule_severity(RunContext(), bundled.id) == bundled.severity.value
+    assert rule_severity(RunContext(), "CORE:Z:9999") == ""

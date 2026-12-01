@@ -10,7 +10,7 @@ import click
 import typer
 from typer.core import TyperGroup
 
-from reporails_cli.core.platform.config.bootstrap import consume_npm_launch
+from reporails_cli.core.platform.config.bootstrap import consume_npm_launch, env_flag
 from reporails_cli.core.platform.contract.errors import ConfigUnreadableError
 from reporails_cli.core.platform.observability.log_levels import configure_logging
 
@@ -20,7 +20,7 @@ class _AilsGroup(TyperGroup):
 
     def invoke(self, ctx: click.Context) -> object:
         consume_npm_launch()
-        configure_logging()
+        configure_logging(stage_timing=env_flag("AILS_STAGE_TIMING"))
         try:
             return super().invoke(ctx)
         except ConfigUnreadableError as exc:

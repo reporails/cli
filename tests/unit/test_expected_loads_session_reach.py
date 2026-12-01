@@ -16,6 +16,7 @@ from reporails_cli.core.pipeline.expected_loads import expected_loads
 from reporails_cli.core.platform.config import claude_settings
 from reporails_cli.core.platform.config.bootstrap import claude_plugins_dir
 from reporails_cli.core.platform.config.claude_settings import enabled_plugins
+from reporails_cli.core.platform.config.config import get_rules_path
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.errors import InstalledPluginsUnreadableError
 from reporails_cli.core.platform.contract.json_value import as_list, as_object, as_str
@@ -30,8 +31,8 @@ SKILL = "---\nname: {name}\ndescription: Does {name}.\n---\n\n# {name}\n\nRun th
 def _no_managed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     real = claude_settings._settings_patterns
 
-    def patterns() -> dict[str, list[str]]:
-        scopes = real()
+    def patterns(rules_root: Path) -> dict[str, list[str]]:
+        scopes = real(rules_root)
         scopes["managed"] = [str(tmp_path / "managed" / "managed-settings.json")]
         scopes["managed_dropin"] = [str(tmp_path / "managed" / "d" / "*.json")]
         return scopes
@@ -85,7 +86,7 @@ def _files(root: Path) -> dict[str, dict[str, object]]:
 
 
 def _memory(root: Path) -> Path:
-    return claude_project_dir(root) / "memory"
+    return claude_project_dir(RunContext().home().user_home, root) / "memory"
 
 
 def test_the_plugins_root_follows_the_environment(tmp_path: Path) -> None:
@@ -97,14 +98,14 @@ def test_enabled_plugins_merge_key_by_key_with_the_highest_source_winning(tmp_pa
     _write(Path.home() / ".claude" / "settings.json", json.dumps({"enabledPlugins": {"a@m": True, "b@m": True}}))
     _write(root / ".claude" / "settings.json", json.dumps({"enabledPlugins": {"b@m": False, "c@m": True}}))
     _write(root / ".claude" / "settings.local.json", json.dumps({"enabledPlugins": {"c@m": False}}))
-    assert enabled_plugins(root) == {"a@m": True, "b@m": False, "c@m": False}
+    assert enabled_plugins(root, get_rules_path()) == {"a@m": True, "b@m": False, "c@m": False}
 
 
 def test_a_malformed_install_record_is_refused_by_name(tmp_path: Path) -> None:
     root = _project(tmp_path)
     _write(tmp_path / "plugins" / "installed_plugins.json", "{not json")
     with pytest.raises(InstalledPluginsUnreadableError):
-        installed_plugin_roots(root)
+        installed_plugin_roots(RunContext(), root)
 
 
 def test_the_command_ends_with_the_message_and_exit_2_for_a_malformed_install_record(tmp_path: Path) -> None:
@@ -120,7 +121,7 @@ def test_a_plugin_installed_for_another_project_does_not_apply(tmp_path: Path) -
     root = _project(tmp_path)
     _plugin(tmp_path, "mine@m", "mine", scope="project", project=root)
     _plugin(tmp_path, "theirs@m", "theirs", scope="project", project=tmp_path / "elsewhere")
-    assert [plugin_id for plugin_id, _ in installed_plugin_roots(root)] == ["mine@m"]
+    assert [plugin_id for plugin_id, _ in installed_plugin_roots(RunContext(), root)] == ["mine@m"]
 
 
 def test_a_user_skill_and_an_enabled_plugin_skill_appear_and_a_disabled_one_does_not(tmp_path: Path) -> None:

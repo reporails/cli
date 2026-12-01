@@ -28,7 +28,7 @@ def heal_regression_sentence(regression: HealRegression, arrow: str) -> str:
     return f"Since the last heal: {regression.file} {'; '.join(parts)}"
 
 
-def heal_regression_lines(regressions: Iterable[HealRegression], ascii_mode: bool | None = None) -> list[str]:
+def heal_regression_lines(regressions: Iterable[HealRegression], ascii_mode: bool) -> list[str]:
     """One dim line per regressed file; empty when none."""
     arrow = get_chars(ascii_mode)["arrow"]
     return [f"[dim]{escape(heal_regression_sentence(r, arrow))}[/dim]" for r in regressions]

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from reporails_cli.core.platform.contract.glob_pattern import GLOB_CHARS, glob_matches
+from reporails_cli.core.platform.contract.glob_pattern import GLOB_CHARS, compile_glob, glob_matches
 
 
 @pytest.mark.unit
@@ -115,22 +115,6 @@ def test_runs_between_double_stars_escaped_brackets_and_single_characters(
 
 @pytest.mark.unit
 @pytest.mark.subsys_classify
-def test_prefix_matching_agrees_with_testing_every_leading_part_on_every_small_case() -> None:
-    from itertools import product
-
-    segments = ("a", "b", "*", "[ab]", "**")
-    names = ("a", "b", "ab")
-    patterns = [p for size in range(1, 4) for p in product(segments, repeat=size)]
-    paths = [p for size in range(0, 4) for p in product(names, repeat=size)]
-    for pattern in patterns:
-        glob = "/".join(pattern)
-        for parts in paths:
-            expected = any(glob_matches("/".join(parts[:k]), glob, anchored=True) for k in range(1, len(parts) + 1))
-            assert glob_matches("/".join(parts), glob, anchored=True, prefix=True) is expected, (parts, pattern)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
 def test_a_brace_in_a_segment_without_a_comma_is_read_literally() -> None:
     assert frozenset("*?[{") == GLOB_CHARS
     assert glob_matches("a{x}b/c", "a{x}b/c", anchored=True)
@@ -162,3 +146,49 @@ def test_an_escaped_brace_does_not_open_a_group() -> None:
     assert glob_matches("{a,b}", "**/[{]a,b}", anchored=True)
     assert not glob_matches("a", "**/[{]a,b}", anchored=True)
     assert glob_matches("x/y.ts", "x/*.{ts,tsx}", anchored=True)
+
+
+_COMPILED_PATTERNS = [
+    "**",
+    "**/*.md",
+    "a/**/b.md",
+    "a/*",
+    "*.md",
+    "?.md",
+    "[ab]/x",
+    "[[]a]/*",
+    "[*]/x",
+    "CLAUDE.md",
+    "docs/**",
+    "**/a/b/**",
+]
+_COMPILED_PATHS = [
+    "a",
+    "a/b.md",
+    "a/x/y/b.md",
+    "x.md",
+    "a/x",
+    "b/x",
+    "[a]/x",
+    "*/x",
+    "CLAUDE.md",
+    "claude.md",
+    "pkg/CLAUDE.md",
+    "docs/a/b.md",
+    "docs",
+    "x/a/b/y",
+    "a/b",
+]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_classify
+@pytest.mark.parametrize("anchored", [False, True])
+def test_a_compiled_matcher_agrees_with_the_plain_recursive_reading(anchored: bool) -> None:
+    for pattern in _COMPILED_PATTERNS:
+        matcher = compile_glob(pattern, anchored=anchored)
+        reading = tuple(pattern.split("/")) if anchored else ("**", *pattern.split("/"))
+        for path in _COMPILED_PATHS:
+            for text in (path, path.lower()):
+                assert matcher(text) is _reference_match(tuple(text.split("/")), reading), (pattern, text)
+                assert matcher(text) is glob_matches(text, pattern, anchored=anchored), (pattern, text)

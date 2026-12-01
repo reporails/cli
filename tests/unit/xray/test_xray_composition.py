@@ -22,7 +22,7 @@ from reporails_cli.core.platform.dto.events import (
 )
 from reporails_cli.core.platform.dto.xray_composition import COMPOSITION_KEYS, REMAINDER_KEY
 from reporails_cli.core.platform.dto.xray_sources import ArtifactFile
-from reporails_cli.core.xray.derive import build_harness, replies_of
+from reporails_cli.core.xray.derive import build_harness, first_reply, replies_of
 from reporails_cli.core.xray.vocabulary import vocabulary_for
 from tests.unit.xray.test_xray_graph import _agent, _file, _graph, _node, launch, load, rec, reply, result
 
@@ -466,7 +466,7 @@ def test_a_recall_after_the_first_compaction_carries_the_note_to_the_second(tmp_
 
 def test_build_harness_ignores_an_unsized_record() -> None:
     records = [rec("harness", 0.1, item=HarnessEntry("unsized", "environment", None, 0))]
-    assert build_harness(records, replies_of(records)) is None
+    assert build_harness(records, first_reply(replies_of(records).points)) is None
     records.append(rec("harness", 0.2, item=HarnessEntry("skill_list", "skills", 3, 400)))
-    items = build_harness(records, replies_of(records)) or ()
+    items = build_harness(records, first_reply(replies_of(records).points)) or ()
     assert [item.kind for item in items] == ["skill_list"]

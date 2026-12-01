@@ -40,5 +40,5 @@ def test_rewrite_accepted_needs_every_present_check(
 @pytest.mark.unit
 @pytest.mark.subsys_server
 def test_the_text_view_prints_accepted() -> None:
-    assert "accepted: true" in render_text_view({"preservation": {"ok": True}, "accepted": True}).splitlines()
-    assert "accepted: false" in render_text_view({"preservation": {"ok": True}, "accepted": False}).splitlines()
+    assert "accepted: true" in render_text_view({}, {"preservation": {"ok": True}, "accepted": True}).splitlines()
+    assert "accepted: false" in render_text_view({}, {"preservation": {"ok": True}, "accepted": False}).splitlines()

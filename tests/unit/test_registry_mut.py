@@ -68,11 +68,9 @@ def test_structural_rule_ids_requires_both_mechanical_and_local(monkeypatch):
         "M_SERVER": _rule("M_SERVER", type=RuleType.MECHANICAL, execution=Execution.SERVER),
         "D_LOCAL": _rule("D_LOCAL", type=RuleType.DETERMINISTIC, execution=Execution.LOCAL),
     }
-    monkeypatch.setattr(reg, "load_rules", lambda agent="": crafted)
-    reg.structural_rule_ids.cache_clear()
-    result = reg.structural_rule_ids("mutprobe-agent")
+    monkeypatch.setattr(reg, "load_rules", lambda _run, agent="": crafted)
+    result = reg.structural_rule_ids(RunContext(), "mutprobe-agent")
     assert result == frozenset({"M_LOCAL"})
-    reg.structural_rule_ids.cache_clear()
 
 
 # --- L246: _apply_supersession guard [or -> and] ---
@@ -175,7 +173,7 @@ def test_deferred_rule_is_not_loaded(tmp_path):
     mutant only skips when BOTH appear, so the deferred rule would load.
     """
     _write_rule_md(tmp_path, "_deferred/myrule", "CORE:S:0099")
-    result = reg.load_rules_from_path(tmp_path)
+    result = reg.load_rules_from_path(RunContext().rules_root(), tmp_path)
     assert "CORE:S:0099" not in result
     assert result == {}
 
@@ -184,7 +182,7 @@ def test_deferred_rule_is_not_loaded(tmp_path):
 @pytest.mark.subsys_lint
 def test_normal_rule_is_loaded(tmp_path):
     _write_rule_md(tmp_path, "active/myrule", "CORE:S:0098")
-    result = reg.load_rules_from_path(tmp_path)
+    result = reg.load_rules_from_path(RunContext().rules_root(), tmp_path)
     assert "CORE:S:0098" in result
 
 
@@ -211,7 +209,7 @@ def test_unreadable_rule_md_is_skipped_with_warning(tmp_path, caplog):
     os.chmod(bad_md, 0o000)
     try:
         with caplog.at_level("WARNING"):
-            result = reg.load_rules_from_path(tmp_path)
+            result = reg.load_rules_from_path(RunContext().rules_root(), tmp_path)
     finally:
         os.chmod(bad_md, 0o644)
 
@@ -248,47 +246,6 @@ def test_inline_checks_win_over_checks_yml(tmp_path):
         "    pattern-regex: z\n",
         encoding="utf-8",
     )
-    result = reg.load_rules_from_path(tmp_path)
+    result = reg.load_rules_from_path(RunContext().rules_root(), tmp_path)
     rule = result["CORE:S:0097"]
     assert [c.id for c in rule.checks] == ["CORE.S.0097.inline"]
-
-
-# --- L195/L197: scan_root disabled-rule merge ---
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_scan_root_disabled_rules_are_merged(tmp_path, monkeypatch):
-    """A rule disabled only via scan_root's config must be removed.
-
-    Normal `scan_root and scan_root != project_root` enters and merges the
-    scan config's disabled set. Kills L195 `!= -> ==` (would skip the merge)
-    and L197 `or -> and` (would drop the disabled ids to []).
-    """
-    rules_root = tmp_path / "rules"
-    _write_rule_md(rules_root, "core/myrule", "CORE:S:0096")
-    project_root = tmp_path / "proj"
-    scan_root = tmp_path / "scan"
-    project_root.mkdir()
-    (scan_root / ".ails").mkdir(parents=True)
-    (scan_root / ".ails" / "config.yml").write_text('disabled_rules:\n  - "CORE:S:0096"\n')
-
-    run = RunContext()
-    loaded = reg.load_rules(
-        rules_paths=[rules_root],
-        project=run.configured_root(project_root),
-        scan=run.configured_root(scan_root),
-    )
-    assert "CORE:S:0096" not in loaded
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_rule_present_without_scan_disable(tmp_path, monkeypatch):
-    """Control: with no scan disable, the rule loads (guards the above)."""
-    rules_root = tmp_path / "rules"
-    _write_rule_md(rules_root, "core/myrule", "CORE:S:0095")
-    project_root = tmp_path / "p"
-    project_root.mkdir()
-    loaded = reg.load_rules(rules_paths=[rules_root], project=RunContext().configured_root(project_root))
-    assert "CORE:S:0095" in loaded

@@ -171,13 +171,15 @@ def _block_texts(role: str, content: JsonValue) -> tuple[MessageText, ...]:
     return tuple(found)
 
 
-def _remember(chain: RequestChain, digests: list[str], role: str, content: JsonValue) -> None:
-    """Keep the notes and thinking of a message under each of its `digests`, when the chain keeps text."""
-    if chain.texts is None:
+def _remember(
+    texts: dict[str, tuple[MessageText, ...]] | None, digests: list[str], role: str, content: JsonValue
+) -> None:
+    """Keep the notes and thinking of a message under each of its `digests` in `texts`, when the chain keeps text."""
+    if texts is None:
         return
     found = _block_texts(role, content)
     for digest in digests:
-        chain.texts[digest] = found
+        texts[digest] = found
 
 
 def content_size(role: str, content: JsonValue, what: str) -> MessageSize:
@@ -205,18 +207,14 @@ def _register_user(chain: RequestChain, row: JsonObject) -> None:
         digests.append(message_hash(role, [{"type": "text", "text": content}]))
     for digest in digests:
         chain.pool[digest] = size
-    _remember(chain, digests, role, content)
-
-
-def _drop_merge(chain: RequestChain) -> None:
-    chain.merge = AssistantMerge()
+    _remember(chain.texts, digests, role, content)
 
 
 def _register_assistant(chain: RequestChain, row: JsonObject) -> None:
     message = as_object(row.get("message"))
     message_id, content = opt_str(message.get("id")), message.get("content")
     if message_id is None or message.get("role") != "assistant" or not isinstance(content, list):
-        _drop_merge(chain)
+        chain.merge = AssistantMerge()
         return
     merge = chain.merge
     with_caller, without_caller = merge.with_caller, merge.without_caller
@@ -252,7 +250,7 @@ def _register_blob(chain: RequestChain, row: JsonObject) -> None:
     if not isinstance(role, str):
         raise PayloadRefused(f"{what} message role is not a string")
     chain.pool[digest] = content_size(role, message.get("content"), what)
-    _remember(chain, [digest], role, message.get("content"))
+    _remember(chain.texts, [digest], role, message.get("content"))
 
 
 def _system_text(block: JsonValue, what: str) -> str:
@@ -418,7 +416,7 @@ def feed_row(chain: RequestChain, row: JsonObject) -> RequestSize | None:
     elif kind == "api-request-shape":
         _register_shape(chain, row)
     elif kind == "user":
-        _drop_merge(chain)
+        chain.merge = AssistantMerge()
         _register_user(chain, row)
     elif kind == "assistant":
         _register_assistant(chain, row)

@@ -11,7 +11,7 @@ import logging
 import math
 import os
 import re
-from collections.abc import Hashable
+from collections.abc import Callable, Hashable
 from pathlib import Path
 from typing import ClassVar
 
@@ -22,6 +22,7 @@ from yaml.resolver import Resolver
 from reporails_cli.core.platform.contract.glob_pattern import glob_matches
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue
 from reporails_cli.core.platform.dto.frontmatter import Frontmatter, FrontmatterBlock, FrontmatterProblem
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.utils.file_read import read_file_text
 
 logger = logging.getLogger(__name__)
@@ -203,12 +204,12 @@ def _load_block(text: str) -> JsonValue:
         return loaded
 
 
-def _problem(exc: yaml.YAMLError, block: FrontmatterBlock) -> FrontmatterProblem:
+def _problem(exc: yaml.YAMLError, first_line: int) -> FrontmatterProblem:
     mark = getattr(exc, "problem_mark", None)
     detail = getattr(exc, "problem", None)
     if mark is None or not detail:
-        return FrontmatterProblem(block.first_line, yaml_error_line(exc))
-    line = block.first_line + mark.line
+        return FrontmatterProblem(first_line, yaml_error_line(exc))
+    line = first_line + mark.line
     return FrontmatterProblem(line, f"{detail} (line {line})")
 
 
@@ -227,11 +228,11 @@ def read_frontmatter(content: str, *, lenient: bool = False) -> Frontmatter:
         data = _load_block(block.text)
     except yaml.YAMLError as exc:
         if not lenient:
-            return Frontmatter(block, None, _problem(exc, block))
+            return Frontmatter(block, None, _problem(exc, block.first_line))
         try:
             data = _load_block(_quote_bare_scalars(block.text))
         except yaml.YAMLError as retry_exc:
-            return Frontmatter(block, None, _problem(retry_exc, block))
+            return Frontmatter(block, None, _problem(retry_exc, block.first_line))
     if data is None:
         return Frontmatter(block, None, None)
     if not isinstance(data, dict):
@@ -249,7 +250,7 @@ def read_frontmatter_file(path: Path, *, lenient: bool = False) -> Frontmatter |
 
 
 @functools.lru_cache(maxsize=8)
-def _home_spellings(written: str) -> tuple[Path, ...]:
+def _spelled(written: str) -> tuple[Path, ...]:
     home = Path(written)
     try:
         resolved = home.resolve()
@@ -258,70 +259,88 @@ def _home_spellings(written: str) -> tuple[Path, ...]:
     return (resolved,) if resolved == home else (resolved, home)
 
 
-def home_spellings() -> tuple[Path, ...]:
-    """The user's home folder as it resolves, then as the environment spells it when that differs (a Windows
-    short `RUNNER~1` folder name, a symlinked home); empty when no home folder can be determined."""
-    try:
-        written = Path.home()
-    except RuntimeError:
-        return ()
-    return _home_spellings(str(written))
+def spell_home(home: Path) -> tuple[Path, ...]:
+    """The home folder `home` as it resolves, then as written when that differs (a Windows short `RUNNER~1`
+    folder name, a symlinked home). I/O function: it resolves the folder."""
+    return _spelled(str(home))
 
 
-def home_folder() -> Path | None:
-    """The user's home folder, resolved where it can be; None when it cannot be determined."""
-    spellings = home_spellings()
-    return spellings[0] if spellings else None
-
-
-def home_relative(path: Path) -> str | None:
-    """`path` relative to the user's home folder, `/`-separated, whichever way the home is spelled in it;
-    None when it is not under it."""
-    for home in home_spellings():
-        if path.is_relative_to(home):
-            return path.relative_to(home).as_posix()
+def _home_key(path: Path, homes: tuple[Path, ...]) -> str | None:
+    for spelling in homes:
+        if path.is_relative_to(spelling):
+            return "~/" + path.relative_to(spelling).as_posix()
     return None
 
 
-def relative_wire_path(path: str, root: Path) -> str:
-    """`path` relative to the project or the home folder, as it rides the wire. `root` is the checked
-    project's root, never a root guessed from the mapped files themselves (that guess collapses to the wrong
-    directory whenever the mapped set doesn't happen to span down from the real root —
-    a single mapped file, or a `.claude/rules/`-only project).
+def outside_home_key(path: Path, anchors: PathAnchors) -> str | None:
+    """`path` as `~/` and its `/`-separated path under the home folder, whichever way the home is spelled in
+    `anchors`; None when it is not under it, or when it sits in the project (the project wins)."""
+    if path.is_relative_to(anchors.root):
+        return None
+    return _home_key(path, anchors.homes)
 
-    Three forms, decided by where `path` actually sits, each one mapping back to the
-    same local file when the response is read:
 
-    * inside `root`: the project-relative posix path.
-    * outside `root` but inside the user's home directory (a user-level
-      `~/.claude/CLAUDE.md`, an agent-memory file) — `~/`-relative, so the home
-      directory and the username never ride the wire, only the literal `~`.
-    * neither: `path` unchanged. This only reaches a file the CLI itself resolved
-      outside both the project and the home directory, which carries no home-directory
-      component to begin with.
+def under_anchors(path: Path, anchors: PathAnchors) -> bool:
+    """Whether `path` sits under the project root or the home folder of `anchors`."""
+    return path.is_relative_to(anchors.root) or _home_key(path, anchors.homes) is not None
+
+
+def path_key(path: str, anchors: PathAnchors) -> str:
+    """The key `path` is reported under, `/`-separated: relative to the project when it sits in it (a
+    relative `path` is the project's own), else `~/` and its path under the home folder, else `path` as given.
+
+    The root is the checked project's, never a root guessed from the mapped files (that guess collapses to
+    the wrong folder when the mapped set does not span down from the real root: a single mapped file, or a
+    project of `.claude/rules/` only). The home folder and the user name never ride a key, only the literal `~`.
+    A rooted path with no drive (`/foo` on Windows) is an outside path, never a project one.
+    Pure: the home spellings were resolved when `anchors` was built.
     """
     p = Path(path)
-    if p.is_relative_to(root):
-        return p.relative_to(root).as_posix()
-    under_home = home_relative(p)
-    if under_home is not None:
-        return "~/" + under_home
+    if _is_rooted(p):
+        if p.is_relative_to(anchors.root):
+            return p.relative_to(anchors.root).as_posix()
+        return outside_home_key(p, anchors) or p.as_posix()
+    joined = anchors.root / p
+    if joined.is_relative_to(anchors.root):
+        return joined.relative_to(anchors.root).as_posix()
+    return p.as_posix()
+
+
+def given_path_key(path: str, anchors: PathAnchors) -> str:
+    """`path` as written, except a rooted path under the project or the home folder, which is named as
+    `path_key` names it. A relative path (`./src/`, `docs/`) is kept as written, so a label built from it
+    reads the way the path was given."""
+    p = Path(path)
+    if _is_rooted(p) and under_anchors(p, anchors):
+        return path_key(path, anchors)
     return path
 
 
-def expand_home_pattern(pattern: str) -> tuple[str, ...]:
-    """A glob pattern with a leading `~` written out once per spelling of the home folder, the resolved one first.
+def resolved_home(homes: tuple[Path, ...]) -> Path:
+    """The home folder as it resolves: the first of its spellings."""
+    return homes[0]
+
+
+def _is_rooted(path: Path) -> bool:
+    """Whether `path` starts at a root: absolute, or on Windows a root with no drive (`\\foo`, `/foo`)."""
+    return path.is_absolute() or bool(path.root)
+
+
+def expand_home_pattern(pattern: str, home: Path, expand_user: Callable[[str], str]) -> tuple[str, ...]:
+    """A glob pattern with a leading `~` written out once per spelling of the home folder `home`, the resolved
+    one first.
 
     Lets a pattern be compared against a file outside the scan root, whose relative path falls back to
     its absolute path string, however that path spells the home folder. A pattern with no leading `~`
-    is its own only spelling; a `~user` pattern expands as the system does.
+    is its own only spelling; a `~user` pattern is `expand_user` of it.
     """
     if not pattern.startswith("~"):
         return (pattern,)
-    homes = home_spellings()
-    if not homes or pattern[1:2] not in ("", "/"):
-        return (Path(pattern).expanduser().as_posix(),)
-    return tuple((home / pattern[2:]).as_posix() if pattern[2:] else home.as_posix() for home in homes)
+    if pattern[1:2] not in ("", "/"):
+        return (Path(expand_user(pattern)).as_posix(),)
+    return tuple(
+        (spelling / pattern[2:]).as_posix() if pattern[2:] else spelling.as_posix() for spelling in spell_home(home)
+    )
 
 
 def is_rooted_pattern(pattern: str) -> bool:
@@ -347,6 +366,8 @@ def config_pattern_matches(
     pattern: str,
     *,
     full_path: str | None = None,
+    home: Path,
+    expand_user: Callable[[str], str],
     ignore_case: bool = False,
     anchor_loose_leaf: bool = False,
 ) -> bool:
@@ -354,15 +375,15 @@ def config_pattern_matches(
 
     A leading `./` is dropped; a trailing-slash directory
     pattern (`.claude/agent-memory/*/`) matches the `.md` files inside the directories it
-    matches; a `~` pattern is resolved to the home directory and matched against `full_path`
-    (a file outside the scan root has no useful relative path) when given. The pattern is
+    matches; a `~` pattern is resolved to the home folder `home` (a `~user` one by `expand_user`) and matched
+    against `full_path` (a file outside the scan root has no useful relative path) when given. The pattern is
     anchored at the scan root unless it is a loose leaf and `anchor_loose_leaf` is False.
     `ignore_case` lower-cases both sides.
     """
     clean = pattern.removeprefix("./")
     subject = full_path if full_path is not None and clean.startswith("~") else rel
     anchored = anchor_loose_leaf or not is_loose_leaf_pattern(clean)
-    for expanded in expand_home_pattern(clean + "**/*.md" if clean.endswith("/") else clean):
+    for expanded in expand_home_pattern(clean + "**/*.md" if clean.endswith("/") else clean, home, expand_user):
         if ignore_case:
             subject, expanded = subject.lower(), expanded.lower()
         if glob_matches(subject, expanded, anchored=anchored):
@@ -370,23 +391,37 @@ def config_pattern_matches(
     return False
 
 
-def matches_any_glob(path: Path, patterns: list[str], target: Path, *, root_anchored: bool = False) -> bool:
+def _target_relative(path: Path, target: Path) -> str:
+    """The posix path of `path` relative to `target`, or its own posix path when it lies outside."""
+    try:
+        return path.relative_to(target).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def matches_any_glob(path: Path, patterns: list[str], target: Path) -> bool:
     """Check whether path matches any glob pattern relative to target.
 
     Pure function. Tries the target-relative path first, then the absolute
-    path, so patterns may include or omit the project-root prefix. With `root_anchored`
-    each pattern is a glob anchored at `target` and only the target-relative path is
-    tried: a bare name (`CLAUDE.md`) matches only at the root, `**/CLAUDE.md` at any depth.
+    path, so patterns may include or omit the project-root prefix.
     """
-    if not patterns:
-        return False
-    try:
-        rel = path.relative_to(target).as_posix()
-    except ValueError:
-        rel = path.as_posix()
-    if root_anchored:
-        return any(config_pattern_matches(rel, p, anchor_loose_leaf=True) for p in patterns)
+    rel = _target_relative(path, target)
     return any(glob_matches(rel, pattern) or glob_matches(path.as_posix(), pattern) for pattern in patterns)
+
+
+def matches_any_root_glob(
+    path: Path, patterns: list[str], target: Path, *, home: Path, expand_user: Callable[[str], str]
+) -> bool:
+    """Check whether path matches any glob pattern anchored at target.
+
+    Pure function. Each pattern is a glob anchored at `target` and only the target-relative path is
+    tried: a bare name (`CLAUDE.md`) matches only at the root, `**/CLAUDE.md` at any depth. A `~`
+    pattern is resolved as `config_pattern_matches` does, with `home` and `expand_user`.
+    """
+    rel = _target_relative(path, target)
+    return any(
+        config_pattern_matches(rel, p, home=home, expand_user=expand_user, anchor_loose_leaf=True) for p in patterns
+    )
 
 
 def json_object(text: str) -> JsonObject:

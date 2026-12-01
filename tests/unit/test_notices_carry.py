@@ -28,6 +28,7 @@ from reporails_cli.core.platform.dto.pipeline import AssembleInputs, LeftOut, Sc
 from reporails_cli.core.platform.dto.platform import CombinedResult, ServerReply
 from reporails_cli.core.platform.dto.results import ProjectConfig
 from reporails_cli.core.platform.dto.ruleset import RulesetMap, RulesetSummary
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.formatters import json as json_formatter
 from reporails_cli.interfaces.cli.main import app
 from reporails_cli.interfaces.mcp import tools
@@ -89,7 +90,7 @@ def _lint(status: int, body: Any, headers: dict[str, str], *, key: str = "") -> 
     ):
         client = ails_client("https://example.test", tier="pro")
         client.api_key = key
-        return client.lint(_map(), root=Path("/tmp/notices-carry-root"))
+        return client.lint(_map(), anchors=PathAnchors(Path("/tmp/notices-carry-root"), (Path("/nonexistent-home"),)))
 
 
 def _ok_body() -> dict[str, Any]:
@@ -136,12 +137,15 @@ def test_assemble_result_puts_notices_on_the_result(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
-def test_json_carries_every_notice_and_an_empty_list_when_none() -> None:
+def test_json_carries_every_notice_and_an_empty_list_when_none(tmp_path: Path) -> None:
     data = json_formatter.format_combined_result(
-        CombinedResult(reply=ServerReply(notices=(WARN, INFO))), ruleset_map=None
+        RunContext(), CombinedResult(reply=ServerReply(notices=(WARN, INFO))), tmp_path, ruleset_map=None
     )
     assert data["notices"] == RAW
-    assert json_formatter.format_combined_result(CombinedResult(), ruleset_map=None)["notices"] == []
+    assert (
+        json_formatter.format_combined_result(RunContext(), CombinedResult(), tmp_path, ruleset_map=None)["notices"]
+        == []
+    )
 
 
 @pytest.mark.unit
@@ -155,11 +159,15 @@ def test_mcp_validate_payload_carries_notices_and_the_funnel_error(
     monkeypatch.setattr(check_one, "_agent_file_pairs", lambda *_a, **_k: [])
     ruleset_map = _map()
     scope = Scope(tmp_path, None, [], "claude", [], {}, LeftOut(((), ()), no_exclusions(tmp_path)), ProjectConfig())
-    result, funnel_error = check_one.check_and_assemble(RunContext(), scope, ruleset_map, lint=ServerLint("free"))
-    payload = tools._attach_funnel(json_formatter.format_combined_result(result, ruleset_map=ruleset_map), funnel_error)
+    result, funnel_error = check_one.check_and_assemble(RunContext(), scope, ruleset_map, lint=ServerLint("free", None))
+    payload = tools._attach_funnel(
+        json_formatter.format_combined_result(RunContext(), result, tmp_path, ruleset_map=ruleset_map),
+        funnel_error,
+        RunContext(),
+    )
     from reporails_cli.formatters import mcp as mcp_formatter
 
-    bounded = mcp_formatter.bound_validate_payload(payload)
+    bounded = mcp_formatter.bound_validate_payload(RunContext(), payload)
     assert bounded["notices"] == [RAW[0]]
     assert bounded["funnel"]["error"] == "rate_limit_exceeded"
 
@@ -237,7 +245,7 @@ def test_key_rejected_within_two_minutes_of_sign_in_reads_as_a_delay(server_reac
     assert err is not None
     assert err.error == "invalid_api_key"
     assert STILL_REACHING in err.message
-    assert STILL_REACHING in plain_cta(err)
+    assert STILL_REACHING in plain_cta(err, False)
 
 
 @pytest.mark.unit
@@ -316,7 +324,7 @@ def _mcp_notices(monkeypatch: pytest.MonkeyPatch) -> tuple[Notice, ...]:
     monkeypatch.setattr(
         check_one, "_server_lint", lambda *_a, **_k: LintResponse(funnel_error=None, result=None, notices=(WARN, PROMO))
     )
-    return check_one._server_lint_result(object(), ServerLint("free"))[2]
+    return check_one._server_lint_result(RunContext(), object(), ServerLint("free", None))[2]
 
 
 @pytest.mark.unit

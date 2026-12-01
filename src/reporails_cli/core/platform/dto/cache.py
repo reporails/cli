@@ -1,4 +1,4 @@
-"""The records a cache sweep holds."""
+"""The records a cache sweep and a cache removal hold."""
 
 from __future__ import annotations
 
@@ -13,3 +13,12 @@ class SweepUnit:
     mtime: float = 0.0
     size: int = 0
     files: list[Path] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class Removal:
+    """What removing one stored path did: the bytes freed and a one-line message for each entry left."""
+
+    path: Path
+    freed: int
+    left: tuple[str, ...]

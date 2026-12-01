@@ -42,7 +42,7 @@ def test_load_rule_examples_extracts_pass_and_fail(tmp_path: Path) -> None:
         "### Fail\n\n```markdown\nBad\n```\n\n"
         "## Limitations\n\nSome.\n",
     )
-    examples = load_rule_examples(rule)
+    examples = load_rule_examples(rule.md_path)
     assert examples["pass"] is not None and "Inside fence" in examples["pass"]
     assert examples["fail"] is not None and "Bad" in examples["fail"]
     assert "Limitations" not in examples["fail"]
@@ -52,13 +52,13 @@ def test_load_rule_examples_extracts_pass_and_fail(tmp_path: Path) -> None:
 @pytest.mark.subsys_lint
 def test_load_rule_examples_none_when_missing(tmp_path: Path) -> None:
     rule = _page(tmp_path, "---\nid: TEST:S:0002\n---\n# Title\n")
-    assert load_rule_examples(rule) == {"pass": None, "fail": None}
+    assert load_rule_examples(rule.md_path) == {"pass": None, "fail": None}
 
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 def test_load_rule_examples_no_path() -> None:
-    assert load_rule_examples(_rule(None)) == {"pass": None, "fail": None}
+    assert load_rule_examples(None) == {"pass": None, "fail": None}
 
 
 @pytest.mark.unit
@@ -107,17 +107,17 @@ def test_description_drops_frontmatter_and_the_pass_fail_section(tmp_path: Path)
         "---\nid: TEST:S:0001\n---\n# Title\n\nBody.\n\n## Pass / Fail\n\n"
         "### Pass\n\n```markdown\n## Pass / Fail\n```\n\n### Fail\n\nBad\n\n## Limitations\n\nSome.\n",
     )
-    assert load_rule_description(rule) == "# Title\n\nBody.\n\n## Limitations\n\nSome."
+    assert load_rule_description(rule.md_path) == "# Title\n\nBody.\n\n## Limitations\n\nSome."
 
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 def test_description_none_without_frontmatter(tmp_path: Path) -> None:
-    assert load_rule_description(_page(tmp_path, "# Title\n\nBody.\n")) is None
+    assert load_rule_description(_page(tmp_path, "# Title\n\nBody.\n").md_path) is None
 
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 def test_description_drops_frontmatter_that_opens_with_a_comment(tmp_path: Path) -> None:
     rule = _page(tmp_path, "---\n# the rule's identity\nid: TEST:S:0001\n---\n# Title\n\nBody.\n")
-    assert load_rule_description(rule) == "# Title\n\nBody."
+    assert load_rule_description(rule.md_path) == "# Title\n\nBody."

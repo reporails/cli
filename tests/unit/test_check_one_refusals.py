@@ -27,8 +27,8 @@ def _no_fetch(url: str, *, headers: object, timeout: float, follow_redirects: bo
 def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     root = tmp_path / "proj"
     (root / ".ails").mkdir(parents=True)
-    monkeypatch.setattr(check_one, "is_initialized", lambda: True)
-    monkeypatch.setattr(check_one, "model_refusal", lambda _fetch: None)
+    monkeypatch.setattr(RunContext, "is_initialized", lambda _self: True)
+    monkeypatch.setattr(check_one, "model_refusal", lambda _run, _fetch: None)
     return root
 
 
@@ -36,7 +36,7 @@ def _refused(path: Path) -> Refusal:
     refusal = check_path(
         str(path),
         path if path.is_dir() else path.parent,
-        lint=ServerLint("free"),
+        lint=ServerLint("free", None),
         run=RunContext(),
         fetch=_no_fetch,
         daemon=FakeDaemonTransport(),
@@ -51,7 +51,7 @@ def test_unknown_agent_refusal_names_the_agent(project: Path) -> None:
     refusal = _refused(project)
     assert refusal.kind == "unknown_agent"
     assert refusal.text == "Unknown agent: codx"
-    assert tools.refusal_payload(refusal)["error"] == "Unknown agent: codx"
+    assert tools.refusal_payload(refusal, RunContext())["error"] == "Unknown agent: codx"
 
 
 def test_empty_project_refusal_names_the_folder(project: Path) -> None:
@@ -62,11 +62,11 @@ def test_empty_project_refusal_names_the_folder(project: Path) -> None:
 
 def test_path_not_found_and_rules_missing_carry_a_sentence(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert _refused(project / "nope").text.startswith("Path not found: ")
-    monkeypatch.setattr(check_one, "is_initialized", lambda: False)
+    monkeypatch.setattr(RunContext, "is_initialized", lambda _self: False)
     missing = _refused(project)
     assert missing.kind == "rules_missing"
     assert "reinstall reporails-cli" in missing.text
-    assert tools.refusal_payload(missing) == {"needs_install": True, "message": missing.text}
+    assert tools.refusal_payload(missing, RunContext()) == {"needs_install": True, "message": missing.text}
 
 
 def test_model_not_ready_refusals_carry_a_sentence_and_mcp_keeps_its_own_wording(
@@ -74,11 +74,11 @@ def test_model_not_ready_refusals_carry_a_sentence_and_mcp_keeps_its_own_wording
 ) -> None:
     monkeypatch.undo()
     monkeypatch.setattr(check_one, "models_present", lambda _p: False)
-    monkeypatch.setattr(model_fetch, "download_in_progress", lambda: True)
-    downloading = check_one.model_refusal(_no_fetch)
+    monkeypatch.setattr(model_fetch, "download_in_progress", lambda _run: True)
+    downloading = check_one.model_refusal(RunContext(), _no_fetch)
     assert downloading is not None and downloading.kind == "model_downloading"
     assert downloading.text and "validate" not in downloading.text
-    assert "Call validate again" in str(tools.refusal_payload(downloading)["message"])
+    assert "Call validate again" in str(tools.refusal_payload(downloading, RunContext())["message"])
 
 
 def test_failed_refusal_is_never_empty(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -94,7 +94,7 @@ def test_mcp_does_not_swallow_a_formatter_error(project: Path, monkeypatch: pyte
     (project / "CLAUDE.md").write_text("# P\n\nRun tests.\n", encoding="utf-8")
     monkeypatch.setattr(tools, "check_path", lambda *_a, **_k: object())
 
-    def bad(_run: object, full: bool = False, **_kw: object) -> None:
+    def bad(_run: object, _checked: object, full: bool = False, **_kw: object) -> None:
         raise ValueError("formatter bug")
 
     monkeypatch.setattr(tools, "format_run", bad)

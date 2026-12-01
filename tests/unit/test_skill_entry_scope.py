@@ -41,7 +41,7 @@ def test_nested_skill_md_alone_has_no_missing_description(tmp_path: Path) -> Non
             [inner],
             agent="claude",
             skills=skills,
-            exclusions=load_run_exclusions(RunContext(), tmp_path),
+            exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
         ),
         "sub/SKILL.md",
     )
@@ -60,7 +60,7 @@ def test_nested_skill_md_is_not_judged_by_entry_rules(tmp_path: Path) -> None:
         [entry, inner],
         agent="claude",
         skills=skills,
-        exclusions=load_run_exclusions(RunContext(), tmp_path),
+        exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
     )
     ids = _ids(findings, "sub/SKILL.md")
     assert "CORE:S:0036" not in ids
@@ -79,7 +79,7 @@ def test_bad_entry_still_judged(tmp_path: Path) -> None:
             [entry],
             agent="claude",
             skills=skills,
-            exclusions=load_run_exclusions(RunContext(), tmp_path),
+            exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
         ),
         "foo/SKILL.md",
     )
@@ -144,7 +144,13 @@ def test_entry_only_check_with_no_entry_in_scope_yields_no_violation(tmp_path: P
     )
     rule = Rule(id="T:1", title="t", category=Category.STRUCTURE, type=RuleType.MECHANICAL, checks=[check])
     violation, result = dispatch_single_check(
-        check, rule, tmp_path, [cf], "loc", exclusions=load_run_exclusions(RunContext(), tmp_path)
+        RunContext(),
+        check,
+        rule,
+        tmp_path,
+        [cf],
+        location="loc",
+        exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
     )
     assert violation is None
     assert result is None
@@ -160,7 +166,7 @@ def test_a_keyerror_inside_a_check_is_logged_as_a_crash_not_as_unknown(
     from reporails_cli.core.lint.mechanical import runner
     from reporails_cli.core.platform.dto.models import Category, Check, Rule, RuleType
 
-    def boom(root: Path, args: dict, classified: list) -> None:
+    def boom(run: object, root: Path, args: dict, classified: list) -> None:
         raise KeyError("inside")
 
     monkeypatch.setitem(runner.MECHANICAL_CHECKS, "boom_check", boom)
@@ -168,7 +174,13 @@ def test_a_keyerror_inside_a_check_is_logged_as_a_crash_not_as_unknown(
     rule = Rule(id="CORE:X:0001", title="t", category=Category.STRUCTURE, type=RuleType.MECHANICAL, checks=[check])
     with patch.object(runner.logger, "exception") as crashed, patch.object(runner.logger, "warning") as unknown:
         assert runner.dispatch_single_check(
-            check, rule, tmp_path, [], "loc", exclusions=load_run_exclusions(RunContext(), tmp_path)
+            RunContext(),
+            check,
+            rule,
+            tmp_path,
+            [],
+            location="loc",
+            exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
         ) == (None, None)
     crashed.assert_called_once()
     unknown.assert_not_called()

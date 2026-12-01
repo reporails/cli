@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
+
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="symlinks require admin on Windows")
 
 
@@ -79,6 +81,6 @@ class TestSymlinkIntegration:
 
         link = project / "CLAUDE.md"
         assert link.is_symlink()
-        ruleset = map_ruleset([link], models=no_models(), root=project, cache_dir=None)
-        reported = {f.line for f in run_client_checks(ruleset) if f.check_id == "format"}
+        ruleset = map_ruleset(RunContext(), [link], models=no_models(), root=project, cache_dir=None)
+        reported = {f.line for f in run_client_checks(ruleset.atoms_by_file) if f.check_id == "format"}
         assert reported == {3}

@@ -14,6 +14,7 @@ import pytest
 
 from reporails_cli.core.discovery.exclusions import no_exclusions
 from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.dto.heal import KeyedResult
 from reporails_cli.core.platform.dto.models import LocalFinding
 from reporails_cli.interfaces.cli.heal import _collect_section_suggestions, _output_heal_results
 
@@ -147,7 +148,15 @@ def test_output_heal_results_json_carries_suggested_list_and_count() -> None:
 
     buf = io.StringIO()
     with redirect_stdout(buf):
-        _output_heal_results(mech, suggested, dry_run=False, elapsed_ms=12.3, output_format="json", console=_Console())
+        _output_heal_results(
+            RunContext(),
+            KeyedResult(fixes=mech),
+            suggested,
+            dry_run=False,
+            elapsed_ms=12.3,
+            output_format="json",
+            console=_Console(),
+        )
 
     data = json.loads(buf.getvalue())
     assert data["auto_fixed"] == mech
@@ -164,7 +173,9 @@ def test_output_heal_results_text_lists_suggestions_under_their_own_heading() ->
     ]
     console = _Console()
 
-    _output_heal_results([], suggested, dry_run=False, elapsed_ms=5.0, output_format="text", console=console)
+    _output_heal_results(
+        RunContext(), KeyedResult(), suggested, dry_run=False, elapsed_ms=5.0, output_format="text", console=console
+    )
 
     joined = "\n".join(console.lines)
     assert "Sections to add (not written):" in joined
@@ -180,7 +191,9 @@ def test_output_heal_results_text_lists_suggestions_under_their_own_heading() ->
 def test_output_heal_results_text_reports_no_fixable_issues_when_nothing_found() -> None:
     console = _Console()
 
-    _output_heal_results([], [], dry_run=False, elapsed_ms=5.0, output_format="text", console=console)
+    _output_heal_results(
+        RunContext(), KeyedResult(), [], dry_run=False, elapsed_ms=5.0, output_format="text", console=console
+    )
 
     joined = "\n".join(console.lines)
     assert "No fixable issues found." in joined
@@ -196,9 +209,37 @@ def test_output_heal_results_json_carries_notices() -> None:
     buf = io.StringIO()
     with redirect_stdout(buf):
         _output_heal_results(
-            [], [], dry_run=True, elapsed_ms=1.0, output_format="json", console=_Console(), notices=(notice,)
+            RunContext(),
+            KeyedResult(),
+            [],
+            dry_run=True,
+            elapsed_ms=1.0,
+            output_format="json",
+            console=_Console(),
+            notices=(notice,),
         )
     data = json.loads(buf.getvalue())
     assert data["notices"] == [
         {"id": "pay", "level": "warn", "text": "Payment failed", "url": "https://example.test/pay", "kind": "notice"}
     ]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_heal
+def test_no_fixes_applied_says_why_when_only_decisions_remain() -> None:
+    decisions = [{"file": "CLAUDE.md", "line": 5, "op": "elaborate", "rule": "CORE:E:0004"}]
+    console = _Console()
+
+    _output_heal_results(
+        RunContext(),
+        KeyedResult(decisions=decisions),
+        [],
+        dry_run=False,
+        elapsed_ms=5.0,
+        output_format="text",
+        console=console,
+    )
+
+    joined = " ".join(" ".join(console.lines).split())
+    assert "No fixes applied." in joined
+    assert "No finding has an automatic fix; 1 place below needs a decision." in joined

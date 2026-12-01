@@ -100,7 +100,9 @@ def test_a_plugin_at_the_project_root_is_a_claude_project(tmp_path: Path) -> Non
     project = tmp_path / "proj"
     _plugin(project)
     assert _scope(project) == {"skills/fmt/SKILL.md", "agents/reviewer.md", "commands/status.md"}
-    discovered = discover_from_config(RunContext(), project, "claude", load_run_exclusions(RunContext(), project))
+    discovered = discover_from_config(
+        RunContext(), project, "claude", load_run_exclusions(RunContext().project_config(project), project)
+    )
     assert discovered is not None
     assert _rel(project, discovered[2]) == {MANIFEST}
 
@@ -116,7 +118,9 @@ def test_a_marketplace_plugin_below_the_root_is_found(tmp_path: Path) -> None:
         "plugins/demo/agents/reviewer.md",
         "plugins/demo/commands/status.md",
     }
-    discovered = discover_from_config(RunContext(), project, "claude", load_run_exclusions(RunContext(), project))
+    discovered = discover_from_config(
+        RunContext(), project, "claude", load_run_exclusions(RunContext().project_config(project), project)
+    )
     assert discovered is not None
     assert _rel(project, discovered[2]) == {f"plugins/demo/{MANIFEST}"}
 
@@ -132,7 +136,12 @@ def test_plugin_components_classify_as_claude_types(tmp_path: Path) -> None:
         project / "plugins/demo/commands/status.md",
         project / "plugins/demo" / MANIFEST,
     ]
-    classified = {c.path: c.file_type for c in classify_files(project, files, load_file_types("claude"))}
+    classified = {
+        c.path: c.file_type
+        for c in classify_files(
+            project, files, load_file_types(RunContext().rules().file_type_documents("claude"), "claude"), RunContext()
+        )
+    }
     assert [classified.get(f) for f in files] == ["skills", "agents", "commands", "plugins"]
 
 
@@ -141,9 +150,9 @@ def test_plugin_components_classify_as_claude_types(tmp_path: Path) -> None:
 def test_the_mapper_types_plugin_components_as_claude_types(tmp_path: Path) -> None:
     project = tmp_path / "market"
     _plugin(project / "plugins" / "demo")
-    registry = load_registry()
-    skill = _detect_file_activation(project / "plugins/demo/skills/fmt/SKILL.md", project, registry)[:5]
-    agent = _detect_file_activation(project / "plugins/demo/agents/reviewer.md", project, registry)[:5]
+    registry = load_registry(RunContext())
+    skill = _detect_file_activation(project / "plugins/demo/skills/fmt/SKILL.md", project, registry, RunContext())[:5]
+    agent = _detect_file_activation(project / "plugins/demo/agents/reviewer.md", project, registry, RunContext())[:5]
     assert (skill[0], skill[3], skill[4]) == ("on_invocation", "claude", "skills")
     assert (agent[0], agent[3], agent[4]) == ("on_invocation", "claude", "agents")
 
@@ -157,9 +166,17 @@ def test_a_top_level_skills_folder_without_a_manifest_is_not_claudes(tmp_path: P
     skill = _write(project / "skills" / "fmt" / "SKILL.md", SKILL)
     agent = _write(project / "agents" / "reviewer.md", AGENT)
     assert _scope(project) == {"CLAUDE.md"}
-    assert classify_files(project, [skill, agent], load_file_types("claude")) == []
-    registry = load_registry()
-    assert _detect_file_activation(skill, project, registry)[:5][3:] == ("generic", "generic")
+    assert (
+        classify_files(
+            project,
+            [skill, agent],
+            load_file_types(RunContext().rules().file_type_documents("claude"), "claude"),
+            RunContext(),
+        )
+        == []
+    )
+    registry = load_registry(RunContext())
+    assert _detect_file_activation(skill, project, registry, RunContext())[:5][3:] == ("generic", "generic")
 
 
 @pytest.mark.unit
@@ -194,11 +211,15 @@ def test_plugin_root_skills_and_agents_count_toward_the_capability_surfaces(tmp_
     _plugin(tmp_path)
     assert _rel(
         tmp_path,
-        _agent_surface_files(RunContext(), tmp_path, "claude", "skills", scan_for_target(RunContext(), tmp_path)),
+        _agent_surface_files(
+            RunContext(), tmp_path, "claude", "skills", scan_for_target(RunContext().project_config(tmp_path), tmp_path)
+        ),
     ) == {"skills/fmt/SKILL.md"}
     assert _rel(
         tmp_path,
-        _agent_surface_files(RunContext(), tmp_path, "claude", "agents", scan_for_target(RunContext(), tmp_path)),
+        _agent_surface_files(
+            RunContext(), tmp_path, "claude", "agents", scan_for_target(RunContext().project_config(tmp_path), tmp_path)
+        ),
     ) == {"agents/reviewer.md"}
 
 
@@ -209,7 +230,10 @@ def test_a_top_level_skills_folder_without_a_plugin_manifest_is_not_a_surface(tm
 
     _write(tmp_path / "skills" / "fmt" / "SKILL.md", SKILL)
     assert (
-        _agent_surface_files(RunContext(), tmp_path, "claude", "skills", scan_for_target(RunContext(), tmp_path)) == []
+        _agent_surface_files(
+            RunContext(), tmp_path, "claude", "skills", scan_for_target(RunContext().project_config(tmp_path), tmp_path)
+        )
+        == []
     )
 
 
@@ -228,8 +252,18 @@ def test_a_plugin_under_an_excluded_folder_adds_no_capability_surface(tmp_path: 
     from reporails_cli.core.discovery.features import _agent_surface_files, detect_features_filesystem
 
     project = _excluded_plugin_project(tmp_path)
-    assert _agent_surface_files(RunContext(), project, "claude", "skills", scan_for_target(RunContext(), project)) == []
-    assert _agent_surface_files(RunContext(), project, "claude", "agents", scan_for_target(RunContext(), project)) == []
+    assert (
+        _agent_surface_files(
+            RunContext(), project, "claude", "skills", scan_for_target(RunContext().project_config(project), project)
+        )
+        == []
+    )
+    assert (
+        _agent_surface_files(
+            RunContext(), project, "claude", "agents", scan_for_target(RunContext().project_config(project), project)
+        )
+        == []
+    )
     features = detect_features_filesystem(RunContext(), project)
     assert features.has_skills_dir is False
     assert features.has_subagents is False

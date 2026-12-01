@@ -8,6 +8,7 @@ from reporails_cli.core.heal.mechanical_fixers import fix_unformatted_code
 from reporails_cli.core.lint.client_checks import _check_unformatted_code, run_client_checks, running_sentences
 from reporails_cli.core.mapper import bio_pipeline
 from reporails_cli.core.mapper.parse import tokenize
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.ruleset import Atom, AtomSlots, FileRecord, RulesetMap, RulesetSummary
 from tests.fake_models import no_models
 
@@ -58,7 +59,7 @@ class TestUnformattedCode:
     @pytest.mark.subsys_lint
     def test_unformatted_tokens_detected(self) -> None:
         atoms = [_atom(10, +1, unformatted_code=["build.sh"])]
-        findings = run_client_checks(_make_map(atoms))
+        findings = run_client_checks(_make_map(atoms).atoms_by_file)
         fmt = [f for f in findings if f.check_id == "format"]
         assert len(fmt) == 1
         assert "build.sh" in fmt[0].message
@@ -67,7 +68,7 @@ class TestUnformattedCode:
     @pytest.mark.subsys_lint
     def test_no_unformatted_no_finding(self) -> None:
         atoms = [_atom(10, +1, unformatted_code=[])]
-        findings = run_client_checks(_make_map(atoms))
+        findings = run_client_checks(_make_map(atoms).atoms_by_file)
         fmt = [f for f in findings if f.check_id == "format"]
         assert len(fmt) == 0
 
@@ -78,7 +79,7 @@ class TestUnformattedCode:
         different casing (a known code word matched case-insensitively, the same
         text also matched by its mixed-case shape) — reported once, not twice."""
         atoms = [_atom(10, +1, unformatted_code=["fastapi", "FastAPI"]), _atom(11, +1, named_tokens=["FastAPI"])]
-        findings = run_client_checks(_make_map(atoms))
+        findings = run_client_checks(_make_map(atoms).atoms_by_file)
         fmt = [f for f in findings if f.check_id == "format"]
         assert len(fmt) == 1, [f.message for f in fmt]
 
@@ -146,7 +147,7 @@ class TestLibraryNameInRealMarkdown:
     @pytest.mark.subsys_lint
     def test_a_name_the_file_backticks_elsewhere_is_reported_and_wrapped(self) -> None:
         lines = self._WITH.splitlines(keepends=True)
-        atoms = tokenize(self._WITH)
+        atoms = tokenize(self._WITH, RunContext().home().cache_dir)
         assert [f.message.split("'")[1] for f in _check_unformatted_code(atoms, "a.md", lines)] == ["FastAPI"]
         assert len(fix_unformatted_code(atoms, lines)) == 1
         assert lines[0] == "The service is built with `FastAPI` for streaming.\n"
@@ -155,7 +156,7 @@ class TestLibraryNameInRealMarkdown:
     @pytest.mark.subsys_lint
     def test_a_name_the_file_never_backticks_is_neither_reported_nor_wrapped(self) -> None:
         lines = self._WITHOUT.splitlines(keepends=True)
-        atoms = tokenize(self._WITHOUT)
+        atoms = tokenize(self._WITHOUT, RunContext().home().cache_dir)
         assert _check_unformatted_code(atoms, "a.md", lines) == []
         assert fix_unformatted_code(atoms, lines) == []
 
@@ -175,7 +176,7 @@ class TestBroadScope:
             _scoped_atom(10, +1, "When external services fail, retry the request.", 4),
             _scoped_atom(11, -1, "If third-party integrations are unavailable, skip the sync.", 5),
         ]
-        findings = [f for f in run_client_checks(_make_map(atoms)) if f.rule == "CORE:C:0060"]
+        findings = [f for f in run_client_checks(_make_map(atoms).atoms_by_file) if f.rule == "CORE:C:0060"]
         assert len(findings) == 2, [f.message for f in findings]
         assert "services" in findings[0].message
 
@@ -185,14 +186,14 @@ class TestBroadScope:
         atoms = [
             _scoped_atom(10, +1, "If postgresql is unreachable, cache the request.", 4),
         ]
-        findings = [f for f in run_client_checks(_make_map(atoms)) if f.rule == "CORE:C:0060"]
+        findings = [f for f in run_client_checks(_make_map(atoms).atoms_by_file) if f.rule == "CORE:C:0060"]
         assert findings == [], [f.message for f in findings]
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_unconditional_atom_is_never_scope_checked(self) -> None:
         atoms = [_atom(10, +1, text="When any edit lands, re-run the check.", scope_conditional=False)]
-        findings = [f for f in run_client_checks(_make_map(atoms)) if f.rule == "CORE:C:0060"]
+        findings = [f for f in run_client_checks(_make_map(atoms).atoms_by_file) if f.rule == "CORE:C:0060"]
         assert findings == []
 
 
@@ -206,7 +207,7 @@ class TestBroadScopeReadsNoObjectRestriction:
         text = "Use only the staging database,"
         slots = AtomSlots(predicate_span=(0, 2), object_span=(1, 5))
         atoms = [_atom(10, -1, text=text, scope_conditional=True, plain_text=text, slots=slots)]
-        findings = [f for f in run_client_checks(_make_map(atoms)) if f.rule == "CORE:C:0060"]
+        findings = [f for f in run_client_checks(_make_map(atoms).atoms_by_file) if f.rule == "CORE:C:0060"]
         assert findings == [], [f.message for f in findings]
 
     @pytest.mark.unit
@@ -215,7 +216,7 @@ class TestBroadScopeReadsNoObjectRestriction:
         text = "Run all tests except external services."
         slots = AtomSlots(predicate_span=(0, 1), object_span=(1, 3))
         atoms = [_atom(10, +1, text=text, scope_conditional=True, plain_text=text, slots=slots)]
-        findings = [f for f in run_client_checks(_make_map(atoms)) if f.rule == "CORE:C:0060"]
+        findings = [f for f in run_client_checks(_make_map(atoms).atoms_by_file) if f.rule == "CORE:C:0060"]
         assert len(findings) == 1, [f.message for f in findings]
 
 
@@ -228,21 +229,21 @@ class TestBroadScopeWordingsRestrictedToOpposition:
     @pytest.mark.subsys_lint
     def test_external_services_fires(self) -> None:
         atoms = [_scoped_atom(10, +1, "When external services are down, queue the job.", 5)]
-        findings = [f for f in run_client_checks(_make_map(atoms)) if f.rule == "CORE:C:0060"]
+        findings = [f for f in run_client_checks(_make_map(atoms).atoms_by_file) if f.rule == "CORE:C:0060"]
         assert len(findings) == 1, [f.message for f in findings]
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_third_party_api_integrations_fires(self) -> None:
         atoms = [_scoped_atom(10, +1, "Before third-party API integrations run, log the payload.", 5)]
-        findings = [f for f in run_client_checks(_make_map(atoms)) if f.rule == "CORE:C:0060"]
+        findings = [f for f in run_client_checks(_make_map(atoms).atoms_by_file) if f.rule == "CORE:C:0060"]
         assert len(findings) == 1, [f.message for f in findings]
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_database_or_sql_code_fires(self) -> None:
         atoms = [_scoped_atom(10, +1, "When touching database or SQL code, add a migration.", 6)]
-        findings = [f for f in run_client_checks(_make_map(atoms)) if f.rule == "CORE:C:0060"]
+        findings = [f for f in run_client_checks(_make_map(atoms).atoms_by_file) if f.rule == "CORE:C:0060"]
         assert len(findings) == 1, [f.message for f in findings]
 
     @pytest.mark.unit
@@ -250,7 +251,7 @@ class TestBroadScopeWordingsRestrictedToOpposition:
     def test_scope_instruction_conflict_fail_example_fires(self) -> None:
         # CORE:C:0049's own Fail example (framework/rules/core/semantic-interference/rule.md).
         atoms = [_scoped_atom(10, -1, "When testing API integrations, don't use mocks.", 4)]
-        findings = [f for f in run_client_checks(_make_map(atoms)) if f.rule == "CORE:C:0060"]
+        findings = [f for f in run_client_checks(_make_map(atoms).atoms_by_file) if f.rule == "CORE:C:0060"]
         assert len(findings) == 1, [f.message for f in findings]
 
     @pytest.mark.unit
@@ -258,7 +259,7 @@ class TestBroadScopeWordingsRestrictedToOpposition:
     def test_external_dependency_boundaries_fires(self) -> None:
         # A dependency on an outside system is a risky scope, as the rule page's own examples say.
         atoms = [_scoped_atom(10, +1, "When crossing external dependency boundaries, log the call.", 5)]
-        findings = [f for f in run_client_checks(_make_map(atoms)) if f.rule == "CORE:C:0060"]
+        findings = [f for f in run_client_checks(_make_map(atoms).atoms_by_file) if f.rule == "CORE:C:0060"]
         assert len(findings) == 1, [f.message for f in findings]
 
     @pytest.mark.unit
@@ -266,7 +267,7 @@ class TestBroadScopeWordingsRestrictedToOpposition:
     def test_editing_any_file_does_not_fire(self) -> None:
         # The universal case — too broad to carry any scope signal.
         atoms = [_scoped_atom(10, +1, "When editing any file, keep the header intact.", 4)]
-        findings = [f for f in run_client_checks(_make_map(atoms)) if f.rule == "CORE:C:0060"]
+        findings = [f for f in run_client_checks(_make_map(atoms).atoms_by_file) if f.rule == "CORE:C:0060"]
         assert findings == [], [f.message for f in findings]
 
 
@@ -276,9 +277,13 @@ class TestBroadScopeRiskyWording:
     @staticmethod
     def _scope_findings(text: str) -> list:
         atoms = [
-            a for a in bio_pipeline.apply_multislot(list(tokenize(text + "\n")), no_models()) if a.scope_conditional
+            a
+            for a in bio_pipeline.apply_multislot(
+                list(tokenize(text + "\n", RunContext().home().cache_dir)), no_models(), RunContext()
+            )
+            if a.scope_conditional
         ]
-        return [f for f in run_client_checks(_make_map(atoms)) if f.rule == "CORE:C:0060"]
+        return [f for f in run_client_checks(_make_map(atoms).atoms_by_file) if f.rule == "CORE:C:0060"]
 
     @pytest.mark.unit
     @pytest.mark.requires_model
@@ -328,14 +333,14 @@ class TestSentenceEndsOnAWrappedLine:
         ],
     )
     def test_the_next_line_starts_a_new_sentence(self, text: str) -> None:
-        sentences = running_sentences(tokenize(text))
+        sentences = running_sentences(tokenize(text, RunContext().home().cache_dir))
         assert [[a.line for a in s] for s in sentences] == [[1], [2]]
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_a_line_with_no_sentence_mark_continues_on_the_next(self) -> None:
         text = "Wait for the build to finish\nthen run `pytest` before you commit.\n"
-        sentences = running_sentences(tokenize(text))
+        sentences = running_sentences(tokenize(text, RunContext().home().cache_dir))
         assert [[a.line for a in s] for s in sentences] == [[1, 2]]
 
 
@@ -349,8 +354,12 @@ class TestBroadScopeOpeners:
     def test_an_opener_beyond_when_and_if_is_checked(self, opener: str) -> None:
         text = f"{opener} external services are slow, retry the request."
         atoms = [
-            a for a in bio_pipeline.apply_multislot(list(tokenize(text + "\n")), no_models()) if a.scope_conditional
+            a
+            for a in bio_pipeline.apply_multislot(
+                list(tokenize(text + "\n", RunContext().home().cache_dir)), no_models(), RunContext()
+            )
+            if a.scope_conditional
         ]
         assert atoms, "the mapper must read the sentence as a conditional frame"
-        findings = [f for f in run_client_checks(_make_map(atoms)) if f.rule == "CORE:C:0060"]
+        findings = [f for f in run_client_checks(_make_map(atoms).atoms_by_file) if f.rule == "CORE:C:0060"]
         assert len(findings) == 1, [f.message for f in findings]

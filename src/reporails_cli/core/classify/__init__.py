@@ -7,13 +7,14 @@ classification engine resolves files to types and matches rules to files.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.classify.content_format import detect_content_format
-from reporails_cli.core.classify.generic_type import make_generic_classified
+from reporails_cli.core.classify.generic_type import STANDALONE_TYPE_NAME, make_generic_classified, named_classes
 from reporails_cli.core.classify.link_walker import walk_markdown_links
-from reporails_cli.core.classify.vcs import with_default_vcs
+from reporails_cli.core.classify.vcs import ignored_paths, with_default_vcs
 from reporails_cli.core.discovery.agent_config import (
     extract_patterns,
     extract_properties,
@@ -24,36 +25,39 @@ from reporails_cli.core.discovery.agent_discovery import is_memory_recall_entry
 from reporails_cli.core.discovery.plugin_roots import config_pattern_hits
 from reporails_cli.core.discovery.project_root import resolve_project_root
 from reporails_cli.core.discovery.surface_config import surface_include_patterns
-from reporails_cli.core.discovery.walk import is_markdown_file, safe_resolve
-from reporails_cli.core.platform.contract.json_value import JsonObject
+from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue
 from reporails_cli.core.platform.dto.classify import LinkEdge
 from reporails_cli.core.platform.dto.discovery import RunExclusions
 from reporails_cli.core.platform.dto.models import ClassifiedFile, FileTypeDeclaration
+from reporails_cli.core.platform.dto.ports import GitIgnored
 from reporails_cli.core.platform.dto.results import ProjectConfig
 from reporails_cli.core.platform.utils.file_read import read_file_text
 from reporails_cli.core.platform.utils.utils import is_loose_leaf_pattern
 
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
+
 
 def load_file_types(
+    documents: Iterable[Mapping[str, JsonValue]],
     agent: str,
-    rules_paths: list[Path] | None = None,
     config: ProjectConfig | None = None,
 ) -> list[FileTypeDeclaration]:
-    """Load file_types from agent config.yml, with optional project overrides.
+    """Load file_types from the agent config `documents`, with optional project overrides.
 
-    Searches rules_paths first, then falls back to default config path. When
-    `config` (the project's config) is provided, merges per-surface `include` / `exclude` patterns plus
-    `agents.<id>.fallback_filenames` into the matching FileTypeDeclarations.
+    The first document with a `file_types` section is read. When `config` (the project's config) is provided,
+    merges per-surface `include` / `exclude` patterns plus `agents.<id>.fallback_filenames` into the matching
+    FileTypeDeclarations.
 
     Args:
+        documents: The agent's `config.yml` mappings, in the order to search them
         agent: Agent identifier (e.g., "claude")
-        rules_paths: Optional rules directories to search first
         config: Optional project config whose surface overrides are merged in
 
     Returns:
         List of FileTypeDeclaration, empty if no config found
     """
-    file_types_data = load_config_file_types(agent, rules_paths)
+    file_types_data = load_config_file_types(documents)
     if file_types_data is None:
         return []
     decls = _parse_file_types(file_types_data)
@@ -138,11 +142,11 @@ def _compute_ancestor_chain(scan_root: Path) -> set[Path]:
 
 def location_matches_mode(
     file_path: Path,
-    ft: FileTypeDeclaration,
+    properties: Mapping[str, str | list[str]],
     ancestor_chain: set[Path],
     matched_pattern: str,
 ) -> bool:
-    """Check whether file's location fits the file_type's loading model.
+    """Check whether file's location fits the loading model its file_type `properties` declare.
 
     Eager global file_types (scope=global, loading=session_start) — like
     `main`, `override`, `agents_md`, `cross_read` — match only files in cwd's
@@ -158,8 +162,8 @@ def location_matches_mode(
     Other file_types (path_scoped rules, skills, agents, configs, etc.)
     match anywhere their patterns find them.
     """
-    scope = ft.properties.get("scope")
-    loading = ft.properties.get("loading")
+    scope = properties.get("scope")
+    loading = properties.get("loading")
     parent = file_path.parent
     in_ancestor_chain = parent in ancestor_chain
 
@@ -193,7 +197,10 @@ def _classify_one(
     scan_root: Path,
     file_types: list[FileTypeDeclaration],
     ancestor_chain: set[Path],
+    run: RunContext,
+    *,
     skills: Mapping[str, str] | None,
+    ignored: frozenset[Path],
 ) -> ClassifiedFile | None:
     """The first file type `file_path` matches as a ClassifiedFile, None when it matches none."""
     try:
@@ -210,8 +217,8 @@ def _classify_one(
             (
                 pattern
                 for pattern in ft.patterns
-                if config_pattern_hits(file_path, rel, pattern, scan_root)
-                and location_matches_mode(file_path, ft, ancestor_chain, pattern)
+                if config_pattern_hits(run, file_path, rel, pattern, scan_root)
+                and location_matches_mode(file_path, ft.properties, ancestor_chain, pattern)
             ),
             None,
         )
@@ -235,19 +242,39 @@ def _classify_one(
             except OSError:
                 pass
         return ClassifiedFile(
-            path=file_path, file_type=ft.name, properties=with_default_vcs(props, file_path, scan_root)
+            path=file_path, file_type=ft.name, properties=with_default_vcs(props, file_path, scan_root, ignored)
         )  # first valid match wins
     return None
+
+
+def _classify_unnamed(
+    files: list[Path],
+    scan_root: Path,
+    file_types: list[FileTypeDeclaration],
+    run: RunContext,
+    *,
+    skills: Mapping[str, str] | None,
+    ignored: frozenset[Path],
+) -> list[ClassifiedFile]:
+    """The files that match a file type, each as its first match, in the order given."""
+    ancestor_chain = _compute_ancestor_chain(scan_root)
+    matches = (
+        _classify_one(file_path, scan_root, file_types, ancestor_chain, run, skills=skills, ignored=ignored)
+        for file_path in files
+    )
+    return [cf for cf in matches if cf is not None]
 
 
 def classify_files(
     scan_root: Path,
     files: list[Path],
     file_types: list[FileTypeDeclaration],
+    run: RunContext,
     *,
     generic_scanning: bool = False,
     skills: Mapping[str, str] | None = None,
     exclusions: RunExclusions | None = None,
+    git_ignored: GitIgnored | None = None,
 ) -> list[ClassifiedFile]:
     """Classify files against type declarations. First pattern match wins.
 
@@ -269,11 +296,16 @@ def classify_files(
             ancestor-chain anchoring.
         files: Files to classify
         file_types: Type declarations from agent config
+        run: The run whose home folder and `~` expansion a `~` pattern is matched with
         generic_scanning: When True, extend with link-reachability pass
         skills: Skill folder of each file that sits in a skill, keyed by file path.
             When given, a file is typed `skills` only if it is a key, and carries its
             folder as the `skill` property. None leaves the `skills` type to the pattern.
-        exclusions: The run's exclusions; the link walk skips any target they leave out.
+        exclusions: The run's exclusions; the link walk skips any target they leave out. A named
+            file they hold the class of (`unlisted`) takes that class; the walk does not re-type it,
+            and a `standalone` one is not walked from.
+        git_ignored: Tells which of the files git ignores; such a file reads `vcs: gitignored` unless its file
+            type declares a `vcs`. None leaves every file under `scan_root` `committed`.
 
     Returns:
         List of ClassifiedFile for matched files
@@ -284,45 +316,27 @@ def classify_files(
     if not scan_root.is_dir():
         scan_root = scan_root.parent
 
-    ancestor_chain = _compute_ancestor_chain(scan_root)
-
-    classified: list[ClassifiedFile] = []
-    for file_path in files:
-        cf = _classify_one(file_path, scan_root, file_types, ancestor_chain, skills)
-        if cf is not None:
-            classified.append(cf)
-
+    named = named_classes(files, exclusions)
+    ignored = ignored_paths(git_ignored, scan_root, files)
+    classified = _classify_unnamed(
+        [f for f in files if f not in named], scan_root, file_types, run, skills=skills, ignored=ignored
+    )
+    standalone = [cf for cf in named.values() if cf.file_type == STANDALONE_TYPE_NAME]
+    loaded = classified + [cf for cf in named.values() if cf.file_type != STANDALONE_TYPE_NAME]
     if generic_scanning:
-        classified.extend(_classify_generic_via_links(scan_root, classified, exclusions))
-
-    if exclusions is not None and exclusions.named:
-        classified.extend(_classify_named_unloaded(scan_root, files, classified, exclusions))
-
-    return classified
-
-
-def _classify_named_unloaded(
-    scan_root: Path, files: list[Path], classified: list[ClassifiedFile], exclusions: RunExclusions
-) -> list[ClassifiedFile]:
-    """The named markdown files nothing above classified, as `referenced` files no link reaches.
-
-    A file the user names is checked whether or not an agent loads it: it is discoverable, never
-    loaded, so it carries what the link walk gives a file reached only by a link.
-    """
-    held = {safe_resolve(cf.path) for cf in classified}
-    return [
-        make_generic_classified(f, [], scan_root)
-        for f in files
-        if is_markdown_file(f) and safe_resolve(f) in exclusions.named and safe_resolve(f) not in held
-    ]
+        held = {cf.path for cf in standalone}
+        return [*loaded, *_classify_generic_via_links(scan_root, loaded, held, exclusions, git_ignored), *standalone]
+    return [*loaded, *standalone]
 
 
 def _classify_generic_via_links(
     scan_root: Path,
     classified: list[ClassifiedFile],
-    exclusions: RunExclusions | None = None,
+    held: set[Path],
+    exclusions: RunExclusions | None,
+    git_ignored: GitIgnored | None,
 ) -> list[ClassifiedFile]:
-    """BFS Markdown links + `@<path>` imports from classified files.
+    """BFS Markdown links + `@<path>` imports from classified files; a `held` file is never a target.
 
     Reachable `.md` files are classified as `file_type: generic` with
     edge-attribution properties — `link_source_type`, `link_source_path`,
@@ -330,13 +344,14 @@ def _classify_generic_via_links(
 
     """
     seed_map: dict[Path, str] = {cf.path: cf.file_type for cf in classified}
-    classified_paths = set(seed_map.keys())
-    edges = walk_markdown_links(seed_map, scan_root, classified_paths, exclusions=exclusions)
+    edges = walk_markdown_links(seed_map, scan_root, set(seed_map) | held, exclusions=exclusions)
 
     by_target: dict[Path, list[LinkEdge]] = {}
     for edge in edges:
         by_target.setdefault(edge.target, []).append(edge)
 
+    ignored = ignored_paths(git_ignored, scan_root, list(by_target))
     return [
-        make_generic_classified(target, target_edges, scan_root) for target, target_edges in sorted(by_target.items())
+        make_generic_classified(target, target_edges, scan_root, ignored)
+        for target, target_edges in sorted(by_target.items())
     ]

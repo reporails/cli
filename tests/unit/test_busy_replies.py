@@ -10,8 +10,11 @@ from unittest.mock import patch
 import httpx
 import pytest
 
+from reporails_cli.core.heal.apply import heal_signed_in
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FunnelError
 from reporails_cli.core.platform.dto.ruleset import FileRecord, RulesetMap, RulesetSummary
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.policy.preflight import parse_error_body
 from reporails_cli.formatters.json import format_server_error
 from reporails_cli.formatters.text import display
@@ -63,14 +66,16 @@ def _lint(post: Any) -> FunnelError:
         patch("reporails_cli.core.platform.adapters.api_client.project_payload", return_value=_payload()),
         patch("httpx.post", side_effect=post),
     ):
-        response = ails_client("https://example.test", tier="pro").lint(_map(), root=_ROOT)
+        response = ails_client("https://example.test", tier="pro").lint(
+            _map(), anchors=PathAnchors(_ROOT, (Path("/nonexistent-home"),))
+        )
     assert response.funnel_error is not None
     return response.funnel_error
 
 
 def _render(err: FunnelError) -> str:
     with display.console.capture() as cap:
-        display._render_funnel_cta(err)
+        display._render_funnel_cta(False, err)
     return cap.get()
 
 
@@ -127,10 +132,20 @@ def test_unexpected_500_keeps_the_bug_report_invitation() -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_api
+def test_a_credential_not_sent_shows_its_message_with_no_bug_report_invitation() -> None:
+    err = FunnelError(error="credential_not_sent", message="Your sign-in is not sent to https://evil.example.")
+    out = _render(err)
+    assert "not sent to https://evil.example" in " ".join(out.split())
+    assert "Did you see an error" not in out
+    assert not heal_signed_in(True, err.error)
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_api
 def test_json_and_mcp_carry_the_same_message() -> None:
     for err, text in ((_busy_error(), BUSY), (_client_timeout_error(), SLOW)):
-        assert format_server_error(err)["message"] == text  # type: ignore[index]
-        assert _attach_funnel({"offline": True}, err)["funnel"]["message"] == text
+        assert format_server_error(err, False)["message"] == text  # type: ignore[index]
+        assert _attach_funnel({"offline": True}, err, RunContext())["funnel"]["message"] == text
 
 
 @pytest.mark.unit

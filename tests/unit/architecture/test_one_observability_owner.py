@@ -21,8 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-
-from tests.unit.architecture._module_aliases import module_names
+from call_shape import module_names
 
 pytestmark = pytest.mark.architecture
 

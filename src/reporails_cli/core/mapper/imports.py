@@ -5,12 +5,13 @@ content at the reference position before the model sees it. The mapper must see
 the same expanded content to produce accurate atom counts and
 classification.
 
-Public entry point: `expand_imports(content, source_path, boundary)`.
+Public entry point: `expand_imports(content, source_path, boundary, expand_user)`.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 from reporails_cli.core.discovery.walk import safe_resolve
@@ -61,10 +62,10 @@ def import_refs(content: str) -> list[str]:
     return [ref for ref, _ in import_refs_with_lines(content)]
 
 
-def import_target(ref: str, source_path: Path) -> Path:
-    """Where an `@path` reference in `source_path` points: `~` expands to the home folder, any other
+def import_target(ref: str, source_path: Path, expand_user: Callable[[str], str]) -> Path:
+    """Where an `@path` reference in `source_path` points: a leading `~` is written out by `expand_user`, any other
     path resolves against the folder of the file that holds it (an absolute path is taken as is)."""
-    return Path(ref).expanduser() if ref.startswith("~") else source_path.parent / ref
+    return Path(expand_user(ref)) if ref.startswith("~") else source_path.parent / ref
 
 
 def _resolve_import_target(
@@ -72,6 +73,7 @@ def _resolve_import_target(
     source_path: Path,
     visited: set[str],
     boundary: Path,
+    expand_user: Callable[[str], str],
 ) -> Path | None:
     """Resolve an @path reference to a file path.
 
@@ -80,7 +82,7 @@ def _resolve_import_target(
     A reference that resolves outside `boundary` stays a literal reference, so a
     checked file cannot pull in a file the project does not hold.
     """
-    target = import_target(ref, source_path)
+    target = import_target(ref, source_path, expand_user)
     try:
         target = target.resolve(strict=False)
     except (OSError, RuntimeError):
@@ -100,6 +102,7 @@ def expand_imports(
     content: str,
     source_path: Path,
     boundary: Path,
+    expand_user: Callable[[str], str],
     *,
     depth: int = 0,
     visited: set[str] | None = None,
@@ -131,7 +134,7 @@ def expand_imports(
     def _replace(match: re.Match[str]) -> str:
         if in_any_span(match.start(), ranges):
             return match.group(0)
-        target = _resolve_import_target(match.group(1), source_path, visited, boundary)
+        target = _resolve_import_target(match.group(1), source_path, visited, boundary, expand_user)
         if target is None:
             return match.group(0)
         try:
@@ -144,7 +147,7 @@ def expand_imports(
         # cycle) should be rejected by `_resolve_import_target`.
         visited.add(str(target))
         try:
-            return expand_imports(imported, target, boundary, depth=depth + 1, visited=visited)
+            return expand_imports(imported, target, boundary, expand_user, depth=depth + 1, visited=visited)
         finally:
             visited.discard(str(target))
 
@@ -157,7 +160,24 @@ LineOrigin = tuple[Path | None, int]
 _Line = tuple[str, LineOrigin]
 
 
-def _expand_file_lines(content: str, source_path: Path, depth: int, visited: set[str], boundary: Path) -> list[_Line]:
+def _line_matches(content: str, lines: list[str]) -> list[list[re.Match[str]]]:
+    """The `@import` matches on each line of `content`, leaving out those inside a code block or span."""
+    ranges = code_ranges(content) if IMPORT_REF_RE.search(content) else []
+    return [
+        [m for m in IMPORT_REF_RE.finditer(line) if not in_any_span(line_start + m.start(), ranges)]
+        for line, line_start in zip(lines, line_offsets(lines), strict=True)
+    ]
+
+
+def _expand_file_lines(
+    content: str,
+    source_path: Path,
+    *,
+    depth: int,
+    visited: set[str],
+    boundary: Path,
+    expand_user: Callable[[str], str],
+) -> list[_Line]:
     """Every line of one file's `content` with its imports expanded, each carrying its origin.
 
     `depth` 0 is the file being expanded itself, whose lines carry a `None` origin path;
@@ -168,18 +188,17 @@ def _expand_file_lines(content: str, source_path: Path, depth: int, visited: set
     origin_path = source_path if depth else None
     if depth >= _MAX_IMPORT_DEPTH:
         return [(line, (origin_path, idx + 1)) for idx, line in enumerate(lines)]
-    ranges = code_ranges(content) if IMPORT_REF_RE.search(content) else []
     out: list[_Line] = []
-    for idx, (line, line_start) in enumerate(zip(lines, line_offsets(lines), strict=True)):
+    for idx, (line, matches) in enumerate(zip(lines, _line_matches(content, lines), strict=True)):
         out.extend(
             _expand_one_line(
                 line,
-                line_start,
                 (origin_path, idx + 1),
+                matches,
                 source_path,
                 visited,
                 boundary=boundary,
-                ranges=ranges,
+                expand_user=expand_user,
                 depth=depth,
             )
         )
@@ -187,7 +206,13 @@ def _expand_file_lines(content: str, source_path: Path, depth: int, visited: set
 
 
 def _expand_one_match(
-    match: re.Match[str], source_path: Path, visited: set[str], boundary: Path, depth: int
+    match: re.Match[str],
+    source_path: Path,
+    visited: set[str],
+    *,
+    boundary: Path,
+    expand_user: Callable[[str], str],
+    depth: int,
 ) -> list[_Line] | None:
     """Resolve and expand one `@import` match into its lines, or `None` when it stays a literal reference.
 
@@ -195,7 +220,7 @@ def _expand_one_match(
     (ancestor-chain membership — see `expand_imports`), so a sibling reference
     to the same target elsewhere still expands.
     """
-    target = _resolve_import_target(match.group(1), source_path, visited, boundary)
+    target = _resolve_import_target(match.group(1), source_path, visited, boundary, expand_user)
     if target is None:
         return None
     try:
@@ -204,31 +229,35 @@ def _expand_one_match(
         return None
     visited.add(str(target))
     try:
-        return _expand_file_lines(imported, target, depth + 1, visited, boundary)
+        return _expand_file_lines(
+            imported, target, depth=depth + 1, visited=visited, boundary=boundary, expand_user=expand_user
+        )
     finally:
         visited.discard(str(target))
 
 
 def _expand_one_line(
     line: str,
-    line_start: int,
     origin: LineOrigin,
+    matches: list[re.Match[str]],
     source_path: Path,
     visited: set[str],
     *,
     boundary: Path,
-    ranges: list[tuple[int, int]],
+    expand_user: Callable[[str], str],
     depth: int,
 ) -> list[_Line]:
-    """Expand every non-code-block `@import` match on one source line.
+    """Expand every `@import` match, given as `matches`, on one source line.
 
     Returns the output line(s) this source line contributes — usually one, more
     when a match's expansion spans multiple lines.
     """
-    matches = [m for m in IMPORT_REF_RE.finditer(line) if not in_any_span(line_start + m.start(), ranges)]
     if not matches:
         return [(line, origin)]
-    expansions = [_expand_one_match(m, source_path, visited, boundary, depth) for m in matches]
+    expansions = [
+        _expand_one_match(m, source_path, visited, boundary=boundary, expand_user=expand_user, depth=depth)
+        for m in matches
+    ]
     return _splice(line, origin, matches, expansions)
 
 
@@ -270,6 +299,7 @@ def expand_imports_with_origins(
     content: str,
     source_path: Path,
     boundary: Path,
+    expand_user: Callable[[str], str],
 ) -> tuple[str, list[int], list[tuple[Path, int] | None]]:
     """Expand @path imports in `content`; return `(expanded_content, line_map, origins)`.
 
@@ -287,15 +317,21 @@ def expand_imports_with_origins(
     """
     visited: set[str] = {str(safe_resolve(source_path))}
     boundary = safe_resolve(boundary)
-    ranges = code_ranges(content) if IMPORT_REF_RE.search(content) else []
     orig_lines = content.split("\n")
 
     out_lines: list[str] = []
     line_map: list[int] = []
     origins: list[tuple[Path, int] | None] = []
-    for idx, (line, line_start) in enumerate(zip(orig_lines, line_offsets(orig_lines), strict=True)):
+    for idx, (line, matches) in enumerate(zip(orig_lines, _line_matches(content, orig_lines), strict=True)):
         for text, (path, line_no) in _expand_one_line(
-            line, line_start, (None, idx + 1), source_path, visited, boundary=boundary, ranges=ranges, depth=0
+            line,
+            (None, idx + 1),
+            matches,
+            source_path,
+            visited,
+            boundary=boundary,
+            expand_user=expand_user,
+            depth=0,
         ):
             out_lines.append(text)
             line_map.append(idx + 1)

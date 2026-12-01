@@ -25,7 +25,7 @@ import json
 import logging
 import os
 from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from contextvars import ContextVar
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -33,6 +33,12 @@ from typing import TYPE_CHECKING
 from reporails_cli.core.platform.config.config import get_agent_config_path, read_agent_config
 from reporails_cli.core.platform.contract.errors import ClaudeSettingsUnreadableError
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue, as_object, pattern_list
+from reporails_cli.core.platform.dto.claude_modes import (
+    CLAUDE_INSTRUCTION_MODES,
+    MODE_CLAUDE_MD,
+    MODE_CLAUDE_MD_OR_AGENTS_MD,
+    ClaudeInstructionMode,
+)
 from reporails_cli.core.platform.dto.mcp import McpDeclaration
 from reporails_cli.core.platform.utils.git import git_root
 from reporails_cli.core.platform.utils.utils import is_rooted_pattern
@@ -46,12 +52,6 @@ logger = logging.getLogger(__name__)
 # The built-in plugin's ID since Claude Code 2.1.285, then its earlier one. When one file sets
 # both, the current ID wins.
 AGENTS_MD_PLUGINS = ("cc-plugin-agents-md@builtin", "agents-md@builtin")
-MODE_CLAUDE_MD_OR_AGENTS_MD = "claude-md-or-agents-md"
-MODE_CLAUDE_MD_AND_AGENTS_MD = "claude-md-and-agents-md"
-MODE_CLAUDE_MD = "claude-md"
-MODE_MANAGED_ONLY = "managed-only"
-_MODES = frozenset({MODE_CLAUDE_MD_OR_AGENTS_MD, MODE_CLAUDE_MD_AND_AGENTS_MD, MODE_CLAUDE_MD, MODE_MANAGED_ONLY})
-
 # The two keys of a managed source that are not policy: a source holding only these delivers no policy.
 # https://code.claude.com/docs/en/managed-settings#how-claude-code-combines-managed-sources
 _CONTROL_KEYS = frozenset({"wslInheritsWindowsSettings", "managedSourcesBehavior"})
@@ -59,29 +59,19 @@ _CONTROL_KEYS = frozenset({"wslInheritsWindowsSettings", "managedSourcesBehavior
 # The problems of an unreadable server-managed cache, collected inside `leaving_out_unreadable_cache`.
 _CACHE_PROBLEMS: ContextVar[list[str] | None] = ContextVar("claude_cache_problems", default=None)
 
-# Modes under which Claude Code reads no AGENTS.md at all.
-MODES_WITHOUT_AGENTS_MD = frozenset({MODE_CLAUDE_MD, MODE_MANAGED_ONLY})
 
-# Modes under which Claude Code leaves out every project, local and user `CLAUDE.md` and rules file
-# that loads at launch, keeping the managed `CLAUDE.md` and everything that loads on demand.
-MODES_WITHOUT_LAUNCH_INSTRUCTIONS = frozenset({MODE_MANAGED_ONLY})
-
-# The file types of Claude's `CLAUDE.md` and rules files, the ones those modes switch off at launch.
-LAUNCH_INSTRUCTION_FILE_TYPES = frozenset({"main", "override", "rules"})
-
-
-def _scope_patterns(file_type: str) -> dict[str, list[str]]:
-    """Scope name -> file patterns, from Claude's `file_type` file type."""
-    data = read_agent_config(get_agent_config_path("claude"))
+def _scope_patterns(rules_root: Path, file_type: str) -> dict[str, list[str]]:
+    """Scope name -> file patterns, from Claude's `file_type` file type in the config under `rules_root`."""
+    data = read_agent_config(get_agent_config_path("claude", rules_root))
     if data is None:
         return {}
     scopes = as_object(as_object(as_object(data.get("file_types")).get(file_type)).get("scopes"))
     return {str(name): pattern_list(as_object(spec).get("patterns")) for name, spec in scopes.items()}
 
 
-def _settings_patterns() -> dict[str, list[str]]:
-    """Scope name -> settings-file patterns, from Claude's `config` file type."""
-    return _scope_patterns("config")
+def _settings_patterns(rules_root: Path) -> dict[str, list[str]]:
+    """Scope name -> settings-file patterns, from Claude's `config` file type under `rules_root`."""
+    return _scope_patterns(rules_root, "config")
 
 
 def _expand(patterns: list[str], project_root: Path | None) -> list[Path]:
@@ -220,7 +210,7 @@ def _last_set[T](files: list[Path], read: Callable[[JsonObject], T | None]) -> T
     return found
 
 
-def claude_instruction_files_mode(project_root: Path | None = None) -> str:
+def claude_instruction_files_mode(project_root: Path, rules_root: Path) -> ClaudeInstructionMode:
     """The Claude Code `instructionFiles` mode in effect for a session in `project_root`.
 
     Managed settings outrank the user's settings. A missing or unknown value is the
@@ -228,7 +218,7 @@ def claude_instruction_files_mode(project_root: Path | None = None) -> str:
     `enabledPlugins` is read from every scope, managed first, then the project's local
     and shared settings, then the user's.
     """
-    scopes = _settings_patterns()
+    scopes = _settings_patterns(rules_root)
     managed = _managed_files(scopes)
     user = _expand(scopes.get("user", []), None)
     local = _local_settings(scopes, project_root)
@@ -244,7 +234,7 @@ def claude_instruction_files_mode(project_root: Path | None = None) -> str:
     for files in (managed, user):
         value = _last_set(files, _mode_value)
         if value is not None:
-            return value if value in _MODES else MODE_CLAUDE_MD_OR_AGENTS_MD
+            return CLAUDE_INSTRUCTION_MODES.get(value, MODE_CLAUDE_MD_OR_AGENTS_MD)
     return MODE_CLAUDE_MD_OR_AGENTS_MD
 
 
@@ -255,67 +245,79 @@ def _cleanup_days_value(data: JsonObject) -> int | None:
     return value
 
 
-def _precedence_files(scopes: dict[str, list[str]], project_root: Path | None) -> list[Path]:
-    """Claude Code's settings files from lowest to highest precedence: user, project, local, managed."""
+def _unmanaged_files(scopes: dict[str, list[str]], project_root: Path | None) -> list[Path]:
+    """Claude Code's settings files below managed settings, lowest precedence first: user, project, local."""
     return (
         _expand(scopes.get("user", []), None)
         + _expand(scopes.get("project", []), project_root)
         + _local_settings(scopes, project_root)
-        + _managed_files(scopes)
     )
 
 
-def claude_settings_files(project_root: Path) -> tuple[Path, ...]:
+def _precedence_files(scopes: dict[str, list[str]], project_root: Path | None) -> list[Path]:
+    """Claude Code's settings files from lowest to highest precedence: user, project, local, managed."""
+    return _unmanaged_files(scopes, project_root) + _managed_files(scopes)
+
+
+def claude_settings_files(project_root: Path, rules_root: Path) -> tuple[Path, ...]:
     """Claude Code's settings files that exist for a session in `project_root`, lowest precedence first: the
     user's, the project's shared and local ones (the local one also from the git repository root above the project
     folder), then managed settings."""
-    return tuple(_precedence_files(_settings_patterns(), project_root))
+    return tuple(_precedence_files(_settings_patterns(rules_root), project_root))
 
 
-def _turning_off(files: list[Path]) -> Path | None:
+def _turning_off(files: list[Path], values: dict[Path, JsonValue]) -> Path | None:
     """The file whose `disableAllHooks: true` is the value in effect over `files` (lowest precedence first): the last
-    file that sets the key, when it sets it true."""
+    file that sets the key, when it sets it true. `values` holds each file's `disableAllHooks` as written."""
     found: Path | None = None
     for path in files:
-        value = _read_json(path).get("disableAllHooks")
+        value = values[path]
         if isinstance(value, bool):
             found = path if value else None
     return found
 
 
-def hooks_turned_off(project_root: Path, declared_in: Path) -> Path | None:
-    """The settings file whose `disableAllHooks: true` turns off the hooks declared in `declared_in`, for a session in
-    `project_root`; None when none does. Claude Code reads the value that remains after settings precedence (user,
-    project, local, then managed, the last to set it winning), except that `disableAllHooks` in any other file cannot
-    turn off a hook managed settings declare: only a managed file can.
-    https://code.claude.com/docs/en/hooks. An unreadable server-managed cache is left out, as the file listing leaves
-    it out."""
-    scopes = _settings_patterns()
+def hooks_switch(project_root: Path, rules_root: Path) -> Callable[[Path], Path | None]:
+    """For a session in `project_root`, a function from the file a hook is declared in to the settings file whose
+    `disableAllHooks: true` turns that hook off, None when none does. Each settings file is read once, when this is
+    called, however many hook files the function is asked about.
+
+    Claude Code reads the value that remains after settings precedence (user, project, local, then managed, the last
+    to set it winning), except that `disableAllHooks` in any other file cannot turn off a hook managed settings
+    declare: only a managed file can. https://code.claude.com/docs/en/hooks. An unreadable server-managed cache is
+    left out, as the file listing leaves it out."""
+    scopes = _settings_patterns(rules_root)
     with leaving_out_unreadable_cache():
         managed = _managed_files(scopes)
-    if os.path.realpath(declared_in) in {os.path.realpath(path) for path in managed}:
-        return _turning_off(managed)
-    with leaving_out_unreadable_cache():
-        return _turning_off(_precedence_files(scopes, project_root))
+    everything = [*_unmanaged_files(scopes, project_root), *managed]
+    values = {path: _read_json(path).get("disableAllHooks") for path in dict.fromkeys(everything)}
+    managed_off = _turning_off(managed, values)
+    any_off = _turning_off(everything, values)
+    managed_real = {os.path.realpath(path) for path in managed}
+
+    def turned_off(declared_in: Path) -> Path | None:
+        return managed_off if os.path.realpath(declared_in) in managed_real else any_off
+
+    return turned_off
 
 
-def enabled_plugins(project_root: Path | None = None) -> dict[str, bool]:
+def enabled_plugins(project_root: Path, rules_root: Path) -> dict[str, bool]:
     """Each plugin id the settings files turn on or off, merged key by key: the highest source that names
     an id decides it. An id no file names is absent (the plugin's own `defaultEnabled` applies)."""
     merged: dict[str, bool] = {}
-    for path in _precedence_files(_settings_patterns(), project_root):
+    for path in _precedence_files(_settings_patterns(rules_root), project_root):
         enabled = _read_json(path).get("enabledPlugins")
         if isinstance(enabled, dict):
             merged.update({str(plugin): value for plugin, value in enabled.items() if isinstance(value, bool)})
     return merged
 
 
-def claude_cleanup_period_days(project_root: Path | None = None) -> int | None:
+def claude_cleanup_period_days(project_root: Path | None, rules_root: Path) -> int | None:
     """Days Claude Code keeps a session, from its `cleanupPeriodDays` setting, or None when no
     settings file sets a positive whole number. Files are read in Claude Code's precedence: the
     user's, then the project's shared and local ones, then managed settings, the last to set it
     winning. It is Claude Code's setting, so an invalid value reads as unset."""
-    return _last_set(_precedence_files(_settings_patterns(), project_root), _cleanup_days_value)
+    return _last_set(_precedence_files(_settings_patterns(rules_root), project_root), _cleanup_days_value)
 
 
 def claude_synced_account_folder(run: RunContext) -> str | None:
@@ -327,7 +329,7 @@ def claude_synced_account_folder(run: RunContext) -> str | None:
     2026-10-31, where the folder of the account `~/.claude.json` names under `oauthAccount` is the one whose skills
     the session lists.
     """
-    for path in _expand(_scope_patterns("mcp").get("user", []), None):
+    for path in _expand(_scope_patterns(run.rules_root(), "mcp").get("user", []), None):
         folder = _account_folder(run, path)
         if folder is not None:
             return folder
@@ -336,13 +338,14 @@ def claude_synced_account_folder(run: RunContext) -> str | None:
 
 def _account_folder(run: RunContext, path: Path) -> str | None:
     """The account folder the file at `path` names; the run parses the file once per path as written."""
-    if path in run.claude_accounts:
-        return run.claude_accounts[path]
+    accounts = run.claude().accounts
+    if path in accounts:
+        return accounts[path]
     account = as_object(_read_json(path).get("oauthAccount"))
     organization, uuid = account.get("organizationUuid"), account.get("accountUuid")
     named = isinstance(organization, str) and isinstance(uuid, str) and organization and uuid
     folder = f"{organization}_{uuid}" if named else None
-    run.claude_accounts[path] = folder
+    accounts[path] = folder
     return folder
 
 
@@ -353,15 +356,19 @@ def _declared_in(data: JsonObject, *, wrapped: bool) -> list[str]:
     return [name for name, spec in as_object(servers).items() if isinstance(spec, dict)]
 
 
+def _plugin_mcp_paths(plugin_root: Path) -> tuple[Path, Path]:
+    """A plugin's `.mcp.json` and its manifest: the two files it can declare servers in."""
+    return plugin_root / ".mcp.json", plugin_root / ".claude-plugin" / "plugin.json"
+
+
 def _plugin_mcp_files(plugin_root: Path) -> list[tuple[Path, JsonObject, bool]]:
     """The files a plugin declares servers in: its `.mcp.json` and, when it carries an inline `mcpServers` map, its
     manifest. A `.mcp.json` is read with or without an `mcpServers` wrapper."""
     files: list[tuple[Path, JsonObject, bool]] = []
-    mcp_file = plugin_root / ".mcp.json"
+    mcp_file, manifest = _plugin_mcp_paths(plugin_root)
     if _is_readable_file(mcp_file):
         data = _read_json(mcp_file)
         files.append((mcp_file, data, isinstance(data.get("mcpServers"), dict)))
-    manifest = plugin_root / ".claude-plugin" / "plugin.json"
     if _is_readable_file(manifest):
         data = _read_json(manifest)
         if isinstance(data.get("mcpServers"), dict):
@@ -369,9 +376,9 @@ def _plugin_mcp_files(plugin_root: Path) -> list[tuple[Path, JsonObject, bool]]:
     return files
 
 
-def _project_entry(project_root: Path) -> JsonObject:
+def _project_entry(project_root: Path, rules_root: Path) -> JsonObject:
     """What the user's `~/.claude.json` records for the project at `project_root`; empty when it records none."""
-    for path in _expand(_scope_patterns("mcp").get("user", []), None):
+    for path in _expand(_scope_patterns(rules_root, "mcp").get("user", []), None):
         projects = as_object(_read_json(path).get("projects"))
         for key in (str(project_root), str(project_root.resolve())):
             if key in projects:
@@ -379,18 +386,20 @@ def _project_entry(project_root: Path) -> JsonObject:
     return {}
 
 
-def mcp_declarations(project_root: Path, plugins: Sequence[tuple[str, Path]]) -> tuple[McpDeclaration, ...]:
+def mcp_declarations(
+    project_root: Path, plugins: Sequence[tuple[str, Path]], rules_root: Path
+) -> tuple[McpDeclaration, ...]:
     """Every MCP server the configuration declares for a session in `project_root`, the one Claude Code connects
     first: the managed file, the project's own entry in `~/.claude.json`, the project's `.mcp.json`, the user's
     entry in `~/.claude.json` and each of `plugins`' servers, with the file each is declared in. A plugin is named
     by its id before the `@`."""
-    scopes = _scope_patterns("mcp")
+    scopes = _scope_patterns(rules_root, "mcp")
     found: list[McpDeclaration] = []
     claude_json = _expand(scopes.get("user", []), None)
     sources: list[tuple[ArtifactScope, Path, JsonObject, bool]] = [
         ("managed", path, _read_json(path), True) for path in _managed_files(scopes)
     ]
-    sources += [("local", path, _project_entry(project_root), True) for path in claude_json]
+    sources += [("local", path, _project_entry(project_root, rules_root), True) for path in claude_json]
     sources += [("project", path, _read_json(path), True) for path in _expand(scopes.get("project", []), project_root)]
     sources += [("user", path, _read_json(path), True) for path in claude_json]
     found.extend(
@@ -408,14 +417,78 @@ def mcp_declarations(project_root: Path, plugins: Sequence[tuple[str, Path]]) ->
     return tuple(found)
 
 
-def mcp_turned_off(project_root: Path) -> frozenset[str]:
+def mcp_config_files(project_root: Path, plugins: Sequence[tuple[str, Path]], rules_root: Path) -> tuple[Path, ...]:
+    """The files `mcp_declarations` and `mcp_turned_off` read for a session in `project_root`, whether they exist
+    or not: the managed, user and project files and each of `plugins`' `.mcp.json` and manifest."""
+    scopes = _scope_patterns(rules_root, "mcp")
+    files = [
+        *_managed_files(scopes),
+        *_expand(scopes.get("user", []), None),
+        *_expand(scopes.get("project", []), project_root),
+    ]
+    for _, plugin_root in plugins:
+        files.extend(_plugin_mcp_paths(plugin_root))
+    return tuple(dict.fromkeys(files))
+
+
+def mcp_turned_off(project_root: Path, rules_root: Path) -> frozenset[str]:
     """The servers `~/.claude.json` turns off for the project at `project_root`: its `disabledMcpServers` (a user,
     managed or claude.ai server by name, a plugin's as `plugin:<plugin>:<server>`) and the `.mcp.json` servers it
     rejects in `disabledMcpjsonServers`."""
-    entry = _project_entry(project_root)
+    entry = _project_entry(project_root, rules_root)
     off: set[str] = set()
     for key in ("disabledMcpServers", "disabledMcpjsonServers"):
         listed = entry.get(key)
         if isinstance(listed, list):
             off.update(item for item in listed if isinstance(item, str))
     return frozenset(off)
+
+
+class ClaudeSettings:
+    """Claude Code's settings and MCP configuration as one run reads them: each method is the module function of
+    the same name, reading through the run's rules root. `accounts` keeps the account folder each `~/.claude.json`
+    names."""
+
+    def __init__(self, run: RunContext) -> None:
+        self._run = run
+        self.accounts: dict[Path, str | None] = {}
+
+    def claude_instruction_files_mode(self, project_root: Path) -> ClaudeInstructionMode:
+        """The Claude Code `instructionFiles` mode in effect for a session in `project_root`."""
+        return claude_instruction_files_mode(project_root, self._run.rules_root())
+
+    def claude_synced_account_folder(self) -> str | None:
+        """The folder under `~/.claude/skills/synced/` of the signed-in claude.ai account, None when none is named."""
+        return claude_synced_account_folder(self._run)
+
+    def enabled_plugins(self, project_root: Path) -> dict[str, bool]:
+        """Each plugin id the settings files turn on or off, the highest source that names an id deciding it."""
+        return enabled_plugins(project_root, self._run.rules_root())
+
+    def claude_cleanup_period_days(self, project_root: Path | None) -> int | None:
+        """Days Claude Code keeps a session, None when no settings file sets a positive whole number."""
+        return claude_cleanup_period_days(project_root, self._run.rules_root())
+
+    def hooks_switch(self, project_root: Path) -> Callable[[Path], Path | None]:
+        """For a session in `project_root`, a function from a hook's file to the settings file turning it off."""
+        return hooks_switch(project_root, self._run.rules_root())
+
+    def claude_settings_files(self, project_root: Path) -> tuple[Path, ...]:
+        """Claude Code's settings files that exist for a session in `project_root`, lowest precedence first."""
+        return claude_settings_files(project_root, self._run.rules_root())
+
+    def mcp_config_files(self, project_root: Path, plugins: Sequence[tuple[str, Path]]) -> tuple[Path, ...]:
+        """The files the MCP declaration readers read for a session in `project_root`, existing or not."""
+        return mcp_config_files(project_root, plugins, self._run.rules_root())
+
+    def mcp_declarations(self, project_root: Path, plugins: Sequence[tuple[str, Path]]) -> tuple[McpDeclaration, ...]:
+        """Every MCP server the configuration declares for a session in `project_root`."""
+        return mcp_declarations(project_root, plugins, self._run.rules_root())
+
+    def mcp_turned_off(self, project_root: Path) -> frozenset[str]:
+        """The servers `~/.claude.json` turns off for the project at `project_root`."""
+        return mcp_turned_off(project_root, self._run.rules_root())
+
+    def leaving_out_unreadable_cache(self) -> AbstractContextManager[list[str]]:
+        """Within the block an unreadable server-managed cache is left out; each problem joins the yielded list."""
+        return leaving_out_unreadable_cache()

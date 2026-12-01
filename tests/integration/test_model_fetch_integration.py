@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.mapper import model_fetch, model_manifest
+from reporails_cli.core.platform.config.run_context import RunContext
 from tests.fake_models import no_fetch
 
 
@@ -81,14 +82,18 @@ def test_first_use_fetches_then_loads_from_cache(tmp_path, monkeypatch):
     monkeypatch.delenv("AILS_OFFLINE", raising=False)
 
     cache_root = tmp_path / "cache" / "models" / model_fetch.MODEL_VERSION
-    monkeypatch.setattr(model_fetch, "cache_models_dir", lambda version=model_fetch.MODEL_VERSION: cache_root)
-    monkeypatch.setattr(model_manifest, "cache_models_dir", lambda version=model_manifest.MODEL_VERSION: cache_root)
+    monkeypatch.setattr(
+        model_fetch, "cache_models_dir", lambda cache_dir, version=model_fetch.MODEL_VERSION: cache_root
+    )
+    monkeypatch.setattr(
+        model_manifest, "cache_models_dir", lambda cache_dir, version=model_manifest.MODEL_VERSION: cache_root
+    )
 
     calls: list[str] = []
     host = _RealServingClient(real_root, calls)
 
     # First use: the tree is absent, the ensure step fetches, the cache is populated.
-    resolved = bundled.ensure_models_available(host)
+    resolved = bundled.ensure_models_available(host, RunContext())
     assert resolved == cache_root
     assert model_fetch.models_present(cache_root)
     assert len(calls) == len(model_fetch.FETCH_RELPATHS)
@@ -96,7 +101,7 @@ def test_first_use_fetches_then_loads_from_cache(tmp_path, monkeypatch):
     # The embedder loads from the cache and produces a real embedding.
     from reporails_cli.core.mapper.onnx_embedder import OnnxEmbedder
 
-    emb = OnnxEmbedder(no_fetch).encode(["a short instruction line"])
+    emb = OnnxEmbedder(no_fetch, RunContext()).encode(["a short instruction line"])
     assert emb.shape == (1, 384)
 
     # Second run is silent + offline: make the host unreachable — a cache hit
@@ -105,6 +110,6 @@ def test_first_use_fetches_then_loads_from_cache(tmp_path, monkeypatch):
     def _no_host(url, *, headers, timeout, follow_redirects):
         raise AssertionError("second run must not hit the host")
 
-    assert bundled.ensure_models_available(_no_host) == cache_root
-    assert model_manifest.get_models_path() == cache_root
-    assert OnnxEmbedder(no_fetch).encode(["another line"]).shape == (1, 384)
+    assert bundled.ensure_models_available(_no_host, RunContext()) == cache_root
+    assert model_manifest.get_models_path(RunContext().home().cache_dir) == cache_root
+    assert OnnxEmbedder(no_fetch, RunContext()).encode(["another line"]).shape == (1, 384)

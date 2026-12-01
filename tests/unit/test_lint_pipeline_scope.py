@@ -16,6 +16,7 @@ Covers:
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -50,7 +51,9 @@ class TestLinksInsideCode:
         f.write_text("Describes link syntax: `[text](path)` is documentation.\n\nReal link: [target](exists.md)\n")
         (tmp_path / "exists.md").write_text("# placeholder\n")
         cf = ClassifiedFile(path=f, file_type="main", properties={})
-        result = extract_markdown_links(tmp_path, with_run_exclusions(tmp_path, {"path": "**/*.md"}), [cf])
+        result = extract_markdown_links(
+            RunContext(), tmp_path, with_run_exclusions(tmp_path, {"path": "**/*.md"}), [cf]
+        )
         assert result.passed
         ann = (result.annotations or {}).get("discovered_markdown_links", [])
         # Only the real link survives; the in-backtick example is gone.
@@ -77,7 +80,9 @@ class TestResolveGlobExcludeDirs:
         (tmp_path / ".ails").mkdir()
         (tmp_path / ".ails" / "config.yml").write_text("exclude_dirs:\n  - vendor\n")
 
-        results = _resolve_glob_targets("**/*.md", tmp_path, load_run_exclusions(RunContext(), tmp_path))
+        results = _resolve_glob_targets(
+            "**/*.md", tmp_path, load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
+        )
         names = {p.name for p in results}
         assert "CLAUDE.md" in names
         assert "stub.md" not in names
@@ -91,7 +96,9 @@ class TestResolveGlobExcludeDirs:
         sub.mkdir()
         (sub / "nested.md").write_text("# nested\n")
 
-        results = _resolve_glob_targets("**/*.md", tmp_path, load_run_exclusions(RunContext(), tmp_path))
+        results = _resolve_glob_targets(
+            "**/*.md", tmp_path, load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
+        )
         names = {p.name for p in results}
         assert {"CLAUDE.md", "nested.md"} <= names
 
@@ -180,7 +187,7 @@ class TestClassifiedDisplay:
             file_type="main",
             properties={"precedence": "project"},
         )
-        assert _classified_display(cf, tmp_path) == "CLAUDE.md"
+        assert _classified_display(cf, RunContext().home().anchors(tmp_path)) == "CLAUDE.md"
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -191,7 +198,7 @@ class TestClassifiedDisplay:
             file_type="main",
             properties={"precedence": "user"},
         )
-        assert _classified_display(cf, tmp_path) == "~/.claude/CLAUDE.md"
+        assert _classified_display(cf, RunContext().home().anchors(tmp_path)) == "~/.claude/CLAUDE.md"
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -200,7 +207,7 @@ class TestClassifiedDisplay:
         # don't synthesize a `~/` prefix; fall back to basename.
         path = Path.home() / "some-other-file.md"
         cf = ClassifiedFile(path=path, file_type="main", properties={})
-        assert _classified_display(cf, tmp_path) == "some-other-file.md"
+        assert _classified_display(cf, RunContext().home().anchors(tmp_path)) == "some-other-file.md"
 
 
 # ── _first_classified_path ────────────────────────────────────────────
@@ -215,7 +222,7 @@ class TestFirstClassifiedPath:
         project_main = tmp_path / "CLAUDE.md"
         project_main.write_text("# project\n")
         cf = ClassifiedFile(path=project_main, file_type="main", properties={})
-        result = _first_classified_path([cf], tmp_path, "main")
+        result = _first_classified_path([cf], RunContext().home().anchors(tmp_path), "main")
         assert result == "CLAUDE.md"
 
     @pytest.mark.unit
@@ -224,7 +231,7 @@ class TestFirstClassifiedPath:
         # User-scope path lives under ~/.claude/ — not under tmp_path.
         user_main = Path.home() / ".claude" / "CLAUDE.md"
         cf = ClassifiedFile(path=user_main, file_type="main", properties={})
-        result = _first_classified_path([cf], tmp_path, "main")
+        result = _first_classified_path([cf], RunContext().home().anchors(tmp_path), "main")
         assert result is None
 
     @pytest.mark.unit
@@ -237,7 +244,7 @@ class TestFirstClassifiedPath:
             ClassifiedFile(path=user_main, file_type="main", properties={}),
             ClassifiedFile(path=project_main, file_type="main", properties={}),
         ]
-        result = _first_classified_path(cfs, tmp_path, "main")
+        result = _first_classified_path(cfs, RunContext().home().anchors(tmp_path), "main")
         assert result == "CLAUDE.md"
 
     @pytest.mark.unit
@@ -248,7 +255,7 @@ class TestFirstClassifiedPath:
             file_type="skills",
             properties={},
         )
-        result = _first_classified_path([cf], tmp_path, "main")
+        result = _first_classified_path([cf], RunContext().home().anchors(tmp_path), "main")
         assert result is None
 
 
@@ -262,6 +269,86 @@ def test_glob_targets_skip_the_built_in_excludes_and_local_config_excludes(tmp_p
     (tmp_path / ".ails" / "config.local.yml").write_text("exclude_dirs:\n  - drafts\n")
     found = {
         p.relative_to(tmp_path).as_posix()
-        for p in _resolve_glob_targets("**/*.md", tmp_path, load_run_exclusions(RunContext(), tmp_path))
+        for p in _resolve_glob_targets(
+            "**/*.md", tmp_path, load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
+        )
     }
     assert found == {"docs/note.md"}
+
+
+# ── symlinked instruction file ────────────────────────────────────────
+
+
+def _atk_shape(root: Path) -> Path:
+    real = root / ".github" / "copilot-instructions.md"
+    real.parent.mkdir(parents=True)
+    real.write_text("# Copilot\n\nSee [guide](../docs/missing-guide.md).\n")
+    link = root / "docs" / "copy.md"
+    link.parent.mkdir()
+    link.symlink_to(Path("..") / ".github" / "copilot-instructions.md")
+    return real
+
+
+class TestSymlinkedInstructionFile:
+    """A symlink to a classified file adds no target and no link annotation of its own."""
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    @pytest.mark.skipif(sys.platform == "win32", reason="symlinks require admin on Windows")
+    def test_one_target_per_resolved_file_under_classified_name(self, tmp_path: Path) -> None:
+        real = _atk_shape(tmp_path)
+        cf = ClassifiedFile(path=real, file_type="main", properties={})
+        args = with_run_exclusions(tmp_path, {"path": "**/*.md"})
+        assert get_target_files(args, [cf], tmp_path) == [real]
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    @pytest.mark.skipif(sys.platform == "win32", reason="symlinks require admin on Windows")
+    def test_link_annotated_once_under_classified_file(self, tmp_path: Path) -> None:
+        real = _atk_shape(tmp_path)
+        cf = ClassifiedFile(path=real, file_type="main", properties={})
+        args = with_run_exclusions(tmp_path, {"path": "**/*.md"})
+        result = extract_markdown_links(RunContext(), tmp_path, args, [cf])
+        ann = (result.annotations or {}).get("discovered_markdown_links", [])
+        assert [a.split("::")[0] for a in ann] == [".github/copilot-instructions.md"]
+
+
+class TestTwoClassifiedNamesOneFile:
+    """Two classified names for one resolved file select the name the run uses elsewhere."""
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    @pytest.mark.skipif(sys.platform == "win32", reason="symlinks require admin on Windows")
+    @pytest.mark.parametrize("order", [(0, 1), (1, 0)])
+    def test_selected_name_is_the_run_name(self, tmp_path: Path, order: tuple[int, int]) -> None:
+        real = tmp_path / ".claude" / "rules" / "style.md"
+        real.parent.mkdir(parents=True)
+        real.write_text("---\napplyTo: '**/*.py'\n---\n# Style\n")
+        alias = tmp_path / ".github" / "instructions" / "style.instructions.md"
+        alias.parent.mkdir(parents=True)
+        alias.symlink_to(Path("../..") / ".claude" / "rules" / "style.md")
+        names = [real, alias]
+        files = [ClassifiedFile(path=names[i], file_type="scoped_rule", properties={}) for i in order]
+        args = with_run_exclusions(tmp_path, {"path": "**/*.md"})
+        assert get_target_files(args, files, tmp_path) == [real]
+
+
+class TestGlobFindingUnderRunName:
+    """An unresolved frontmatter glob is reported under the run's name for the file, once."""
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    @pytest.mark.skipif(sys.platform == "win32", reason="symlinks require admin on Windows")
+    def test_unresolved_glob_located_under_classified_name(self, tmp_path: Path) -> None:
+        from reporails_cli.core.lint.mechanical.checks_advanced import frontmatter_valid_glob
+
+        real = tmp_path / ".claude" / "rules" / "style.md"
+        real.parent.mkdir(parents=True)
+        real.write_text("---\napplyTo: 'zz/**/*.go'\n---\n# Style\n")
+        alias = tmp_path / ".github" / "instructions" / "style.instructions.md"
+        alias.parent.mkdir(parents=True)
+        alias.symlink_to(Path("../..") / ".claude" / "rules" / "style.md")
+        cf = ClassifiedFile(path=real, file_type="scoped_rule", properties={})
+        args = with_run_exclusions(tmp_path, {"path": ".github/instructions", "require_matches": True, "lenient": True})
+        result = frontmatter_valid_glob(RunContext(), tmp_path, args, [cf])
+        assert [loc.split(":")[0] for loc, _ in result.occurrences or []] == [".claude/rules/style.md"]

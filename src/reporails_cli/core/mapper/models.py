@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 
     from reporails_cli.core.mapper.bio_tagger import _BioEncoder
     from reporails_cli.core.mapper.onnx_embedder import OnnxEmbedder
+    from reporails_cli.core.platform.config.run_context import RunContext
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +27,8 @@ class Models:
     """Lazy-loaded model handle.
 
     Load once, reuse across files. A model file damaged since the process started is
-    re-downloaded through `fetch` when the next load needs it.
+    re-downloaded through `fetch` when the next load needs it. Each load takes the run whose folders
+    and settings it reads; the handle keeps none.
     """
 
     def __init__(self, fetch: HttpGet) -> None:
@@ -38,9 +40,8 @@ class Models:
         self._heads: dict[str, ort.InferenceSession] = {}
         self._heads_lock = threading.Lock()
 
-    @property
-    def st(self) -> OnnxEmbedder:
-        """The loaded embedder, loading it on first access."""
+    def st(self, run: RunContext) -> OnnxEmbedder:
+        """The loaded embedder, loading it from the folders `run` names on first access."""
         if self._st is None:
             with self._st_lock:
                 if self._st is None:
@@ -49,11 +50,11 @@ class Models:
                         OnnxEmbedder,
                     )
 
-                    self._st = OnnxEmbedder(self.fetch)
+                    self._st = OnnxEmbedder(self.fetch, run)
         return self._st
 
-    def charge_encoders(self) -> tuple[_BioEncoder, _BioEncoder]:
-        """The two encoders, loading them on first access."""
+    def charge_encoders(self, run: RunContext) -> tuple[_BioEncoder, _BioEncoder]:
+        """The two encoders, loading them from the folders `run` names on first access."""
         if self._charge is None:
             with self._charge_lock:
                 if self._charge is None:
@@ -68,13 +69,14 @@ class Models:
                         reload_after_repair,
                     )
 
-                    enc_a = reload_after_repair(lambda: _BioEncoder(_enc_a_path()), self.fetch)
-                    enc_b = reload_after_repair(lambda: _BioEncoder(_enc_b_path()), self.fetch)
+                    cache_dir = run.home().cache_dir
+                    enc_a = reload_after_repair(lambda: _BioEncoder(_enc_a_path(cache_dir), run), self.fetch, run)
+                    enc_b = reload_after_repair(lambda: _BioEncoder(_enc_b_path(cache_dir), run), self.fetch, run)
                     self._charge = (enc_a, enc_b)
         return self._charge
 
-    def head_session(self, head: Path) -> ort.InferenceSession:
-        """The inference session of the head graph at `head`, loading it on first access."""
+    def head_session(self, head: Path, run: RunContext) -> ort.InferenceSession:
+        """The inference session of the head graph at `head`, loading it on first access with `run`'s thread count."""
         key = str(head)
         with self._heads_lock:
             session = self._heads.get(key)
@@ -86,15 +88,15 @@ class Models:
                     reload_after_repair,
                 )
 
-                session = reload_after_repair(lambda: _build_head_session(key), self.fetch)
+                session = reload_after_repair(lambda: _build_head_session(key, run.environment()), self.fetch, run)
                 self._heads[key] = session
         return session
 
-    def warmup(self) -> None:
+    def warmup(self, run: RunContext) -> None:
         """Eagerly load the embedder so the first embed call is fast.
         Idempotent — safe to call repeatedly.
         """
-        _ = self.st
+        _ = self.st(run)
 
     def unload(self) -> None:
         """Drop the loaded embedder so its memory is reclaimed; next access reloads."""

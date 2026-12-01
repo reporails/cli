@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.classify import classify_files, load_file_types
+from reporails_cli.core.platform.config.run_context import RunContext
 
 PROJECT_CASES = [
     (".agents/rules/style.md", "rules"),
@@ -47,7 +48,12 @@ def _write(path: Path, text: str = "x\n") -> Path:
 
 
 def _classify(project: Path, files: list[Path]) -> dict[Path, str]:
-    classified = classify_files(project, files, load_file_types("antigravity"))
+    classified = classify_files(
+        project,
+        files,
+        load_file_types(RunContext().rules().file_type_documents("antigravity"), "antigravity"),
+        RunContext(),
+    )
     return {c.path: c.file_type for c in classified}
 
 

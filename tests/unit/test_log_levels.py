@@ -28,8 +28,8 @@ def test_configure_logging_twice_adds_one_handler_that_prints_message_and_traceb
     package_logger: logging.Logger, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(logging.getLogger(), "handlers", [])
-    configure_logging()
-    configure_logging()
+    configure_logging(stage_timing=False)
+    configure_logging(stage_timing=False)
     assert len(package_logger.handlers) == 1
     try:
         raise ValueError("boom-marker")
@@ -46,7 +46,7 @@ def test_configure_logging_adds_no_handler_when_the_root_logger_has_one(
     package_logger: logging.Logger, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(logging.getLogger(), "handlers", [logging.NullHandler()])
-    configure_logging()
+    configure_logging(stage_timing=False)
     assert package_logger.handlers == []
 
 
@@ -55,13 +55,13 @@ def test_configure_logging_adds_no_handler_when_the_root_logger_has_one(
 def test_run_measures_marks_from_its_own_start_and_drops_the_previous_run(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AILS_STAGE_TIMING", "1")
     timer = StageTimer()
-    timer.reset()
+    timer.reset(enabled=True)
     time.sleep(0.2)
-    with timer.run("first"):
+    with timer.run("first", enabled=True):
         timer.mark("load")
     load = next(r for r in timer.records if r.stage == "load")
     assert load.ms < 100
-    with timer.run("second"):
+    with timer.run("second", enabled=True):
         pass
     assert [r.stage for r in timer.records] == ["second"]
 
@@ -93,7 +93,7 @@ def test_stage_timing_only_prints_stage_timing_records_and_drops_every_other(
 ) -> None:
     monkeypatch.setattr(logging.getLogger(), "handlers", [])
     monkeypatch.setenv("AILS_STAGE_TIMING", "1")
-    configure_logging(stage_timing_only=True)
+    configure_logging(stage_timing=True, stage_timing_only=True)
     logging.getLogger("reporails_cli.probe").warning("warning-marker")
     logging.getLogger(stage_timer.__name__).info("timing-marker")
     err = capsys.readouterr().err

@@ -17,6 +17,8 @@ from reporails_cli.core.platform.config.config import (
     iter_agent_configs,
     read_agent_config,
 )
+from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.config.run_readers import RulesFolder
 from reporails_cli.core.platform.dto.results import AgentConfig
 from reporails_cli.core.platform.utils.utils import fast_yaml_load
 
@@ -53,10 +55,7 @@ def _readers(rules_root: Path, path: Path) -> list[tuple[Callable[[], object], o
         def _run() -> object:
             with (
                 patch("reporails_cli.core.platform.config.claude_settings.get_agent_config_path", return_value=path),
-                patch(
-                    "reporails_cli.core.discovery.agent_config.get_agent_config_path",
-                    return_value=rules_root / "none.yml",
-                ),
+                patch.object(RulesFolder, "config_path", return_value=rules_root / "none.yml"),
             ):
                 return read()
 
@@ -65,8 +64,11 @@ def _readers(rules_root: Path, path: Path) -> list[tuple[Callable[[], object], o
     return [
         (_guarded(lambda: agent_config_at(get_agent_config_path("claude", rules_root))), AgentConfig()),
         (_guarded(lambda: list(iter_agent_configs(rules_root))), []),
-        (_guarded(lambda: load_config_file_types("claude", [rules_root])), None),
-        (_guarded(_settings_patterns), {}),
+        (
+            _guarded(lambda: load_config_file_types(RunContext().rules().file_type_documents("claude", [rules_root]))),
+            None,
+        ),
+        (_guarded(lambda: _settings_patterns(rules_root)), {}),
     ]
 
 
@@ -140,6 +142,20 @@ def test_a_broken_agent_config_warns_on_every_read(tmp_path: Path, caplog: pytes
         assert read_agent_config(path) is None
         assert read_agent_config(path) is None
     assert len(_skips(caplog)) == 2
+
+
+def test_display_names_fall_back_to_the_agent_id_when_the_config_has_no_name(tmp_path: Path) -> None:
+    _write(tmp_path, GOOD.encode())
+    folder = RulesFolder(lambda: tmp_path)
+    assert folder.display_names(["claude", "missing"]) == {"claude": "Claude", "missing": "missing"}
+
+
+def test_an_agent_read_holds_the_path_documents_and_excludes_of_one_agent(tmp_path: Path) -> None:
+    path = _write(tmp_path, (GOOD + "excludes: ['vendor/**']\n").encode())
+    read = RulesFolder(lambda: tmp_path / "other").agent_read("claude", tmp_path)
+    assert (read.agent, read.config_path) == ("claude", path)
+    assert [doc["prefix"] for doc in read.documents] == ["CLA"]
+    assert read.excludes == ("vendor/**",)
 
 
 def test_the_agent_config_mapping_cannot_be_modified(tmp_path: Path) -> None:

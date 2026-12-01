@@ -10,6 +10,7 @@ import ast
 import json
 import re
 import tomllib
+from pathlib import Path
 
 from markdown_it.token import Token
 
@@ -161,7 +162,9 @@ def _fence_directive_atoms(
     line_offset: int,
     pos_idx: int,
     current_heading: str,
+    *,
     atoms: list[Atom],
+    cache_dir: Path,
 ) -> int | None:
     """Read a fence's lines and, when any line is a charged instruction, append
     one atom per content line (each keeping the `code_block` format) and return
@@ -191,6 +194,7 @@ def _fence_directive_atoms(
                 plain,
                 "code_block",
                 content_line + idx,
+                cache_dir,
                 pos_idx=pos_idx,
                 current_heading=current_heading,
                 precomputed=verdict,
@@ -205,7 +209,9 @@ def _process_fence(
     line_offset: int,
     pos_idx: int,
     current_heading: str,
+    *,
     atoms: list[Atom],
+    cache_dir: Path,
 ) -> int:
     """Decide how one fence contributes atoms. A block whose tag declares code, or
     whose untagged body parses as code, reads as shell, or is a markdown document
@@ -220,7 +226,7 @@ def _process_fence(
         and not _fence_looks_like_shell(content)
         and not _fence_is_markdown_sample(content)
     ):
-        advanced = _fence_directive_atoms(tok, line_offset, pos_idx, current_heading, atoms)
+        advanced = _fence_directive_atoms(tok, line_offset, pos_idx, current_heading, atoms=atoms, cache_dir=cache_dir)
         if advanced is not None:
             return advanced
     atoms.append(_make_fence_atom(tok, line_offset))

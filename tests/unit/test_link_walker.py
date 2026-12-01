@@ -8,6 +8,7 @@ import pytest
 
 from reporails_cli.core.classify import classify_files, load_file_types
 from reporails_cli.core.classify.link_walker import walk_markdown_links
+from reporails_cli.core.platform.config.run_context import RunContext
 
 FIXTURE_ROOT = Path(__file__).resolve().parent.parent / "fixtures" / "generic-classification"
 
@@ -109,11 +110,12 @@ def test_walk_markdown_links_skips_already_classified(tmp_path: Path) -> None:
 def test_classify_files_with_generic_scanning_off_does_not_walk(tmp_path: Path) -> None:
     (tmp_path / "CLAUDE.md").write_text("Read [arch](arch.md).\n", encoding="utf-8")
     (tmp_path / "arch.md").write_text("# arch\n", encoding="utf-8")
-    file_types = load_file_types("claude")
+    file_types = load_file_types(RunContext().rules().file_type_documents("claude"), "claude")
     classified = classify_files(
         tmp_path,
         [tmp_path / "CLAUDE.md", tmp_path / "arch.md"],
         file_types,
+        RunContext(),
         generic_scanning=False,
     )
     types = {cf.path.name: cf.file_type for cf in classified}
@@ -126,11 +128,12 @@ def test_classify_files_with_generic_scanning_off_does_not_walk(tmp_path: Path) 
 def test_classify_files_with_generic_scanning_on_walks_and_classifies(tmp_path: Path) -> None:
     (tmp_path / "CLAUDE.md").write_text("Read [arch](arch.md).\n", encoding="utf-8")
     (tmp_path / "arch.md").write_text("# arch\n", encoding="utf-8")
-    file_types = load_file_types("claude")
+    file_types = load_file_types(RunContext().rules().file_type_documents("claude"), "claude")
     classified = classify_files(
         tmp_path,
         [tmp_path / "CLAUDE.md"],
         file_types,
+        RunContext(),
         generic_scanning=True,
     )
     types = {cf.path.name: cf.file_type for cf in classified}
@@ -146,11 +149,12 @@ def test_classify_files_referenced_loading_is_discoverable_when_link_from_main(t
     """A file reached only via `[text](path)` link is `loading: discoverable` regardless of source eagerness."""
     (tmp_path / "CLAUDE.md").write_text("Read [arch](arch.md).\n", encoding="utf-8")
     (tmp_path / "arch.md").write_text("# arch\n", encoding="utf-8")
-    file_types = load_file_types("claude")
+    file_types = load_file_types(RunContext().rules().file_type_documents("claude"), "claude")
     classified = classify_files(
         tmp_path,
         [tmp_path / "CLAUDE.md"],
         file_types,
+        RunContext(),
         generic_scanning=True,
     )
     arch = next((cf for cf in classified if cf.path.name == "arch.md"), None)
@@ -168,7 +172,13 @@ def test_classify_files_reaches_linked_files_with_non_ascii_and_spaced_names(tmp
     (tmp_path / "CLAUDE.md").write_text("Read [guide](útmutató.md) and [notes](<my notes.md>).\n", encoding="utf-8")
     (tmp_path / "útmutató.md").write_text("# guide\n", encoding="utf-8")
     (tmp_path / "my notes.md").write_text("# notes\n", encoding="utf-8")
-    classified = classify_files(tmp_path, [tmp_path / "CLAUDE.md"], load_file_types("claude"), generic_scanning=True)
+    classified = classify_files(
+        tmp_path,
+        [tmp_path / "CLAUDE.md"],
+        load_file_types(RunContext().rules().file_type_documents("claude"), "claude"),
+        RunContext(),
+        generic_scanning=True,
+    )
     types = {cf.path.name: cf.file_type for cf in classified}
     assert types.get("útmutató.md") == "referenced"
     assert types.get("my notes.md") == "referenced"

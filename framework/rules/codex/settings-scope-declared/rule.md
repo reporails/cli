@@ -6,7 +6,7 @@ category: structure
 type: mechanical
 severity: medium
 backed_by: [enterprise-claude-usage]
-match: {type: config}
+match: {type: [config, nested_config]}
 supersedes: CORE:S:0021
 source: https://learn.chatgpt.com/docs/config-file/config-advanced
 ---

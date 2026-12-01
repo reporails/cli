@@ -15,7 +15,6 @@ import pytest
 
 from reporails_cli.core.pipeline import check_one
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.results import MapperConfig
 from tests.fake_daemon import FakeDaemonTransport
 from tests.fake_models import no_models
 
@@ -28,7 +27,7 @@ def test_build_map_routes_through_shared_warm_path(monkeypatch):
     """Surface 2: `build_map` calls the shared `map_instruction_files` builder."""
     seen = {}
 
-    def fake_map(target, files, **_kw):
+    def fake_map(_run, target, files, **_kw):
         seen["target"] = target
         seen["files"] = list(files)
         return "SENTINEL_MAP"
@@ -36,7 +35,12 @@ def test_build_map_routes_through_shared_warm_path(monkeypatch):
     monkeypatch.setattr("reporails_cli.core.pipeline.check_one.map_instruction_files", fake_map)
 
     ruleset_map, mapper_error = check_one.build_map(
-        Path("/proj"), [Path("/proj/CLAUDE.md")], MapperConfig(), daemon=FakeDaemonTransport(), models=no_models()
+        RunContext(),
+        Path("/proj"),
+        [Path("/proj/CLAUDE.md")],
+        daemon=FakeDaemonTransport(),
+        models=no_models(),
+        standalone=frozenset(),
     )
 
     assert ruleset_map == "SENTINEL_MAP", "MCP must map via the shared warm path, not a cold map_ruleset"
@@ -59,7 +63,12 @@ def test_build_map_keeps_the_swallowed_exception_text_for_its_caller(monkeypatch
     monkeypatch.setattr("reporails_cli.core.pipeline.check_one.map_instruction_files", raising_map)
 
     ruleset_map, mapper_error = check_one.build_map(
-        Path("/proj"), [Path("/proj/CLAUDE.md")], MapperConfig(), daemon=FakeDaemonTransport(), models=no_models()
+        RunContext(),
+        Path("/proj"),
+        [Path("/proj/CLAUDE.md")],
+        daemon=FakeDaemonTransport(),
+        models=no_models(),
+        standalone=frozenset(),
     )
 
     assert ruleset_map is None
@@ -113,11 +122,11 @@ def test_prepare_and_validate_map_the_same_files_for_a_named_left_out_file(monke
     (project / "packages" / "x" / "CLAUDE.md").write_text("# X\n\nAlways run the tests.\n", encoding="utf-8")
     seen: list[tuple[Path, list[Path]]] = []
 
-    def capture(target, files, **_kw):
+    def capture(_run, target, files, **_kw):
         seen.append((target, sorted(files)))
 
-    monkeypatch.setattr(check_one, "is_initialized", lambda: True)
-    monkeypatch.setattr(check_one, "model_refusal", lambda _fetch: None)
+    monkeypatch.setattr(RunContext, "is_initialized", lambda _self: True)
+    monkeypatch.setattr(check_one, "model_refusal", lambda _run, _fetch: None)
     monkeypatch.setattr(check_one, "map_instruction_files", capture)
     monkeypatch.setattr(check_one, "check_and_assemble", lambda *_a, **_k: (CombinedResult(), None))
     tokens = ("packages/x/CLAUDE.md",)
@@ -127,7 +136,7 @@ def test_prepare_and_validate_map_the_same_files_for_a_named_left_out_file(monke
             str(project), tokens, project, server.CircuitState(), no_models(), run=RunContext()
         )
     )
-    prepare_for_path(str(project), list(tokens), project, no_models())
+    prepare_for_path(RunContext(), str(project), list(tokens), project, no_models())
 
     assert len(seen) == 2
     assert seen[0] == seen[1]

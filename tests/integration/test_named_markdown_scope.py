@@ -1,7 +1,8 @@
 """The markdown a named target brings in gets the checks of what it is.
 
-A named prompt no agent loads is checked like a file reached only by a markdown link: no rule for
-path-scoped rule files applies to it. A named folder leaves out agent working copies and plan files.
+A named prompt no agent loads is checked on its own: no rule for path-scoped rule files and no
+format-matched rule (the broken-link check) applies to it.
+A named folder leaves out agent working copies and plan files.
 A named file that imports another under `generic_scanning` brings the imported file into the run.
 """
 
@@ -41,8 +42,7 @@ def _write(path: Path, text: str) -> Path:
 def _run(monkeypatch: pytest.MonkeyPatch, cwd: Path, *args: str) -> dict:
     monkeypatch.chdir(cwd)
     result = runner.invoke(app, ["check", *args, "-f", "json", "--offline"])
-    data, _ = json.JSONDecoder().raw_decode(result.output[result.output.index("{") :])
-    return data
+    return json.loads(result.stdout)
 
 
 def _rules(data: dict, name: str) -> list[tuple[str, int, str]]:
@@ -53,7 +53,7 @@ def _rules(data: dict, name: str) -> list[tuple[str, int, str]]:
 @pytest.mark.e2e
 @pytest.mark.subsys_cli_ux
 @pytest.mark.requires_model
-def test_named_prompt_gets_no_path_scoped_rule_and_matches_the_linked_file(
+def test_named_prompt_gets_no_path_scoped_or_format_matched_rule_while_the_linked_file_does(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     named = _project(tmp_path / "named")
@@ -68,9 +68,12 @@ def test_named_prompt_gets_no_path_scoped_rule_and_matches_the_linked_file(
     named_rules = _rules(_run(monkeypatch, named, "prompts/review.md"), "prompts/review.md")
     linked_rules = _rules(_run(monkeypatch, linked), "prompts/review.md")
 
-    assert named_rules, "the broken link gives the prompt a finding to compare"
     assert not {rule for rule, _, _ in named_rules} & PATH_RULES, named_rules
-    assert named_rules == linked_rules
+    assert not {rule for rule, _, _ in linked_rules} & PATH_RULES, linked_rules
+    # A standalone file gets no format-matched rule, so the broken-link check does not run on it;
+    # the same file reached by a link is checked like any linked file and gets that finding.
+    assert named_rules == []
+    assert [rule for rule, _, _ in linked_rules] == ["CORE:S:0056"], linked_rules
 
 
 @pytest.mark.e2e
@@ -100,3 +103,27 @@ def test_named_file_brings_in_the_file_it_imports(tmp_path: Path, monkeypatch: p
 
     assert "docs/style.md" in whole, whole
     assert "docs/style.md" in named, named
+
+
+@pytest.mark.e2e
+@pytest.mark.subsys_cli_ux
+@pytest.mark.requires_model
+def test_another_agents_named_file_is_reported_not_checked_under_an_explicit_agent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    text = "# Copilot\n\nRun `npm test` before each commit.\n\nSee [guide](docs/missing-guide.md).\n"
+    project = _project(tmp_path / "proj")
+    _write(project / ".github" / "copilot-instructions.md", text)
+    _write(project / "prompts" / "review.md", text)
+
+    other = _run(monkeypatch, project, ".github/copilot-instructions.md", "--agent", "claude")
+    prompt = _run(monkeypatch, project, "prompts/review.md", "--agent", "claude")
+
+    # An agent loads the file, so it is no standalone file and `--agent claude` does not score it: it is
+    # named in `not_evaluated` with the agent that loads it. A prompt no agent loads is checked on its own.
+    assert other["not_evaluated"] == [
+        {"kind": "file", "file": ".github/copilot-instructions.md", "reason": "other_agent", "agent": "copilot"}
+    ], other
+    assert other.get("capability_paths", []) == [] and other["files"] == {}, other
+    assert prompt["capability_paths"] == ["prompts/review.md"], prompt
+    assert prompt["not_evaluated"] == [], prompt

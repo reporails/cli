@@ -50,8 +50,8 @@ class TestNestedFileUnderAPinnedPatternIsNotTheProjectMain:
         project = tmp_path / "proj"
         nested = _write(project / "pkg" / ".claude" / "CLAUDE.md")
 
-        file_types = load_file_types("claude")
-        classified = classify_files(project, [nested], file_types)
+        file_types = load_file_types(RunContext().rules().file_type_documents("claude"), "claude")
+        classified = classify_files(project, [nested], file_types, RunContext())
 
         assert len(classified) == 1
         assert classified[0].file_type == "child_instruction"
@@ -65,9 +65,11 @@ class TestNestedFileUnderAPinnedPatternIsNotTheProjectMain:
         project = tmp_path / "proj"
         nested = _write(project / "pkg" / ".claude" / "CLAUDE.md")
 
-        file_types = load_file_types("claude")
-        classified = classify_files(project, [nested], file_types)
-        loading, scope, _globs, agent, file_type = _detect_file_activation(nested, project, load_registry())[:5]
+        file_types = load_file_types(RunContext().rules().file_type_documents("claude"), "claude")
+        classified = classify_files(project, [nested], file_types, RunContext())
+        loading, scope, _globs, agent, file_type = _detect_file_activation(
+            nested, project, load_registry(RunContext()), RunContext()
+        )[:5]
 
         assert classified[0].file_type == file_type == "child_instruction"
         assert classified[0].properties.get("loading") == loading == "on_demand"
@@ -83,8 +85,8 @@ class TestRootPinnedPatternStillMatchesItsOwnFile:
         project = tmp_path / "proj"
         root_file = _write(project / ".claude" / "CLAUDE.md")
 
-        file_types = load_file_types("claude")
-        classified = classify_files(project, [root_file], file_types)
+        file_types = load_file_types(RunContext().rules().file_type_documents("claude"), "claude")
+        classified = classify_files(project, [root_file], file_types, RunContext())
 
         assert len(classified) == 1
         assert classified[0].file_type == "main"
@@ -97,9 +99,11 @@ class TestRootPinnedPatternStillMatchesItsOwnFile:
         project = tmp_path / "proj"
         root_file = _write(project / ".claude" / "CLAUDE.md")
 
-        file_types = load_file_types("claude")
-        classified = classify_files(project, [root_file], file_types)
-        loading, scope, _globs, agent, file_type = _detect_file_activation(root_file, project, load_registry())[:5]
+        file_types = load_file_types(RunContext().rules().file_type_documents("claude"), "claude")
+        classified = classify_files(project, [root_file], file_types, RunContext())
+        loading, scope, _globs, agent, file_type = _detect_file_activation(
+            root_file, project, load_registry(RunContext()), RunContext()
+        )[:5]
 
         assert classified[0].file_type == file_type == "main"
         assert classified[0].properties.get("loading") == loading == "session_start"
@@ -118,8 +122,8 @@ class TestHomeRootedPatternWinsOverAProjectPattern:
         project.mkdir()
         user_file = _write(home / ".claude" / "CLAUDE.md")
 
-        file_types = load_file_types("claude")
-        classified = classify_files(project, [user_file], file_types)
+        file_types = load_file_types(RunContext().rules().file_type_documents("claude"), "claude")
+        classified = classify_files(project, [user_file], file_types, RunContext())
 
         assert len(classified) == 1
         assert classified[0].file_type == "main"
@@ -133,9 +137,11 @@ class TestHomeRootedPatternWinsOverAProjectPattern:
         project.mkdir()
         user_file = _write(home / ".claude" / "CLAUDE.md")
 
-        file_types = load_file_types("claude")
-        classified = classify_files(project, [user_file], file_types)
-        loading, scope, _globs, agent, file_type = _detect_file_activation(user_file, project, load_registry())[:5]
+        file_types = load_file_types(RunContext().rules().file_type_documents("claude"), "claude")
+        classified = classify_files(project, [user_file], file_types, RunContext())
+        loading, scope, _globs, agent, file_type = _detect_file_activation(
+            user_file, project, load_registry(RunContext()), RunContext()
+        )[:5]
 
         assert classified[0].file_type == file_type == "main"
         assert classified[0].properties.get("loading") == loading == "session_start"
@@ -165,16 +171,32 @@ class TestDoubleStarSpansNestedFolders:
     ) -> None:
         path = _write(tmp_path / rel, "# Notes\n\nUse the shared client.\n")
         classified = classify_files(
-            tmp_path, [path], load_file_types("claude", config=RunContext().project_config(tmp_path))
+            tmp_path,
+            [path],
+            load_file_types(
+                RunContext().rules().file_type_documents("claude"),
+                "claude",
+                config=RunContext().project_config(tmp_path),
+            ),
+            RunContext(),
         )
         assert [c.file_type for c in classified] == [expected]
-        assert _detect_file_activation(path, tmp_path, load_registry())[:5][4] == expected
+        assert _detect_file_activation(path, tmp_path, load_registry(RunContext()), RunContext())[:5][4] == expected
 
     @pytest.mark.unit
     @pytest.mark.subsys_classify
     def test_a_folder_that_is_not_the_declared_one_stays_unclaimed(self, home: Path, tmp_path: Path) -> None:
         path = _write(tmp_path / "pkg/.claude/notes/workflows/deep.md", "# Notes\n")
         assert (
-            classify_files(tmp_path, [path], load_file_types("claude", config=RunContext().project_config(tmp_path)))
+            classify_files(
+                tmp_path,
+                [path],
+                load_file_types(
+                    RunContext().rules().file_type_documents("claude"),
+                    "claude",
+                    config=RunContext().project_config(tmp_path),
+                ),
+                RunContext(),
+            )
             == []
         )

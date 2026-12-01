@@ -255,6 +255,7 @@ class TestLoadRulesWithPackages:
 
         # Additional paths override primary framework rules
         rules = load_rules(
+            RunContext(),
             rules_paths=[rules_dir, pkg_dir],
         )
         assert "CORE:S:0001" in rules
@@ -283,6 +284,7 @@ class TestLoadRulesWithPackages:
         (config_dir / "config.yml").write_text('disabled_rules:\n  - "CORE:S:0001"\n')
 
         rules = load_rules(
+            RunContext(),
             rules_paths=[rules_dir],
             project=RunContext().configured_root(project),
         )
@@ -308,6 +310,7 @@ class TestLoadRulesWithPackages:
         (config_dir / "config.yml").write_text("disabled_rules:\n  - NOPE\n")
 
         rules = load_rules(
+            RunContext(),
             rules_paths=[rules_dir],
             project=RunContext().configured_root(project),
         )
@@ -327,7 +330,7 @@ class TestLoadRulesWithPackages:
         (docs_dir / "sources.yml").write_text("general:\n  - id: anthropic-docs\n    weight: 1.0\n")
 
         # No project_root — backward compatible
-        rules = load_rules(rules_paths=[rules_dir])
+        rules = load_rules(RunContext(), rules_paths=[rules_dir])
         assert "CORE:S:0001" in rules
 
 
@@ -359,7 +362,7 @@ class TestLoadRulesRulePackages:
         project = self._project(tmp_path, "packages:\n  - mypack\n")
         _create_rule(project / ".ails" / "packages" / "mypack", "CORE:S:0900", "Pack Rule")
 
-        rules = load_rules(rules_paths=[rules_dir], project=RunContext().configured_root(project))
+        rules = load_rules(RunContext(), rules_paths=[rules_dir], project=RunContext().configured_root(project))
         assert rules["CORE:S:0900"].title == "Pack Rule"
         assert rules["CORE:S:0001"].title == "Bundled S1"
 
@@ -372,7 +375,7 @@ class TestLoadRulesRulePackages:
         project = self._project(tmp_path, "disabled_rules: []\n")
         _create_rule(project / ".ails" / "packages" / "mypack", "CORE:S:0900", "Pack Rule")
 
-        rules = load_rules(rules_paths=[rules_dir], project=RunContext().configured_root(project))
+        rules = load_rules(RunContext(), rules_paths=[rules_dir], project=RunContext().configured_root(project))
         assert "CORE:S:0900" not in rules
 
     @pytest.mark.unit
@@ -386,7 +389,7 @@ class TestLoadRulesRulePackages:
         _create_rule(project / ".ails" / "packages" / "mypack", "CORE:S:0001", "Pack Replacement")
 
         with pytest.raises(ConfigUnreadableError) as excinfo:
-            load_rules(rules_paths=[rules_dir], project=RunContext().configured_root(project))
+            load_rules(RunContext(), rules_paths=[rules_dir], project=RunContext().configured_root(project))
 
         message = str(excinfo.value)
         assert "'mypack'" in message
@@ -405,7 +408,7 @@ class TestLoadRulesRulePackages:
         _create_rule(project / ".ails" / "packages" / "packb", "PACK:S:0001", "B")
 
         with pytest.raises(ConfigUnreadableError) as excinfo:
-            load_rules(rules_paths=[rules_dir], project=RunContext().configured_root(project))
+            load_rules(RunContext(), rules_paths=[rules_dir], project=RunContext().configured_root(project))
 
         message = str(excinfo.value)
         assert "'packa'" in message
@@ -421,7 +424,7 @@ class TestLoadRulesRulePackages:
         project = self._project(tmp_path, "packages:\n  - mypack\n")
         _create_rule(project / ".ails" / "packages" / "mypack", "MYPACK:S:0001", "Own Prefix")
 
-        rules = load_rules(rules_paths=[rules_dir], project=RunContext().configured_root(project))
+        rules = load_rules(RunContext(), rules_paths=[rules_dir], project=RunContext().configured_root(project))
         assert rules["MYPACK:S:0001"].title == "Own Prefix"
         assert rules["CORE:S:0001"].title == "Bundled S1"
 
@@ -444,7 +447,7 @@ class TestLoadRulesRulePackages:
         project = self._project(tmp_path, "packages:\n  - globalpack\n  - both\n")
         _create_rule(project / ".ails" / "packages" / "both", "CORE:S:0903", "Project Both")
 
-        rules = load_rules(rules_paths=[rules_dir], project=RunContext().configured_root(project))
+        rules = load_rules(RunContext(), rules_paths=[rules_dir], project=RunContext().configured_root(project))
         assert rules["CORE:S:0901"].title == "Global Rule"
         assert rules["CORE:S:0903"].title == "Project Both"
         assert "CORE:S:0902" not in rules
@@ -458,28 +461,9 @@ class TestLoadRulesRulePackages:
         project = self._project(tmp_path, 'packages:\n  - mypack\ndisabled_rules:\n  - "CORE:S:0900"\n')
         _create_rule(project / ".ails" / "packages" / "mypack", "CORE:S:0900", "Pack Rule")
 
-        rules = load_rules(rules_paths=[rules_dir], project=RunContext().configured_root(project))
+        rules = load_rules(RunContext(), rules_paths=[rules_dir], project=RunContext().configured_root(project))
         assert "CORE:S:0900" not in rules
         assert "CORE:S:0001" in rules
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_scan_root_packages_resolve_against_scan_root(self, tmp_path: Path) -> None:
-        from reporails_cli.core.platform.rules.registry import load_rules
-
-        rules_dir = self._framework(tmp_path)
-        project = self._project(tmp_path, "disabled_rules: []\n")
-        scan = tmp_path / "scan"
-        (scan / ".ails").mkdir(parents=True)
-        (scan / ".ails" / "config.yml").write_text("packages:\n  - scanpack\n")
-        _create_rule(scan / ".ails" / "packages" / "scanpack", "CORE:S:0904", "Scan Rule")
-
-        rules = load_rules(
-            rules_paths=[rules_dir],
-            project=RunContext().configured_root(project),
-            scan=RunContext().configured_root(scan),
-        )
-        assert rules["CORE:S:0904"].title == "Scan Rule"
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
@@ -498,7 +482,7 @@ class TestLoadRulesRulePackages:
         project = self._project(tmp_path, "packages:\n  - ghostpack\n")
 
         with pytest.raises(ConfigUnreadableError) as excinfo:
-            load_rules(rules_paths=[rules_dir], project=RunContext().configured_root(project))
+            load_rules(RunContext(), rules_paths=[rules_dir], project=RunContext().configured_root(project))
 
         message = str(excinfo.value)
         assert "ghostpack" in message
@@ -523,7 +507,7 @@ class TestPackageRuleBehaviour:
 
         project = self._project(tmp_path)
         _create_rule(project / ".ails" / "packages" / "mypack", "MYPACK:S:0001", "Own Prefix")
-        rules = load_rules(project=RunContext().configured_root(project), agent="claude")
+        rules = load_rules(RunContext(), project=RunContext().configured_root(project), agent="claude")
         assert "MYPACK:S:0001" in rules
         assert not any(rid.startswith(("CODEX:", "COPILOT:", "CURSOR:")) for rid in rules)
 
@@ -534,8 +518,10 @@ class TestPackageRuleBehaviour:
 
         project = self._project(tmp_path)
         _create_rule(project / ".ails" / "packages" / "mypack", "CODEX:S:0999", "Codex Pack")
-        assert "CODEX:S:0999" not in load_rules(project=RunContext().configured_root(project), agent="claude")
-        assert "CODEX:S:0999" in load_rules(project=RunContext().configured_root(project), agent="codex")
+        assert "CODEX:S:0999" not in load_rules(
+            RunContext(), project=RunContext().configured_root(project), agent="claude"
+        )
+        assert "CODEX:S:0999" in load_rules(RunContext(), project=RunContext().configured_root(project), agent="codex")
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
@@ -545,11 +531,17 @@ class TestPackageRuleBehaviour:
         project = self._project(tmp_path)
         pack = project / ".ails" / "packages" / "mypack"
         _create_rule(pack, "MYPACK:S:0001", "Old Title")
-        assert load_rules(project=RunContext().configured_root(project))["MYPACK:S:0001"].title == "Old Title"
+        assert (
+            load_rules(RunContext(), project=RunContext().configured_root(project))["MYPACK:S:0001"].title
+            == "Old Title"
+        )
         (pack / "old-title" / "rule.md").write_text(
             RULE_MD_TEMPLATE.format(rule_id="MYPACK:S:0001", title="New Title", slug="old-title")
         )
-        assert load_rules(project=RunContext().configured_root(project))["MYPACK:S:0001"].title == "New Title"
+        assert (
+            load_rules(RunContext(), project=RunContext().configured_root(project))["MYPACK:S:0001"].title
+            == "New Title"
+        )
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
@@ -566,11 +558,7 @@ class TestPackageRuleBehaviour:
             )
         )
         deps = rule_dependencies(
-            load_rules(
-                project=RunContext().configured_root(project),
-                scan=RunContext().configured_root(project),
-                agent="claude",
-            )
+            load_rules(RunContext(), project=RunContext().configured_root(project), agent="claude")
         )
         assert deps["CORE:S:0952"] == frozenset({"CORE:C:0037"})
 
@@ -614,7 +602,7 @@ class TestExplainIgnoresProjectDisabledRules:
         (project / ".ails" / "config.yml").write_text("disabled_rules:\n  - CORE:C:0037\n")
         monkeypatch.chdir(project)
 
-        result = explain_tool("CORE:C:0037")
+        result = explain_tool(RunContext(), "CORE:C:0037")
 
         assert not (isinstance(result, dict) and "error" in result)
         assert "CORE:C:0037" in str(result)

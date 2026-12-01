@@ -12,9 +12,10 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import str_list
 from reporails_cli.core.platform.dto.discovery import RunExclusions
 from reporails_cli.core.platform.dto.exclusion import EXCLUSION_SETTINGS, ExclusionHit, ExclusionSetting, FolderValue
+from reporails_cli.core.platform.dto.results import ProjectConfig
 from reporails_cli.core.platform.dto.targets import NotEvaluatedReason
 from reporails_cli.core.platform.policy.exclusion import parse_folder_value
-from reporails_cli.core.platform.utils.utils import matches_any_glob, relative_wire_path
+from reporails_cli.core.platform.utils.utils import matches_any_glob, matches_any_root_glob, path_key
 
 
 def _roots_of(root: Path) -> tuple[Path, ...]:
@@ -121,20 +122,21 @@ def _hit(
 
 
 def load_run_exclusions(
-    run: RunContext, target: Path, flag_dirs: list[str] | None = None, flag_files: list[str] | None = None
+    config: ProjectConfig, target: Path, flag_dirs: list[str] | None = None, flag_files: list[str] | None = None
 ) -> RunExclusions:
-    """The run's exclusions at `target`: command-line patterns joined with the config `run` read."""
-    config = run.project_config(target)
+    """The run's exclusions at `target`: command-line patterns joined with the project `config`'s."""
     return parse_run_exclusions(
         target, (*(flag_dirs or ()), *config.exclude_dirs), (*(flag_files or ()), *config.exclude_files)
     )
 
 
-def _setting_test(root: Path, setting: ExclusionSetting, value: str) -> Callable[[Path], bool]:
+def _setting_test(run: RunContext, root: Path, setting: ExclusionSetting, value: str) -> Callable[[Path], bool]:
     """The test of whether the one `value` of `setting` keeps a path out."""
     if setting == "heal_exclude":
         base = safe_resolve(root)
-        return lambda path: matches_any_glob(safe_resolve(path), [value], base, root_anchored=True)
+        return lambda path: matches_any_root_glob(
+            safe_resolve(path), [value], base, home=run.home().user_home, expand_user=run.expand_user
+        )
     dirs, files = ([value], []) if setting == "exclude_dirs" else ([], [value])
     only = parse_run_exclusions(root, dirs, files)
     return lambda path: leaves_out(only, path)
@@ -149,10 +151,11 @@ def exclusion_hits(run: RunContext, root: Path, paths: Iterable[Path]) -> dict[P
     """
     effective = run.project_config(root)
     tests: list[tuple[ExclusionHit, Callable[[Path], bool]]] = []
+    anchors = run.home().anchors(root)
     for config_path, data in run.config_documents(root):
-        label = relative_wire_path(str(config_path), root)
+        label = path_key(str(config_path), anchors)
         tests.extend(
-            (ExclusionHit(setting, value, label), _setting_test(root, setting, value))
+            (ExclusionHit(setting, value, label), _setting_test(run, root, setting, value))
             for setting in EXCLUSION_SETTINGS
             for value in dict.fromkeys(str_list(data.get(setting)))
             if value in getattr(effective, setting)

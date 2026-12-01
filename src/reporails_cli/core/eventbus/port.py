@@ -3,10 +3,8 @@ into event records, and each subscriber receives every record."""
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from typing import ClassVar, Protocol
 
-from reporails_cli.core.eventbus.store import append
 from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.events import (
     EventRecord,
@@ -30,8 +28,8 @@ class EventAdapter(Protocol):  # pylint: disable=too-few-public-methods  # a por
 
     agent: str
 
-    def resolve(self, payload: JsonObject) -> list[EventRecord]:
-        """The records one payload carries; raises `PayloadRefused` on a shape it does not know."""
+    def resolve(self, payload: JsonObject, time: str) -> list[EventRecord]:
+        """The records one payload carries, each stamped `time`; raises `PayloadRefused` on a shape it does not know."""
 
 
 # The text of one entry of a listing under the name it is listed by; None for a listing that names none.
@@ -156,8 +154,7 @@ class EventSubscriber(Protocol):  # pylint: disable=too-few-public-methods  # a 
 
 ADAPTERS: dict[str, EventAdapter] = {}
 TRANSCRIPT_ADAPTERS: dict[str, TranscriptAdapter] = {}
-# The store's `append` is the default subscriber.
-SUBSCRIBERS: list[EventSubscriber] = [append]
+SUBSCRIBERS: list[EventSubscriber] = []
 
 
 def register(adapter: EventAdapter) -> None:
@@ -183,8 +180,3 @@ def get_transcript_adapter(agent: str) -> TranscriptAdapter | None:
 def subscribe(subscriber: EventSubscriber) -> None:
     """Hand every later record to `subscriber` as well."""
     SUBSCRIBERS.append(subscriber)
-
-
-def utc_now() -> str:
-    """The current time, ISO-8601 UTC."""
-    return datetime.now(UTC).isoformat()

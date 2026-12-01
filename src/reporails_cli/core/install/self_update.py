@@ -7,8 +7,6 @@ from enum import Enum
 from importlib.metadata import PackageNotFoundError, distribution
 from pathlib import Path
 
-from reporails_cli.core.platform.config.bootstrap import consume_npm_launch
-
 PKG_NAME = "reporails-cli"
 
 
@@ -23,9 +21,9 @@ class InstallMethod(str, Enum):
     UNKNOWN = "unknown"
 
 
-def detect_install_method() -> InstallMethod:
-    """Detect how reporails-cli was installed: the npm launcher when it names one, else package metadata."""
-    return InstallMethod.NPM if consume_npm_launch() else _method_from_metadata()
+def detect_install_method(*, npm_launched: bool) -> InstallMethod:
+    """Detect how reporails-cli was installed: npm when `npm_launched`, else package metadata."""
+    return InstallMethod.NPM if npm_launched else _method_from_metadata()
 
 
 def npm_update_hint(method: InstallMethod) -> str | None:

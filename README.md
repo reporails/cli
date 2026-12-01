@@ -1,4 +1,4 @@
-# Reporails CLI (v0.6.9)
+# Reporails CLI (v0.6.10)
 
 > **AI Instruction Diagnostics for coding agents. Validates the entire agentic instruction system against 120+ rules across six rule packs (core + per-agent). Supports Antigravity, Claude, Codex, Copilot, and Cursor.**
 > 
@@ -95,7 +95,7 @@ npx @reporails/cli install
 uvx --from reporails-cli ails install
 ```
 
-Puts `ails` on your PATH, installs the reporails plugin into Claude Code and Codex when they are on your machine, and prints the install steps for the other supported agents (also listed in [Agent Support](https://github.com/reporails/cli/blob/main/docs/agent-support.md#plugin-support)). `ails install --project` installs the plugin for the current repository only, shared with collaborators through its Claude Code settings; Codex installs for your user. `ails update` upgrades `ails` and refreshes the plugin in each agent that has it. With Pro, the step after install is `/reporails:ails heal` in Claude Code, which rewrites your instruction files.
+Puts `ails` on your PATH, installs the reporails plugin into Claude Code and Codex when they are on your machine, and prints the install steps for the other supported agents (also listed in [Agent Support](https://github.com/reporails/cli/blob/main/docs/agent-support.md#plugin-support)). `ails install --project` installs the plugin for the current repository only, shared with collaborators through its Claude Code settings; Codex installs for your user. `ails update` upgrades `ails` and refreshes the plugin in each agent that has it. After an update that installed a newer version, restart your agent (or its MCP connection) so a running reporails server picks it up. `ails cache clear` removes the stored maps and stops the analysis daemon, keeping the downloaded model. With Pro, the step after install is `/reporails:ails heal` in Claude Code, which rewrites your instruction files.
 
 ## Free vs Pro
 
@@ -113,7 +113,7 @@ Full breakdown: [Tiers and Limits](https://github.com/reporails/cli/blob/main/do
 Run on every PR so instruction-quality regressions (vague or buried instructions, oversized files, weak reinforcement, instructions repeated across files) get caught the same way test or lint regressions do — before merge, not after a teammate's agent has been silently misbehaving for a week.
 
 ```yaml
-- uses: reporails/cli/action@0.6.9
+- uses: reporails/cli/action@0.6.10
   with:
     api-key: ${{ secrets.REPORAILS_API_KEY }}   # optional; the action exports it as AILS_API_KEY - a Pro key unlocks the full diagnostic detail
     strict: "true"                              # exit 1 if any rule fires

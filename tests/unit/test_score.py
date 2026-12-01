@@ -13,11 +13,17 @@ from pathlib import Path
 
 import pytest
 
+from reporails_cli.core.discovery.file_tags import agent_surface_tables
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FileAnalysis, FindingItem, QualityResult
 from reporails_cli.core.platform.dto.platform import CombinedResult
-from reporails_cli.formatters.text.item_scorecard import compute_item_scores
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.formatters.text.score import score_color
-from reporails_cli.formatters.text.scorecard import compute_score, compute_surface_scores
+from reporails_cli.formatters.text.scorecard import compute_score
+from tests.fake_surfaces import item_scores, surface_scores
+
+_ROOT = Path("/proj")
+_HOME = Path("/home/user")
 
 
 def _finding(rule: str, severity: str = "warning", impact_tier: str = "") -> FindingItem:
@@ -80,7 +86,7 @@ class TestSurfaceAndItemScores:
     @pytest.mark.subsys_diagnostic
     def test_surface_score_is_mean_of_per_file_display_scores(self) -> None:
         result = self._result(("CLAUDE.md", 8.0), ("AGENTS.md", 6.0))
-        surfaces = compute_surface_scores(result)
+        surfaces = surface_scores(result, _ROOT, _HOME)
         main = next(s for s in surfaces if s.name == "Main")
         assert main.score == 7.0  # mean(8.0, 6.0)
 
@@ -89,7 +95,7 @@ class TestSurfaceAndItemScores:
     def test_item_score_is_file_display_score_verbatim(self) -> None:
         result = self._result(("CLAUDE.md", 8.4))
         ruleset = _RulesetMap(files=(_FileRecord(path="CLAUDE.md"),))
-        items = compute_item_scores(result, ruleset_map=ruleset)
+        items = item_scores(result, ruleset_map=ruleset, project_root=_ROOT, home=_HOME)
         assert [it.score for it in items] == [8.4]
 
     @pytest.mark.unit
@@ -102,7 +108,7 @@ class TestSurfaceAndItemScores:
             per_file_analysis=(FileAnalysis(file="/proj/CLAUDE.md", display_score=9.0, stats={"atoms": 1}),),
             quality=QualityResult(),
         )
-        surfaces = compute_surface_scores(result, project_root="/proj")
+        surfaces = surface_scores(result, _ROOT, _HOME)
         main = next(s for s in surfaces if s.name == "Main")
         assert main.score == 9.0
 
@@ -146,16 +152,16 @@ class TestReBucketStability:
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_surface_score_stable(self) -> None:
-        before = compute_surface_scores(self._result(_MIXED))
-        after = compute_surface_scores(self._result(_rebucket(_MIXED)))
+        before = surface_scores(self._result(_MIXED), _ROOT, _HOME)
+        after = surface_scores(self._result(_rebucket(_MIXED)), _ROOT, _HOME)
         assert [s.score for s in before] == [s.score for s in after]
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_item_score_stable(self) -> None:
         ruleset = _RulesetMap(files=(_FileRecord(path="CLAUDE.md"),))
-        before = compute_item_scores(self._result(_MIXED), ruleset_map=ruleset)
-        after = compute_item_scores(self._result(_rebucket(_MIXED)), ruleset_map=ruleset)
+        before = item_scores(self._result(_MIXED), ruleset_map=ruleset, project_root=_ROOT, home=_HOME)
+        after = item_scores(self._result(_rebucket(_MIXED)), ruleset_map=ruleset, project_root=_ROOT, home=_HOME)
         assert [it.score for it in before] == [it.score for it in after]
 
 
@@ -173,7 +179,7 @@ class TestUnscoredFiles:
     def test_item_score_is_none_for_unscored_file(self) -> None:
         result = self._result(("/proj/.cursorignore", None))
         ruleset = _RulesetMap(files=(_FileRecord(path="/proj/.cursorignore"),))
-        items = compute_item_scores(result, ruleset_map=ruleset, project_root="/proj")
+        items = item_scores(result, ruleset_map=ruleset, project_root=_ROOT, home=_HOME)
         assert [it.score for it in items] == [None]
 
     @pytest.mark.unit
@@ -181,7 +187,7 @@ class TestUnscoredFiles:
     def test_unscored_excluded_from_surface_mean(self) -> None:
         # One scored 8.0 + one unscored on the main surface → mean is 8.0, not dragged.
         result = self._result(("CLAUDE.md", 8.0), ("AGENTS.md", None))
-        main = next(s for s in compute_surface_scores(result) if s.name == "Main")
+        main = next(s for s in surface_scores(result, _ROOT, _HOME) if s.name == "Main")
         assert main.score == 8.0
 
     @pytest.mark.unit
@@ -212,21 +218,21 @@ class TestLinkedFileSurfaces:
     @pytest.mark.subsys_diagnostic
     def test_import_routes_to_scored_imported_surface(self) -> None:
         result = self._result(("CLAUDE.md", 8.0), ("docs/imp.md", 6.0))
-        surfaces = compute_surface_scores(result, file_type_by_path={"docs/imp.md": "generic"})
+        surfaces = surface_scores(result, _ROOT, _HOME, file_type_by_path={"docs/imp.md": "generic"})
         assert {s.name: s.score for s in surfaces}.get("Imported") == 6.0
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_referenced_gets_no_surface_bar(self) -> None:
         result = self._result(("CLAUDE.md", 8.0), ("docs/ref.md", 5.0))
-        surfaces = compute_surface_scores(result, file_type_by_path={"docs/ref.md": "referenced"})
+        surfaces = surface_scores(result, _ROOT, _HOME, file_type_by_path={"docs/ref.md": "referenced"})
         assert "Referenced" not in {s.name for s in surfaces}
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_no_generic_scanning_no_linked_surfaces(self) -> None:
         result = self._result(("CLAUDE.md", 8.0))
-        surfaces = compute_surface_scores(result, file_type_by_path={})
+        surfaces = surface_scores(result, _ROOT, _HOME, file_type_by_path={})
         assert {s.name for s in surfaces} == {"Main"}
 
     @pytest.mark.unit
@@ -235,6 +241,11 @@ class TestLinkedFileSurfaces:
         from reporails_cli.formatters.text.file_groups import build_file_groups
 
         result = self._result(("docs/imp.md", 6.0), ("docs/ref.md", 5.0))
-        groups = build_file_groups(result, {"docs/imp.md": "generic", "docs/ref.md": "referenced"}, Path.cwd())
+        groups = build_file_groups(
+            agent_surface_tables(RunContext()),
+            result.findings,
+            PathAnchors(_ROOT, (_HOME,)),
+            file_type_by_path={"docs/imp.md": "generic", "docs/ref.md": "referenced"},
+        )
         assert "imported" in groups
         assert "referenced" in groups

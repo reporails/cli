@@ -16,6 +16,7 @@ from reporails_cli.core.platform.dto.models import Level
 from reporails_cli.core.platform.policy.levels import LEVEL_LABELS
 
 if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
     from reporails_cli.core.platform.dto.classify import UnresolvedSkill
     from reporails_cli.core.platform.dto.discovery import DetectedAgent
     from reporails_cli.core.platform.dto.models import Rule
@@ -51,11 +52,11 @@ def _default_format() -> str:
     return "text"
 
 
-def _validate_agent(agent: str, con: Console) -> str:
+def _validate_agent(run: RunContext, agent: str, con: Console) -> str:
     """Normalize and validate --agent value. Returns normalized agent or exits."""
 
     agent = agent.lower().strip()
-    known = get_known_agents()
+    known = get_known_agents(run)
     if agent and agent not in known:
         con.print(f"[red]Error:[/red] Unknown agent: {agent}")
         con.print(f"Known agents: {', '.join(sorted(known))}")
@@ -104,7 +105,12 @@ def _print_unknown_rule(rule_id: str, loaded_rules: dict[str, Rule]) -> None:
 
 
 def _print_no_instruction_files(
-    effective_agent: str, con: Console, detected_agents: list[DetectedAgent] | None, *, create_hint: bool
+    run: RunContext,
+    effective_agent: str,
+    con: Console,
+    detected_agents: list[DetectedAgent] | None,
+    *,
+    create_hint: bool,
 ) -> None:
     """Print the human message for a run that found nothing to check.
 
@@ -114,7 +120,7 @@ def _print_no_instruction_files(
     see `check_notices._emit_empty_run`.
     """
 
-    at = get_known_agents().get(effective_agent)
+    at = get_known_agents(run).get(effective_agent)
     others = sorted(
         {a.agent_type.id for a in detected_agents or () if a.agent_type.id not in (effective_agent, "generic")}
     )

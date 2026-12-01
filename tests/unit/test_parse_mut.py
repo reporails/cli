@@ -15,6 +15,7 @@ import pytest
 
 from reporails_cli.core.mapper import charge_floors, embedded_markers, fence_atoms
 from reporails_cli.core.mapper import parse as p
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.ruleset import Atom
 
 
@@ -142,7 +143,7 @@ def test_neutral_text_fence_stays_one_block() -> None:
         "another plain descriptive line of words present\n"
         "```\n"
     )
-    atoms = p.tokenize(content)
+    atoms = p.tokenize(content, RunContext().home().cache_dir)
     assert len(atoms) == 1
     assert atoms[0].format == "code_block"
 
@@ -158,7 +159,7 @@ def test_code_declared_fence_is_not_read_as_directive() -> None:
     AMBIGUOUS, whatever words its body happens to contain.
     """
     content = "```python\nnever delete the production database right now today\n```\n"
-    atoms = p.tokenize(content)
+    atoms = p.tokenize(content, RunContext().home().cache_dir)
     assert len(atoms) == 1
     assert atoms[0].charge == "NEUTRAL"
 
@@ -167,7 +168,7 @@ def test_code_declared_fence_is_not_read_as_directive() -> None:
 @pytest.mark.subsys_map
 def test_five_char_inline_segment_is_kept() -> None:
     """An inline segment of exactly 5 chars is kept (kills L495 `>=` -> `>`)."""
-    assert len(p.tokenize("hello")) == 1
+    assert len(p.tokenize("hello", RunContext().home().cache_dir)) == 1
 
 
 # ── _build_scope_mask (L649, L654, L656, L661) ───────────────────────
@@ -215,7 +216,7 @@ def test_list_atom_is_not_sentence_split() -> None:
     """A list-format atom stays whole even with two sentences (kills L1091 `and` -> `or`,
     which would sentence-split non-prose formats)."""
     atom = _atom("First sentence here. Second sentence now.", fmt="list")
-    result = p._segment_structure_aware([atom])
+    result = p._segment_structure_aware([atom], RunContext().home().cache_dir)
     assert len(result) == 1
 
 
@@ -239,7 +240,7 @@ def test_charged_atom_is_scanned_for_opposite_markers() -> None:
 @pytest.mark.subsys_map
 def test_fence_atom_line_uses_frontmatter_line_offset() -> None:
     content = "---\na: 1\nb: 2\nc: 3\n---\n\nSome intro text.\n\n```python\nprint('hi')\n```\n"
-    atoms = p.tokenize(content)
+    atoms = p.tokenize(content, RunContext().home().cache_dir)
     fence_atoms = [a for a in atoms if a.format == "code_block"]
     assert len(fence_atoms) == 1
     assert fence_atoms[0].line == 9
@@ -252,7 +253,7 @@ def test_fence_atom_line_uses_frontmatter_line_offset() -> None:
 @pytest.mark.subsys_map
 def test_neutral_shell_fence_stays_neutral_not_ambiguous() -> None:
     content = "```\nmake -C build all\nset -euo pipefail\ndo ./deploy.sh\n```\n"
-    atoms = p.tokenize(content)
+    atoms = p.tokenize(content, RunContext().home().cache_dir)
     assert len(atoms) == 1
     assert atoms[0].format == "code_block"
     assert atoms[0].charge == "NEUTRAL"
@@ -265,7 +266,7 @@ def test_neutral_shell_fence_stays_neutral_not_ambiguous() -> None:
 @pytest.mark.subsys_map
 def test_indented_code_block_yields_single_neutral_atom() -> None:
     content = "Intro text here.\n\n    def f():\n        return 1\n\nMore text after.\n"
-    atoms = p.tokenize(content)
+    atoms = p.tokenize(content, RunContext().home().cache_dir)
     code_atoms = [a for a in atoms if a.format == "code_block"]
     assert len(code_atoms) == 1
     assert code_atoms[0].charge == "NEUTRAL"
@@ -282,7 +283,7 @@ def test_indented_code_block_yields_single_neutral_atom() -> None:
 def test_real_rule_file_yaml_fence_survives_body_blanking() -> None:
     path = Path(__file__).resolve().parents[2] / "framework" / "rules" / "claude" / "path-scope-declared" / "rule.md"
     content = path.read_text(encoding="utf-8")
-    atoms = p.tokenize(content)
+    atoms = p.tokenize(content, RunContext().home().cache_dir)
     code_atoms = [a for a in atoms if a.format == "code_block"]
     assert any("paths: src/**/*.py" in a.text for a in code_atoms)
 
@@ -333,7 +334,7 @@ def _line_of(atoms: list[Atom], needle: str) -> int:
 @pytest.mark.subsys_map
 def test_atom_lines_follow_a_code_span_that_runs_onto_the_next_line() -> None:
     src = "# Docs\n\nRun `make\nbuild` first.\nNever edit main.py here.\nAlways read [the guide](a.md) first.\n"
-    atoms = p.tokenize(src)
+    atoms = p.tokenize(src, RunContext().home().cache_dir)
     assert _line_of(atoms, "Never edit") == 5
     assert _line_of(atoms, "Always read") == 6
 
@@ -351,7 +352,7 @@ def test_atom_lines_follow_a_code_span_that_runs_onto_the_next_line() -> None:
 )
 def test_atom_lines_follow_a_link_that_runs_onto_the_next_line(link: str) -> None:
     src = f"# Project\n\nSee {link} and run setup.py once.\nNever edit **setup.py** by hand.\n"
-    atoms = p.tokenize(src)
+    atoms = p.tokenize(src, RunContext().home().cache_dir)
     assert _line_of(atoms, "Never edit") == src.split("\n").index("Never edit **setup.py** by hand.") + 1
 
 
@@ -360,5 +361,5 @@ def test_atom_lines_follow_a_link_that_runs_onto_the_next_line(link: str) -> Non
 @pytest.mark.parametrize("sep", ["\x0c", chr(0x2028)])
 def test_fence_lines_keep_their_numbers_past_a_line_separator(sep: str) -> None:
     src = f"# Docs\n\n```text\nNever edit main.py{sep}here now.\nAlways run the tests first.\n```\n"
-    atoms = p.tokenize(src)
+    atoms = p.tokenize(src, RunContext().home().cache_dir)
     assert _line_of(atoms, "Always run") == 5

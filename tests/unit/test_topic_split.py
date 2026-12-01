@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 
 from reporails_cli.core.mapper.split_topic import split_over_merged_atoms
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.ruleset import Atom
 
 
@@ -40,7 +41,7 @@ class _StubEncoder:
 @pytest.mark.subsys_map
 def test_over_merged_atom_splits_into_clause_subatoms() -> None:
     atom = _atom("Use the real service; document the public API", over_merged=True)
-    result, n_split = split_over_merged_atoms([atom], _StubEncoder(), recharge=None)
+    result, n_split = split_over_merged_atoms([atom], _StubEncoder(), RunContext().home().cache_dir, recharge=None)
 
     assert n_split == 1
     assert len(result) == 2
@@ -55,7 +56,7 @@ def test_over_merged_atom_splits_into_clause_subatoms() -> None:
 @pytest.mark.subsys_map
 def test_non_flagged_atom_passes_through_unchanged() -> None:
     atom = _atom("Use the real service; document the public API", over_merged=False)
-    result, n_split = split_over_merged_atoms([atom], _StubEncoder(), recharge=None)
+    result, n_split = split_over_merged_atoms([atom], _StubEncoder(), RunContext().home().cache_dir, recharge=None)
 
     assert n_split == 0
     assert result == [atom]
@@ -69,7 +70,9 @@ def test_positions_reindex_across_mixed_set() -> None:
     keep = _atom("Run the linter", over_merged=False)
     rule_heading = _atom("Always pin versions", over_merged=False, kind="heading")
     split = _atom("Pin the version; write the changelog", over_merged=True)
-    result, n_split = split_over_merged_atoms([title, keep, rule_heading, split], _StubEncoder(), recharge=None)
+    result, n_split = split_over_merged_atoms(
+        [title, keep, rule_heading, split], _StubEncoder(), RunContext().home().cache_dir, recharge=None
+    )
 
     assert n_split == 1
     # A section-title heading holds no place; a charged heading takes its place in document order,
@@ -97,7 +100,9 @@ def test_positions_reindex_per_file_not_globally() -> None:
     b2 = _atom("Ship the release", over_merged=False, file_path="/x/b.md")
     b3 = _atom("Tag the commit", over_merged=False, file_path="/x/b.md")
 
-    result, n_split = split_over_merged_atoms([a1, a2, b1, b2, b3], _StubEncoder(), recharge=None)
+    result, n_split = split_over_merged_atoms(
+        [a1, a2, b1, b2, b3], _StubEncoder(), RunContext().home().cache_dir, recharge=None
+    )
 
     assert n_split == 1
     by_file: dict[str, list[int]] = {}
@@ -117,7 +122,7 @@ def test_positions_reindex_per_file_not_globally() -> None:
 def test_reclassifies_subatom_charge_independently() -> None:
     # A directive joined with a prohibition — the two clauses carry opposite sign.
     atom = _atom("Use the real service; never mock the database", over_merged=True)
-    result, _ = split_over_merged_atoms([atom], _StubEncoder(), recharge=None)
+    result, _ = split_over_merged_atoms([atom], _StubEncoder(), RunContext().home().cache_dir, recharge=None)
 
     charges = {a.text: a.charge_value for a in result}
     assert charges["Use the real service"] == 1
@@ -131,7 +136,7 @@ def test_wholly_quoted_over_merged_atom_is_not_split() -> None:
         '"Answer every question: each answer states its source; add no preamble and speculate on nothing."',
         over_merged=True,
     )
-    result, n_split = split_over_merged_atoms([atom], _StubEncoder(), recharge=None)
+    result, n_split = split_over_merged_atoms([atom], _StubEncoder(), RunContext().home().cache_dir, recharge=None)
 
     assert n_split == 0
     assert result == [atom]

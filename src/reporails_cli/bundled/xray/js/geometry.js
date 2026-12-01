@@ -2,7 +2,8 @@
 export const W = 720, SPX = 410, Y0 = 130, CW = 132, CH = 76, TOP_W = 148, BOT_W = 180, BOT_H = 48;
 // Agent columns sit right of the spine; source nodes (SW x SH) sit left of it.
 export const COLX = { R1: SPX + 26, R2: SPX + 26 + CW + 8 };
-export const SW = 124, SH = 46, SOURCE_GAP = 6;
+// SW holds "↓ ~12.3k · 12:03:27" (19 mono characters at 10.5px) beside the letter chip, with the padding and border.
+export const SW = 156, SH = 46, SOURCE_GAP = 6;
 export const SCOLX = { L1: SPX - 26 - SW, L2: SPX - 26 - SW - 8 - SW };
 // The top card's y, and the most tiles a group card shows (more members show one fewer and "+N").
 export const TOP_Y = 24, GROUP_TILES = 6;

@@ -9,16 +9,23 @@ import logging
 from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.discovery.walk import is_under, shared_dir_listings
 from reporails_cli.core.lint.mechanical.checks import get_target_files
 from reporails_cli.core.lint.mechanical.registry import MECHANICAL_CHECKS
+from reporails_cli.core.lint.regex.compiler import checks_run
 from reporails_cli.core.platform.contract.json_value import JsonValue
 from reporails_cli.core.platform.dto.checks import CheckResult
 from reporails_cli.core.platform.dto.discovery import RunExclusions
-from reporails_cli.core.platform.dto.models import Check, ClassifiedFile, Rule, Violation
+from reporails_cli.core.platform.dto.lint import parent_rule_id
+from reporails_cli.core.platform.dto.models import Check, ClassifiedFile, FileMatch, Rule, Violation
 from reporails_cli.core.platform.policy.matching import match_files
-from reporails_cli.core.platform.utils.utils import home_relative
+from reporails_cli.core.platform.utils.utils import outside_home_key
+
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
+    from reporails_cli.core.platform.dto.run import PathAnchors
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +35,7 @@ class UnknownCheckError(LookupError):
 
 
 def run_mechanical_check(
+    run: RunContext,
     check: Check,
     root: Path,
     classified_files: list[ClassifiedFile],
@@ -59,23 +67,25 @@ def run_mechanical_check(
     args["_exclusions"] = exclusions
     if args.get("entry_only") and not get_target_files(args, classified_files, root):
         return None
-    result: CheckResult = fn(root, args, classified_files)
+    result: CheckResult = fn(run, root, args, classified_files)
     return result
 
 
 def dispatch_single_check(
+    run: RunContext,
     check: Check,
     rule: Rule,
     root: Path,
     classified_files: list[ClassifiedFile],
-    location: str,
     *,
+    location: str,
     extra_args: Mapping[str, JsonValue] | None = None,
     exclusions: RunExclusions,
 ) -> tuple[Violation | None, CheckResult | None]:
     """Dispatch a single mechanical check and return (violation, raw_result).
 
     Args:
+        run: The run the check reads its folders and settings from.
         check: Check definition (must have type="mechanical" and check name).
         rule: Parent rule for context (id, title).
         root: Project root directory.
@@ -96,7 +106,7 @@ def dispatch_single_check(
     match_type = rule.match.type if rule.match is not None else None
     try:
         result = run_mechanical_check(
-            check, root, classified_files, extra_args=extra_args, match_type=match_type, exclusions=exclusions
+            run, check, root, classified_files, extra_args=extra_args, match_type=match_type, exclusions=exclusions
         )
     except UnknownCheckError:
         logger.warning("Unknown mechanical check: %s (rule %s)", check.check, rule.id)
@@ -127,6 +137,7 @@ def dispatch_single_check(
 
 
 def run_mechanical_checks(
+    run: RunContext,
     rules: dict[str, Rule],
     target: Path,
     classified_files: list[ClassifiedFile],
@@ -142,6 +153,7 @@ def run_mechanical_checks(
     mechanical checks — the runner filters by check.type internally.
 
     Args:
+        run: The run; a user-scope file's location is shown `~/`-relative to its home folder.
         rules: Dict of applicable rules (any rule type accepted)
         target: Project root directory
         classified_files: Classified files for file targeting
@@ -158,11 +170,18 @@ def run_mechanical_checks(
     """
     with shared_dir_listings():
         return _run_mechanical_checks(
-            rules, target, classified_files, scoped=scoped, project_checks=project_checks, exclusions=exclusions
+            run,
+            rules,
+            target,
+            classified_files,
+            scoped=scoped,
+            project_checks=project_checks,
+            exclusions=exclusions,
         )
 
 
 def _run_mechanical_checks(
+    run: RunContext,
     rules: dict[str, Rule],
     target: Path,
     classified_files: list[ClassifiedFile],
@@ -173,6 +192,7 @@ def _run_mechanical_checks(
 ) -> list[Violation]:
     """The check loop of `run_mechanical_checks`, run inside its shared directory listings."""
     violations: list[Violation] = []
+    anchors = run.home().anchors(target)
 
     for rule in rules.values():
         # Filter classified files by rule match criteria (type, scope, format, etc.)
@@ -183,13 +203,12 @@ def _run_mechanical_checks(
         else:
             matched = classified_files
 
-        location = resolve_location(rule, matched, target)
         # Annotations accumulated across mechanical checks in this rule's chain.
         # `extract_imports` writes `discovered_imports` into its CheckResult;
         # `check_import_targets_exist` later in the same rule reads it via
         # the extra_args injection in `dispatch_single_check`.
         accumulated_args: dict[str, JsonValue] = {}
-        for check in rule.checks:
+        for check in checks_run(rule.id, rule.checks, parent_rule_id(rule)):
             if check.type != "mechanical":
                 continue
             if scoped and check.project_scope == "aggregate":
@@ -199,7 +218,14 @@ def _run_mechanical_checks(
             if project_checks == "defer" and check.project_scope and rule.id.startswith("CORE:"):
                 continue
             violation, result = dispatch_single_check(
-                check, rule, target, matched, location, extra_args=accumulated_args, exclusions=exclusions
+                run,
+                check,
+                rule,
+                target,
+                matched,
+                location=resolve_location(anchors, rule.match, matched),
+                extra_args=accumulated_args,
+                exclusions=exclusions,
             )
             if violation and result is not None and result.occurrences:
                 violations.extend(replace(violation, location=loc, message=msg) for loc, msg in result.occurrences)
@@ -211,34 +237,33 @@ def _run_mechanical_checks(
     return violations
 
 
-def _classified_display(cf: ClassifiedFile, root: Path | None) -> str:
+def _classified_display(cf: ClassifiedFile, anchors: PathAnchors) -> str:
     """Render a classified file's path for display.
 
-    Project-scope files render relative to `root`. Files the classifier
+    Project-scope files render relative to the project root of `anchors`. Files the classifier
     marked `precedence: user` (per the matching pattern in
     `framework/rules/<agent>/config.yml`) render with a `~/` prefix when
-    rooted under the user's home. Everything else falls back to basename.
+    rooted under the home folder. Everything else falls back to basename.
     """
-    if root is not None:
-        try:
-            return cf.path.relative_to(root).as_posix()
-        except ValueError:
-            pass
+    try:
+        return cf.path.relative_to(anchors.root).as_posix()
+    except ValueError:
+        pass
     if cf.properties.get("precedence") == "user" and cf.path.is_absolute():
-        under_home = home_relative(cf.path)
+        under_home = outside_home_key(cf.path, anchors)
         if under_home is not None:
-            return "~/" + under_home
+            return under_home
     return cf.path.name
 
 
 def _first_classified_path(
     classified_files: list[ClassifiedFile],
-    root: Path | None,
+    anchors: PathAnchors,
     *type_names: str,
 ) -> str | None:
     """Return first relative path from classified files matching any type name.
 
-    Only return project-scope files (under `root`). User-scope and
+    Only return project-scope files (under the root of `anchors`). User-scope and
     managed-scope files are not viable attribution points for project-wide
     findings — attributing `Total instruction size exceeds limit` to
     `~/.claude/CLAUDE.md` is misleading when the project itself has no
@@ -248,8 +273,8 @@ def _first_classified_path(
         for cf in classified_files:
             if cf.file_type != type_name:
                 continue
-            if root is None or _is_under_root(cf.path, root):
-                return _classified_display(cf, root)
+            if _is_under_root(cf.path, anchors.root):
+                return _classified_display(cf, anchors)
     return None
 
 
@@ -259,61 +284,57 @@ def _is_under_root(path: Path, root: Path) -> bool:
 
 
 def resolve_location(
-    rule: Rule,
+    anchors: PathAnchors,
+    match: FileMatch | None,
     classified_files: list[ClassifiedFile],
-    root: Path | None = None,
 ) -> str:
     """Resolve a location string for mechanical violations.
 
-    Uses rule.match to determine the best file for violation attribution.
+    Uses the rule's `match` to determine the best file for violation attribution.
     For rules matching 'main' type or match-all ({}), prefers the main file.
 
     Args:
-        rule: Rule definition
+        anchors: The project root and home spellings a path is shown relative to
+        match: The rule's file match
         classified_files: Classified files for path lookup
-        root: Project root for relativizing absolute paths
 
     Returns:
         Location string (e.g., "CLAUDE.md:0" or ".:0")
     """
-    path = _resolve_location_path(rule, classified_files, root)
+    path = _resolve_location_path(match, classified_files, anchors)
     return f"{path}:0" if path else ".:0"
 
 
 def _resolve_location_path(
-    rule: Rule,
+    match: FileMatch | None,
     classified_files: list[ClassifiedFile],
-    root: Path | None,
+    anchors: PathAnchors,
 ) -> str | None:
     """Find the best file path for violation attribution. Returns None for project root."""
-    if rule.match is None:
+    if match is None:
         return None
 
     # For explicit "main" match type, only look for main files
-    if rule.match.type == "main":
-        return _first_classified_path(classified_files, root, "main")
+    if match.type == "main":
+        return _first_classified_path(classified_files, anchors, "main")
 
     # For typed matches, find a file of that type
-    if rule.match.type:
-        type_names = rule.match.type if isinstance(rule.match.type, list) else [rule.match.type]
-        return _first_classified_path(classified_files, root, *type_names)
+    if match.type:
+        type_names = match.type if isinstance(match.type, list) else [match.type]
+        return _first_classified_path(classified_files, anchors, *type_names)
 
     # Wildcard match (type is None) — prefer main file, then any project-scope file
-    path = _first_classified_path(classified_files, root, "main")
-    return path or _first_project_scope_path(classified_files, root)
+    path = _first_classified_path(classified_files, anchors, "main")
+    return path or _first_project_scope_path(classified_files, anchors)
 
 
-def _first_project_scope_path(classified_files: list[ClassifiedFile], root: Path | None) -> str | None:
-    """Display path of the first project-scope file (under root); None when there is none.
+def _first_project_scope_path(classified_files: list[ClassifiedFile], anchors: PathAnchors) -> str | None:
+    """Display path of the first project-scope file (under the root of `anchors`); None when there is none.
 
     Skips user-scope and managed-scope files so project-wide rules don't misattribute
     findings to `~/.claude/CLAUDE.md` when the project has no project-scope main.
     """
-    if not classified_files:
-        return None
-    if root is None:
-        return _classified_display(classified_files[0], root)
     for cf in classified_files:
-        if _is_under_root(cf.path, root):
-            return _classified_display(cf, root)
+        if _is_under_root(cf.path, anchors.root):
+            return _classified_display(cf, anchors)
     return None

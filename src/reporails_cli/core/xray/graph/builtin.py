@@ -5,9 +5,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
-from reporails_cli.core.platform.dto.events import HarnessKind
-from reporails_cli.core.platform.dto.xray import AdapterVocabulary, XrayHarnessItem
-from reporails_cli.core.platform.dto.xray_build import AgentRecords, Frame
+from reporails_cli.core.platform.dto.events import EventRecord, HarnessKind
+from reporails_cli.core.platform.dto.xray import XrayContextVocabulary, XrayHarnessItem
 from reporails_cli.core.platform.dto.xray_composition import COMPOSITION_KEYS, ReplyComposition, RequestMeasure
 from reporails_cli.core.platform.dto.xray_graph import XrayContextRow
 from reporails_cli.core.platform.dto.xray_own import (
@@ -21,18 +20,18 @@ from reporails_cli.core.platform.dto.xray_own import (
     XrayRowMeasure,
 )
 from reporails_cli.core.platform.dto.xray_sources import XrayBuiltinInfo
-from reporails_cli.core.xray.derive import build_harness, frame_time, replies_of
+from reporails_cli.core.xray.derive import build_harness, first_reply, frame_time, replies_of
 from reporails_cli.core.xray.graph.composition import count_text, listing_chars, tokens_at
 
 Share = tuple[ContextKey, int, XrayRowMeasure | None]
 
 
-def _unsized_kinds(own: AgentRecords, frame: Frame, reply_t: float) -> list[str]:
+def _unsized_kinds(records: Sequence[EventRecord], t0: float, reply_t: float) -> list[str]:
     """The names of the attachment kinds that only named themselves by `reply_t`, in the order first seen."""
     found: dict[str, None] = {}
-    for record in own.records:
+    for record in records:
         entry = record.harness
-        moment = frame_time(frame, record)
+        moment = frame_time(t0, record.time)
         if record.event != "harness" or entry is None or entry.kind != "unsized":
             continue
         if moment is not None and moment <= reply_t:
@@ -61,13 +60,15 @@ def _basis(reply: ReplyComposition) -> OwnBasis:
     return "estimate" if reply.sized is None else "measured_earlier"
 
 
-def _estimated(group: XrayContextRow | None, own: AgentRecords, frame: Frame, reply: ReplyComposition) -> list[Share]:
+def _estimated(
+    group: XrayContextRow | None, records: Sequence[EventRecord], t0: float, reply: ReplyComposition
+) -> list[Share]:
     """The items of a context no recorded request sizes: each listing at four characters to a token, the skills
     listing from the reply's categories, and everything else as what the group row leaves of them, never below
     0 (the system prompt, the tool definitions and the rest are not told apart without a request)."""
     listed: list[Share] = []
     for key in LISTING_KEYS:
-        chars = listing_chars(own, frame, LISTED[key], reply.t)
+        chars = listing_chars(records, t0, LISTED[key], reply.t)
         if chars > 0:
             listed.append((key, tokens_at(chars, None), None))
     skills = reply.parts[COMPOSITION_KEYS.index("skill_listing")]
@@ -80,17 +81,17 @@ def _estimated(group: XrayContextRow | None, own: AgentRecords, frame: Frame, re
 def _items(
     shares: list[Share],
     infos: Mapping[ContextKey, XrayBuiltinInfo],
-    own: AgentRecords,
-    frame: Frame,
+    records: Sequence[EventRecord],
+    t0: float,
     reply: ReplyComposition,
 ) -> tuple[XrayOwnItem, ...]:
     """The items of the own context, one per share in display order, each with what it holds and whether a recorded
     request holds its text."""
     sized = reply.sized
     group_basis = _basis(reply)
-    held = {item.kind: item for item in build_harness(own.records, replies_of(own.records)) or ()}
-    kinds = _unsized_kinds(own, frame, reply.t)
-    shapes = len({record.request.system_digest for record in own.records if record.request})
+    held = {item.kind: item for item in build_harness(records, first_reply(replies_of(records).points)) or ()}
+    kinds = _unsized_kinds(records, t0, reply.t)
+    shapes = len({record.request.system_digest for record in records if record.request})
     return tuple(
         XrayOwnItem(
             key,
@@ -111,27 +112,27 @@ def _items(
 
 def own_context(
     tail: Sequence[XrayContextRow],
-    own: AgentRecords,
-    frame: Frame,
+    records: Sequence[EventRecord],
+    t0: float,
     reply: ReplyComposition,
-    vocabulary: AdapterVocabulary,
+    context: XrayContextVocabulary,
 ) -> tuple[XrayOwnContext, list[XrayContextRow]]:
     """The coding agent's own context taken out of `tail`, the rows after the opening ones, and the rows that stay.
     A reply whose request was recorded (its own, else the latest complete one before it) holds the items as
     measured shares of that request; with none, the group's single row is split into items estimated from the
     recorded listings. The group's size is the sum of its items, or the group row's size for an estimate."""
-    infos = {item.key: item for item in vocabulary.context.builtin}
-    text = next(item for item in vocabulary.context.texts if item.key == "builtin")
+    infos = {item.key: item for item in context.builtin}
+    text = next(item for item in context.texts if item.key == "builtin")
     group = next((row for row in tail if row.key == "builtin"), None)
     taken = {row.key: row for row in tail if row.key in OWN_KEYS}
     kept = [row for row in tail if row.key not in OWN_KEYS and row.key != "builtin"]
     sized = reply.sized
     shares: list[Share] = (
-        _estimated(group, own, frame, reply)
+        _estimated(group, records, t0, reply)
         if sized is None
         else [(key, taken[key].tokens_est, taken[key].measure) for key in OWN_KEYS if key in taken]
     )
-    items = _items(shares, infos, own, frame, reply)
+    items = _items(shares, infos, records, t0, reply)
     total = sum(item.tokens_est for item in items) if sized is not None or group is None else group.tokens_est
     return (
         XrayOwnContext(

@@ -202,7 +202,7 @@ def _prose_only_rule_ids() -> set[str]:
     from reporails_cli.core.platform.rules.registry import load_rules
 
     out: set[str] = set()
-    for rule_id, rule in load_rules(agent="claude").items():
+    for rule_id, rule in load_rules(RunContext(), agent="claude").items():
         fmt = getattr(rule.match, "format", None) if rule.match else None
         values = fmt if isinstance(fmt, list) else [fmt]
         if "freeform" in values and "schema_validated" not in values:

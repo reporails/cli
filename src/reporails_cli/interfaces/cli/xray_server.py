@@ -18,8 +18,6 @@ from functools import partial
 from pathlib import Path
 from typing import NamedTuple, get_args
 
-import typer
-import uvicorn
 from starlette.applications import Starlette
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
@@ -33,26 +31,26 @@ from starlette.staticfiles import StaticFiles
 from reporails_cli.bundled import get_xray_path
 from reporails_cli.core.discovery.walk import safe_resolve
 from reporails_cli.core.eventbus.port import PayloadRefused
-from reporails_cli.core.eventbus.transcript import known_session
+from reporails_cli.core.eventbus.session_lookup import known_session
 from reporails_cli.core.heal.apply import heal_one, resolved_within
 from reporails_cli.core.mapper.models import Models
 from reporails_cli.core.pipeline.check_one import check_path, file_findings
 from reporails_cli.core.pipeline.server_gate import server_gate
 from reporails_cli.core.platform.adapters.daemon_socket import UnixDaemonSocket
+from reporails_cli.core.platform.adapters.git_ignore import git_check_ignore
 from reporails_cli.core.platform.adapters.http_get import http_get
 from reporails_cli.core.platform.adapters.key_check import handshake
-from reporails_cli.core.platform.adapters.programs import open_in_browser
 from reporails_cli.core.platform.adapters.project_environment import LocalProjectEnvironment
 from reporails_cli.core.platform.adapters.server_lint import ServerLint
-from reporails_cli.core.platform.config.bootstrap import parse_idle_timeout_env
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.errors import ConfigUnreadableError
 from reporails_cli.core.platform.contract.json_value import JsonObject
+from reporails_cli.core.platform.dto.diagnostics import CREDENTIAL_NOT_SENT
 from reporails_cli.core.platform.dto.pipeline import CheckRun, Refusal
-from reporails_cli.core.platform.dto.xray import PickedSession, SessionPick, XrayCheck
+from reporails_cli.core.platform.dto.xray import PickedSession, SessionPick, XrayCheck, XrayView
 from reporails_cli.core.platform.dto.xray_sources import FindingTally, XrayPeek
-from reporails_cli.core.platform.utils.utils import home_folder
-from reporails_cli.core.xray.pages import HOST, code_change_watch, forget_page, register_page
+from reporails_cli.core.platform.utils.utils import resolved_home
+from reporails_cli.core.xray.pages import HOST, code_change_watch
 from reporails_cli.core.xray.session import XraySession
 from reporails_cli.core.xray.sessions import session_entries
 from reporails_cli.core.xray.tally import tallies_by_file, tally_of
@@ -60,13 +58,12 @@ from reporails_cli.formatters.mcp_view import render_heal_receipt
 from reporails_cli.interfaces.cli.xray_fields import (
     call_fields,
     context_fields,
-    finding_fields,
+    findings_fields,
     hook_output_fields,
     in_context_fields,
     text_fields,
 )
-from reporails_cli.interfaces.cli.xray_launch import RequestClock, bound_socket, mark_requests, run_until_idle, span
-from reporails_cli.interfaces.cli.xray_line import xray_line
+from reporails_cli.interfaces.cli.xray_launch import RequestClock, mark_requests
 
 TOKEN_HEADER = "x-xray-token"
 TOKEN_PLACEHOLDER = "__XRAY_TOKEN__"
@@ -80,8 +77,6 @@ PAGE_HEADERS = {
 NO_STORE = {"Cache-Control": "no-store"}
 HOME_SKIPPED = "The project check was skipped: this is the home folder, not a project."
 CHANGED_MESSAGE = "ails changed since this page started; run `ails xray` again to open a current page"
-# Seconds with no request after which a page stops: an open tab asks at least once a minute, a closed one never.
-_DEFAULT_IDLE_S = 1800
 _PICKS: tuple[SessionPick, ...] = get_args(SessionPick)
 
 logger = logging.getLogger(__name__)
@@ -113,6 +108,7 @@ class XrayServer:
         self._models = models
         self._opened = PickedSession(root, session_file, picked)
         self._sessions: dict[str, XraySession] = {}
+        self._payloads: dict[str, tuple[XrayView, JsonObject]] = {}
         self._identity = _Launch(token, launch, f"http://{HOST}:{port}")
         self._findings: dict[str, FindingTally] = {}
         self._launch = XrayCheck("running", None)
@@ -136,7 +132,7 @@ class XrayServer:
             return JSONResponse({"error": CHANGED_MESSAGE, "changed": True}, status_code=409, headers=NO_STORE)
         return None
 
-    async def _target(self, request: Request) -> Path | JSONResponse:
+    async def _target(self, run: RunContext, request: Request) -> Path | JSONResponse:
         """The checked file of a POST body `{"path": ...}`, or the refusal."""
         refusal = await self._guard(request)
         if refusal is not None:
@@ -147,17 +143,16 @@ class XrayServer:
             return _refused(400, "the body is not JSON")
         if not isinstance(body, dict) or set(body) != {"path"} or not isinstance(body["path"], str):
             return _refused(400, 'the body is {"path": "<file>"}')
-        if not await run_in_threadpool(self._lists, body["path"]):
+        if not await run_in_threadpool(self._lists, run, body["path"]):
             return _refused(400, "not a file this page lists")
         target = safe_resolve(self._root / body["path"])
         if not resolved_within(target, self._root) or not target.is_file():
             return _refused(400, "the path is not a file inside the project")
         return target
 
-    def _lists(self, path: str) -> bool:
+    def _lists(self, run: RunContext, path: str) -> bool:
         """Whether a session this page has read lists `path`."""
-        self._session_for(self._opened.transcript.stem)
-        run = RunContext()
+        self._session_for(run, self._opened.transcript.stem)
         with self._view_lock:
             return any(session.acts_on(run, path) for session in self._sessions.values())
 
@@ -175,24 +170,39 @@ class XrayServer:
         refusal = await self._guard(request)
         if refusal is not None:
             return refusal
-        chosen = await self._session_of(request)
+        run = RunContext()
+        chosen = await self._session_of(run, request)
         if isinstance(chosen, JSONResponse):
             return chosen
         session_id, session, picked = chosen
-        payload, version = await run_in_threadpool(self._build_view, session, picked)
-        etag = f'"{session_id}:{version}"'
+        view = await run_in_threadpool(self._build_view, run, session, picked)
+        etag = f'"{session_id}:{view.version}"'
         answered = None if self._first_view_answered.is_set() else BackgroundTask(self._first_view_answered.set)
         if request.headers.get("if-none-match") == etag:
             return Response(status_code=304, headers={"ETag": etag}, background=answered)
+        payload = await run_in_threadpool(self._payload, session_id, view)
         return JSONResponse(payload, headers={"ETag": etag, **NO_STORE}, background=answered)
 
-    def _build_view(self, session: XraySession, picked: SessionPick) -> tuple[JsonObject, int]:
+    def _build_view(self, run: RunContext, session: XraySession, picked: SessionPick) -> XrayView:
+        """The session's view of what it has read; the session hands back the view it built last while nothing it reads
+        changed, so a poll that finds nothing new holds the lock for the time of that check only."""
         with self._view_lock:
-            session.refresh()
-            view = session.view(RunContext(), self._findings, self._launch, picked)
-            return view.to_json(), view.version
+            session.refresh(run.now())
+            return session.view(run, self._findings, self._launch, picked)
 
-    async def _session_of(self, request: Request) -> tuple[str, XraySession, SessionPick] | JSONResponse:
+    def _payload(self, session_id: str, view: XrayView) -> JsonObject:
+        """The JSON of `view`, kept with the view it was made from, so a view handed out again is not turned to JSON
+        again."""
+        held = self._payloads.get(session_id)
+        if held is not None and held[0] is view:
+            return held[1]
+        payload = view.to_json()
+        self._payloads[session_id] = (view, payload)
+        return payload
+
+    async def _session_of(
+        self, run: RunContext, request: Request
+    ) -> tuple[str, XraySession, SessionPick] | JSONResponse:
         """The session a request names with `?session=` (the launch session without it), and how it was chosen:
         `?pick=` when sent, else the launch pick for a request naming no session and `named` for one that does."""
         named_session = request.query_params.get("session")
@@ -204,12 +214,12 @@ class XrayServer:
             if named is None:
                 return _refused(400, f"pick is one of {', '.join(_PICKS)}")
             picked = named
-        session = await run_in_threadpool(self._session_for, session_id)
+        session = await run_in_threadpool(self._session_for, run, session_id)
         if session is None:
             return _refused(400, "not a session of this project")
         return session_id, session, picked
 
-    def _session_for(self, session_id: str) -> XraySession | None:
+    def _session_for(self, run: RunContext, session_id: str) -> XraySession | None:
         """The session `session_id`, read on first use; None when it is not a session of the project."""
         with self._view_lock:
             held = self._sessions.get(session_id)
@@ -218,7 +228,7 @@ class XrayServer:
             if session_id == self._opened.transcript.stem:
                 transcript: Path | None = self._opened.transcript
             else:
-                transcript = known_session(self._root, session_id)
+                transcript = known_session(run.home().user_home, self._root, session_id)
             if transcript is None:
                 return None
             self._sessions[session_id] = XraySession(self._root, transcript)
@@ -229,10 +239,11 @@ class XrayServer:
         refusal = await self._guard(request)
         if refusal is not None:
             return refusal
-        chosen = await self._session_of(request)
+        run = RunContext()
+        chosen = await self._session_of(run, request)
         if isinstance(chosen, JSONResponse):
             return chosen
-        entries = await run_in_threadpool(session_entries, self._root)
+        entries = await run_in_threadpool(session_entries, run.home().user_home, self._root)
         return JSONResponse(
             {"session": chosen[0], "sessions": [entry.to_json() for entry in entries]}, headers=NO_STORE
         )
@@ -250,10 +261,11 @@ class XrayServer:
         path = request.query_params.get("path")
         if path is None:
             return _refused(400, "the query is ?path=<file>")
-        chosen = await self._session_of(request)
+        run = RunContext()
+        chosen = await self._session_of(run, request)
         if isinstance(chosen, JSONResponse):
             return chosen
-        found = await run_in_threadpool(self._peek, chosen[1], path)
+        found = await run_in_threadpool(self._peek, run, chosen[1], path)
         if found is None:
             return _refused(400, "not a file this page lists")
         return JSONResponse(
@@ -267,16 +279,16 @@ class XrayServer:
             headers=NO_STORE,
         )
 
-    def _peek(self, session: XraySession, path: str) -> XrayPeek | None:
+    def _peek(self, run: RunContext, session: XraySession, path: str) -> XrayPeek | None:
         with self._view_lock:
-            return session.peek(RunContext(), path)
+            return session.peek(run, path)
 
     async def _text_route(self, request: Request, route: _TextRoute) -> Response:
         """Guard the request, read `?<query>=` and reply `{"id", ...}` with the fields the lookup finds."""
         refusal = await self._guard(request)
         if refusal is not None:
             return refusal
-        chosen = await self._session_of(request)
+        chosen = await self._session_of(RunContext(), request)
         if isinstance(chosen, JSONResponse):
             return chosen
         key = request.query_params.get(route.query)
@@ -399,29 +411,31 @@ class XrayServer:
 
     async def check(self, request: Request) -> Response:
         """Check one file and reply with its findings."""
-        target = await self._target(request)
+        run = RunContext(git_check_ignore())
+        target = await self._target(run, request)
         if isinstance(target, JSONResponse):
             return target
-        return await run_in_threadpool(self._check, target)
+        return await run_in_threadpool(self._check, run, target)
 
     def _check_path(self, path: str, run: RunContext) -> CheckRun | Refusal:
         return check_path(
             path,
             self._root,
-            lint=ServerLint(run.tier()),
+            lint=ServerLint(run.tier(), run.credential()),
             run=run,
             fetch=http_get,
             daemon=UnixDaemonSocket(),
             models=self._models,
         )
 
-    def _check(self, target: Path) -> JSONResponse:
+    def _check(self, run: RunContext, target: Path) -> JSONResponse:
         with self._work_lock:
-            run = RunContext()
             checked = self._check_path(str(target), run)
             if isinstance(checked, Refusal):
                 return _refused(400, checked.text)
-            found = file_findings(checked, target)
+            if checked.funnel_error is not None and checked.funnel_error.error == CREDENTIAL_NOT_SENT:
+                return _refused(400, checked.funnel_error.message)
+            found = file_findings(checked.result.findings, target, run.home().anchors(checked.scope.scan_root))
             key = self._key(target)
             with self._view_lock:
                 self._findings[key] = tally_of(found)
@@ -429,7 +443,7 @@ class XrayServer:
                 {
                     "path": str(target),
                     "findings": len(found),
-                    "lines": [finding_fields(f) for f in found],
+                    "lines": findings_fields(run, found),
                     "fix_command": f"ails check {shlex.quote(key)} --heal",
                 }
             )
@@ -451,36 +465,39 @@ class XrayServer:
     def _launch_outcome(self) -> tuple[XrayCheck, dict[str, FindingTally]]:
         """The launch check's state and the tally of every file it covers; a failed check is refused with its text,
         and neither the home folder nor a folder holding it is checked as a project."""
-        home = home_folder()
-        if home is not None and home.is_relative_to(self._root):
+        run = RunContext(git_check_ignore())
+        if resolved_home(run.home().user_home_spellings).is_relative_to(self._root):
             return XrayCheck("refused", HOME_SKIPPED), {}
         try:
-            run = RunContext()
-            refusal = server_gate("xray", partial(handshake, tier=run.tier(), fetch=http_get))
+            refusal = server_gate(
+                run.environment(),
+                "xray",
+                partial(handshake, tier=run.tier(), credential=run.credential(), fetch=http_get),
+            )
             if refusal is not None:
                 return XrayCheck("refused", refusal.text), {}
             checked = self._check_path(str(self._root), run)
             if isinstance(checked, Refusal):
                 return XrayCheck("refused", checked.text), {}
-            return XrayCheck("done", None), tallies_by_file(checked)
+            return XrayCheck("done", None), tallies_by_file(checked, run.home().anchors(checked.scope.scan_root))
         except Exception as err:  # pylint: disable=broad-exception-caught  # thread boundary: any failure lands as refused
             logger.warning("the launch check failed: %s", err)
             return XrayCheck("refused", str(err)), {}
 
     async def heal(self, request: Request) -> Response:
         """Heal one file and reply with the receipt."""
-        target = await self._target(request)
+        run = RunContext(git_check_ignore())
+        target = await self._target(run, request)
         if isinstance(target, JSONResponse):
             return target
-        return await run_in_threadpool(self._heal, target)
+        return await run_in_threadpool(self._heal, run, target)
 
-    def _heal(self, target: Path) -> JSONResponse:
+    def _heal(self, run: RunContext, target: Path) -> JSONResponse:
         with self._work_lock:
-            run = RunContext()
             outcome = heal_one(
                 str(target),
                 self._root,
-                lint=ServerLint(run.tier()),
+                lint=ServerLint(run.tier(), run.credential()),
                 environment_for=LocalProjectEnvironment,
                 run=run,
                 fetch=http_get,
@@ -561,40 +578,3 @@ def build_app(
             Middleware(mark_requests, requests=requests),
         ],
     )
-
-
-def serve(root: Path, session_file: Path, picked: SessionPick, *, open_page: bool, launch: str | None) -> None:
-    """Serve the page opening on `session_file` until interrupted, or until no request has come for
-    `AILS_XRAY_IDLE_S` seconds (30 minutes by default; 0 never stops); print its address and open it unless told
-    not to. The project's page record names this process while it serves."""
-    sock = bound_socket()
-    port = sock.getsockname()[1]
-    launch = launch or secrets.token_urlsafe(16)
-    requests = RequestClock()
-    app = build_app(
-        root,
-        session_file,
-        picked=picked,
-        token=secrets.token_urlsafe(32),
-        launch=launch,
-        port=port,
-        requests=requests,
-    )
-    server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
-    idle_s = parse_idle_timeout_env("AILS_XRAY_IDLE_S", _DEFAULT_IDLE_S)
-    url = f"http://{HOST}:{port}/"
-    recorded = False
-    try:
-        register_page(safe_resolve(root), port, launch)
-        recorded = True
-    except OSError as exc:
-        logger.warning("the x-ray page will not be reused by a later `ails xray` or agent call: %s", exc)
-    try:
-        stops = "" if idle_s is None else f"; it stops after {span(idle_s)} with no request"
-        typer.echo(f"{xray_line(session_file.stem, url, picked)}  (Ctrl-C to stop{stops})")
-        if open_page:
-            open_in_browser(url)
-        run_until_idle(server, sock, requests, idle_s)
-    finally:
-        if recorded:
-            forget_page(safe_resolve(root), launch)

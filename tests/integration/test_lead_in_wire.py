@@ -11,6 +11,8 @@ from pathlib import Path
 
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
+
 
 def _wire(tmp_path: Path, markdown: str) -> list[tuple[int, bool]]:
     """(line, carries `li`) for each atom the file sends."""
@@ -20,8 +22,9 @@ def _wire(tmp_path: Path, markdown: str) -> list[tuple[int, bool]]:
 
     f = tmp_path / "CLAUDE.md"
     f.write_text(markdown)
-    ruleset = map_ruleset([f], models=no_models(), root=tmp_path, cache_dir=None)
-    return [(a["line"], bool(a.get("li"))) for a in project_payload(ruleset, tmp_path)["atoms"]]
+    ruleset = map_ruleset(RunContext(), [f], models=no_models(), root=tmp_path, cache_dir=None)
+    sent = project_payload(ruleset, RunContext().home().anchors(tmp_path))
+    return [(a["line"], bool(a.get("li"))) for a in sent["atoms"]]
 
 
 @pytest.mark.integration

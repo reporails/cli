@@ -15,11 +15,11 @@ from typing import TYPE_CHECKING
 
 from rich.markup import escape as escape_markup
 
-from reporails_cli.core.discovery.walk import own_name_spellings
+from reporails_cli.core.discovery.walk import own_name_spellings, shown_path
 from reporails_cli.core.heal.apply import heal_withheld_for_run
 from reporails_cli.core.pipeline.assemble import with_exclusions
 from reporails_cli.core.platform.dto.pipeline import Refusal
-from reporails_cli.core.platform.dto.platform import CombinedResult
+from reporails_cli.core.platform.dto.platform import CombinedResult, Omissions
 from reporails_cli.core.platform.dto.targets import TargetReport
 from reporails_cli.formatters.github import escape_workflow_data
 from reporails_cli.formatters.text.not_evaluated import RUN_IN_ITS_PROJECT, unevaluated_target_lines
@@ -29,6 +29,7 @@ from reporails_cli.interfaces.cli.helpers import _print_no_instruction_files, co
 from reporails_cli.interfaces.cli.output_formats import MACHINE_READABLE_CHECK_FORMATS
 
 if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
     from reporails_cli.interfaces.cli.check_flow import CheckState
 
 
@@ -46,13 +47,16 @@ def _notify_heal_scope_skips(n_skipped: int, output_format: str) -> None:
     )
 
 
-def _emit_heal_withheld(output_format: str, *, funnel_error: object, tier: str | None, server_replied: bool) -> None:
+def _emit_heal_withheld(
+    run: RunContext, output_format: str, *, funnel_error: object, tier: str | None, server_replied: bool
+) -> None:
     """Emit why --heal wrote nothing, in the active output format; the diagnosis is still complete.
 
     Under json/github the diagnosis owns stdout, so the notice goes to stderr — stdout stays a
     single valid JSON object the consumer can parse.
     """
     code, message = heal_withheld_for_run(
+        run.has_api_key(),
         error=getattr(funnel_error, "error", None),
         tier=tier,
         funnel_tier=getattr(funnel_error, "tier", None),
@@ -64,19 +68,30 @@ def _emit_heal_withheld(output_format: str, *, funnel_error: object, tier: str |
     console.print(f"[yellow]{message}[/yellow]")
 
 
-def _emit_unlisted_file(file: Path, root: Path, run_folder: Path, output_format: str, agent: str) -> None:
-    """Say that a named file is checked outside any project listing, in the active output format.
+def _emit_unlisted_files(
+    run: RunContext, files: list[Path], root: Path, run_folder: Path, output_format: str, *, agent: str
+) -> None:
+    """Say, in one line, that the named files no agent loads are checked on their own, in the active output format.
 
-    A file whose project is the folder the command runs in is told which agent does not load it and
-    that it is checked as a referenced file; a file
-    of another project is told to run the check in that project's folder.
+    Files whose project is the folder the command runs in are told which agent does not load them and
+    that each is checked on its own, and scored unless the run is offline; files
+    of another project are told to run the check in that project's folder. One file is named, several are counted.
     Under json/github the diagnosis owns stdout, so the notice goes to stderr."""
-    if root == run_folder:
-        inside = [p for p in (file, *own_name_spellings(file)) if p.is_relative_to(root)]
-        shown = inside[0].relative_to(root).as_posix() if inside else str(file)
-        message = f"{shown} is not loaded by {agent or 'any agent'}; checked as a referenced file."
+    loader = run.rules().display_names([agent])[agent] if agent else "any agent in this project"
+    checked = "checked" if run.environment().offline else "checked and scored"
+    if root == run_folder and len(files) == 1:
+        spelling = next((p for p in own_name_spellings(files[0]) if p.is_relative_to(root)), files[0])
+        shown = shown_path(spelling, root)
+        message = f"{shown} is not loaded by {loader}; {checked} on its own, without cross-file findings."
+    elif root == run_folder:
+        message = (
+            f"{len(files)} named files are not loaded by {loader}; "
+            f"each is {checked} on its own, without cross-file findings."
+        )
+    elif len(files) == 1:
+        message = f"{files[0]} is not an instruction file in the project at {root}; {RUN_IN_ITS_PROJECT}."
     else:
-        message = f"{file} is not an instruction file in the project at {root}; {RUN_IN_ITS_PROJECT}."
+        message = f"{len(files)} named files are not instruction files in the project at {root}; {RUN_IN_ITS_PROJECT}."
     if output_format in MACHINE_READABLE_CHECK_FORMATS:
         print(message, file=sys.stderr)
         return
@@ -91,7 +106,9 @@ def _emit_target_report(state: CheckState) -> None:
     """
     if state.targets.output_format in MACHINE_READABLE_CHECK_FORMATS:
         return
-    lines = [n.text for n in state.targets.notices] + unevaluated_target_lines(state.targets.unevaluated)
+    unevaluated = state.targets.unevaluated
+    names = state.run.rules().display_names(t.agent for t in unevaluated if t.agent)
+    lines = [n.text for n in state.targets.notices] + unevaluated_target_lines(unevaluated, names)
     for line in lines:
         console.print(f"[yellow]{escape_markup(line)}[/yellow]", soft_wrap=True)
 
@@ -119,11 +136,13 @@ def _emit_heal_scope_refusal(output_format: str) -> None:
 
 def _emit_server_refusal(output_format: str, refusal: Refusal) -> None:
     """Emit the server's refusal to serve this run in the active output format."""
+    payload = json.dumps({"error": refusal.kind, "message": refusal.message})
     if output_format == "json":
-        print(json.dumps({"error": refusal.kind, "message": refusal.message}))
+        print(payload)
         return
     if output_format == "github":
         print(f"::error::{escape_workflow_data(refusal.message)}")
+        print(payload)
         return
     console.print(f"[red]\u2717[/red] {escape_markup(refusal.message)}")
 
@@ -158,6 +177,7 @@ def _emit_empty_run(state: CheckState) -> None:
             0.0,
             funnel_error=None,
             context=RenderContext(
+                run=state.run,
                 project_root=state.targets.target,
                 capability_paths=set(),
                 ascii_mode=state.inputs.ascii_mode,
@@ -171,7 +191,9 @@ def _emit_empty_run(state: CheckState) -> None:
         t == state.targets.target for t in state.targets.path_targets
     )
     others = state.scope.detected if whole_project and _agent_is_pinned(state) else None
-    _print_no_instruction_files(state.scope.effective_agent, console, others, create_hint=not _agent_has_files(state))
+    _print_no_instruction_files(
+        state.run, state.scope.effective_agent, console, others, create_hint=not _agent_has_files(state)
+    )
     _print_excluded_record(state)
 
 
@@ -186,4 +208,4 @@ def _print_excluded_record(state: CheckState) -> None:
     if not (dirs or files):
         return
 
-    render_excluded_line(with_exclusions(CombinedResult(), state.render.excluded), scored=False)
+    render_excluded_line(Omissions(excluded_dirs=dirs, excluded_files=files), scored=False)

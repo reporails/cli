@@ -16,7 +16,7 @@ runner = CliRunner()
 @pytest.fixture(autouse=True)
 def _model_fetch_step_passes(monkeypatch: pytest.MonkeyPatch) -> None:
     """The rules here use only mechanical checks, so no file is mapped and no model is read."""
-    monkeypatch.setattr("reporails_cli.interfaces.cli.check_support._ensure_model_or_exit", lambda: True)
+    monkeypatch.setattr("reporails_cli.interfaces.cli.check_support._ensure_model_or_exit", lambda _run: True)
 
 
 GOOD_CHECKS = "checks:\n- id: CORE.S.9998.size\n  type: mechanical\n  check: line_count\n  args: {max: 5}\n"

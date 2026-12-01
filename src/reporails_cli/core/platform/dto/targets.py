@@ -10,8 +10,12 @@ if TYPE_CHECKING:
     from reporails_cli.core.platform.dto.diagnostics import Notice
 
 NotEvaluatedReason = Literal[
-    "no_markdown", "not_markdown", "other_project", "unknown_capability", "excluded", "no_files"
+    "no_markdown", "not_markdown", "other_project", "other_agent", "unknown_capability", "excluded", "no_files"
 ]
+
+
+# The reasons that name a capability word (`@skills`) rather than a file or folder.
+CAPABILITY_REASONS: frozenset[NotEvaluatedReason] = frozenset({"unknown_capability", "no_files"})
 
 
 @dataclass(frozen=True)
@@ -20,6 +24,12 @@ class UnevaluatedTarget:
 
     target: str
     reason: NotEvaluatedReason
+    agent: str = ""  # the id of the agent that loads the file, for `other_agent`
+
+    @property
+    def kind(self) -> Literal["file", "capability"]:
+        """`capability` when `target` is a capability word, `file` when it is a file or folder path."""
+        return "capability" if self.reason in CAPABILITY_REASONS else "file"
 
 
 @dataclass(frozen=True)
@@ -28,6 +38,15 @@ class TargetReport:
 
     unevaluated: tuple[UnevaluatedTarget, ...] = ()
     notices: tuple[Notice, ...] = ()
+
+
+@dataclass(frozen=True)
+class TargetSelection:
+    """The resolved files and folders a set of targets names, and the files of them a capability target lists."""
+
+    files: frozenset[Path] = frozenset()
+    dirs: frozenset[Path] = frozenset()
+    listing: frozenset[Path] = frozenset()
 
 
 @dataclass(frozen=True)

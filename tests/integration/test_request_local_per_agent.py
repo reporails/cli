@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.interfaces.cli.main import app
 
 runner = CliRunner()
@@ -90,7 +91,7 @@ def test_auto_detected_run_counts_the_structural_rules_it_is_checked_against(
 
     project = _claude_and_cursor_project(tmp_path)
     _, required, _ = _check(project, monkeypatch)
-    ran = structural_rule_ids("claude") | structural_rule_ids("cursor")
+    ran = structural_rule_ids(RunContext(), "claude") | structural_rule_ids(RunContext(), "cursor")
     assert required == len(ran)
 
 
@@ -104,6 +105,6 @@ def test_explicit_agent_run_sends_what_the_agents_registry_defines(
 
     project = _claude_and_cursor_project(tmp_path)
     explicit, required, reported = _check(project, monkeypatch, "--agent", "claude")
-    expected = {r for r in reported if r in registry_rule_ids("claude")}
+    expected = {r for r in reported if r in registry_rule_ids(RunContext(), "claude")}
     assert {e.rule for e in explicit} == expected
-    assert required == len(structural_rule_ids("claude"))
+    assert required == len(structural_rule_ids(RunContext(), "claude"))

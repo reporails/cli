@@ -51,4 +51,4 @@ def test_aliases_stay_keyed_by_the_resolved_root(tmp_path: Path) -> None:
     real, link = _linked_project(tmp_path)
     run = RunContext()
     get_all_instruction_files(run, link)
-    assert get_file_aliases(run, real) == get_file_aliases(run, link)
+    assert get_file_aliases(run.aliases, real) == get_file_aliases(run.aliases, link)

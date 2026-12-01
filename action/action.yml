@@ -30,7 +30,7 @@ inputs:
     description: 'API key from reporails.com/account (create one for CI). Pass a secret, e.g. secrets.REPORAILS_API_KEY; the action exports it as AILS_API_KEY. Empty = anonymous tier.'
     default: ''
   server-url:
-    description: 'Override the diagnostic server URL. Defaults to production. Used for staging/dev deployments.'
+    description: 'Override the diagnostic server URL. Defaults to production. Used for staging/dev deployments. The api-key goes only to reporails'' own server or a server on the runner itself (localhost); with any other server-url and an api-key the step fails naming that address.'
     default: ''
 
 outputs:
@@ -47,17 +47,17 @@ outputs:
     description: 'Full JSON result'
     value: ${{ steps.check.outputs.result }}
   server-status:
-    description: 'Diagnostics server outcome for this run: "ok" or "server-unavailable" (rejected, timed out, or unreachable).'
+    description: 'Diagnostics server outcome for this run: "ok", "offline" (the run was made with --offline or AILS_OFFLINE=1; no score, and the min-score gate is skipped with a warning), "server-unavailable" (rejected, timed out, or unreachable) or "credential-not-sent" (the key may not go to the configured server address; nothing was sent and the step fails naming the address).'
     value: ${{ steps.check.outputs.server-status }}
   server-error:
-    description: 'Reason token when server-status is "server-unavailable" (e.g. rate_limit_exceeded, timeout, network_error). Empty otherwise.'
+    description: 'Reason token when server-status is "server-unavailable" (e.g. rate_limit_exceeded, timeout, network_error) or "credential-not-sent" (credential_not_sent). Empty otherwise.'
     value: ${{ steps.check.outputs.server-error }}
 
 runs:
   using: 'composite'
   steps:
     - name: Set up Python
-      uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: '3.12'
 
@@ -87,18 +87,19 @@ runs:
       run: |
         python - >> "$GITHUB_OUTPUT" << 'PY'
         try:
-            from reporails_cli.core.mapper.model_fetch import MODEL_VERSION, cache_models_dir
+            from reporails_cli.core.mapper.model_manifest import MODEL_VERSION, cache_models_dir
+            from reporails_cli.core.platform.config.run_context import RunContext
         except ImportError:
             pass
         else:
             print(f"version={MODEL_VERSION}")
-            print(f"dir={cache_models_dir()}")
+            print(f"dir={cache_models_dir(RunContext().home().cache_dir)}")
         PY
 
     - name: Restore reporails model
       id: model-cache
       if: steps.model.outputs.dir != ''
-      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.model.outputs.dir }}
         key: reporails-model-${{ runner.os }}-${{ steps.model.outputs.version }}
@@ -111,7 +112,7 @@ runs:
     # the prefix restore-key keeps the cache warm on every run in between. The
     # model is cached separately above, so an instruction edit never re-saves it.
     - name: Cache reporails analysis
-      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ~/.reporails/cache/*
@@ -194,11 +195,11 @@ runs:
       if: ${{ !cancelled() && steps.model.outputs.dir != '' && steps.model-cache.outputs.cache-hit != 'true' }}
       shell: bash
       run: |
-        python -c "from reporails_cli.core.mapper.model_fetch import cache_models_dir, models_present; print('ready=' + str(models_present(cache_models_dir())).lower())" >> "$GITHUB_OUTPUT"
+        python -c "from reporails_cli.core.mapper.model_manifest import cache_models_dir, models_present; from reporails_cli.core.platform.config.run_context import RunContext; print('ready=' + str(models_present(cache_models_dir(RunContext().home().cache_dir))).lower())" >> "$GITHUB_OUTPUT"
 
     - name: Save reporails model
       if: ${{ !cancelled() && steps.model-ready.outputs.ready == 'true' }}
-      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.model.outputs.dir }}
         key: ${{ steps.model-cache.outputs.cache-primary-key }}
@@ -212,31 +213,7 @@ runs:
         SERVER_ERROR: ${{ steps.check.outputs.server-error }}
         CONTENT_SKIPPED: ${{ steps.check.outputs.content-skipped }}
         INPUT_MIN_SCORE: ${{ inputs.min-score }}
-      run: |
-        python3 -c "
-        import os
-        import sys
-        raw = os.environ.get('SCORE', '').strip()
-        server_status = os.environ.get('SERVER_STATUS', '').strip()
-        server_error = os.environ.get('SERVER_ERROR', '').strip()
-        if os.environ.get('CONTENT_SKIPPED', '').strip() == 'true':
-            print('::error::Quality gate cannot run: content checks were skipped (no model)')
-            sys.exit(1)
-        if not raw:
-            if server_status == 'server-unavailable':
-                token = server_error or 'unknown'
-                print(f'::error::Quality gate cannot run: diagnostics server unavailable ({token})')
-                sys.exit(1)
-            print('::warning::No quality score available (offline run) — skipping min-score gate')
-            sys.exit(0)
-        score = float(raw)
-        threshold = float(os.environ['INPUT_MIN_SCORE'])
-        if score < threshold:
-            print(f'::error::Quality {score:.1f} is below minimum threshold {threshold:.1f}')
-            sys.exit(1)
-        else:
-            print(f'Quality {score:.1f} meets minimum threshold {threshold:.1f}')
-        "
+      run: python3 "$GITHUB_ACTION_PATH/min_score_gate.py"
 
     - name: Write step summary
       if: always()

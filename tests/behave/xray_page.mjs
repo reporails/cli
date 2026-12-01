@@ -497,6 +497,10 @@ if (mode === 'p4stations' && ready) {
   out.pinned = await page.ev(`(document.querySelector('.fbanner b') || {}).textContent || null`);
 }
 
+if (mode === 'snodes' && ready) {
+  out.snodes = await page.ev(`[...document.querySelectorAll('.snode')].map(n => ({ text: (n.querySelector('.ss') || {}).textContent, ss: (() => { const e = n.querySelector('.ss'), r = document.createRange(); r.selectNodeContents(e); return Math.min(r.getBoundingClientRect().right, e.getBoundingClientRect().left + e.scrollWidth); })(), card: n.getBoundingClientRect().right }))`);
+}
+
 if (mode === 'p4pills' && ready) {
   const pills = () => page.ev(`[...document.querySelectorAll('.pill-arch')].map(e => e.textContent)`);
   out.none = await pills();

@@ -18,18 +18,22 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.discovery.file_aliases import has_same_text
 from reporails_cli.core.discovery.project_root import resolve_project_root
 from reporails_cli.core.discovery.walk import list_dir, safe_resolve
-from reporails_cli.core.platform.config.claude_settings import (
+from reporails_cli.core.platform.dto.claude_modes import (
     MODE_CLAUDE_MD_AND_AGENTS_MD,
     MODE_CLAUDE_MD_OR_AGENTS_MD,
     MODES_WITHOUT_AGENTS_MD,
     MODES_WITHOUT_LAUNCH_INSTRUCTIONS,
-    claude_instruction_files_mode,
+    ClaudeInstructionMode,
 )
 from reporails_cli.core.platform.dto.discovery import AgentsMdReads, AliasFile, SkippedFile, SkipReason
+
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
 
 _AGENTS_MD = "agents.md"
 _CLAUDE_FAMILY = ("claude.md", "claude.local.md")
@@ -60,14 +64,14 @@ def _claude_file_folder(claude_file: Path) -> Path:
     return parent.parent if parent.name.lower() == ".claude" else parent
 
 
-def _user_claude_md() -> Path:
-    return safe_resolve(Path.home() / ".claude" / "CLAUDE.md")
+def _user_claude_md(user_home: Path) -> Path:
+    return safe_resolve(user_home / ".claude" / "CLAUDE.md")
 
 
-def claude_file_at_or_above(root: Path) -> Path | None:
+def claude_file_at_or_above(user_file: Path, root: Path) -> Path | None:
     """The `CLAUDE.md`, `.claude/CLAUDE.md` or `CLAUDE.local.md` nearest `root`, looking in `root`
-    and then each directory above it, other than the user's own `~/.claude/CLAUDE.md`; None when there is none."""
-    user_file = _user_claude_md()
+    and then each directory above it, other than `user_file`, the user's own `~/.claude/CLAUDE.md`; None when there
+    is none."""
     start = safe_resolve(root)
     for directory in (start, *start.parents):
         found = _claude_file_in(directory, user_file)
@@ -90,7 +94,9 @@ def _loads_at_session_start(path: Path, root: Path) -> bool:
     return path.parent in (root, root / ".claude")
 
 
-def claude_agents_md_reads(found: list[Path], target: Path, read: Mapping[Path, str] | None = None) -> AgentsMdReads:
+def claude_agents_md_reads(
+    run: RunContext, found: list[Path], target: Path, read: Mapping[Path, str] | None = None
+) -> AgentsMdReads:
     """Split the `AGENTS.md` files among `found` into those Claude Code loads for a session in
     `target` and those it skips, each skipped file with its reason. A skipped file that is the same
     file as, or holds exactly the text of, a `CLAUDE.md`-family file among `read` (the instruction
@@ -99,12 +105,12 @@ def claude_agents_md_reads(found: list[Path], target: Path, read: Mapping[Path, 
     if not found:
         return AgentsMdReads([], [], "", [])
     root = resolve_project_root(target)
-    mode = claude_instruction_files_mode(root)
+    mode = run.claude().claude_instruction_files_mode(root)
     kept: list[Path] = []
     skipped: list[SkippedFile] = []
     aliases: list[AliasFile] = []
-    claude_above = claude_file_at_or_above(root) if mode == MODE_CLAUDE_MD_OR_AGENTS_MD else None
-    user_file = _user_claude_md()
+    user_file = _user_claude_md(run.home().user_home)
+    claude_above = claude_file_at_or_above(user_file, root) if mode == MODE_CLAUDE_MD_OR_AGENTS_MD else None
     claude_files = {} if mode in MODES_WITHOUT_LAUNCH_INSTRUCTIONS else _claude_files_by_identity(read or {}, root)
     for path in found:
         skip = _skip_reason(path, root, mode, claude_above=claude_above, user_file=user_file)
@@ -176,7 +182,7 @@ def _in_agents_dir(path: Path, root: Path) -> bool:
 
 
 def _skip_reason(
-    path: Path, root: Path, mode: str, *, claude_above: Path | None, user_file: Path
+    path: Path, root: Path, mode: ClaudeInstructionMode, *, claude_above: Path | None, user_file: Path
 ) -> tuple[SkipReason, Path | None] | None:
     """Why Claude Code skips `path` and the `CLAUDE.md`-family file that made it, None when it loads it."""
     if _never_read(path, root):
@@ -193,13 +199,13 @@ def _skip_reason(
     return None if beside is None else ("subdir_has_claude_md", beside)
 
 
-def claude_agents_md_files(found: list[Path], target: Path) -> list[Path]:
+def claude_agents_md_files(run: RunContext, found: list[Path], target: Path) -> list[Path]:
     """The `AGENTS.md` files among `found` that Claude Code loads for a session in `target`."""
-    return claude_agents_md_reads(found, target).kept
+    return claude_agents_md_reads(run, found, target).kept
 
 
 # (agent, file type) -> the files among a discovered list that the agent really reads.
-_GATES: dict[tuple[str, str], Callable[[list[Path], Path], list[Path]]] = {
+_GATES: dict[tuple[str, str], Callable[[RunContext, list[Path], Path], list[Path]]] = {
     ("claude", "agents_md"): claude_agents_md_files,
     ("claude", "nested_context"): claude_agents_md_files,
 }
@@ -213,10 +219,10 @@ def gated_file_types(agent_id: str) -> tuple[str, ...]:
     return tuple(file_type for agent, file_type in _GATES if agent == agent_id)
 
 
-def apply_read_gate(agent_id: str, file_type: str, found: list[Path], target: Path) -> list[Path]:
+def apply_read_gate(run: RunContext, agent_id: str, file_type: str, found: list[Path], target: Path) -> list[Path]:
     """`found`, narrowed to the files `agent_id` reads for `file_type` in a session at `target`."""
     gate = _GATES.get((agent_id, file_type))
-    return found if gate is None else gate(found, target)
+    return found if gate is None else gate(run, found, target)
 
 
 def reads_as_fallback(agent_id: str, path: Path) -> bool:

@@ -4,14 +4,14 @@ instructions rows and tool listings name and which tools the agent called."""
 from __future__ import annotations
 
 from collections.abc import Sequence
-from pathlib import Path
 
 from reporails_cli.core.eventbus.adapters.claude_calls import mcp_server
 from reporails_cli.core.platform.dto.events import EventRecord, HarnessEntry
 from reporails_cli.core.platform.dto.mcp import McpDeclaration, McpSeen
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.dto.xray_build import Frame
 from reporails_cli.core.platform.dto.xray_sources import McpDetail, McpState, SourceEntry
-from reporails_cli.core.platform.utils.utils import relative_wire_path
+from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.core.xray.derive import tokens_of
 
 PLUGIN_SERVER_PREFIX = "plugin:"
@@ -106,11 +106,11 @@ def mcp_sources(records: Sequence[EventRecord], frame: Frame) -> list[SourceEntr
     off = {mcp_slug(entry): entry for entry in frame.mcp_off}
     slugs = [*declared, *(slug for slug in seen if slug not in declared)]
     slugs += [slug for slug, entry in off.items() if slug not in slugs and _off_only(slug, entry) is not None]
-    return [_source(slug, seen.get(slug), declared.get(slug), off.get(slug), frame.root) for slug in slugs]
+    return [_source(slug, seen.get(slug), declared.get(slug), off.get(slug), anchors=frame.anchors) for slug in slugs]
 
 
 def _source(
-    slug: str, seen: McpSeen | None, declaration: McpDeclaration | None, off: str | None, root: Path
+    slug: str, seen: McpSeen | None, declaration: McpDeclaration | None, off: str | None, *, anchors: PathAnchors
 ) -> SourceEntry:
     plugin = declaration.plugin if declaration is not None else None
     name = declaration.name if declaration is not None else seen.name if seen and seen.name else slug
@@ -121,7 +121,7 @@ def _source(
     detail = McpDetail(
         plugin,
         declaration.scope if declaration is not None else None,
-        relative_wire_path(declaration.file, root) if declaration is not None else None,
+        path_key(declaration.file, anchors) if declaration is not None else None,
         _state(seen, off=off is not None),
     )
     size = seen.tokens if seen is not None else None

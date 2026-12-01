@@ -29,9 +29,9 @@ jobs:
         os: [ubuntu-latest, windows-latest]
         python-version: ["3.12", "3.13"]
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.4"
 
@@ -92,9 +92,9 @@ jobs:
     name: Model-backed integration tests (ubuntu-latest)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.4"
 
@@ -102,19 +102,19 @@ jobs:
         run: uv sync --locked --python 3.13
 
       - name: Restore the model cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.reporails/cache/models
           key: ails-model-${{ runner.os }}-${{ hashFiles('src/reporails_cli/core/mapper/model_manifest.py') }}
 
       - name: Fetch the model (cache miss)
-        run: uv run python -c "from reporails_cli.core.mapper.model_fetch import ensure_models_present; from reporails_cli.core.platform.adapters.http_get import http_get; print(ensure_models_present(http_get))"
+        run: uv run python -c "from reporails_cli.core.mapper.model_fetch import ensure_models_present; from reporails_cli.core.platform.adapters.http_get import http_get; from reporails_cli.core.platform.config.run_context import RunContext; print(ensure_models_present(http_get, RunContext()))"
 
       - name: Require the model on disk and serve it to the test suite
         run: |
-          uv run python -c "from reporails_cli.core.mapper.model_fetch import cache_models_dir, models_present; import sys; d = cache_models_dir(); print(d); sys.exit(0 if models_present(d) else 'FAIL: the model is not on disk after the fetch')"
+          uv run python -c "from reporails_cli.core.mapper.model_manifest import cache_models_dir, models_present; from reporails_cli.core.platform.config.run_context import RunContext; import sys; d = cache_models_dir(RunContext().home().cache_dir); print(d); sys.exit(0 if models_present(d) else 'FAIL: the model is not on disk after the fetch')"
           # tests/conftest.py looks for the model in the in-tree folder only: point that folder at the fetched copy.
-          ln -s "$(uv run python -c 'from reporails_cli.core.mapper.model_fetch import cache_models_dir; print(cache_models_dir())')" src/reporails_cli/bundled/models
+          ln -s "$(uv run python -c 'from reporails_cli.core.mapper.model_manifest import cache_models_dir; from reporails_cli.core.platform.config.run_context import RunContext; print(cache_models_dir(RunContext().home().cache_dir))')" src/reporails_cli/bundled/models
 
       - name: Model-backed integration tests
         run: uv run pytest tests/integration -m "requires_model and not slow" -q

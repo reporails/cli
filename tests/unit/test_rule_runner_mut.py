@@ -90,7 +90,7 @@ def test_has_deterministic_true() -> None:
     """
     assert (
         _has_deterministic_checks(
-            _rule(checks=[Check.model_validate({"id": "c", "type": "deterministic", "pattern-regex": "x"})])
+            _rule(checks=[Check.model_validate({"id": "CORE.X.0001.c", "type": "deterministic", "pattern-regex": "x"})])
         )
         is True
     )
@@ -176,23 +176,32 @@ def test_mechanical_check_runs_in_a_local_rule_of_any_type(tmp_path: Path, monke
     """
     main = tmp_path / "CLAUDE.md"
     main.write_text("one\ntwo\nthree\n", encoding="utf-8")
-    one_line = Check(id="c", type="mechanical", check="line_count", args={"max": 1})
     rules = {
-        rule_id: _rule(id=rule_id, type=rule_type, execution=execution, match=FileMatch(type="main"), checks=[one_line])
+        rule_id: _rule(
+            id=rule_id,
+            type=rule_type,
+            execution=execution,
+            match=FileMatch(type="main"),
+            checks=[
+                Check(
+                    id=f"{rule_id.replace(':', '.')}.one_line", type="mechanical", check="line_count", args={"max": 1}
+                )
+            ],
+        )
         for rule_id, rule_type, execution in (
             ("CORE:X:0001", RuleType.DETERMINISTIC, Execution.LOCAL),
             ("CORE:X:0002", RuleType.MECHANICAL, Execution.LOCAL),
             ("CORE:X:0003", RuleType.MECHANICAL, Execution.SERVER),
         )
     }
-    monkeypatch.setattr(f"{_RR}.load_rules", lambda **k: rules)
+    monkeypatch.setattr(f"{_RR}.load_rules", lambda _run, **k: rules)
 
     findings = run_m_probes(
         RunContext(),
         tmp_path,
         [main],
         agent="claude",
-        exclusions=load_run_exclusions(RunContext(), tmp_path),
+        exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
     )
 
     assert sorted((f.rule, f.file) for f in findings) == [("CORE:X:0001", "CLAUDE.md"), ("CORE:X:0002", "CLAUDE.md")]
@@ -215,7 +224,7 @@ def test_collect_mechanical_preserves_check_id(tmp_path: Path, monkeypatch: pyte
     )
     monkeypatch.setattr(f"{_RR}.run_mechanical_checks", lambda *a, **k: [viol])
 
-    findings = _collect_mechanical_findings({}, tmp_path, [], exclusions=no_exclusions(tmp_path))
+    findings = _collect_mechanical_findings(RunContext(), {}, tmp_path, [], exclusions=no_exclusions(tmp_path))
     assert len(findings) == 1
     assert findings[0].check_id == "CHK1"
     assert findings[0].file == "a.md"
@@ -246,6 +255,8 @@ def test_deterministic_type_rule_with_mechanical_checks_still_runs(
         [tmp_path / "a.md"],
         [],
         thresholds={},
+        git_ignored=None,
+        expand_user=RunContext().expand_user,
     )
     assert sentinel in out
 
@@ -270,7 +281,10 @@ class TestRunMProbesScopedDefault:
         rules_hit = {
             f.rule
             for f in run_m_probes(
-                RunContext(), level1_project, files, exclusions=load_run_exclusions(RunContext(), level1_project)
+                RunContext(),
+                level1_project,
+                files,
+                exclusions=load_run_exclusions(RunContext().project_config(level1_project), level1_project),
             )
         }
         assert "CORE:S:0010" in rules_hit
@@ -284,11 +298,13 @@ def test_run_m_probes_stops_on_an_unreadable_config(tmp_path: Path, monkeypatch:
     (tmp_path / ".ails").mkdir()
     (tmp_path / ".ails" / "config.yml").write_text("- not a mapping\n")
 
-    monkeypatch.setattr(f"{_RR}.load_rules", lambda **k: {})
+    monkeypatch.setattr(f"{_RR}.load_rules", lambda _run, **k: {})
     monkeypatch.setattr(f"{_RR}.load_file_types", lambda _a, **_kw: {})
 
     with pytest.raises(ConfigUnreadableError, match="config"):
-        run_m_probes(RunContext(), tmp_path, [], exclusions=load_run_exclusions(RunContext(), tmp_path))
+        run_m_probes(
+            RunContext(), tmp_path, [], exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
+        )
 
 
 # --- run_content_quality_checks (L241 agent default, L247 config fallback) --
@@ -309,9 +325,9 @@ def test_content_quality_agent_defaults_to_generic(tmp_path: Path, monkeypatch: 
     the empty string through instead of the generic default).
     """
     captured: dict[str, object] = {}
-    monkeypatch.setattr(f"{_RR}.load_rules", lambda **k: {})
+    monkeypatch.setattr(f"{_RR}.load_rules", lambda _run, **k: {})
     monkeypatch.setattr(f"{_RR}.run_content_checks", lambda *a, **k: [])
-    monkeypatch.setattr(f"{_RR}.load_file_types", lambda a, **_kw: captured.__setitem__("agent", a) or {})
+    monkeypatch.setattr(f"{_RR}.load_file_types", lambda _documents, a, **_kw: captured.__setitem__("agent", a) or {})
     monkeypatch.setattr(f"{_RR}.classify_files", lambda *a, **k: [])
 
     run_content_quality_checks(RunContext(), _ruleset_map(), tmp_path, instruction_files=[tmp_path / "a.md"], agent="")
@@ -326,7 +342,7 @@ def test_content_quality_stops_on_an_unreadable_config(tmp_path: Path, monkeypat
     (tmp_path / ".ails").mkdir()
     (tmp_path / ".ails" / "config.yml").write_text("- not a mapping\n")
 
-    monkeypatch.setattr(f"{_RR}.load_rules", lambda **k: {})
+    monkeypatch.setattr(f"{_RR}.load_rules", lambda _run, **k: {})
     monkeypatch.setattr(f"{_RR}.run_content_checks", lambda *a, **k: [])
     monkeypatch.setattr(f"{_RR}.load_file_types", lambda _a, **_kw: {})
 

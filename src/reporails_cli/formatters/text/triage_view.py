@@ -18,9 +18,12 @@ from pathlib import Path, PurePosixPath
 from rich.console import Console
 
 from reporails_cli.core.lint.client_checks import PACKED_SENTENCE_RULE
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import SEVERITY_RANK, FindingItem, FindingSeverity, Hint
+from reporails_cli.core.platform.dto.discovery import AgentSurfaceTables
 from reporails_cli.core.platform.dto.ruleset import Atom, RulesetMap
-from reporails_cli.core.platform.runtime.merger import normalize_finding_path
+from reporails_cli.core.platform.dto.run import PathAnchors
+from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.formatters.text.display_constants import (
     AGG_ORDER,
     AGGREGATE_LABELS,
@@ -46,22 +49,33 @@ console = Console()
 
 
 @dataclass(frozen=True)
+class FileIndex:
+    """Per-file lookups a card reads: Pro hints, alias files, token regime and atoms."""
+
+    hints_by_file: dict[str, list[Hint]] = field(default_factory=dict)
+    aliases_by_file: dict[str, list[str]] = field(default_factory=dict)
+    regime_by_file: dict[str, Regime] = field(default_factory=dict)
+    atoms_by_path: dict[str, list[Atom]] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class CardContext:
     """Per-run rendering inputs threaded into each file card."""
 
     sev_icons: dict[str, str]
     verbose: bool
-    project_root: Path = field(default_factory=Path.cwd)
+    run: RunContext = field(kw_only=True)
+    surface_tables: AgentSurfaceTables = field(kw_only=True)
+    anchors: PathAnchors
     ruleset_map: RulesetMap | None = None
-    hints_by_file: dict[str, list[Hint]] = field(default_factory=dict)
-    aliases_by_file: dict[str, list[str]] = field(default_factory=dict)
-    regime_by_file: dict[str, Regime] = field(default_factory=dict)
-    atoms_by_path: dict[str, list[Atom]] = field(default_factory=dict)
+    index: FileIndex = field(default_factory=FileIndex)
     skill_of: dict[str, str] | None = None
     element_of: Callable[[str], Element] | None = None
     partners_of: Callable[[str], list[str]] | None = None
     # Scanned item count per surface label, as the Summary's surface rows state it.
     scanned_items: dict[str, int] = field(default_factory=dict)
+    # Every file the report lists, so two files never print under one label.
+    listed_files: frozenset[str] = frozenset()
 
 
 # ── Inline hints ──────────────────────────────────────────────────────
@@ -108,9 +122,11 @@ def _packed_children(findings: list[FindingItem]) -> dict[int, list[FindingItem]
 
 
 def _print_nested(
+    run: RunContext,
     children: Sequence[tuple[str, str, str, int]],
     sev_icons: dict[str, str],
     border: str,
+    *,
     msg_width: int,
 ) -> None:
     """Print `(severity, message, rule, count)` rows indented beneath their sentence's row."""
@@ -119,7 +135,7 @@ def _print_nested(
         suffix = f" (\u00d7{count})" if count > 1 else ""
         text = truncate(f"{msg}{suffix}", msg_width - _NEST_INDENT).replace("[", "\\[")
         console.print(
-            f"  [dim]{border}[/dim]   {pad}{sev_icons.get(sev, ' ')} {text}  [dim]{linked_rule_id(rule)}[/dim]"
+            f"  [dim]{border}[/dim]   {pad}{sev_icons.get(sev, ' ')} {text}  [dim]{linked_rule_id(run, rule)}[/dim]"
         )
 
 
@@ -142,10 +158,12 @@ def _line_cell(line: int) -> str:
 
 
 def _render_structural_findings(
+    run: RunContext,
     structural: list[FindingItem],
     sev_icons: dict[str, str],
     verbose: bool,
     border: str,
+    *,
     msg_width: int,
 ) -> None:
     """Render structural (non-aggregate) findings in a file card."""
@@ -155,15 +173,29 @@ def _render_structural_findings(
         icon = sev_icons.get(f.severity, " ")
         raw = f.message or ""
         msg = truncate(raw, msg_width).replace("[", "\\[")
-        rule_id = linked_rule_id(f.rule)
+        rule_id = linked_rule_id(run, f.rule)
         console.print(f"  [dim]{border}[/dim]   {icon} {_line_cell(f.line)}{msg}  [dim]{rule_id}[/dim]")
     if len(structural) > limit:
         console.print(f"  [dim]{border}     ... and {len(structural) - limit} more[/dim]")
 
 
+def _count_quality(findings: list[FindingItem]) -> dict[tuple[int, str, str], int]:
+    """Aggregate-rule findings ordered by line and rule, each `(line, message, rule)` with its repeat count."""
+    quality_findings = [f for f in findings if f.rule in AGGREGATE_RULES]
+    quality_findings.sort(key=lambda f: (f.line, f.rule))
+    counts: dict[tuple[int, str, str], int] = {}
+    for f in quality_findings:
+        msg = f.message or AGGREGATE_LABELS.get(f.rule, f.rule)
+        key = (f.line, msg, f.rule)
+        counts[key] = counts.get(key, 0) + 1
+    return counts
+
+
 def _render_quality_verbose(
+    run: RunContext,
     findings: list[FindingItem],
     border: str,
+    *,
     msg_width: int,
     nested: dict[int, list[FindingItem]] | None = None,
     sev_icons: dict[str, str] | None = None,
@@ -173,21 +205,14 @@ def _render_quality_verbose(
     The findings in `nested` (by line) print indented beneath their line's packed-sentence row.
     """
     nested = dict(nested or {})
-    quality_findings = [f for f in findings if f.rule in AGGREGATE_RULES]
-    quality_findings.sort(key=lambda f: (f.line, f.rule))
-    seen_q: dict[tuple[int, str, str], int] = {}
-    for f in quality_findings:
-        msg = f.message or AGGREGATE_LABELS.get(f.rule, f.rule)
-        key = (f.line, msg, f.rule)
-        seen_q[key] = seen_q.get(key, 0) + 1
-    for (line, msg, rule), count in seen_q.items():
+    for (line, msg, rule), count in _count_quality(findings).items():
         line_ref = _line_cell(line)
         suffix = f" ({count}\u00d7)" if count > 1 else ""
         console.print(
-            f"  [dim]{border}     {line_ref}{truncate(f'{msg}{suffix}', msg_width)}  {linked_rule_id(rule)}[/dim]"
+            f"  [dim]{border}     {line_ref}{truncate(f'{msg}{suffix}', msg_width)}  {linked_rule_id(run, rule)}[/dim]"
         )
         if rule == PACKED_SENTENCE_RULE and nested.get(line):
-            _print_nested(_group_plain(nested.pop(line)), sev_icons or {}, border, msg_width)
+            _print_nested(run, _group_plain(nested.pop(line)), sev_icons or {}, border, msg_width=msg_width)
 
 
 def _render_quality_compact(
@@ -283,9 +308,11 @@ def _triaged_entries(shown: tuple[TriageFinding, ...]) -> list[_RowEntry | _Pack
 
 
 def _print_row(
+    run: RunContext,
     row: tuple[str, str, str, int],
     sev_icons: dict[str, str],
     border: str,
+    *,
     msg_width: int,
     line_ref: str = "",
 ) -> None:
@@ -294,11 +321,12 @@ def _print_row(
     suffix = f" (\u00d7{count})" if count > 1 else ""
     text = truncate(f"{msg}{suffix}", msg_width - len(line_ref)).replace("[", "\\[")
     console.print(
-        f"  [dim]{border}[/dim]   {sev_icons.get(sev, ' ')} {line_ref}{text}  [dim]{linked_rule_id(rule)}[/dim]"
+        f"  [dim]{border}[/dim]   {sev_icons.get(sev, ' ')} {line_ref}{text}  [dim]{linked_rule_id(run, rule)}[/dim]"
     )
 
 
 def _render_triaged(
+    run: RunContext,
     findings: list[FindingItem],
     sev_icons: dict[str, str],
     border: str,
@@ -308,13 +336,13 @@ def _render_triaged(
     result = triage(findings, verbose=False)
     for entry in _triaged_entries(result.shown):
         if isinstance(entry, _RowEntry):
-            _print_row(entry.row, sev_icons, border, msg_width)
+            _print_row(run, entry.row, sev_icons, border, msg_width=msg_width)
             continue
         head = entry.head
         message = head.finding.message or AGGREGATE_LABELS.get(PACKED_SENTENCE_RULE, PACKED_SENTENCE_RULE)
         row = (head.display_severity, message, PACKED_SENTENCE_RULE, 1)
-        _print_row(row, sev_icons, border, msg_width, f"L{head.finding.line} ")
-        _print_nested(_group_shown(entry.children), sev_icons, border, msg_width)
+        _print_row(run, row, sev_icons, border, msg_width=msg_width, line_ref=f"L{head.finding.line} ")
+        _print_nested(run, _group_shown(entry.children), sev_icons, border, msg_width=msg_width)
     if result.collapsed:
         n = len(result.collapsed)
         console.print(f"  [dim]{border}     ◦ +{n} more · -v to list[/dim]")
@@ -323,9 +351,9 @@ def _render_triaged(
 _FILE_OVERLAP_RULE = "CORE:C:0044"
 
 
-def _is_file_overlap(f: FindingItem) -> bool:
-    """Whether a finding is the file-pair topic overlap: it concerns the whole file, whatever line it is pinned to."""
-    return bool(f.rule == _FILE_OVERLAP_RULE)
+def _is_file_overlap(rule: str) -> bool:
+    """Whether a rule is the file-pair topic overlap: it concerns the whole file, whatever line it is pinned to."""
+    return rule == _FILE_OVERLAP_RULE
 
 
 def _overlap_partner(full: str, filepath: str, element_of: Callable[[str], Element]) -> Element:
@@ -344,17 +372,17 @@ def _overlap_partners(
     element_of: Callable[[str], Element],
     filepath: str,
     partners_of: Callable[[str], list[str]] | None,
-    project_root: Path,
+    *,
+    anchors: PathAnchors,
 ) -> dict[Element, int | None]:
     """Each partner element the overlap findings name, with the highest share any of them gives it.
 
     The partner file comes from the finding itself; with none named, from the reply's cross-file rows."""
 
-    root = project_root
     best: dict[Element, int | None] = {}
     for f in findings:
         if f.partner_file:
-            partner = _overlap_partner(normalize_finding_path(f.partner_file, root), filepath, element_of)
+            partner = _overlap_partner(path_key(f.partner_file, anchors), filepath, element_of)
             old, pct = best.get(partner), f.overlap_pct
             best[partner] = pct if old is None else (old if pct is None else max(old, pct))
     if not best:
@@ -371,15 +399,14 @@ def _render_file_overlaps(findings: list[FindingItem], border: str, ctx: CardCon
     reply's cross-file rows and read `overlaps with <partner>`."""
     if not findings:
         return
-    element_of = ctx.element_of or element_namer(None, None)
-    best = _overlap_partners(findings, element_of, filepath, ctx.partners_of, ctx.project_root)
+    element_of = ctx.element_of or element_namer(None, ctx.anchors, None)
+    best = _overlap_partners(findings, element_of, filepath, ctx.partners_of, anchors=ctx.anchors)
     label = element_labels(best)
     ranked = sorted(best.items(), key=lambda kv: (-1 if kv[1] is None else -kv[1], label[kv[0].key]))
     texts = [f"overlaps {f'{pct}% ' if pct is not None else ''}with {label[e.key]}" for e, pct in ranked]
+    rule_cell = linked_rule_id(ctx.run, _FILE_OVERLAP_RULE)
     for text in texts or ["overlaps another file"]:
-        console.print(
-            f"  [dim]{border}     {text.replace('[', chr(92) + '[')}  {linked_rule_id(_FILE_OVERLAP_RULE)}[/dim]"
-        )
+        console.print(f"  [dim]{border}     {text.replace('[', chr(92) + '[')}  {rule_cell}[/dim]")
 
 
 def _render_card_body(
@@ -388,14 +415,21 @@ def _render_card_body(
     """Render the finding body: triaged when the file's token asks for it and a finding is graded, else neutral."""
     sev_icons, verbose = ctx.sev_icons, ctx.verbose
     if not verbose and is_triaged(findings, regime):
-        _render_triaged(findings, sev_icons, border, msg_width)
+        _render_triaged(ctx.run, findings, sev_icons, border, msg_width)
         return
     nested = _packed_children(findings) if verbose else {}
     nested_ids = {id(f) for fs in nested.values() for f in fs}
     structural = [f for f in findings if f.rule not in AGGREGATE_RULES and id(f) not in nested_ids]
-    _render_structural_findings(structural, sev_icons, verbose, border, msg_width)
+    _render_structural_findings(ctx.run, structural, sev_icons, verbose, border, msg_width=msg_width)
     if verbose:
-        _render_quality_verbose([f for f in findings if id(f) not in nested_ids], border, msg_width, nested, sev_icons)
+        _render_quality_verbose(
+            ctx.run,
+            [f for f in findings if id(f) not in nested_ids],
+            border,
+            msg_width=msg_width,
+            nested=nested,
+            sev_icons=sev_icons,
+        )
     else:
         quality_counts: Counter[str] = Counter(aggregate_key(f) for f in findings if f.rule in AGGREGATE_RULES)
         _render_quality_compact(quality_counts, border, msg_width + 35)
@@ -432,15 +466,15 @@ def _format_alias_suffix(canonical: str, aliases: list[str]) -> str:
 def _card_name(filepath: str, ctx: CardContext) -> str:
     """The file's name on its card: skill-relative inside a skill folder, with its alias suffix."""
     skill_of = ctx.skill_of
-    norm = normalize_finding_path(filepath, ctx.project_root)
+    norm = path_key(filepath, ctx.anchors)
     skill_dir = (skill_of or {}).get(norm)
     if skill_dir:
-        name = friendly_name(norm, path_tag(filepath, skill_of, norm), skill_dir)
+        name = friendly_name(norm, path_tag(ctx.surface_tables, filepath, skill_of, norm), skill_dir)
     elif skill_of is not None and PurePosixPath(norm).name == "SKILL.md":
         name = norm  # a SKILL.md in no skill is a plain file, named by its path
     else:
-        name = friendly_name(filepath, path_tag(filepath, skill_of, norm))
-    return f"{name}{_format_alias_suffix(filepath, ctx.aliases_by_file.get(filepath, []))}"
+        name = friendly_name(filepath, path_tag(ctx.surface_tables, filepath, skill_of, norm), None, ctx.listed_files)
+    return f"{name}{_format_alias_suffix(filepath, ctx.index.aliases_by_file.get(filepath, []))}"
 
 
 def print_file_card(
@@ -455,18 +489,18 @@ def print_file_card(
 
     name = _card_name(filepath, ctx)
     verbose = ctx.verbose
-    stats = per_file_stats(filepath, ctx.ruleset_map, ctx.project_root, ctx.atoms_by_path)
+    stats = per_file_stats(filepath, ctx.ruleset_map, ctx.anchors, ctx.index.atoms_by_path)
     border = "│"
     msg_width = get_term_width() - 35
 
     console.print(f"  [dim]{border}[/dim] [bold]{name}[/bold]{f'  [dim]{stats}[/dim]' if stats else ''}")
     if verbose:
-        short = short_path(filepath)
+        short = short_path(filepath, ctx.anchors)
         if short != name:
             console.print(f"  [dim]{border}   {short}[/dim]")
 
     findings, conventions = split_conventions(findings, verbose)
-    overlaps = [f for f in findings if _is_file_overlap(f)]
+    overlaps = [f for f in findings if _is_file_overlap(f.rule)]
     _render_file_overlaps(overlaps, border, ctx, filepath)
     _render_card_body([f for f in findings if f not in overlaps], ctx, regime, border, msg_width)
     if conventions:

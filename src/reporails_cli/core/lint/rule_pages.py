@@ -3,6 +3,7 @@ description and the public guides, with each section taken from the page's markd
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Literal, get_args
 
 from reporails_cli.core.mapper.structure import section_span
@@ -27,13 +28,13 @@ ExampleKind = Literal["pass", "fail"]
 EXAMPLE_KINDS: tuple[ExampleKind, ...] = get_args(ExampleKind)
 
 
-def load_rule_examples(rule: Rule) -> dict[ExampleKind, str | None]:
-    """Extract `### Pass` and `### Fail` sections from rule.md body, keyed by example kind."""
+def load_rule_examples(md_path: Path | None) -> dict[ExampleKind, str | None]:
+    """Extract `### Pass` and `### Fail` sections from the rule.md body at `md_path`, keyed by example kind."""
     result: dict[ExampleKind, str | None] = dict.fromkeys(EXAMPLE_KINDS)
-    if rule.md_path is None or not rule.md_path.exists():
+    if md_path is None or not md_path.exists():
         return result
     try:
-        text = read_file_text(rule.md_path)
+        text = read_file_text(md_path)
     except OSError:
         return result
     for kind in EXAMPLE_KINDS:
@@ -41,15 +42,15 @@ def load_rule_examples(rule: Rule) -> dict[ExampleKind, str | None]:
     return result
 
 
-def load_rule_description(rule: Rule) -> str | None:
-    """The rule.md body without its frontmatter or its `## Pass / Fail` section.
+def load_rule_description(md_path: Path | None) -> str | None:
+    """The rule.md body at `md_path` without its frontmatter or its `## Pass / Fail` section.
 
     The examples render on their own (`load_rule_examples`), so the description stops before
     them rather than printing them twice.
     """
-    if rule.md_path is None or not rule.md_path.exists():
+    if md_path is None or not md_path.exists():
         return None
-    text = read_file_text(rule.md_path)
+    text = read_file_text(md_path)
     read = read_frontmatter(text)
     if read.block is None or read.problem is not None:
         return None
@@ -105,8 +106,8 @@ def rule_page_data(rule: Rule) -> JsonObject:
         "checks": [{"id": c.id, "type": c.type, "severity": (c.severity or rule.severity).value} for c in rule.checks],
         "see_also": [*rule.see_also],
     }
-    description = load_rule_description(rule)
+    description = load_rule_description(rule.md_path)
     if description:
         data["description"] = description
-    data["examples"] = {str(kind): text for kind, text in load_rule_examples(rule).items()}
+    data["examples"] = {str(kind): text for kind, text in load_rule_examples(rule.md_path).items()}
     return data

@@ -16,6 +16,7 @@ from reporails_cli.core.discovery.agents import (
     get_known_agents,
 )
 from reporails_cli.core.platform.config.config import agent_config_at
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.discovery import DetectedAgent
 from reporails_cli.core.platform.dto.models import Category, Check, Rule, RuleType, Severity
 from reporails_cli.core.platform.dto.results import AgentConfig
@@ -239,7 +240,7 @@ class TestLoadRulesExcludes:
 
         use_agent_configs({"test": {"excludes": ["CORE:S:0001"]}})
         with patch("reporails_cli.core.platform.rules.registry._agent_prefixes", return_value=frozenset({"OTHER"})):
-            rules = load_rules([tmp_path], agent="test")
+            rules = load_rules(RunContext(), [tmp_path], agent="test")
 
         assert "CORE:S:0001" not in rules
         assert "CORE:S:0002" in rules
@@ -258,7 +259,7 @@ class TestLoadRulesExcludes:
 
         use_agent_configs({"test": {"excludes": ["NONEXISTENT"]}})
         with patch("reporails_cli.core.platform.rules.registry._agent_prefixes", return_value=frozenset({"OTHER"})):
-            rules = load_rules([tmp_path], agent="test")
+            rules = load_rules(RunContext(), [tmp_path], agent="test")
 
         assert "CORE:S:0001" in rules
 
@@ -274,7 +275,7 @@ class TestLoadRulesExcludes:
             "targets: '{{instruction_files}}'\nbacked_by:\n  - anthropic-docs\n---\n"
         )
 
-        rules = load_rules([tmp_path], agent="")
+        rules = load_rules(RunContext(), [tmp_path], agent="")
 
         assert "CORE:S:0001" in rules
 
@@ -299,7 +300,7 @@ class TestLoadRulesExcludes:
 
         use_agent_configs({"copilot": {"prefix": "COPILOT", "excludes": ["CLAUDE:*", "CODEX:*"]}})
         with patch("reporails_cli.core.platform.rules.registry._agent_prefixes", return_value=frozenset({"OTHER"})):
-            rules = load_rules([tmp_path], agent="copilot")
+            rules = load_rules(RunContext(), [tmp_path], agent="copilot")
 
         assert "CORE:S:0001" in rules
         assert "CLAUDE:S:0004" not in rules
@@ -326,7 +327,7 @@ class TestLoadRulesExcludes:
 
         use_agent_configs({"test": {"excludes": ["CORE:S:0001", "CLAUDE:*"]}})
         with patch("reporails_cli.core.platform.rules.registry._agent_prefixes", return_value=frozenset({"OTHER"})):
-            rules = load_rules([tmp_path], agent="test")
+            rules = load_rules(RunContext(), [tmp_path], agent="test")
 
         assert "CORE:S:0001" not in rules  # exact exclude
         assert "CORE:S:0002" in rules  # not excluded
@@ -378,7 +379,7 @@ class TestPrefixNamespaceFiltering:
         # Agent name is "myagent" but prefix is "MYPREFIX" — prefix should win
         use_agent_configs({"myagent": {"prefix": "MYPREFIX"}})
         with patch("reporails_cli.core.platform.rules.registry._agent_prefixes", return_value=frozenset({"OTHER"})):
-            rules = load_rules([tmp_path], agent="myagent")
+            rules = load_rules(RunContext(), [tmp_path], agent="myagent")
 
         assert "CORE:S:0001" in rules
         assert "MYPREFIX:S:0001" in rules
@@ -405,7 +406,7 @@ class TestPrefixNamespaceFiltering:
         # No prefix — agent.upper() = "CLAUDE" used for filtering
         use_agent_configs({"claude": {"excludes": []}})
         with patch("reporails_cli.core.platform.rules.registry._agent_prefixes", return_value=frozenset({"OTHER"})):
-            rules = load_rules([tmp_path], agent="claude")
+            rules = load_rules(RunContext(), [tmp_path], agent="claude")
 
         assert "CORE:S:0001" in rules
         assert "CLAUDE:S:0004" in rules
@@ -446,7 +447,7 @@ class TestGlobExcludePatterns:
 def _detected(agent_id: str, files: list[str] | None = None) -> DetectedAgent:
     """Create a DetectedAgent stub for a known agent."""
     return DetectedAgent(
-        agent_type=get_known_agents()[agent_id],
+        agent_type=get_known_agents(RunContext())[agent_id],
         instruction_files=[Path(f) for f in files] if files else [],
     )
 
@@ -500,7 +501,7 @@ class TestAutoDetectAgent:
 def _make_detected(agent_id: str, instruction_files: list[str], config_files: list[str] | None = None) -> DetectedAgent:
     """Create a DetectedAgent with instruction and config files."""
     return DetectedAgent(
-        agent_type=get_known_agents()[agent_id],
+        agent_type=get_known_agents(RunContext())[agent_id],
         instruction_files=[Path(f) for f in instruction_files],
         config_files=[Path(f) for f in (config_files or [])],
     )
@@ -517,7 +518,7 @@ class TestCodexGenericDisambiguation:
             _make_detected("codex", ["AGENTS.md", "AGENTS.override.md"]),
             _make_detected("generic", ["AGENTS.md"]),
         ]
-        result = _disambiguate_codex_generic(detected, tmp_path)
+        result = _disambiguate_codex_generic(RunContext().home().user_home, detected, tmp_path)
         ids = {a.agent_type.id for a in result}
         assert "codex" in ids
         assert "generic" not in ids
@@ -530,7 +531,7 @@ class TestCodexGenericDisambiguation:
             _make_detected("codex", ["AGENTS.md"], [".codex/config.toml"]),
             _make_detected("generic", ["AGENTS.md"]),
         ]
-        result = _disambiguate_codex_generic(detected, tmp_path)
+        result = _disambiguate_codex_generic(RunContext().home().user_home, detected, tmp_path)
         ids = {a.agent_type.id for a in result}
         assert "codex" in ids
         assert "generic" not in ids
@@ -546,13 +547,13 @@ class TestCodexGenericDisambiguation:
         ]
         with patch("reporails_cli.core.discovery.agents.Path.home", return_value=tmp_path / "fakehome"):
             # No global config → should NOT pick codex
-            result = _disambiguate_codex_generic(detected, tmp_path)
+            result = _disambiguate_codex_generic(RunContext().home().user_home, detected, tmp_path)
             assert {a.agent_type.id for a in result} == {"generic"}
 
             # Create global config → should pick codex
             (tmp_path / "fakehome" / ".codex").mkdir(parents=True)
             (tmp_path / "fakehome" / ".codex" / "config.toml").write_text("")
-            result = _disambiguate_codex_generic(detected, tmp_path)
+            result = _disambiguate_codex_generic(RunContext().home().user_home, detected, tmp_path)
             assert {a.agent_type.id for a in result} == {"codex"}
 
     @pytest.mark.unit
@@ -567,7 +568,7 @@ class TestCodexGenericDisambiguation:
         with patch("reporails_cli.core.discovery.agents.Path.home", return_value=tmp_path / "fakehome"):
             (tmp_path / "fakehome" / ".codex").mkdir(parents=True)
             (tmp_path / "fakehome" / ".codex" / "config.toml").write_text("")
-            result = _disambiguate_codex_generic(detected, tmp_path)
+            result = _disambiguate_codex_generic(RunContext().home().user_home, detected, tmp_path)
             assert {a.agent_type.id for a in result} == {"codex"}
 
     @pytest.mark.unit
@@ -578,7 +579,7 @@ class TestCodexGenericDisambiguation:
             _make_detected("codex", ["AGENTS.md"]),
             _make_detected("generic", ["AGENTS.md"]),
         ]
-        result = _disambiguate_codex_generic(detected, tmp_path)
+        result = _disambiguate_codex_generic(RunContext().home().user_home, detected, tmp_path)
         ids = {a.agent_type.id for a in result}
         assert "generic" in ids
         assert "codex" not in ids
@@ -588,7 +589,7 @@ class TestCodexGenericDisambiguation:
     def test_no_generic_returns_unchanged(self, tmp_path: Path) -> None:
         """Without generic in the list, disambiguation is a no-op."""
         detected = [_make_detected("codex", ["AGENTS.md"])]
-        result = _disambiguate_codex_generic(detected, tmp_path)
+        result = _disambiguate_codex_generic(RunContext().home().user_home, detected, tmp_path)
         assert len(result) == 1
         assert result[0].agent_type.id == "codex"
 
@@ -597,7 +598,7 @@ class TestCodexGenericDisambiguation:
     def test_no_codex_returns_unchanged(self, tmp_path: Path) -> None:
         """Without codex in the list, disambiguation is a no-op."""
         detected = [_make_detected("generic", ["AGENTS.md"])]
-        result = _disambiguate_codex_generic(detected, tmp_path)
+        result = _disambiguate_codex_generic(RunContext().home().user_home, detected, tmp_path)
         assert len(result) == 1
         assert result[0].agent_type.id == "generic"
 
@@ -611,7 +612,7 @@ class TestCodexGenericDisambiguation:
             _make_detected("generic", ["AGENTS.md"]),
             _make_detected("copilot", [".github/copilot-instructions.md"]),
         ]
-        result = _disambiguate_codex_generic(detected, tmp_path)
+        result = _disambiguate_codex_generic(RunContext().home().user_home, detected, tmp_path)
         ids = {a.agent_type.id for a in result}
         assert "claude" in ids
         assert "copilot" in ids
@@ -625,4 +626,4 @@ class TestCodexGenericDisambiguation:
         (tmp_path / ".gitignore").write_text(".codex/\n")
         with patch("reporails_cli.core.discovery.agents.Path.home", return_value=tmp_path / "emptyhome"):
             (tmp_path / "emptyhome").mkdir()
-            assert not _codex_global_heuristic(tmp_path)
+            assert not _codex_global_heuristic(RunContext().home().user_home, tmp_path)

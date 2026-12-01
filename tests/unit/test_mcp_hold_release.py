@@ -10,6 +10,8 @@ from typing import Any
 import pytest
 
 from reporails_cli.core.mapper.pipeline import map_ruleset
+from reporails_cli.core.platform.adapters.git_ignore import git_check_ignore
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.interfaces.mcp import remedy_brief, server, snapshots
 from tests.fake_models import no_models
 
@@ -48,7 +50,7 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path
     snapshots._recorded.clear()
 
     def pipeline(path: Any, *_a: Any, **_k: Any) -> tuple[dict, Any, float]:
-        ruleset_map = map_ruleset([Path(path)], models=no_models(), root=root, cache_dir=None)
+        ruleset_map = map_ruleset(RunContext(), [Path(path)], models=no_models(), root=root, cache_dir=None)
         return dict(PAYLOAD), ruleset_map, 5.0
 
     async def fresh(
@@ -66,12 +68,14 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path
 
 
 def _validate(target: Path, root: Path) -> dict[str, Any]:
-    return asyncio.run(server._run_validate(str(target), False, None, root, no_models()))
+    return asyncio.run(
+        server._run_validate(str(target), False, None, root, no_models(), run=RunContext(git_check_ignore()))
+    )
 
 
 def _brief(root: Path) -> None:
     assert "error" not in remedy_brief.build_remedy_brief(
-        LOCATION, root, preservation_contract="Keep everything.", models=no_models()
+        RunContext(), LOCATION, root, preservation_contract="Keep everything.", models=no_models()
     )
 
 

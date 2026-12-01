@@ -386,8 +386,8 @@ def test_a_target_resolves_to_the_files_ails_check_checks(tmp_path: Path, monkey
     cli_files = {str((project / rel).resolve()) for rel in json.loads(result.output)["files"]}
 
     resolved = validate_targets.resolve_validate_targets(RunContext(), ("skills",), project.resolve())
-    assert isinstance(resolved, tuple), resolved
-    files, dirs = resolved
+    assert not isinstance(resolved, dict), resolved
+    files, dirs = resolved.files, resolved.dirs
     assert dirs == {(project / ".claude" / "skills" / n).resolve() for n in ("backlog", "release")}
     assert (
         {str(p) for p in files}

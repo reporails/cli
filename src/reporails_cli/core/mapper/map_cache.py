@@ -24,15 +24,17 @@ import hashlib
 import json
 import logging
 import os
-import shutil
 import tempfile
-import time
+from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.cache.hashing import content_hash
+from reporails_cli.core.cache.removal import remove_stored
 from reporails_cli.core.discovery.walk import safe_resolve
 from reporails_cli.core.mapper.imports import expand_imports_with_origins
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue, as_object, as_str
+from reporails_cli.core.platform.dto.cache import Removal
 from reporails_cli.core.platform.dto.mapping import CachedFileEntry
 from reporails_cli.core.platform.dto.ruleset import (
     EMBEDDING_MODEL,
@@ -45,6 +47,11 @@ from reporails_cli.core.platform.dto.ruleset import (
 from reporails_cli.core.platform.utils.directives import strip_directives
 from reporails_cli.core.platform.utils.file_read import read_file_text
 from reporails_cli.core.platform.utils.utils import compact_json
+
+if TYPE_CHECKING:
+    from datetime import datetime
+
+    from reporails_cli.core.platform.config.run_context import RunContext
 
 logger = logging.getLogger(__name__)
 
@@ -74,9 +81,11 @@ def file_cache_key(
     return f"{chash}+{hashlib.sha256(signature.encode('utf-8')).hexdigest()[:16]}"
 
 
-def cache_key_for_path(path: Path, root: Path) -> str:
-    """The per-file cache key the mapper uses for `path`, its `@import`s read within `root`."""
-    expanded, line_map, origins = expand_imports_with_origins(read_file_text(path, errors="replace"), path, root)
+def cache_key_for_path(path: Path, root: Path, expand_user: Callable[[str], str]) -> str:
+    """The per-file cache key the mapper uses for `path`, its `@import`s read within `root` (`~` by `expand_user`)."""
+    expanded, line_map, origins = expand_imports_with_origins(
+        read_file_text(path, errors="replace"), path, root, expand_user
+    )
     return file_cache_key(path, content_hash(strip_directives(expanded)), line_map, origins)
 
 
@@ -148,11 +157,11 @@ class MapCache:
     per-run I/O is bounded by the mapped file set, not the total cache.
 
     Usage:
-        cache = MapCache(get_global_cache_dir())
+        cache = MapCache(run.home().cache_dir, run)
         cache.load()
         entry = cache.get("sha256:abc...")
         if entry is None:
-            atoms = tokenize(content)
+            atoms = tokenize(content, run.home().cache_dir)
             cache.put(content_hash, CachedFileEntry([...]))
         cache.enforce_cap()
         cache.save()
@@ -161,10 +170,12 @@ class MapCache:
     def __init__(
         self,
         cache_dir: Path,
+        run: RunContext,
         segmentation: str = "legacy",
         charge: str = "",
     ) -> None:
         self.cache_dir = cache_dir
+        self._run = run
         # Legacy monolith path — migration source only (see `load`).
         self.cache_path = cache_dir / "map-cache.json"
         self._model: str = EMBEDDING_MODEL
@@ -173,7 +184,8 @@ class MapCache:
         # Content-hash fingerprint of the bundled classification model files.
         self._charge: str = charge
         self._digest = _identity_digest(CACHE_VERSION, self._model, self._schema, self._segmentation, self._charge)
-        self._shard_dir = cache_dir / "map-atoms" / self._digest
+        self.atoms_dir = cache_dir / "map-atoms"
+        self._shard_dir = self.atoms_dir / self._digest
         # In-memory read-cache of shards touched this run; NOT a load-all.
         self._entries: dict[str, CachedFileEntry] = {}
         # Hashes whose shard write failed at put() time; retried on save().
@@ -197,16 +209,20 @@ class MapCache:
         the last `_STALE_IDENTITY_DAYS` days, which bounds the disk a retired
         configuration can leave behind.
         """
-        parent = self._shard_dir.parent  # <cache_dir>/map-atoms
+        parent = self.atoms_dir
         try:
             subdirs = [d for d in parent.iterdir() if d.is_dir()]
         except OSError:
             return
-        cutoff = time.time() - _STALE_IDENTITY_DAYS * 86400
+        cutoff = self._run.epoch_seconds() - _STALE_IDENTITY_DAYS * 86400
         for d in subdirs:
             if d.name != self._digest and not _used_since(d, cutoff):
-                with contextlib.suppress(OSError):
-                    shutil.rmtree(d)
+                remove_stored(d)
+
+    def clear(self) -> list[Removal]:
+        """Remove the legacy monolith and every stored atom shard; return what removing each did."""
+        removals = [remove_stored(path) for path in (self.cache_path, self.atoms_dir)]
+        return [removal for removal in removals if removal is not None]
 
     def _migrate_monolith_if_present(self) -> None:
         """One-shot migration off the old whole-corpus `map-cache.json`.
@@ -291,7 +307,7 @@ class MapCache:
         """
         entry = self._entries.get(chash)
         if entry is not None:
-            entry.last_used = _now_iso()
+            entry.last_used = _now_iso(self._run.now())
             return entry
         path = self._shard_path(chash)
         try:
@@ -304,12 +320,12 @@ class MapCache:
         self._entries[chash] = entry
         with contextlib.suppress(OSError):
             path.touch()
-        entry.last_used = _now_iso()
+        entry.last_used = _now_iso(self._run.now())
         return entry
 
     def put(self, chash: str, entry: CachedFileEntry) -> None:
         """Store atoms for a content hash and write its shard immediately."""
-        entry.last_used = _now_iso()
+        entry.last_used = _now_iso(self._run.now())
         self._entries[chash] = entry
         if self._write_shard(chash, _shard_payload(entry)):
             self._pending.discard(chash)
@@ -361,7 +377,7 @@ class MapCache:
     def description_embedding(self, path: Path, root: Path) -> tuple[int, ...] | None:
         """The description embedding stored with `path`'s per-file entry, or None."""
         try:
-            entry = self.get(cache_key_for_path(path, root))
+            entry = self.get(cache_key_for_path(path, root, self._run.expand_user))
         except OSError:
             return None
         if entry is None or entry.description_embedding is None:
@@ -374,7 +390,7 @@ class MapCache:
             if record.description_embedding is None:
                 continue
             try:
-                key = cache_key_for_path(Path(record.path), root)
+                key = cache_key_for_path(Path(record.path), root, self._run.expand_user)
             except OSError:
                 continue
             entry = self.get(key)
@@ -401,9 +417,9 @@ def _used_since(folder: Path, cutoff: float) -> bool:
         return True  # unreadable: leave it alone
 
 
-def _now_iso() -> str:
-    """Current UTC time as compact ISO string."""
-    return time.strftime("%Y%m%dT%H%M%S", time.gmtime())
+def _now_iso(now: datetime) -> str:
+    """`now` as a compact ISO string."""
+    return now.strftime("%Y%m%dT%H%M%S")
 
 
 def atoms_to_dicts(atoms: list[Atom]) -> list[JsonObject]:

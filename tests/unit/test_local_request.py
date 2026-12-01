@@ -20,6 +20,7 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import LocalEntry, LocalFinding
 from reporails_cli.core.platform.dto.pipeline import AssembleInputs
 from reporails_cli.core.platform.dto.ruleset import FileRecord, RulesetMap
+from reporails_cli.core.platform.dto.run import PathAnchors
 
 _MAIN = (
     "# Project\n\nRun `pytest tests/` before committing a parser change.\n\n"
@@ -34,7 +35,11 @@ def _inputs(root: Path) -> AssembleInputs:
     files = get_all_instruction_files(RunContext(), root)
     return AssembleInputs(
         m_findings=run_m_probes(
-            RunContext(), root, files, agent="claude", exclusions=load_run_exclusions(RunContext(), root)
+            RunContext(),
+            root,
+            files,
+            agent="claude",
+            exclusions=load_run_exclusions(RunContext().project_config(root), root),
         ),
         content_findings=[],
         client_findings=[],
@@ -48,7 +53,7 @@ def _inputs(root: Path) -> AssembleInputs:
 
 
 def _link_entries(root: Path) -> list[tuple[str, str, int]]:
-    entries, _required = lint_request_local(_inputs(root))
+    entries, _required = lint_request_local(RunContext(), _inputs(root))
     return [(e.rule, e.file, e.line) for e in entries if e.rule == "CORE:S:0056"]
 
 
@@ -63,7 +68,7 @@ def test_a_broken_link_is_sent_on_its_line(tmp_path: Path, dev_rules_dir: Path) 
 @pytest.mark.subsys_lint
 def test_each_entry_carries_its_file_s_config_type(tmp_path: Path, dev_rules_dir: Path) -> None:
     (tmp_path / "CLAUDE.md").write_text(_MAIN.format(target="gone.md", tail=""))
-    entries, _required = lint_request_local(_inputs(tmp_path))
+    entries, _required = lint_request_local(RunContext(), _inputs(tmp_path))
     assert {e.type for e in entries if e.rule == "CORE:S:0056"} == {"main"}
 
 
@@ -99,7 +104,7 @@ def test_a_locally_reported_skill_supporting_file_takes_the_skill_s_type(
         atoms=(),
     )
     finding = LocalFinding(rule="CORE:S:0056", file=str(supporting), line=1, severity="error", message="")
-    monkeypatch.setattr(assemble_module, "reported_local_findings", lambda inp: (finding,))
+    monkeypatch.setattr(assemble_module, "reported_local_findings", lambda _run, inp: (finding,))
 
     inp = AssembleInputs(
         m_findings=[],
@@ -113,7 +118,7 @@ def test_a_locally_reported_skill_supporting_file_takes_the_skill_s_type(
         project_config=RunContext().project_config(tmp_path),
     )
 
-    entries, _required = lint_request_local(inp)
+    entries, _required = lint_request_local(RunContext(), inp)
 
     assert entries[0].type == "skills"
 
@@ -133,7 +138,7 @@ def test_entries_index_the_mapped_files_then_the_extra_files() -> None:
     local[1:] = [
         LocalEntry(rule=e.rule, file=e.file, line=e.line, severity=e.severity, type="config") for e in local[1:]
     ]
-    fields = project_local(local, [".claude/rules/x.md", "CLAUDE.md"], root)
+    fields = project_local(local, [".claude/rules/x.md", "CLAUDE.md"], PathAnchors(root, (Path("/nonexistent-home"),)))
     # Extra files ride relative too — never the absolute local path.
     assert fields["local_files"] == [".claude/settings.json"]
     assert fields["local_types"] == ["config"]
@@ -165,6 +170,6 @@ def test_a_main_file_without_headings_is_sent_as_a_warning(tmp_path: Path, dev_r
         content_findings=run_content_quality_checks(RunContext(), ruleset_map, tmp_path, [main], agent="claude"),
     )
 
-    entries, _required = lint_request_local(inputs)
+    entries, _required = lint_request_local(RunContext(), inputs)
 
     assert [e.severity for e in entries if e.rule == "CORE:S:0002"] == ["warning"]

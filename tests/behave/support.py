@@ -25,7 +25,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 from reporails_cli.core.mapper.daemon import pid_path, socket_path
-from reporails_cli.core.platform.config.bootstrap import get_reporails_home
+from reporails_cli.core.platform.config.run_context import RunContext
 from tests.suite_env import suite_env
 
 # The real console script (`[project.scripts] ails = …:app`), installed in the
@@ -78,8 +78,12 @@ def stop_xray_pages(home: Path) -> None:
 
 def daemon_started(home: Path) -> bool:
     """True when a mapper daemon left its pid or socket file under the scenario's own home."""
-    real = get_reporails_home()
-    return any((home / ".reporails" / p.relative_to(real)).exists() for p in (pid_path(), socket_path()))
+    run = RunContext()
+    real = run.home().reporails_home
+    daemon_dir = run.home().daemon_dir
+    return any(
+        (home / ".reporails" / p.relative_to(real)).exists() for p in (pid_path(daemon_dir), socket_path(daemon_dir))
+    )
 
 
 def build_project(root: Path) -> Path:
@@ -195,7 +199,7 @@ def rule_ids_in(node: object) -> Iterator[str]:
             yield from rule_ids_in(item)
 
 
-async def _mcp_validate(project: Path, env: dict[str, str]) -> dict:
+async def _mcp_validate(project: Path, env: dict[str, str], arguments: dict | None = None) -> dict:
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
@@ -205,13 +209,16 @@ async def _mcp_validate(project: Path, env: dict[str, str]) -> dict:
     with open(os.devnull, "w", encoding="utf-8") as server_log:
         async with stdio_client(params, errlog=server_log) as (read, write), ClientSession(read, write) as session:
             await session.initialize()
-            reply = await session.call_tool("validate", {"path": str(project), "full": True})
+            reply = await session.call_tool("validate", arguments or {"path": str(project), "full": True})
     assert not reply.is_error, f"MCP validate errored: {reply.content}"
     return json.loads(reply.content[0].text)
 
 
-def run_mcp_validate(project: Path, *, home: Path, env: dict[str, str] | None = None) -> dict:
-    """The full `validate` payload the MCP server returns for ``project`` — same environment rules as `run_ails`."""
+def run_mcp_validate(
+    project: Path, *, home: Path, env: dict[str, str] | None = None, arguments: dict | None = None
+) -> dict:
+    """The full `validate` payload the MCP server returns for ``project`` (or for the tool ``arguments`` given) —
+    same environment rules as `run_ails`."""
     run_env = {
         **suite_env(os.environ),
         **_encode_budget(),
@@ -220,7 +227,7 @@ def run_mcp_validate(project: Path, *, home: Path, env: dict[str, str] | None = 
         "NO_COLOR": "1",
         **(env or {}),
     }
-    return asyncio.run(asyncio.wait_for(_mcp_validate(project, run_env), timeout=180))
+    return asyncio.run(asyncio.wait_for(_mcp_validate(project, run_env, arguments), timeout=180))
 
 
 def run_all_formats(project: Path, *, home: Path, env: dict[str, str] | None = None, strict: bool = False) -> dict:

@@ -7,7 +7,6 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from reporails_cli.core.pipeline.check_one import discover_files
-from reporails_cli.core.platform.config.api_key import has_api_key
 from reporails_cli.core.platform.config.bootstrap import (
     get_global_config_path,
     get_local_config_path,
@@ -43,7 +42,7 @@ def scan_inputs_base(scan_root: Path, *, run: RunContext) -> str:
     ]
     parts = _stat_parts({*scanned, *config_files})
     tier = run.global_config().tier
-    parts.append(f"signed_in={has_api_key()}:tier={tier}:server={server_url()}")
+    parts.append(f"signed_in={run.has_api_key()}:tier={tier}:server={server_url()}")
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()
 
 

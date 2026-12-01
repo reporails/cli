@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.events import CompactionBoundary, EventRecord, InstructionLoad
 from reporails_cli.core.platform.dto.xray_build import SourceTable
 from reporails_cli.core.xray.graph import compaction_files
@@ -27,7 +28,7 @@ def test_every_file_one_kept_row_loaded_is_restored(monkeypatch: pytest.MonkeyPa
         EventRecord("claude", "post_compact", "s", "2026-01-01T00:01:00Z", item=CompactionBoundary("b", ("row-1",))),
         EventRecord("claude", "assistant_usage", "s", "2026-01-01T00:02:00Z"),
     ]
-    (states,) = file_states(records, SourceTable((), Path(), {}, {}), (frozenset(),))
+    (states,) = file_states(records, SourceTable((), Path(), RunContext().expand_user, {}, {}), (frozenset(),))
     assert {item.source: item.state for item in states} == {
         "CLAUDE.md": "restored",
         ".claude/rules/a.md": "restored",
@@ -44,7 +45,7 @@ def test_a_file_state_says_whether_its_content_is_in_the_context(monkeypatch: py
         EventRecord("claude", "post_compact", "s", "2026-01-01T00:01:00Z", item=CompactionBoundary("b", ("row-1",))),
         EventRecord("claude", "assistant_usage", "s", "2026-01-01T00:02:00Z"),
     ]
-    (states,) = file_states(records, SourceTable((), Path(), {}, {}), (frozenset(),))
+    (states,) = file_states(records, SourceTable((), Path(), RunContext().expand_user, {}, {}), (frozenset(),))
     assert {item.source: (item.state, item.in_context) for item in states} == {
         "CLAUDE.md": ("restored", True),
         "kept.md": ("restored", True),

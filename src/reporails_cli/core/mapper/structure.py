@@ -114,11 +114,6 @@ def _is_after_list(tokens: list[Token], i: int) -> bool:
     return j >= 0 and _is_list(tokens[j], -1) and tokens[j].level == tokens[i].level
 
 
-def _reading_line(reading: BlockReading, tok: Token) -> int:
-    """The file line `tok` starts on."""
-    return tok_line(tok, reading.offset)
-
-
 def _open_list(reading: BlockReading, tokens: list[Token], i: int) -> None:
     """Enter a list, starting a new list group unless it continues the previous list."""
     if not reading.lists and not _is_after_list(tokens, i):
@@ -128,7 +123,7 @@ def _open_list(reading: BlockReading, tokens: list[Token], i: int) -> None:
 
 def _open_item(reading: BlockReading, tok: Token) -> None:
     """Record a list item with its list group and open a new block for it."""
-    reading.items.append((_reading_line(reading, tok), reading.lists[-1] if reading.lists else reading.group))
+    reading.items.append((tok_line(tok, reading.offset), reading.lists[-1] if reading.lists else reading.group))
     reading.block += 1
     reading.item_just_opened = True
 
@@ -138,7 +133,7 @@ def _leaf(reading: BlockReading, tok: Token) -> None:
     item belongs to the item's own block."""
     reading.block += not reading.item_just_opened
     reading.item_just_opened = False
-    first = _reading_line(reading, tok)
+    first = tok_line(tok, reading.offset)
     height = tok.map[1] - tok.map[0] if tok.map else 0
     reading.block_of.update(dict.fromkeys(range(first, first + height), reading.block))
 
@@ -153,13 +148,13 @@ def _visit(reading: BlockReading, tokens: list[Token], i: int) -> None:
     elif tok.type == "list_item_open":
         _open_item(reading, tok)
     elif tok.type == "tr_open" and tokens[i + 1].type == "td_open" and tokens[i + 2].type == "inline":
-        reading.rows.append((_reading_line(reading, tok), _extract_texts(tokens[i + 2].children or [])[1]))
+        reading.rows.append((tok_line(tok, reading.offset), _extract_texts(tokens[i + 2].children or [])[1]))
     elif tok.type == "inline":
         reading.links.extend(_inline_links(tok, reading.offset))
     elif tok.type == "heading_open":
-        reading.headings.append(_reading_line(reading, tok))
+        reading.headings.append(tok_line(tok, reading.offset))
     elif tok.type == "fence":
-        reading.fences.append((_reading_line(reading, tok), tok.content))
+        reading.fences.append((tok_line(tok, reading.offset), tok.content))
     if tok.type in _LEAF_BLOCKS and tok.map:
         _leaf(reading, tok)
 

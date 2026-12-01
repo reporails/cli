@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
+from reporails_cli.core.discovery.file_tags import agent_surface_tables
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FindingItem
+from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.formatters.text import triage_view
-from reporails_cli.formatters.text.display_constants import element_namer
 from reporails_cli.formatters.triage import classify_regime
+from tests.fake_surfaces import namer
 
 # The grade a paid reply carries for these rules in the fixtures below; any other rule is ungraded.
 _REPLY_GRADES = {
@@ -49,12 +54,25 @@ def _finding(
     )
 
 
+_ROOT = Path("/nonexistent-project-root")
+_HOME = Path("/nonexistent-home")
+
+
 def _render(monkeypatch: pytest.MonkeyPatch, findings: list[FindingItem], regime, verbose: bool = False) -> str:
     lines: list[str] = []
     monkeypatch.setattr(triage_view.console, "print", lambda *a, **k: lines.append(" ".join(str(x) for x in a)))
     sev_icons = {"error": "X", "warning": "!", "info": "i"}
     triage_view.print_file_card(
-        "CLAUDE.md", findings, triage_view.CardContext(sev_icons=sev_icons, verbose=verbose), regime
+        "CLAUDE.md",
+        findings,
+        triage_view.CardContext(
+            sev_icons=sev_icons,
+            verbose=verbose,
+            anchors=RunContext().home().anchors(_ROOT),
+            run=RunContext(),
+            surface_tables=agent_surface_tables(RunContext()),
+        ),
+        regime,
     )
     return "\n".join(lines)
 
@@ -203,10 +221,13 @@ class TestClientCheckRuleIds:
     def test_rule_docs_url_maps_agent_and_slug(self) -> None:
         from reporails_cli.formatters.text.rule_meta import rule_docs_url
 
-        assert rule_docs_url("CORE:E:0003") == "https://reporails.com/rules/core/formatting-regime"
-        assert rule_docs_url("CODEX:E:0001") == "https://reporails.com/rules/codex/agents-md-within-size-limit"
+        assert rule_docs_url(RunContext(), "CORE:E:0003") == "https://reporails.com/rules/core/formatting-regime"
+        assert (
+            rule_docs_url(RunContext(), "CODEX:E:0001")
+            == "https://reporails.com/rules/codex/agents-md-within-size-limit"
+        )
         # Bare labels / non-canonical tokens do not resolve to a docs page.
-        assert rule_docs_url("general") is None
+        assert rule_docs_url(RunContext(), "general") is None
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
@@ -450,8 +471,10 @@ class TestFileLevelOverlap:
             triage_view.CardContext(
                 sev_icons={},
                 verbose=True,
-                project_root=tmp_path,
-                element_of=element_namer(rmap, tmp_path),
+                anchors=RunContext().home().anchors(tmp_path),
+                element_of=namer(rmap, tmp_path, _HOME),
+                run=RunContext(),
+                surface_tables=agent_surface_tables(RunContext()),
             ),
             classify_regime({}),
         )
@@ -506,8 +529,10 @@ class TestFileLevelOverlap:
             triage_view.CardContext(
                 sev_icons={},
                 verbose=True,
-                project_root=tmp_path,
-                element_of=element_namer(rmap, tmp_path),
+                anchors=RunContext().home().anchors(tmp_path),
+                element_of=namer(rmap, tmp_path, _HOME),
+                run=RunContext(),
+                surface_tables=agent_surface_tables(RunContext()),
             ),
             classify_regime({}),
         )
@@ -545,8 +570,10 @@ class TestFileLevelOverlap:
             triage_view.CardContext(
                 sev_icons={},
                 verbose=True,
-                project_root=tmp_path,
-                element_of=element_namer(rmap, tmp_path),
+                anchors=RunContext().home().anchors(tmp_path),
+                element_of=namer(rmap, tmp_path, _HOME),
+                run=RunContext(),
+                surface_tables=agent_surface_tables(RunContext()),
             ),
             classify_regime({}),
         )
@@ -564,8 +591,10 @@ class TestFileLevelOverlap:
             triage_view.CardContext(
                 sev_icons={"warning": "!"},
                 verbose=verbose,
-                project_root=tmp_path,
-                element_of=element_namer(rmap, tmp_path) if rmap is not None else None,
+                anchors=RunContext().home().anchors(tmp_path),
+                element_of=namer(rmap, tmp_path, _HOME) if rmap is not None else None,
+                run=RunContext(),
+                surface_tables=agent_surface_tables(RunContext()),
             ),
             classify_regime({"triage_tier": "partial"}),
         )
@@ -683,9 +712,11 @@ class TestFileLevelOverlap:
             triage_view.CardContext(
                 sev_icons={},
                 verbose=True,
-                project_root=tmp_path,
-                element_of=element_namer(rmap, tmp_path),
-                partners_of=partner_lookup(cross, tmp_path),
+                anchors=RunContext().home().anchors(tmp_path),
+                element_of=namer(rmap, tmp_path, _HOME),
+                partners_of=partner_lookup(cross, PathAnchors(tmp_path, (_HOME,))),
+                run=RunContext(),
+                surface_tables=agent_surface_tables(RunContext()),
             ),
             classify_regime({}),
         )
@@ -720,8 +751,10 @@ class TestFileLevelOverlap:
             triage_view.CardContext(
                 sev_icons={},
                 verbose=True,
-                project_root=tmp_path,
-                element_of=element_namer(rmap, tmp_path),
+                anchors=RunContext().home().anchors(tmp_path),
+                element_of=namer(rmap, tmp_path, _HOME),
+                run=RunContext(),
+                surface_tables=agent_surface_tables(RunContext()),
             ),
             classify_regime({}),
         )

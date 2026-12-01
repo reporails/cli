@@ -21,15 +21,18 @@ import contextlib
 import hashlib
 import json
 import logging
+from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.cache.hashing import content_hash
+from reporails_cli.core.cache.removal import remove_stored
 from reporails_cli.core.cache.sweep import sweep
 from reporails_cli.core.mapper.bio_graphs import multislot_fingerprint
 from reporails_cli.core.mapper.imports import expand_imports
 from reporails_cli.core.mapper.map_cache import CACHE_VERSION
 from reporails_cli.core.mapper.serialize import load_ruleset_map, save_ruleset_map
-from reporails_cli.core.platform.config.config import get_rules_path
+from reporails_cli.core.platform.dto.cache import Removal
 from reporails_cli.core.platform.dto.ruleset import (
     EMBEDDING_MODEL,
     SCHEMA_VERSION,
@@ -38,12 +41,15 @@ from reporails_cli.core.platform.dto.ruleset import (
 from reporails_cli.core.platform.utils.directives import strip_directives
 from reporails_cli.core.platform.utils.file_read import read_file_bytes, read_file_text
 
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
+
 logger = logging.getLogger(__name__)
 
 _MAX_ENTRIES = 32  # global cache serves all projects; one file per distinct input set
 
 
-def _expanded_content_hash(path: Path, root: Path) -> str:
+def _expanded_content_hash(path: Path, root: Path, expand_user: Callable[[str], str]) -> str:
     """Hash a file the same way the pipeline does — import-expanded + directive-stripped.
 
     Matching `_classify_file`'s hash keeps the identity key import-aware: an
@@ -51,14 +57,14 @@ def _expanded_content_hash(path: Path, root: Path) -> str:
     """
 
     raw = read_file_text(path, errors="replace")
-    return content_hash(strip_directives(expand_imports(raw, path, root)))
+    return content_hash(strip_directives(expand_imports(raw, path, root, expand_user)))
 
 
-def _registry_fingerprint() -> str:
+def _registry_fingerprint(rules_root: Path) -> str:
     """Content hash over the agent-registry configs the mapper classifies files against.
 
     Every file's ``loading`` / ``scope`` / ``globs`` / ``agent`` is read from the
-    ``<agent>/config.yml`` set under the active rules path — the same glob the mapper's
+    ``<agent>/config.yml`` set under `rules_root` — the same glob the mapper's
     registry loader uses. That set is mutable between runs: a rules update swaps the whole
     tree, a config override redirects it, and a package upgrade ships new declarations. So it
     is a mapper INPUT like file content is, and must key the map. Hashed by content (not
@@ -67,7 +73,7 @@ def _registry_fingerprint() -> str:
 
     digest = hashlib.sha256()
     try:
-        for config_path in sorted(get_rules_path().glob("*/config.yml")):
+        for config_path in sorted(rules_root.glob("*/config.yml")):
             digest.update(config_path.parent.name.encode("utf-8"))
             digest.update(read_file_bytes(config_path))
     except OSError:
@@ -77,6 +83,7 @@ def _registry_fingerprint() -> str:
 
 def compute_identity(
     paths: list[Path],
+    run: RunContext,
     *,
     root: Path,
     segmentation: str = "legacy",
@@ -101,15 +108,15 @@ def compute_identity(
         f"root={root}",
         # The registry that decides each file's loading/scope/globs/agent — a rules update
         # must MISS the cached map instead of serving the pre-update classification.
-        f"rules={_registry_fingerprint()}",
+        f"rules={_registry_fingerprint(run.rules_root())}",
         # Fold the charge fingerprint — the same key the per-file cache uses. A re-export
         # with an unchanged atom shape must MISS the whole-map entry rather than serve
         # stale charges.
-        f"charge={multislot_fingerprint()}",
+        f"charge={multislot_fingerprint(run.home().cache_dir)}",
     ]
     for path in sorted(paths, key=str):
         try:
-            file_hash = _expanded_content_hash(path, root)
+            file_hash = _expanded_content_hash(path, root, run.expand_user)
         except OSError:
             file_hash = "unreadable"
         parts.append(f"{path}\t{file_hash}")
@@ -150,6 +157,11 @@ class FullMapCache:
             logger.debug("Full-map cache write failed", exc_info=True)
             return
         self._evict()
+
+    def clear(self) -> list[Removal]:
+        """Remove every stored whole map; return what removing the folder did, or nothing."""
+        removal = remove_stored(self.dir)
+        return [] if removal is None else [removal]
 
     def _evict(self) -> None:
         """Delete least-recently-used entries beyond the cap."""

@@ -18,22 +18,25 @@ import pytest
 from starlette.testclient import TestClient
 
 from reporails_cli.core.discovery.agent_discovery import claude_project_dir
+from reporails_cli.core.discovery.exclusions import no_exclusions
 from reporails_cli.core.mapper.models import Models
 from reporails_cli.core.pipeline.mapping import map_instruction_files
 from reporails_cli.core.platform.adapters.workflow_wire import deserialize_workflow
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.environment import EnvironmentFor
 from reporails_cli.core.platform.contract.http_get import HttpGet
-from reporails_cli.core.platform.dto.diagnostics import FindingItem
+from reporails_cli.core.platform.dto.diagnostics import FindingItem, FunnelError
 from reporails_cli.core.platform.dto.heal import HealOutcome, KeyedResult
-from reporails_cli.core.platform.dto.pipeline import Refusal
+from reporails_cli.core.platform.dto.pipeline import MapStamp, Refusal
 from reporails_cli.core.platform.dto.ports import DaemonTransport, LintService
-from reporails_cli.core.platform.dto.results import MapperConfig
+from reporails_cli.core.platform.dto.run import PathAnchors
+from reporails_cli.core.platform.dto.xray import XrayView
 from reporails_cli.core.platform.rules.rules_query import rule_category, rule_title
+from reporails_cli.core.xray import session as xray_session
 from reporails_cli.formatters.mcp_view import render_heal_receipt
 from reporails_cli.formatters.text.rule_meta import rule_docs_url
-from reporails_cli.interfaces.cli import xray_launch, xray_server
-from reporails_cli.interfaces.cli.xray_fields import finding_fields
+from reporails_cli.interfaces.cli import xray_launch, xray_serve, xray_server
+from reporails_cli.interfaces.cli.xray_fields import findings_fields
 from tests.fake_daemon import FakeDaemonTransport
 from tests.fake_models import no_models
 
@@ -70,6 +73,25 @@ class Calls:
         self.checked: list[str] = []
         self.healed: list[str] = []
         self.roots: list[Path] = []
+
+
+def test_findings_fields_reads_the_rule_set_once_per_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    from reporails_cli.core.platform.rules import registry
+
+    loads: list[str] = []
+    real = registry.load_rules
+
+    def counted(run: RunContext, agent: str = "") -> object:
+        loads.append(agent)
+        return real(run, agent=agent)
+
+    monkeypatch.setattr(registry, "load_rules", counted)
+    found = [
+        FindingItem(file="CLAUDE.md", line=n, severity="info", rule="CORE:C:0053", message="m", check_id="x")
+        for n in range(5)
+    ]
+    assert len(findings_fields(RunContext(), found)) == 5
+    assert len(loads) == 1
 
 
 @pytest.fixture
@@ -222,21 +244,24 @@ def test_check_reports_a_refusal_as_400_and_a_file_as_its_findings(
     assert reply.status_code == 400 and reply.json() == {"error": "fake refusal"}
     assert calls.checked == [str((project / "CLAUDE.md").resolve())]
 
-    class Run:
-        pass
-
     finding = FindingItem(file="CLAUDE.md", line=3, severity="warning", rule="CORE:C:0053", message="Say it plainly")
+
+    class Run:
+        scope = SimpleNamespace(scan_root=project)
+        result = SimpleNamespace(findings=(finding,))
+        funnel_error = None
+
     monkeypatch.setattr(xray_server, "check_path", lambda path, root, *, lint, run, fetch, daemon, models: Run())
-    monkeypatch.setattr(xray_server, "file_findings", lambda run, file: (finding,))
+    monkeypatch.setattr(xray_server, "file_findings", lambda findings, file, anchors: tuple(findings))
     reply = client.post("/check", json={"path": "CLAUDE.md"}, headers={"X-Xray-Token": TOKEN, "Origin": ORIGIN})
     assert reply.json()["findings"] == 1
     assert reply.json()["fix_command"] == "ails check CLAUDE.md --heal"
     [line] = reply.json()["lines"]
     assert set(line) == {"line", "rule", "message", "severity", "title", "category", "file_level", "docs_url"}
     assert (line["line"], line["rule"], line["severity"], line["file_level"]) == (3, "CORE:C:0053", "warning", False)
-    assert line["title"] == rule_title("CORE:C:0053") != ""
-    assert line["category"] == rule_category("CORE:C:0053") != ""
-    assert line["docs_url"] == rule_docs_url("CORE:C:0053") is not None
+    assert line["title"] == rule_title(RunContext(), "CORE:C:0053") != ""
+    assert line["category"] == rule_category(RunContext(), "CORE:C:0053") != ""
+    assert line["docs_url"] == rule_docs_url(RunContext(), "CORE:C:0053") is not None
     view = client.get("/view", headers={"X-Xray-Token": TOKEN}).json()
     artifact = next(a for a in view["sources"] if a["path"].endswith("CLAUDE.md"))
     assert artifact["findings"] == {"count": 1, "by_severity": {"error": 0, "warning": 1, "info": 0}}
@@ -294,10 +319,10 @@ def _resolutions_of_one_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, r
     (root / "CLAUDE.md").write_text("# Rules\n")
     for number in range(rules):
         (root / ".claude" / "rules" / f"r{number:02}.md").write_text("# Rule\n")
-    older = claude_project_dir(root) / "older.jsonl"
+    older = claude_project_dir(RunContext().home().user_home, root) / "older.jsonl"
     older.parent.mkdir(parents=True)
     older.write_text(json.dumps(TYPED_PROMPT) + "\n", encoding="utf-8")
-    newer = claude_project_dir(root) / "newer.jsonl"
+    newer = claude_project_dir(RunContext().home().user_home, root) / "newer.jsonl"
     shutil.copy(FIXTURES / "session.jsonl", newer)
     monkeypatch.setattr(
         xray_server,
@@ -308,21 +333,21 @@ def _resolutions_of_one_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, r
         root, newer, picked="newest", token=TOKEN, launch=LAUNCH, port=PORT, requests=xray_launch.RequestClock()
     )
     seen = {"count": 0}
-    resolve, wire = derive.safe_resolve, session.relative_wire_path
+    resolve, wire = derive.safe_resolve, session.path_key
 
     def counting_resolve(path: Path) -> Path:
         seen["count"] += 1
         return resolve(path)
 
-    def counting_wire(path: str, folder: Path) -> str:
+    def counting_wire(path: str, anchors: PathAnchors) -> str:
         seen["count"] += 1
-        return wire(path, folder)
+        return wire(path, anchors)
 
     last = f".claude/rules/r{rules - 1:02}.md"
     headers = {"X-Xray-Token": TOKEN, "Origin": ORIGIN}
     with monkeypatch.context() as patch, TestClient(app, base_url=ORIGIN) as client:
         patch.setattr(derive, "safe_resolve", counting_resolve)
-        patch.setattr(session, "relative_wire_path", counting_wire)
+        patch.setattr(session, "path_key", counting_wire)
         _get(client, "/view", {})
         _get(client, "/view", {"session": "older"})
         assert client.post("/check", json={"path": last}, headers=headers).status_code == 400
@@ -528,12 +553,22 @@ def _real_heal(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path = project / "CLAUDE.md"
     path.write_text(DOC)
     m = map_instruction_files(
-        project, [path], spawn_daemon=False, mapper=MapperConfig(), daemon=FakeDaemonTransport(), models=no_models()
+        RunContext(),
+        project,
+        [path],
+        daemon=FakeDaemonTransport(),
+        models=no_models(),
+        stamp=MapStamp(),
     )
     wire = _wire(m, ((3, "unbold", "bold"), (7, "code", "format")))
     reply = SimpleNamespace(workflow=deserialize_workflow({"workflow": wire}), tier="pro")
     result = SimpleNamespace(reply=reply, offline=False)
-    run = SimpleNamespace(ruleset_map=m, result=result, funnel_error=None, scope=SimpleNamespace(scan_root=project))
+    run = SimpleNamespace(
+        ruleset_map=m,
+        result=result,
+        funnel_error=None,
+        scope=SimpleNamespace(scan_root=project, left_out=SimpleNamespace(exclusions=no_exclusions(project))),
+    )
     monkeypatch.setattr(
         "reporails_cli.core.heal.apply.check_path",
         lambda _path, _root, *, lint, run, fetch, daemon, models, fixture=run: fixture,
@@ -582,6 +617,49 @@ def test_view_carries_the_contract_keys_and_answers_the_same_version_with_304(cl
     assert first.status_code == 200 and set(first.json()) == TOP_KEYS and first.json()["nodes"]
     again = client.get("/view", headers={"X-Xray-Token": TOKEN, "If-None-Match": first.headers["ETag"]})
     assert again.status_code == 304
+
+
+def test_a_poll_that_finds_nothing_new_builds_the_view_and_its_json_once_and_a_growing_session_builds_again(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    builds: list[int] = []
+    dumps: list[int] = []
+    build_graph = xray_session.build_graph
+    to_json = XrayView.to_json
+
+    def counting_build(*args: Any, **kwargs: Any) -> Any:
+        builds.append(1)
+        return build_graph(*args, **kwargs)
+
+    def counting_json(self: XrayView) -> Any:
+        dumps.append(1)
+        return to_json(self)
+
+    monkeypatch.setattr(xray_session, "build_graph", counting_build)
+    monkeypatch.setattr(XrayView, "to_json", counting_json)
+    token = {"X-Xray-Token": TOKEN}
+    first = client.get("/view", headers=token)
+    unchanged = client.get("/view", headers={**token, "If-None-Match": first.headers["ETag"]})
+    again = client.get("/view", headers=token)
+    assert (first.status_code, unchanged.status_code, again.status_code) == (200, 304, 200)
+    assert again.json() == first.json() and again.headers["ETag"] == first.headers["ETag"]
+    assert len(builds) == 1 and len(dumps) == 1
+    with (tmp_path / "session" / "session.jsonl").open("a") as handle:
+        handle.write(
+            json.dumps(
+                {
+                    "type": "system",
+                    "timestamp": "2026-10-17T16:54:50.000Z",
+                    "sessionId": "s",
+                    "subtype": "turn_duration",
+                    "durationMs": 10,
+                }
+            )
+            + "\n"
+        )
+    grown = client.get("/view", headers={**token, "If-None-Match": first.headers["ETag"]})
+    assert grown.status_code == 200 and grown.headers["ETag"] != first.headers["ETag"]
+    assert len(builds) == 2 and len(dumps) == 2
 
 
 def test_view_lists_no_plugin_file_and_shows_the_refusal_when_the_install_record_is_malformed(
@@ -705,7 +783,7 @@ def test_peek_reads_a_listed_memory_file_by_its_home_path(
 ) -> None:
     home = tmp_path / "home"
     monkeypatch.setenv("HOME", str(home))
-    memory = claude_project_dir(project) / "memory" / "MEMORY.md"
+    memory = claude_project_dir(RunContext().home().user_home, project) / "memory" / "MEMORY.md"
     memory.parent.mkdir(parents=True)
     memory.write_text("# Memory\n")
     shown = [a["path"] for a in client.get("/view", headers={"X-Xray-Token": TOKEN}).json()["sources"]]
@@ -840,9 +918,9 @@ def test_a_launch_check_that_fails_unexpectedly_lands_as_refused_with_the_error_
     server = _server(project, tmp_path)
     with caplog.at_level("WARNING", logger=xray_server.__name__):
         server.launch_check()
-    launch = server._session_for("session")
+    launch = server._session_for(RunContext(), "session")
     assert launch is not None
-    check = server._build_view(launch, "newest")[0]["check"]
+    check = server._build_view(RunContext(), launch, "newest").to_json()["check"]
     assert check == {"state": "refused", "message": "no read access"}
     assert any("no read access" in record.getMessage() for record in caplog.records)
 
@@ -868,13 +946,13 @@ def test_a_heal_ordered_after_the_launch_check_keeps_its_dropped_tally(
     tallies_of = xray_server.tallies_by_file
     healers: list[threading.Thread] = []
 
-    def tallies_with_a_heal_arriving(checked: Any) -> Any:
+    def tallies_with_a_heal_arriving(checked: Any, anchors: PathAnchors) -> Any:
         # A heal arrives as the launch check turns its run into tallies, and gets as far as the lock lets it.
-        healer = threading.Thread(target=server._heal, args=(project.resolve() / "CLAUDE.md",))
+        healer = threading.Thread(target=server._heal, args=(RunContext(), project.resolve() / "CLAUDE.md"))
         healers.append(healer)
         healer.start()
         healer.join(0.3)
-        return tallies_of(checked)
+        return tallies_of(checked, anchors)
 
     monkeypatch.setattr(xray_server, "tallies_by_file", tallies_with_a_heal_arriving)
     server.launch_check()
@@ -885,8 +963,8 @@ def test_a_heal_ordered_after_the_launch_check_keeps_its_dropped_tally(
 def test_file_level_is_the_whole_file_sentinel_line_zero_never_line_one() -> None:
     one = FindingItem(file="CLAUDE.md", line=1, severity="info", rule="CORE:C:0053", message="m", check_id="x")
     zero = FindingItem(file="CLAUDE.md", line=0, severity="info", rule="CORE:C:0053", message="m", check_id="x")
-    assert finding_fields(one)["file_level"] is False
-    assert finding_fields(zero)["file_level"] is True
+    assert findings_fields(RunContext(), [one])[0]["file_level"] is False
+    assert findings_fields(RunContext(), [zero])[0]["file_level"] is True
 
 
 @pytest.fixture
@@ -959,10 +1037,10 @@ def two_sessions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     root = tmp_path / "two"
     root.mkdir()
-    older = claude_project_dir(root) / "older.jsonl"
+    older = claude_project_dir(RunContext().home().user_home, root) / "older.jsonl"
     older.parent.mkdir(parents=True)
     older.write_text(json.dumps(TYPED_PROMPT) + "\n", encoding="utf-8")
-    newer = claude_project_dir(root) / "newer.jsonl"
+    newer = claude_project_dir(RunContext().home().user_home, root) / "newer.jsonl"
     shutil.copy(FIXTURES / "session.jsonl", newer)
     os.utime(older, (1_000_000, 1_000_000))
     app = xray_server.build_app(
@@ -1063,11 +1141,13 @@ def test_a_page_whose_record_cannot_be_written_still_serves_and_forgets_nothing(
         def run(self, **_: object) -> None:
             served.append(True)
 
-    monkeypatch.setattr(xray_server, "register_page", refuse)
-    monkeypatch.setattr(xray_server, "forget_page", lambda *_: forgotten.append("x"))
-    monkeypatch.setattr(xray_server.uvicorn, "Server", FakeServer)
+    monkeypatch.setattr(xray_serve, "register_page", refuse)
+    monkeypatch.setattr(xray_serve, "forget_page", lambda *_: forgotten.append("x"))
+    monkeypatch.setattr(xray_serve.uvicorn, "Server", FakeServer)
     with caplog.at_level("WARNING"):
-        xray_server.serve(project, tmp_path / "session" / "session.jsonl", "newest", open_page=False, launch=None)
+        xray_serve.serve(
+            RunContext(), project, tmp_path / "session" / "session.jsonl", "newest", open_page=False, launch=None
+        )
     assert served == [True] and forgotten == []
     assert any("will not be reused" in r.getMessage() for r in caplog.records)
 
@@ -1128,3 +1208,25 @@ def test_an_unreadable_project_config_is_answered_in_words_not_a_500(
     )
     assert sent.status_code == 422
     assert "config.yml" in sent.json()["error"]
+
+
+_NOT_SENT = "Your sign-in came from https://reporails.com and is not sent to https://evil.example."
+
+
+def test_check_and_heal_say_a_sign_in_was_not_sent_instead_of_answering_without_the_server(
+    client: TestClient, project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    finding = FindingItem(file="CLAUDE.md", line=3, severity="warning", rule="CORE:C:0053", message="Say it plainly")
+    run = SimpleNamespace(
+        ruleset_map=None,
+        result=SimpleNamespace(findings=(finding,), reply=SimpleNamespace(workflow=None, tier=None), offline=False),
+        funnel_error=FunnelError(error="credential_not_sent", message=_NOT_SENT),
+        scope=SimpleNamespace(scan_root=project, left_out=SimpleNamespace(exclusions=no_exclusions(project))),
+    )
+    for target in ("reporails_cli.interfaces.cli.xray_server.check_path", "reporails_cli.core.heal.apply.check_path"):
+        monkeypatch.setattr(target, lambda path, root, *, lint, run, fetch, daemon, models, fixture=run: fixture)
+    headers = {"X-Xray-Token": TOKEN, "Origin": ORIGIN}
+    checked = client.post("/check", json={"path": "CLAUDE.md"}, headers=headers)
+    assert checked.status_code == 400 and checked.json() == {"error": _NOT_SENT}
+    healed = client.post("/heal", json={"path": "CLAUDE.md"}, headers=headers).json()
+    assert healed["receipt"] == [_NOT_SENT]

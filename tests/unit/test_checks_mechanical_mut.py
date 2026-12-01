@@ -18,6 +18,7 @@ from reporails_cli.core.lint.mechanical.checks import (
     frontmatter_key,
     line_count,
 )
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import ClassifiedFile
 
 
@@ -30,7 +31,7 @@ def _cf(root: Path, *rel_paths: str, file_type: str = "main") -> list[Classified
 def test_frontmatter_key_found_passes(tmp_path: Path) -> None:
     # Kills L233 `passed=True -> False`: a present frontmatter key passes.
     (tmp_path / "CLAUDE.md").write_text("---\nname: demo\n---\n# Body\n")
-    result = frontmatter_key(tmp_path, {"key": "name"}, _cf(tmp_path, "CLAUDE.md"))
+    result = frontmatter_key(RunContext(), tmp_path, {"key": "name"}, _cf(tmp_path, "CLAUDE.md"))
     assert result.passed is True
 
 
@@ -39,7 +40,7 @@ def test_frontmatter_key_found_passes(tmp_path: Path) -> None:
 def test_frontmatter_key_missing_fails(tmp_path: Path) -> None:
     # Kills L237 `passed=False -> True`: an absent frontmatter key fails.
     (tmp_path / "CLAUDE.md").write_text("---\ntitle: demo\n---\n# Body\n")
-    result = frontmatter_key(tmp_path, {"key": "name"}, _cf(tmp_path, "CLAUDE.md"))
+    result = frontmatter_key(RunContext(), tmp_path, {"key": "name"}, _cf(tmp_path, "CLAUDE.md"))
     assert result.passed is False
 
 
@@ -48,7 +49,7 @@ def test_frontmatter_key_missing_fails(tmp_path: Path) -> None:
 def test_line_count_below_min_fails(tmp_path: Path) -> None:
     # Kills L277 `passed=False -> True`: a file below the min line count fails.
     (tmp_path / "CLAUDE.md").write_text("only one line\n")
-    result = line_count(tmp_path, {"min": 5}, _cf(tmp_path, "CLAUDE.md"))
+    result = line_count(RunContext(), tmp_path, {"min": 5}, _cf(tmp_path, "CLAUDE.md"))
     assert result.passed is False
     assert "below min" in result.message
 
@@ -65,7 +66,7 @@ def test_line_count_read_error_fails(tmp_path: Path) -> None:
     target.write_text("some content\nmore\n")
     os.chmod(target, 0o000)
     try:
-        result = line_count(tmp_path, {"max": 100}, _cf(tmp_path, "CLAUDE.md"))
+        result = line_count(RunContext(), tmp_path, {"max": 100}, _cf(tmp_path, "CLAUDE.md"))
         assert result.passed is False
         assert "Error reading" in result.message
     finally:
@@ -77,6 +78,6 @@ def test_line_count_read_error_fails(tmp_path: Path) -> None:
 def test_byte_size_below_min_fails(tmp_path: Path) -> None:
     # Kills L302 `passed=False -> True`: a file below the min byte size fails.
     (tmp_path / "CLAUDE.md").write_text("tiny")
-    result = byte_size(tmp_path, {"min": 1000}, _cf(tmp_path, "CLAUDE.md"))
+    result = byte_size(RunContext(), tmp_path, {"min": 1000}, _cf(tmp_path, "CLAUDE.md"))
     assert result.passed is False
     assert "below min" in result.message

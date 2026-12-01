@@ -258,8 +258,8 @@ class TestPreDetectedAgentsBypass:
 
 def _classify_for_agent(scan_root: Path, files: list[Path], agent: str) -> dict[str, str]:
     """Classify files via the agent's config and return {filename → file_type} for inspection."""
-    file_types = load_file_types(agent)
-    classified = classify_files(scan_root, files, file_types)
+    file_types = load_file_types(RunContext().rules().file_type_documents(agent), agent)
+    classified = classify_files(scan_root, files, file_types, RunContext())
     out: dict[str, str] = {}
     for cf in classified:
         out[cf.path.as_posix()] = cf.file_type
@@ -479,7 +479,9 @@ class TestUserScopeSubagentMemoryExclusion:
         local_mem.mkdir(parents=True)
         (local_mem / "note.md").write_text("# repo-local memory")
 
-        result = discover_from_config(RunContext(), tmp_path, "claude", load_run_exclusions(RunContext(), tmp_path))
+        result = discover_from_config(
+            RunContext(), tmp_path, "claude", load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
+        )
         assert result is not None
         instructions, _rules, _configs = result
         names = {p.as_posix() for p in instructions}
@@ -494,7 +496,9 @@ class TestUserScopeSubagentMemoryExclusion:
         (tmp_path / ".git").mkdir()
         (tmp_path / "CLAUDE.md").write_text("# root")
 
-        result = discover_from_config(RunContext(), tmp_path, "claude", load_run_exclusions(RunContext(), tmp_path))
+        result = discover_from_config(
+            RunContext(), tmp_path, "claude", load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
+        )
         assert result is not None
         instructions, _rules, _configs = result
         leaked = [
@@ -525,9 +529,11 @@ class TestProjectConfigSurfaceAdjustments:
             'schema_version: "0.1.0"\nagents:\n  codex:\n    fallback_filenames: ["TEAM_GUIDE.md"]\n'
         )
 
-        file_types = load_file_types("codex", config=RunContext().project_config(tmp_path))
+        file_types = load_file_types(
+            RunContext().rules().file_type_documents("codex"), "codex", config=RunContext().project_config(tmp_path)
+        )
         files = get_all_instruction_files(RunContext(), tmp_path)
-        types = {cf.path.name: cf.file_type for cf in classify_files(tmp_path, files, file_types)}
+        types = {cf.path.name: cf.file_type for cf in classify_files(tmp_path, files, file_types, RunContext())}
         assert types.get("TEAM_GUIDE.md") == "main", "fallback filename must classify as main"
 
     @pytest.mark.unit
@@ -555,7 +561,7 @@ class TestProjectConfigSurfaceAdjustments:
     def test_exclude_files_drops_matching_instruction_and_rule_files(self, tmp_path: Path) -> None:
         """`exclude_files` globs drop matching instruction + rule files, keeping the rest."""
         agent = DetectedAgent(
-            agent_type=get_known_agents()["claude"],
+            agent_type=get_known_agents(RunContext())["claude"],
             instruction_files=[tmp_path / "CLAUDE.md", tmp_path / ".claude" / "agents" / "lead.md"],
             rule_files=[tmp_path / ".claude" / "rules" / "keep.md", tmp_path / ".claude" / "skills" / "drop.md"],
         )
@@ -577,7 +583,7 @@ class TestProjectConfigSurfaceAdjustments:
     def test_exclude_files_drops_agent_with_no_remaining_instructions(self, tmp_path: Path) -> None:
         """An agent whose only instruction file is excluded is dropped entirely."""
         agent = DetectedAgent(
-            agent_type=get_known_agents()["claude"],
+            agent_type=get_known_agents(RunContext())["claude"],
             instruction_files=[tmp_path / ".claude" / "agents" / "lead.md"],
         )
 
@@ -644,7 +650,11 @@ class TestProjectConfigSurfaceAdjustments:
 
         project_config = get_project_config(tmp_path)
         result = discover_from_config(
-            RunContext(), tmp_path, "cursor", load_run_exclusions(RunContext(), tmp_path), project_config=project_config
+            RunContext(),
+            tmp_path,
+            "cursor",
+            load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
+            project_config=project_config,
         )
         assert result is not None
         instructions, rules, _configs = result
@@ -711,7 +721,7 @@ class TestRepoScopedDiscoveryIgnoresHomeConfig:
         (mem_dir / "MEMORY.md").write_text("# Memory\n", encoding="utf-8")
 
         result = discover_from_config(
-            RunContext(), repo, "claude", load_run_exclusions(RunContext(), repo), repo_scoped=True
+            RunContext(), repo, "claude", load_run_exclusions(RunContext().project_config(repo), repo), repo_scoped=True
         )
         assert result is not None
         instructions, _rules, _configs = result
@@ -739,7 +749,7 @@ class TestRepoScopedDiscoveryIgnoresHomeConfig:
         (foreign_mem / "MEMORY.md").write_text("# Other\n", encoding="utf-8")
 
         result = discover_from_config(
-            RunContext(), repo, "claude", load_run_exclusions(RunContext(), repo), repo_scoped=True
+            RunContext(), repo, "claude", load_run_exclusions(RunContext().project_config(repo), repo), repo_scoped=True
         )
         assert result is not None
         instructions, _rules, _configs = result

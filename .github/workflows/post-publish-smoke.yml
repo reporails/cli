@@ -4,6 +4,12 @@ on:
   workflow_run:
     workflows: ["Release"]
     types: [completed]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The released cli version to test, e.g. 0.6.9"
+        required: true
+        type: string
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -11,19 +17,27 @@ env:
 jobs:
   get-version:
     name: Resolve the released version
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ github.event_name == 'workflow_run' }}
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
 
       - name: Read the released pyproject.toml version
         id: v
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          VERSION=$(grep '^version' pyproject.toml | head -1 | sed 's/.*"\(.*\)".*/\1/')
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            VERSION="$INPUT_VERSION"
+          else
+            VERSION=$(grep '^version' pyproject.toml | head -1 | sed 's/.*"\(.*\)".*/\1/')
+          fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
   smoke-pypi:
@@ -37,7 +51,7 @@ jobs:
     env:
       VERSION: ${{ needs.get-version.outputs.version }}
     steps:
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
@@ -57,7 +71,8 @@ jobs:
           python -c "
           from reporails_cli.core.mapper.model_store import ensure_models_available
           from reporails_cli.core.platform.adapters.http_get import http_get
-          onnx = ensure_models_available(http_get) / 'minilm-l6-v2' / 'onnx' / 'model.onnx'
+          from reporails_cli.core.platform.config.run_context import RunContext
+          onnx = ensure_models_available(http_get, RunContext()) / 'minilm-l6-v2' / 'onnx' / 'model.onnx'
           assert onnx.exists(), f'ONNX model missing: {onnx}'
           print(f'OK: {onnx.stat().st_size // 1024 // 1024} MB')
           "
@@ -91,11 +106,11 @@ jobs:
     env:
       VERSION: ${{ needs.get-version.outputs.version }}
     steps:
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
-      - uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.4"
 
@@ -142,15 +157,15 @@ jobs:
     env:
       VERSION: ${{ needs.get-version.outputs.version }}
     steps:
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: "24"
 
-      - uses: astral-sh/setup-uv@38f3f104447c67c051c4a08e39b64a148898af3a # v4
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.4"
 
@@ -187,4 +202,88 @@ jobs:
           n = d.get('stats', {}).get('client_check_count', 0)
           assert n > 0, f'client_check_count={n} (expected > 0)'
           print(f'client_check_count={n}')
+          "
+
+  # User path under test: the GitHub Action from the release tag, with the cli
+  # installed from PyPI by the Action itself, checking a project anonymously.
+  smoke-action:
+    name: "Smoke: GitHub Action from the release tag (${{ matrix.os }})"
+    needs: get-version
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    env:
+      VERSION: ${{ needs.get-version.outputs.version }}
+    steps:
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: "Install check: reporails-cli==${{ env.VERSION }} from PyPI"
+        shell: bash
+        run: |
+          for i in 1 2 3 4 5 6; do
+            if python -m pip download --no-deps --quiet --dest "$RUNNER_TEMP/pypi-probe" "reporails-cli==$VERSION"; then
+              exit 0
+            fi
+            echo "Waiting for PyPI propagation (attempt $i)..."
+            sleep 30
+          done
+          echo "::error::reporails-cli==$VERSION is not on PyPI"
+          exit 1
+
+      # `uses:` takes no expression, so the Action runs from this checkout of
+      # the release tag (the same files `reporails/cli/action@<tag>` fetches).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.VERSION }}
+          path: released
+
+      - name: Write the fixture project
+        shell: bash
+        run: |
+          mkdir -p smoke-project
+          cat > smoke-project/CLAUDE.md << 'FIXTURE'
+          # My Project
+
+          Use `npm run build` to build the project.
+
+          NEVER commit secrets or API keys.
+          FIXTURE
+
+      - name: Run the Action
+        id: check
+        uses: ./released/action
+        with:
+          path: smoke-project
+
+      - name: Verify the released cli ran and reached the server
+        shell: bash
+        env:
+          RESULT: ${{ steps.check.outputs.result }}
+        run: |
+          out="$(ails version | tr -d '\r')"
+          echo "$out"
+          if ! echo "$out" | grep -qxF "CLI:     $VERSION"; then
+            echo "::error::ails version mismatch: expected 'CLI:     $VERSION', got: $out"
+            exit 1
+          fi
+          python -c "
+          import json, os, sys
+          d = json.loads(os.environ['RESULT'])
+          if d.get('offline') is not False:
+              print('::error::check did not reach the server: offline=%r server_error=%r' % (d.get('offline'), d.get('server_error')))
+              sys.exit(1)
+          print('server reached: offline=False')
+          "
+          python -c "
+          import importlib.metadata as m, os, sys
+          dist = m.distribution('reporails-cli')
+          want = os.environ['VERSION']
+          if dist.version != want or dist.read_text('direct_url.json') is not None:
+              print('::error::reporails-cli %s is not the PyPI release %s' % (dist.version, want))
+              sys.exit(1)
+          print('installed from PyPI: ' + dist.version)
           "

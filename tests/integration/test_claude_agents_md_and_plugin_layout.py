@@ -70,8 +70,8 @@ def _no_managed_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Non
     """Keep the machine's own managed Claude settings out of every run."""
     real = claude_settings._settings_patterns
 
-    def patterns() -> dict[str, list[str]]:
-        scopes = real()
+    def patterns(rules_root: Path) -> dict[str, list[str]]:
+        scopes = real(rules_root)
         scopes["managed"] = [str(tmp_path / "managed" / "managed-settings.json")]
         scopes["managed_dropin"] = [str(tmp_path / "managed" / "managed-settings.d" / "*.json")]
         return scopes
@@ -104,12 +104,18 @@ def _resolution(project: Path) -> tuple[str, bool, dict[str, str], set[str]]:
     from reporails_cli.core.pipeline.mapping import resolve_agent_filters
 
     detected = detect_agents(RunContext(), project)
-    effective, _assumed, mixed, filtered = resolve_agent_filters(RunContext(), "", detected, project)
+    effective, _assumed, mixed, filtered = resolve_agent_filters(
+        RunContext(), "", detected, project, None, named_as_given=()
+    )
     owners = {
         Path(p).relative_to(project).as_posix(): o for p, o in partition_by_native_owner(filtered, project).items()
     }
     discovered = discover_from_config(
-        RunContext(), project, "claude", load_run_exclusions(RunContext(), project), repo_scoped=True
+        RunContext(),
+        project,
+        "claude",
+        load_run_exclusions(RunContext().project_config(project), project),
+        repo_scoped=True,
     )
     claude_files = {p.relative_to(project).as_posix() for p in (discovered[0] if discovered else [])}
     return effective, mixed, owners, claude_files

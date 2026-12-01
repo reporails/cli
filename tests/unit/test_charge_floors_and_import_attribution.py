@@ -22,6 +22,7 @@ from reporails_cli.core.mapper import bio_pipeline
 from reporails_cli.core.mapper.annotate import check_specificity
 from reporails_cli.core.mapper.parse import tokenize
 from reporails_cli.core.mapper.pipeline import _tokenize_and_cache
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import Diagnostic, FileAnalysis, RulesetReport
 from reporails_cli.core.platform.dto.mapping import AtomTuple, Span
 from reporails_cli.core.platform.dto.ruleset import (
@@ -62,7 +63,7 @@ def _heading_tuple(text: str, polarity: int, predicate: Span) -> AtomTuple:
 
 def _charged(text: str) -> list[Atom]:
     """The decoded atoms for `text`, via the production tokenize → decode path."""
-    return bio_pipeline.apply_multislot(tokenize(text), no_models())
+    return bio_pipeline.apply_multislot(tokenize(text, RunContext().home().cache_dir), no_models(), RunContext())
 
 
 # ── headings ────────────────────────────────────────────────────────────────
@@ -308,7 +309,9 @@ def test_each_expanded_line_knows_the_file_and_line_it_is_written_in(tmp_path: P
     from reporails_cli.core.mapper.imports import expand_imports_with_origins
 
     main = _import_fixture(tmp_path)
-    expanded, line_map, origins = expand_imports_with_origins(main.read_text(encoding="utf-8"), main, main.parent)
+    expanded, line_map, origins = expand_imports_with_origins(
+        main.read_text(encoding="utf-8"), main, main.parent, RunContext().expand_user
+    )
     by_text = dict(zip(expanded.split("\n"), zip(line_map, origins, strict=True), strict=False))
     assert by_text["Run the tests."] == (3, None)
     assert by_text["Keep the diff small."] == (5, (tmp_path / "docs" / "style.md", 3))
@@ -322,8 +325,15 @@ def test_an_imported_atom_keeps_the_import_line_and_names_where_it_is_written(tm
     from reporails_cli.core.mapper.imports import expand_imports_with_origins
 
     main = _import_fixture(tmp_path)
-    expanded, line_map, origins = expand_imports_with_origins(main.read_text(encoding="utf-8"), main, main.parent)
-    atoms = {a.text: a for a in _tokenize_and_cache(main, expanded, line_map, origins, "legacy")}
+    expanded, line_map, origins = expand_imports_with_origins(
+        main.read_text(encoding="utf-8"), main, main.parent, RunContext().expand_user
+    )
+    atoms = {
+        a.text: a
+        for a in _tokenize_and_cache(
+            main, expanded, line_map, origins, segmentation="legacy", cache_dir=RunContext().home().cache_dir
+        )
+    }
     kept = atoms["Keep the diff small."]
     assert (kept.line, kept.imported_from, kept.imported_line) == (5, "docs/style.md", 3)
     nested = atoms["Tag each release."]
@@ -366,7 +376,8 @@ def test_a_finding_on_an_imported_instruction_names_its_file_and_line(tmp_path: 
             ),
         )
     )
-    messages = [d.message for d in name_imported_instructions(report, rmap, tmp_path).per_file[0].diagnostics]
+    named = name_imported_instructions(RunContext(), report, rmap.atoms, RunContext().home().anchors(tmp_path))
+    messages = [d.message for d in named.per_file[0].diagnostics]
     assert messages == [
         brief,
         f'{brief} (from docs/style.md:3: "Use `pnpm` for installs.")',

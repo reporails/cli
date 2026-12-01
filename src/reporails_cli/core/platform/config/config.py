@@ -33,6 +33,8 @@ from reporails_cli.core.platform.contract.json_value import (
 )
 from reporails_cli.core.platform.dto.results import (
     AgentConfig,
+    AtPathImports,
+    AtPathImportsValue,
     GlobalConfig,
     HookFact,
     MapperConfig,
@@ -51,13 +53,10 @@ from reporails_cli.core.platform.utils.utils import (
 logger = logging.getLogger(__name__)
 
 
-def bundled_agent_config(agent: str) -> AgentConfig:
-    """The `config.yml` of `agent` (excludes, overrides, hooks) under the current rules root; defaults when missing."""
-    return agent_config_at(get_agent_config_path(agent, get_rules_path()))
-
-
 def agent_config_at(config_path: Path) -> AgentConfig:
-    """The agent config in the `config.yml` at `config_path`, uncached; defaults when missing or malformed."""
+    """The agent config in the `config.yml` at `config_path`, uncached; defaults when missing or malformed.
+
+    Raises ConfigUnreadableError for an `at_path_imports` entry that is not "yes" or "no"."""
 
     data = read_agent_config(config_path)
     if data is None:
@@ -68,6 +67,7 @@ def agent_config_at(config_path: Path) -> AgentConfig:
         excludes=str_list(data.get("excludes", [])),
         overrides={key: as_object(val) for key, val in as_object(data.get("overrides", {})).items()},
         subagent_hooks=_subagent_hooks(data.get("subagent_hooks")),
+        at_path_imports=_at_path_imports(config_path, data.get("at_path_imports")),
         intercept_events=_intercept_events(data.get("intercept_events")),
     )
 
@@ -118,7 +118,7 @@ def _hook_fact(raw: object) -> HookFact:
     value = str(raw.get("value", "unconfirmed"))
     fields = raw.get("fields")
     return HookFact(
-        value=value if value in ("yes", "no") else "unconfirmed",
+        value="yes" if value == "yes" else "no" if value == "no" else "unconfirmed",
         source=str(raw.get("source", "")),
         fields=tuple(str(f) for f in fields) if isinstance(fields, list) else (),
     )
@@ -129,6 +129,29 @@ def _intercept_events(raw: object) -> dict[str, tuple[str, ...]]:
     if not isinstance(raw, dict):
         return {}
     return {str(event): tuple(str(tool) for tool in tools) for event, tools in raw.items() if isinstance(tools, list)}
+
+
+def _at_path_imports(config_path: Path, raw: JsonValue | None) -> AtPathImports:
+    """The optional top-level `at_path_imports:` key; an absent one reads as "no".
+
+    Raises ConfigUnreadableError naming the file when the key is not a mapping or its `value`
+    is anything but the text "yes" or "no".
+    """
+    if raw is None:
+        return AtPathImports()
+    if not isinstance(raw, dict):
+        raise ConfigUnreadableError(f"{config_path}: at_path_imports must be a mapping")
+    given = raw.get("value")
+    value: AtPathImportsValue
+    if given == "yes":
+        value = "yes"
+    elif given == "no":
+        value = "no"
+    else:
+        raise ConfigUnreadableError(
+            f'{config_path}: at_path_imports.value {value_reading(given)}; it must be "yes" or "no", quoted'
+        )
+    return AtPathImports(value=value, source=str(raw.get("source", "")))
 
 
 def _subagent_hooks(raw: object) -> SubagentHooks:

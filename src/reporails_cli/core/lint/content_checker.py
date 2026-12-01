@@ -12,25 +12,26 @@ one per place it finds it.
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 from reporails_cli.core.lint.content_queries import QUERY_REGISTRY
-from reporails_cli.core.lint.regex.compiler import display_severity
+from reporails_cli.core.lint.regex.compiler import checks_run, display_severity
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_str
+from reporails_cli.core.platform.dto.lint import parent_rule_id
 from reporails_cli.core.platform.dto.models import Check, ClassifiedFile, FileMatch, LocalFinding, Rule
-from reporails_cli.core.platform.dto.ruleset import RulesetMap
+from reporails_cli.core.platform.dto.ruleset import FileRecord, RulesetMap
 from reporails_cli.core.platform.policy.matching import file_matches, is_wildcard_match
-from reporails_cli.core.platform.runtime.merger import normalize_finding_path
 
 logger = logging.getLogger(__name__)
 
 
 def _matching_files(
-    ruleset_map: RulesetMap,
+    files: tuple[FileRecord, ...],
     classified: list[ClassifiedFile],
     match: FileMatch | None,
 ) -> list[str]:
     """Return file paths from the ruleset that match the rule's targeting criteria."""
-    rm_paths = {fr.path for fr in ruleset_map.files}
+    rm_paths = {fr.path for fr in files}
 
     if match is None:
         return sorted(rm_paths)
@@ -62,7 +63,7 @@ def _evaluate_check(
         return []
 
     check_args: JsonObject = dict(check.args or {})
-    target_files = _matching_files(ruleset_map, classified, rule.match)
+    target_files = _matching_files(ruleset_map.files, classified, rule.match)
     if not target_files:
         return []
 
@@ -79,25 +80,25 @@ def _evaluate_check(
     # A check that forbids something reports each place the query found it; a check that requires
     # something has nothing to point at, so it reports the file.
     if check.expect == "present":
-        return [_finding(rule, check, message, target_files[0], 1)]
+        return [_finding(rule, check.id, message, target_files[0], 1)]
     return [
-        _finding(rule, check, message.replace("{text}", hit.evidence), hit.file or target_files[0], hit.line or 1)
+        _finding(rule, check.id, message.replace("{text}", hit.evidence), hit.file or target_files[0], hit.line or 1)
         for result in results
         for hit in (result.matches or (result,))
     ]
 
 
-def _finding(rule: Rule, check: Check, message: str, file: str, line: int) -> LocalFinding:
+def _finding(rule: Rule, check_id: str, message: str, file: str, line: int) -> LocalFinding:
     """A rule's content-check finding at `file`:`line`."""
     return LocalFinding(
-        file=_relative_path(file),
+        file=Path(file).as_posix(),
         line=line,
         severity=display_severity(rule.severity.value),
         rule=rule.id,
         message=message,
         fix=rule.fix,
         source="content_query",
-        check_id=check.id,
+        check_id=check_id,
     )
 
 
@@ -117,14 +118,9 @@ def run_content_checks(
     findings: list[LocalFinding] = []
 
     for rule in rules.values():
-        for check in rule.checks:
+        for check in checks_run(rule.id, rule.checks, parent_rule_id(rule)):
             if check.type != "content_query" or not check.query:
                 continue
             findings.extend(_evaluate_check(ruleset_map, check, rule, classified))
 
     return findings
-
-
-def _relative_path(file_path: str) -> str:
-    """Normalize file path for display. Uses merger's normalize_finding_path."""
-    return normalize_finding_path(file_path)

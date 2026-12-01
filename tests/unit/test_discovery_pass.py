@@ -132,7 +132,7 @@ def test_mcp_discovery_that_excludes_everything_still_names_the_exclusions(tmp_p
     refusal = check_one.discover_files(RunContext(), project)
     assert isinstance(refusal, Refusal)
     assert refusal.kind == "empty_project"
-    payload = tools.refusal_payload(refusal)
+    payload = tools.refusal_payload(refusal, RunContext())
     assert payload["excluded"] == {
         "dirs": [".claude", "pkg"],
         "files": ["AGENTS.md", "CLAUDE.md"],

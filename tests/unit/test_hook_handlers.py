@@ -9,6 +9,7 @@ from typing import Any, ClassVar
 import pytest
 
 from reporails_cli.core.lint.mechanical.registry import MECHANICAL_CHECKS
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import ClassifiedFile
 
 # The shapes the shipped rules describe, as `args`.
@@ -29,7 +30,9 @@ def _run(tmp_path: Path, name: str, body: str, args: dict[str, Any]) -> list[tup
     target = tmp_path / name
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(body, encoding="utf-8")
-    result = MECHANICAL_CHECKS["hook_handlers"](tmp_path, args, [ClassifiedFile(path=target, file_type="hooks")])
+    result = MECHANICAL_CHECKS["hook_handlers"](
+        RunContext(), tmp_path, args, [ClassifiedFile(path=target, file_type="hooks")]
+    )
     assert result.passed is not bool(result.occurrences)
     return list(result.occurrences or [])
 
@@ -189,7 +192,7 @@ class TestFilesThisCheckLeavesAlone:
     @pytest.mark.subsys_lint
     def test_missing_file_draws_no_finding(self, tmp_path: Path) -> None:
         gone = [ClassifiedFile(path=tmp_path / "settings.json", file_type="config")]
-        result = MECHANICAL_CHECKS["hook_handlers"](tmp_path, {**GROUPED, **NEEDS_COMMAND}, gone)
+        result = MECHANICAL_CHECKS["hook_handlers"](RunContext(), tmp_path, {**GROUPED, **NEEDS_COMMAND}, gone)
         assert result.passed is True
 
 
@@ -239,6 +242,104 @@ class TestTomlHooks:
     def test_toml_with_valid_hooks_draws_no_finding(self, tmp_path: Path) -> None:
         body = '[[hooks.Stop]]\n[[hooks.Stop.hooks]]\ntype = "command"\ncommand = "./done.sh"\n'
         assert _run(tmp_path, "config.toml", body, {**GROUPED, **NEEDS_COMMAND}) == []
+
+
+class TestEventRequirement:
+    KNOWN: ClassVar[dict[str, Any]] = {"require": {"event": ["Stop", "PreToolUse"]}, "message": "unknown event"}
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    def test_json_handler_under_an_unlisted_event_is_reported_on_its_line(self, tmp_path: Path) -> None:
+        body = (
+            '{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "a"}]}],\n'
+            ' "PreToolUes": [{"hooks": [\n'
+            '   {"type": "command", "command": "b"}\n'
+            "]}]}}\n"
+        )
+        findings = _run(tmp_path, "hooks.json", body, {**GROUPED, **self.KNOWN})
+        assert findings == [("hooks.json:3", "unknown event")]
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    def test_toml_handlers_are_judged_by_the_event_they_sit_under(self, tmp_path: Path) -> None:
+        body = (
+            "[[hooks.Stop]]\n"
+            "[[hooks.Stop.hooks]]\n"
+            'type = "command"\n'
+            "[[hooks.PreToolUes]]\n"
+            "[[hooks.PreToolUes.hooks]]\n"
+            'type = "command"\n'
+            "[[hooks.Stopp]]\n"
+            'hooks = [{ type = "command" }]\n'
+        )
+        assert _lines(_run(tmp_path, "config.toml", body, {**GROUPED, **self.KNOWN})) == [5, 8]
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    def test_toml_hooks_table_form_is_judged(self, tmp_path: Path) -> None:
+        good = '[hooks]\nStop = [ { hooks = [ { type = "command", command = "x" } ] } ]\n'
+        bad = '[hooks]\nStopp = [ { hooks = [ { type = "command", command = "x" } ] } ]\n'
+        assert _run(tmp_path, "config.toml", good, {**GROUPED, **self.KNOWN}) == []
+        assert _lines(_run(tmp_path, "config.toml", bad, {**GROUPED, **self.KNOWN})) == [2]
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    def test_toml_event_with_three_handlers_is_one_finding_at_the_first(self, tmp_path: Path) -> None:
+        body = (
+            'model = "x"\n'
+            "[[hooks.PreToolUes]]\n"
+            "[[hooks.PreToolUes.hooks]]\n"
+            'type = "command"\n'
+            "[[hooks.PreToolUes.hooks]]\n"
+            'type = "command"\n'
+            "[[hooks.PreToolUes.hooks]]\n"
+            'type = "command"\n'
+        )
+        findings = _run(tmp_path, "config.toml", body, {**GROUPED, **self.KNOWN})
+        assert findings == [("config.toml:3", "unknown event")]
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    def test_json_event_with_three_handlers_is_one_finding_at_the_first(self, tmp_path: Path) -> None:
+        body = (
+            '{"hooks": {"Stop": [{"type": "command"}],\n'
+            ' "PreToolUes": [{"hooks": [\n'
+            '   {"type": "command"},\n'
+            '   {"type": "command"},\n'
+            '   {"type": "command"}\n'
+            "]}]}}\n"
+        )
+        findings = _run(tmp_path, "hooks.json", body, {**GROUPED, **self.KNOWN})
+        assert findings == [("hooks.json:3", "unknown event")]
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    def test_each_misspelled_event_is_reported_once(self, tmp_path: Path) -> None:
+        body = (
+            '{"hooks": {"Stopp": [{"type": "command"}, {"type": "command"}],\n'
+            ' "Stop": [{"type": "command"}],\n'
+            ' "PreToolUes": [{"type": "command"}, {"type": "command"}]}}\n'
+        )
+        assert _lines(_run(tmp_path, "hooks.json", body, {**GROUPED, **self.KNOWN})) == [1, 3]
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    def test_misspelled_event_beside_a_valid_one_on_one_line_is_one_finding(self, tmp_path: Path) -> None:
+        body = '{"hooks": {"PostToolUse": [{"command": "x"}], "PostToolUze": [{"command": "x"}]}}\n'
+        known = {"require": {"event": ["PostToolUse"]}, "message": "unknown event"}
+        assert _run(tmp_path, "hooks.json", body, {**GROUPED, **known}) == [("hooks.json:1", "unknown event")]
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    def test_other_require_forms_still_report_each_handler(self, tmp_path: Path) -> None:
+        body = '{"hooks": {"Stop": [{"type": "command"}, {"type": "command"}, {"type": "command"}]}}'
+        assert len(_run(tmp_path, "hooks.json", body, {**GROUPED, **NEEDS_COMMAND})) == 3
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    def test_event_is_matched_exactly(self, tmp_path: Path) -> None:
+        body = '{"hooks": {"stop": [{"type": "command"}]}}'
+        assert _lines(_run(tmp_path, "hooks.json", body, {**GROUPED, **self.KNOWN})) == [1]
 
 
 class TestTypeRequirement:
@@ -400,10 +501,20 @@ class TestCheckContract:
             pytest.param(
                 {**GROUPED, "message": "m", "require": {"matches": "command"}}, "one key to one pattern", id="bad-form"
             ),
+            pytest.param(
+                {**GROUPED, "message": "m", "require": {"event": "Stop"}},
+                "require.event must be a list",
+                id="event-text",
+            ),
+            pytest.param(
+                {**GROUPED, "message": "m", "require": {"event": ["Stop", 3]}},
+                "require.event must be a list",
+                id="event-non-text-item",
+            ),
         ],
     )
     def test_unusable_args_fail_with_a_named_problem(self, tmp_path: Path, args: dict[str, Any], problem: str) -> None:
-        result = MECHANICAL_CHECKS["hook_handlers"](tmp_path, args, [])
+        result = MECHANICAL_CHECKS["hook_handlers"](RunContext(), tmp_path, args, [])
         assert result.passed is False
         assert result.message.startswith("hook_handlers: ")
         assert problem in result.message
@@ -427,7 +538,7 @@ class TestCheckContract:
         outside.parent.mkdir()
         outside.write_text('{"hooks": {"Stop": [{"type": "command"}]}}', encoding="utf-8")
         result = MECHANICAL_CHECKS["hook_handlers"](
-            project, {**GROUPED, **NEEDS_COMMAND}, [ClassifiedFile(path=outside, file_type="config")]
+            RunContext(), project, {**GROUPED, **NEEDS_COMMAND}, [ClassifiedFile(path=outside, file_type="config")]
         )
         assert result.occurrences == [(f"{outside}:1", "no command")]
 
@@ -437,7 +548,7 @@ class TestCheckContract:
         for name in ("a.json", "b.json"):
             (tmp_path / name).write_text('{"hooks": {"Stop": [{"type": "command"}]}}', encoding="utf-8")
         files = [ClassifiedFile(path=tmp_path / name, file_type="hooks") for name in ("a.json", "b.json")]
-        result = MECHANICAL_CHECKS["hook_handlers"](tmp_path, {**GROUPED, **NEEDS_COMMAND}, files)
+        result = MECHANICAL_CHECKS["hook_handlers"](RunContext(), tmp_path, {**GROUPED, **NEEDS_COMMAND}, files)
         assert [location for location, _ in result.occurrences or []] == ["a.json:1", "b.json:1"]
 
 

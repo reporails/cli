@@ -7,6 +7,7 @@ directives, broad scope terms, and sentences holding more than one instruction.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from pathlib import Path
 
 from reporails_cli.core.mapper.annotate import backticked_words, is_unbacked_library_name
@@ -20,8 +21,7 @@ from reporails_cli.core.mapper.structure import fragment_line_spans, in_any_span
 from reporails_cli.core.platform.dto.diagnostics import BOLD_CHECK, FORMAT_CHECK, SEVERITY_RANK
 from reporails_cli.core.platform.dto.mapping import LineSpans
 from reporails_cli.core.platform.dto.models import LocalFinding
-from reporails_cli.core.platform.dto.ruleset import RUNNING_TEXT_FORMATS, Atom, RulesetMap
-from reporails_cli.core.platform.runtime.merger import normalize_finding_path
+from reporails_cli.core.platform.dto.ruleset import RUNNING_TEXT_FORMATS, Atom
 from reporails_cli.core.platform.utils.file_read import read_file_text
 
 _PATH_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./-")
@@ -154,30 +154,20 @@ PACKED_SENTENCE_RULE = "CORE:C:0058"
 FORMATTING_RULE = "CORE:E:0003"
 
 
-def run_client_checks(ruleset_map: RulesetMap) -> list[LocalFinding]:
-    """Run D-level client checks on a RulesetMap.
+def run_client_checks(atoms_by_file: Mapping[str, tuple[Atom, ...]]) -> list[LocalFinding]:
+    """Run D-level client checks on the atoms of each file.
 
     Returns findings sorted by severity then line number. File paths
     are normalized to project-relative display paths.
     """
     findings: list[LocalFinding] = []
 
-    # Group atoms by file for filepath context
-    atoms_by_file: dict[str, list[Atom]] = {}
-    for atom in ruleset_map.atoms:
-        atoms_by_file.setdefault(atom.file_path, []).append(atom)
-
     for filepath, atoms in atoms_by_file.items():
-        display = _relative_display_path(filepath)
-        findings.extend(_check_file(atoms, display, _source_lines(filepath)))
+        display = Path(filepath).as_posix()
+        findings.extend(_check_file(list(atoms), display, _source_lines(filepath)))
 
     findings.sort(key=lambda f: (SEVERITY_RANK.get(f.severity, 9), f.line))
     return findings
-
-
-def _relative_display_path(file_path: str) -> str:
-    """Normalize file path for display. Uses merger's normalize_finding_path."""
-    return normalize_finding_path(file_path)
 
 
 def _source_lines(file_path: str) -> list[str]:

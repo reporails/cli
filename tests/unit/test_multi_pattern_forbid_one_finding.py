@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.lint.regex import run_checks
+from reporails_cli.core.platform.config.run_context import RunContext
 from tests.conftest import rules_from_checks
 
 _RULES = Path(__file__).resolve().parents[2] / "framework" / "rules"
@@ -14,7 +15,6 @@ _RULES = Path(__file__).resolve().parents[2] / "framework" / "rules"
 _HOOKS = [
     ("claude/hook-valid-event-types", "CLAUDE:S:0005", ".claude/settings.json", "PostToolUze", "PostToolUse"),
     ("cursor/hook-valid-event-types", "CURSOR:S:0002", ".cursor/hooks.json", "postToolUze", "postToolUse"),
-    ("codex/hook-valid-event-types", "CODEX:S:0003", ".codex/hooks.json", "PostToolUze", "PostToolUse"),
     ("copilot/hook-valid-event-types", "COPILOT:S:0003", ".github/hooks/hooks.json", "PostToolUze", "PostToolUse"),
 ]
 
@@ -24,6 +24,8 @@ def _lines(rule_dir: str, rule: str, root: Path, rel: str) -> list[int]:
         rules_from_checks([_RULES / rule_dir / "checks.yml"]),
         root,
         instruction_files=[root / rel],
+        git_ignored=None,
+        expand_user=RunContext().expand_user,
     )
     return sorted(f.line for f in findings if f.rule == rule)
 

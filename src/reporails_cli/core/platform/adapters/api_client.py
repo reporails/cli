@@ -10,7 +10,6 @@ import json
 import logging
 from collections.abc import Sequence
 from dataclasses import replace
-from pathlib import Path
 
 import httpx
 
@@ -18,13 +17,14 @@ from reporails_cli.core.platform.adapters.notices_wire import NOTICES_HEADER, no
 from reporails_cli.core.platform.adapters.payload import encode_msgpack, mapped_paths, project_local, project_payload
 from reporails_cli.core.platform.adapters.rate_cooldown import active_cooldown, record_cooldown
 from reporails_cli.core.platform.adapters.workflow_wire import deserialize_workflow
-from reporails_cli.core.platform.config.api_key import diagnostics_server_api_key
+from reporails_cli.core.platform.config.api_key import api_key_for
 from reporails_cli.core.platform.config.bootstrap import env_flag, offline_requested
 from reporails_cli.core.platform.config.credentials import (
     refresh_stored_tier,
     signed_in_recently,
 )
-from reporails_cli.core.platform.config.endpoints import DEFAULT_SERVER_URL, server_url
+from reporails_cli.core.platform.config.endpoints import server_url
+from reporails_cli.core.platform.contract.errors import CredentialNotSentError
 from reporails_cli.core.platform.contract.json_value import (
     JsonObject,
     JsonValue,
@@ -35,6 +35,7 @@ from reporails_cli.core.platform.contract.json_value import (
     opt_int,
 )
 from reporails_cli.core.platform.dto.diagnostics import (
+    CREDENTIAL_NOT_SENT,
     DEFAULT_RETRY_AFTER_S,
     OFFLINE_REQUESTED,
     STILL_REACHING_MESSAGE,
@@ -55,8 +56,9 @@ from reporails_cli.core.platform.dto.diagnostics import (
 )
 from reporails_cli.core.platform.dto.models import LocalEntry
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
-from reporails_cli.core.platform.dto.sign_in import Surface
-from reporails_cli.core.platform.policy.preflight import parse_error_body, preflight_oversized
+from reporails_cli.core.platform.dto.run import PathAnchors
+from reporails_cli.core.platform.dto.sign_in import Credential, Surface
+from reporails_cli.core.platform.policy.preflight import parse_error_body, preflight_oversized, reply_tier
 from reporails_cli.core.platform.utils.version import installed_version
 
 logger = logging.getLogger(__name__)
@@ -102,9 +104,10 @@ class AilsClient:
     the default server. Returns None when the server is unreachable.
     """
 
-    def __init__(self, tier: str, api_key: str | None = None) -> None:
+    def __init__(self, tier: str, credential: Credential | None) -> None:
         self.base_url = server_url()
-        self.api_key = api_key or diagnostics_server_api_key()
+        self.credential = credential
+        self.api_key = credential.key if credential else ""
         self.tier = tier
 
     def lint(
@@ -113,33 +116,35 @@ class AilsClient:
         local: Sequence[LocalEntry] = (),
         structural_required: int = 0,
         *,
-        root: Path,
+        anchors: PathAnchors,
     ) -> LintResponse:
         """Run diagnostics on a ruleset map via the API.
 
-        `root` is the checked project's own root — the same root the rest of the run
+        The root of `anchors` is the checked project's own root — the same root the rest of the run
         resolves local paths against — and every
         wire `path` / `local_files` entry rides relative to it, never the terminal's working
         directory. The caller always has it; there is no default.
+        A path under the home folder of `anchors` is written `~/`-relative on the wire.
         `local` holds one entry per reported local finding, and `structural_required`
         is the count of structural rule classes the project is subject to.
         Returns LintResponse — `.result` on 2xx, `.funnel_error` on a tier-aware 4xx or
         local preflight rejection, both None on network failure. When local checks only were
         asked for, no request is made and `.funnel_error` is `offline_requested`.
         """
-        return offline_reply() or self._lint_remote(ruleset_map, local, structural_required, root)
+        return offline_reply() or self._lint_remote(ruleset_map, local, structural_required, anchors=anchors)
 
     def _lint_remote(
         self,
         ruleset_map: RulesetMap,
         local: Sequence[LocalEntry],
         structural_required: int,
-        root: Path,
+        *,
+        anchors: PathAnchors,
     ) -> LintResponse:
         """POST the projected RulesetMap to the diagnostic backend."""
-        payload = project_payload(ruleset_map, root)
+        payload = project_payload(ruleset_map, anchors)
         if local:
-            payload.update(project_local(local, mapped_paths(payload), root))
+            payload.update(project_local(local, mapped_paths(payload), anchors))
         if structural_required:
             payload["structural_required"] = structural_required
         if not payload.get("files"):
@@ -187,9 +192,8 @@ class AilsClient:
         return replace(err, message=STILL_REACHING_MESSAGE)
 
     def _sent_stored_key(self) -> bool:
-        """True only for a request to the real service that carried the key as its Authorization header."""
-        dev_mode = env_flag("AILS_DEV_MODE")
-        return bool(self.api_key) and not dev_mode and self.base_url == DEFAULT_SERVER_URL
+        """True only for a request that carried the key as its Authorization header."""
+        return bool(self.api_key) and not env_flag("AILS_DEV_MODE")
 
     def _remember_tier(self, tier: str) -> None:
         """Keep the stored tier in step with the tier a server reply named (stored key only)."""
@@ -200,25 +204,34 @@ class AilsClient:
         """The diagnose URL and request headers for this client, for a body of `content_type`.
 
         With a `surface`, the URL is the handshake's and the headers also name that surface.
+        Dev mode sends no key. Raises `CredentialNotSentError` when the credential may not go to the server.
         """
         base = self.base_url
         ua = _user_agent()
         if env_flag("AILS_DEV_MODE"):
             return f"{base}/diagnose", {"X-Tier": self.tier, "Content-Type": content_type, "User-Agent": ua}
         headers = {"Content-Type": content_type, "User-Agent": ua}
-        if self.api_key:
-            headers["Authorization"] = f"Bearer {self.api_key}"
+        key = api_key_for(base, self.credential)
+        if key:
+            headers["Authorization"] = f"Bearer {key}"
         if surface is None:
             return f"{base}/v1/diagnose", headers
         return f"{base}/v1/handshake", {**headers, "X-Reporails-Surface": surface}
 
     def _post_payload(self, body: bytes) -> LintResponse:
         """Execute the HTTP round-trip; isolated so _lint_remote stays within return-count budget."""
-        url, headers = self.diagnose_request("application/msgpack")
+        try:
+            url, headers = self.diagnose_request("application/msgpack")
+        except CredentialNotSentError as exc:
+            return LintResponse(funnel_error=FunnelError(error=CREDENTIAL_NOT_SENT, message=str(exc)))
+        reply: JsonValue = None
+        status = 0
         try:
             resp = httpx.post(url, content=body, headers=headers, timeout=_REQUEST_TIMEOUT_S)
+            status = resp.status_code
             resp.raise_for_status()
-            result = _deserialize_lint_result(resp.json())
+            reply = resp.json()
+            result = _deserialize_lint_result(reply)
             self._remember_tier(result.tier)
             return LintResponse(result=result, notices=_reply_notices(resp))
         except httpx.TimeoutException:
@@ -236,10 +249,14 @@ class AilsClient:
             )
         except (json.JSONDecodeError, KeyError, ValueError, TypeError) as exc:
             logger.warning("Remote diagnostic response malformed: %s", exc)
+            tier = reply_tier(reply)
+            self._remember_tier(tier)
             return LintResponse(
                 funnel_error=FunnelError(
                     error="malformed_response",
                     message="Diagnostics server returned an unreadable response",
+                    tier=tier,
+                    status=status,
                 )
             )
 
@@ -413,15 +430,15 @@ def _deserialize_cross_file_coordinates(data: JsonObject) -> tuple[CrossFileCoor
 
 
 def _deserialize_lint_result(data: JsonValue) -> LintResult:
-    """Deserialize API JSON response to LintResult; a body that is not an object is a malformed response."""
+    """Deserialize API JSON response to LintResult.
+
+    A body that is not an object, or that has no `report` object, is a malformed response (`ValueError`).
+    """
     if not isinstance(data, dict):
         raise ValueError(f"response body is {type(data).__name__}, not an object")
     report_data = data.get("report")
     if not isinstance(report_data, dict):
-        logger.warning("API response missing 'report' key or not a dict")
-        # Forward the server tier even on a malformed report — dropping it here silently
-        # relabels a pro/anonymous session as the default 'free' downstream.
-        return LintResult(report=RulesetReport(), tier=str(data.get("tier") or ""))
+        raise ValueError(f"response `report` is {type(report_data).__name__}, not an object")
 
     report = RulesetReport(
         per_file=_deserialize_per_file(report_data),
@@ -435,6 +452,6 @@ def _deserialize_lint_result(data: JsonValue) -> LintResult:
         hints=_deserialize_hints(data),
         cross_file_coordinates=_deserialize_cross_file_coordinates(data),
         # A response that names no tier stays EMPTY, never "free".
-        tier=str(data.get("tier") or ""),
+        tier=reply_tier(data),
         workflow=deserialize_workflow(data),
     )

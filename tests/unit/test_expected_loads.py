@@ -39,8 +39,8 @@ def _mode(mode: str, plugin_id: str = "agents-md@builtin") -> None:
 def _no_managed(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     real = claude_settings._settings_patterns
 
-    def patterns() -> dict[str, list[str]]:
-        scopes = real()
+    def patterns(rules_root: Path) -> dict[str, list[str]]:
+        scopes = real(rules_root)
         scopes["managed"] = [str(tmp_path / "managed" / "managed-settings.json")]
         scopes["managed_dropin"] = [str(tmp_path / "managed" / "d" / "*.json")]
         return scopes
@@ -363,12 +363,13 @@ def test_user_instruction_files_are_listed_with_their_loading(tmp_path: Path) ->
 @pytest.mark.subsys_classify
 def test_no_candidates_reads_no_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from reporails_cli.core.discovery import read_gates
+    from reporails_cli.core.platform.config.claude_settings import ClaudeSettings
 
-    def boom(_root: Path) -> str:
+    def boom(_self: ClaudeSettings, _root: Path) -> str:
         raise AssertionError("settings read for an empty input")
 
-    monkeypatch.setattr(read_gates, "claude_instruction_files_mode", boom)
-    reads = read_gates.claude_agents_md_reads([], tmp_path)
+    monkeypatch.setattr(ClaudeSettings, "claude_instruction_files_mode", boom)
+    reads = read_gates.claude_agents_md_reads(RunContext(), [], tmp_path)
     assert (reads.kept, reads.skipped, reads.aliases) == ([], [], [])
 
 
@@ -700,7 +701,7 @@ def test_agents_md_is_a_copy_of_a_managed_claude_md(tmp_path: Path) -> None:
     managed = _write(tmp_path / "managed" / "CLAUDE.md", _SHARED)
     _write(root / "CLAUDE.md", "# Root\n\n- Use pnpm.\n")
     _write(root / "AGENTS.md", _SHARED)
-    reads = claude_agents_md_reads([root / "AGENTS.md"], root, {managed: "session_start"})
+    reads = claude_agents_md_reads(RunContext(), [root / "AGENTS.md"], root, {managed: "session_start"})
     assert [(a.path, a.same_as, a.how) for a in reads.aliases] == [(root / "AGENTS.md", managed, "copy")]
     assert reads.skipped == []
 

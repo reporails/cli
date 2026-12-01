@@ -10,7 +10,7 @@
 #   - Org instructions: GitHub org settings, web-managed
 #   - GitHub MCP via web UI: not local file
 #   - Copilot Extensions: cloud-hosted GitHub Apps
-#   - chat.* / github.copilot.* settings (covered by `config` file_type at .vscode/settings.json)
+#   - chat.* / github.copilot.* settings (covered by `editor_settings` file_type at .vscode/settings.json)
 
 agent: copilot
 version: "0.5.0"
@@ -165,11 +165,10 @@ file_types:
         vcs: external
         maintainer: human
 
-  config:
-    # VS Code settings (chat.* and github.copilot.* namespaces), plus the Copilot
-    # settings files that carry a top-level `hooks` field. Declared before `hooks`:
-    # the classifier takes the first matching declaration, and the settings file is a
-    # config surface (see claude/config.yml).
+  editor_settings:
+    # VS Code settings (chat.* and github.copilot.* namespaces). The editor reads them
+    # for chat and agent behaviour; Copilot loads no hooks from this file, so the hook
+    # rules do not select it.
     source: https://code.visualstudio.com/docs/copilot/reference/copilot-settings
     format: schema_validated
     scope: global
@@ -178,7 +177,24 @@ file_types:
     loading: session_start
     scopes:
       project:
-        patterns: [".vscode/settings.json", ".github/copilot/settings.json"]
+        patterns: [".vscode/settings.json"]
+        precedence: project
+        vcs: committed
+        maintainer: human
+
+  config:
+    # The Copilot settings files that carry a top-level `hooks` field. Declared before `hooks`:
+    # the classifier takes the first matching declaration, and the settings file is a
+    # config surface (see claude/config.yml).
+    source: https://docs.github.com/en/copilot/reference/hooks-configuration
+    format: schema_validated
+    scope: global
+    cardinality: singleton
+    lifecycle: static
+    loading: session_start
+    scopes:
+      project:
+        patterns: [".github/copilot/settings.json"]
         # https://docs.github.com/en/copilot/reference/hooks-configuration#hooks-locations: "the hooks field at the top level of .github/copilot/settings.json (Git committed)"
         precedence: project
         vcs: committed
@@ -291,14 +307,17 @@ excludes:
   - CLAUDE:*
   - CODEX:*
   - CORE:C:0026  # Cross-agent compatibility — Copilot's main file is its own .github/copilot-instructions.md; the shared AGENTS.md is read as agents_md, not main
-  - CORE:G:0003  # permissions-ordered — Copilot's settings (`.vscode/settings.json`) hold `chat.*` / `github.copilot.*` keys such as `chat.tools.terminal.autoApprove`; there is no `permissions` key (code.visualstudio.com/docs/copilot/reference/copilot-settings)
-  - CORE:G:0005  # permission-config-denies-sensitive — same: no `permissions.deny` list exists in Copilot's settings (code.visualstudio.com/docs/copilot/reference/copilot-settings)
+  - CORE:G:0003  # permissions-ordered — Copilot's settings files (`.github/copilot/settings.json`, `.github/copilot/settings.local.json`, `~/.copilot/settings.json`) carry no ordered `permissions` allow/ask/deny lists (docs.github.com/en/copilot/reference/hooks-configuration, docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference)
+  - CORE:G:0005  # permission-config-denies-sensitive — same: no `permissions.deny` list exists in `.github/copilot/settings.json`, `.github/copilot/settings.local.json` or `~/.copilot/settings.json` (docs.github.com/en/copilot/reference/hooks-configuration, docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference)
   - CORE:S:0024  # import-targets-resolve — Copilot instruction files have no documented @<path> import syntax (per docs.github.com/en/copilot/how-tos/configure-custom-instructions/add-repository-instructions)
   - CORE:S:0033  # import-depth-within-limit — Copilot instructions files do not support chained @import
 
 # Hook events that run before a file tool and can block it, with the tools of Read/Edit/Write each gates.
 intercept_events:
   preToolUse: [Read, Edit, Write]
+
+# Whether the harness loads the file an `@path` line in a loaded instruction file names.
+at_path_imports: {value: "no", source: "https://docs.github.com/en/copilot/how-tos/configure-custom-instructions/add-repository-instructions"}
 
 # How this agent's hooks reach a sub-agent it starts, from the agent's own docs.
 subagent_hooks:

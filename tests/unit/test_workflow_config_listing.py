@@ -7,14 +7,19 @@ from typing import Any
 
 import pytest
 
+from reporails_cli.core.discovery.file_tags import agent_surface_tables
 from reporails_cli.core.lint.suppression import (
     CONFIG_LISTED_REASON,
     apply_config_listing,
     list_config_locations,
 )
 from reporails_cli.core.platform.adapters.workflow_wire import deserialize_workflow
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FindingItem
 from reporails_cli.core.platform.dto.platform import CombinedResult, CombinedStats, ServerReply
+from reporails_cli.core.platform.dto.run import PathAnchors
+
+ANCHORS = PathAnchors(Path("/project"), (Path("/home/user"),))
 
 CFG = ".claude/settings.local.json"
 RULE_A = "CORE:E:0004"
@@ -38,10 +43,6 @@ def _wf(locations: list[dict[str, Any]], listed: list[dict[str, Any]] | None = N
     return wf
 
 
-def _norm(f: str) -> str:
-    return f
-
-
 @pytest.mark.unit
 @pytest.mark.subsys_diagnostic
 def test_config_location_is_listed_and_the_rest_renumbered() -> None:
@@ -51,7 +52,7 @@ def test_config_location_is_listed_and_the_rest_renumbered() -> None:
             _loc(2, "skills", [".claude/skills/a/SKILL.md"], [_row(RULE_B, ".claude/skills/a/SKILL.md")]),
         ]
     )
-    out = list_config_locations(wf, _norm)
+    out = list_config_locations(agent_surface_tables(RunContext()), wf, ANCHORS)
     assert [(loc.order, loc.kind) for loc in out.locations] == [(1, "skills")]
     assert {(e.rule, e.count) for e in out.listed} == {(RULE_A, 2), (RULE_B, 1)}
     assert all(e.reason == CONFIG_LISTED_REASON for e in out.listed)
@@ -64,7 +65,7 @@ def test_only_config_locations_leaves_nothing_to_rewrite_and_findings_untouched(
     wf = _wf([_loc(1, "config", [CFG], [_row(RULE_A, CFG)])])
     items = (FindingItem(file=CFG, line=2, severity="warning", rule=RULE_A, message="m", source="server", pi=0),)
     result = CombinedResult(findings=items, stats=CombinedStats(total_findings=1), reply=ServerReply(workflow=wf))
-    out = apply_config_listing(result, Path("."), [])
+    out = apply_config_listing(RunContext(), result, Path("."), [])
     assert out.reply.workflow.locations == ()
     assert out.reply.workflow.summary == "Nothing to rewrite — every finding is listed with the reason it takes none."
     assert out.findings == items
@@ -74,7 +75,7 @@ def test_only_config_locations_leaves_nothing_to_rewrite_and_findings_untouched(
 @pytest.mark.subsys_diagnostic
 def test_mixed_file_location_is_kept() -> None:
     wf = _wf([_loc(1, "main", [CFG, "CLAUDE.md"], [_row(RULE_A, CFG), _row(RULE_A, "CLAUDE.md")])])
-    assert list_config_locations(wf, _norm) is wf
+    assert list_config_locations(agent_surface_tables(RunContext()), wf, ANCHORS) is wf
 
 
 @pytest.mark.unit
@@ -84,7 +85,7 @@ def test_a_rule_already_listed_gets_its_count_added() -> None:
         [_loc(1, "config", [CFG], [_row(RULE_A, CFG)])],
         [{"rule": RULE_A, "reason": "no_remedy", "count": 3}],
     )
-    out = list_config_locations(wf, _norm)
+    out = list_config_locations(agent_surface_tables(RunContext()), wf, ANCHORS)
     assert [(e.rule, e.reason, e.count) for e in out.listed] == [(RULE_A, "no_remedy", 4)]
 
 
@@ -95,7 +96,7 @@ def test_a_heal_excluded_rule_lists_the_files_it_fired_on() -> None:
 
     a, b = "a/CLAUDE.md", "b/CLAUDE.md"
     wf = _wf([_loc(1, "main", [a, b], [_row(RULE_A, a), _row(RULE_A, b), _row(RULE_A, a, 9)])])
-    out = list_heal_excluded(wf, lambda rel: True, _norm)
+    out = list_heal_excluded(wf, lambda rel: True, ANCHORS)
     [entry] = out.listed
     assert (entry.rule, entry.count, entry.files) == (RULE_A, 3, (a, b))
 
@@ -108,8 +109,8 @@ def test_heal_excluded_file_is_listed_not_located(tmp_path: Path) -> None:
     wf = _wf([_loc(1, "main", ["docs/a.md"], [_row(RULE_A, "docs/a.md")])])
     result = CombinedResult(findings=(), stats=CombinedStats(total_findings=0), reply=ServerReply(workflow=wf))
 
-    kept = apply_config_listing(result, tmp_path, [])
-    listed = apply_config_listing(result, tmp_path, ["docs/*.md"])
+    kept = apply_config_listing(RunContext(), result, tmp_path, [])
+    listed = apply_config_listing(RunContext(), result, tmp_path, ["docs/*.md"])
 
     assert [loc.kind for loc in kept.reply.workflow.locations] == ["main"]
     assert listed.reply.workflow.locations == ()

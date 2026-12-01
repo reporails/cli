@@ -13,14 +13,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from reporails_cli.core.classify import classify_files, load_file_types
-from reporails_cli.core.heal.apply import apply_keyed_heal, heal_remap
 from reporails_cli.core.heal.fixers import suggest_missing_sections
 from reporails_cli.core.heal.keyed import put_back_line
 from reporails_cli.core.lint.rule_runner import run_content_quality_checks, run_m_probes
 from reporails_cli.core.lint.suppression import build_index, is_suppressed
 from reporails_cli.core.mapper.skills import skill_membership
-from reporails_cli.core.platform.adapters.daemon_socket import UnixDaemonSocket
-from reporails_cli.core.platform.adapters.project_environment import LocalProjectEnvironment
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_str
 from reporails_cli.core.platform.dto.discovery import RunExclusions
@@ -33,35 +30,10 @@ from reporails_cli.formatters.json import format_notices
 if TYPE_CHECKING:
     from rich.console import Console
 
-    from reporails_cli.core.mapper.models import Models
-    from reporails_cli.core.platform.dto.diagnostics import Notice, RemediationWorkflow
-    from reporails_cli.core.platform.dto.results import ConfiguredRoot
+    from reporails_cli.core.platform.dto.diagnostics import Notice
     from reporails_cli.core.platform.dto.ruleset import RulesetMap
 
 logger = logging.getLogger(__name__)
-
-
-def _apply_keyed_fixes(
-    ruleset_map: RulesetMap | None,
-    root: ConfiguredRoot,
-    workflow: RemediationWorkflow | None,
-    *,
-    dry_run: bool,
-    allowed_files: list[Path] | None = None,
-    suppressed: dict[Path, set[int]] | None = None,
-    models: Models,
-) -> KeyedResult:
-    """Fix each finding at the place it names; list the places that need a decision (`apply_keyed_heal`)."""
-    return apply_keyed_heal(
-        ruleset_map,
-        root,
-        workflow,
-        dry_run=dry_run,
-        allowed_files=allowed_files,
-        suppressed=suppressed,
-        environment_for=LocalProjectEnvironment,
-        remap=heal_remap(root, UnixDaemonSocket(), models),
-    )
 
 
 def _collect_section_suggestions(
@@ -99,7 +71,7 @@ def _collect_section_suggestions(
     findings += run_content_quality_checks(
         run, ruleset_map, target, instruction_files, agent=effective_agent, exclusions=exclusions
     )
-    findings = _drop_suppressed(findings, target)
+    findings = _drop_suppressed(run, findings, target)
 
     classified_files, rules = _classify_for_suggestions(run, target, instruction_files, effective_agent, exclusions)
     suggestions = suggest_missing_sections(_findings_to_violations(findings), target, classified_files, rules)
@@ -109,15 +81,15 @@ def _collect_section_suggestions(
     ]
 
 
-def _drop_suppressed(findings: list[LocalFinding], target: Path) -> list[LocalFinding]:
+def _drop_suppressed(run: RunContext, findings: list[LocalFinding], target: Path) -> list[LocalFinding]:
     """Drop a finding silenced by an inline `ails-disable-line` directive on its own
     line — the same suppression the main report already honors.
     """
 
-    index = build_index((f.file for f in findings), target)
+    index = build_index((f.file for f in findings), run.home().anchors(target), run.expand_user)
     if not index:
         return findings
-    return [f for f in findings if not is_suppressed(f, index)]
+    return [f for f in findings if not is_suppressed(run, f, index)]
 
 
 def _findings_to_violations(findings: list[LocalFinding]) -> list[Violation]:
@@ -145,16 +117,23 @@ def _classify_for_suggestions(
     """
 
     root = run.configured_root(target)
-    file_types = load_file_types(agent or "generic")
+    file_types = load_file_types(run.rules().file_type_documents(agent or "generic"), agent or "generic")
     classified = classify_files(
-        target, instruction_files, file_types, generic_scanning=root.config.generic_scanning, exclusions=exclusions
+        target,
+        instruction_files,
+        file_types,
+        run,
+        generic_scanning=root.config.generic_scanning,
+        exclusions=exclusions,
+        git_ignored=run.git_ignored,
     )
-    rules = load_rules(project=root, scan=root, agent=agent)
+    rules = load_rules(run, project=root, agent=agent)
     return classified, rules
 
 
 def _output_heal_results(
-    mechanical_results: list[JsonObject],
+    run: RunContext,
+    keyed: KeyedResult,
     suggested: list[dict[str, str]],
     *,
     dry_run: bool,
@@ -162,18 +141,18 @@ def _output_heal_results(
     output_format: str,
     console: Console,
     notices: tuple[Notice, ...] = (),
-    keyed: KeyedResult | None = None,
 ) -> None:
     """Output heal results in the requested format.
 
-    `keyed` carries the places that need a decision (`decisions`) and the files written back
-    unchanged because the result departed from the plan (`put_back`).
+    `keyed` carries the fixes written (`fixes`), the places that need a decision (`decisions`) and the files
+    written back unchanged because the result departed from the plan (`put_back`).
 
     `auto_fixed` carries only what was written (or would be, under `--dry-run`);
     `suggested` carries missing-section findings — reported, never written.
     """
-    decisions = keyed.decisions if keyed else []
-    put_back = keyed.put_back if keyed else []
+    mechanical_results = keyed.fixes
+    decisions = keyed.decisions
+    put_back = keyed.put_back
     if output_format == "json":
         data: dict[str, object] = {
             "auto_fixed": mechanical_results,
@@ -192,18 +171,12 @@ def _output_heal_results(
         }
         print(json.dumps(data, indent=2))
     else:
-        _print_text_result(
-            mechanical_results,
-            suggested,
-            dry_run=dry_run,
-            elapsed_ms=elapsed_ms,
-            console=console,
-            decisions=decisions,
-            put_back=put_back,
-        )
+        _print_text_result(run, keyed, suggested, dry_run=dry_run, elapsed_ms=elapsed_ms, console=console)
 
 
-def _print_decisions(decisions: list[JsonObject], put_back: list[JsonObject], console: Console) -> None:
+def _print_decisions(
+    run: RunContext, decisions: list[JsonObject], put_back: list[JsonObject], console: Console
+) -> None:
     """The files put back, then one line per place that needs a decision: `file:line  op  rule title`."""
     for pb in put_back:
         console.print(f"[yellow]{put_back_line(pb)}[/yellow]")
@@ -214,18 +187,51 @@ def _print_decisions(decisions: list[JsonObject], put_back: list[JsonObject], co
     console.print(f"\n[bold]{n}[/bold] place{'s' if n != 1 else ''} need{'' if n != 1 else 's'} a decision:")
     for d in decisions:
         rule = as_str(d["rule"])
-        console.print(f"  {d['file']}:{d['line']}  {d['op']}  {rule_title(rule) or rule}")
+        console.print(f"  {d['file']}:{d['line']}  {d['op']}  {rule_title(run, rule) or rule}")
+
+
+def _no_fix_reason(suggested: list[dict[str, str]], decisions: list[JsonObject], put_back: list[JsonObject]) -> str:
+    """Why a run that found things to report wrote nothing, from what the run holds."""
+    if decisions:
+        places = (
+            "1 place below needs a decision"
+            if len(decisions) == 1
+            else f"{len(decisions)} places below need a decision"
+        )
+        return f"No finding has an automatic fix; {places}."
+    if put_back:
+        return "Every fix tried was put back, as listed below."
+    return f"No finding has an automatic fix; the {len(suggested)} section(s) below are yours to add."
+
+
+def _print_fixes(fixes: list[JsonObject], *, dry_run: bool, elapsed_ms: float, console: Console) -> None:
+    """The fixes grouped by file, then the count line."""
+    prefix = "[dim]would fix[/dim]" if dry_run else "[green]fixed[/green]"
+    by_file: dict[str, list[JsonObject]] = {}
+    for f in fixes:
+        by_file.setdefault(as_str(f.get("file_path", "?")), []).append(f)
+
+    for filepath, file_fixes in sorted(by_file.items()):
+        console.print(f"\n[bold]{filepath}[/bold]")
+        for fix in file_fixes:
+            where = f"L{fix['line']} " if fix.get("line") else ""
+            console.print(f"  {prefix} {where}{fix['description']}")
+
+    console.print(
+        f"\n[bold]{len(fixes)}[/bold] fix{'es' if len(fixes) != 1 else ''} "
+        + ("(dry run)" if dry_run else "applied")
+        + f" in {elapsed_ms:.0f}ms"
+    )
 
 
 def _print_text_result(
-    fixes: list[JsonObject],
+    run: RunContext,
+    keyed: KeyedResult,
     suggested: list[dict[str, str]],
     *,
     dry_run: bool,
     elapsed_ms: float,
     console: Console,
-    decisions: list[JsonObject] | None = None,
-    put_back: list[JsonObject] | None = None,
 ) -> None:
     """Print human-readable heal results: fixes, put-back files, decisions, then suggested sections.
 
@@ -233,33 +239,16 @@ def _print_text_result(
     only; a run with suggestions and no applied fixes says so plainly before
     listing what it found.
     """
-    prefix = "[dim]would fix[/dim]" if dry_run else "[green]fixed[/green]"
-
-    if fixes:
-        # Group by file
-        by_file: dict[str, list[JsonObject]] = {}
-        for f in fixes:
-            by_file.setdefault(as_str(f.get("file_path", "?")), []).append(f)
-
-        for filepath, file_fixes in sorted(by_file.items()):
-            console.print(f"\n[bold]{filepath}[/bold]")
-            for fix in file_fixes:
-                where = f"L{fix['line']} " if fix.get("line") else ""
-                console.print(f"  {prefix} {where}{fix['description']}")
-
-        console.print(
-            f"\n[bold]{len(fixes)}[/bold] fix{'es' if len(fixes) != 1 else ''} "
-            + ("(dry run)" if dry_run else "applied")
-            + f" in {elapsed_ms:.0f}ms"
-        )
-    elif suggested:
+    if keyed.fixes:
+        _print_fixes(keyed.fixes, dry_run=dry_run, elapsed_ms=elapsed_ms, console=console)
+    elif suggested or keyed.decisions or keyed.put_back:
         console.print("[green]No fixes applied.[/green]")
-        console.print(f"[dim]{elapsed_ms:.0f}ms[/dim]")
+        console.print(f"[dim]{_no_fix_reason(suggested, keyed.decisions, keyed.put_back)} {elapsed_ms:.0f}ms[/dim]")
     else:
         console.print("[green]No fixable issues found.[/green]")
         console.print(f"[dim]{elapsed_ms:.0f}ms[/dim]")
 
-    _print_decisions(decisions or [], put_back or [], console)
+    _print_decisions(run, keyed.decisions, keyed.put_back, console)
 
     if suggested:
         console.print("\n[bold]Sections to add (not written):[/bold]")

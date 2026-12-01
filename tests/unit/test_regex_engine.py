@@ -17,7 +17,8 @@ from reporails_cli.core.lint.regex.compiler import compile_rules
 from reporails_cli.core.lint.regex.expect import file_matches_path_filter
 from reporails_cli.core.lint.regex.matching import find_line_number, match_check
 from reporails_cli.core.platform.contract.rule_pattern import compile_rule_pattern
-from reporails_cli.core.platform.dto.lint import CompiledCheck
+from reporails_cli.core.platform.dto.lint import CompiledCheck, parent_rule_id
+from reporails_cli.core.platform.dto.models import Rule
 from reporails_cli.core.platform.utils.utils import strip_frontmatter
 from tests.conftest import rules_from_checks, run_rule_files
 
@@ -193,6 +194,7 @@ class TestMatchCheck:
     ) -> CompiledCheck:
         return CompiledCheck(
             id="test",
+            rule_id="T:S:0001",
             message="test",
             severity="warning",
             patterns=tuple(compile_rule_pattern(p) for p in (patterns or [])),
@@ -876,3 +878,79 @@ class TestIntegration:
         results = _sarif_results(sarif)
         assert len(results) == 1
         assert elapsed < 5.0
+
+
+class TestChecksARuleRuns:
+    """`checks_run` is the one decider of which checks a rule runs, for `ails check` and `ails test`."""
+
+    @staticmethod
+    def _merged_child() -> Rule:
+        """`CLAUDE:S:0005` as the registry builds it: the superseded `CORE:S:0027` checks first, then its own."""
+        from reporails_cli.core.platform.dto.models import Category, Check, RuleType
+
+        checks = [
+            Check.model_validate(
+                {"id": "CORE.S.0027.has-hooks-key", "type": "deterministic", "pattern-regex": '"hooks"'}
+            ),
+            Check.model_validate({"id": "CORE.S.0027.file", "type": "mechanical", "check": "file_exists"}),
+            Check.model_validate({"id": "CLAUDE.S.0005.valid", "type": "deterministic", "pattern-regex": "x"}),
+        ]
+        return Rule(
+            id="CLAUDE:S:0005",
+            title="t",
+            category=Category.STRUCTURE,
+            type=RuleType.DETERMINISTIC,
+            supersedes="CORE:S:0027",
+            checks=checks,
+        )
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    def test_a_deterministic_check_of_the_parent_runs_under_the_child_with_the_childs_id(self) -> None:
+        from reporails_cli.core.lint.regex.compiler import checks_run
+
+        child = self._merged_child()
+
+        assert [c.id for c in checks_run(child.id, child.checks, parent_rule_id(child))] == [
+            "CORE.S.0027.has-hooks-key",
+            "CORE.S.0027.file",
+            "CLAUDE.S.0005.valid",
+        ]
+        assert [(c.rule_id, c.id) for c in compile_rules([child]).checks] == [
+            ("CLAUDE:S:0005", "CORE.S.0027.has-hooks-key"),
+            ("CLAUDE:S:0005", "CLAUDE.S.0005.valid"),
+        ]
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    def test_a_check_carried_by_two_rules_keeps_each_rules_result(self, tmp_path: Path) -> None:
+        """One carried check id compiled under two child rules is judged per rule, never merged."""
+        from reporails_cli.core.lint.regex.expect import emit_expect_findings
+        from reporails_cli.core.platform.dto.models import Category, Check, RuleType
+
+        carried = Check.model_validate(
+            {
+                "id": "CORE.S.0027.has-hooks-key",
+                "type": "deterministic",
+                "pattern-regex": '"hooks"',
+                "expect": "present",
+            }
+        )
+        rules = [
+            Rule(
+                id=f"{agent}:S:0001",
+                title="t",
+                category=Category.STRUCTURE,
+                type=RuleType.DETERMINISTIC,
+                supersedes="CORE:S:0027",
+                checks=[carried],
+            )
+            for agent in ("A", "B")
+        ]
+        (tmp_path / "a.json").write_text("{}", encoding="utf-8")
+        compiled = compile_rules(rules).checks
+        a_only = {(compiled[0].key, "a.json")}  # only rule A's copy of the check matched the file
+
+        findings = emit_expect_findings(compiled, a_only, {}, ["a.json"], scan_root=tmp_path)
+
+        assert [(f.rule, f.check_id) for f in findings] == [("B:S:0001", "CORE.S.0027.has-hooks-key")]

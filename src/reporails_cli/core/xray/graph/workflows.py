@@ -6,18 +6,18 @@ from collections.abc import Sequence
 
 from reporails_cli.core.platform.dto.events import EventRecord
 from reporails_cli.core.platform.dto.workflows import WorkflowAgent, WorkflowRefused, WorkflowRun
-from reporails_cli.core.platform.dto.xray_build import Frame, ProducedNode, WorkflowReading
+from reporails_cli.core.platform.dto.xray_build import ProducedNode
 from reporails_cli.core.platform.dto.xray_workflows import XrayWorkflow, XrayWorkflowPhase
 from reporails_cli.core.xray.graph.spine import cuts_of, segment_of
 from reporails_cli.core.xray.vocabulary import WORKFLOW_STATUS_TEXT
 
 
-def _start(run_start: int | None, agents: Sequence[str], nodes: dict[str, ProducedNode], frame: Frame) -> float | None:
+def _start(run_start: int | None, agents: Sequence[str], nodes: dict[str, ProducedNode], t0: float) -> float | None:
     """When the run began on the session's clock: its first agent's start, else its recorded start time."""
     started = [nodes[agent].start for agent in agents if agent in nodes]
     if started:
         return min(started)
-    return None if run_start is None else run_start / 1000.0 - frame.t0
+    return None if run_start is None else run_start / 1000.0 - t0
 
 
 def _phases(
@@ -43,14 +43,12 @@ def _phases(
 
 def _segment(root: ProducedNode | None, start: float | None) -> int:
     """The segment of the main agent's context the run started in; a run with no start is at the agent's start."""
-    return 0 if root is None else segment_of(cuts_of(root), root.start if start is None else start)
+    return 0 if root is None else segment_of(cuts_of(root.spine.compactions), root.start if start is None else start)
 
 
-def _read_run(
-    run: WorkflowRun, nodes: dict[str, ProducedNode], frame: Frame, root: ProducedNode | None
-) -> XrayWorkflow:
+def _read_run(run: WorkflowRun, nodes: dict[str, ProducedNode], t0: float, root: ProducedNode | None) -> XrayWorkflow:
     phases, unphased = _phases(run.phases, run.agents, nodes)
-    start = _start(run.start_time, [agent.agent_id for agent in run.agents], nodes, frame)
+    start = _start(run.start_time, [agent.agent_id for agent in run.agents], nodes, t0)
     return XrayWorkflow(
         run.run_id,
         run.name,
@@ -71,7 +69,7 @@ def _unreadable(
     refused: WorkflowRefused,
     records: Sequence[EventRecord],
     nodes: dict[str, ProducedNode],
-    frame: Frame,
+    t0: float,
     root: ProducedNode | None,
 ) -> XrayWorkflow:
     """The run shown as not readable: its phases and agents are the ones the subagent records name for it."""
@@ -89,7 +87,7 @@ def _unreadable(
         for agent_id, title in named
     ]
     phases, unphased = _phases(titles, members, nodes)
-    start = _start(None, [agent.agent_id for agent in members], nodes, frame)
+    start = _start(None, [agent.agent_id for agent in members], nodes, t0)
     return XrayWorkflow(
         refused.run_id,
         None,
@@ -107,19 +105,19 @@ def _unreadable(
 
 
 def workflow_nodes(
-    reading: WorkflowReading,
+    runs: Sequence[WorkflowRun | WorkflowRefused],
     records: Sequence[EventRecord],
     pnodes: Sequence[ProducedNode],
-    frame: Frame,
+    t0: float,
     root: ProducedNode | None,
 ) -> tuple[XrayWorkflow, ...]:
-    """The session's workflow runs, earliest first, each placed in a segment of the main agent `root`'s context; a
-    run whose record was refused is shown as not readable."""
+    """The session's workflow `runs`, earliest first, each placed in a segment of the main agent `root`'s context; a
+    run whose record was refused is shown as not readable. `t0` is the session's first time."""
     nodes = {node.id: node for node in pnodes}
-    runs = [
-        _unreadable(run, records, nodes, frame, root)
+    found = [
+        _unreadable(run, records, nodes, t0, root)
         if isinstance(run, WorkflowRefused)
-        else _read_run(run, nodes, frame, root)
-        for run in reading.runs
+        else _read_run(run, nodes, t0, root)
+        for run in runs
     ]
-    return tuple(sorted(runs, key=lambda run: (run.start is None, run.start or 0.0, run.run_id)))
+    return tuple(sorted(found, key=lambda run: (run.start is None, run.start or 0.0, run.run_id)))

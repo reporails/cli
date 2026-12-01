@@ -20,10 +20,10 @@ from reporails_cli.core.classify.capability_paths import (
 )
 from reporails_cli.core.classify.focus_expansion import resolve_capability_spec
 from reporails_cli.core.discovery.exclusions import leaves_out, markdown_folder_reason
-from reporails_cli.core.discovery.project_root import outermost_agent_dir
-from reporails_cli.core.discovery.walk import file_under_target, is_markdown_file, safe_resolve, walk_files
+from reporails_cli.core.discovery.project_root import agent_dir_names, outermost_agent_dir
+from reporails_cli.core.discovery.walk import file_under_target, is_markdown_file, safe_resolve, shown_path, walk_files
+from reporails_cli.core.pipeline.agent_listing import is_listed_file, loading_agent
 from reporails_cli.core.pipeline.check_one import resolve_scan_target
-from reporails_cli.core.pipeline.mapping import is_listed_file
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.classify import UnresolvedSkill
 from reporails_cli.core.platform.dto.diagnostics import Notice
@@ -35,6 +35,30 @@ from reporails_cli.core.platform.dto.targets import (
     TargetReport,
     UnevaluatedTarget,
 )
+
+
+def shown_paths(
+    scan_root: Path, targets: Iterable[Path], imported: Iterable[Path], file_type_by_path: Iterable[str]
+) -> set[Path]:
+    """The files a targeted run shows findings for: the named `targets`, the `@`-imported files, and every file
+    the run reached by link (`file_type_by_path` holds their paths relative to `scan_root`). A run whose targets
+    name no file shows none."""
+    named = set(targets)
+    if not named:
+        return set()
+    return {*named, *imported, *(scan_root / key for key in file_type_by_path)}
+
+
+def multiple_agents_message(agents: Iterable[str], capability_word: str, *, agent_flag: bool) -> str:
+    """The refusal for a capability target on a project of several agents with none chosen: it needs one agent.
+    `agent_flag` says whether the caller can pass an agent (`ails check --agent`); a caller that cannot is told
+    only the `default_agent` setting."""
+    names = sorted(agents)
+    setting = f"set `default_agent: {names[0]}` in .ails/config.yml"
+    head = f"multiple agents detected ({', '.join(names)}); a capability target needs one agent. "
+    if not agent_flag:
+        return f"{head}To pick one, {setting}."
+    return f"{head}Re-run with --agent <name> (e.g. `ails check {capability_word} --agent {names[0]}`), or {setting}."
 
 
 def target_clash_notice(token: str, agent: str) -> Notice:
@@ -49,12 +73,7 @@ def target_clash_notice(token: str, agent: str) -> Notice:
     )
 
 
-def shown_path(path: Path, project_root: Path) -> str:
-    """`path` relative to the project when it sits inside, else as given."""
-    return path.relative_to(project_root).as_posix() if path.is_relative_to(project_root) else str(path)
-
-
-def _existing_target_root(token: str, project_root: Path, base: Path | None) -> Path | None:
+def _existing_target_root(run: RunContext, token: str, project_root: Path, base: Path | None) -> Path | None:
     """The scan root of a target token that names an existing file or folder, else None.
 
     A capability form (`@skills`, `skills:backlog`) and a word that names nothing on disk
@@ -68,7 +87,7 @@ def _existing_target_root(token: str, project_root: Path, base: Path | None) -> 
         path = safe_resolve(spelled if base is None or spelled.is_absolute() else base / spelled)
         if not path.exists():
             return None
-        return resolve_scan_target(path, project_root)[0]
+        return resolve_scan_target(run, path, project_root)[0]
     except OSError:
         return None
 
@@ -93,14 +112,14 @@ class _TargetReader:
 
     def read(self, token: str) -> None:
         """Read `token` as a capability, a capability the agent lacks, or a path."""
-        root = _existing_target_root(token, self.project_root, self.base) or self.project_root
+        root = _existing_target_root(self.run, token, self.project_root, self.base) or self.project_root
         if root not in self.sniffed:
             self.sniffed[root] = sniff_agent(self.run, self.agent, root)
         token_agent = self.sniffed[root]
         kind, payload = classify_target_token(self.run, token, token_agent, self.project_root, self.base)
         config = self.run.project_config(self.project_root)
         if kind == "capability" and isinstance(payload, tuple):
-            if token_agent and canonicalize_capability(payload[0], token_agent, config) is None:
+            if token_agent and canonicalize_capability(self.run, payload[0], token_agent, config) is None:
                 self.unevaluated.append(UnevaluatedTarget(token, "unknown_capability"))
                 return
             self.specs.append(payload)
@@ -113,7 +132,7 @@ class _TargetReader:
                 if payload.is_dir() and self._spelled_inside(token):
                     self.spelled_inside.add(payload)
                 return
-            hint = bool(token_agent) and canonicalize_capability(token, token_agent, config) is not None
+            hint = bool(token_agent) and canonicalize_capability(self.run, token, token_agent, config) is not None
             self.missing.append(MissingTarget(token, payload, hint))
 
     def _spelled_inside(self, token: str) -> bool:
@@ -169,7 +188,11 @@ def markdown_under_folders(folders: Iterable[Path], exclusions: RunExclusions) -
 def _file_reason(run: RunContext, path: Path, project_root: Path) -> NotEvaluatedReason:
     """Why a named non-markdown file no agent loads here was not checked: `other_project` when it sits in an
     agent folder of a project outside `project_root` that reads it as an agent's file, else `not_markdown`."""
-    agent_dir = None if path.is_relative_to(project_root) else outermost_agent_dir(path)
+    agent_dir = (
+        None
+        if path.is_relative_to(project_root)
+        else outermost_agent_dir(agent_dir_names(run.rules().bundled_file_type_documents()), path)
+    )
     listed = agent_dir is not None and is_listed_file(run, path, agent_dir.parent)
     return "other_project" if listed else "not_markdown"
 
@@ -183,12 +206,14 @@ def unchecked_paths(
     project_root: Path,
     scan_target: Path,
 ) -> list[UnevaluatedTarget]:
-    """Each named folder none of the `checked` files sits under, and each non-markdown file no agent loads
-    here: `other_project` when it is an agent's file of a project outside `project_root`.
+    """Each named folder none of the `checked` files sits under, each non-markdown file no agent loads
+    here (`other_project` when it is an agent's file of a project outside `project_root`), and each named
+    file an agent loads that the run left out (`other_agent`, naming that agent).
 
     `project_root` and `scan_target` are the projects the run checks, so naming either lists nothing.
     """
     files = list(checked)
+    held = {safe_resolve(f) for f in files}
     out: list[UnevaluatedTarget] = []
     for path in sorted(set(path_targets) - {project_root, scan_target}):
         if path.is_dir():
@@ -199,6 +224,10 @@ def unchecked_paths(
                 out.append(UnevaluatedTarget(shown_path(path, project_root), reason))
         elif path.is_file() and not is_markdown_file(path) and not is_listed_file(run, path, scan_target):
             out.append(UnevaluatedTarget(shown_path(path, project_root), _file_reason(run, path, project_root)))
+        elif path.is_file() and safe_resolve(path) not in held:
+            agent = loading_agent(run, path, scan_target)
+            if agent is not None:
+                out.append(UnevaluatedTarget(shown_path(path, project_root), "other_agent", agent))
     return out
 
 

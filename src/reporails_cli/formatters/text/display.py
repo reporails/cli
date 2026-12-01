@@ -8,25 +8,30 @@ scorecard rendering lives in scorecard.py.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import NamedTuple
 
 from rich.console import Console
 
-from reporails_cli.core.platform.config.api_key import has_api_key
+from reporails_cli.core.classify.generic_type import STANDALONE_TYPE_NAME
+from reporails_cli.core.discovery.file_tags import agent_surface_tables
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import (
     KNOWN_ERRORS,
     OFFLINE_REQUESTED,
     UNENTITLED_TIERS,
+    CrossFileCoordinate,
     FindingItem,
     FunnelError,
     Notice,
 )
+from reporails_cli.core.platform.dto.discovery import AgentSurfaceTables
 from reporails_cli.core.platform.dto.heal import HealRegression
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.ruleset import Atom, RulesetMap
-from reporails_cli.core.platform.runtime.merger import normalize_finding_path
+from reporails_cli.core.platform.dto.run import PathAnchors
+from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.formatters.text.display_constants import (
     FILE_PANEL_ORDER,
     HRULE,
@@ -61,7 +66,7 @@ from reporails_cli.formatters.text.scorecard import (
     compute_surface_scores,
     print_scorecard,
 )
-from reporails_cli.formatters.text.triage_view import CardContext, print_file_card
+from reporails_cli.formatters.text.triage_view import CardContext, FileIndex, print_file_card
 from reporails_cli.formatters.text.verdict import render_excluded_line
 from reporails_cli.formatters.triage import split_conventions
 
@@ -80,6 +85,7 @@ _GROUP_LABELS = {
     "memory": "Memory",
     "imported": "Imported",
     "referenced": "Referenced",
+    STANDALONE_TYPE_NAME: "Standalone",
     "file": "Files",
 }
 
@@ -88,7 +94,7 @@ def _render_group_header(
     gkey: str,
     group_files: list[tuple[str, list[FindingItem]]],
     ruleset_map: RulesetMap | None,
-    project_root: Path,
+    anchors: PathAnchors,
     *,
     atoms_by_path: dict[str, list[Atom]] | None = None,
     skill_of: dict[str, str] | None = None,
@@ -100,10 +106,10 @@ def _render_group_header(
     surface row states), else the items in the group that carry findings.
     """
 
-    group_atoms = get_group_atoms(group_files, ruleset_map, project_root, atoms_by_path)
+    group_atoms = get_group_atoms(group_files, ruleset_map, anchors, atoms_by_path)
     stats = f"  [dim]{group_stats_line(group_atoms)}[/dim]" if group_atoms else ""
     label = _GROUP_LABELS.get(gkey, gkey.title())
-    norms = [normalize_finding_path(fp, project_root) for fp, _ in group_files]
+    norms = [path_key(fp, anchors) for fp, _ in group_files]
     n_items = scanned_items if scanned_items is not None else len({(skill_of or {}).get(norm, norm) for norm in norms})
     console.print(f"  [dim]\u250c\u2500[/dim] [bold]{label}[/bold] [dim]({n_items})[/dim]{stats}")
 
@@ -115,8 +121,8 @@ def _render_one_group(gkey: str, group_files: list[tuple[str, list[FindingItem]]
         gkey,
         group_files,
         ctx.ruleset_map,
-        ctx.project_root,
-        atoms_by_path=ctx.atoms_by_path,
+        ctx.anchors,
+        atoms_by_path=ctx.index.atoms_by_path,
         skill_of=ctx.skill_of,
         scanned_items=ctx.scanned_items.get(_GROUP_LABELS.get(gkey, gkey.title())),
     )
@@ -131,8 +137,8 @@ def _render_one_group(gkey: str, group_files: list[tuple[str, list[FindingItem]]
             filepath,
             findings,
             ctx,
-            ctx.regime_by_file.get(normalize_finding_path(filepath, ctx.project_root)),
-            ctx.hints_by_file.get(filepath),
+            ctx.index.regime_by_file.get(path_key(filepath, ctx.anchors)),
+            ctx.index.hints_by_file.get(filepath),
         )
 
     shown = sum(len(split_conventions(fs, ctx.verbose)[0]) for _, fs in group_files)
@@ -141,13 +147,14 @@ def _render_one_group(gkey: str, group_files: list[tuple[str, list[FindingItem]]
 
 def _render_file_groups(groups: dict[str, list[tuple[str, list[FindingItem]]]], ctx: CardContext) -> None:
     """Render all file groups with cards."""
+    ctx = replace(ctx, listed_files=frozenset(fp for files in groups.values() for fp, _ in files))
     for gkey in FILE_PANEL_ORDER:
         group_files = groups.get(gkey, [])
         if group_files:
             _render_one_group(gkey, group_files, ctx)
 
 
-def _render_detail_cta() -> None:
+def _render_detail_cta(has_api_key: bool) -> None:
     """Print the "how to get line-level detail" call to action.
 
     Keyed on whether a key is held locally, not on the reported tier: a
@@ -155,7 +162,7 @@ def _render_detail_cta() -> None:
     they get the upgrade surface instead.
     """
 
-    if has_api_key():
+    if has_api_key:
         console.print(f"\n  [dim]Line-level detail \u2192 {upgrade_link()}[/dim]")
     else:
         console.print(
@@ -163,27 +170,33 @@ def _render_detail_cta() -> None:
         )
 
 
-def _render_cross_file_coordinates(result: CombinedResult, sev_icons: dict[str, str], verbose: bool = False) -> None:
-    """Render the cross-file coordinates section (free tier).
+def _render_cross_file_coordinates(
+    has_api_key: bool,
+    coordinates: tuple[CrossFileCoordinate, ...],
+    anchors: PathAnchors,
+    sev_icons: dict[str, str],
+    verbose: bool = False,
+) -> None:
+    """Render the cross-file coordinates section (free tier); `anchors` spells the home folder.
 
     Only `repetition` and `overlap` coordinates reach here \u2014 `merge_results`
     drops `conflict` entries. A run names the pairs with the highest counts and counts
     the rest on one line; `-v` names every pair.
     """
-    if not result.cross_file_coordinates:
+    if not coordinates:
         return
     console.print(f"  [dim]\u2500\u2500 Cross-file {HRULE}[/dim]\n")
-    ranked = sorted(result.cross_file_coordinates, key=lambda c: -c.count)
+    ranked = sorted(coordinates, key=lambda c: -c.count)
     named, hidden = (ranked, 0) if verbose else (ranked[:NAMED_OVERLAP_PAIRS], len(ranked[NAMED_OVERLAP_PAIRS:]))
     for coord in named:
         icon = sev_icons.get("warning", "\u25cf")
         s = "s" if coord.count != 1 else ""
-        short_1 = short_path(coord.file_1)
-        short_2 = short_path(coord.file_2)
+        short_1 = short_path(coord.file_1, anchors)
+        short_2 = short_path(coord.file_2, anchors)
         console.print(f"  {icon}  {short_1} \u2194 {short_2} \u2014 {coord.count} {coord.finding_type}{s}")
     if hidden:
         console.print(f"  [dim]{more_pairs_line(hidden)}[/dim]")
-    _render_detail_cta()
+    _render_detail_cta(has_api_key)
     console.print()
 
 
@@ -191,9 +204,9 @@ def _render_cross_file_coordinates(result: CombinedResult, sev_icons: dict[str, 
 
 
 def _collect_files_and_scope(
-    result: CombinedResult,
+    findings: tuple[FindingItem, ...],
     ruleset_map: RulesetMap | None,
-    project_root: Path,
+    anchors: PathAnchors,
 ) -> tuple[set[str], ScopeInfo]:
     """Collect all file paths and instruction scope breakdown.
 
@@ -201,17 +214,17 @@ def _collect_files_and_scope(
     """
 
     all_files: set[str] = set()
-    if result.findings:
+    if findings:
         # `FindingItem.file` is normalized at merge, but re-normalize defensively —
         # the idempotent call is cheap (~#findings) and avoids betting the display on
         # an unenforced single-producer invariant. The O(atoms x files) render hot loop
         # is fixed in the atoms-side index (see display_constants), not here.
-        all_files.update(normalize_finding_path(f.file, project_root) for f in result.findings)
+        all_files.update(path_key(f.file, anchors) for f in findings)
 
     scope = ScopeInfo()
     try:
         if isinstance(ruleset_map, RulesetMap):
-            all_files.update(normalize_finding_path(fr.path, project_root) for fr in ruleset_map.files)
+            all_files.update(path_key(fr.path, anchors) for fr in ruleset_map.files)
             scope = _count_atoms(ruleset_map.atoms)
     except (ImportError, NameError):
         pass
@@ -316,54 +329,70 @@ class TextExtras(NamedTuple):
     file_type_by_path: dict[str, str] | None = None
     heal_regressions: tuple[HealRegression, ...] = ()
     aliases: dict[Path, list[Path]] | None = None
+    funnel_error: FunnelError | None = None
+
+
+@dataclass(frozen=True)
+class _TextRender:
+    """How a text run renders: plain ASCII marks, the full finding list, and the agent surface tables it groups by."""
+
+    ascii_mode: bool
+    verbose: bool
+    surface_tables: AgentSurfaceTables
 
 
 def print_text_result(
+    run: RunContext,
     result: CombinedResult,
     elapsed_ms: float,
     ascii_mode: bool,
     verbose: bool,
     *,
     ruleset_map: RulesetMap | None = None,
-    funnel_error: FunnelError | None = None,
-    project_root: Path | None = None,
+    project_root: Path,
     extras: TextExtras | None = None,
 ) -> None:
     """Print compact text output: files sorted worst-first, aggregated counts, scorecard at bottom.
 
-    `funnel_error` is a FunnelError from the API client when a 4xx response or
+    `extras.funnel_error` is a FunnelError from the API client when a 4xx response or
     local preflight rejected the payload — surfaces the upgrade CTA below the
     scorecard so users see why server diagnostics are missing.
 
     `project_root` is the root finding/regime paths are keyed against — passed
     from the run's `target` so single-path scans line up with their findings
-    instead of falling back to the neutral view. Defaults to cwd.
+    instead of falling back to the neutral view.
     """
 
     extras = extras or TextExtras()
-    root = project_root or Path.cwd()
-    all_files, scope = _collect_files_and_scope(result, ruleset_map, root)
-    has_quality = result.quality is not None
-    tier = _detect_tier(result, has_quality)
-    skill_of = skill_lookup(ruleset_map, root)
-    scope.type_str = file_type_summary(all_files, skill_of) if all_files else "0 files"
+    anchors = run.home().anchors(project_root)
+    all_files, scope = _collect_files_and_scope(result.findings, ruleset_map, anchors)
+    tier = _detect_tier(result, result.quality is not None)
+    skill_of = skill_lookup(run, ruleset_map, anchors)
+    tables = agent_surface_tables(run)
+    scope.type_str = (
+        file_type_summary(tables, all_files, skill_of, extras.file_type_by_path or {}) if all_files else "0 files"
+    )
 
     _print_header(tier)
     if not result.findings:
         console.print(f"  {'ok' if ascii_mode else chr(0x2713)}  No findings.")
-        render_excluded_line(result, scored=False)
+        render_excluded_line(result.omissions, scored=False)
         print_not_evaluated(console, result.omissions.not_evaluated)
         print_heal_regressions(console, extras.heal_regressions, ascii_mode)
-        _print_notices(result.reply.notices, ascii_mode, blank_before=not _render_funnel_cta(funnel_error))
+        _print_notices(
+            result.reply.notices,
+            ascii_mode,
+            blank_before=not _render_funnel_cta(run.has_api_key(), extras.funnel_error),
+        )
         return
 
     _render_findings_and_scorecard(
+        run,
         result,
         ruleset_map,
-        ascii_mode=ascii_mode,
-        verbose=verbose,
+        flags=_TextRender(ascii_mode=ascii_mode, verbose=verbose, surface_tables=tables),
         summary=_SummaryInputs(scope=scope, tier=tier, elapsed_ms=elapsed_ms),
-        project_root=root,
+        anchors=anchors,
         extras=extras,
         skill_of=skill_of,
     )
@@ -374,7 +403,11 @@ def print_text_result(
         not_evaluated_lines(result.omissions.not_evaluated)
         or heal_regression_lines(extras.heal_regressions, ascii_mode)
     )
-    _print_notices(result.reply.notices, ascii_mode, blank_before=not (_render_funnel_cta(funnel_error) or ends_blank))
+    _print_notices(
+        result.reply.notices,
+        ascii_mode,
+        blank_before=not (_render_funnel_cta(run.has_api_key(), extras.funnel_error) or ends_blank),
+    )
 
 
 @dataclass(frozen=True)
@@ -387,7 +420,10 @@ class _SummaryInputs:
 
 
 def _element_lookups(
-    result: CombinedResult, ruleset_map: RulesetMap | None, project_root: Path
+    result: CombinedResult,
+    ruleset_map: RulesetMap | None,
+    anchors: PathAnchors,
+    skill_of: dict[str, str] | None,
 ) -> tuple[Callable[[str], Element] | None, Callable[[str], list[str]] | None]:
     """The element and partner lookups, built once per run and only when an overlap line or a
     per-file overlap row will name an element."""
@@ -396,44 +432,46 @@ def _element_lookups(
     )
     if not names_elements:
         return None, None
-    return element_namer(ruleset_map, project_root), partner_lookup(result, project_root)
+    return element_namer(ruleset_map, anchors, skill_of), partner_lookup(result, anchors)
 
 
 def _build_card_context(
+    run: RunContext,
     result: CombinedResult,
     ruleset_map: RulesetMap | None,
-    project_root: Path,
+    anchors: PathAnchors,
     *,
-    ascii_mode: bool,
-    verbose: bool,
-    file_type_by_path: dict[str, str],
+    flags: _TextRender,
+    extras: TextExtras,
     skill_of: dict[str, str] | None,
-    aliases: dict[Path, list[Path]],
 ) -> tuple[CardContext, list[SurfaceHealth]]:
     """The per-run card context and the per-surface scores its group headers quote."""
-    element_of, partners_of = _element_lookups(result, ruleset_map, project_root)
+    element_of, partners_of = _element_lookups(result, ruleset_map, anchors, skill_of)
     atoms_by_path = (
-        index_atoms_by_norm_path(ruleset_map.atoms, project_root)
-        if ruleset_map is not None and ruleset_map.atoms
-        else {}
+        index_atoms_by_norm_path(ruleset_map.atoms, anchors) if ruleset_map is not None and ruleset_map.atoms else {}
     )
-    aliases_by_file = build_aliases_by_file(project_root, result, aliases)
+    aliases_by_file = build_aliases_by_file(anchors, result.findings, extras.aliases or {})
     surfaces = compute_surface_scores(
+        flags.surface_tables,
         result,
+        anchors,
         ruleset_map=ruleset_map,
-        project_root=project_root,
-        file_type_by_path=file_type_by_path,
+        file_type_by_path=extras.file_type_by_path or {},
         skill_of=skill_of,
     )
     ctx = CardContext(
-        sev_icons=get_sev_icons(ascii_mode),
-        verbose=verbose,
-        project_root=project_root,
+        run=run,
+        surface_tables=flags.surface_tables,
+        sev_icons=get_sev_icons(flags.ascii_mode),
+        verbose=flags.verbose,
+        anchors=anchors,
         ruleset_map=ruleset_map,
-        hints_by_file=build_hints_by_file(result.hints, project_root, aliases_by_file),
-        aliases_by_file=aliases_by_file,
-        regime_by_file=build_regime_by_file(result, project_root),
-        atoms_by_path=atoms_by_path,
+        index=FileIndex(
+            hints_by_file=build_hints_by_file(result.hints, anchors, aliases_by_file),
+            aliases_by_file=aliases_by_file,
+            regime_by_file=build_regime_by_file(result.per_file_analysis, anchors),
+            atoms_by_path=atoms_by_path,
+        ),
         skill_of=skill_of,
         element_of=element_of,
         partners_of=partners_of,
@@ -443,15 +481,15 @@ def _build_card_context(
 
 
 def _render_findings_and_scorecard(
+    run: RunContext,
     result: CombinedResult,
     ruleset_map: RulesetMap | None,
     *,
-    ascii_mode: bool,
-    verbose: bool,
+    flags: _TextRender,
     summary: _SummaryInputs,
-    project_root: Path,
+    anchors: PathAnchors,
     extras: TextExtras,
-    skill_of: dict[str, str] | None = None,
+    skill_of: dict[str, str] | None,
 ) -> None:
     """Render file groups, cross-file coordinates, and the bottom scorecard.
 
@@ -461,44 +499,44 @@ def _render_findings_and_scorecard(
     a single item shows neither — the top `Score:` covers it.
     """
 
-    skill_of = skill_lookup(ruleset_map, project_root) if skill_of is None else skill_of
-    file_type_by_path = extras.file_type_by_path or {}
     ctx, surfaces = _build_card_context(
-        result,
-        ruleset_map,
-        project_root,
-        ascii_mode=ascii_mode,
-        verbose=verbose,
+        run, result, ruleset_map, anchors, flags=flags, extras=extras, skill_of=skill_of
+    )
+    groups = build_file_groups(
+        flags.surface_tables,
+        result.findings,
+        anchors,
         file_type_by_path=extras.file_type_by_path or {},
         skill_of=skill_of,
-        aliases=extras.aliases or {},
+        aliases_by_file=ctx.index.aliases_by_file,
     )
-    groups = build_file_groups(result, file_type_by_path, project_root, skill_of, ctx.aliases_by_file)
     _render_file_groups(groups, ctx)
-    _render_cross_file_coordinates(result, ctx.sev_icons, verbose)
+    _render_cross_file_coordinates(
+        run.has_api_key(), result.cross_file_coordinates, anchors, ctx.sev_icons, flags.verbose
+    )
 
     item_health = None
     if len(surfaces) == 1 and surfaces[0].item_count > 1:
-        item_health = compute_item_scores(result, ruleset_map=ruleset_map, project_root=project_root, skill_of=skill_of)
+        item_health = compute_item_scores(result, ruleset_map=ruleset_map, anchors=anchors, skill_of=skill_of)
 
     print_scorecard(
+        run,
         result,
-        result.quality is not None,
         tier=summary.tier,
         elapsed_ms=summary.elapsed_ms,
         agent=_detect_agent_name(ruleset_map, result.stats.agents),
         scope=summary.scope,
-        verbose=verbose,
+        verbose=flags.verbose,
         detail=ScorecardDetail(
+            anchors=anchors,
             surface_health=surfaces,
             item_health=item_health,
-            project_root=project_root,
             element_of=ctx.element_of,
         ),
     )
 
 
-def _render_funnel_cta(funnel_error: FunnelError | None) -> bool:
+def _render_funnel_cta(has_api_key: bool, funnel_error: FunnelError | None) -> bool:
     """Render the conversion CTA + bug-report link when a FunnelError is present.
 
     Returns True when it printed, which is always followed by a blank line.
@@ -506,7 +544,7 @@ def _render_funnel_cta(funnel_error: FunnelError | None) -> bool:
 
     if funnel_error is None:
         return False
-    cta = format_cta(funnel_error)
+    cta = format_cta(funnel_error, has_api_key)
     if not cta:
         return False
     if funnel_error.error == OFFLINE_REQUESTED:

@@ -7,6 +7,8 @@ from reporails_cli.core.platform.config.bootstrap import env_text
 DEFAULT_PLATFORM_URL = "https://reporails.com"
 # The diagnostics server used when `AILS_SERVER_URL` is unset.
 DEFAULT_SERVER_URL = "https://api.reporails.com"
+# The model host used when `AILS_MODEL_URL` is unset.
+DEFAULT_MODEL_URL = "https://models.reporails.com"
 
 
 def _address(var_name: str, default: str) -> str:

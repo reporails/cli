@@ -1,6 +1,6 @@
 [project]
 name = "reporails-cli"
-version = "0.6.9"
+version = "0.6.10"
 description = "AI instruction diagnostics for coding agents"
 readme = "README.md"
 license = "BUSL-1.1 AND LicenseRef-Reporails-Model"
@@ -98,6 +98,7 @@ dev = [
     "matplotlib>=3.10.8",
     "sympy>=1.14.0",
     "anthropic>=0.40.0",
+    "pytest-xdist>=3.8.0",
 ]
 
 [project.scripts]
@@ -185,7 +186,7 @@ arch_data = "python scripts/bundled_data_gate.py"
 arch_no_fix = "python scripts/no_public_fix_gate.py"
 arch = ["lint_imports", "arch_data", "arch_no_fix"]
 type = "mypy src/"
-test_unit = "pytest tests/unit/ -v"
+test_unit = "pytest tests/unit/ -n auto -v"
 # Default integration gate EXCLUDES `-m slow` — the slow tier (real wheel build +
 # venv + pip install, tens of seconds to minutes each) is opt-in so the local `qa`
 # gate stays fast. `test_integration_all` runs everything (release CI).

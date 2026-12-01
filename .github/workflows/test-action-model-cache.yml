@@ -24,7 +24,7 @@ jobs:
     name: "Model cache: first run, strict check with findings"
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Create fixture with findings
         run: |
           mkdir -p /tmp/model-cache-strict
@@ -45,7 +45,7 @@ jobs:
         run: |
           echo "check outcome: $OUTCOME"
           [ "$OUTCOME" = "failure" ] || { echo "FAIL: expected the strict check to fail on the fixture's findings"; exit 1; }
-          python -c "from reporails_cli.core.mapper.model_fetch import cache_models_dir, models_present; import sys; d = cache_models_dir(); print(d); sys.exit(0 if models_present(d) else 'FAIL: the model is not on disk after the failed check')"
+          python -c "from reporails_cli.core.mapper.model_manifest import cache_models_dir, models_present; from reporails_cli.core.platform.config.run_context import RunContext; import sys; d = cache_models_dir(RunContext().home().cache_dir); print(d); sys.exit(0 if models_present(d) else 'FAIL: the model is not on disk after the failed check')"
 
   second-run:
     name: "Model cache: later run restores, never downloads"
@@ -57,7 +57,7 @@ jobs:
     steps:
       - name: Mark job start
         run: touch "$RUNNER_TEMP/job-start"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Create fixture
         run: |
           mkdir -p /tmp/model-cache-fixture
@@ -84,9 +84,10 @@ jobs:
           import os
           import sys
 
-          from reporails_cli.core.mapper.model_fetch import FETCH_RELPATHS, cache_models_dir
+          from reporails_cli.core.mapper.model_manifest import FETCH_RELPATHS, cache_models_dir
+          from reporails_cli.core.platform.config.run_context import RunContext
 
-          root = cache_models_dir()
+          root = cache_models_dir(RunContext().home().cache_dir)
           start = os.path.getmtime(os.path.join(os.environ["RUNNER_TEMP"], "job-start"))
           missing = [r for r in FETCH_RELPATHS if not (root / r).is_file()]
           fresh = [r for r in FETCH_RELPATHS if (root / r).is_file() and (root / r).stat().st_mtime > start]

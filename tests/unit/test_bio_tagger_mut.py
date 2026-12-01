@@ -23,6 +23,7 @@ from reporails_cli.core.mapper.multislot_frames import (
     _charge_runs,
     _decode_span_axis_runs,
 )
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.mapping import Span
 from tests.fake_models import fresh_models, no_models
 
@@ -187,8 +188,8 @@ def test_assign_span_non_overlapping_run_is_empty() -> None:
 @pytest.mark.subsys_map
 def test_multislot_available_false_when_graph_missing(monkeypatch: pytest.MonkeyPatch) -> None:
     """One missing graph → not available (kills `and` -> `or` in multislot_available)."""
-    monkeypatch.setattr(bio_graphs, "_enc_a_path", lambda: Path("/nonexistent/encA.onnx"))
-    assert bio_graphs.multislot_available() is False
+    monkeypatch.setattr(bio_graphs, "_enc_a_path", lambda _run: Path("/nonexistent/encA.onnx"))
+    assert bio_graphs.multislot_available(RunContext().home().cache_dir) is False
 
 
 @pytest.mark.unit
@@ -209,7 +210,7 @@ def test_enc_a_repairs_cache_once_and_retries_after_a_corrupted_load(monkeypatch
 
     attempts = {"n": 0}
 
-    def flaky_init(self: object, onnx_path: Path) -> None:
+    def flaky_init(self: object, onnx_path: Path, run: RunContext) -> None:
         attempts["n"] += 1
         if attempts["n"] == 1:
             raise RuntimeError("simulated same-size corrupted ONNX load")
@@ -224,7 +225,7 @@ def test_enc_a_repairs_cache_once_and_retries_after_a_corrupted_load(monkeypatch
     repaired = {"called": False}
     monkeypatch.setattr(model_fetch, "repair_cache", lambda *a, **k: repaired.update(called=True))
 
-    encoder, _ = models.charge_encoders()
+    encoder, _ = models.charge_encoders(RunContext())
 
     assert repaired["called"] is True
     assert attempts["n"] == 3  # encA: one failing load and one repaired retry; encB: one load; never a repair loop
@@ -241,7 +242,7 @@ def test_enc_a_never_repairs_the_in_package_dev_tree(monkeypatch: pytest.MonkeyP
     models = fresh_models()
     monkeypatch.setattr(model_manifest, "in_package_tree_present", lambda: True)
 
-    def always_fails(self: object, onnx_path: Path) -> None:
+    def always_fails(self: object, onnx_path: Path, run: RunContext) -> None:
         raise RuntimeError("dev tree file is broken")
 
     monkeypatch.setattr(bio_tagger._BioEncoder, "__init__", always_fails)
@@ -249,7 +250,7 @@ def test_enc_a_never_repairs_the_in_package_dev_tree(monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(model_fetch, "repair_cache", lambda *a, **k: repaired.update(called=True))
 
     with pytest.raises(RuntimeError, match="dev tree file is broken"):
-        models.charge_encoders()
+        models.charge_encoders(RunContext())
 
     assert repaired["called"] is False
 
@@ -281,8 +282,8 @@ def test_multislot_fingerprint_stable_with_no_change(tmp_path: Path, monkeypatch
     _seed_fake_model_dir(fake_models)
     _use_models_dir(monkeypatch, fake_models)
 
-    fp1 = bio_graphs.multislot_fingerprint()
-    fp2 = bio_graphs.multislot_fingerprint()
+    fp1 = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
+    fp2 = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     assert fp1 == fp2
 
 
@@ -298,9 +299,9 @@ def test_multislot_fingerprint_changes_when_charge_encoder_a_changes(
     _seed_fake_model_dir(fake_models)
     _use_models_dir(monkeypatch, fake_models)
 
-    before = bio_graphs.multislot_fingerprint()
+    before = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     (fake_models / "charge_encoder_encA.onnx").write_bytes(b"encA-v2-different-weights")
-    after = bio_graphs.multislot_fingerprint()
+    after = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     assert before != after
 
 
@@ -314,9 +315,9 @@ def test_multislot_fingerprint_changes_when_charge_encoder_b_changes(
     _seed_fake_model_dir(fake_models)
     _use_models_dir(monkeypatch, fake_models)
 
-    before = bio_graphs.multislot_fingerprint()
+    before = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     (fake_models / "charge_encoder_encB.onnx").write_bytes(b"encB-v2-different-weights")
-    after = bio_graphs.multislot_fingerprint()
+    after = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     assert before != after
 
 
@@ -330,9 +331,9 @@ def test_multislot_fingerprint_changes_when_tokenizer_changes(tmp_path: Path, mo
     _seed_fake_model_dir(fake_models)
     _use_models_dir(monkeypatch, fake_models)
 
-    before = bio_graphs.multislot_fingerprint()
+    before = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     (fake_models / "minilm-l6-v2" / "tokenizer.json").write_text('{"changed": true}')
-    after = bio_graphs.multislot_fingerprint()
+    after = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     assert before != after
 
 
@@ -346,13 +347,13 @@ def test_multislot_fingerprint_ignores_the_contract_sidecar(tmp_path: Path, monk
     (fake_models / "two_encoder_contract.json").write_text("{}")
     _use_models_dir(monkeypatch, fake_models)
 
-    before = bio_graphs.multislot_fingerprint()
+    before = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     (fake_models / "two_encoder_contract.json").write_text('{"changed": true}')
-    after = bio_graphs.multislot_fingerprint()
+    after = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     assert before == after
 
     (fake_models / "two_encoder_contract.json").unlink()
-    still = bio_graphs.multislot_fingerprint()
+    still = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     assert still == before
 
 
@@ -367,9 +368,9 @@ def test_multislot_fingerprint_changes_when_embedder_graph_changes(
     _seed_fake_model_dir(fake_models)
     _use_models_dir(monkeypatch, fake_models)
 
-    before = bio_graphs.multislot_fingerprint()
+    before = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     (fake_models / "minilm-l6-v2" / "onnx" / "model.onnx").write_bytes(b"embedder-v2-different-weights")
-    after = bio_graphs.multislot_fingerprint()
+    after = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     assert before != after
 
 
@@ -381,9 +382,9 @@ def test_multislot_fingerprint_changes_when_head_a_changes(tmp_path: Path, monke
     _seed_fake_model_dir(fake_models)
     _use_models_dir(monkeypatch, fake_models)
 
-    before = bio_graphs.multislot_fingerprint()
+    before = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     (fake_models / "multislot_head_encA.onnx").write_bytes(b"headA-v2-different-weights")
-    after = bio_graphs.multislot_fingerprint()
+    after = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     assert before != after
 
 
@@ -396,7 +397,7 @@ def test_multislot_fingerprint_none_when_a_graph_missing(tmp_path: Path, monkeyp
     (fake_models / "charge_encoder_encA.onnx").unlink()
     _use_models_dir(monkeypatch, fake_models)
 
-    assert bio_graphs.multislot_fingerprint() == "none"
+    assert bio_graphs.multislot_fingerprint(RunContext().home().cache_dir) == "none"
 
 
 # ── content-hash disk sidecar: memoize the hash across processes ──
@@ -404,8 +405,8 @@ def test_multislot_fingerprint_none_when_a_graph_missing(tmp_path: Path, monkeyp
 
 def _use_models_dir(monkeypatch: pytest.MonkeyPatch, models_dir: Path) -> None:
     """Point every model-path consumer of the tagger at `models_dir`."""
-    monkeypatch.setattr(bio_tagger, "get_models_path", lambda: models_dir)
-    monkeypatch.setattr(bio_graphs, "get_models_path", lambda: models_dir)
+    monkeypatch.setattr(bio_tagger, "get_models_path", lambda _run: models_dir)
+    monkeypatch.setattr(bio_graphs, "get_models_path", lambda _run: models_dir)
 
 
 @pytest.mark.unit
@@ -420,7 +421,7 @@ def test_fingerprint_sidecar_avoids_rehash_in_a_fresh_process(tmp_path: Path, mo
     _use_models_dir(monkeypatch, fake_models)
 
     # First "process": computes and persists the sidecar.
-    fp1 = bio_graphs.multislot_fingerprint()
+    fp1 = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     assert (get_global_cache_dir() / "fingerprint.json").is_file()
     assert not (fake_models / "fingerprint.json").exists()
 
@@ -428,7 +429,7 @@ def test_fingerprint_sidecar_avoids_rehash_in_a_fresh_process(tmp_path: Path, mo
     calls: list[Path] = []
     monkeypatch.setattr(graph_hash, "_hash_file_bytes", lambda p: calls.append(p) or "should-not-be-used")
 
-    fp2 = bio_graphs.multislot_fingerprint()
+    fp2 = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     assert fp2 == fp1
     assert calls == [], f"re-hashed unchanged files in a 'fresh process': {calls}"
 
@@ -441,11 +442,11 @@ def test_fingerprint_sidecar_rehashes_a_changed_file(tmp_path: Path, monkeypatch
     _seed_fake_model_dir(fake_models)
     _use_models_dir(monkeypatch, fake_models)
 
-    fp1 = bio_graphs.multislot_fingerprint()
+    fp1 = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
 
     (fake_models / "charge_encoder_encA.onnx").write_bytes(b"encA-v2-different-weights")
 
-    fp2 = bio_graphs.multislot_fingerprint()
+    fp2 = bio_graphs.multislot_fingerprint(RunContext().home().cache_dir)
     assert fp2 != fp1
 
 
@@ -466,7 +467,7 @@ def test_concurrent_cold_graph_hash_does_not_raise(tmp_path: Path, monkeypatch: 
     fake_models.mkdir()
     _use_models_dir(monkeypatch, fake_models)
     sidecar_path = fake_models / "fingerprint.json"
-    monkeypatch.setattr(graph_hash, "_sidecar_paths", lambda: [sidecar_path])
+    monkeypatch.setattr(graph_hash, "_sidecar_paths", lambda _cache_dir: [sidecar_path])
 
     n = 12
     paths = []
@@ -481,7 +482,7 @@ def test_concurrent_cold_graph_hash_does_not_raise(tmp_path: Path, monkeypatch: 
     def worker(path: Path) -> None:
         barrier.wait()
         try:
-            graph_hash.graph_content_hash(path)
+            graph_hash.graph_content_hash(path, RunContext().home().cache_dir)
         except BaseException as exc:
             errors.append(exc)
 
@@ -504,9 +505,9 @@ def test_pooled_words_each_pool_their_own_token() -> None:
     """Each whitespace word pools its own token, not the global fallback mean
     (kills `ws <= s` -> `ws < s`, which drops each word's first token and
     collapses every row to the shared all-token mean)."""
-    if not bio_graphs.multislot_available():
+    if not bio_graphs.multislot_available(RunContext().home().cache_dir):
         pytest.skip("encoder not bundled")
-    ((hidden, offsets),) = no_models().charge_encoders()[0].forward_bucket(["alpha beta"])
+    ((hidden, offsets),) = no_models().charge_encoders(RunContext())[0].forward_bucket(["alpha beta"])
     feats, _word_spans, _covered = bio_tagger._pool_words(hidden, offsets, "alpha beta")
     assert feats.shape[0] == 2
     assert not np.allclose(feats[0], feats[1])

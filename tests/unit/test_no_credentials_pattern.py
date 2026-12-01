@@ -9,6 +9,7 @@ import pytest
 import yaml
 
 from reporails_cli.core.lint.regex import run_checks
+from reporails_cli.core.platform.config.run_context import RunContext
 from tests.conftest import rules_from_checks
 
 _CHECKS = Path(__file__).resolve().parents[2] / "framework" / "rules" / "core" / "no-credentials" / "checks.yml"
@@ -110,6 +111,8 @@ def _scan(project: Path, *files: str) -> list[tuple[str, int]]:
         rules_from_checks([_CHECKS]),
         project,
         instruction_files=[project / f for f in files],
+        git_ignored=None,
+        expand_user=RunContext().expand_user,
     )
     return sorted((f.file, f.line) for f in findings if f.rule == "CORE:G:0002")
 

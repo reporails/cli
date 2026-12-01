@@ -9,6 +9,7 @@ import pytest
 
 from reporails_cli.core.discovery import walk as ad
 from reporails_cli.core.discovery.exclusions import no_exclusions, parse_run_exclusions
+from reporails_cli.core.platform.config.run_context import RunContext
 from tests.conftest import skip_if_case_insensitive_fs
 
 
@@ -163,7 +164,7 @@ def test_plugin_root_and_marker_scans_replay_the_walkers_listings(tmp_path: Path
     from reporails_cli.core.discovery.plugin_roots import find_plugin_roots
 
     _tree(tmp_path)
-    registry = get_known_agents()
+    registry = get_known_agents(RunContext())
     with ad.shared_dir_listings():
         ad.walk_glob(tmp_path, "CLAUDE.md", no_exclusions(tmp_path))
         assert scan_marker_at(tmp_path, registry["claude"], registry)

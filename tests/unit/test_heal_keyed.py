@@ -16,10 +16,11 @@ from reporails_cli.core.pipeline.mapping import map_instruction_files
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import LocationFinding, RemediationWorkflow, WorkflowLocation
 from reporails_cli.core.platform.dto.heal import KeyedResult
-from reporails_cli.core.platform.dto.results import MapperConfig
-from reporails_cli.interfaces.cli.heal import _apply_keyed_fixes, _output_heal_results
+from reporails_cli.core.platform.dto.pipeline import MapStamp
+from reporails_cli.interfaces.cli.heal import _output_heal_results
 from tests.fake_daemon import FakeDaemonTransport
 from tests.fake_models import no_models
+from tests.keyed_heal import keyed_fixes
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_heal]
 
@@ -59,18 +60,23 @@ def _run(
     if not path.exists():
         path.write_bytes(text.encode())
     m = map_instruction_files(
-        tmp_path, [path], spawn_daemon=False, mapper=MapperConfig(), daemon=FakeDaemonTransport(), models=no_models()
+        RunContext(),
+        tmp_path,
+        [path],
+        daemon=FakeDaemonTransport(),
+        models=no_models(),
+        stamp=MapStamp(),
     )
     items = tuple(LocationFinding(rule, str(path), line, _pi(m, line), op) for line, op, rule in rows)
     wf = RemediationWorkflow(locations=(WorkflowLocation(1, "main", "main", "always", (str(path),), "", items),))
-    res = _apply_keyed_fixes(
+    res = keyed_fixes(
+        RunContext(),
         m,
-        RunContext().configured_root(tmp_path),
+        tmp_path,
         wf,
         dry_run=dry_run,
         allowed_files=[path] if allowed else [],
         suppressed=suppressed or {},
-        models=no_models(),
     )
     return res, path
 
@@ -87,9 +93,14 @@ def test_bold_on_a_directive_becomes_italic_and_is_not_reported_again(tmp_path: 
     assert "Always run the *linter* before" in path.read_text()
     assert {f["rule_id"] for f in res.fixes} == {"bold", "format"}
     m = map_instruction_files(
-        tmp_path, [path], spawn_daemon=False, mapper=MapperConfig(), daemon=FakeDaemonTransport(), models=no_models()
+        RunContext(),
+        tmp_path,
+        [path],
+        daemon=FakeDaemonTransport(),
+        models=no_models(),
+        stamp=MapStamp(),
     )
-    assert not [f for f in run_client_checks(m) if f.check_id == "bold"]
+    assert not [f for f in run_client_checks(m.atoms_by_file) if f.check_id == "bold"]
 
 
 @pytest.mark.unit
@@ -120,16 +131,21 @@ def test_no_workflow_writes_nothing(tmp_path: Path) -> None:
     path = tmp_path / "CLAUDE.md"
     path.write_text(DOC)
     m = map_instruction_files(
-        tmp_path, [path], spawn_daemon=False, mapper=MapperConfig(), daemon=FakeDaemonTransport(), models=no_models()
+        RunContext(),
+        tmp_path,
+        [path],
+        daemon=FakeDaemonTransport(),
+        models=no_models(),
+        stamp=MapStamp(),
     )
-    res = _apply_keyed_fixes(
+    res = keyed_fixes(
+        RunContext(),
         m,
-        RunContext().configured_root(tmp_path),
+        tmp_path,
         None,
         dry_run=False,
         allowed_files=[path],
         suppressed={},
-        models=no_models(),
     )
     assert res.fixes == [] and path.read_text() == DOC
 
@@ -256,7 +272,7 @@ def test_output_lists_decisions_and_put_back() -> None:
     res = KeyedResult(decisions=decisions, put_back=put_back)
     out = _Console()
     _output_heal_results(
-        [], [], dry_run=False, elapsed_ms=1.0, output_format="text", console=out, notices=(), keyed=res
+        RunContext(), res, [], dry_run=False, elapsed_ms=1.0, output_format="text", console=out, notices=()
     )
     text = "\n".join(out.lines)
     assert "place needs a decision" in text and "CLAUDE.md:5  category  " in text
@@ -264,7 +280,14 @@ def test_output_lists_decisions_and_put_back() -> None:
     buf = io.StringIO()
     with redirect_stdout(buf):
         _output_heal_results(
-            [], [], dry_run=False, elapsed_ms=1.0, output_format="json", console=out, notices=(), keyed=res
+            RunContext(),
+            res,
+            [],
+            dry_run=False,
+            elapsed_ms=1.0,
+            output_format="json",
+            console=out,
+            notices=(),
         )
     data = json.loads(buf.getvalue())
     assert data["decisions"] == decisions and data["summary"]["decisions_count"] == 1
@@ -324,6 +347,7 @@ def test_heal_for_a_free_tier_reply_prints_the_pro_line(
 
     monkeypatch.setenv("AILS_API_KEY", "k")
     state = SimpleNamespace(
+        run=RunContext(),
         inputs=SimpleNamespace(heal=True),
         pipeline=SimpleNamespace(lint_result=SimpleNamespace(workflow=None), funnel_error=None),
         render=SimpleNamespace(heal_authed=False, result=SimpleNamespace(reply=SimpleNamespace(tier="free"))),
@@ -370,14 +394,14 @@ def test_a_config_surface_file_is_never_written(tmp_path: Path) -> None:
     config.write_text('{\n"note": "Run build.sh before every commit."\n}\n')
     before = config.read_bytes()
     rmap, wf = _hand_map(kept, config)
-    res = _apply_keyed_fixes(
+    res = keyed_fixes(
+        RunContext(),
         rmap,
-        RunContext().configured_root(tmp_path),
+        tmp_path,
         wf,
         dry_run=False,
         allowed_files=[kept, config],
         suppressed={},
-        models=no_models(),
     )
     assert config.read_bytes() == before
     assert "`build.sh`" in kept.read_text()
@@ -394,7 +418,12 @@ def test_a_file_whose_imports_expand_is_fixed_on_its_own_lines_only(tmp_path: Pa
     imported.write_text("Open settings.json and edit it.\nKeep notes short.\n")
     before = imported.read_bytes()
     m = map_instruction_files(
-        tmp_path, [main], spawn_daemon=False, mapper=MapperConfig(), daemon=FakeDaemonTransport(), models=no_models()
+        RunContext(),
+        tmp_path,
+        [main],
+        daemon=FakeDaemonTransport(),
+        models=no_models(),
+        stamp=MapStamp(),
     )
     own = next(a for a in m.atoms if not a.imported_from)
     taken = next(a for a in m.atoms if a.imported_from and a.unformatted_code)
@@ -403,14 +432,14 @@ def test_a_file_whose_imports_expand_is_fixed_on_its_own_lines_only(tmp_path: Pa
         LocationFinding("format", str(main), taken.line, taken.position_index, "code"),
     )
     wf = RemediationWorkflow(locations=(WorkflowLocation(1, "main", "main", "always", (str(main),), "", items),))
-    res = _apply_keyed_fixes(
+    res = keyed_fixes(
+        RunContext(),
         m,
-        RunContext().configured_root(tmp_path),
+        tmp_path,
         wf,
         dry_run=False,
         allowed_files=[main],
         suppressed={},
-        models=no_models(),
     )
     assert main.read_text() == "@README.md\n\nRun `build.sh` before every commit.\n"
     assert imported.read_bytes() == before
@@ -448,7 +477,9 @@ def test_heal_takes_its_fixes_from_the_workflow_the_report_showed(
             result=SimpleNamespace(reply=SimpleNamespace(notices=(), workflow=shown)),
         ),
         run=RunContext(),
-        scope=SimpleNamespace(instruction_files=[path], effective_agent="claude", exclusions=None),
+        scope=SimpleNamespace(
+            instruction_files=[path], effective_agent="claude", exclusions=None, file_type_by_path={}
+        ),
         targets=SimpleNamespace(single_path=None, target=tmp_path, output_format="text"),
     )
     check_flow._flow_heal(state)
@@ -468,18 +499,23 @@ def test_a_repeated_line_is_removed_and_the_file_is_not_put_back(tmp_path: Path)
     )
     b.write_text("# Other\n\nUse `ruff` for linting.\n\nWrite tests first.\n")
     m = map_instruction_files(
-        tmp_path, [a, b], spawn_daemon=False, mapper=MapperConfig(), daemon=FakeDaemonTransport(), models=no_models()
+        RunContext(),
+        tmp_path,
+        [a, b],
+        daemon=FakeDaemonTransport(),
+        models=no_models(),
+        stamp=MapStamp(),
     )
     rel = LocationRelation("CORE:C:0044", str(a), 5, str(b), 3, op="dedupe", expect={})
     wf = RemediationWorkflow(locations=(WorkflowLocation(1, "main", "main", "always", (str(a),), "", (), (rel,)),))
-    res = _apply_keyed_fixes(
+    res = keyed_fixes(
+        RunContext(),
         m,
-        RunContext().configured_root(tmp_path),
+        tmp_path,
         wf,
         dry_run=False,
         allowed_files=[a, b],
         suppressed={},
-        models=no_models(),
     )
     assert res.put_back == []
     assert [f["line"] for f in res.fixes] == [5]
@@ -497,7 +533,12 @@ def test_a_fix_on_one_instruction_is_not_judged_by_another_on_its_line(tmp_path:
         "# Demo\n\nRun build.sh before every commit.\n\nTry to keep functions short. Prefer small modules.\n"
     )
     m = map_instruction_files(
-        tmp_path, [path], spawn_daemon=False, mapper=MapperConfig(), daemon=FakeDaemonTransport(), models=no_models()
+        RunContext(),
+        tmp_path,
+        [path],
+        daemon=FakeDaemonTransport(),
+        models=no_models(),
+        stamp=MapStamp(),
     )
     first = next(a.position_index for a in m.atoms if a.line == 5)
     items = (
@@ -505,14 +546,14 @@ def test_a_fix_on_one_instruction_is_not_judged_by_another_on_its_line(tmp_path:
         LocationFinding("format", str(path), 3, _pi(m, 3), "code"),
     )
     wf = RemediationWorkflow(locations=(WorkflowLocation(1, "main", "main", "always", (str(path),), "", items),))
-    res = _apply_keyed_fixes(
+    res = keyed_fixes(
+        RunContext(),
         m,
-        RunContext().configured_root(tmp_path),
+        tmp_path,
         wf,
         dry_run=False,
         allowed_files=[path],
         suppressed={},
-        models=no_models(),
     )
     assert res.put_back == []
     text = path.read_text()
@@ -528,19 +569,24 @@ def test_two_fixes_on_one_line_are_both_applied(tmp_path: Path) -> None:
     path = tmp_path / "CLAUDE.md"
     path.write_text("# Demo\n\nAlways run the **linter** with build.sh before you commit.\n")
     m = map_instruction_files(
-        tmp_path, [path], spawn_daemon=False, mapper=MapperConfig(), daemon=FakeDaemonTransport(), models=no_models()
+        RunContext(),
+        tmp_path,
+        [path],
+        daemon=FakeDaemonTransport(),
+        models=no_models(),
+        stamp=MapStamp(),
     )
     pi = _pi(m, 3)
     items = (LocationFinding("bold", str(path), 3, pi, "unbold"), LocationFinding("format", str(path), 3, pi, "code"))
     wf = RemediationWorkflow(locations=(WorkflowLocation(1, "main", "main", "always", (str(path),), "", items),))
-    res = _apply_keyed_fixes(
+    res = keyed_fixes(
+        RunContext(),
         m,
-        RunContext().configured_root(tmp_path),
+        tmp_path,
         wf,
         dry_run=False,
         allowed_files=[path],
         suppressed={},
-        models=no_models(),
     )
     assert res.decisions == []
     assert res.put_back == []
@@ -564,19 +610,24 @@ def test_a_rewrite_that_drops_an_import_line_fails_the_rewrite_check(tmp_path: P
         str(main),
         before,
         map_instruction_files(
+            RunContext(),
             tmp_path,
             [main],
-            spawn_daemon=False,
-            mapper=MapperConfig(),
             daemon=FakeDaemonTransport(),
             models=no_models(),
+            stamp=MapStamp(),
         ),
         None,
     )
     after = "# Doc\n\nRun `pytest` before you commit.\n"
     main.write_text(after)
     fresh = map_instruction_files(
-        tmp_path, [main], spawn_daemon=False, mapper=MapperConfig(), daemon=FakeDaemonTransport(), models=no_models()
+        RunContext(),
+        tmp_path,
+        [main],
+        daemon=FakeDaemonTransport(),
+        models=no_models(),
+        stamp=MapStamp(),
     )
     block = check_rewrite(
         snap, main, fresh, after, score=None, scan_root=tmp_path, environment_for=LocalProjectEnvironment
@@ -599,23 +650,23 @@ def test_a_repeated_line_is_not_removed_when_its_only_other_copy_is_an_import_of
     rules.write_text("# Rules\n\nKeep functions short.\n\nUse `ruff` for linting.\n")
     main.write_text("@AGENTS.md\n")
     m = map_instruction_files(
+        RunContext(),
         tmp_path,
         [rules, main],
-        spawn_daemon=False,
-        mapper=MapperConfig(),
         daemon=FakeDaemonTransport(),
         models=no_models(),
+        stamp=MapStamp(),
     )
     rel = LocationRelation("CORE:C:0044", str(rules), 5, str(main), 1, op="dedupe", expect={})
     wf = RemediationWorkflow(locations=(WorkflowLocation(1, "main", "main", "always", (str(rules),), "", (), (rel,)),))
-    res = _apply_keyed_fixes(
+    res = keyed_fixes(
+        RunContext(),
         m,
-        RunContext().configured_root(tmp_path),
+        tmp_path,
         wf,
         dry_run=False,
         allowed_files=[rules, main],
         suppressed={},
-        models=no_models(),
     )
     assert "Use `ruff`" in rules.read_text()
     assert res.fixes == []
@@ -629,20 +680,25 @@ def test_ops_folded_on_one_line_apply_in_any_order(tmp_path: Path, ops: tuple[st
     path = tmp_path / "CLAUDE.md"
     path.write_text("# Demo\n\nTry to run the **linter** with build.sh before you commit.\n")
     m = map_instruction_files(
-        tmp_path, [path], spawn_daemon=False, mapper=MapperConfig(), daemon=FakeDaemonTransport(), models=no_models()
+        RunContext(),
+        tmp_path,
+        [path],
+        daemon=FakeDaemonTransport(),
+        models=no_models(),
+        stamp=MapStamp(),
     )
     pi = _pi(m, 3)
     rules = {"code": "format", "direct": "CORE:C:0043", "unbold": "bold"}
     items = tuple(LocationFinding(rules[o], str(path), 3, pi, o) for o in ops)
     wf = RemediationWorkflow(locations=(WorkflowLocation(1, "main", "main", "always", (str(path),), "", items),))
-    res = _apply_keyed_fixes(
+    res = keyed_fixes(
+        RunContext(),
         m,
-        RunContext().configured_root(tmp_path),
+        tmp_path,
         wf,
         dry_run=False,
         allowed_files=[path],
         suppressed={},
-        models=no_models(),
     )
     assert res.decisions == [] and res.put_back == []
     assert len(res.fixes) == 2
@@ -667,7 +723,7 @@ def test_build_ops_keeps_only_the_ops_the_heal_vocabulary_names(
     )
 
     with caplog.at_level("WARNING", logger="reporails_cli.core.heal.keyed"):
-        ops, keys = build_ops(wf, {str(path): []}, tmp_path)
+        ops, keys = build_ops(wf.locations, {str(path): []}, tmp_path)
 
     assert [o.op for o in ops] == ["code"]
     assert keys == {(ops[0].file, 7, None, "code")}
@@ -675,3 +731,39 @@ def test_build_ops_keeps_only_the_ops_the_heal_vocabulary_names(
     assert len(warned) == 2
     assert "frobnicate" in warned[0] and "CORE:C:0001" in warned[0]
     assert "reshuffle" in warned[1] and "CORE:C:0002" in warned[1]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_heal
+def test_atoms_of_one_file_spelled_with_and_without_dot_slash_are_planned_together(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from reporails_cli.core.heal import keyed
+    from reporails_cli.core.platform.dto.ruleset import Atom, RulesetMap
+
+    base = Atom(
+        line=1,
+        text="a",
+        kind="excitation",
+        charge="NEUTRAL",
+        charge_value=0,
+        modality="direct",
+        specificity="named",
+        position_index=0,
+        file_path="CLAUDE.md",
+    )
+    atoms = (base.model_copy(update={"file_path": "./CLAUDE.md"}), base.model_copy(update={"line": 2}))
+    ruleset_map = RulesetMap(
+        schema_version="1.0.0", embedding_model="t", generated_at="2026-01-01T00:00:00Z", files=(), atoms=atoms
+    )
+    seen: list[dict[str, int]] = []
+
+    def build_ops(
+        _locations: object, eligible: dict[str, tuple[Atom, ...]], _target: Path
+    ) -> tuple[list[object], set[object]]:
+        seen.append({f: len(a) for f, a in eligible.items()})
+        return [], set()
+
+    monkeypatch.setattr(keyed, "build_ops", build_ops)
+    keyed._plan_for(ruleset_map.atoms_by_file, tmp_path, RemediationWorkflow().locations, {"CLAUDE.md": ([], [])}, {})
+    assert seen == [{"CLAUDE.md": 2}]

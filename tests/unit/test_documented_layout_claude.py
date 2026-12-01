@@ -57,7 +57,9 @@ def _project(root: Path) -> Path:
 @pytest.mark.subsys_classify
 def test_documented_project_locations_are_discovered(tmp_path: Path) -> None:
     project = _project(tmp_path / "proj")
-    discovered = discover_from_config(RunContext(), project, "claude", load_run_exclusions(RunContext(), project))
+    discovered = discover_from_config(
+        RunContext(), project, "claude", load_run_exclusions(RunContext().project_config(project), project)
+    )
     assert discovered is not None
     found = {p.relative_to(project).as_posix() for group in discovered for p in group}
     for rel, _ in PROJECT_ROWS:
@@ -70,7 +72,9 @@ def test_documented_project_locations_are_discovered(tmp_path: Path) -> None:
 def test_documented_location_classifies_to_its_type(tmp_path: Path, rel: str, expected: str) -> None:
     project = _project(tmp_path / "proj")
     path = project / rel
-    classified = classify_files(project, [path], load_file_types("claude"))
+    classified = classify_files(
+        project, [path], load_file_types(RunContext().rules().file_type_documents("claude"), "claude"), RunContext()
+    )
     assert [c.file_type for c in classified] == [expected], rel
 
 
@@ -91,7 +95,7 @@ def test_documented_location_classifies_to_its_type(tmp_path: Path, rel: str, ex
     ],
 )
 def test_managed_locations_are_declared(path: str, expected: str) -> None:
-    declared = {ft.name: ft for ft in load_file_types("claude")}
+    declared = {ft.name: ft for ft in load_file_types(RunContext().rules().file_type_documents("claude"), "claude")}
     assert expected in declared
     patterns = declared[expected].patterns
     assert any(fnmatch(path, pat) for pat in patterns), path

@@ -17,12 +17,14 @@ daemon process: no fork, no socket file, no shared ~/.reporails state — but th
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from reporails_cli.core.platform.dto.results import MapperConfig
+from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.dto.pipeline import MapStamp
 from tests.fake_models import no_models
 
 _onnx_path = (
@@ -47,7 +49,7 @@ class _LoopbackDaemon:
 
         if request.get("cmd") == "ping":
             return {"ok": True, "code": code_identity()}
-        return daemon_server._handle_map_ruleset(request, None)
+        return daemon_server._handle_map_ruleset(request, None, RunContext)
 
     def serve(self, address, handle, *, idle_timeout):
         raise AssertionError("not served in this test")
@@ -106,26 +108,33 @@ def test_in_process_and_daemon_arms_attribute_files_identically(
     project.mkdir()
     files = _build_fixture(project)
 
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.get_global_cache_dir", lambda: tmp_path / "cache-daemon")
+    _real_home = RunContext.home
     monkeypatch.setattr(
-        "reporails_cli.core.mapper.daemon_server.get_global_cache_dir", lambda: tmp_path / "cache-daemon"
+        RunContext, "home", lambda self: dataclasses.replace(_real_home(self), cache_dir=tmp_path / "cache-daemon")
     )
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda: True)
+    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda _run: True)
     loopback = _LoopbackDaemon()
     daemon_map = mapping.map_instruction_files(
-        project, list(files), spawn_daemon=False, mapper=MapperConfig(), daemon=loopback, models=no_models()
+        RunContext(),
+        project,
+        list(files),
+        daemon=loopback,
+        models=no_models(),
+        stamp=MapStamp(),
     )
     assert daemon_map is not None
 
     monkeypatch.setattr(
-        "reporails_cli.core.pipeline.mapping.get_global_cache_dir", lambda: tmp_path / "cache-in-process"
+        RunContext, "home", lambda self: dataclasses.replace(_real_home(self), cache_dir=tmp_path / "cache-in-process")
     )
-    monkeypatch.setattr(
-        "reporails_cli.core.mapper.daemon_server.get_global_cache_dir", lambda: tmp_path / "cache-in-process"
-    )
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda: False)
+    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda _run: False)
     in_process_map = mapping.map_instruction_files(
-        project, list(files), spawn_daemon=False, mapper=MapperConfig(), daemon=loopback, models=no_models()
+        RunContext(),
+        project,
+        list(files),
+        daemon=loopback,
+        models=no_models(),
+        stamp=MapStamp(),
     )
     assert in_process_map is not None
 
@@ -172,7 +181,7 @@ def test_whole_map_cache_entry_is_not_shared_across_project_roots(
         atoms=(),
         summary=RulesetSummary(n_atoms=0, n_charged=0, n_neutral=0),
     )
-    cache.put(compute_identity([rule], root=project), stored)
+    cache.put(compute_identity([rule], RunContext(), root=project), stored)
 
-    assert cache.get(compute_identity([rule], root=project)) is not None
-    assert cache.get(compute_identity([rule], root=nested)) is None
+    assert cache.get(compute_identity([rule], RunContext(), root=project)) is not None
+    assert cache.get(compute_identity([rule], RunContext(), root=nested)) is None

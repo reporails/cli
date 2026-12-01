@@ -3,11 +3,14 @@ heading and on a list item directly under one, absent everywhere else."""
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from reporails_cli.core.platform.adapters.payload import project_payload
+from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.dto.run import PathAnchors
 
 _ITEMS = "- Use mock objects in tests.\n- Use test doubles in the suite.\n"
 
@@ -21,8 +24,8 @@ def _projected(tmp_path, text: str, extra: dict[str, str] | None = None) -> list
     target.write_text(text, encoding="utf-8")
     for name, body in (extra or {}).items():
         (tmp_path / name).write_text(body, encoding="utf-8")
-    ruleset = map_ruleset([target], models=no_models(), root=tmp_path, cache_dir=None)
-    payload = project_payload(ruleset, tmp_path)
+    ruleset = map_ruleset(RunContext(), [target], models=no_models(), root=tmp_path, cache_dir=None)
+    payload = project_payload(ruleset, PathAnchors(tmp_path, (Path("/nonexistent-home"),)))
     atoms = [a for a in ruleset.atoms if a.role != "list_object"]
     wire: list[dict[str, Any]] = payload["atoms"]
     assert len(atoms) == len(wire)

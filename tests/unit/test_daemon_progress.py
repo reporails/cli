@@ -10,12 +10,14 @@ import sys
 import tempfile
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from reporails_cli.core.mapper import daemon_client as dc
 from reporails_cli.core.mapper import daemon_server as d
 from reporails_cli.core.platform.adapters import daemon_socket as ds
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.errors import PlatformUnavailableError
 from tests.fake_daemon import FakeDaemonTransport
 
@@ -101,7 +103,7 @@ def test_stream_none_callback_is_safe() -> None:
 def test_dispatch_threads_progress_into_map_handler(monkeypatch) -> None:
     seen: list[str] = []
 
-    def fake_handle(_request, _models, progress=None):
+    def fake_handle(_request, _models, _run, progress=None):
         assert progress is not None
         progress("Mapping agents: 1/3")
         return {"ok": True, "ruleset_map": {}}
@@ -109,7 +111,7 @@ def test_dispatch_threads_progress_into_map_handler(monkeypatch) -> None:
     monkeypatch.setattr(d, "_handle_map_ruleset", fake_handle)
     ev = threading.Event()
     ev.set()
-    res = d._dispatch({"cmd": "map_ruleset"}, models=object(), warmup_done=ev, progress=seen.append)
+    res = d._dispatch({"cmd": "map_ruleset"}, models=object(), new_run=RunContext, warmup_done=ev, progress=seen.append)
     assert seen == ["Mapping agents: 1/3"]
     assert res["ok"]
 
@@ -198,7 +200,12 @@ def test_map_via_daemon_survives_a_raising_progress_callback() -> None:
         return {"ok": True, "code": code_identity()}  # no map: the client answers None after the stream
 
     transport = FakeDaemonTransport(answer=answer)
-    assert dc.map_ruleset_via_daemon(transport, [], Path("/x"), "legacy", progress=boom) is None
+    assert (
+        dc.map_ruleset_via_daemon(
+            transport, RunContext().home().daemon_dir, [], Path("/x"), segmentation="legacy", progress=boom
+        )
+        is None
+    )
     assert len(transport.exchanges) == 1  # the callback raised mid-stream and the reply was still read
 
 
@@ -210,13 +217,15 @@ def test_map_handler_maps_with_the_requested_segmentation(monkeypatch, tmp_path)
     (tmp_path / ".ails" / "config.yml").write_text("mapper:\n  segmentation: legacy\n", encoding="utf-8")
     seen: dict[str, object] = {}
 
-    def fake_map(_paths, **kwargs):
+    def fake_map(_run, _paths, **kwargs):
         seen.update(kwargs)
         raise RuntimeError("stop")
 
     monkeypatch.setattr(d, "map_ruleset", fake_map)
     res = d._handle_map_ruleset(
-        {"cmd": "map_ruleset", "paths": [], "root": str(tmp_path), "segmentation": "structure-aware"}, object()
+        {"cmd": "map_ruleset", "paths": [], "root": str(tmp_path), "segmentation": "structure-aware"},
+        SimpleNamespace(),
+        RunContext,
     )
     assert seen["segmentation"] == "structure-aware"
     assert res["ok"] is False
@@ -262,3 +271,57 @@ def test_exchange_streams_progress_then_reply_over_a_real_socket() -> None:
     assert seen_requests == [{"cmd": "map_ruleset"}]
     with pytest.raises(PlatformUnavailableError):
         ds.UnixDaemonSocket().exchange(address, {"cmd": "ping"}, timeout=1.0, on_message=None)
+
+
+class _CapturingTransport:
+    """Hands the daemon's request handler back to the test instead of serving on a socket."""
+
+    def __init__(self) -> None:
+        self.handle = None
+
+    def serve(self, _address, handle, *, idle_timeout) -> None:
+        self.handle = handle
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_runtime
+@pytest.mark.skipif(sys.platform == "win32", reason="the daemon runs only where processes fork")
+def test_an_agent_config_edited_between_map_requests_reaches_the_second(monkeypatch, tmp_path: Path) -> None:
+    """Two requests to one daemon map with two runs, so a setting changed between them reaches the second."""
+    home = tmp_path / "home"
+    framework = tmp_path / "framework"
+    config = framework / "rules" / "claude" / "config.yml"
+    config.parent.mkdir(parents=True)
+    config.write_text("agent: claude\nrules:\n  path_key: paths\n", encoding="utf-8")
+    (home / ".reporails").mkdir(parents=True)
+    (home / ".reporails" / "config.yml").write_text(f"framework_path: {framework}\n", encoding="utf-8")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setattr("reporails_cli.core.platform.config.bootstrap.REPORAILS_HOME", home / ".reporails")
+    path_keys: list[object] = []
+
+    def fake_map(run, _paths, **_kwargs):
+        path_keys.extend(doc["rules"]["path_key"] for path, doc in run.rules().configs() if path.name == "claude")
+        raise RuntimeError("stop")
+
+    monkeypatch.setattr(d, "map_ruleset", fake_map)
+    monkeypatch.setattr(d, "_init_daemon_process", lambda _run: None)
+    monkeypatch.setattr(
+        d, "_start_model_warmup", lambda _fetch, _run: (SimpleNamespace(unload=lambda: None), _set_event())
+    )
+    monkeypatch.setattr(d, "remove_socket", lambda _run: None)
+    monkeypatch.setattr(d, "remove_runtime_files", lambda _run: None)
+    transport = _CapturingTransport()
+    d.run_daemon(transport, None, RunContext(), RunContext)  # type: ignore[arg-type]
+    request = {"cmd": "map_ruleset", "paths": [], "root": str(tmp_path), "segmentation": "structure-aware"}
+    transport.handle(request, lambda _msg: None)
+    config.write_text("agent: claude\nrules:\n  path_key: file_globs\n", encoding="utf-8")
+    transport.handle(request, lambda _msg: None)
+
+    assert path_keys == ["paths", "file_globs"]
+
+
+def _set_event() -> threading.Event:
+    event = threading.Event()
+    event.set()
+    return event

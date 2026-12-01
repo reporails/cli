@@ -27,7 +27,9 @@ def _touch(path: Path) -> Path:
 
 
 def _type_of(project: Path, path: Path) -> str:
-    classified = classify_files(project, [path], load_file_types("copilot"))
+    classified = classify_files(
+        project, [path], load_file_types(RunContext().rules().file_type_documents("copilot"), "copilot"), RunContext()
+    )
     return classified[0].file_type
 
 
@@ -56,7 +58,7 @@ def test_documented_location_classifies(home: Path, tmp_path: Path, rel: str, ex
 @pytest.mark.unit
 @pytest.mark.subsys_classify
 def test_policy_hooks_dir_is_a_managed_hooks_location() -> None:
-    hooks = load_file_types("copilot")
+    hooks = load_file_types(RunContext().rules().file_type_documents("copilot"), "copilot")
     patterns = [p for ft in hooks if ft.name == "hooks" for p in ft.patterns]
     assert "/etc/github-copilot/policy.d/*.json" in patterns
 
@@ -90,5 +92,10 @@ def test_plain_claude_md_project_does_not_detect_copilot(tmp_path: Path) -> None
     ],
 )
 def test_settings_files_resolve_for_the_hooks_capability(pattern: str) -> None:
-    patterns = [p for ft in load_file_types("copilot") if ft.name == "hooks" for p in ft.patterns]
+    patterns = [
+        p
+        for ft in load_file_types(RunContext().rules().file_type_documents("copilot"), "copilot")
+        if ft.name == "hooks"
+        for p in ft.patterns
+    ]
     assert pattern in patterns

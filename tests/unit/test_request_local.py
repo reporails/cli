@@ -103,7 +103,7 @@ class TestRequestWire:
 
         findings = [_finding("CORE:S:0007", "error", line=4), _finding("CORE:E:0006", "warning", line=2)]
         entries = local_entries(findings, frozenset(), frozenset(f.rule for f in findings), lambda rel: f"/p/{rel}")
-        fields = project_local(entries, ["a.md"], Path("/p"))
+        fields = project_local(entries, ["a.md"], RunContext().home().anchors(Path("/p")))
         decoded = msgpack.unpackb(encode_msgpack(fields)[1:], raw=False)
         assert [set(e) for e in decoded["local"]] == [{"r", "f", "l", "s", "k"}] * 2
         assert [e["r"] for e in decoded["local"]] == ["CORE:S:0007", "CORE:E:0006"]
@@ -114,7 +114,7 @@ class TestRequestWire:
         findings = [_finding("CORE:C:0005", "warning", line=n) for n in range(_MAX_LOCAL_ENTRIES + 2)]
         findings += [_finding("CORE:S:0056", "error", line=n) for n in (3, 4)]
         entries = local_entries(findings, frozenset(), frozenset(f.rule for f in findings), lambda rel: f"/p/{rel}")
-        sent = project_local(entries, ["/p/a.md"], Path("/p"))["local"]
+        sent = project_local(entries, ["/p/a.md"], RunContext().home().anchors(Path("/p")))["local"]
         assert len(sent) == _MAX_LOCAL_ENTRIES
         assert [e["l"] for e in sent if e["s"] == "error"] == [3, 4]
         assert sent[0]["s"] == "error"
@@ -149,11 +149,11 @@ class TestBroadScopeIsSent:
             atoms=(atom,),
             summary=RulesetSummary(n_atoms=1, n_charged=1, n_neutral=0),
         )
-        findings = run_client_checks(ruleset)
+        findings = run_client_checks(ruleset.atoms_by_file)
         assert [f.rule for f in findings] == ["CORE:C:0060"]
-        entries = local_entries(findings, frozenset(), registry_rule_ids(), lambda rel: f"/p/{rel}")
+        entries = local_entries(findings, frozenset(), registry_rule_ids(RunContext()), lambda rel: f"/p/{rel}")
         assert [(e.rule, e.line) for e in entries] == [("CORE:C:0060", 3)]
-        assert "CORE:C:0060" not in structural_rule_ids()
+        assert "CORE:C:0060" not in structural_rule_ids(RunContext())
 
 
 class TestCodexOverLimit:
@@ -169,8 +169,8 @@ class TestCodexOverLimit:
         # The structural set must be resolved under the SAME agent the findings carry:
         # CODEX:E:0001 supersedes CORE:E:0001, so it only appears under the codex agent.
         # The no-agent (core-only) set would miss it and drop the over-limit finding.
-        assert "CODEX:E:0001" in structural_rule_ids("codex")
-        assert "CODEX:E:0001" not in structural_rule_ids("")
+        assert "CODEX:E:0001" in structural_rule_ids(RunContext(), "codex")
+        assert "CODEX:E:0001" not in structural_rule_ids(RunContext(), "")
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
@@ -196,7 +196,11 @@ class TestCodexOverLimit:
         )
 
         violations = run_mechanical_checks(
-            {"CODEX:E:0001": rule}, tmp_path, classified, exclusions=load_run_exclusions(RunContext(), tmp_path)
+            RunContext(),
+            {"CODEX:E:0001": rule},
+            tmp_path,
+            classified,
+            exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
         )
         assert len(violations) == 1
 
@@ -237,7 +241,11 @@ class TestCodexOverLimit:
         )
         assert (
             run_mechanical_checks(
-                {"CODEX:E:0001": rule}, tmp_path, classified, exclusions=load_run_exclusions(RunContext(), tmp_path)
+                RunContext(),
+                {"CODEX:E:0001": rule},
+                tmp_path,
+                classified,
+                exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
             )
             == []
         )

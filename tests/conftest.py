@@ -65,7 +65,10 @@ def _isolate_home(
     the machine. Reaping here (while HOME still points at this test's dir, so the
     right socket is targeted) bounds concurrent daemons to at most one.
     """
+    from reporails_cli.core.mapper.daemon import stop_daemon
+    from reporails_cli.core.platform.adapters.daemon_socket import UnixDaemonSocket
     from reporails_cli.core.platform.config import bootstrap
+    from reporails_cli.core.platform.config.run_context import RunContext
 
     home = tmp_path_factory.mktemp("home")
     monkeypatch.setenv("HOME", str(home))
@@ -75,16 +78,9 @@ def _isolate_home(
     for name in set(os.environ) - set(suite_env(os.environ)):
         monkeypatch.delenv(name)
     monkeypatch.setattr(bootstrap, "REPORAILS_HOME", home / ".reporails")
+    daemon_dir = RunContext().home().daemon_dir
     yield
-    try:
-        from reporails_cli.core.mapper.daemon import is_daemon_running, stop_daemon
-
-        if is_daemon_running():
-            from reporails_cli.core.platform.adapters.daemon_socket import UnixDaemonSocket
-
-            stop_daemon(UnixDaemonSocket())
-    except Exception:
-        pass
+    stop_daemon(UnixDaemonSocket(), daemon_dir)
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -162,8 +158,9 @@ def agent_file_types() -> list:
     Skips when framework is not installed (CI without ~/.reporails/rules/).
     """
     from reporails_cli.core.classify import load_file_types
+    from reporails_cli.core.platform.config.run_context import RunContext
 
-    result = load_file_types("claude")
+    result = load_file_types(RunContext().rules().file_type_documents("claude"), "claude")
     if not result:
         pytest.skip("Framework not installed (no agent config available)")
     return result
@@ -400,13 +397,19 @@ def server_reachable(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("AILS_OFFLINE", raising=False)
 
 
-def ails_client(base_url: str, *, tier: str | None = None, api_key: str | None = None) -> Any:
-    """An `AilsClient` built with the server URL set in the environment, as a user sets it."""
-    from reporails_cli.core.platform.adapters.api_client import AilsClient
+def ails_client(base_url: str, *, tier: str | None = None, api_key: str | None = None, credential: Any = None) -> Any:
+    """An `AilsClient` built with the server URL set in the environment, as a user sets it.
 
+    `api_key` is a sign-in issued by the website at `base_url`, so it may go there; pass `credential` for any other.
+    """
+    from reporails_cli.core.platform.adapters.api_client import AilsClient
+    from reporails_cli.core.platform.dto.sign_in import Credential
+
+    if credential is None and api_key:
+        credential = Credential(api_key, base_url, "sign-in")
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("AILS_SERVER_URL", base_url)
-        return AilsClient(tier or "free", api_key=api_key)
+        return AilsClient(tier or "free", credential)
 
 
 def rules_from_checks(yml_paths: list[Path]) -> list[Rule]:
@@ -444,9 +447,10 @@ def run_rule_files(yml_paths: list[Path], target: Path, instruction_files: list[
     """
     from reporails_cli.core.lint.regex import scan_ruleset
     from reporails_cli.core.lint.regex.compiler import compile_rules
+    from reporails_cli.core.platform.config.run_context import RunContext
 
     files = sorted(target.rglob("*.md")) if instruction_files is None else instruction_files
-    return scan_ruleset(compile_rules(rules_from_checks(yml_paths)), target, files)
+    return scan_ruleset(compile_rules(rules_from_checks(yml_paths)).checks, target, files, RunContext().expand_user)
 
 
 @pytest.fixture

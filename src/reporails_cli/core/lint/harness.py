@@ -17,9 +17,10 @@ from __future__ import annotations
 
 import logging
 import shutil
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from functools import partial
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.discovery.exclusions import no_exclusions
 from reporails_cli.core.lint.content_checker import _evaluate_check
@@ -28,14 +29,22 @@ from reporails_cli.core.lint.harness_discovery import (
     _classify_fixture,
     _fixture_files,
     _rule_matches_exclude,
+    ancestor_ids,
     apply_check_inheritance,
     discover_rules,
     load_agent_config,
+    misnamed_checks,
+    misnamed_message,
 )
-from reporails_cli.core.lint.harness_models import HarnessStatus, fixture_cases, has_fail_fixture, has_pass_fixture
+from reporails_cli.core.lint.harness_models import (
+    HarnessStatus,
+    fixture_cases,
+    fixtures_of,
+    missed_violation_message,
+)
 from reporails_cli.core.lint.mechanical.runner import UnknownCheckError, run_mechanical_check
 from reporails_cli.core.lint.regex import scan_ruleset
-from reporails_cli.core.lint.regex.compiler import compile_check
+from reporails_cli.core.lint.regex.compiler import checks_run, compile_check
 from reporails_cli.core.lint.rule_scaffold import (
     _scaffold_fail_fixture,
     _scaffold_fixture,
@@ -46,11 +55,20 @@ from reporails_cli.core.mapper.models import Models
 from reporails_cli.core.mapper.pipeline import map_ruleset
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_list, as_object
 from reporails_cli.core.platform.dto.checks import CheckResult
-from reporails_cli.core.platform.dto.lint import CheckRun, CompiledCheck, CompiledRuleSet, HarnessResult, RuleInfo
-from reporails_cli.core.platform.dto.models import Check, ClassifiedFile, FileTypeDeclaration, Rule
+from reporails_cli.core.platform.dto.lint import (
+    CheckRun,
+    CompiledCheck,
+    HarnessResult,
+    RuleInfo,
+    parent_rule_id,
+)
+from reporails_cli.core.platform.dto.models import Check, ClassifiedFile, FileMatch, FileTypeDeclaration, Rule
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
 from reporails_cli.core.platform.policy.matching import deterministic_targets
 from reporails_cli.core.platform.rules.registry import RuleReadError, read_rule
+
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +76,7 @@ logger = logging.getLogger(__name__)
 
 
 def _run_mechanical_check(
+    run: RunContext,
     check: Check,
     fixture_root: Path,
     classified_files: list[ClassifiedFile],
@@ -73,7 +92,7 @@ def _run_mechanical_check(
     """
     try:
         result = run_mechanical_check(
-            check, fixture_root, classified_files, extra_args=extra_args, exclusions=no_exclusions(fixture_root)
+            run, check, fixture_root, classified_files, extra_args=extra_args, exclusions=no_exclusions(fixture_root)
         )
     except UnknownCheckError:
         logger.warning("Unknown mechanical check: %s", check.check)
@@ -92,36 +111,42 @@ def _run_deterministic_check(
     fixture_root: Path,
     platform_rule: Rule | str,
     targets: list[Path],
+    expand_user: Callable[[str], str],
 ) -> tuple[bool, int, str]:
     """Run a deterministic check via the CLI regex engine against fixtures.
 
     `targets` are the fixture files the rule's `match` selects, as in `ails check`.
     `platform_rule` is the loaded rule, or the message saying why it did not load.
+    A fixture none of whose files the rule's `match` selects is not run: the check never saw a file,
+    so it reports neither a pass nor a violation.
 
     Returns:
         Tuple of (engine_ok, findings_count, message).
     """
     if isinstance(platform_rule, str):
         return False, 0, platform_rule
+    if not targets:
+        return False, 0, _nothing_selected(platform_rule.match)
 
-    compiled = compile_check(check)
+    compiled = compile_check(check, platform_rule.id)
 
     try:
-        findings = _count_findings(compiled, fixture_root, targets)
+        findings = _count_findings(compiled, fixture_root, targets, expand_user)
         return True, findings, f"{findings} finding(s)"
     except Exception as exc:  # pylint: disable=broad-exception-caught  # the harness reports an engine failure as a result instead of aborting the batch
         logger.warning("Regex engine error for check %s: %s", check.id, exc)
         return False, 0, f"Regex engine error: {exc}"
 
 
-def _count_findings(compiled: CompiledCheck, fixture_root: Path, targets: list[Path]) -> int:
-    """How many findings the compiled check reports on `targets`; none when there is no target."""
-    if not targets:
-        return 0
+def _count_findings(
+    compiled: CompiledCheck, fixture_root: Path, targets: list[Path], expand_user: Callable[[str], str]
+) -> int:
+    """How many findings the compiled check reports on `targets`."""
     sarif = scan_ruleset(
-        CompiledRuleSet(checks=[compiled]),
+        [compiled],
         fixture_root,
         targets,
+        expand_user,
     )
     return sum(len(as_list(as_object(run).get("results"))) for run in as_list(sarif.get("runs")))
 
@@ -144,7 +169,7 @@ def _build_platform_rule(rule: RuleInfo) -> Rule | str:
     return platform_rule
 
 
-def fixture_mapper(models: Models) -> Callable[[Path], RulesetMap]:
+def fixture_mapper(run: RunContext, models: Models) -> Callable[[Path], RulesetMap]:
     """A map of a fixture directory with the real mapper, made with `models`.
 
     A rule with more than one content_query check maps its fixture once, not once per check.
@@ -155,7 +180,7 @@ def fixture_mapper(models: Models) -> Callable[[Path], RulesetMap]:
         mapped = maps.get(fixture_root)
         if mapped is None:
             mapped = maps[fixture_root] = map_ruleset(
-                _fixture_files(fixture_root), models=models, root=fixture_root, cache_dir=None
+                run, _fixture_files(fixture_root), models=models, root=fixture_root, cache_dir=None
             )
         return mapped
 
@@ -212,40 +237,31 @@ def _prepare_fixture(
     """
     cleanup: list[Path] = []
     base = fixture_dir
+    checks = checks_run(rule.rule_id, rule.checks, parent_rule_id(rule))
     renamed = _scaffold_main_filename(fixture_dir, file_types)
     if renamed:
         cleanup.append(renamed)
         base = renamed
-    relocated = _scaffold_scoped_rule_file(base, file_types, rule.checks)
+    relocated = _scaffold_scoped_rule_file(base, file_types, checks)
     if relocated:
         cleanup.append(relocated)
         base = relocated
 
     scaffold = _scaffold_fixture if kind == "pass" else _scaffold_fail_fixture
-    scaffolded = scaffold(base, rule.checks, file_types)
+    scaffolded = scaffold(base, checks, file_types)
     if scaffolded:
         cleanup.append(scaffolded)
     return cleanup, scaffolded if scaffolded else base
 
 
-def _fixtures_of(rule: RuleInfo) -> list[tuple[str, str, Path]]:
-    """`(label, kind, directory)` for every fixture the rule runs: pass, fail, then each named case."""
-    fixtures: list[tuple[str, str, Path]] = []
-    if has_pass_fixture(rule):
-        fixtures.append(("pass", "pass", rule.rule_dir / "tests" / "pass"))
-    if has_fail_fixture(rule):
-        fixtures.append(("fail", "fail", rule.rule_dir / "tests" / "fail"))
-    for name, case_dir in fixture_cases(rule)[0]:
-        fixtures.append((f"case {name}", "pass" if name.startswith("pass-") else "fail", case_dir))
-    return fixtures
-
-
 def run_rule(
+    run: RunContext,
     rule: RuleInfo,
     file_types: list[FileTypeDeclaration],
     map_fixture: Callable[[Path], RulesetMap],
+    ancestors: frozenset[str],
 ) -> HarnessResult:
-    """Run all checks for a rule against its fixtures.
+    """Run all checks for a rule against its fixtures; `ancestors` are the rules above it in its chain.
 
     Follows asymmetric pass/fail contract:
     - Pass fixture (`tests/pass`, each `tests/cases/pass-*`): ALL checks must
@@ -261,60 +277,82 @@ def run_rule(
         title=rule.title,
         status=HarnessStatus.PASSED,
     )
-    result.cases_not_run = fixture_cases(rule)[1]
+    result.cases_not_run = fixture_cases(rule.rule_dir)[1]
 
-    if rule.load_failure:
-        result.status = HarnessStatus.FAILED
-        result.messages.append(rule.load_failure)
+    if _stopped_before_fixtures(rule, ancestors, result):
         return result
 
-    if not rule.has_checks:
-        result.status = HarnessStatus.NOT_IMPLEMENTED
-        result.messages.append("checks: [] — not implemented")
-        return result
-
-    fixtures = _fixtures_of(rule)
+    fixtures = fixtures_of(rule.rule_dir)
     if not fixtures:
         result.status = HarnessStatus.NO_FIXTURES
         result.messages.append("No test fixtures (tests/pass/, tests/fail/ or tests/cases/ empty)")
         return result
 
     platform_rule = _build_platform_rule(rule)
-    for label, kind, fixture_dir in fixtures:
-        cleanup, effective_dir = _prepare_fixture(fixture_dir, kind, rule, file_types)
-        try:
-            violation_found = _run_fixture_checks(
-                rule,
-                platform_rule,
-                file_types,
-                map_fixture,
-                kind=kind,
-                label=label,
-                effective_dir=effective_dir,
-                result=result,
-            )
-        finally:
-            for scaffolded_dir in cleanup:
-                shutil.rmtree(scaffolded_dir, ignore_errors=True)
+    for fixture in fixtures:
+        violation_found = _run_fixture(
+            run, rule, platform_rule, file_types, map_fixture, fixture=fixture, result=result
+        )
+        label, kind, _ = fixture
         if label.startswith("case "):
             result.cases_run.append(label[len("case ") :])
         if kind == "fail" and not violation_found:
             result.status = HarnessStatus.FAILED
-            what = "Fail fixture" if label == "fail" else f"Case {label[len('case ') :]}"
-            result.messages.append(f"{what}: no check detected a violation")
+            result.messages.append(missed_violation_message(label))
 
     return result
 
 
-def _run_fixture_checks(
+def _stopped_before_fixtures(rule: RuleInfo, ancestors: frozenset[str], result: HarnessResult) -> bool:
+    """Whether the rule cannot run its fixtures (it failed to load, a check is misnamed or it has no checks), the
+    status and message then set on `result`."""
+    if rule.load_failure:
+        result.status = HarnessStatus.FAILED
+        result.messages.append(rule.load_failure)
+        return True
+    if misnamed := misnamed_checks(rule, ancestors):
+        result.status = HarnessStatus.FAILED
+        result.messages.extend(misnamed_message(rule, check.id) for check in misnamed)
+        return True
+    if not rule.has_checks:
+        result.status = HarnessStatus.NOT_IMPLEMENTED
+        result.messages.append("checks: [] — not implemented")
+        return True
+    return False
+
+
+def _run_fixture(
+    run: RunContext,
     rule: RuleInfo,
     platform_rule: Rule | str,
     file_types: list[FileTypeDeclaration],
     map_fixture: Callable[[Path], RulesetMap],
     *,
+    fixture: tuple[str, str, Path],
+    result: HarnessResult,
+) -> bool:
+    """Run the rule's checks against one fixture `(label, kind, folder)`, removing what was scaffolded for it.
+
+    Returns whether a fail fixture saw at least one violation.
+    """
+    label, kind, fixture_dir = fixture
+    cleanup, effective_dir = _prepare_fixture(fixture_dir, kind, rule, file_types)
+    try:
+        run_check = _fixture_check_runner(
+            run, platform_rule, file_types, map_fixture, kind=kind, fixture_root=effective_dir
+        )
+        return _run_fixture_checks(rule, run_check, kind=kind, label=label, result=result)
+    finally:
+        for scaffolded_dir in cleanup:
+            shutil.rmtree(scaffolded_dir, ignore_errors=True)
+
+
+def _run_fixture_checks(
+    rule: RuleInfo,
+    run_check: Callable[[Check, JsonObject | None], tuple[bool, CheckRun, CheckResult | None]],
+    *,
     kind: str,
     label: str,
-    effective_dir: Path,
     result: HarnessResult,
 ) -> bool:
     """Run every check of the rule against one fixture directory.
@@ -325,22 +363,22 @@ def _run_fixture_checks(
     annotation never bleeds from one fixture into another.
     Returns whether a fail fixture saw at least one violation.
     """
-    run_check = _fixture_check_runner(platform_rule, file_types, map_fixture, kind=kind, fixture_root=effective_dir)
     violation_found = False
     extra: JsonObject = {}
-    for check in rule.checks:
-        ok, run, raw = run_check(check, extra)
+    for check in checks_run(rule.rule_id, rule.checks, parent_rule_id(rule)):
+        ok, check_run, raw = run_check(check, extra)
         if kind == "pass" and not ok:
             result.status = HarnessStatus.FAILED
         violation_found = violation_found or (kind != "pass" and ok)
-        run.fixture = label
-        result.check_runs.append(run)
+        check_run.fixture = label
+        result.check_runs.append(check_run)
         if raw is not None and raw.annotations:
             extra.update(raw.annotations)
     return violation_found
 
 
 def _fixture_check_runner(
+    run: RunContext,
     platform_rule: Rule | str,
     file_types: list[FileTypeDeclaration],
     map_fixture: Callable[[Path], RulesetMap],
@@ -353,7 +391,7 @@ def _fixture_check_runner(
     The fixture is classified once, and the files the rule's `match` selects are
     worked out once, for all of the rule's checks.
     """
-    classified = _classify_fixture(fixture_root, file_types)
+    classified = _classify_fixture(run, fixture_root, file_types)
     targets = (
         []
         if isinstance(platform_rule, str)
@@ -366,7 +404,14 @@ def _fixture_check_runner(
         platform_rule=platform_rule,
         targets=targets,
         map_fixture=map_fixture,
+        run=run,
     )
+
+
+def _nothing_selected(rule_match: FileMatch | None) -> str:
+    """Why a fixture runs no deterministic check: the rule's `match` selects none of its files."""
+    match = rule_match.model_dump(exclude_none=True) if rule_match else {}
+    return f"no file in the fixture is selected by the rule's match {match}; place a file it selects there"
 
 
 def _check_fixture(
@@ -378,6 +423,7 @@ def _check_fixture(
     platform_rule: Rule | str,
     targets: list[Path],
     map_fixture: Callable[[Path], RulesetMap],
+    run: RunContext,
 ) -> tuple[bool, CheckRun, CheckResult | None]:
     """Run a check against a pass fixture. Returns (passed, CheckRun, raw_result).
 
@@ -387,11 +433,11 @@ def _check_fixture(
     """
     check_id, check_type = check.id, check.type
     if check_type == "mechanical":
-        cr = _run_mechanical_check(check, fixture_root, classified, extra_args=extra_args)
+        cr = _run_mechanical_check(run, check, fixture_root, classified, extra_args=extra_args)
         return cr.passed, CheckRun(check_id, check_type, "pass", cr.passed, cr.message), cr
 
     if check_type == "deterministic":
-        ok, count, msg = _run_deterministic_check(check, fixture_root, platform_rule, targets)
+        ok, count, msg = _run_deterministic_check(check, fixture_root, platform_rule, targets, run.expand_user)
         passed = (ok and count > 0) if check.expect == "present" else (ok and count == 0)
         return passed, CheckRun(check_id, check_type, "pass", passed, msg), None
 
@@ -409,6 +455,7 @@ def _check_fixture_for_violation(
     platform_rule: Rule | str,
     targets: list[Path],
     map_fixture: Callable[[Path], RulesetMap],
+    run: RunContext,
 ) -> tuple[bool, CheckRun, CheckResult | None]:
     """Run a check against a fail fixture. Returns (violation_found, CheckRun, raw_result).
 
@@ -417,31 +464,19 @@ def _check_fixture_for_violation(
     """
     check_id, check_type = check.id, check.type
     if check_type == "mechanical":
-        cr = _run_mechanical_check(check, fixture_root, classified, extra_args=extra_args)
+        cr = _run_mechanical_check(run, check, fixture_root, classified, extra_args=extra_args)
         return not cr.passed, CheckRun(check_id, check_type, "fail", True, cr.message), cr
 
     if check_type == "deterministic":
-        ok, count, msg = _run_deterministic_check(check, fixture_root, platform_rule, targets)
+        ok, count, msg = _run_deterministic_check(check, fixture_root, platform_rule, targets, run.expand_user)
         violation = (ok and count == 0) if check.expect == "present" else (ok and count > 0)
-        return violation, CheckRun(check_id, check_type, "fail", True, msg), None
+        return violation, CheckRun(check_id, check_type, "fail", ok, msg), None
 
     violation, msg = _run_content_query_check(check, fixture_root, platform_rule, classified, map_fixture)
     return violation, CheckRun(check_id, check_type, "fail", True, msg), None
 
 
 # ── Batch runner ────────────────────────────────────────────────────
-
-
-def _build_agent_cache(
-    rules_root: Path,
-    default_agent: str,
-    prefix_map: dict[str, str],
-) -> dict[str, tuple[list[FileTypeDeclaration], list[str]]]:
-    """Load configs for all agents into a cache keyed by agent name."""
-    cache: dict[str, tuple[list[FileTypeDeclaration], list[str]]] = {}
-    for agent_name in {default_agent} | set(prefix_map.values()):
-        cache[agent_name] = load_agent_config(rules_root, agent_name)
-    return cache
 
 
 def _get_rule_agent(rule_id: str, prefix_map: dict[str, str]) -> str | None:
@@ -455,7 +490,26 @@ def _get_rule_agent(rule_id: str, prefix_map: dict[str, str]) -> str | None:
     return None
 
 
+def _discover_and_select(
+    agent_folders: Mapping[Path, Iterable[Path]],
+    filter_path: str | None,
+    filter_rule: str | None,
+    excludes: list[str],
+) -> tuple[list[RuleInfo], set[Path] | None]:
+    """The rules across ALL agents under `agent_folders`, and the folders of the ones the filters select (None
+    with no filter). A filter selects the rules to run, never the rules they replace: the whole set is
+    discovered so a selected rule still carries its parent's checks."""
+    rules = discover_rules(agent_folders, excludes=excludes, agent=None)
+    if not (filter_path or filter_rule):
+        return rules, None
+    chosen = discover_rules(
+        agent_folders, filter_path=filter_path, filter_rule=filter_rule, excludes=excludes, agent=None
+    )
+    return rules, {rule.rule_dir for rule in chosen}
+
+
 def run_harness(
+    run: RunContext,
     rules_root: Path,
     *,
     filter_path: str | None = None,
@@ -471,6 +525,7 @@ def run_harness(
     use the default agent's file_types.
 
     Args:
+        run: The run whose agent config reader is used.
         rules_root: Primary rules repository root.
         filter_path: Optional path prefix filter.
         filter_rule: Optional rule coordinate filter.
@@ -479,18 +534,17 @@ def run_harness(
         models: The models the fixtures are mapped with.
     """
     # Build prefix→agent mapping and per-agent config cache
-    prefix_map = _build_prefix_to_agent_map(rules_root)
-    agent_cache = _build_agent_cache(rules_root, agent, prefix_map)
+    prefix_map = _build_prefix_to_agent_map(run.rules().configs_under(rules_root))
+    agent_cache: dict[str, tuple[list[FileTypeDeclaration], list[str]]] = {}
+    for agent_name in {agent} | set(prefix_map.values()):
+        agent_cache[agent_name] = load_agent_config(run.rules().agent_read(agent_name, rules_root))
     default_file_types, default_excludes = agent_cache[agent]
 
-    # Discover rules across ALL agents (agent=None)
-    rules = discover_rules(
-        rules_root,
-        filter_path=filter_path,
-        filter_rule=filter_rule,
-        package_roots=package_roots,
-        excludes=default_excludes,
-        agent=None,
+    rules, selected = _discover_and_select(
+        run.rules().agent_folders([rules_root, *(package_roots or [])]),
+        filter_path,
+        filter_rule,
+        default_excludes,
     )
     # Runner-only: merge inherited (`supersedes:`/`inherited:`) checks into
     # each successor rule so its fixtures exercise the same check set `ails
@@ -498,20 +552,29 @@ def run_harness(
     # never sees this merge (see `apply_check_inheritance`'s docstring).
     apply_check_inheritance(rules)
 
-    return _run_rules(rules, prefix_map, agent_cache, default_file_types, models)
+    return _run_rules(run, rules, prefix_map, agent_cache, default_file_types, models=models, selected=selected)
 
 
 def _run_rules(
+    run: RunContext,
     rules: list[RuleInfo],
     prefix_map: dict[str, str],
     agent_cache: dict[str, tuple[list[FileTypeDeclaration], list[str]]],
     default_file_types: list[FileTypeDeclaration],
+    *,
     models: Models,
+    selected: set[Path] | None,
 ) -> list[HarnessResult]:
-    """Run each rule with its agent's file types, skipping the rules its agent config excludes."""
+    """Run each selected rule (all when `selected`, a set of rule folders, is None) with its agent's file types.
+
+    A rule its agent config excludes is skipped; `ancestors` are worked out over every rule, selected or not.
+    """
     results: list[HarnessResult] = []
-    map_fixture = fixture_mapper(models)
+    map_fixture = fixture_mapper(run, models)
+    ancestors = ancestor_ids(rules)
     for rule in rules:
+        if selected is not None and rule.rule_dir not in selected:
+            continue
         rule_agent = _get_rule_agent(rule.rule_id, prefix_map)
         if rule_agent and rule_agent in agent_cache:
             rule_file_types, rule_excludes = agent_cache[rule_agent]
@@ -521,6 +584,6 @@ def _run_rules(
         else:
             # CORE/RRAILS rules use default agent file_types
             rule_file_types = default_file_types
-        results.append(run_rule(rule, rule_file_types, map_fixture))
+        results.append(run_rule(run, rule, rule_file_types, map_fixture, ancestors[rule.rule_id]))
 
     return results

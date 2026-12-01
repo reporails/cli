@@ -78,6 +78,7 @@ _CLAUDE_FACT_NOTES: dict[FactKind, str] = {
 # `{time}` (seconds into this session), `{when}` and `{session}` (an earlier session's moment and id) left for the page.
 HOOK_STATUS_TEXT: dict[str, str] = {
     "fired": "fired {count}\u00d7 \u00b7 last {time}",
+    "fired_untimed": "fired {count}\u00d7",
     "never_fired": "never fired \u00b7 {reason}",
     "never": "never fired",
     "checking": "not fired this session \u00b7 checking earlier sessions\u2026",

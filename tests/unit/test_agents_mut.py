@@ -150,8 +150,8 @@ def test_rule_pattern_without_dir_prefix_adds_no_none() -> None:
 @pytest.mark.subsys_lint
 def test_registry_empty_when_no_rules_path(monkeypatch: pytest.MonkeyPatch) -> None:
     """No rules path → empty registry, no crash (kills L144 `or` -> `and`)."""
-    monkeypatch.setattr(agents_mod, "get_rules_path", lambda: None)
-    assert _build_agent_registry() == {}
+    monkeypatch.setattr(RunContext, "rules_root", lambda self: None)
+    assert _build_agent_registry(RunContext()) == {}
 
 
 @pytest.mark.unit
@@ -164,8 +164,8 @@ def test_registry_skips_non_dict_config(monkeypatch: pytest.MonkeyPatch, tmp_pat
     (tmp_path / "goodagent" / "config.yml").write_text(
         "agent: goodagent\nfile_types:\n  m:\n    patterns: ['**/CLAUDE.md']\n"
     )
-    monkeypatch.setattr(agents_mod, "get_rules_path", lambda: tmp_path)
-    registry = _build_agent_registry()
+    monkeypatch.setattr(RunContext, "rules_root", lambda self: tmp_path)
+    registry = _build_agent_registry(RunContext())
     assert "goodagent" in registry
 
 

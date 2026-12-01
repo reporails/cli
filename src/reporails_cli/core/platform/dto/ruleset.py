@@ -12,9 +12,10 @@ consumers do not have to import from the `mapper/` subsystem.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue
 
@@ -230,7 +231,7 @@ class FileRecord(BaseModel):  # type: ignore[explicit-any]  # pydantic: BaseMode
 
     path: str
     content_hash: str  # sha256:hex
-    loading: str = "session_start"  # session_start | on_demand | on_invocation
+    loading: str = "session_start"  # session_start | on_demand | on_invocation | discoverable | standalone
     scope: str = "global"  # global | path_scoped | task_scoped
     globs: tuple[str, ...] = ()  # activation patterns (on_demand/on_invocation)
     agent: str = "generic"  # owning agent (claude, codex, copilot, etc.)
@@ -270,6 +271,23 @@ class RulesetSummary(BaseModel):  # type: ignore[explicit-any]  # pydantic: Base
     n_neutral: int
 
 
+def norm_file_key(path: str) -> str:
+    """Normalize a file path to the exact key used to group atoms/records by file.
+
+    An exact key (leading `./` stripped) matches a file's atoms without the substring bleed that let one
+    file's key match another's path.
+    """
+    return path[2:] if path.startswith("./") else path
+
+
+def group_atoms_by_file(atoms: Iterable[Atom]) -> dict[str, tuple[Atom, ...]]:
+    """Group atoms by `norm_file_key` of their file, each group in the order the atoms came."""
+    groups: dict[str, list[Atom]] = {}
+    for atom in atoms:
+        groups.setdefault(norm_file_key(atom.file_path), []).append(atom)
+    return {key: tuple(group) for key, group in groups.items()}
+
+
 class RulesetMap(BaseModel):  # type: ignore[explicit-any]  # pydantic: BaseModel.__init__ takes **data: Any
     """Compact map of an instruction ruleset — the wire format."""
 
@@ -279,3 +297,15 @@ class RulesetMap(BaseModel):  # type: ignore[explicit-any]  # pydantic: BaseMode
     files: tuple[FileRecord, ...]
     atoms: tuple[Atom, ...]
     summary: RulesetSummary = Field(default_factory=lambda: RulesetSummary(n_atoms=0, n_charged=0, n_neutral=0))
+
+    _grouped: tuple[tuple[Atom, ...], dict[str, tuple[Atom, ...]]] | None = PrivateAttr(default=None)
+
+    @property
+    def atoms_by_file(self) -> dict[str, tuple[Atom, ...]]:
+        """The atoms grouped by `norm_file_key` of their file, each group in `atoms` order.
+
+        Built on first read and rebuilt when `atoms` is no longer the tuple it grouped.
+        """
+        if self._grouped is None or self._grouped[0] is not self.atoms:
+            self._grouped = (self.atoms, group_atoms_by_file(self.atoms))
+        return self._grouped[1]

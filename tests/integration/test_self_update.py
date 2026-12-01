@@ -75,7 +75,7 @@ class TestSelfUpdateIntegration:
                 str(python),
                 "-c",
                 "from reporails_cli.core.install.self_update import detect_install_method;"
-                " print(detect_install_method().value)",
+                " print(detect_install_method(npm_launched=False).value)",
             ],
             capture_output=True,
             text=True,

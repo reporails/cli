@@ -20,7 +20,8 @@ from reporails_cli.core.discovery.agent_config import (
     load_config_file_types,
 )
 from reporails_cli.core.discovery.exclusions import covers
-from reporails_cli.core.discovery.external_patterns import external_anchor, resolve_external_pattern
+from reporails_cli.core.discovery.external_patterns import anchor_head, external_anchor, resolve_external_pattern
+from reporails_cli.core.discovery.file_aliases import spelling_rank
 from reporails_cli.core.discovery.plugin_roots import expand_plugin_patterns
 from reporails_cli.core.discovery.project_root import resolve_project_root, user_level_agent_dir
 from reporails_cli.core.discovery.read_gates import apply_read_gate
@@ -39,7 +40,6 @@ from reporails_cli.core.discovery.walk import (
     walk_glob_matches,
     walk_markdown,
 )
-from reporails_cli.core.platform.config.claude_settings import claude_synced_account_folder
 from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.discovery import AgentScope, OwnAccountOnly, RunExclusions
 from reporails_cli.core.platform.utils.file_read import read_file_text
@@ -131,14 +131,14 @@ def claude_project_folder_name(project_root: Path) -> str:
     return re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(project_root))
 
 
-def claude_projects_dir() -> Path:
-    """`~/.claude/projects/`, the folder that holds one folder per project Claude Code ran in."""
-    return Path.home() / ".claude" / "projects"
+def claude_projects_dir(user_home: Path) -> Path:
+    """`.claude/projects/` under `user_home`, the folder that holds one folder per project Claude Code ran in."""
+    return user_home / ".claude" / "projects"
 
 
-def claude_project_dir(project_root: Path) -> Path:
-    """The folder under `~/.claude/projects/` that holds a project's transcripts and auto memory."""
-    return claude_projects_dir() / claude_project_folder_name(project_root)
+def claude_project_dir(user_home: Path, project_root: Path) -> Path:
+    """The folder under `user_home`'s `.claude/projects/` that holds a project's transcripts and auto memory."""
+    return claude_projects_dir(user_home) / claude_project_folder_name(project_root)
 
 
 def is_memory_recall_entry(file_type: str, filename: str) -> bool:
@@ -174,7 +174,7 @@ def _is_separate_repository(folder: Path, cache: dict[Path, bool]) -> bool:
     return separate
 
 
-def in_nested_repository(path: Path, target: Path, pattern: str, cache: dict[Path, bool]) -> bool:
+def in_nested_repository(run: RunContext, path: Path, target: Path, pattern: str, cache: dict[Path, bool]) -> bool:
     """Whether a file the `**/` part of a pattern reached sits in a separate repository.
 
     A separate repository below a git project is not part of it. Only the folders
@@ -189,7 +189,14 @@ def in_nested_repository(path: Path, target: Path, pattern: str, cache: dict[Pat
         return False
     rest = pattern[3:]
     for depth in range(1, len(parts)):
-        if config_pattern_matches("/".join(parts[depth:]), rest, ignore_case=True, anchor_loose_leaf=True):
+        if config_pattern_matches(
+            "/".join(parts[depth:]),
+            rest,
+            home=run.home().user_home,
+            expand_user=run.expand_user,
+            ignore_case=True,
+            anchor_loose_leaf=True,
+        ):
             folder = target
             for part in parts[:depth]:
                 folder = folder / part
@@ -200,8 +207,10 @@ def in_nested_repository(path: Path, target: Path, pattern: str, cache: dict[Pat
 
 
 def _run_descendant_recursive(
+    run: RunContext,
     target: Path,
     pattern: str,
+    *,
     nested: bool,
     exclusions: RunExclusions,
     repo_cache: dict[Path, bool] | None = None,
@@ -229,8 +238,14 @@ def _run_descendant_recursive(
         m
         for m in results
         if not covers(exclusions, m)
-        and config_pattern_matches(m.relative_to(target).as_posix(), pattern, ignore_case=True)
-        and not (repo_cache is not None and in_nested_repository(m, target, pattern, repo_cache))
+        and config_pattern_matches(
+            m.relative_to(target).as_posix(),
+            pattern,
+            home=run.home().user_home,
+            expand_user=run.expand_user,
+            ignore_case=True,
+        )
+        and not (repo_cache is not None and in_nested_repository(run, m, target, pattern, repo_cache))
     ]
 
 
@@ -285,13 +300,15 @@ def glob_file_type_patterns(
                 project_root = resolve_project_root(target)
             found.extend(m for m in ci_glob(project_root, pattern, exclusions) if not covers(exclusions, m))
         elif is_recursive_leaf:
-            found.extend(_run_descendant_recursive(target, pattern, nested, exclusions, cache))
+            found.extend(
+                _run_descendant_recursive(run, target, pattern, nested=nested, exclusions=exclusions, repo_cache=cache)
+            )
         else:
             found.extend(
                 m
                 for m in ci_glob(target, pattern, exclusions)
                 if not covers(exclusions, m)
-                and not (cache is not None and in_nested_repository(m, target, pattern, cache))
+                and not (cache is not None and in_nested_repository(run, m, target, pattern, cache))
             )
     return found
 
@@ -299,14 +316,13 @@ def glob_file_type_patterns(
 def _glob_external(run: RunContext, pattern: str, target: Path, found: list[Path], exclusions: RunExclusions) -> None:
     """Resolve an external path pattern (~/... or /absolute/...), walking only below its literal folders
     and skipping the run's excluded folders."""
-    resolved = resolve_external_pattern(run, pattern, claude_project_folder_name(target))
+    account = run.claude().claude_synced_account_folder()
+    resolved = resolve_external_pattern(pattern, claude_project_folder_name(target), account)
     if resolved is None:
         return
-    anchor, glob_below = external_anchor(resolved)
+    anchor, glob_below = external_anchor(resolved, Path(run.expand_user(anchor_head(resolved))))
     if glob_below:
-        found.extend(
-            walk_glob_matches(anchor, glob_below, OwnAccountOnly(exclusions, claude_synced_account_folder(run)))
-        )
+        found.extend(walk_glob_matches(anchor, glob_below, OwnAccountOnly(exclusions, account)))
 
 
 def _glob_directory_entries(
@@ -330,10 +346,12 @@ def _glob_directory_entries(
     """
     dir_pattern = pattern.rstrip("/")
     if is_rooted_pattern(dir_pattern):
-        resolved = resolve_external_pattern(run, dir_pattern, claude_project_folder_name(target))
+        resolved = resolve_external_pattern(
+            dir_pattern, claude_project_folder_name(target), run.claude().claude_synced_account_folder()
+        )
         if resolved is None:
             return
-        for d in glob_folders(Path(resolved).expanduser().as_posix()):
+        for d in glob_folders(Path(run.expand_user(resolved)).as_posix()):
             base = Path(d)
             if base.is_dir():
                 found.extend(walk_markdown(base, exclusions))
@@ -413,11 +431,12 @@ def _discover_surface(
         found = [p for p in found if not matches_any_glob(p, scope.exclude_globs, target)]
     # A file type the agent reads only under a condition keeps just the files it reads.
     if gated:
-        found = apply_read_gate(scope.agent_id, ft_name, found, target)
+        found = apply_read_gate(run, scope.agent_id, ft_name, found, target)
     return bucket, drop_shadowed_fallbacks(found, scope.agent_id, ft_name, scope.project_config)
 
 
 def _agent_scope(
+    run: RunContext,
     target: Path,
     agent_id: str,
     file_types: JsonObject,
@@ -440,7 +459,7 @@ def _agent_scope(
         project_config=project_config,
         exclusions=exclusions,
         repo_scoped=repo_scoped,
-        user_dir=target if repo_scoped and user_level_agent_dir(target) == target else None,
+        user_dir=target if repo_scoped and user_level_agent_dir(run, target) == target else None,
         exclude_globs=[
             g for ft_name in file_types for g in surface_exclude_patterns(agent_id, ft_name, project_config)
         ],
@@ -463,8 +482,9 @@ def discover_ungated(
     but before the agent's read gate narrows them. Every path is kept under its own name, whatever it
     links to. A repo-scoped run drops the user and managed patterns; with `repo_scoped` false they stay,
     and each plugin component pattern also resolves against the `installed_plugins` roots."""
-    file_types = load_config_file_types(agent_id) or {}
+    file_types = load_config_file_types(run.rules().file_type_documents(agent_id)) or {}
     scope = _agent_scope(
+        run,
         target,
         agent_id,
         file_types,
@@ -500,12 +520,12 @@ def discover_from_config(
     Returns (instruction_files, rule_files, config_files) or None if
     no config.yml is available for this agent.
     """
-    file_types = load_config_file_types(agent_id)
+    file_types = load_config_file_types(run.rules().file_type_documents(agent_id))
     if file_types is None:
         return None
 
     scope = _agent_scope(
-        target, agent_id, file_types, exclusions, project_config=project_config, repo_scoped=repo_scoped
+        run, target, agent_id, file_types, exclusions, project_config=project_config, repo_scoped=repo_scoped
     )
     buckets: dict[SurfaceBucket, list[Path]] = {bucket: [] for bucket in SURFACE_BUCKETS}
     for ft_name, spec in file_types.items():
@@ -544,15 +564,13 @@ def _dedupe_by_canonical(paths: list[Path], root: Path) -> list[Path]:
     both are symlinks (common pattern: `.claude/skills -> ../.agents/skills`).
     Naive `set(paths)` keeps both because path equality compares strings.
     Canonicalizing via `Path.resolve(strict=True)` collapses symlinks; of the
-    paths that share a target, one inside `root` stands for it over one outside,
-    then the one with the fewest path parts below `root`, then the first in sort order.
+    paths that share a target, the lowest by `spelling_rank` under `root` stands for it.
     """
-    best: dict[Path, tuple[bool, int, Path]] = {}
+    best: dict[Path, tuple[bool, int, int, Path]] = {}
     for p in sorted(set(paths)):
         canonical = _canonical_path(p)
-        inside = p.is_relative_to(root)
-        rank = (not inside, len(p.relative_to(root).parts) if inside else len(p.parts), p)
+        rank = spelling_rank(p, root)
         kept = best.get(canonical)
-        if kept is None or rank[:2] < kept[:2]:
+        if kept is None or rank[:3] < kept[:3]:
             best[canonical] = rank
-    return sorted(rank[2] for rank in best.values())
+    return sorted(rank[3] for rank in best.values())

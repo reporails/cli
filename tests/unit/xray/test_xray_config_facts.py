@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.platform.config.claude_settings import mcp_declarations
+from reporails_cli.core.platform.config.config import get_rules_path
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.xray_build import Frame
 from reporails_cli.core.platform.dto.xray_sources import ArtifactFile
@@ -26,7 +27,7 @@ def test_mcp_declarations_list_the_winning_scope_first(tmp_path: Path) -> None:
     (root / ".mcp.json").write_text(json.dumps({"mcpServers": {"both": SERVER}}))
     claude = {"mcpServers": {"both": SERVER}, "projects": {str(root): {"mcpServers": {"both": SERVER}}}}
     (Path.home() / ".claude.json").write_text(json.dumps(claude))
-    found = [item.scope for item in mcp_declarations(root, []) if item.name == "both"]
+    found = [item.scope for item in mcp_declarations(root, [], get_rules_path()) if item.name == "both"]
     assert found == ["local", "project", "user"]
 
 
@@ -36,8 +37,9 @@ def test_hook_config_named_under_home_is_read_where_it_lives(tmp_path: Path) -> 
     hooks.write_text(json.dumps({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo hi"}]}]}}))
     listed = ArtifactFile(str(hooks), "hook", "plugin", "p", "hooks", None, None)
     shown = build_artifacts(RunContext(), [listed], {}, tmp_path, advertised={})
-    frame = Frame(0.0, tmp_path, {}, {}, {}, False)
-    assert [(item.command, item.file) for item in _declared_hooks(shown, frame)] == [
+    frame = Frame(0.0, RunContext().home().anchors(tmp_path), {}, {}, {}, False, RunContext().expand_user)
+    turned_off = RunContext().claude().hooks_switch(tmp_path)
+    assert [(item.command, item.file) for item in _declared_hooks(turned_off, shown, frame)] == [
         ("echo hi", "~/.claude/plugins/p/hooks/hooks.json")
     ]
 
@@ -51,7 +53,8 @@ def test_a_link_out_of_the_project_leads_to_a_path_shown_under_home(tmp_path: Pa
     link = root / "CLAUDE.md"
     link.symlink_to(target)
     item = ArtifactFile(str(link), "instructions", "project", None, "CLAUDE.md", None, None)
-    assert left_out_files(RunContext(), [item], root)[str(link)].outside == "~/shared/CLAUDE.md"
+    left_out = left_out_files(RunContext(), [item], RunContext().home().anchors(root))
+    assert left_out[str(link)].outside == "~/shared/CLAUDE.md"
 
 
 def test_launch_settings_show_when_no_launch_recorded_a_request() -> None:
@@ -111,7 +114,7 @@ def test_hook_output_says_when_it_was_cut(tmp_path: Path) -> None:
     session_file = tmp_path / "session.jsonl"
     session_file.write_text(json.dumps(row) + "\n", encoding="utf-8")
     session = XraySession(tmp_path, session_file)
-    session.refresh()
+    session.refresh(RunContext().now())
     found = session.hook_output("row-1")
     assert found is not None
     assert (len(found[0]), found[1]) == (HOOK_OUTPUT_CHARS, True)

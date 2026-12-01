@@ -9,8 +9,8 @@ One rule, pure `ast`, over every `src/reporails_cli/core/**/*.py` outside `core/
   A string constant equal to a reader name used as a subscript key (`vars(m)['get_project_config']`,
   `m.__dict__[...]`, `globals()[...]`) counts, and so does a `+` concatenation, f-string of literals or
   `"".join([...])` of literals that folds to a reader name (`getattr(m, 'get_' + 'project_config')`).
-  There is no allowlist. `get_agent_config` no longer exists (it was split into `bundled_agent_config`
-  and `agent_config_at`); the floor keeps the name so the old reader cannot come back.
+  There is no allowlist. `get_agent_config` no longer exists (the rules folder
+  reads each agent config through the run context); the floor keeps the name so the old reader cannot come back.
 
 Why: a config file read in many places is parsed, defaulted and cached many ways. One folder owns the
 reads, and core receives the values through the run context.

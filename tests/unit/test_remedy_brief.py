@@ -15,8 +15,11 @@ from typing import Any
 
 import pytest
 
+from reporails_cli.core.platform.adapters.git_ignore import git_check_ignore
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.interfaces.mcp import remedy_brief, server, snapshots
 from tests.fake_models import no_models
+from tests.fake_ruleset_map import fake_map
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_server]
 
@@ -53,7 +56,7 @@ requires_model = pytest.mark.skipif(not _has_onnx_model, reason="Bundled ONNX mo
 def _fake_map(files: tuple[Any, ...] = ()) -> Any:
     """A minimal stand-in for a mapper `RulesetMap` — `_brief_file_entry` only reads `.atoms`
     (via `atoms_for_file`) and `.files` (via `_file_loading` / `_file_agent`)."""
-    return SimpleNamespace(atoms=(), files=files)
+    return fake_map((), files)
 
 
 def _main_location(files: list[str]) -> dict[str, Any]:
@@ -101,7 +104,9 @@ def test_a_file_with_no_map_makes_the_whole_brief_a_structured_error(monkeypatch
     )
     location = _main_location(["CLAUDE.md"])
 
-    reply = remedy_brief.build_remedy_brief(location, tmp_path, preservation_contract=CONTRACT, models=no_models())
+    reply = remedy_brief.build_remedy_brief(
+        RunContext(), location, tmp_path, preservation_contract=CONTRACT, models=no_models()
+    )
 
     assert reply == {
         "error": "brief_unavailable",
@@ -127,7 +132,9 @@ def test_no_map_names_the_mapper_s_own_swallowed_exception(monkeypatch, tmp_path
     )
     location = _main_location(["CLAUDE.md"])
 
-    reply = remedy_brief.build_remedy_brief(location, tmp_path, preservation_contract=CONTRACT, models=no_models())
+    reply = remedy_brief.build_remedy_brief(
+        RunContext(), location, tmp_path, preservation_contract=CONTRACT, models=no_models()
+    )
 
     assert reply == {
         "error": "brief_unavailable",
@@ -154,7 +161,9 @@ def test_a_second_file_with_no_map_also_makes_the_whole_brief_an_error(monkeypat
     monkeypatch.setattr(remedy_brief, "run_pipeline_for_path", fake_run)
     location = _main_location(["CLAUDE.md", "SKILL.md"])
 
-    reply = remedy_brief.build_remedy_brief(location, tmp_path, preservation_contract=CONTRACT, models=no_models())
+    reply = remedy_brief.build_remedy_brief(
+        RunContext(), location, tmp_path, preservation_contract=CONTRACT, models=no_models()
+    )
 
     assert reply["error"] == "brief_unavailable"
     assert "SKILL.md" in reply["message"]
@@ -198,7 +207,9 @@ def test_a_directory_in_files_still_briefs_the_locations_real_skill_files(monkey
         "relations": [],
     }
 
-    reply = remedy_brief.build_remedy_brief(location, tmp_path, preservation_contract=CONTRACT, models=no_models())
+    reply = remedy_brief.build_remedy_brief(
+        RunContext(), location, tmp_path, preservation_contract=CONTRACT, models=no_models()
+    )
 
     assert "error" not in reply
     assert reply["location"]["files"] == location["files"]
@@ -224,7 +235,9 @@ def test_a_location_of_only_directories_names_the_cause_once(tmp_path: Path) -> 
         "relations": [],
     }
 
-    reply = remedy_brief.build_remedy_brief(location, tmp_path, preservation_contract=CONTRACT, models=no_models())
+    reply = remedy_brief.build_remedy_brief(
+        RunContext(), location, tmp_path, preservation_contract=CONTRACT, models=no_models()
+    )
 
     assert reply["error"] == "brief_unavailable"
     assert reply["message"] == (
@@ -288,9 +301,9 @@ def test_a_dilution_finding_does_not_make_its_line_deletable(monkeypatch, tmp_pa
         slots=None,
         imported_from="",
     )
-    fake_map = SimpleNamespace(atoms=(trimmable, control), files=())
+    built_map = fake_map((trimmable, control))
     monkeypatch.setattr(
-        remedy_brief, "run_pipeline_for_path", lambda path, full=False, **_k: ({"files": {}}, fake_map, None)
+        remedy_brief, "run_pipeline_for_path", lambda path, full=False, **_k: ({"files": {}}, built_map, None)
     )
 
     location = _main_location(["CLAUDE.md"])
@@ -306,13 +319,15 @@ def test_a_dilution_finding_does_not_make_its_line_deletable(monkeypatch, tmp_pa
         }
     ]
 
-    remedy_brief.build_remedy_brief(location, tmp_path, preservation_contract=CONTRACT, models=no_models())
+    remedy_brief.build_remedy_brief(
+        RunContext(), location, tmp_path, preservation_contract=CONTRACT, models=no_models()
+    )
 
     snap = snapshots.get_snapshot(abs_file)
     assert snap is not None
 
     after_finding_trimmed = "# Project\n\nThe build uses a local cache that survives restarts.\n"
-    trimmed_map = SimpleNamespace(atoms=(SimpleNamespace(**{**vars(control), "line": 3}),), files=())
+    trimmed_map = fake_map((SimpleNamespace(**{**vars(control), "line": 3}),))
     result = preservation.compare(snap, trimmed_map, after_finding_trimmed, score_after=None)
     assert result["lost_context"] == [
         {"line": 3, "text": "The api runs on port 8001 and reloads from the source tree on every edit."}
@@ -350,7 +365,9 @@ def test_brief_unavailable_leaves_an_earlier_file_s_snapshot_untouched(monkeypat
     monkeypatch.setattr(remedy_brief, "run_pipeline_for_path", fake_run)
     location = _main_location(["CLAUDE.md", "SKILL.md"])
 
-    reply = remedy_brief.build_remedy_brief(location, tmp_path, preservation_contract=CONTRACT, models=no_models())
+    reply = remedy_brief.build_remedy_brief(
+        RunContext(), location, tmp_path, preservation_contract=CONTRACT, models=no_models()
+    )
 
     assert reply["error"] == "brief_unavailable"
     after = snapshots.get_snapshot(file_a)
@@ -366,7 +383,9 @@ def test_the_brief_carries_the_servers_preservation_contract_and_a_next_step(mon
     )
     location = _main_location(["CLAUDE.md"])
 
-    reply = remedy_brief.build_remedy_brief(location, tmp_path, preservation_contract=CONTRACT, models=no_models())
+    reply = remedy_brief.build_remedy_brief(
+        RunContext(), location, tmp_path, preservation_contract=CONTRACT, models=no_models()
+    )
 
     assert reply["preservation_contract"] == CONTRACT
     assert reply["next"]
@@ -389,7 +408,9 @@ def test_the_brief_carries_the_root_and_each_file_s_absolute_path(monkeypatch, t
     )
     location = _main_location(["CLAUDE.md"])
 
-    reply = remedy_brief.build_remedy_brief(location, project_root, preservation_contract=CONTRACT, models=no_models())
+    reply = remedy_brief.build_remedy_brief(
+        RunContext(), location, project_root, preservation_contract=CONTRACT, models=no_models()
+    )
 
     assert reply["location"]["root"] == str(project_root)
     assert abs_file.exists()
@@ -398,10 +419,10 @@ def test_the_brief_carries_the_root_and_each_file_s_absolute_path(monkeypatch, t
 @pytest.mark.unit
 @pytest.mark.subsys_server
 def test_resolve_from_root_handles_relative_and_home_paths(tmp_path: Path) -> None:
-    assert remedy_brief.resolve_from_root("CLAUDE.md", tmp_path) == (tmp_path / "CLAUDE.md").resolve()
-    assert (
-        remedy_brief.resolve_from_root("~/.claude/CLAUDE.md", tmp_path) == (Path.home() / ".claude/CLAUDE.md").resolve()
-    )
+    home = Path.home()
+    anchors = RunContext().home().anchors(tmp_path)
+    assert remedy_brief.resolve_from_root("CLAUDE.md", anchors) == (tmp_path / "CLAUDE.md").resolve()
+    assert remedy_brief.resolve_from_root("~/.claude/CLAUDE.md", anchors) == (home / ".claude/CLAUDE.md").resolve()
 
 
 # ---------------------------------------------------------------------------
@@ -421,7 +442,9 @@ def teardown_module() -> None:
 @pytest.mark.subsys_server
 def test_no_workflow_before_any_validate(tmp_path: Path) -> None:
     server.validate_states.clear()
-    reply = server._serve_remedy_brief(str(tmp_path), 1, has_guide=True, project_root=tmp_path, models=no_models())
+    reply = server._serve_remedy_brief(
+        RunContext(), str(tmp_path), 1, has_guide=True, project_root=tmp_path, models=no_models()
+    )
     assert reply == {
         "error": "no_workflow",
         "message": "Call validate for this path (and these targets) first; remedy_brief reads its workflow.",
@@ -440,7 +463,9 @@ def test_workflow_requires_pro_when_the_last_validate_carried_no_workflow(tmp_pa
     server.validate_states[server.state_key(str(tmp_path), tmp_path, ())] = server.CircuitState(
         full_payload={"files": {}}, scan_root=tmp_path
     )
-    reply = server._serve_remedy_brief(str(tmp_path), 1, has_guide=True, project_root=tmp_path, models=no_models())
+    reply = server._serve_remedy_brief(
+        RunContext(), str(tmp_path), 1, has_guide=True, project_root=tmp_path, models=no_models()
+    )
     assert reply["error"] == "workflow_requires_pro"
     assert "call validate" not in reply["message"].lower()
     assert "pro" in reply["message"].lower()
@@ -456,7 +481,9 @@ def test_no_workflow_when_the_last_validate_carried_workflow_none(tmp_path: Path
     server.validate_states[server.state_key(str(tmp_path), tmp_path, ())] = server.CircuitState(
         full_payload={"files": {}, "workflow": None}, scan_root=tmp_path
     )
-    reply = server._serve_remedy_brief(str(tmp_path), 1, has_guide=True, project_root=tmp_path, models=no_models())
+    reply = server._serve_remedy_brief(
+        RunContext(), str(tmp_path), 1, has_guide=True, project_root=tmp_path, models=no_models()
+    )
     assert reply["error"] == "no_workflow"
 
 
@@ -486,7 +513,9 @@ def test_a_caller_without_the_rewrite_guide_is_told_to_update_and_nothing_runs(
     state = server.CircuitState(full_payload=payload, scan_root=tmp_path, call_count=3, consecutive_unchanged=1)
     server.validate_states[server.state_key(str(tmp_path), tmp_path, ())] = state
 
-    reply = server._serve_remedy_brief(str(tmp_path), 1, **kwargs, project_root=tmp_path, models=no_models())
+    reply = server._serve_remedy_brief(
+        RunContext(), str(tmp_path), 1, **kwargs, project_root=tmp_path, models=no_models()
+    )
 
     assert reply["error"] == "plugin_update_required"
     assert "reporails plugin 0.6.2 or later" in reply["message"]
@@ -509,7 +538,9 @@ def test_a_caller_with_the_rewrite_guide_gets_the_brief(monkeypatch, tmp_path: P
         full_payload=payload, scan_root=tmp_path
     )
 
-    reply = server._serve_remedy_brief(str(tmp_path), 1, has_guide=True, project_root=tmp_path, models=no_models())
+    reply = server._serve_remedy_brief(
+        RunContext(), str(tmp_path), 1, has_guide=True, project_root=tmp_path, models=no_models()
+    )
 
     assert "error" not in reply
     assert reply["location"]["root"] == str(tmp_path)
@@ -526,7 +557,9 @@ def test_location_not_found_names_the_count(tmp_path: Path) -> None:
         full_payload=payload, scan_root=tmp_path
     )
 
-    reply = server._serve_remedy_brief(str(tmp_path), 9, has_guide=True, project_root=tmp_path, models=no_models())
+    reply = server._serve_remedy_brief(
+        RunContext(), str(tmp_path), 9, has_guide=True, project_root=tmp_path, models=no_models()
+    )
 
     assert reply == {
         "error": "location_not_found",
@@ -550,7 +583,9 @@ def test_serve_remedy_brief_resets_call_count_but_leaves_consecutive_unchanged(m
     server.validate_states[server.state_key(str(tmp_path), tmp_path, ())] = state
 
     for _ in range(4):
-        reply = server._serve_remedy_brief(str(tmp_path), 1, has_guide=True, project_root=tmp_path, models=no_models())
+        reply = server._serve_remedy_brief(
+            RunContext(), str(tmp_path), 1, has_guide=True, project_root=tmp_path, models=no_models()
+        )
         assert "error" not in reply
         after = server.validate_states[server.state_key(str(tmp_path), tmp_path, ())]
         assert (after.call_count, after.consecutive_unchanged) == (0, 1)
@@ -617,12 +652,12 @@ def _op_location(op: str, line: int, expect: dict[str, Any]) -> dict[str, Any]:
 
 def _brief_with(monkeypatch, tmp_path: Path, text: str, atoms: list[Any], location: dict[str, Any]) -> dict[str, Any]:
     (tmp_path / "CLAUDE.md").write_text(text, encoding="utf-8")
-    fake_map = SimpleNamespace(atoms=tuple(atoms), files=())
+    built_map = fake_map(atoms)
     monkeypatch.setattr(
-        remedy_brief, "run_pipeline_for_path", lambda path, full=False, **_k: ({"files": {}}, fake_map, None)
+        remedy_brief, "run_pipeline_for_path", lambda path, full=False, **_k: ({"files": {}}, built_map, None)
     )
     return remedy_brief.build_remedy_brief(
-        location, tmp_path, fake_map, preservation_contract=CONTRACT, models=no_models()
+        RunContext(), location, tmp_path, built_map, preservation_contract=CONTRACT, models=no_models()
     )
 
 
@@ -677,9 +712,10 @@ def test_asking_for_the_same_brief_again_keeps_the_original_baseline(monkeypatch
     plan = snapshots.get_plan(file)
     file.write_text("# T\n\nKeep `foo`.\n", encoding="utf-8")  # the agent applied the edit
     again = remedy_brief.build_remedy_brief(
+        RunContext(),
         location,
         tmp_path,
-        SimpleNamespace(atoms=tuple(atoms), files=()),
+        fake_map(atoms),
         preservation_contract=CONTRACT,
         models=no_models(),
     )
@@ -734,7 +770,7 @@ def test_a_brief_after_a_project_validate_takes_a_fresh_baseline(monkeypatch, tm
     file = tmp_path / "CLAUDE.md"
     atoms = [_atom(file, 3, "Dup `foo` line."), _atom(file, 5, "Keep `foo`.")]
     location = _op_location("dedupe", 3, {"keep": ["CLAUDE.md", 5]})
-    fake_map = SimpleNamespace(atoms=tuple(atoms), files=())
+    built_map = fake_map(atoms)
     _brief_with(monkeypatch, tmp_path, text, atoms, location)
     edited = "# T\n\nKeep `foo`.\n"
     file.write_text(edited, encoding="utf-8")
@@ -743,11 +779,15 @@ def test_a_brief_after_a_project_validate_takes_a_fresh_baseline(monkeypatch, tm
     monkeypatch.setattr(
         server,
         "run_pipeline_for_path",
-        lambda path, full=False, named=frozenset(), **_k: ({"files": {}}, fake_map, None),
+        lambda path, full=False, named=frozenset(), **_k: ({"files": {}}, built_map, None),
     )
     server.validate_states.clear()
-    asyncio.run(server._run_validate(str(tmp_path), True, None, tmp_path, no_models()))
-    remedy_brief.build_remedy_brief(location, tmp_path, fake_map, preservation_contract=CONTRACT, models=no_models())
+    asyncio.run(
+        server._run_validate(str(tmp_path), True, None, tmp_path, no_models(), run=RunContext(git_check_ignore()))
+    )
+    remedy_brief.build_remedy_brief(
+        RunContext(), location, tmp_path, built_map, preservation_contract=CONTRACT, models=no_models()
+    )
     snap = snapshots.get_snapshot(file)
     assert snap is not None and snap.text == edited
 
@@ -773,7 +813,7 @@ def test_a_line_the_guide_lets_the_agent_delete_does_not_fail_the_check(monkeypa
     assert 3 in snap.relation_lines
     new = "# T\n\nKeep `foo`.\n\nOther `foo` thing.\n"
     file.write_text(new, encoding="utf-8")
-    fresh = SimpleNamespace(atoms=(_atom(file, 3, "Keep `foo`."), _atom(file, 5, "Other `foo` thing.")), files=())
+    fresh = fake_map((_atom(file, 3, "Keep `foo`."), _atom(file, 5, "Other `foo` thing.")))
     assert "lost_instructions" not in failed_checks(
         check_rewrite(snap, file, fresh, new, score=None, scan_root=tmp_path, environment_for=LocalProjectEnvironment)
     )
@@ -788,7 +828,9 @@ def test_a_workflow_without_a_contract_is_refused(tmp_path: Path) -> None:
         full_payload=payload, scan_root=tmp_path
     )
 
-    reply = server._serve_remedy_brief(str(tmp_path), 1, has_guide=True, project_root=tmp_path, models=no_models())
+    reply = server._serve_remedy_brief(
+        RunContext(), str(tmp_path), 1, has_guide=True, project_root=tmp_path, models=no_models()
+    )
 
     assert reply["error"] == "contract_missing"
     server.validate_states.clear()
@@ -808,7 +850,9 @@ def test_the_stored_contract_reaches_the_brief_verbatim(monkeypatch, tmp_path: P
         full_payload=payload, scan_root=tmp_path
     )
 
-    reply = server._serve_remedy_brief(str(tmp_path), 1, has_guide=True, project_root=tmp_path, models=no_models())
+    reply = server._serve_remedy_brief(
+        RunContext(), str(tmp_path), 1, has_guide=True, project_root=tmp_path, models=no_models()
+    )
 
     assert reply["preservation_contract"] == CONTRACT
     server.validate_states.clear()

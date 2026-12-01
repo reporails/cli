@@ -23,7 +23,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path, PurePosixPath
 from typing import Protocol
 
-from reporails_cli.core.platform.contract.glob_pattern import GLOB_CHARS, brace_alternatives, glob_matches
+from reporails_cli.core.platform.contract.glob_pattern import GLOB_CHARS, brace_alternatives, compile_glob
 from reporails_cli.core.platform.dto.discovery import ListedEntry
 from reporails_cli.core.platform.utils.git import git_root
 
@@ -41,8 +41,14 @@ def safe_resolve(path: Path) -> Path:
         return path
 
 
-def own_name_spellings(path: Path) -> tuple[Path, ...]:
+def shown_path(path: Path, project_root: Path) -> str:
+    """`path` relative to the project when it sits inside, else as given."""
+    return path.relative_to(project_root).as_posix() if path.is_relative_to(project_root) else str(path)
+
+
+def own_name_spellings(path: Path, *, with_target: bool = False) -> tuple[Path, ...]:
     """The absolute paths of `path` that keep its own last name: as written, then with its folder resolved.
+    With `with_target`, the file it links to follows.
 
     The written spelling keeps a folder reached through a link (a `.claude` linked to a dotfiles folder);
     the folder-resolved one shares its spelling of every folder with a resolved path, whatever alias the
@@ -50,7 +56,9 @@ def own_name_spellings(path: Path) -> tuple[Path, ...]:
     """
     written = Path(os.path.abspath(path))
     folder_resolved = safe_resolve(written.parent) / written.name
-    return (written,) if folder_resolved == written else (written, folder_resolved)
+    names = (written,) if folder_resolved == written else (written, folder_resolved)
+    target = safe_resolve(written)
+    return (*names, target) if with_target and target not in names else names
 
 
 def inside_git_repository(target: Path) -> bool:
@@ -66,14 +74,14 @@ def file_under_target(f: Path, tgt: Path) -> bool:
     """True when instruction file `f` is the target or sits beneath it.
 
     Tests the file's own-name spellings alongside its symlink-resolved path, so a folder target keeps
-    in-tree symlinked files whose real location is elsewhere.
+    in-tree symlinked files whose real location is elsewhere; a file target is its own name or the file it links to.
     """
     candidates = list(own_name_spellings(f))
     # A symlink loop resolves nowhere; its own-name spellings stand alone.
     with contextlib.suppress(OSError, RuntimeError):
         candidates.append(safe_resolve(f))
     if tgt.is_file():
-        return any(p == tgt for p in candidates)
+        return any(p in own_name_spellings(tgt, with_target=True) for p in candidates)
     if tgt.is_dir():
         return any(p == tgt or p.is_relative_to(tgt) for p in candidates)
     return False
@@ -382,7 +390,7 @@ def walk_glob_matches(root: Path, pattern: str, skip: Pruner, *, ignore_case: bo
         glob = glob.lower()
     else:
         starts = [root / prefix if prefix else root]
-    leaves = _leaf_globs(glob)
+    name_fits, path_fits = _entry_tests(glob)
     for start in starts:
         if not start.is_dir():
             continue
@@ -390,12 +398,21 @@ def walk_glob_matches(root: Path, pattern: str, skip: Pruner, *, ignore_case: bo
         start_rel = os.path.relpath(start, root).replace(os.sep, "/")
         base = "" if start_rel == "." else start_rel + "/"
         for entry in _walk_files(start, skip, report_loops=False):
-            name = entry.name.lower() if ignore_case else entry.name
-            if leaves is not None and not any(glob_matches(name, leaf, anchored=True) for leaf in leaves):
+            if not name_fits(entry.name.lower() if ignore_case else entry.name):
                 continue
             rel = base + entry.path[len(start_prefix) :].lstrip(os.sep).replace(os.sep, "/")
-            if glob_matches(rel.lower() if ignore_case else rel, glob, anchored=True):
+            if path_fits(rel.lower() if ignore_case else rel):
                 yield Path(entry.path)
+
+
+def _entry_tests(glob: str) -> tuple[Callable[[str], bool], Callable[[str], bool]]:
+    """The matchers `glob` is walked with, each built once: one a file name must pass (every name when
+    a brace alternative ends in `**`) and one the file's path from the walk's root must pass."""
+    leaves = _leaf_globs(glob)
+    if leaves is None:
+        return compile_glob("**", anchored=True), compile_glob(glob, anchored=True)
+    leaf_matchers = tuple(compile_glob(leaf, anchored=True) for leaf in leaves)
+    return (lambda name: any(match(name) for match in leaf_matchers)), compile_glob(glob, anchored=True)
 
 
 def _leaf_globs(glob: str) -> tuple[str, ...] | None:

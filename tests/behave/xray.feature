@@ -252,6 +252,11 @@ Feature: ails xray serves a session's context window on the loopback address thr
     Then a hook stretch draws one pill with its count, and three close hook loads draw one pill naming all three
 
   @page @browser
+  Scenario: A merged pill beside the spine names the hook loads and firings it holds
+    Given the bundled page is served over the "view_p4" fixture view changed so a hook stretch and a hook load sit within the merge gap
+    Then the merged pill names one hook load and three firings and no pill says station
+
+  @page @browser
   Scenario: Handoff pills show only for the selected agent
     Given the bundled page is served over the "view_sample" fixture view
     Then no handoff pill exists until an agent is selected, then its two show

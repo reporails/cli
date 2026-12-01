@@ -12,6 +12,7 @@ import re
 import tomllib
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.lint.mechanical.checks import (
     CheckArgs,
@@ -26,7 +27,10 @@ from reporails_cli.core.platform.dto.hooks import HookPath
 from reporails_cli.core.platform.dto.models import ClassifiedFile
 from reporails_cli.core.platform.utils.hook_config import read_hook_config, value_at, walk_hooks
 
-_REQUIRE_FORMS = ("type", "non_empty", "matches", "not_matches")
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
+
+_REQUIRE_FORMS = ("type", "event", "non_empty", "matches", "not_matches")
 
 
 _LINE_RE = re.compile(r"[^\n]*\n|[^\n]+")
@@ -75,8 +79,8 @@ def _parse(path: Path) -> tuple[JsonValue, Callable[[JsonObject, HookPath], int]
     return config.data, lambda handler, _where: int(getattr(handler, "line", 0))
 
 
-def _handlers(data: JsonValue, args: CheckArgs) -> Iterator[tuple[JsonObject, HookPath]]:
-    """Each hook handler the file declares, with its data path."""
+def _handlers(data: JsonValue, args: CheckArgs) -> Iterator[tuple[JsonObject, HookPath, str]]:
+    """Each hook handler the file declares, with its data path and the event it sits under."""
     sites = walk_hooks(
         data,
         block=str(arg_value(args, "block") or ""),
@@ -84,7 +88,7 @@ def _handlers(data: JsonValue, args: CheckArgs) -> Iterator[tuple[JsonObject, Ho
         grouped=arg_value(args, "handlers") == "grouped",
     )
     for site in sites:
-        yield site.handler, site.path
+        yield site.handler, site.path, site.event
 
 
 def _type_of(handler: JsonObject, args: CheckArgs) -> JsonValue:
@@ -109,9 +113,11 @@ def _has_text(value: JsonValue) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
-def _verdict(handler: JsonObject, args: CheckArgs) -> bool | None:
+def _verdict(handler: JsonObject, event: str, args: CheckArgs) -> bool | None:
     """True when the handler meets the requirement, False when it does not, None when it is not judged."""
     require = as_object(arg_value(args, "require"))
+    if "event" in require:
+        return event in _listed(require["event"])
     if "type" in require:
         return _type_of(handler, args) in _listed(require["type"])
     if "non_empty" in require:
@@ -131,16 +137,23 @@ def _failing_lines(path: Path, args: CheckArgs) -> list[int]:
         return []
     data, line_of = parsed
     judged = [
-        (handler, where, verdict)
-        for handler, where in _handlers(data, args)
-        if _is_selected(handler, args) and (verdict := _verdict(handler, args)) is not None
+        (handler, where, event, verdict)
+        for handler, where, event in _handlers(data, args)
+        if _is_selected(handler, args) and (verdict := _verdict(handler, event, args)) is not None
     ]
     if arg_value(args, "any_handler"):
-        if not judged or any(verdict for _, _, verdict in judged):
+        if not judged or any(verdict for _, _, _, verdict in judged):
             return []
-        first, where, _ = judged[0]
+        first, where, _, _ = judged[0]
         return [line_of(first, where)]
-    return [line_of(handler, where) for handler, where, verdict in judged if not verdict]
+    failing = [(handler, where, event) for handler, where, event, verdict in judged if not verdict]
+    if "event" in as_object(arg_value(args, "require")):
+        # The event name belongs to the key: one finding per event, on its first handler.
+        first_per_event: dict[str, tuple[JsonObject, HookPath]] = {}
+        for handler, where, event in failing:
+            first_per_event.setdefault(event, (handler, where))
+        failing = [(handler, where, event) for event, (handler, where) in first_per_event.items()]
+    return [line_of(handler, where) for handler, where, _ in failing]
 
 
 def _target_files(root: Path, args: CheckArgs, classified_files: list[ClassifiedFile]) -> list[Path]:
@@ -154,16 +167,15 @@ def _target_files(root: Path, args: CheckArgs, classified_files: list[Classified
     return sorted(path for path in found if path.is_file())
 
 
-def _args_problem(args: CheckArgs) -> str:
-    """What is wrong with the check's ``args``, or an empty string when they are usable."""
-    if not arg_value(args, "message"):
-        return "no message specified"
-    if arg_value(args, "handlers") not in ("direct", "grouped"):
-        return "handlers must be 'direct' or 'grouped'"
-    require = arg_value(args, "require")
+def _require_problem(require: JsonValue) -> str:
+    """What is wrong with the ``require`` arg, or an empty string when it is usable."""
     forms = [form for form in _REQUIRE_FORMS if form in require] if isinstance(require, dict) else []
     if not isinstance(require, dict) or len(forms) != 1:
         return f"require must hold exactly one of {', '.join(_REQUIRE_FORMS)}"
+    if forms[0] == "event":
+        names = require["event"]
+        if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+            return "require.event must be a list of event names"
     if forms[0] in ("matches", "not_matches"):
         value = require[forms[0]]
         if not isinstance(value, dict) or len(value) != 1:
@@ -175,7 +187,17 @@ def _args_problem(args: CheckArgs) -> str:
     return ""
 
 
+def _args_problem(args: CheckArgs) -> str:
+    """What is wrong with the check's ``args``, or an empty string when they are usable."""
+    if not arg_value(args, "message"):
+        return "no message specified"
+    if arg_value(args, "handlers") not in ("direct", "grouped"):
+        return "handlers must be 'direct' or 'grouped'"
+    return _require_problem(arg_value(args, "require"))
+
+
 def hook_handlers(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -208,6 +230,8 @@ def hook_handlers(
 
     Args — what a judged handler must meet (``require``, exactly one form):
         require.type: its type (after ``default_type``) is one of these.
+        require.event: the event the handler sits under is one of these names. An event
+            outside the list is reported once, on the line of its first handler.
         require.non_empty: at least one of these keys holds a non-blank string.
         require.matches: ``{key: pattern}`` — the key's value matches the pattern.
         require.not_matches: ``{key: pattern}`` — the key's value does not match it.

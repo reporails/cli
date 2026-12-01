@@ -13,7 +13,13 @@ from dataclasses import replace
 from reporails_cli.core.mapper.md_parser import wrapping_runs
 from reporails_cli.core.platform.contract.json_value import JsonValue, as_int, as_str, str_list
 from reporails_cli.core.platform.dto.lint import QueryResult
-from reporails_cli.core.platform.dto.ruleset import DESCRIPTION_FORMATS, LIST_OBJECT_ROLE, Atom, RulesetMap
+from reporails_cli.core.platform.dto.ruleset import (
+    DESCRIPTION_FORMATS,
+    LIST_OBJECT_ROLE,
+    Atom,
+    RulesetMap,
+    norm_file_key,
+)
 
 # A check's `args` mapping, as the rule file wrote it.
 QueryArgs = Mapping[str, JsonValue]
@@ -26,20 +32,9 @@ def _every_match(file_path: str, found: list[QueryResult]) -> QueryResult:
     return replace(found[0], matches=tuple(found))
 
 
-def _norm_key(path: str) -> str:
-    """Normalize a file path to the exact key used to group atoms/records by file.
-
-    Both `Atom.file_path` and `FileRecord.path` originate from the same
-    RulesetMap, so an exact key (leading `./` stripped) matches a file's atoms
-    without the substring bleed that let one file's key match another's path.
-    """
-    return path[2:] if path.startswith("./") else path
-
-
-def atoms_for_file(rm: RulesetMap, file_path: str) -> list[Atom]:
+def atoms_for_file(atoms_by_file: Mapping[str, tuple[Atom, ...]], file_path: str) -> list[Atom]:
     """Get atoms belonging to a specific file (exact normalized path match)."""
-    key = _norm_key(file_path)
-    return [a for a in rm.atoms if _norm_key(a.file_path) == key]
+    return list(atoms_by_file.get(norm_file_key(file_path), ()))
 
 
 def own_atoms(atoms: Iterable[Atom]) -> list[Atom]:
@@ -48,23 +43,25 @@ def own_atoms(atoms: Iterable[Atom]) -> list[Atom]:
     return [a for a in atoms if not a.imported_from]
 
 
-def own_atoms_for_file(rm: RulesetMap, file_path: str) -> list[Atom]:
+def own_atoms_for_file(atoms_by_file: Mapping[str, tuple[Atom, ...]], file_path: str) -> list[Atom]:
     """`atoms_for_file` without the atoms an `@import` brings in."""
-    return own_atoms(atoms_for_file(rm, file_path))
+    return own_atoms(atoms_for_file(atoms_by_file, file_path))
 
 
-def instruction_atoms_for_file(rm: RulesetMap, file_path: str, *, own: bool = False) -> list[Atom]:
+def instruction_atoms_for_file(
+    atoms_by_file: Mapping[str, tuple[Atom, ...]], file_path: str, *, own: bool = False
+) -> list[Atom]:
     """`file_path`'s atoms without the list items read as an instruction's object
     (`LIST_OBJECT_ROLE`), which take no place of their own among the file's instructions; `own` also leaves
     out the atoms an `@import` brings in."""
-    atoms = own_atoms_for_file(rm, file_path) if own else atoms_for_file(rm, file_path)
+    atoms = own_atoms_for_file(atoms_by_file, file_path) if own else atoms_for_file(atoms_by_file, file_path)
     return [a for a in atoms if a.role != LIST_OBJECT_ROLE]
 
 
-def list_object_atoms_for_file(rm: RulesetMap, file_path: str) -> list[Atom]:
+def list_object_atoms_for_file(atoms_by_file: Mapping[str, tuple[Atom, ...]], file_path: str) -> list[Atom]:
     """`file_path`'s own atoms that are list items read as an instruction's object: the atoms
     `instruction_atoms_for_file` leaves out."""
-    return [a for a in own_atoms_for_file(rm, file_path) if a.role == LIST_OBJECT_ROLE]
+    return [a for a in own_atoms_for_file(atoms_by_file, file_path) if a.role == LIST_OBJECT_ROLE]
 
 
 # ──────────────────────────────────────────────────────────────────
@@ -76,7 +73,7 @@ def list_object_atoms_for_file(rm: RulesetMap, file_path: str) -> list[Atom]:
 
 def has_headings(rm: RulesetMap, file_path: str, _args: QueryArgs) -> QueryResult:
     """Check if file has any markdown headings."""
-    atoms = atoms_for_file(rm, file_path)
+    atoms = atoms_for_file(rm.atoms_by_file, file_path)
     for a in atoms:
         if a.kind == "heading":
             return QueryResult(True, file_path, a.line, f"Heading: {a.text[:60]}")
@@ -89,7 +86,7 @@ def has_heading_matching(rm: RulesetMap, file_path: str, args: QueryArgs) -> Que
     if not terms:
         return QueryResult(False, file_path)
     pattern = re.compile("|".join(re.escape(t) for t in terms), re.IGNORECASE)
-    atoms = atoms_for_file(rm, file_path)
+    atoms = atoms_for_file(rm.atoms_by_file, file_path)
     for a in atoms:
         if a.kind == "heading" and pattern.search(a.text):
             return QueryResult(True, file_path, a.line, f"Matched heading: {a.text[:60]}")
@@ -112,7 +109,7 @@ def has_project_description(rm: RulesetMap, file_path: str, args: QueryArgs) -> 
     by_heading = has_heading_matching(rm, file_path, args)
     if by_heading.found:
         return by_heading
-    for a in sorted(atoms_for_file(rm, file_path), key=lambda a: a.line):
+    for a in sorted(atoms_for_file(rm.atoms_by_file, file_path), key=lambda a: a.line):
         if a.kind == "heading":
             if a.depth is not None and a.depth >= 2:
                 break
@@ -128,7 +125,7 @@ def has_project_description(rm: RulesetMap, file_path: str, args: QueryArgs) -> 
 
 def has_code_blocks(rm: RulesetMap, file_path: str, _args: QueryArgs) -> QueryResult:
     """Check if file has code block content."""
-    atoms = atoms_for_file(rm, file_path)
+    atoms = atoms_for_file(rm.atoms_by_file, file_path)
     for a in atoms:
         if a.format == "code_block":
             return QueryResult(True, file_path, a.line, "Code block found")
@@ -138,7 +135,7 @@ def has_code_blocks(rm: RulesetMap, file_path: str, _args: QueryArgs) -> QueryRe
 def has_layered_structure(rm: RulesetMap, file_path: str, args: QueryArgs) -> QueryResult:
     """Check if file has top-level heading structure (content layering)."""
     min_headings = as_int(args.get("min_headings"), 2)
-    atoms = atoms_for_file(rm, file_path)
+    atoms = atoms_for_file(rm.atoms_by_file, file_path)
     top_headings = [a for a in atoms if a.kind == "heading" and a.depth is not None and a.depth <= 2]
     if len(top_headings) >= min_headings:
         return QueryResult(True, file_path, top_headings[0].line, f"{len(top_headings)} top-level headings")
@@ -150,7 +147,7 @@ def has_named_tokens_matching(rm: RulesetMap, file_path: str, args: QueryArgs) -
     tokens = set(str_list(args.get("tokens")))
     if not tokens:
         return QueryResult(False, file_path)
-    atoms = atoms_for_file(rm, file_path)
+    atoms = atoms_for_file(rm.atoms_by_file, file_path)
     for a in atoms:
         overlap = tokens & {t.lower() for t in a.named_tokens}
         if overlap:
@@ -160,7 +157,7 @@ def has_named_tokens_matching(rm: RulesetMap, file_path: str, args: QueryArgs) -
 
 def has_constraint_atoms(rm: RulesetMap, file_path: str, _args: QueryArgs) -> QueryResult:
     """Check if file has constraint atoms (charge_value == -1)."""
-    atoms = atoms_for_file(rm, file_path)
+    atoms = atoms_for_file(rm.atoms_by_file, file_path)
     for a in atoms:
         if a.charge_value == -1:
             return QueryResult(True, file_path, a.line, f"Constraint: {a.text[:60]}")
@@ -169,7 +166,7 @@ def has_constraint_atoms(rm: RulesetMap, file_path: str, _args: QueryArgs) -> Qu
 
 def has_directive_atoms(rm: RulesetMap, file_path: str, _args: QueryArgs) -> QueryResult:
     """Check if file has directive atoms (charge_value == +1)."""
-    atoms = atoms_for_file(rm, file_path)
+    atoms = atoms_for_file(rm.atoms_by_file, file_path)
     for a in atoms:
         if a.charge_value == +1:
             return QueryResult(True, file_path, a.line, f"Directive: {a.text[:60]}")
@@ -178,7 +175,7 @@ def has_directive_atoms(rm: RulesetMap, file_path: str, _args: QueryArgs) -> Que
 
 def has_role_definition(rm: RulesetMap, file_path: str, _args: QueryArgs) -> QueryResult:
     """Check if file defines an agent role ('you are', 'your role', role: anchor)."""
-    atoms = atoms_for_file(rm, file_path)
+    atoms = atoms_for_file(rm.atoms_by_file, file_path)
     for a in atoms:
         lower = (a.plain_text or a.text).lower()
         if "you are" in lower or "your role" in lower or a.role == "anchor":
@@ -188,7 +185,7 @@ def has_role_definition(rm: RulesetMap, file_path: str, _args: QueryArgs) -> Que
 
 def has_valid_markdown(rm: RulesetMap, file_path: str, _args: QueryArgs) -> QueryResult:
     """Check if file has any parsed atoms (valid markdown that produced content)."""
-    atoms = atoms_for_file(rm, file_path)
+    atoms = atoms_for_file(rm.atoms_by_file, file_path)
     if atoms:
         return QueryResult(True, file_path, atoms[0].line, f"{len(atoms)} atoms parsed")
     return QueryResult(False, file_path)
@@ -197,9 +194,9 @@ def has_valid_markdown(rm: RulesetMap, file_path: str, _args: QueryArgs) -> Quer
 def has_frontmatter_field(rm: RulesetMap, file_path: str, args: QueryArgs) -> QueryResult:
     """Check if the file record has specific frontmatter-derived fields."""
     field_name = as_str(args.get("field"))
-    key = _norm_key(file_path)
+    key = norm_file_key(file_path)
     for fr in rm.files:
-        if _norm_key(fr.path) != key:
+        if norm_file_key(fr.path) != key:
             continue
         if field_name == "scope" and fr.scope != "global":
             return QueryResult(True, file_path, 1, f"scope={fr.scope}")
@@ -215,7 +212,7 @@ def has_non_italic_constraints(rm: RulesetMap, file_path: str, _args: QueryArgs)
     meaning the rule is violated (expect: absent to flag as violation). Every such
     constraint is a match.
     """
-    atoms = atoms_for_file(rm, file_path)
+    atoms = atoms_for_file(rm.atoms_by_file, file_path)
     found: list[QueryResult] = []
     for a in atoms:
         # A `code_block` atom (a fence-cascade directive) carries LITERAL markdown:
@@ -233,7 +230,7 @@ def has_non_italic_constraints(rm: RulesetMap, file_path: str, _args: QueryArgs)
 
 def has_mermaid_blocks(rm: RulesetMap, file_path: str, _args: QueryArgs) -> QueryResult:
     """Check if file has mermaid code blocks (```mermaid)."""
-    atoms = atoms_for_file(rm, file_path)
+    atoms = atoms_for_file(rm.atoms_by_file, file_path)
     for a in atoms:
         if a.format == "code_block" and "mermaid" in a.named_tokens:
             return QueryResult(True, file_path, a.line, "Mermaid block found")
@@ -242,7 +239,7 @@ def has_mermaid_blocks(rm: RulesetMap, file_path: str, _args: QueryArgs) -> Quer
 
 def has_branching_steps(rm: RulesetMap, file_path: str, _args: QueryArgs) -> QueryResult:
     """Check if file has numbered list items with conditional/branching language."""
-    atoms = atoms_for_file(rm, file_path)
+    atoms = atoms_for_file(rm.atoms_by_file, file_path)
     numbered_count = 0
     branching = False
     for a in atoms:
@@ -263,7 +260,7 @@ def has_charged_headings(rm: RulesetMap, file_path: str, _args: QueryArgs) -> Qu
         file_path,
         [
             QueryResult(True, file_path, a.line, a.text[:50])
-            for a in atoms_for_file(rm, file_path)
+            for a in atoms_for_file(rm.atoms_by_file, file_path)
             if a.kind == "heading" and a.charge_value != 0 and not a.negative_heading
         ],
     )

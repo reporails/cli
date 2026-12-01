@@ -24,6 +24,8 @@ if TYPE_CHECKING:
     import onnxruntime as ort
 
     from reporails_cli.core.mapper.models import Models
+    from reporails_cli.core.platform.config.run_context import RunContext
+    from reporails_cli.core.platform.dto.run import RunEnvironment
 
 # A model tensor: float32 hidden states, features or logits.
 type Float32Array = npt.NDArray[np.float32]
@@ -60,13 +62,13 @@ _TAG_CLASS: dict[int, HeadClass] = {
 class _BioEncoder(_OnnxEncoderSession):
     """Bundled ONNX encoder returning per-token last-hidden-state + char offsets."""
 
-    def __init__(self, onnx_path: Path) -> None:
-        tokenizer_path = get_models_path() / EMBEDDER_SUBDIR / "tokenizer.json"
+    def __init__(self, onnx_path: Path, run: RunContext) -> None:
+        tokenizer_path = get_models_path(run.home().cache_dir) / EMBEDDER_SUBDIR / "tokenizer.json"
         if not onnx_path.is_file():
             raise RuntimeError(f"bundled ONNX encoder not found at {onnx_path}")
         if not tokenizer_path.is_file():
             raise RuntimeError(f"bundled tokenizer not found at {tokenizer_path}")
-        self._init_session(onnx_path, tokenizer_path, _MAX_LENGTH)
+        self._init_session(onnx_path, tokenizer_path, _MAX_LENGTH, run.environment())
 
     def forward_bucket(self, bucket: list[str]) -> list[tuple[Float32Array, list[tuple[int, int]]]]:
         """One forward over a bucket of texts → per-text ``(hidden [seq, hidden], offsets)``, padding trimmed."""
@@ -75,7 +77,7 @@ class _BioEncoder(_OnnxEncoderSession):
         return [(hidden[i, : len(t.ids)], t.offsets) for i, t in enumerate(tokens)]
 
 
-def _build_head_session(head_path: str) -> ort.InferenceSession:
+def _build_head_session(head_path: str, environment: RunEnvironment) -> ort.InferenceSession:
     import onnxruntime as ort  # pylint: disable=import-outside-toplevel  # ML runtime loads on first model use
 
     opts = ort.SessionOptions()
@@ -83,7 +85,7 @@ def _build_head_session(head_path: str) -> ort.InferenceSession:
     # Coordinate intra-op with the encode thread pool: an explicit
     # AILS_ORT_THREADS wins (shard workers pin it to 1); otherwise intra-op is 1
     # when the pool is on and cpu_count when it is off, so pool * intra ~= cores.
-    opts.intra_op_num_threads = ort_intra_threads()
+    opts.intra_op_num_threads = ort_intra_threads(environment.ort_threads, environment.encode_workers)
     opts.inter_op_num_threads = 1
     return ort.InferenceSession(head_path, sess_options=opts, providers=["CPUExecutionProvider"])
 
@@ -131,12 +133,18 @@ def _softmax_rows(logits: Float32Array) -> Float32Array:
 
 
 def _run_head(
-    feats: Float32Array, word_spans: list[tuple[int, int]], head_path: Path, outputs: Sequence[str], models: Models
+    feats: Float32Array,
+    word_spans: list[tuple[int, int]],
+    head_path: Path,
+    outputs: Sequence[str],
+    *,
+    models: Models,
+    run: RunContext,
 ) -> tuple[dict[str, Float32Array], list[tuple[int, int]]]:
     """Run the (small) head over pooled word features → ({output_name: logits}, word_spans)."""
     if feats.shape[0] == 0:
         return {}, word_spans
-    session = models.head_session(head_path)
+    session = models.head_session(head_path, run)
     feed: dict[str, Float32Array] = {"word_feats": feats[None, :, :]}
     if any(i.name == "word_mask" for i in session.get_inputs()):
         feed["word_mask"] = np.ones((1, feats.shape[0]), dtype=np.float32)
@@ -152,8 +160,9 @@ def _extract_pass_from_states(
     outputs: Sequence[str],
     *,
     models: Models,
+    run: RunContext,
 ) -> tuple[dict[str, Float32Array], list[tuple[int, int]], list[bool]]:
     """Head extraction from a precomputed encoder forward — the batched path's per-text step."""
     feats, word_spans, covered = _pool_words(hidden, offsets, text)
-    out, word_spans = _run_head(feats, word_spans, head_path, outputs, models)
+    out, word_spans = _run_head(feats, word_spans, head_path, outputs, models=models, run=run)
     return out, word_spans, covered

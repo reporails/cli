@@ -174,8 +174,8 @@ if (mode === 'hover_calm' && ready) {
   await hoverOn('#sources .ssec:last-child .sh');
   out.columnAfter = await column();
   out.openAfter = await open();
-  // A station where the spine has one, else the arrow of a source that entered the context.
-  const target = (await page.ev(`!!document.querySelector('#canvas .station[data-source]')`)) ? '#canvas .station[data-source]' : '#canvas .srcarrow[data-source]';
+  // A station where the spine has one, else the card of a source that entered the context (an arrow is drawing only).
+  const target = (await page.ev(`!!document.querySelector('#canvas .station[data-source]')`)) ? '#canvas .station[data-source]' : '#canvas .snode[data-source]';
   out.station = await page.ev(`(() => { const e = document.querySelector(${JSON.stringify(target)}); return e ? e.dataset.source : null; })()`);
   const at = await centre(target);
   for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 });

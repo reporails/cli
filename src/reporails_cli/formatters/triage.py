@@ -70,9 +70,9 @@ def resolve_row_leverage(row: JsonObject) -> LeverageTier | None:
     return _TIER_FROM_WIRE.get(as_str(row.get("impact_tier")) or as_str(row.get("leverage")))
 
 
-def resolve_leverage(finding: FindingItem) -> LeverageTier | None:
-    """The grade the reply carries for a finding, or None when it carries none."""
-    return _TIER_FROM_WIRE.get(finding.impact_tier)
+def resolve_leverage(impact_tier: str) -> LeverageTier | None:
+    """The grade a finding's `impact_tier` names, or None when it carries none."""
+    return _TIER_FROM_WIRE.get(impact_tier)
 
 
 def classify_regime(file_stats: JsonObject) -> Regime | None:
@@ -93,7 +93,7 @@ def is_triaged(findings: list[FindingItem], regime: Regime | None) -> bool:
     """True when the card collapses: the token asks for triage and a finding carries a grade."""
     if regime is None or not regime.confident:
         return False
-    return any(resolve_leverage(f) is not None for f in findings)
+    return any(resolve_leverage(f.impact_tier) is not None for f in findings)
 
 
 def _display_severity(severity: FindingSeverity, leverage: LeverageTier | None) -> FindingSeverity:
@@ -138,7 +138,7 @@ def triage(findings: list[FindingItem], verbose: bool = False) -> TriageResult:
     shown: list[TriageFinding] = []
     collapsed: list[TriageFinding] = []
     for f in findings:
-        leverage = resolve_leverage(f)
+        leverage = resolve_leverage(f.impact_tier)
         tf = TriageFinding(finding=f, leverage=leverage, display_severity=_display_severity(f.severity, leverage))
         if verbose or _is_shown(f.severity, leverage):
             shown.append(tf)

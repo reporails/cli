@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from reporails_cli.core.mapper.split_topic import split_over_merged_atoms
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.ruleset import Atom
 
 
@@ -35,7 +36,7 @@ def test_split_falls_back_to_raw_text_when_plain_empty() -> None:
         over_merged=True,
         file_path="/x/CLAUDE.md",
     )
-    result, n_split = split_over_merged_atoms([atom], _StubEncoder(), recharge=None)
+    result, n_split = split_over_merged_atoms([atom], _StubEncoder(), RunContext().home().cache_dir, recharge=None)
 
     assert n_split == 1
     assert [a.text for a in result] == ["Use the real service", "document the public API"]
@@ -61,7 +62,7 @@ def test_split_sub_atoms_keep_the_parent_backtick_named_ness() -> None:
         over_merged=True,
         file_path="/x/CLAUDE.md",
     )
-    result, n_split = split_over_merged_atoms([atom], _StubEncoder(), recharge=None)
+    result, n_split = split_over_merged_atoms([atom], _StubEncoder(), RunContext().home().cache_dir, recharge=None)
 
     assert n_split == 1
     first, second = result
@@ -89,7 +90,7 @@ def test_split_sub_atoms_keep_the_parent_plain_clause() -> None:
         over_merged=True,
         file_path="/x/CLAUDE.md",
     )
-    result, _ = split_over_merged_atoms([atom], _StubEncoder(), recharge=None)
+    result, _ = split_over_merged_atoms([atom], _StubEncoder(), RunContext().home().cache_dir, recharge=None)
     first, second = result
     assert (first.text, first.plain_text, first.named_tokens) == (
         "Wire `__main__` first",
@@ -118,7 +119,9 @@ def test_multislot_span_atoms_are_never_re_split_at_lexical_clause_markers() -> 
     }
     head_atom = Atom(**base, stage="multislot")
     lexical_atom = Atom(**base)
-    result, n_split = split_over_merged_atoms([head_atom, lexical_atom], _StubEncoder(), recharge=None)
+    result, n_split = split_over_merged_atoms(
+        [head_atom, lexical_atom], _StubEncoder(), RunContext().home().cache_dir, recharge=None
+    )
     assert n_split == 1
     assert result[0] is head_atom
     # "when" stays on the clause it introduces (the marker-retention fix in `lexical.py`);

@@ -6,7 +6,7 @@ category: structure
 type: mechanical
 severity: medium
 backed_by: [enterprise-claude-usage]
-match: {type: config}
+match: {type: [config, editor_settings]}
 ---
 # Settings Scope Declared
 

@@ -15,8 +15,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from reporails_cli.core.discovery.file_tags import classify_file
-from reporails_cli.core.platform.runtime.merger import normalize_finding_path
+from reporails_cli.core.discovery.file_tags import agent_surface_tables, classify_file
+from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.dto.run import PathAnchors
+from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.formatters.text.display_constants import (
     friendly_name,
     group_stats_line,
@@ -25,6 +27,13 @@ from reporails_cli.formatters.text.display_constants import (
     short_path,
     truncate,
 )
+
+
+def _tables():
+    return agent_surface_tables(RunContext())
+
+
+_ANCHORS = PathAnchors(Path("/proj"), (Path("/home/user"),))
 
 
 # --- truncate: `<=` boundary (L205) ---------------------------------------
@@ -40,28 +49,28 @@ def test_truncate_keeps_text_at_exact_max_len() -> None:
 @pytest.mark.subsys_cli_ux
 def test_classify_file_non_skill_in_skills_dir_is_plain_file() -> None:
     # `and`->`or` would tag any file under skills/ as a skill.
-    assert classify_file("skills/foo/helper.md") == "file"
+    assert classify_file(_tables(), "skills/foo/helper.md") == "file"
 
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 def test_classify_file_skill_md_in_skills_dir() -> None:
     # `==`->`!=` on the SKILL.md name check would drop the real skill.
-    assert classify_file("skills/foo/SKILL.md") == "skills:foo"
+    assert classify_file(_tables(), "skills/foo/SKILL.md") == "skills:foo"
 
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 def test_classify_file_non_md_in_agents_dir_is_plain_file() -> None:
     # `and`->`or` would tag a non-.md file under agents/ as an agent.
-    assert classify_file("agents/foo.txt") == "file"
+    assert classify_file(_tables(), "agents/foo.txt") == "file"
 
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 def test_classify_file_non_md_in_rules_dir_is_plain_file() -> None:
     # `and`->`or` would tag a non-.md file under rules/ as a rule.
-    assert classify_file("rules/foo.txt") == "file"
+    assert classify_file(_tables(), "rules/foo.txt") == "file"
 
 
 # --- _classify_by_name via classify_file: root vs nested (L243) ------------
@@ -69,15 +78,15 @@ def test_classify_file_non_md_in_rules_dir_is_plain_file() -> None:
 @pytest.mark.subsys_cli_ux
 def test_classify_file_root_main_name_is_main() -> None:
     # single-component path (len(parts) == 1) is `main`; `<` would call it nested.
-    assert classify_file("CLAUDE.md") == "main"
-    assert classify_file("GEMINI.md") == "main"
+    assert classify_file(_tables(), "CLAUDE.md") == "main"
+    assert classify_file(_tables(), "GEMINI.md") == "main"
 
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 @pytest.mark.parametrize("path", [".gemini/extensions/acme/GEMINI.md", ".gemini/extensions/acme/AGENTS.md"])
 def test_classify_file_main_name_inside_a_config_surface_is_config(path: str) -> None:
-    assert classify_file(path) == "config"
+    assert classify_file(_tables(), path) == "config"
 
 
 # --- friendly_name: nested/relative + parent fallbacks (L258/L261) ---------
@@ -109,12 +118,48 @@ def test_friendly_name_uses_parent_dir_when_present() -> None:
     assert friendly_name("web/file.md", "file") == "web/file.md"
 
 
+@pytest.mark.unit
+@pytest.mark.subsys_cli_ux
+def test_friendly_name_two_files_never_share_a_label() -> None:
+    listed = [".codex/hooks.json", "svc/.codex/hooks.json", "pkg/app/.codex/config.toml", ".codex/config.toml"]
+    assert [friendly_name(f, "config", None, listed) for f in listed] == listed
+    # no collision: the short label stays
+    assert friendly_name("svc/docs/a.md", "file", None, ["svc/docs/a.md", "a/b.md"]) == "docs/a.md"
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_cli_ux
+def test_friendly_name_lone_subfolder_dot_folder_file_shows_its_path() -> None:
+    # `.codex/config.toml` alone would read as the project-root file.
+    assert friendly_name("examples/x/.codex/config.toml", "config", None, ["examples/x/.codex/config.toml"]) == (
+        "examples/x/.codex/config.toml"
+    )
+    assert friendly_name("svc/.codex/hooks.json", "config", None, ["svc/.codex/hooks.json", "a/b.md"]) == (
+        "svc/.codex/hooks.json"
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_cli_ux
+def test_friendly_name_root_dot_folder_file_keeps_its_label() -> None:
+    assert friendly_name(".codex/config.toml", "config", None, [".codex/config.toml"]) == ".codex/config.toml"
+    assert friendly_name(".claude/settings.json", "config", None, [".claude/settings.json"]) == (
+        ".claude/settings.json"
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_cli_ux
+def test_friendly_name_rule_under_root_dot_folder_keeps_parent_label() -> None:
+    assert friendly_name(".claude/rules/a.md", "rules", None, [".claude/rules/a.md"]) == "rules/a.md"
+
+
 # --- short_path: uppercase .md detection (L286) ---------------------------
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 def test_short_path_ignores_uppercase_non_md_component() -> None:
     # `and`->`or` would slice at the uppercase non-.md "Foo/" component.
-    assert short_path("Foo/bar.txt") == "bar.txt"
+    assert short_path("Foo/bar.txt", _ANCHORS) == "bar.txt"
 
 
 # --- index_atoms_by_norm_path: memo `is None` gate (L322) ------------------
@@ -122,7 +167,7 @@ def test_short_path_ignores_uppercase_non_md_component() -> None:
 @pytest.mark.subsys_cli_ux
 def test_index_atoms_groups_by_normalized_path() -> None:
     atoms = [SimpleNamespace(file_path="src/a.md"), SimpleNamespace(file_path="src/a.md")]
-    result = index_atoms_by_norm_path(atoms, Path("/proj"))
+    result = index_atoms_by_norm_path(atoms, _ANCHORS)
     # `is`->`is not` skips the compute so every atom groups under a None key.
     assert None not in result
     assert result["src/a.md"] == atoms
@@ -132,11 +177,10 @@ def test_index_atoms_groups_by_normalized_path() -> None:
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 def test_per_file_stats_short_filepath_returns_empty() -> None:
-    root = Path("/proj")
     atom = SimpleNamespace(charge_value=1, ambiguous=False)
-    index = {normalize_finding_path("ab", root): [atom]}
+    index = {path_key("ab", _ANCHORS): [atom]}
     # len("ab") < 3 must short-circuit to ""; `or`->`and` would compute stats.
-    assert per_file_stats("ab", object(), root, index) == ""
+    assert per_file_stats("ab", object(), _ANCHORS, index) == ""
 
 
 # --- group_stats_line: charge counters (L407/L408) ------------------------

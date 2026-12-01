@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.discovery.exclusions import leaves_out
+from reporails_cli.core.discovery.file_aliases import dedupe_with_aliases
 from reporails_cli.core.discovery.walk import inside_git_repository, path_glob, safe_resolve, walk_glob_matches
 from reporails_cli.core.mapper.skills import skill_entry_paths
 from reporails_cli.core.platform.contract.json_value import JsonValue, str_list
@@ -16,6 +18,9 @@ from reporails_cli.core.platform.dto.models import ClassifiedFile
 from reporails_cli.core.platform.policy.matching import prop_matches
 from reporails_cli.core.platform.utils.file_read import read_file_text
 from reporails_cli.core.platform.utils.utils import read_frontmatter_file
+
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
 
 # What a check reads: the check's own arguments (parsed `checks.yml` values), upstream annotations
 # and the run's exclusions.
@@ -102,6 +107,12 @@ def _keep_skill_entries(targets: list[Path], classified_files: list[ClassifiedFi
     return [p for p in targets if safe_resolve(p) in entries]
 
 
+def run_names(classified_files: list[ClassifiedFile], root: Path) -> dict[Path, Path]:
+    """The name the run gives each classified file under `root`, by resolved path."""
+    representatives, _ = dedupe_with_aliases((cf.path for cf in classified_files), root)
+    return {safe_resolve(rep): rep for rep in representatives}
+
+
 def _select_targets(
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -124,15 +135,15 @@ def _select_targets(
         glob_targets = _resolve_glob_targets(str(path_pattern), root, run_exclusions(args))
         if not classified_files:
             return glob_targets
-        allowed: set[Path] = set()
-        for cf in classified_files:
-            allowed.add(safe_resolve(cf.path))
-        narrowed: list[Path] = []
+        # One entry per resolved file, under the name the run gives that file everywhere else:
+        # a symlink or second name never adds its own.
+        by_resolved = run_names(classified_files, root)
+        narrowed: dict[Path, Path] = {}
         for p in glob_targets:
             resolved = safe_resolve(p)
-            if resolved in allowed:
-                narrowed.append(p)
-        return narrowed
+            if resolved in by_resolved:
+                narrowed.setdefault(resolved, by_resolved[resolved])
+        return list(narrowed.values())
 
     match_type = match_type_arg(args)
     if match_type and classified_files:
@@ -187,6 +198,7 @@ def _get_counted_files(
 
 
 def file_exists(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -199,6 +211,7 @@ def file_exists(
 
 
 def directory_exists(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     _classified_files: list[ClassifiedFile],
@@ -211,6 +224,7 @@ def directory_exists(
 
 
 def directory_contains(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     _classified_files: list[ClassifiedFile],
@@ -229,6 +243,7 @@ def directory_contains(
 
 
 def git_tracked(
+    _run: RunContext,
     root: Path,
     _args: CheckArgs,
     _classified_files: list[ClassifiedFile],
@@ -291,6 +306,7 @@ def _frontmatter_key_gap(path: Path, keys: list[str], args: CheckArgs, label: st
 
 
 def frontmatter_key(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -329,6 +345,7 @@ def frontmatter_key(
 
 
 def file_count(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -344,6 +361,7 @@ def file_count(
 
 
 def line_count(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -375,6 +393,7 @@ def line_count(
 
 
 def byte_size(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],

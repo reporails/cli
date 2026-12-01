@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 
+from reporails_cli.core.platform.config.run_context import RunContext
+
 _SHARED_CONTENT = "# Rule\n\nAlways validate user input before use.\n"
 
 
@@ -46,7 +48,7 @@ def test_duplicate_content_files_charge_identically_in_one_cold_run(tmp_path: Pa
     models = no_models()
     cache_dir = tmp_path / "cache"
 
-    cold_map = map_ruleset([f_a, f_b], models=models, root=tmp_path, cache_dir=cache_dir)
+    cold_map = map_ruleset(RunContext(), [f_a, f_b], models=models, root=tmp_path, cache_dir=cache_dir)
 
     shape_a = _atom_shape(cold_map, f_a)
     shape_b = _atom_shape(cold_map, f_b)
@@ -75,8 +77,8 @@ def test_cold_and_warm_payload_bytes_match_for_duplicate_content(tmp_path: Path)
     models = no_models()
     cache_dir = tmp_path / "cache"
 
-    cold_map = map_ruleset([f_a, f_b], models=models, root=tmp_path, cache_dir=cache_dir)
-    warm_map = map_ruleset([f_a, f_b], models=models, root=tmp_path, cache_dir=cache_dir)
+    cold_map = map_ruleset(RunContext(), [f_a, f_b], models=models, root=tmp_path, cache_dir=cache_dir)
+    warm_map = map_ruleset(RunContext(), [f_a, f_b], models=models, root=tmp_path, cache_dir=cache_dir)
 
     # `generated_at` is a wall-clock stamp set fresh on every `map_ruleset` call
     # (`assemble.py`) — normalize it before comparing so the byte comparison is
@@ -84,7 +86,8 @@ def test_cold_and_warm_payload_bytes_match_for_duplicate_content(tmp_path: Path)
     # calls this test makes on purpose.
     cold_map.generated_at = warm_map.generated_at = "1970-01-01T00:00:00+00:00"
 
-    cold_bytes = encode_msgpack(project_payload(cold_map, tmp_path))
-    warm_bytes = encode_msgpack(project_payload(warm_map, tmp_path))
+    anchors = RunContext().home().anchors(tmp_path)
+    cold_bytes = encode_msgpack(project_payload(cold_map, anchors))
+    warm_bytes = encode_msgpack(project_payload(warm_map, anchors))
 
     assert warm_bytes == cold_bytes

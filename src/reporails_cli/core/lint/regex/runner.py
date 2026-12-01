@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
 
 import regex as re
@@ -18,8 +19,9 @@ from reporails_cli.core.lint.regex.expect import (
 from reporails_cli.core.lint.regex.not_evaluated import PatternTimeoutError
 from reporails_cli.core.mapper.imports import expand_imports_with_origins
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_int, as_list, as_object, as_str
-from reporails_cli.core.platform.dto.lint import CompiledCheck, CompiledRuleSet
-from reporails_cli.core.platform.dto.models import LocalFinding, Rule
+from reporails_cli.core.platform.dto.lint import CheckKey, CompiledCheck
+from reporails_cli.core.platform.dto.models import FileMatch, LocalFinding, Rule
+from reporails_cli.core.platform.dto.ports import GitIgnored
 from reporails_cli.core.platform.utils.file_read import read_file_head, read_file_text
 
 logger = logging.getLogger(__name__)
@@ -56,15 +58,17 @@ def _is_text_file(file_path: Path) -> bool:
 def _build_sarif(
     rule_results: list[JsonObject],
     rule_definitions: list[JsonObject],
-    unfinished: list[tuple[str, str]] | None = None,
+    unfinished: list[tuple[CheckKey, str]] | None = None,
 ) -> JsonObject:
     """Build SARIF output dict matching downstream pipeline format.
 
-    `unfinished` lists the `(check id, file uri)` pairs whose search ran out of time; they
-    ride under `notEvaluated`.
+    `unfinished` lists the `(check, file uri)` pairs whose search ran out of time; they
+    ride under `notEvaluated`, each naming the rule the check ran under.
     """
     return {
-        "notEvaluated": [{"checkId": cid, "uri": uri} for cid, uri in dict.fromkeys(unfinished or ())],
+        "notEvaluated": [
+            {"ruleId": key.rule_id, "checkId": key.check_id, "uri": uri} for key, uri in dict.fromkeys(unfinished or ())
+        ],
         "runs": [
             {
                 "tool": {"driver": {"rules": [*rule_definitions]}},
@@ -157,6 +161,7 @@ def _emit_results(
             {
                 "ruleId": check.id,
                 "message": {"text": check.message},
+                "properties": {"scannedUri": file_uri, "ruleId": check.rule_id},
                 "locations": [
                     {
                         "physicalLocation": {
@@ -199,12 +204,14 @@ def _scan_file(
     results: list[JsonObject],
     rule_defs: dict[str, JsonObject],
     *,
-    unfinished: list[tuple[str, str]],
+    unfinished: list[tuple[CheckKey, str]],
+    expand_user: Callable[[str], str],
 ) -> None:
-    """Scan a single file against compiled checks, appending to results.
+    """Scan a single file against compiled checks, appending to results. `expand_user` writes out a `~` in an
+    `@path` import.
 
     A check whose search runs out of time yields no matches and is added to `unfinished`
-    as `(check id, file uri)`.
+    as `(check, file uri)`.
     """
     try:
         if file_path.stat().st_size > _MAX_FILE_SIZE:
@@ -220,12 +227,12 @@ def _scan_file(
         file_uri = file_path.as_posix()
 
     follows_imports = any(c.follow_imports for c in checks)
-    expanded = expand_imports_with_origins(content, file_path, scan_root) if follows_imports else None
+    expanded = expand_imports_with_origins(content, file_path, scan_root, expand_user) if follows_imports else None
     for check in checks:
         try:
             matches, text, imports = _check_hits(check, content, expanded, scan_root)
         except PatternTimeoutError:
-            unfinished.append((check.id, file_uri))
+            unfinished.append((check.key, file_uri))
             continue
         if matches:
             _emit_results(
@@ -244,35 +251,37 @@ def _scan_all_targets(
     scan_root: Path,
     universal: list[CompiledCheck],
     by_pattern: dict[str, list[CompiledCheck]],
+    expand_user: Callable[[str], str],
 ) -> JsonObject:
     """Scan all targets and return SARIF-shaped dict."""
     results: list[JsonObject] = []
     rule_defs: dict[str, JsonObject] = {}
-    unfinished: list[tuple[str, str]] = []
+    unfinished: list[tuple[CheckKey, str]] = []
     for file_path in scan_targets:
         if not file_path.is_file():
             continue
         individual = universal + _get_applicable_checks(file_path, scan_root, [], by_pattern)
         if not individual or not _is_text_file(file_path):
             continue
-        _scan_file(file_path, scan_root, individual, results, rule_defs, unfinished=unfinished)
+        _scan_file(file_path, scan_root, individual, results, rule_defs, unfinished=unfinished, expand_user=expand_user)
     return _build_sarif(results, list(rule_defs.values()), unfinished)
 
 
 def scan_ruleset(
-    ruleset: CompiledRuleSet,
+    checks: list[CompiledCheck],
     target: Path,
     instruction_files: list[Path],
+    expand_user: Callable[[str], str],
 ) -> JsonObject:
-    """Run a compiled ruleset over `instruction_files`, returns SARIF-shaped dict."""
-    if not ruleset.checks:
+    """Run compiled checks over `instruction_files`, returns SARIF-shaped dict. `target` is the project folder;
+    `expand_user` writes out a `~` in an `@path` import."""
+    if not checks:
         return {"runs": []}
     scan_targets = _resolve_scan_targets(instruction_files)
     if not scan_targets:
         return {"runs": []}
-    scan_root = target if target.is_dir() else target.parent
-    universal, by_pattern = _partition_checks(ruleset.checks)
-    return _scan_all_targets(scan_targets, scan_root, universal, by_pattern)
+    universal, by_pattern = _partition_checks(checks)
+    return _scan_all_targets(scan_targets, target, universal, by_pattern, expand_user)
 
 
 def _first_location(result: JsonObject) -> tuple[str, int, str]:
@@ -290,47 +299,101 @@ def _first_location(result: JsonObject) -> tuple[str, int, str]:
 
 def _collect_sarif_matches(
     sarif: JsonObject,
-) -> tuple[set[tuple[str, str]], dict[tuple[str, str], list[tuple[int, str, str]]]]:
-    """Extract matched (check_id, file) pairs and details from SARIF output.
+) -> tuple[
+    set[tuple[CheckKey, str]],
+    dict[tuple[CheckKey, str], list[tuple[int, str, str]]],
+    dict[tuple[CheckKey, str], set[str]],
+]:
+    """Extract matched (check, file) pairs and details from SARIF output.
+
+    A check is the rule it ran under together with its id: one check a rule carries from the rule it
+    replaces runs under each such rule, and their results stay apart.
 
     Each detail carries a matched line, its message, and the matched text
     (SARIF ``region.snippet.text``). The matched text lets the merge layer
     recognize when two rules with the same pattern flagged one secret, so it
     reports once instead of twice. A pair holds one detail per matched line.
+
+    The third value maps each `(check, scanned file)` to the files its matches are reported under: a
+    match found through an import is reported under the imported file, yet it was found while scanning
+    the importing one.
     """
-    pairs: set[tuple[str, str]] = set()
-    details: dict[tuple[str, str], list[tuple[int, str, str]]] = {}
+    pairs: set[tuple[CheckKey, str]] = set()
+    via: dict[tuple[CheckKey, str], set[str]] = {}
+    details: dict[tuple[CheckKey, str], list[tuple[int, str, str]]] = {}
     for run in as_list(sarif.get("runs")):
         for raw in as_list(as_object(run).get("results")):
             result = as_object(raw)
-            cid = as_str(result.get("ruleId"))
+            key = CheckKey(as_str(as_object(result.get("properties")).get("ruleId")), as_str(result.get("ruleId")))
             msg = as_str(as_object(result.get("message")).get("text"))
             fp, ln, snippet = _first_location(result)
-            pairs.add((cid, fp))
+            pairs.add((key, fp))
+            scanned = as_str(as_object(result.get("properties")).get("scannedUri")) or fp
+            via.setdefault((key, scanned), set()).add(fp)
             entry = (ln, msg, snippet)
-            if entry not in details.setdefault((cid, fp), []):
-                details[(cid, fp)].append(entry)
-    return pairs, details
+            if entry not in details.setdefault((key, fp), []):
+                details[(key, fp)].append(entry)
+    return pairs, details, via
 
 
-def _collect_not_evaluated(sarif: JsonObject) -> set[tuple[str, str]]:
-    """The `(check id, file)` pairs whose search ran out of time, from SARIF output."""
+def _collect_not_evaluated(sarif: JsonObject) -> set[tuple[CheckKey, str]]:
+    """The `(check, file)` pairs whose search ran out of time, from SARIF output."""
     entries = [as_object(e) for e in as_list(sarif.get("notEvaluated"))]
-    return {(as_str(e.get("checkId")), as_str(e.get("uri"))) for e in entries}
+    return {(CheckKey(as_str(e.get("ruleId")), as_str(e.get("checkId"))), as_str(e.get("uri"))) for e in entries}
 
 
 def _resolve_scanned_files(target: Path, instruction_files: list[Path]) -> list[str]:
-    """Build list of relative file paths that were scanned."""
-    scan_root = target if target.is_dir() else target.parent
+    """The scanned files, relative to the project folder `target`."""
     scanned: list[str] = []
     for fp in _resolve_scan_targets(instruction_files):
         if not fp.is_file():
             continue
         try:
-            scanned.append(fp.relative_to(scan_root).as_posix())
+            scanned.append(fp.relative_to(target).as_posix())
         except ValueError:
             scanned.append(fp.as_posix())
     return scanned
+
+
+def _committed_only(match: FileMatch | None) -> bool:
+    """Whether a rule's `match` selects committed files and nothing else."""
+    return match is not None and match.vcs in ("committed", ["committed"])
+
+
+def _drop_ignored_sources(
+    matched_pairs: set[tuple[CheckKey, str]],
+    match_details: dict[tuple[CheckKey, str], list[tuple[int, str, str]]],
+    rules: list[Rule],
+    target: Path,
+    git_ignored: GitIgnored | None,
+) -> None:
+    """Remove the matches of a committed-only rule (one of `rules`) found in a file git ignores.
+
+    A check that follows imports reports an imported file's lines under that file, so the file the match
+    is written in, not the file scanned, is the one git's verdict applies to.
+    """
+    if git_ignored is None:
+        return
+    committed_rules = frozenset(rule.id for rule in rules if _committed_only(rule.match))
+    held = [pair for pair in matched_pairs if pair[0].rule_id in committed_rules]
+    sources = {pair[1]: target / pair[1] for pair in held}
+    ignored = git_ignored(target, list(sources.values())) if sources else frozenset()
+    for pair in held:
+        if sources[pair[1]] in ignored:
+            matched_pairs.discard(pair)
+            match_details.pop(pair, None)
+
+
+def _credit_importing_files(
+    matched_pairs: set[tuple[CheckKey, str]],
+    via: dict[tuple[CheckKey, str], set[str]],
+    checks: list[CompiledCheck],
+) -> None:
+    """Mark a file as holding what an `expect: present` check found in a file it imports, once that match survives."""
+    expects_present = {check.key for check in checks if not check.every_match}
+    for (key, scanned), reported in via.items():
+        if key in expects_present and any((key, fp) in matched_pairs for fp in reported):
+            matched_pairs.add((key, scanned))
 
 
 def run_checks(
@@ -341,11 +404,17 @@ def run_checks(
     min_lines_overrides: dict[str, int] | None = None,
     fix_by_rule: dict[str, str] | None = None,
     skill_entries: set[Path] | None = None,
+    git_ignored: GitIgnored | None,
+    expand_user: Callable[[str], str],
 ) -> list[LocalFinding]:
     """Execute regex validation of the rules' deterministic checks and return LocalFinding list.
+    `expand_user` writes out a `~` in an `@path` import.
 
     `skill_entries` holds the resolved skill entry files of the run (None when it records no
     skills); an `entry_only` check reports on those alone.
+
+    A rule whose `match` selects `vcs: committed` reports nothing found in a file `git_ignored` lists, an
+    imported file included.
 
     `min_lines_overrides` maps full rule IDs (e.g. `CORE:S:0013`) to
     integer minimum line counts; values override defaults declared in the
@@ -359,15 +428,17 @@ def run_checks(
     """
     ruleset = compile_rules(rules)
     checks = apply_min_lines_overrides(ruleset.checks, min_lines_overrides) if min_lines_overrides else ruleset.checks
-    sarif = scan_ruleset(ruleset, target, instruction_files)
-    matched_pairs, match_details = _collect_sarif_matches(sarif)
+    sarif = scan_ruleset(ruleset.checks, target, instruction_files, expand_user)
+    matched_pairs, match_details, via = _collect_sarif_matches(sarif)
+    _drop_ignored_sources(matched_pairs, match_details, rules, target, git_ignored)
+    _credit_importing_files(matched_pairs, via, checks)
     scanned_files = _resolve_scanned_files(target, instruction_files)
     return emit_expect_findings(
         checks,
         matched_pairs,
         match_details,
         scanned_files,
-        scan_root=target if target.is_dir() else target.parent,
+        scan_root=target,
         fix_by_rule=fix_by_rule,
         skill_entries=skill_entries,
         not_evaluated=_collect_not_evaluated(sarif),

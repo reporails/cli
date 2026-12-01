@@ -20,34 +20,41 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import typer
+from rich.markup import escape
 
+from reporails_cli.core.classify.generic_type import standalone_files
+from reporails_cli.core.discovery.agents import agent_for_named_file
 from reporails_cli.core.discovery.exclusions import no_exclusions
 from reporails_cli.core.discovery.file_aliases import get_file_aliases
-from reporails_cli.core.discovery.walk import file_under_target, is_markdown_file, safe_resolve
+from reporails_cli.core.discovery.walk import file_under_target, safe_resolve
 from reporails_cli.core.heal.apply import heal_scope_files, heal_scope_outside
-from reporails_cli.core.pipeline.mapping import (
-    apply_generic_scan,
-    discover_scope,
-    is_listed_file,
+from reporails_cli.core.pipeline.agent_listing import listed_spelling, single_file_set
+from reporails_cli.core.pipeline.check_one import is_checked_single_file, is_targeted_run
+from reporails_cli.core.pipeline.mapping import apply_generic_scan, discover_scope
+from reporails_cli.core.pipeline.named_targets import (
+    multiple_agents_message,
+    read_targets,
+    unchecked_capability,
+    unchecked_paths,
 )
-from reporails_cli.core.pipeline.named_targets import read_targets, unchecked_capability, unchecked_paths
 from reporails_cli.core.pipeline.server_gate import server_gate
 from reporails_cli.core.platform.adapters.http_get import http_get
 from reporails_cli.core.platform.adapters.key_check import handshake
 from reporails_cli.core.platform.config.bootstrap import running_in_ci
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.heal import HealRegression
+from reporails_cli.core.platform.dto.pipeline import NamedPaths
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.targets import TargetReport, UnevaluatedTarget
 from reporails_cli.core.platform.observability.stage_timer import Stopwatch, get_stage_timer
-from reporails_cli.core.platform.runtime.merger import normalize_finding_path
 from reporails_cli.interfaces.cli.check_notices import (
+    _agent_is_pinned,
     _emit_empty_run,
     _emit_heal_scope_refusal,
     _emit_heal_withheld,
     _emit_server_refusal,
     _emit_target_report,
-    _emit_unlisted_file,
+    _emit_unlisted_files,
     _notify_heal_scope_skips,
 )
 from reporails_cli.interfaces.cli.check_orchestration import (
@@ -56,12 +63,12 @@ from reporails_cli.interfaces.cli.check_orchestration import (
     _dispatch_output,
     _emit_stage_timing,
     _named_paths,
+    _named_spellings,
     _narrow_to_path_targets,
     _quiet_mapper_logs,
     _resolve_capability_paths,
     _run_heal_pass,
     _should_exit_strict,
-    project_files,
     scan_scope,
 )
 from reporails_cli.interfaces.cli.check_pipeline import _flow_assemble, _flow_pipeline
@@ -145,8 +152,6 @@ class CheckScope:
     upfront_paths: set[Path] = field(default_factory=set)
     is_targeted: bool = False
     file_type_by_path: dict[str, str] = field(default_factory=dict)
-    # The named markdown files no agent loads: checked through their `referenced` class, never mapped.
-    unloaded: list[Path] = field(default_factory=list)
     # The files an `@` import in the files in scope brings into the run: shown beside the named files.
     imported: list[Path] = field(default_factory=list)
 
@@ -225,7 +230,7 @@ def _flow_targets(state: CheckState) -> None:
         else None
     )
     state.targets.subtree, state.targets.target, state.targets.single_file = scan_scope(
-        state.targets.single_path, state.inputs.project_root
+        state.run, state.targets.single_path, state.inputs.project_root
     )
     state.targets.subtree_scoped = state.targets.subtree is not None
     if state.targets.subtree is not None and not state.targets.path_targets and not state.targets.capability_specs:
@@ -253,7 +258,9 @@ def _resolve_scope_at_target(state: CheckState, capability_paths: frozenset[Path
     config = state.run.project_config(state.targets.target)
     agent_arg = state.inputs.agent or config.default_agent
     if agent_arg:
-        _validate_agent(agent_arg, console)
+        _validate_agent(state.run, agent_arg, console)
+    if state.targets.single_file is not None:
+        agent_arg = agent_for_named_file(state.run, state.targets.target, state.targets.single_file, agent_arg)
     # A single file is checked whatever is excluded, so its pass lists nothing and records nothing.
     flags, (named, narrowed) = (
         (state.inputs.exclude_dirs, state.inputs.exclude_files),
@@ -261,7 +268,13 @@ def _resolve_scope_at_target(state: CheckState, capability_paths: frozenset[Path
     )
     scan = not state.targets.single_file
     found = discover_scope(
-        state.run, state.targets.target, agent_arg, *flags, scan_files=scan, named=named, narrowed=narrowed
+        state.run,
+        state.targets.target,
+        agent_arg,
+        *flags,
+        scan_files=scan,
+        named=NamedPaths(named, capability_paths),
+        narrowed=narrowed,
     )
     state.render.excluded, state.scope.exclusions = found.excluded, found.exclusions
     state.scope.detected, state.scope.filtered = found.detected, found.filtered
@@ -272,7 +285,16 @@ def _resolve_scope_at_target(state: CheckState, capability_paths: frozenset[Path
     )
     state.scope.instruction_files = found.files
     if state.targets.single_file is not None:
-        state.scope.instruction_files = [state.targets.single_file]
+        typed = state.targets.single_file
+        state.scope.instruction_files = single_file_set(
+            state.run,
+            typed,
+            listed_spelling(state.run, typed, state.targets.target),
+            found.filtered,
+            state.targets.target,
+        )
+        if state.scope.instruction_files:
+            state.targets.single_file = state.scope.instruction_files[0]
     elif state.targets.target != state.inputs.project_root:
         state.scope.instruction_files = [
             f for f in state.scope.instruction_files if file_under_target(f, state.targets.target)
@@ -303,11 +325,7 @@ def _flow_scope(state: CheckState) -> bool:
 def _list_unchecked_paths(state: CheckState) -> None:
     """List each named file or folder no file is checked for, and say a named file no agent loads is checked anyway."""
     single = state.targets.single_file
-    if (
-        single is not None
-        and not is_markdown_file(single)
-        and not is_listed_file(state.run, single, state.targets.target)
-    ):
+    if single is not None and not is_checked_single_file(state.run, single, state.targets.target):
         state.scope.instruction_files = []
     state.targets.unevaluated.extend(
         unchecked_paths(
@@ -325,12 +343,9 @@ def _narrow_upfront(state: CheckState) -> bool:
     """Build the capability/path upfront filter and narrow instruction_files. False = no matches."""
     cap_paths: set[Path] = set()
     if state.targets.capability_specs and state.scope.mixed and not state.inputs.agent:
-        names = sorted({d.agent_type.id for d in state.scope.filtered})
-        console.print(
-            f"[red]Error:[/red] multiple agents detected ({', '.join(names)}); a capability "
-            f"target needs one agent. Re-run with [bold]--agent <name>[/bold] "
-            f"(e.g. `ails check {state.targets.capability_specs[0][0]} --agent {names[0]}`)."
-        )
+        names = {d.agent_type.id for d in state.scope.filtered}
+        message = multiple_agents_message(names, state.targets.capability_specs[0][0], agent_flag=True)
+        console.print(f"[red]Error:[/red] {escape(message)}")
         raise typer.Exit(2)
     if state.targets.capability_specs:
         unresolved_skills: list[UnresolvedSkill] = []
@@ -352,6 +367,9 @@ def _narrow_upfront(state: CheckState) -> bool:
     if cap_paths:
         _resolve_scope_at_target(state, frozenset(cap_paths))
     if state.targets.path_targets:
+        state.scope.instruction_files = _named_spellings(
+            state.run, state.scope.instruction_files, state.targets.path_targets, state.targets.target
+        )
         state.scope.upfront_paths |= set(
             _narrow_to_path_targets(state.scope.instruction_files, state.targets.path_targets)
         )
@@ -374,70 +392,51 @@ def _apply_generic_scan(state: CheckState) -> bool:
     state.scope.imported, state.scope.file_type_by_path = _classify_generic(state)
     if state.scope.imported:
         state.scope.instruction_files = list(state.scope.instruction_files) + state.scope.imported
-    for path in state.scope.instruction_files:
-        if safe_resolve(path) in state.scope.exclusions.named and is_markdown_file(path):
-            key = normalize_finding_path(str(path), state.targets.target)
-            if key not in state.scope.file_type_by_path and not is_listed_file(state.run, path, state.targets.target):
-                state.scope.file_type_by_path[key] = "referenced"
-                state.scope.unloaded.append(path)
     _announce_unlisted(state)
-    state.scope.is_targeted = (
-        state.targets.target != state.inputs.project_root
-        or bool(state.scope.upfront_paths)
-        or state.targets.single_file is not None
+    state.scope.is_targeted = is_targeted_run(
+        state.targets.target,
+        state.inputs.project_root,
+        single_file=state.targets.single_file,
+        narrowed=bool(state.scope.upfront_paths),
     )
     return True
 
 
 def _classify_generic(state: CheckState) -> tuple[list[Path], dict[str, str]]:
-    """The `(import_extra, file_type_by_path)` of the files in scope.
-
-    A run that names files is classified from the whole project's files, so a named file an `@` import
-    reaches keeps the class and loading its importer gives it. The files the named files import join
-    the run; only those and the named files keep their class.
-    """
-    files = state.scope.instruction_files
-    generic_scanning = bool(state.run.project_config(state.targets.target).generic_scanning)
-    import_extra, file_types = _generic_scan(state, files, generic_scanning=generic_scanning)
-    if not (generic_scanning and state.scope.exclusions.named):
-        return import_extra, file_types
-    held = set(files)
-    _, file_types = _generic_scan(
-        state, [*files, *(f for f in project_files(state) if f not in held)], generic_scanning=True
-    )
-    keep = {normalize_finding_path(str(f), state.targets.target) for f in (*files, *import_extra)}
-    return import_extra, {key: kind for key, kind in file_types.items() if key in keep}
-
-
-def _generic_scan(state: CheckState, seeds: list[Path], *, generic_scanning: bool) -> tuple[list[Path], dict[str, str]]:
-    """`apply_generic_scan` over `seeds` in the run's target, agent and exclusions."""
+    """The `(import_extra, file_type_by_path)` of the files in scope."""
     return apply_generic_scan(
         state.run,
         state.targets.target,
-        seeds,
+        state.scope.instruction_files,
         state.scope.effective_agent,
-        generic_scanning=generic_scanning,
+        generic_scanning=bool(state.run.project_config(state.targets.target).generic_scanning),
+        targeted=bool(state.scope.upfront_paths) or state.targets.single_file is not None,
         exclusions=state.scope.exclusions,
     )
 
 
 def _announce_unlisted(state: CheckState) -> None:
-    """Say a named markdown file no agent lists is checked anyway, unless an import brings it in as a loaded file."""
-    file = state.targets.single_file
-    if file is None or not is_markdown_file(file) or is_listed_file(state.run, file, state.targets.target):
+    """Say, in one line, that the named markdown files no agent loads are each checked on their own."""
+    standalone = standalone_files(state.scope.exclusions.unlisted)
+    files = [f for f in state.scope.instruction_files if safe_resolve(f) in standalone]
+    if not files:
         return
-    key = normalize_finding_path(str(file), state.targets.target)
-    if state.scope.file_type_by_path.get(key) == "generic":
-        return
-    _emit_unlisted_file(
-        file, state.targets.target, state.inputs.project_root, state.targets.output_format, state.scope.effective_agent
+    _emit_unlisted_files(
+        state.run,
+        files,
+        state.targets.target,
+        state.inputs.project_root,
+        state.targets.output_format,
+        agent=state.scope.effective_agent if _agent_is_pinned(state) else "",
     )
 
 
 def _flow_render(state: CheckState) -> None:
     """Dispatch the diagnosis output (unless an authed JSON heal replaces it) + timing + hint."""
     if state.inputs.heal:
-        state.render.heal_authed = _heal_authed(state.pipeline.funnel_error) and _heal_workflow(state) is not None
+        state.render.heal_authed = (
+            _heal_authed(state.run, state.pipeline.funnel_error) and _heal_workflow(state) is not None
+        )
 
     if not (state.render.heal_authed and state.targets.output_format == "json"):
         _dispatch_output(
@@ -447,13 +446,14 @@ def _flow_render(state: CheckState) -> None:
             state.render.elapsed_ms,
             funnel_error=state.pipeline.funnel_error,
             context=RenderContext(
+                run=state.run,
                 project_root=state.targets.target,
                 capability_paths=state.render.capability_paths,
                 file_type_by_path=state.scope.file_type_by_path,
                 ascii_mode=state.inputs.ascii_mode,
                 verbose=state.inputs.verbose,
                 heal_regressions=state.render.heal_regressions,
-                aliases=get_file_aliases(state.run, state.targets.target),
+                aliases=get_file_aliases(state.run.aliases, state.targets.target),
                 targets=TargetReport(tuple(state.targets.unevaluated), tuple(state.targets.notices)),
             ),
         )
@@ -481,6 +481,7 @@ def _flow_heal(state: CheckState) -> None:
         if getattr(state.pipeline.funnel_error, "still_reaching", False):
             return
         _emit_heal_withheld(
+            state.run,
             state.targets.output_format,
             funnel_error=state.pipeline.funnel_error,
             tier=getattr(state.render.result.reply, "tier", None),
@@ -523,7 +524,11 @@ def run_check_flow(state: CheckState) -> None:
     a refusal ends the run with exit 1.
     """
     _flow_targets(state)
-    refusal = server_gate("ci" if running_in_ci() else "cli", partial(handshake, tier=state.run.tier(), fetch=http_get))
+    refusal = server_gate(
+        state.run.environment(),
+        "ci" if running_in_ci() else "cli",
+        partial(handshake, tier=state.run.tier(), credential=state.run.credential(), fetch=http_get),
+    )
     if refusal is not None:
         _emit_server_refusal(state.targets.output_format, refusal)
         raise typer.Exit(1)
@@ -532,7 +537,7 @@ def run_check_flow(state: CheckState) -> None:
         return
     # Fetch the model only once there are files to map: a mistyped path or an empty
     # scope exits above without downloading it.
-    _ensure_model_or_exit()
+    _ensure_model_or_exit(state.run)
     with _quiet_mapper_logs():
         _flow_pipeline(state)
         _flow_assemble(state)
@@ -542,7 +547,7 @@ def run_check_flow(state: CheckState) -> None:
     if _should_exit_strict(
         state.inputs.strict,
         state.render.capability_paths,
-        state.targets.target,
+        state.run.home().anchors(state.targets.target),
         state.render.result,
         state.pipeline.funnel_error,
     ):

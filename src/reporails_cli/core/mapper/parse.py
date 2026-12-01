@@ -13,7 +13,8 @@ Public entry point: `tokenize(content)`.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from pathlib import Path
 
 from markdown_it.token import Token
 from markdown_it.utils import EnvType
@@ -145,17 +146,17 @@ def _make_heading_atom(
     tokens: list[Token],
     i: int,
     line_offset: int,
+    cache_dir: Path,
 ) -> tuple[Atom, str]:
     """Create a heading atom and return (atom, heading_text)."""
-    raw = tokens[i + 1].content if i + 1 < len(tokens) and tokens[i + 1].type == "inline" else ""
+    inline = tokens[i + 1] if i + 1 < len(tokens) and tokens[i + 1].type == "inline" else None
     # Headings read `.content` raw, unlike inline/table atoms that route through
     # `_extract_texts`; strip the same decoration so a leading emoji ("⛔ ...") does
     # not survive into the atom text or bias its charge classification.
-    heading_text = _strip_decoration(raw)
+    heading_text = _strip_decoration(inline.content if inline is not None else "")
     charge, cv, mod, rule, sc = classify_charge(heading_text)
-    children = tokens[i + 1].children if i + 1 < len(tokens) and tokens[i + 1].type == "inline" else None
-    plain_heading = _extract_texts(children)[1] if children else heading_text
-    sf = _specificity_fields(heading_text, plain_heading)
+    plain_heading = _extract_texts(inline.children)[1] if inline is not None and inline.children else heading_text
+    sf = _specificity_fields(heading_text, cache_dir, plain_heading)
     atom = Atom(
         line=tok_line(tok, line_offset),
         text=heading_text,
@@ -201,6 +202,7 @@ def _make_table_row_atom(
     tokens: list[Token],
     i: int,
     line_offset: int,
+    cache_dir: Path,
     *,
     pos_idx: int,
     current_heading: str,
@@ -222,6 +224,7 @@ def _make_table_row_atom(
         plain_text,
         "table",
         tok_line(tok, line_offset),
+        cache_dir,
         pos_idx=pos_idx,
         current_heading=current_heading,
         precomputed=("NEUTRAL", 0, "none", TABLE_HEADER_RULE, False) if header else None,
@@ -262,7 +265,14 @@ def keep_lead_in_on_last(pieces: list[Atom]) -> None:
 
 
 def _segment_atom(
-    segment: list[Token], fmt: AtomFormat, line: int, pos_idx: int, current_heading: str, *, task_box: bool
+    segment: list[Token],
+    fmt: AtomFormat,
+    line: int,
+    pos_idx: int,
+    current_heading: str,
+    *,
+    cache_dir: Path,
+    task_box: bool,
 ) -> Atom | None:
     """The atom of one line segment of an inline token, or None when the line is too short to read."""
     md_text, plain_text = _extract_texts(segment)
@@ -270,7 +280,9 @@ def _segment_atom(
         md_text, plain_text = _TASK_BOX_RE.sub("", md_text), _TASK_BOX_RE.sub("", plain_text)
     if len(md_text) < 5:
         return None
-    return _make_inline_atom(md_text, plain_text, fmt, line, pos_idx=pos_idx, current_heading=current_heading)
+    return _make_inline_atom(
+        md_text, plain_text, fmt, line, cache_dir, pos_idx=pos_idx, current_heading=current_heading
+    )
 
 
 def _segment_placer(tok: Token, line_offset: int, lines: list[str]) -> Callable[[Atom, int], None]:
@@ -288,40 +300,45 @@ def _segment_placer(tok: Token, line_offset: int, lines: list[str]) -> Callable[
     return place
 
 
-def _process_inline_segments(
+def _inline_segment_atoms(
     tok: Token,
     line_offset: int,
     block_stack: list[str],
+    cache_dir: Path,
     *,
     pos_idx: int,
     current_heading: str,
-    atoms: list[Atom],
     place: Callable[[Atom, int], None],
     block_follows: bool = False,
-) -> int:
-    """Process inline token segments, appending atoms. Returns updated pos_idx.
+) -> Iterator[Atom]:
+    """Yield the atom of each readable line segment of an inline token, in order.
 
     `block_follows` is set when a list, code block or table comes right after the paragraph: its
     last line then ends a lead-in when the line ends with a colon.
     """
     fmt = _determine_format(block_stack)
     if fmt == "table":
-        return pos_idx
+        return
     list_depth = sum(1 for tag in block_stack if tag in ("bullet_list", "ordered_list"))
     segments = _split_at_softbreaks(tok.children or [])
     for seg_idx, (segment, seg_line) in enumerate(zip(segments, _segment_lines(tok, line_offset), strict=True)):
         # A task list's checkbox marks the item's state; it is not a word of the item.
         atom = _segment_atom(
-            segment, fmt, seg_line, pos_idx, current_heading, task_box=seg_idx == 0 and bool(list_depth)
+            segment,
+            fmt,
+            seg_line,
+            pos_idx,
+            current_heading,
+            cache_dir=cache_dir,
+            task_box=seg_idx == 0 and bool(list_depth),
         )
         if atom is None:
             continue
         place(atom, seg_line)
         atom.list_depth = list_depth
         atom.lead_in = block_follows and seg_idx == len(segments) - 1 and _ends_with_colon(atom.plain_text)
-        atoms.append(atom)
         pos_idx += 1
-    return pos_idx
+        yield atom
 
 
 def parse_blocks(content: str, env: EnvType | None = None) -> tuple[list[Token], int]:
@@ -345,7 +362,7 @@ def inline_plain_text(md_text: str) -> str:
     return _extract_texts(blocks[0].children or [])[1] if blocks else md_text
 
 
-def tokenize(content: str, segmentation: str = "legacy") -> list[Atom]:
+def tokenize(content: str, cache_dir: Path, segmentation: str = "legacy") -> list[Atom]:
     """Split instruction file content into classified atoms.
 
     Uses markdown-it-py AST for structure (headings, lists, blockquotes,
@@ -370,7 +387,7 @@ def tokenize(content: str, segmentation: str = "legacy") -> list[Atom]:
         _update_block_stack(tok, block_stack)
 
         if tok.type == "fence":
-            pos_idx = _process_fence(tok, line_offset, pos_idx, current_heading, atoms)
+            pos_idx = _process_fence(tok, line_offset, pos_idx, current_heading, atoms=atoms, cache_dir=cache_dir)
             i += 1
             continue
 
@@ -387,7 +404,7 @@ def tokenize(content: str, segmentation: str = "legacy") -> list[Atom]:
             continue
 
         if tok.type == "heading_open":
-            atom, current_heading = _make_heading_atom(tok, tokens, i, line_offset)
+            atom, current_heading = _make_heading_atom(tok, tokens, i, line_offset, cache_dir)
             atoms.append(atom)
             i += 3
             continue
@@ -398,6 +415,7 @@ def tokenize(content: str, segmentation: str = "legacy") -> list[Atom]:
                 tokens,
                 i,
                 line_offset,
+                cache_dir,
                 pos_idx=pos_idx,
                 current_heading=current_heading,
             )
@@ -408,23 +426,25 @@ def tokenize(content: str, segmentation: str = "legacy") -> list[Atom]:
             continue
 
         if tok.type == "inline" and tok.children:
-            pos_idx = _process_inline_segments(
+            for atom in _inline_segment_atoms(
                 tok,
                 line_offset,
                 block_stack,
+                cache_dir,
                 pos_idx=pos_idx,
                 current_heading=current_heading,
-                atoms=atoms,
                 place=_segment_placer(tok, line_offset, lines),
                 block_follows=_block_follows_paragraph(tokens, i),
-            )
+            ):
+                atoms.append(atom)
+                pos_idx += 1
 
         i += 1
 
     atoms = _drop_contentless_atoms(atoms)
 
     if segmentation == SEGMENTATION_STRUCTURE_AWARE:
-        atoms = _segment_structure_aware(atoms)
+        atoms = _segment_structure_aware(atoms, cache_dir)
 
     read_negative_headings(atoms)
     _scan_neutral_for_embedded_markers(atoms)
@@ -469,7 +489,7 @@ def _build_scope_mask(text: str, *, quotes: bool = True) -> list[bool]:
     return mask
 
 
-def build_split_atom(clause: str, parent: Atom, *, plain_sent: str) -> Atom:
+def build_split_atom(clause: str, parent: Atom, cache_dir: Path, *, plain_sent: str) -> Atom:
     """Build a sub-atom from one clause of an over-merged parent atom.
 
     Re-classifies the clause's charge independently — one charge per topic, and
@@ -479,12 +499,14 @@ def build_split_atom(clause: str, parent: Atom, *, plain_sent: str) -> Atom:
     another.
     """
     plain = re.sub(r"[*_]+", "", replace_code_spans(clause, "x")).strip()
-    atom = _atom_from_sentence(clause, parent, _classify_content(clause, plain, parent.format), plain_sent=plain_sent)
+    atom = _atom_from_sentence(
+        clause, parent, _classify_content(clause, plain, parent.format), cache_dir, plain_sent=plain_sent
+    )
     atom.file_path = parent.file_path
     return atom
 
 
-def _split_prose_atom(atom: Atom) -> list[Atom]:
+def _split_prose_atom(atom: Atom, cache_dir: Path) -> list[Atom]:
     """Split one prose atom into whole-sentence sub-atoms; re-classify each.
 
     Returns the original atom unchanged when it holds a single sentence, so a
@@ -504,14 +526,14 @@ def _split_prose_atom(atom: Atom) -> list[Atom]:
     for idx, sent in enumerate(sentences):
         plain = re.sub(r"[*_]+", "", replace_code_spans(sent, "x")).strip()
         verdict = _classify_content(sent, plain, atom.format)
-        sub = _atom_from_sentence(sent, atom, verdict, plain_sent=plains[idx])
+        sub = _atom_from_sentence(sent, atom, verdict, cache_dir, plain_sent=plains[idx])
         sub.file_path = atom.file_path
         subs.append(sub)
     keep_lead_in_on_last(subs)
     return subs
 
 
-def _segment_structure_aware(atoms: list[Atom]) -> list[Atom]:
+def _segment_structure_aware(atoms: list[Atom], cache_dir: Path) -> list[Atom]:
     """Format-aware segmentation — the structure-aware alternative to the split.
 
     Reads each atom's `format` (never overwriting it) and routes by structural
@@ -537,7 +559,7 @@ def _segment_structure_aware(atoms: list[Atom]) -> list[Atom]:
             and atom.rule != TABLE_HEADER_RULE
             and not is_quoted_line(atom.text)
         ):
-            result.extend(_split_prose_atom(atom))
+            result.extend(_split_prose_atom(atom, cache_dir))
         else:
             result.append(atom)
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.discovery.exclusions import leaves_out, no_exclusions
 from reporails_cli.core.discovery.walk import entries, safe_resolve, walk_files, walk_glob_matches
@@ -21,6 +22,7 @@ from reporails_cli.core.lint.mechanical.checks import (
     arg_value,
     get_target_files,
     run_exclusions,
+    run_names,
     target_texts,
 )
 from reporails_cli.core.mapper.imports import MARKDOWN_RULE_SUFFIXES, import_refs, import_refs_with_lines
@@ -29,13 +31,18 @@ from reporails_cli.core.mapper.parse import parse_blocks
 from reporails_cli.core.mapper.skills import one_level_skills_roots, slot_subfolders
 from reporails_cli.core.platform.contract.json_value import JsonValue, as_list, str_list
 from reporails_cli.core.platform.dto.checks import CheckResult
+from reporails_cli.core.platform.dto.discovery import RunExclusions
 from reporails_cli.core.platform.dto.frontmatter import FrontmatterBlock
 from reporails_cli.core.platform.dto.models import ClassifiedFile
 from reporails_cli.core.platform.utils.file_read import read_file_text
 from reporails_cli.core.platform.utils.utils import read_frontmatter, read_frontmatter_file
 
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
+
 
 def frontmatter_present(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -67,6 +74,7 @@ def frontmatter_present(
 
 
 def frontmatter_matches_dirname(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -107,6 +115,7 @@ def frontmatter_matches_dirname(
 
 
 def frontmatter_valid_yaml(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -155,6 +164,7 @@ def _broken_heading_line(content: str) -> int | None:
 
 
 def valid_markdown(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -173,6 +183,7 @@ def valid_markdown(
 
 
 def path_resolves(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -185,6 +196,7 @@ def path_resolves(
 
 
 def extract_imports(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -255,6 +267,7 @@ def _eager_bytes(cf: ClassifiedFile) -> int:
 
 
 def aggregate_byte_size(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -278,6 +291,7 @@ def aggregate_byte_size(
 
 
 def import_depth(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -313,6 +327,7 @@ def import_depth(
 
 
 def directory_file_types(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     _classified_files: list[ClassifiedFile],
@@ -330,6 +345,7 @@ def directory_file_types(
 
 
 def skill_entrypoint_present(
+    run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -343,7 +359,7 @@ def skill_entrypoint_present(
     skills roots, so its check entry is marked `project_scope: aggregate` to skip under scoped runs.
     """
     entry = str(arg_value(args, "entry", "SKILL.md"))
-    roots = one_level_skills_roots(classified_files, root)
+    roots = one_level_skills_roots(classified_files, root, run)
     missing: list[str] = []
     exclusions = run_exclusions(args)
     for skills_root in sorted(roots):
@@ -360,7 +376,24 @@ def skill_entrypoint_present(
     )
 
 
+def _rule_file_subjects(
+    target: Path, root: Path, exclusions: RunExclusions, classified_files: list[ClassifiedFile]
+) -> tuple[list[Path], dict[Path, Path]]:
+    """The markdown rule files under `target` the run does not leave out and, when the run classified files, the
+    names it gave them; only the classified ones remain then."""
+    subjects = [
+        f
+        for f in walk_files(target, exclusions, lambda f: f.suffix in MARKDOWN_RULE_SUFFIXES)
+        if not leaves_out(exclusions, f)
+    ]
+    if not classified_files:
+        return subjects, {}
+    names = run_names(classified_files, root)
+    return [f for f in subjects if safe_resolve(f) in names], names
+
+
 def frontmatter_valid_glob(
+    run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -381,17 +414,16 @@ def frontmatter_valid_glob(
     if not target.is_dir():
         return CheckResult(passed=True, message=f"Directory not found: {path} (OK)")
     unresolved: list[tuple[str, str]] = []
-    exclusions = run_exclusions(args)
-    subjects = [
-        f
-        for f in walk_files(target, exclusions, lambda f: f.suffix in MARKDOWN_RULE_SUFFIXES)
-        if not leaves_out(exclusions, f)
-    ]
-    if classified_files:
-        checked = {safe_resolve(cf.path) for cf in classified_files}
-        subjects = [f for f in subjects if safe_resolve(f) in checked]
+    subjects, names = _rule_file_subjects(target, root, run_exclusions(args), classified_files)
+    seen: set[Path] = set()
     for f in sorted(subjects):
-        result = _validate_file_globs(f, root, require_matches, lenient, unresolved)
+        resolved = safe_resolve(f)
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        result = _validate_file_globs(
+            run, f, names.get(resolved, f), root, require_matches, lenient=lenient, unresolved=unresolved
+        )
         if result is not None:
             return result
     if unresolved:
@@ -408,14 +440,18 @@ _PATH_KEYS = ("globs", "paths", "applyTo")
 
 
 def _validate_file_globs(
+    run: RunContext,
     f: Path,
+    shown: Path,
     root: Path,
     require_matches: bool,
+    *,
     lenient: bool,
     unresolved: list[tuple[str, str]],
 ) -> CheckResult | None:
     """Validate glob entries in a single file's frontmatter. Returns CheckResult on error, None to continue.
 
+    ``f`` is read; findings are located under ``shown``, the name the run gives the file.
     Each glob that matches no project file is added to ``unresolved`` as ``(file:line, glob)``, on the
     line that holds it. Globs match from the project root (a leading ``/`` is dropped) against source files
     that exist, so only the built-in default folders are skipped; only the folder a glob names is walked,
@@ -424,7 +460,7 @@ def _validate_file_globs(
     read = read_frontmatter_file(f, lenient=lenient)
     if read is None or read.block is None or read.data is None:
         return None
-    key = path_filter_key(f, root)
+    key = path_filter_key(f, root, run)
     raw = read.data.get(key) if key else next((read.data[k] for k in _PATH_KEYS if read.data.get(k)), None)
     paths: Sequence[JsonValue] = split_top_level_commas(raw) if isinstance(raw, str) else as_list(raw)
     defaults = no_exclusions(root)
@@ -434,7 +470,7 @@ def _validate_file_globs(
         if p.count("[") != p.count("]"):
             return CheckResult(passed=False, message=f"{f.name}: unbalanced brackets: {p}")
         if require_matches and next(walk_glob_matches(root, p, defaults), None) is None:
-            unresolved.append((f"{f.relative_to(root).as_posix()}:{_frontmatter_line(read.block, p)}", p))
+            unresolved.append((f"{shown.relative_to(root).as_posix()}:{_frontmatter_line(read.block, p)}", p))
     return None
 
 
@@ -455,6 +491,7 @@ def _frontmatter_line(block: FrontmatterBlock, value: str) -> int:
 
 
 def count_at_most(
+    _run: RunContext,
     _root: Path,
     args: CheckArgs,
     _classified_files: list[ClassifiedFile],
@@ -472,6 +509,7 @@ def count_at_most(
 
 
 def count_at_least(
+    _run: RunContext,
     _root: Path,
     args: CheckArgs,
     _classified_files: list[ClassifiedFile],
@@ -489,6 +527,7 @@ def count_at_least(
 
 
 def filename_matches_pattern(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],
@@ -523,6 +562,7 @@ def filename_matches_pattern(
 
 
 def frontmatter_extra_keys(
+    _run: RunContext,
     root: Path,
     args: CheckArgs,
     classified_files: list[ClassifiedFile],

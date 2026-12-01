@@ -11,6 +11,7 @@ from reporails_cli.core.lint.mechanical.checks_absent import file_absent
 from reporails_cli.core.lint.rule_runner import run_m_probes
 from reporails_cli.core.pipeline.mapping import discover_scope
 from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.dto.pipeline import NamedPaths
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_lint]
 
@@ -29,7 +30,9 @@ def _project(tmp_path: Path, config: str = "") -> tuple[Path, Path]:
 
 def test_named_skill_in_left_out_folder_is_not_reported_missing(tmp_path: Path) -> None:
     project, skill = _project(tmp_path, "exclude_dirs: [skills]\n")
-    scope = discover_scope(RunContext(), project, "claude", None, None, scan_files=False, named=frozenset({skill}))
+    scope = discover_scope(
+        RunContext(), project, "claude", None, None, scan_files=False, named=NamedPaths(frozenset({skill}))
+    )
     findings = run_m_probes(RunContext(), project, [skill], agent="claude", scoped=True, exclusions=scope.exclusions)
     assert not [f for f in findings if "No matching files found" in f.message]
 
@@ -62,6 +65,6 @@ def test_file_absent_ignores_a_forbidden_file_in_a_left_out_folder(tmp_path: Pat
     (tmp_path / "vendored" / "BAD.md").write_text("x\n", encoding="utf-8")
     left_out = parse_run_exclusions(tmp_path, ["vendored"], ())
     args = {"pattern": "**/BAD.md", "_exclusions": left_out}
-    assert file_absent(tmp_path, args, []).passed
+    assert file_absent(RunContext(), tmp_path, args, []).passed
     kept = no_exclusions(tmp_path)
-    assert not file_absent(tmp_path, {"pattern": "**/BAD.md", "_exclusions": kept}, []).passed
+    assert not file_absent(RunContext(), tmp_path, {"pattern": "**/BAD.md", "_exclusions": kept}, []).passed

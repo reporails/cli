@@ -14,6 +14,7 @@ from collections.abc import Iterable
 import typer
 
 from reporails_cli.core.lint.rule_pages import load_rule_examples, rule_page_summary
+from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.config.vocabulary import load_capability_vocabulary
 from reporails_cli.core.platform.dto.models import CATEGORY_DISPLAY_ORDER, Rule, Severity
 from reporails_cli.core.platform.rules.rules_query import (
@@ -28,6 +29,8 @@ from reporails_cli.interfaces.cli.helpers import console
 
 
 def list_checks(
+    run: RunContext,
+    *,
     capabilities: list[str] | None = None,
     agent: str | None = None,
     severity: str | None = None,
@@ -42,16 +45,17 @@ def list_checks(
         input_forms = load_capability_vocabulary().input_forms
         capabilities = [input_forms.get(c, c) for c in capabilities]
     agents = [agent] if agent else None
-    rules = load_all_rules(agents=agents)
+    rules = load_all_rules(run, agents=agents)
     if capabilities:
-        rules = filter_rules_by_capability(rules, capabilities)
+        rules = filter_rules_by_capability(run.capabilities().vocabulary(), rules, capabilities)
     if severity:
         rules = filter_rules_by_severity(rules, _parse_severity(severity))
     rules = sort_rules_for_authoring(rules)
-    _emit(rules, output_format, capabilities=capabilities, agent=agent, no_examples=no_examples)
+    _emit(run, rules, output_format, capabilities=capabilities, agent=agent, no_examples=no_examples)
 
 
 def _emit(
+    run: RunContext,
     rules: list[Rule],
     output_format: str,
     *,
@@ -60,12 +64,12 @@ def _emit(
     no_examples: bool,
 ) -> None:
     if output_format == "json":
-        sys.stdout.write(_json.dumps(_payload(rules, capabilities=capabilities, agent=agent), indent=2) + "\n")
+        sys.stdout.write(_json.dumps(_payload(run, rules, capabilities=capabilities, agent=agent), indent=2) + "\n")
         return
     if output_format == "md":
         _print_md(rules, capabilities=capabilities, agent=agent, with_examples=not no_examples)
         return
-    _print_text(rules, capabilities=capabilities, agent=agent)
+    _print_text(run, rules, capabilities=capabilities, agent=agent)
 
 
 def _scope_label(capabilities: list[str] | None) -> str:
@@ -74,11 +78,11 @@ def _scope_label(capabilities: list[str] | None) -> str:
     return f"authoring {' / '.join(capabilities)}"
 
 
-def _print_text(rules: list[Rule], *, capabilities: list[str] | None, agent: str | None) -> None:
+def _print_text(run: RunContext, rules: list[Rule], *, capabilities: list[str] | None, agent: str | None) -> None:
     if not rules:
         console.print(f"[yellow]No checks match.[/yellow] capabilities={capabilities} agent={agent}")
         return
-    agent_tag = f" ({agent})" if agent else f" ({', '.join(list_known_agents())})"
+    agent_tag = f" ({agent})" if agent else f" ({', '.join(list_known_agents(run.rules_root()))})"
     console.print(f"[bold]Checks for {_scope_label(capabilities)}{agent_tag} — {len(rules)} applicable[/bold]")
     console.print()
     by_cat: dict[str, list[Rule]] = {}
@@ -123,7 +127,7 @@ def _print_md_section(rule: Rule, *, with_examples: bool) -> None:
             print()
     if not with_examples:
         return
-    examples = load_rule_examples(rule)
+    examples = load_rule_examples(rule.md_path)
     if not examples.get("pass") and not examples.get("fail"):
         print("_No Pass / Fail examples in this rule._")
         return
@@ -138,14 +142,16 @@ def _print_md_section(rule: Rule, *, with_examples: bool) -> None:
         print(examples["fail"])
 
 
-def _payload(rules: list[Rule], *, capabilities: list[str] | None, agent: str | None) -> dict[str, object]:
+def _payload(
+    run: RunContext, rules: list[Rule], *, capabilities: list[str] | None, agent: str | None
+) -> dict[str, object]:
     # `capability` (singular) preserved for one-cap callers; `capabilities` (plural) is the canonical key.
     capability_singular = capabilities[0] if capabilities and len(capabilities) == 1 else None
     return {
         "capability": capability_singular,
         "capabilities": list(capabilities) if capabilities else None,
         "agent": agent,
-        "agents_loaded": list_known_agents(),
+        "agents_loaded": list_known_agents(run.rules_root()),
         "count": len(rules),
         "checks": [rule_page_summary(r) for r in rules],
     }

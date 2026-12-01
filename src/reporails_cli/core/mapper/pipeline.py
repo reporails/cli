@@ -11,9 +11,10 @@ import os
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from reporails_cli.core.cache.hashing import content_hash
-from reporails_cli.core.discovery.file_tags import classify_file
+from reporails_cli.core.discovery.file_tags import agent_surface_tables, classify_file
 from reporails_cli.core.discovery.walk import safe_resolve
 from reporails_cli.core.mapper.assemble import build_ruleset_map
 from reporails_cli.core.mapper.bio_graphs import multislot_available, multislot_fingerprint
@@ -39,12 +40,16 @@ from reporails_cli.core.mapper.prose_split import SEGMENTATION_STRUCTURE_AWARE
 from reporails_cli.core.mapper.serialize import validate_atoms
 from reporails_cli.core.mapper.split_topic import split_over_merged_atoms
 from reporails_cli.core.platform.contract.json_value import JsonObject
+from reporails_cli.core.platform.dto.discovery import AgentSurfaceTables
 from reporails_cli.core.platform.dto.mapping import CachedFileEntry
-from reporails_cli.core.platform.dto.ruleset import Atom, FileRecord, RulesetMap
+from reporails_cli.core.platform.dto.ruleset import Atom, FileRecord, RulesetMap, group_atoms_by_file, norm_file_key
 from reporails_cli.core.platform.observability.stage_timer import StageTimer
 from reporails_cli.core.platform.observability.stage_timer import get_stage_timer as _get_stage_timer
 from reporails_cli.core.platform.utils.directives import strip_directives
 from reporails_cli.core.platform.utils.file_read import read_file_text
+
+if TYPE_CHECKING:
+    from reporails_cli.core.platform.config.run_context import RunContext
 
 logger = logging.getLogger(__name__)
 
@@ -81,8 +86,8 @@ def _translate_atom_lines(
             a.imported_line = origin[1]
 
 
-def _atoms_from_cache(cached: CachedFileEntry, path: Path) -> list[Atom]:
-    """Rehydrate cached atoms for `path`.
+def _atoms_from_cache(cached_atoms: list[JsonObject], path: Path) -> list[Atom]:
+    """Rehydrate `cached_atoms` for `path`.
 
     Lines were already translated to source coordinates the first time this
     content was tokenized (`_tokenize_and_cache`); the cache identity
@@ -92,7 +97,7 @@ def _atoms_from_cache(cached: CachedFileEntry, path: Path) -> list[Atom]:
     always a fully-charged, embedded atom set — never a same-run duplicate's
     pre-charge tokenization (see `_tokenize_and_cache`).
     """
-    atoms = dicts_to_atoms(cached.atoms)
+    atoms = dicts_to_atoms(cached_atoms)
     for a in atoms:
         a.file_path = path.as_posix()
     return atoms
@@ -103,7 +108,9 @@ def _tokenize_and_cache(
     content: str,
     line_map: list[int],
     origins: list[tuple[Path, int] | None],
+    *,
     segmentation: str,
+    cache_dir: Path,
 ) -> list[Atom]:
     """Tokenize fresh content and translate atom lines back to source.
 
@@ -117,7 +124,7 @@ def _tokenize_and_cache(
     same-run duplicate always finds either no entry (both copies go fresh
     through every step) or a fully-charged one.
     """
-    atoms = tokenize(content, segmentation)
+    atoms = tokenize(content, cache_dir, segmentation)
     read_text_spans(atoms)
     _translate_atom_lines(atoms, line_map, origins, path)
     for a in atoms:
@@ -130,8 +137,9 @@ def _classify_file(
     map_cache: MapCache | None,
     all_atoms: list[Atom],
     atoms_needing_embed: list[Atom],
-    root: Path,
     *,
+    root: Path,
+    run: RunContext,
     segmentation: str = "legacy",
 ) -> str:
     """Classify a single file: tokenize or use cache. Returns content hash.
@@ -141,15 +149,19 @@ def _classify_file(
     cache goes fresh through charge + embed exactly like the first copy — it is
     never short-circuited by an earlier, not-yet-charged same-run write.
     """
-    expanded, line_map, origins = expand_imports_with_origins(read_file_text(path, errors="replace"), path, root)
+    expanded, line_map, origins = expand_imports_with_origins(
+        read_file_text(path, errors="replace"), path, root, run.expand_user
+    )
     content = strip_directives(expanded)
     chash = content_hash(content)
 
     cached = map_cache.get(file_cache_key(path, chash, line_map, origins)) if map_cache else None
     if cached is not None:
-        all_atoms.extend(_atoms_from_cache(cached, path))
+        all_atoms.extend(_atoms_from_cache(cached.atoms, path))
     else:
-        atoms = _tokenize_and_cache(path, content, line_map, origins, segmentation)
+        atoms = _tokenize_and_cache(
+            path, content, line_map, origins, segmentation=segmentation, cache_dir=run.home().cache_dir
+        )
         all_atoms.extend(atoms)
         atoms_needing_embed.extend(atoms)
 
@@ -161,26 +173,26 @@ def _update_cache_after_embedding(
     all_atoms: list[Atom],
     atoms_needing_embed: list[Atom],
     file_records: list[FileRecord],
+    *,
     root: Path,
+    expand_user: Callable[[str], str],
 ) -> None:
     """Update cache entries with embeddings for newly-embedded atoms."""
-    by_file: dict[str, list[Atom]] = {}
-    for a in all_atoms:
-        by_file.setdefault(a.file_path, []).append(a)
+    by_file = group_atoms_by_file(all_atoms)
     embed_set = {id(a) for a in atoms_needing_embed}
     for frec in file_records:
-        file_atoms = by_file.get(frec.path, [])
+        file_atoms = by_file.get(norm_file_key(frec.path), ())
         if any(id(a) in embed_set for a in file_atoms):
             try:
-                key = cache_key_for_path(Path(frec.path), root)
+                key = cache_key_for_path(Path(frec.path), root, expand_user)
             except OSError:
                 continue
-            map_cache.put(key, CachedFileEntry(atoms_to_dicts(file_atoms)))
+            map_cache.put(key, CachedFileEntry(atoms_to_dicts(list(file_atoms))))
 
 
-def _validate_and_log(ruleset: RulesetMap) -> None:
-    """Validate atoms, log findings, raise on errors."""
-    findings = validate_atoms(ruleset.atoms)
+def _validate_and_log(atoms: tuple[Atom, ...]) -> None:
+    """Validate `atoms`, log findings, raise on errors."""
+    findings = validate_atoms(atoms)
     for f in findings:
         if f.severity == "error":
             logger.error("Map validation: [%s] L%d: %s — %s", f.rule, f.line, f.message, f.text)
@@ -193,7 +205,7 @@ def _validate_and_log(ruleset: RulesetMap) -> None:
         )
 
 
-def _element_label(path: Path, root: Path | None = None) -> str:
+def _element_label(tables: AgentSurfaceTables, path: Path, root: Path | None = None) -> str:
     """Coarsen a file's classify tag to its harness-element group for progress.
 
     `classify_file` returns finer tags (`skills:<name>`, `agents:<stem>`,
@@ -202,11 +214,11 @@ def _element_label(path: Path, root: Path | None = None) -> str:
     instruction file reads `main`, not `nested`, on the absolute paths discovery
     actually yields.
     """
-    return classify_file(str(path), root=root).split(":", 1)[0]
+    return classify_file(tables, str(path), root=root).split(":", 1)[0]
 
 
 def _element_progress_reporter(
-    paths: list[Path], progress: Callable[[str], None] | None, root: Path | None = None
+    run: RunContext, paths: list[Path], progress: Callable[[str], None] | None, root: Path | None = None
 ) -> Callable[[int], None]:
     """Build a per-index reporter that emits ``Mapping <element>: <i>/<n>``.
 
@@ -215,7 +227,8 @@ def _element_progress_reporter(
     """
     if progress is None:
         return lambda _idx: None
-    elements = [_element_label(p, root) for p in paths]
+    tables = agent_surface_tables(run)
+    elements = [_element_label(tables, p, root) for p in paths]
     totals: dict[str, int] = {}
     for element in elements:
         totals[element] = totals.get(element, 0) + 1
@@ -234,6 +247,7 @@ def _classify_all_files(
     root: Path,
     map_cache: MapCache | None,
     registry: dict[str, JsonObject],
+    run: RunContext,
     *,
     segmentation: str = "legacy",
     progress: Callable[[str], None] | None = None,
@@ -248,7 +262,7 @@ def _classify_all_files(
     all_atoms: list[Atom] = []
     atoms_needing_embed: list[Atom] = []
 
-    report_progress = _element_progress_reporter(paths, progress, root)
+    report_progress = _element_progress_reporter(run, paths, progress, root)
 
     for idx, path in enumerate(paths):
         report_progress(idx)
@@ -258,6 +272,7 @@ def _classify_all_files(
                 root,
                 map_cache,
                 registry,
+                run,
                 all_atoms=all_atoms,
                 atoms_needing_embed=atoms_needing_embed,
                 segmentation=segmentation,
@@ -272,18 +287,20 @@ def _classify_one_file(
     root: Path,
     map_cache: MapCache | None,
     registry: dict[str, JsonObject],
+    run: RunContext,
     *,
     all_atoms: list[Atom],
     atoms_needing_embed: list[Atom],
     segmentation: str,
 ) -> FileRecord:
     """Classify one instruction file, appending its atoms to the shared lists."""
-    loading, scope, globs, agent, file_type, activation = _detect_file_activation(path, root, registry)
-    chash = _classify_file(path, map_cache, all_atoms, atoms_needing_embed, root, segmentation=segmentation)
+    loading, scope, globs, agent, file_type, activation = _detect_file_activation(path, root, registry, run)
     description = _parse_frontmatter_description(path) if loading == "on_invocation" else ""
     return FileRecord(
         path=path.as_posix(),
-        content_hash=chash,
+        content_hash=_classify_file(
+            path, map_cache, all_atoms, atoms_needing_embed, root=root, run=run, segmentation=segmentation
+        ),
         loading=loading,
         scope=scope,
         globs=globs,
@@ -297,16 +314,13 @@ def _classify_one_file(
 
 def _embed_and_audit_fresh(
     atoms_needing_embed: list[Atom],
-    all_atoms: list[Atom],
-    file_records: list[FileRecord],
-    map_cache: MapCache | None,
-    root: Path,
     *,
     models: Models,
+    run: RunContext,
     timer: StageTimer,
     structure_aware: bool,
 ) -> None:
-    """Embed the fresh atoms, run the granularity audit, and re-put the cache.
+    """Embed the fresh atoms and run the granularity audit.
 
     Force the lazy ONNX load before the first encode so the model-load cost times
     apart from embed-inference. The audit is skipped under structure-aware mode —
@@ -314,16 +328,14 @@ def _embed_and_audit_fresh(
     """
     if not atoms_needing_embed:
         return
-    _ = models.st
+    embedder = models.st(run)
     timer.mark("load")
-    _embed_atoms_deduped(atoms_needing_embed, models.st)
+    _embed_atoms_deduped(atoms_needing_embed, embedder)
     if not structure_aware:
-        audit_over_merged(atoms_needing_embed, models.st)
-    if map_cache is not None:
-        _update_cache_after_embedding(map_cache, all_atoms, atoms_needing_embed, file_records, root)
+        audit_over_merged(atoms_needing_embed, embedder)
 
 
-def _open_map_cache(cache_dir: Path | None, segmentation: str) -> MapCache | None:
+def _open_map_cache(cache_dir: Path | None, segmentation: str, run: RunContext) -> MapCache | None:
     """Open the incremental map cache keyed to the current classification-model
     fingerprint, or None.
 
@@ -332,28 +344,29 @@ def _open_map_cache(cache_dir: Path | None, segmentation: str) -> MapCache | Non
     """
     if cache_dir is None:
         return None
-    charge_id = multislot_fingerprint()
-    map_cache = MapCache(cache_dir, segmentation=segmentation, charge=charge_id)
+    charge_id = multislot_fingerprint(run.home().cache_dir)
+    map_cache = MapCache(cache_dir, run, segmentation=segmentation, charge=charge_id)
     map_cache.load()
     return map_cache
 
 
-def _fill_missing_embeddings(all_atoms: list[Atom], models: Models) -> None:
+def _fill_missing_embeddings(all_atoms: list[Atom], models: Models, run: RunContext) -> None:
     """Ensure ALL atoms have embeddings (cached atoms may lack them)."""
     unembedded = [a for a in all_atoms if a.embedding_int8 is None]
     if unembedded:
-        _embed_atoms_deduped(unembedded, models.st)
+        _embed_atoms_deduped(unembedded, models.st(run))
 
 
-def _charge_applier() -> Callable[[list[Atom], Models], list[Atom]] | None:
-    """Return the per-file charge function, or None when the bundled classification models are absent."""
-    return apply_multislot if multislot_available() else None
+def _charge_applier(cache_dir: Path) -> Callable[[list[Atom], Models, RunContext], list[Atom]] | None:
+    """Return the per-file charge function, or None when the classification models in `cache_dir` are absent."""
+    return apply_multislot if multislot_available(cache_dir) else None
 
 
 def _apply_charge_stage(
     all_atoms: list[Atom],
     atoms_needing_embed: list[Atom],
     models: Models,
+    run: RunContext,
     progress: Callable[[str], None] | None = None,
 ) -> tuple[list[Atom], list[Atom]]:
     """Charge classification — classifies each atom's charge, replacing the tokenize-time
@@ -368,7 +381,7 @@ def _apply_charge_stage(
     All fresh files go through one batched call; ``progress`` receives a live
     ``done/total`` counter.
     """
-    if _charge_applier() is None:
+    if _charge_applier(run.home().cache_dir) is None:
         return all_atoms, atoms_needing_embed
     groups = _group_by_file(all_atoms)
     fresh_ids = {id(a) for a in atoms_needing_embed}
@@ -379,7 +392,7 @@ def _apply_charge_stage(
         if progress is not None:
             progress(f"Analyzing instructions: {done}/{count}")
 
-    rebuilt_fresh = apply_multislot_groups(fresh_lists, models, _report) if any(fresh_lists) else []
+    rebuilt_fresh = apply_multislot_groups(fresh_lists, models, run, _report) if any(fresh_lists) else []
     remap = dict(zip(fresh_positions, rebuilt_fresh, strict=True))
 
     return _splice_rebuilt(groups, remap)
@@ -412,7 +425,9 @@ def _group_by_file(atoms: list[Atom]) -> list[tuple[str, list[Atom]]]:
     return groups
 
 
-def _topic_split_if_enabled(all_atoms: list[Atom], models: Models, *, structure_aware: bool) -> tuple[list[Atom], int]:
+def _topic_split_if_enabled(
+    all_atoms: list[Atom], models: Models, run: RunContext, *, structure_aware: bool
+) -> tuple[list[Atom], int]:
     """Boundary-aware topic split, unless structure-aware mode is on.
 
     Over-merged atoms (flagged by the granularity audit, from cache or fresh) split
@@ -423,8 +438,8 @@ def _topic_split_if_enabled(all_atoms: list[Atom], models: Models, *, structure_
 
     Guarded on `over_merged`: `split_over_merged_atoms` is itself a no-op when no
     atom is flagged (every atom's clause list comes out empty, so `fresh` stays
-    empty and its own encoder call never fires) — but `models.st` is a lazy
-    ONNX-loading property, and passing it as this call's second positional
+    empty and its own encoder call never fires) — but `models.st(run)` is a lazy
+    ONNX load, and passing its result as this call's second positional
     argument forces that load at the call site regardless. Skipping the call
     entirely when nothing is flagged keeps a fully warm map from ever touching
     the embedder.
@@ -435,26 +450,28 @@ def _topic_split_if_enabled(all_atoms: list[Atom], models: Models, *, structure_
         return all_atoms, 0
     return split_over_merged_atoms(
         all_atoms,
-        models.st,
+        models.st(run),
+        run.home().cache_dir,
         recharge=lambda _: None,
     )
 
 
 def _embed_file_descriptions_if_any(
-    file_records: list[FileRecord], models: Models, map_cache: MapCache | None, root: Path
+    file_records: list[FileRecord], models: Models, run: RunContext, map_cache: MapCache | None, root: Path
 ) -> None:
     """Embed the on_invocation file descriptions that did not come back from the per-file cache.
 
-    The embedder (`models.st`, a lazy ONNX-loading property) is handed over as a callable, so
+    The embedder (`models.st(run)`, a lazy ONNX load) is handed over as a callable, so
     a map whose descriptions all came from the cache, or that has none, never touches it.
     What is embedded here is stored with the file's cache entry for the next run.
     """
-    embedded = _embed_file_descriptions(file_records, lambda: models.st)
+    embedded = _embed_file_descriptions(file_records, lambda: models.st(run))
     if map_cache is not None:
         map_cache.store_description_embeddings(embedded, root)
 
 
 def _classify_charge_embed_dispatch(
+    run: RunContext,
     paths: list[Path],
     root: Path,
     cache_dir: Path | None,
@@ -474,12 +491,13 @@ def _classify_charge_embed_dispatch(
     # Derived here and in map_ruleset from the same `segmentation`; kept local
     # rather than passed to hold the dispatch under the pylint arg-count baseline.
     structure_aware = segmentation == SEGMENTATION_STRUCTURE_AWARE
-    map_cache = _open_map_cache(cache_dir, segmentation)
+    map_cache = _open_map_cache(cache_dir, segmentation, run)
     file_records, all_atoms, atoms_needing_embed = _classify_all_files(
         paths,
         root,
         map_cache,
-        load_registry(),
+        load_registry(run),
+        run,
         segmentation=segmentation,
         progress=progress,
     )
@@ -489,18 +507,13 @@ def _classify_charge_embed_dispatch(
 
     had_fresh = bool(atoms_needing_embed)
     if atoms_needing_embed:
-        all_atoms, atoms_needing_embed = _apply_charge_stage(all_atoms, atoms_needing_embed, models, progress)
-    _embed_and_audit_fresh(
-        atoms_needing_embed,
-        all_atoms,
-        file_records,
-        map_cache,
-        root,
-        models=models,
-        timer=timer,
-        structure_aware=structure_aware,
-    )
-    _embed_file_descriptions_if_any(file_records, models, map_cache, root)
+        all_atoms, atoms_needing_embed = _apply_charge_stage(all_atoms, atoms_needing_embed, models, run, progress)
+    _embed_and_audit_fresh(atoms_needing_embed, models=models, run=run, timer=timer, structure_aware=structure_aware)
+    if atoms_needing_embed and map_cache is not None:
+        _update_cache_after_embedding(
+            map_cache, all_atoms, atoms_needing_embed, file_records, root=root, expand_user=run.expand_user
+        )
+    _embed_file_descriptions_if_any(file_records, models, run, map_cache, root)
     # Fire the completion flash only after BOTH charge and the (silent) embed finish,
     # so the label never claims "done" while the embed step is still running.
     if had_fresh and progress is not None:
@@ -509,11 +522,12 @@ def _classify_charge_embed_dispatch(
     if map_cache is not None:
         map_cache.enforce_cap()
         map_cache.save()
-    _fill_missing_embeddings(all_atoms, models)
+    _fill_missing_embeddings(all_atoms, models, run)
     return file_records, all_atoms
 
 
 def map_ruleset(
+    run: RunContext,
     paths: list[Path],
     *,
     models: Models,
@@ -539,7 +553,7 @@ def map_ruleset(
     The classification-model fingerprint folds into the cache identity too, so
     cached atoms never cross model versions.
     """
-    if not multislot_available():
+    if not multislot_available(run.home().cache_dir):
         raise RuntimeError("the reporails model is not complete on disk; fetch it by running `ails check` online")
     timer = _get_stage_timer()
     structure_aware = segmentation == SEGMENTATION_STRUCTURE_AWARE
@@ -551,15 +565,15 @@ def map_ruleset(
     # per-file cache. The result is order-stable, so it does not
     # depend on how the file list was split.
     file_records, all_atoms = _classify_charge_embed_dispatch(
-        paths, root, cache_dir, models, segmentation=segmentation, timer=timer, progress=progress
+        run, paths, root, cache_dir, models, segmentation=segmentation, timer=timer, progress=progress
     )
 
-    all_atoms, n_split = _topic_split_if_enabled(all_atoms, models, structure_aware=structure_aware)
+    all_atoms, n_split = _topic_split_if_enabled(all_atoms, models, run, structure_aware=structure_aware)
     timer.mark("embed")
 
-    ruleset = build_ruleset_map(file_records, all_atoms)
+    ruleset = build_ruleset_map(file_records, all_atoms, run.now())
     if n_split:
         logger.info("Granularity: split %d over-merged atoms at clause boundaries", n_split)
-    _validate_and_log(ruleset)
+    _validate_and_log(ruleset.atoms)
 
     return ruleset

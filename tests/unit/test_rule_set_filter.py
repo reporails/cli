@@ -98,8 +98,8 @@ def test_a_disabled_rule_drops_the_formatting_client_checks(tmp_path, check):
     inp = _inputs(root, client_findings=[_finding(FORMATTING_RULE, check_id=check)])
 
     assert assemble_result(RunContext(), inp).findings == ()
-    assert lint_request_local(inp)[0] == []
-    assert reported_local_findings(inp) == ()
+    assert lint_request_local(RunContext(), inp)[0] == []
+    assert reported_local_findings(RunContext(), inp) == ()
 
 
 @pytest.mark.unit
@@ -187,7 +187,7 @@ def test_the_reported_local_findings_agree_with_the_assembled_result(tmp_path):
         client_findings=[_finding(FORMATTING_RULE, check_id="bold"), _finding("ambiguous_charge")],
     )
 
-    assert [(f.rule, f.line) for f in reported_local_findings(inp)] == [
+    assert [(f.rule, f.line) for f in reported_local_findings(RunContext(), inp)] == [
         (f.rule, f.line) for f in assemble_result(RunContext(), inp).findings
     ]
 
@@ -208,8 +208,8 @@ def test_a_directive_names_the_rule_id_or_its_slug(tmp_path, name, silences):
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 def test_rule_aliases_are_the_id_the_slug_and_the_short_token():
-    assert {"CORE:S:0039", "heading_instruction", "heading-as-instruction"} <= rule_aliases("CORE:S:0039")
-    assert rule_aliases("ambiguous_charge") == {"ambiguous_charge"}
+    assert {"CORE:S:0039", "heading_instruction", "heading-as-instruction"} <= rule_aliases(RunContext(), "CORE:S:0039")
+    assert rule_aliases(RunContext(), "ambiguous_charge") == {"ambiguous_charge"}
 
 
 def _exclude_per_agent(use_agent_configs, excludes: dict[str, list[str]]) -> None:

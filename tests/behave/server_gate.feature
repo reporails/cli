@@ -34,7 +34,7 @@ Feature: The server is asked for a verdict before any local work starts
     And the stdout is a json error "server_refused" saying "ails login"
     When I invoke "ails check -f github" against the service
     Then the run exits 1
-    And the stdout is one "::error::" line saying "ails login"
+    And the stdout is a "::error::" line saying "ails login" then the json error "server_refused"
 
   @e2e @regression
   Scenario: A rejected credential is told to sign in again
@@ -53,6 +53,23 @@ Feature: The server is asked for a verdict before any local work starts
     When I invoke "ails check" against the service
     Then the run exits 0
     And the service was asked for the handshake and the run went on to its local result
+
+  @e2e @regression @requires_model
+  Scenario: A diagnosis reply with no report is a server error the GitHub Action fails on
+    Given a service that accepts the caller but answers the diagnosis with an empty body
+    And a git project with a lone CLAUDE.md
+    When I invoke "ails check -f github" against the service
+    Then the last stdout line carries the server error "malformed_response"
+    And the GitHub Action reads that line as server-unavailable with the reason "malformed_response"
+
+  @e2e @regression
+  Scenario: An offline run reaches the GitHub Action as offline and skips the min-score gate
+    Given a service that accepts the caller
+    And a git project with a lone CLAUDE.md
+    When with AILS_OFFLINE set to "1" I invoke "ails check -f github" against the service
+    Then the last stdout line carries the server error "offline_requested"
+    And the GitHub Action reads that line as an offline run with no reason
+    And the min-score gate of 5 skips that run with the offline warning
 
   @e2e @regression
   Scenario: A mistyped path is reported before the service is asked

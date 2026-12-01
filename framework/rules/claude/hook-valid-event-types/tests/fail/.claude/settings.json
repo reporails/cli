@@ -1,1 +1,8 @@
-# Instruction file content
+{
+  "hooks": {
+    "PreTooluse": [{ "type": "command", "command": "echo pre" }],
+    "PostToolUse": [{ "type": "command", "command": "echo post" }],
+    "SessionStart": [{ "type": "command", "command": "echo start" }],
+    "Stop": [{ "type": "command", "command": "./cleanup.sh" }]
+  }
+}

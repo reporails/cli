@@ -27,7 +27,11 @@ def test_modular_file_count_judges_the_whole_project(dev_rules_dir: Path, tmp_pa
     hits = [
         f.rule
         for f in run_m_probes_over_pairs(
-            RunContext(), tmp_path, pairs, scoped=False, exclusions=load_run_exclusions(RunContext(), tmp_path)
+            RunContext(),
+            tmp_path,
+            pairs,
+            scoped=False,
+            exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
         )
     ]
     assert hits.count("CORE:S:0010") == 0
@@ -43,7 +47,11 @@ def test_single_file_project_reports_modular_once(dev_rules_dir: Path, tmp_path:
     hits = [
         f.rule
         for f in run_m_probes_over_pairs(
-            RunContext(), tmp_path, pairs, scoped=False, exclusions=load_run_exclusions(RunContext(), tmp_path)
+            RunContext(),
+            tmp_path,
+            pairs,
+            scoped=False,
+            exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
         )
     ]
     assert hits.count("CORE:S:0010") == 1
@@ -62,7 +70,11 @@ def test_total_size_limit_sums_every_agents_files(dev_rules_dir: Path, tmp_path:
     hits = [
         f.rule
         for f in run_m_probes_over_pairs(
-            RunContext(), tmp_path, pairs, scoped=False, exclusions=load_run_exclusions(RunContext(), tmp_path)
+            RunContext(),
+            tmp_path,
+            pairs,
+            scoped=False,
+            exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
         )
     ]
     assert hits.count("CORE:E:0001") == 1
@@ -76,7 +88,8 @@ def test_identical_local_findings_are_reported_once() -> None:
     from reporails_cli.core.platform.runtime.merger import _merge_local_findings
 
     finding = LocalFinding(file="a.md", line=1, severity="warning", rule="CORE:S:0010", message="m", check_id="c")
-    items, count = _merge_local_findings([finding, finding], set(), "local", lambda p: p)
+    anchors = RunContext().home().anchors(Path("/proj"))
+    items, count = _merge_local_findings([finding, finding], set(), "local", anchors)
     assert count == 1
     assert len(items) == 1
 
@@ -98,7 +111,11 @@ def test_a_size_finding_an_agent_s_rule_replaces_is_reported_once(dev_rules_dir:
     hits = [
         (f.rule, Path(f.file).name)
         for f in run_m_probes_over_pairs(
-            RunContext(), tmp_path, pairs, scoped=False, exclusions=load_run_exclusions(RunContext(), tmp_path)
+            RunContext(),
+            tmp_path,
+            pairs,
+            scoped=False,
+            exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
         )
     ]
     assert ("CODEX:E:0001", "AGENTS.md") in hits
@@ -116,7 +133,11 @@ def test_a_core_size_finding_still_covers_files_no_agent_rule_replaces(dev_rules
     hits = [
         (f.rule, Path(f.file).name)
         for f in run_m_probes_over_pairs(
-            RunContext(), tmp_path, pairs, scoped=False, exclusions=load_run_exclusions(RunContext(), tmp_path)
+            RunContext(),
+            tmp_path,
+            pairs,
+            scoped=False,
+            exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
         )
     ]
     assert [h for h in hits if h[0] == "CORE:E:0001"] == [("CORE:E:0001", "CLAUDE.md")]
@@ -131,7 +152,11 @@ def test_not_a_git_repository_is_reported_once_across_agents(dev_rules_dir: Path
     hits = [
         f.rule
         for f in run_m_probes_over_pairs(
-            RunContext(), tmp_path, pairs, scoped=scoped, exclusions=load_run_exclusions(RunContext(), tmp_path)
+            RunContext(),
+            tmp_path,
+            pairs,
+            scoped=scoped,
+            exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
         )
     ]
     assert hits.count("CORE:G:0001") == 1
@@ -150,7 +175,7 @@ def test_not_a_git_repository_is_kept_on_a_targeted_single_agent_run(dev_rules_d
             tmp_path,
             [("claude", [only])],
             scoped=True,
-            exclusions=load_run_exclusions(RunContext(), tmp_path),
+            exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
         )
     ]
     assert hits.count("CORE:G:0001") == 1
