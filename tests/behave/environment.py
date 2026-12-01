@@ -29,6 +29,12 @@ from support import (
 
 from reporails_cli.core.mapper.model_manifest import get_models_path, models_present
 from reporails_cli.core.platform.config.run_context import RunContext
+from tests.suite_env import GIT_LOCATION_VARS
+
+# Set at import, before any step runs `git`: a scenario's project is its own repository, never the
+# one a git hook ran this suite for.
+for _name in GIT_LOCATION_VARS:
+    os.environ.pop(_name, None)
 
 
 def before_all(context) -> None:

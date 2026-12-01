@@ -25,7 +25,18 @@ SUITE_DEFAULTS = {
 # The shared CLI console fixes its width from `COLUMNS` when it is built at import, before a test's
 # `CliRunner(env={"COLUMNS": ...})` applies. An ambient width would wrap asserted output, so none is
 # inherited and the runner's value is the only one the console sees.
-DROPPED_VARS = ("COLUMNS",)
+# A git hook exports the repository it runs for; a test's `git init` or `git config` under it would
+# write into that repository instead of the test's own project. No test inherits one.
+GIT_LOCATION_VARS = (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_COMMON_DIR",
+    "GIT_PREFIX",
+)
+DROPPED_VARS = ("COLUMNS", *GIT_LOCATION_VARS)
 
 
 def suite_env(base: Mapping[str, str], *, drop_ci: bool = True) -> dict[str, str]:
