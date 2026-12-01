@@ -12,10 +12,9 @@ from reporails_cli.core.classify.generic_type import classify_named_unlisted
 from reporails_cli.core.discovery.exclusions import no_exclusions, with_named
 from reporails_cli.core.heal.apply import heal_remap
 from reporails_cli.core.platform.config.run_context import RunContext
+from tests.content_trigger import TRIGGER_PROMPT as _PROMPT
 from tests.fake_daemon import FakeDaemonTransport
 from tests.fake_models import no_models
-
-_PROMPT = "# Review notes\n\nRun `uv run pytest` and read the output before every commit.\n"
 
 
 def _project(tmp_path: Path) -> tuple[Path, dict[str, Path]]:

@@ -3,24 +3,21 @@ capability-or-folder words, unknown capabilities and the JSON format version."""
 
 from __future__ import annotations
 
-import re
 from functools import cache
 from pathlib import Path
 
 from behave import given, then, when  # type: ignore[import-untyped]
 from support import build_project, document, run_ails, run_mcp_validate, write_claude
 
+from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.rules.registry import load_rules
+from tests.content_trigger import CONTENT_RULE as _TRIGGER_RULE
+from tests.content_trigger import DEAD_LINK_PROMPT as _DEAD_LINK_PROMPT
+from tests.content_trigger import TRIGGER_PROMPT as _PROMPT
+
 _PROSE = "# Review\n\nAlways review the code carefully before you approve a change.\n"
 _CLAUDE = "# Project\n\n- Always run the tests before you commit.\n"
 _PNG = b"\x89PNG\r\n\x1a\n"
-# A named prompt with exactly one deliberate trigger: a sentence holding two instructions, which only the content
-# stage (the rules that read the mapped sentences of a file) reports as `CORE:C:0058`. It carries no link, no hedge
-# and no instruction in its heading, so no other producer puts the file in the JSON `files` map.
-_TRIGGER_RULE = "CORE:C:0058"
-_PROMPT = "# Review notes\n\nRun `uv run pytest` and read the output before every commit.\n"
-# The same prompt with a link to a file that does not exist: the link finding is what a run that checks links reports,
-# so a scenario about the link check names `CORE:S:0056`, never "the file is in the `files` map".
-_DEAD_LINK_PROMPT = _PROMPT + "\nSee [the notes](notes.md).\n"
 _PATH_SCOPED_RULES = ("CLAUDE:S:0012", "CORE:S:0038", "CORE:S:0026")
 
 
@@ -186,22 +183,17 @@ def step_exit_code(context, code):
     assert context.result.returncode == code, (context.result.returncode, _output(context))
 
 
-_RULES_FOLDER = Path(__file__).resolve().parents[3] / "framework" / "rules"
-
-
 @cache
 def _content_stage_rules() -> frozenset[str]:
-    """The ids of the bundled rules whose checks are content queries: the rules that read the mapped sentences of a
+    """The ids of the loaded rules with a content-query check: the rules that read the mapped sentences of a
     file, so a finding of one proves the content stage ran on that file."""
-    ids = set()
-    for checks in _RULES_FOLDER.glob("*/*/checks.yml"):
-        if "type: content_query" not in checks.read_text(encoding="utf-8"):
-            continue
-        found = re.search(r"^id: (\S+)$", (checks.parent / "rule.md").read_text(encoding="utf-8"), re.MULTILINE)
-        assert found, f"{checks.parent / 'rule.md'} carries no id"
-        ids.add(found.group(1))
-    assert ids, f"no content-query rule found under {_RULES_FOLDER}"
-    return frozenset(ids)
+    ids = frozenset(
+        rule_id
+        for rule_id, rule in load_rules(RunContext()).items()
+        if any(check.type == "content_query" for check in rule.checks)
+    )
+    assert ids, "no loaded rule carries a content_query check"
+    return ids
 
 
 def _rules_of(context, name, wanted):

@@ -15,16 +15,14 @@ import pytest
 from typer.testing import CliRunner
 
 from reporails_cli.interfaces.cli.main import app
+from tests.content_trigger import CONTENT_RULE, DEAD_LINK_PROMPT
 
 runner = CliRunner()
 
 MAIN_FILE = "# Project\n\nRun `uv run pytest tests/` before every commit.\n"
 # One deliberate content trigger: a sentence holding two instructions, which only the content stage (the rules that
 # read the mapped sentences of a file) reports as `CORE:C:0058`. The dead link is what the link check would report.
-CONTENT_RULE = "CORE:C:0058"
-PROMPT = (
-    "# Review notes\n\nRun `uv run pytest` and read the output before every commit.\n\nSee [the notes](notes.md).\n"
-)
+PROMPT = DEAD_LINK_PROMPT
 STYLE = "# Style\n\nUse four spaces for indentation in `src/`.\n"
 PATH_RULES = {"CLAUDE:S:0012", "CORE:S:0038", "CURSOR:S:0001", "CORE:S:0026"}
 

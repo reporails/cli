@@ -22,6 +22,7 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.pipeline import NamedPaths
 from reporails_cli.interfaces.cli.main import app
 from reporails_cli.interfaces.mcp import server
+from tests.content_trigger import CONTENT_RULE, TRIGGER_PROMPT
 from tests.fake_models import no_models
 
 runner = CliRunner()
@@ -30,9 +31,6 @@ COPILOT = ".github/copilot-instructions.md"
 PROMPT = "prompts/review.md"
 LINK = "docs/copy.md"
 OTHER_AGENT = ("not_evaluated", "other_agent", "copilot")
-# The one deliberate trigger of `PROMPT`: a sentence holding two instructions. Only the content stage, the rules that
-# read the mapped sentences of a file, reports it, so a prompt carrying it was checked by that stage.
-CONTENT_RULE = "CORE:C:0058"
 
 
 @pytest.fixture
@@ -53,9 +51,7 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (root / COPILOT).write_text(
         "# Copilot\n\nRun `npm test` before each commit.\n\nSee [guide](docs/missing-guide.md).\n", encoding="utf-8"
     )
-    (root / PROMPT).write_text(
-        "# Review notes\n\nRun `uv run pytest` and read the output before every commit.\n", encoding="utf-8"
-    )
+    (root / PROMPT).write_text(TRIGGER_PROMPT, encoding="utf-8")
     (root / "notes.txt").write_text("NEVER edit files under `dist/`.\n", encoding="utf-8")
     monkeypatch.chdir(root)
     return root

@@ -228,6 +228,8 @@ def _api_users() -> Iterator[dict]:
     """The record of who uses the api this suite started, held under a lock: `{"started": bool, "pids": [...]}`.
 
     The pids are the live behave processes using the api, so a parallel run stops it once, after its last user.
+    Every read drops the pids of dead processes and keeps `started`: a run killed before its release leaves the flag
+    set with no live user, and the next run that releases stops the api it started.
     """
     import fcntl
 
@@ -238,7 +240,6 @@ def _api_users() -> Iterator[dict]:
         except (OSError, ValueError):
             state = {"started": False, "pids": []}
         state["pids"] = [pid for pid in state["pids"] if _process_alive(pid)]
-        state["started"] = bool(state["started"] and state["pids"])
         yield state
         _API_STATE.write_text(json.dumps(state), encoding="utf-8")
 
@@ -279,8 +280,9 @@ def release_local_api() -> None:
     with _api_users() as state:
         state["pids"] = [pid for pid in state["pids"] if pid != os.getpid()]
         api = api_repo()
-        if state["started"] and not state["pids"] and api is not None:
-            _poe(api, "api_stop")
+        if state["started"] and not state["pids"]:
+            if api is not None and local_api_answers():
+                _poe(api, "api_stop")
             state["started"] = False
 
 
@@ -368,7 +370,7 @@ def run_all_formats(
 STAND_IN_RULE = "CORE:C:0042"
 STAND_IN_MESSAGE = "Stand-in server finding: this line comes from the test service, not from the product."
 
-# The path the cli posts its diagnose request to: the Worker's namespace, or the direct api's in dev mode.
+# The path the cli posts its diagnose request to: the server's namespace, or the dev server's in dev mode.
 _DIAGNOSE_PATHS = ("/v1/diagnose", "/diagnose")
 
 
