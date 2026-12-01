@@ -54,7 +54,7 @@ Feature: The server is asked for a verdict before any local work starts
     Then the run exits 0
     And the service was asked for the handshake and the run went on to its local result
 
-  @e2e @regression
+  @e2e @regression @requires_model
   Scenario: A diagnosis reply with no report is a server error the GitHub Action fails on
     Given a service that accepts the caller but answers the diagnosis with an empty body
     And a git project with a lone CLAUDE.md
