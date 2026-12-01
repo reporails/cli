@@ -432,3 +432,96 @@ def test_without_a_cache_every_module_runs_its_whole_covering_set(
     assert first == [[_ONLY_A, _SHARED], [_ONLY_A]]
     assert second == [[_ONLY_B, _SHARED], [_ONLY_B]]
     assert list(tmp_path.iterdir()) == []
+
+
+# --- replaying a recorded sample against a reduced test set ----------------------------------------------
+
+
+def _probe_calc(
+    root: Path, monkeypatch: pytest.MonkeyPatch, max_mutants: int, ran: list[list[str]] | None = None, **extra: Any
+) -> dict[str, Any]:
+    """probe_module over calc.py with a fake runner that kills nothing; `ran` collects every id list run."""
+    monkeypatch.chdir(root)
+    monkeypatch.setattr(proof_report, "SRC_PREFIX", f"src/{_PKG}")
+
+    def fake_run_tier(tier: str, ids: list[str], settings: Any, timeout: int) -> dict[str, Any]:
+        if ran is not None:
+            ran.append(list(ids))
+        return {"verdict": "survived", "failed": [], "seconds": 0}
+
+    monkeypatch.setattr(proof_report, "run_tier", fake_run_tier)
+    log = extra.pop("log", lambda line: None)
+    settings = proof_report.Settings(("unit",), max_mutants, 1, 1, 0, log, **extra)
+    cover = {"pytest": {str(n): [_BOUNDARY, _SMALL] for n in range(1, 5)}}
+    return proof_report.probe_module("calc.py", cover, settings, {})  # type: ignore[no-any-return]
+
+
+def _keys(entry: dict[str, Any]) -> list[dict[str, Any]]:
+    return [m["key"] for m in entry["mutants"]]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_keys_recorded_by_one_run_replay_the_same_mutants(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _project(tmp_path)
+    sampled = _probe_calc(tmp_path, monkeypatch, 2)
+    keys = _keys(sampled)
+    replayed = _probe_calc(tmp_path, monkeypatch, 1, mutants_from={"calc.py": keys})
+    assert len(keys) == 2
+    assert _keys(replayed) == keys
+    assert [m["operator"] for m in replayed["mutants"]] == [m["operator"] for m in sampled["mutants"]]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_run_without_the_replay_flags_samples_as_before(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _project(tmp_path)
+    entry = _probe_calc(tmp_path, monkeypatch, 3)
+    sites = proof_report.probe.mutation_sites((tmp_path / _CALC).read_text(encoding="utf-8"))
+    expected = [proof_report.site_key(s) for s in proof_report.sample_sites(sites, 3)]
+    assert expected
+    assert _keys(entry) == expected
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_key_matching_no_site_refuses_before_any_mutation_and_is_named(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(proof_report, "SRC_PREFIX", f"src/{_PKG}")
+    (tmp_path / "map.json").write_text("{}", encoding="utf-8")
+    stale = {"line": 99, "col": 4, "operator": "swap", "replacement": ">>>"}
+    (tmp_path / "keys.json").write_text(json.dumps({"calc.py": [stale]}), encoding="utf-8")
+    argv = ["run", "--modules", "calc.py", "--tiers", "unit", "--test-map", "map.json", "--out", "r.json"]
+    code = proof_report.main([*argv, "--mutants-from", "keys.json"])
+    err = capsys.readouterr().err
+    assert code != 0
+    assert "calc.py" in err
+    assert ">>>" in err
+    assert not (tmp_path / "r.json").exists()
+    assert (tmp_path / _CALC).read_text(encoding="utf-8") == _FILES[_CALC]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_excluded_tests_never_reach_the_runner_and_unknown_ids_are_dropped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _project(tmp_path)
+    ran: list[list[str]] = []
+    logged: list[str] = []
+    _probe_calc(
+        tmp_path,
+        monkeypatch,
+        2,
+        ran,
+        exclude=frozenset({_SMALL}),
+        known=frozenset({_BOUNDARY, _SMALL}),
+        log=logged.append,
+    )
+    reached = {i for ids in ran for i in ids}
+    assert ran
+    assert reached == {_BOUNDARY}
+    assert any(_SMALL in line for line in logged)

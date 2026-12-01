@@ -4,7 +4,8 @@
     uv run python scripts/proof_report.py run --modules <a.py,b.py|guarantees> --max-mutants N \\
         --test-map <pytest map> --scenario-map <behave map> --out tests/proof/report.json \\
         [--tiers unit,integration,behave] [--log <file>] [--resume] [--timeout S] \\
-        [--confirm-kills N] [--max-covering K] [--behave-tags <expr>] [--baseline-cache <file>]
+        [--confirm-kills N] [--max-covering K] [--behave-tags <expr>] [--baseline-cache <file>] \\
+        [--mutants-from <keys.json>] [--exclude-tests <ids.txt>]
     uv run python scripts/proof_report.py render --in tests/proof/report.json --out tests/proof/summary.md
     uv run python scripts/proof_report.py lookup --map <map.json> --module <rel path> --line N
 
@@ -40,6 +41,12 @@ tests, every mutant record) and `tests` (every collected pytest node id and beha
 the mutants it killed, `unproven` when a mutant reached it and it killed none, else `unproven: baseline
 red`, `unproven: not run (capped)` or `unproven: not reached` when it covers no sampled mutant's statement).
 The label comes from the kill list alone. `summary.md` beside it renders the report.
+
+`--mutants-from FILE` replays a recorded sample: FILE maps a module to the `key` of each mutant record
+(`{"line", "col", "operator", "replacement"}`), and the module plans exactly those mutants instead of
+sampling; a key matching no site of the current source stops the run before any mutation, naming it.
+`--exclude-tests FILE` (one pytest node id or behave `feature:line` per line) drops those ids, and any
+covering id the collected tree no longer holds (logged), from every covering set and the baseline.
 
 The probe mutates files in place and `ails` is an editable install of the tree it runs from, so the
 tool refuses to run in the main working tree: run it from a dedicated worktree.
@@ -163,6 +170,63 @@ def sample_sites(sites: list[Any], cap: int) -> list[Any]:
     return sorted(chosen, key=lambda s: (s.row, s.col, s.operator, s.new))
 
 
+def site_key(site: Any) -> dict[str, Any]:
+    """The identity of a planted mutant inside its module, as its record carries it."""
+    return {
+        "line": site.row,
+        "col": site.col,
+        "operator": site.operator,
+        "replacement": site.new.strip()[:_ORIGINAL_CAP],
+    }
+
+
+def _key_tuple(key: dict[str, Any]) -> tuple[Any, ...]:
+    return (key.get("line"), key.get("col"), key.get("operator"), key.get("replacement"))
+
+
+def select_sites(sites: list[Any], keys: list[dict[str, Any]]) -> tuple[list[Any], list[dict[str, Any]]]:
+    """`(the sites matching `keys`, in sample order; the keys no site matches)`."""
+    wanted = {_key_tuple(k) for k in keys}
+    chosen = [s for s in sites if _key_tuple(site_key(s)) in wanted]
+    found = {_key_tuple(site_key(s)) for s in chosen}
+    return (
+        sorted(chosen, key=lambda s: (s.row, s.col, s.operator, s.new)),
+        [k for k in keys if _key_tuple(k) not in found],
+    )
+
+
+def load_mutant_keys(path: Path, modules: list[str]) -> tuple[dict[str, list[dict[str, Any]]], str | None]:
+    """The `{module: [key]}` mapping in `path`, or a refusal message (unreadable, or a module without keys)."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return {}, f"cannot read --mutants-from {path}: {exc}"
+    if not isinstance(data, dict) or not all(
+        isinstance(v, list) and all(isinstance(k, dict) for k in v) for v in data.values()
+    ):
+        return {}, f"--mutants-from {path} must map each module to a list of mutant keys"
+    absent = [m for m in modules if m not in data]
+    if absent:
+        return {}, f"--mutants-from {path} has no keys for module(s): {', '.join(absent)}"
+    return data, None
+
+
+def missing_keys(mutants_from: dict[str, list[dict[str, Any]]], modules: list[str]) -> list[str]:
+    """`module key` lines for every recorded key no site of that module's current source matches."""
+    out: list[str] = []
+    for rel in modules:
+        source = (Path(SRC_PREFIX) / rel).read_text()
+        _, lost = select_sites(probe.mutation_sites(source), mutants_from[rel])
+        out += [f"{rel} {json.dumps(k, sort_keys=True)}" for k in lost]
+    return out
+
+
+def read_id_list(path: Path) -> frozenset[str]:
+    """The ids in a newline list (blank lines and `#` comments skipped)."""
+    lines = (ln.strip() for ln in path.read_text(encoding="utf-8").splitlines())
+    return frozenset(ln for ln in lines if ln and not ln.startswith("#"))
+
+
 # --- running the covering tests ------------------------------------------------------------------
 
 
@@ -260,7 +324,13 @@ class Settings:
         behave_tags: str | None = None,
         baseline_cache: Path | None = None,
         fingerprint: str = "",
+        mutants_from: dict[str, list[dict[str, Any]]] | None = None,
+        exclude: frozenset[str] = frozenset(),
+        known: frozenset[str] | None = None,
     ) -> None:
+        self.mutants_from = mutants_from
+        self.exclude = exclude
+        self.known = known
         self.baseline_cache = baseline_cache
         self.fingerprint = fingerprint
         self.tiers = tiers
@@ -299,6 +369,21 @@ def _tier_cover_ids(tier: str, cover: dict[str, dict[str, list[str]]]) -> list[s
 def _drop_ids(cover: dict[str, dict[str, list[str]]], tier: str, dropped: set[str]) -> None:
     kind = "behave" if tier == "behave" else "pytest"
     cover[kind] = {line: [i for i in ids if i not in dropped] for line, ids in cover.get(kind, {}).items()}
+
+
+def _prune_cover(cover: dict[str, dict[str, list[str]]], settings: Settings, rel: str) -> None:
+    """Drop the excluded ids, and the ids the collected tree no longer holds, from every covering set."""
+    if not settings.exclude and settings.known is None:
+        return
+    gone: set[str] = set()
+    for kind, per_line in cover.items():
+        for ids in per_line.values():
+            gone.update(
+                i for i in ids if i in settings.exclude or (settings.known is not None and i not in settings.known)
+            )
+        cover[kind] = {line: [i for i in ids if i not in gone] for line, ids in per_line.items()}
+    if gone:
+        settings.log(f"{rel} dropped {len(gone)} excluded or no longer collected id(s): " + ", ".join(sorted(gone)[:5]))
 
 
 def code_fingerprint() -> str:
@@ -457,6 +542,7 @@ def probe_mutant(
         "operator": site.operator,
         "original": site.old[:_ORIGINAL_CAP],
         "replacement": site.new.strip()[:_ORIGINAL_CAP],
+        "key": site_key(site),
         "killed_by": {t: [] for t in settings.tiers},
         "flaky_by": {t: [] for t in settings.tiers},
         "tiers": {},
@@ -542,6 +628,7 @@ def probe_module(
     started = time.monotonic()
     path = Path(SRC_PREFIX) / rel
     original = path.read_text()
+    _prune_cover(cover, settings, rel)
     red, failure = baseline_check(settings.tiers, cover, settings)
     for tier, ids in red.items():
         for test_id in ids:
@@ -553,7 +640,10 @@ def probe_module(
         settings.log(f"{rel} SKIPPED {failure}")
         return {"status": "skipped", "reason": failure, "baseline_red": red}
     every = probe.mutation_sites(original)
-    sites = sample_sites(every, settings.max_mutants)
+    if settings.mutants_from is None:
+        sites = sample_sites(every, settings.max_mutants)
+    else:
+        sites, _ = select_sites(every, settings.mutants_from.get(rel, []))
     settings.log(f"{rel} sites={len(every)} sampled={len(sites)}")
     mutants: list[dict[str, Any]] = []
     with probe.restored(path, original):
@@ -759,6 +849,19 @@ def _make_log(path: Path | None) -> Callable[[str], None]:
     return log
 
 
+def _replay_keys(path: Path | None, modules: list[str]) -> tuple[dict[str, list[dict[str, Any]]] | None, str | None]:
+    """The recorded keys of `--mutants-from` (None without the flag), or a refusal naming the keys no site matches."""
+    if path is None:
+        return None, None
+    keys, error = load_mutant_keys(path, modules)
+    if error is not None:
+        return None, error
+    lost = missing_keys(keys, modules)
+    if lost:
+        return None, "recorded mutant keys match no site in the current source:\n  " + "\n  ".join(lost)
+    return keys, None
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     error = main_tree_error(Path.cwd(), MAIN_TREE)
     if error is not None:
@@ -778,6 +881,11 @@ def cmd_run(args: argparse.Namespace) -> int:
     if error is not None:
         return _refuse(error)
 
+    mutants_from, error = _replay_keys(args.mutants_from, modules)
+    if error is not None:
+        return _refuse(error)
+    exclude = read_id_list(args.exclude_tests) if args.exclude_tests is not None else frozenset()
+
     report: dict[str, Any] = {"modules": {}, "tests": {}}
     if args.resume and args.out.is_file():
         report = json.loads(args.out.read_text(encoding="utf-8"))
@@ -789,6 +897,8 @@ def cmd_run(args: argparse.Namespace) -> int:
         universe.update(pytest_universe(args.test_map))
     if needs["behave"]:
         universe.update(behave_universe())
+    known = frozenset(universe) if args.exclude_tests is not None else None
+    universe = {i: t for i, t in universe.items() if i not in exclude}
     report.update(
         {"generated": time.strftime("%Y-%m-%d %H:%M:%S"), "tiers": list(tiers), "max_mutants": args.max_mutants}
     )
@@ -805,6 +915,9 @@ def cmd_run(args: argparse.Namespace) -> int:
         args.behave_tags,
         args.baseline_cache,
         code_fingerprint() if args.baseline_cache is not None else "",
+        mutants_from,
+        exclude,
+        known,
     )
     log(f"proof run: {len(pending)}/{len(modules)} modules, tiers={','.join(tiers)}, max-mutants={args.max_mutants}")
     for index, rel in enumerate(pending, 1):
@@ -867,6 +980,16 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=_MAX_COVERING,
         help="most covering tests/scenarios run per tier per mutant, picked evenly; 0 = all",
+    )
+    run.add_argument(
+        "--mutants-from",
+        type=Path,
+        help="JSON {module: [mutant key]} of a recorded sample; plan exactly those mutants, refuse on a missing key",
+    )
+    run.add_argument(
+        "--exclude-tests",
+        type=Path,
+        help="newline list of pytest node ids / behave scenario ids dropped from every covering set and baseline",
     )
     run.add_argument("--behave-tags", help="behave --tags value for the behave tier, e.g. -api")
     run.set_defaults(func=cmd_run)
