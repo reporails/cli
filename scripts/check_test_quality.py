@@ -1,28 +1,44 @@
 #!/usr/bin/env python3
 """Floor against test bodies that cannot fail, over `tests/**/*.py`.
 
-Four AST rules (a "test body" is a `test_*` function or one decorated with behave
+AST rules (a "test body" is a `test_*` function or one decorated with behave
 `given` / `when` / `then` / `step`):
 
 - `if-guarded-assert`: an `assert` nested inside an `if`/`elif`/`else` (passes when the branch is skipped).
-- `unguarded-all`: `assert all(<comprehension over X>)`, or a `for v in X:` whose body asserts, with no
-  earlier assert in the same function that mentions X (an empty X passes vacuously).
-- `bare-skip`: a `pytest.skip(...)` call inside a test body (hides a broken prerequisite).
+- `loop-guarded-assert`: an `assert` under a `while`, or in the `else` of a `for` (may never run).
+- `try-guarded-assert`: an `assert` in a `try`'s `except`/`else`/`finally` (an assert in the plain `try:` body is fine).
+- `match-guarded-assert`: an `assert` inside a `match` `case`.
+- `unguarded-all`: `assert all(<comprehension | map(...) | filter(...) | X>)`, or a `for v in X:` whose body
+  asserts, where X is a Name, Attribute, Subscript or Call, with no earlier assert in the same function that
+  proves X non-empty (an empty X passes vacuously). Only a truthiness assert of X (`assert X`) or a `len(X)`
+  assert (`assert len(X)`, `len(X) > 0`, `len(X) >= 1`, `len(X) == 3`, ...) proves non-empty; `assert X is not None`
+  does not. A Call result cannot be proven, so a Call target is always reported: bind it to a name and assert
+  that. Non-empty literal tuples/lists/sets, `range(<constants>)`, and iterables built from a loop variable
+  (`for g in f.items`, which no earlier assert can name) are exempt.
+- `bare-skip`: a `pytest.skip(...)` call inside a test body (hides a broken prerequisite), through
+  `pytest`, any `import pytest as <alias>`, or `from pytest import skip [as <alias>]`.
 - `contaminated-fixture`: a module/class-level UPPER_CASE string constant holding a relative markdown
-  link, in a file whose path does not contain `link` (the link finding satisfies a loose assertion).
+  link, in a file whose path does not contain `link` (the link finding satisfies a loose assertion). The
+  constant is evaluated statically: literals, other module-level string constants, `+`, `%`, f-strings,
+  `.format`, `.join`, `.strip()` family, `textwrap.dedent(...)` and `inspect.cleandoc(...)`; a part that is not
+  statically known counts as empty.
 
 Shrink-only baseline `tests/test_quality_baseline.json` maps `<relpath>::<rule>` to a count. A default run
 exits 1 when a key is new or a count grew; `--update-baseline` records shrinkage and refuses growth;
-`--seed` writes the first baseline from the current tree (one time only).
+`--seed` writes the first baseline from the current tree (one time only);
+`--reseed-for-rule-change --reason TEXT` rewrites the baseline from the current tree after a rule was
+extended (counts may grow), printing the old and new totals per rule.
 """
 
 from __future__ import annotations
 
 import argparse
 import ast
+import inspect
 import json
 import re
 import sys
+import textwrap
 from collections.abc import Sequence
 from pathlib import Path
 from typing import NamedTuple
@@ -35,6 +51,12 @@ CONSTANT_NAME = re.compile(r"^_?[A-Z][A-Z0-9_]*$")
 RELATIVE_LINK = re.compile(r"\]\((?!https?://|#)[^)\s]+\)")
 
 FuncNode = ast.FunctionDef | ast.AsyncFunctionDef
+Hit = tuple[int, str, str]
+_TRY_NODES = (ast.Try, getattr(ast, "TryStar", ast.Try))
+_FOR_NODES = (ast.For, ast.AsyncFor)
+_ITERABLE_NODES = (ast.Name, ast.Attribute, ast.Subscript, ast.Call)
+_COMPREHENSIONS = (ast.GeneratorExp, ast.ListComp, ast.SetComp)
+_FLIPPED = {ast.Gt: ast.Lt, ast.GtE: ast.LtE, ast.Lt: ast.Gt, ast.LtE: ast.GtE, ast.Eq: ast.Eq, ast.NotEq: ast.NotEq}
 
 
 class Violation(NamedTuple):
@@ -59,99 +81,283 @@ def _is_test_body(node: ast.AST) -> bool:
     return node.name.startswith("test_") or any(_decorator_name(d) in BEHAVE_DECORATORS for d in node.decorator_list)
 
 
-def _has_all_call(node: ast.AST) -> bool:
-    return any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "all" for n in ast.walk(node))
+def _call_name(call: ast.Call) -> str:
+    return call.func.id if isinstance(call.func, ast.Name) else ""
 
 
-def _is_ref(node: ast.AST) -> bool:
-    return isinstance(node, (ast.Name, ast.Attribute))
+# --- branch-guarded asserts -------------------------------------------------------------------------
 
 
-def _mentions(expr: ast.AST, ref: ast.AST) -> bool:
-    key = ast.dump(ref)
-    return any(ast.dump(n) == key for n in ast.walk(expr) if _is_ref(n))
+def _branch_guarded(func: FuncNode) -> list[Hit]:
+    """Asserts under an `if`, loop `else`/`while`, `try` handler/`else`/`finally`, or `match` case."""
+    found: dict[int, tuple[str, str]] = {}
 
-
-def _guarded_before(asserts: list[ast.Assert], ref: ast.AST, line: int) -> bool:
-    return any(a.lineno < line and not _has_all_call(a.test) and _mentions(a, ref) for a in asserts)
-
-
-def _if_guarded(func: FuncNode) -> list[tuple[int, str]]:
-    found: dict[int, str] = {}
-    for node in ast.walk(func):
-        if isinstance(node, ast.If):
-            for sub in ast.walk(node):
+    def collect(nodes: Sequence[ast.AST], rule: str, message: str) -> None:
+        for top in nodes:
+            for sub in ast.walk(top):
                 if isinstance(sub, ast.Assert):
-                    found[sub.lineno] = "assert inside an if/else branch passes when the branch is skipped"
-    return sorted(found.items())
+                    found.setdefault(sub.lineno, (rule, message))
+
+    for node in ast.walk(func):  # breadth-first: the outermost guard names the line
+        if isinstance(node, ast.If):
+            msg = "assert inside an if/else branch passes when the branch is skipped"
+            collect([*node.body, *node.orelse], "if-guarded-assert", msg)
+        elif isinstance(node, ast.While):
+            msg = "assert under a while loop passes when the loop never runs"
+            collect([*node.body, *node.orelse], "loop-guarded-assert", msg)
+        elif isinstance(node, _FOR_NODES):
+            collect(node.orelse, "loop-guarded-assert", "assert in a for-else passes when the else is skipped")
+        elif isinstance(node, _TRY_NODES):
+            msg = "assert in a try's except/else/finally passes when that branch is skipped"
+            collect([*node.handlers, *node.orelse, *node.finalbody], "try-guarded-assert", msg)
+        elif isinstance(node, ast.Match):
+            collect(node.cases, "match-guarded-assert", "assert inside a match case passes when the case is skipped")
+    return [(line, rule, msg) for line, (rule, msg) in sorted(found.items())]
 
 
-def _all_over_unguarded(node: ast.Assert, asserts: list[ast.Assert]) -> list[tuple[int, str]]:
-    found: list[tuple[int, str]] = []
+# --- vacuous all() / loops ---------------------------------------------------------------------------
+
+
+def _len_of(node: ast.AST, key: str) -> bool:
+    return (
+        isinstance(node, ast.Call)
+        and _call_name(node) == "len"
+        and len(node.args) == 1
+        and ast.dump(node.args[0]) == key
+    )
+
+
+def _int_value(node: ast.AST) -> int | None:
+    if isinstance(node, ast.Constant) and isinstance(node.value, int) and not isinstance(node.value, bool):
+        return node.value
+    return None
+
+
+def _len_compare_proves(compare: ast.Compare, key: str) -> bool:
+    left, op, right = compare.left, type(compare.ops[0]), compare.comparators[0]
+    if _len_of(right, key):
+        left, right, op = right, left, _FLIPPED.get(op, op)
+    if not _len_of(left, key):
+        return False
+    n = _int_value(right)
+    if n is None:
+        return False
+    return (op is ast.Gt and n >= 0) or (op in (ast.GtE, ast.Eq) and n >= 1) or (op is ast.NotEq and n == 0)
+
+
+def _equals_nonempty_literal(compare: ast.Compare, key: str) -> bool:
+    if not isinstance(compare.ops[0], ast.Eq):
+        return False
+    sides = (compare.left, compare.comparators[0])
+    for this, other in (sides, sides[::-1]):
+        if ast.dump(this) == key and isinstance(other, (ast.List, ast.Tuple, ast.Set, ast.Dict)):
+            return bool(other.keys if isinstance(other, ast.Dict) else other.elts)
+    return False
+
+
+def _proves_nonempty(test: ast.expr, key: str) -> bool:
+    """True when asserting `test` proves the expression dumped as `key` is non-empty."""
+    if ast.dump(test) == key or _len_of(test, key):
+        return True
+    if isinstance(test, ast.BoolOp) and isinstance(test.op, ast.And):
+        return any(_proves_nonempty(v, key) for v in test.values)
+    if isinstance(test, ast.Compare) and len(test.ops) == 1:
+        return _len_compare_proves(test, key) or _equals_nonempty_literal(test, key)
+    return False
+
+
+def _guarded_before(asserts: list[ast.Assert], expr: ast.expr, line: int) -> bool:
+    if isinstance(expr, ast.Call):
+        return False
+    key = ast.dump(expr)
+    return any(a.lineno < line and _proves_nonempty(a.test, key) for a in asserts)
+
+
+def _loop_vars(func: FuncNode) -> set[str]:
+    targets = [n.target for n in ast.walk(func) if isinstance(n, (*_FOR_NODES, ast.comprehension))]
+    return {n.id for t in targets for n in ast.walk(t) if isinstance(n, ast.Name)}
+
+
+def _is_constant_range(expr: ast.expr) -> bool:
+    if not (isinstance(expr, ast.Call) and _call_name(expr) == "range" and expr.args):
+        return False
+    ints = [_int_value(a) for a in expr.args]
+    return None not in ints and len(range(*ints)) > 0  # type: ignore[arg-type]
+
+
+def _needs_guard(expr: ast.expr, loop_vars: set[str]) -> bool:
+    if isinstance(expr, (ast.List, ast.Tuple, ast.Set)) and expr.elts:
+        return False
+    if not isinstance(expr, _ITERABLE_NODES):
+        return False
+    if any(isinstance(n, ast.Name) and n.id in loop_vars for n in ast.walk(expr)):
+        return False
+    return not _is_constant_range(expr)
+
+
+def _all_iterables(arg: ast.expr) -> list[ast.expr]:
+    if isinstance(arg, _COMPREHENSIONS):
+        return [g.iter for g in arg.generators]
+    if isinstance(arg, ast.Call) and _call_name(arg) in ("map", "filter"):
+        return list(arg.args[1:])
+    return [arg]
+
+
+def _describe(expr: ast.expr) -> str:
+    text = ast.unparse(expr)
+    if isinstance(expr, ast.Call):
+        return f"call result `{text}` (bind it to a name and assert that non-empty first)"
+    return f"`{text}`"
+
+
+def _all_over_unguarded(node: ast.Assert, asserts: list[ast.Assert], loop_vars: set[str]) -> list[Hit]:
+    found: list[Hit] = []
     for call in (n for n in ast.walk(node.test) if isinstance(n, ast.Call)):
-        if not (isinstance(call.func, ast.Name) and call.func.id == "all" and call.args):
+        if _call_name(call) != "all" or not call.args:
             continue
-        arg = call.args[0]
-        gens = arg.generators if isinstance(arg, (ast.GeneratorExp, ast.ListComp, ast.SetComp)) else []
         found.extend(
-            (node.lineno, f"assert all(...) over `{ast.unparse(gen.iter)}` with no earlier non-empty assert")
-            for gen in gens
-            if _is_ref(gen.iter) and not _guarded_before(asserts, gen.iter, node.lineno)
+            (node.lineno, "unguarded-all", f"assert all(...) over {_describe(it)} with no earlier non-empty assert")
+            for it in _all_iterables(call.args[0])
+            if _needs_guard(it, loop_vars) and not _guarded_before(asserts, it, node.lineno)
         )
     return found
 
 
-def _unguarded_all(func: FuncNode) -> list[tuple[int, str]]:
+def _unguarded_all(func: FuncNode) -> list[Hit]:
     asserts = [n for n in ast.walk(func) if isinstance(n, ast.Assert)]
-    found: list[tuple[int, str]] = []
+    loop_vars = _loop_vars(func)
+    found: list[Hit] = []
     for node in ast.walk(func):
         if isinstance(node, ast.Assert):
-            found.extend(_all_over_unguarded(node, asserts))
-        elif isinstance(node, ast.For) and _is_ref(node.iter):
+            found.extend(_all_over_unguarded(node, asserts, loop_vars))
+        elif isinstance(node, _FOR_NODES) and _needs_guard(node.iter, loop_vars):
             asserts_inside = any(isinstance(n, ast.Assert) for stmt in node.body for n in ast.walk(stmt))
             if asserts_inside and not _guarded_before(asserts, node.iter, node.lineno):
-                found.append(
-                    (node.lineno, f"assert in a loop over `{ast.unparse(node.iter)}` with no earlier non-empty assert")
-                )
+                msg = f"assert in a loop over {_describe(node.iter)} with no earlier non-empty assert"
+                found.append((node.lineno, "unguarded-all", msg))
     return found
 
 
-def _bare_skip(func: FuncNode) -> list[tuple[int, str]]:
+# --- bare skip ----------------------------------------------------------------------------------------
+
+
+def _pytest_names(tree: ast.Module) -> tuple[set[str], set[str]]:
+    """Return (names bound to the pytest module, names bound to pytest's skip function)."""
+    modules, skips = {"pytest"}, set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            modules.update(a.asname or a.name for a in node.names if a.name == "pytest")
+        elif isinstance(node, ast.ImportFrom) and node.module == "pytest":
+            skips.update(a.asname or a.name for a in node.names if a.name == "skip")
+    return modules, skips
+
+
+def _is_skip_call(n: ast.AST, modules: set[str], skips: set[str]) -> bool:
+    if not isinstance(n, ast.Call):
+        return False
+    func = n.func
+    if isinstance(func, ast.Name):
+        return func.id in skips
+    return (
+        isinstance(func, ast.Attribute)
+        and func.attr == "skip"
+        and isinstance(func.value, ast.Name)
+        and func.value.id in modules
+    )
+
+
+def _bare_skip(func: FuncNode, modules: set[str], skips: set[str]) -> list[Hit]:
     return [
-        (n.lineno, "pytest.skip inside a test body hides a broken prerequisite")
+        (n.lineno, "bare-skip", "pytest.skip inside a test body hides a broken prerequisite")
         for stmt in func.body
         for n in ast.walk(stmt)
-        if isinstance(n, ast.Call)
-        and isinstance(n.func, ast.Attribute)
-        and n.func.attr == "skip"
-        and isinstance(n.func.value, ast.Name)
-        and n.func.value.id == "pytest"
+        if _is_skip_call(n, modules, skips)
     ]
 
 
-def _constants(body: list[ast.stmt]) -> list[ast.Assign | ast.AnnAssign]:
-    out: list[ast.Assign | ast.AnnAssign] = []
+# --- contaminated fixtures ----------------------------------------------------------------------------
+
+
+def _part(node: ast.expr, env: dict[str, str]) -> str:
+    return _eval_str(node, env) or ""
+
+
+def _eval_call(node: ast.Call, env: dict[str, str]) -> str | None:
+    func = node.func
+    name = func.attr if isinstance(func, ast.Attribute) else _call_name(node)
+    if name in ("dedent", "cleandoc") and len(node.args) == 1:
+        text = _eval_str(node.args[0], env)
+        return None if text is None else (textwrap.dedent(text) if name == "dedent" else inspect.cleandoc(text))
+    if not isinstance(func, ast.Attribute):
+        return None
+    base = _eval_str(func.value, env)
+    if base is None:
+        return None
+    if name in ("strip", "lstrip", "rstrip") and not node.args:
+        return getattr(base, name)()
+    if name == "join" and len(node.args) == 1 and isinstance(node.args[0], (ast.List, ast.Tuple)):
+        return base.join(_part(e, env) for e in node.args[0].elts)
+    if name == "format":
+        args = [_part(a, env) for a in node.args]
+        kwargs = {k.arg: _part(k.value, env) for k in node.keywords if k.arg}
+        try:
+            return base.format(*args, **kwargs)
+        except (IndexError, KeyError, ValueError):
+            return base
+    return None
+
+
+def _eval_str(node: ast.expr, env: dict[str, str]) -> str | None:
+    """Statically evaluate a string expression; unknown parts of a composite count as empty."""
+    if isinstance(node, ast.Constant):
+        return node.value if isinstance(node.value, str) else None
+    if isinstance(node, ast.Name):
+        return env.get(node.id)
+    if isinstance(node, ast.JoinedStr):
+        return "".join(
+            v.value if isinstance(v, ast.Constant) else _part(v.value, env)
+            for v in node.values
+            if isinstance(v, (ast.Constant, ast.FormattedValue))
+        )
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left, right = _eval_str(node.left, env), _eval_str(node.right, env)
+        return None if left is None and right is None else (left or "") + (right or "")
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mod):
+        template = _eval_str(node.left, env)
+        parts = node.right.elts if isinstance(node.right, ast.Tuple) else [node.right]
+        try:
+            return None if template is None else template % tuple(_part(p, env) for p in parts)
+        except (TypeError, ValueError):
+            return template
+    if isinstance(node, ast.Call):
+        return _eval_call(node, env)
+    return None
+
+
+def _scan_constants(body: list[ast.stmt], env: dict[str, str], out: list[tuple[int, str, str]]) -> None:
     for stmt in body:
-        if isinstance(stmt, (ast.Assign, ast.AnnAssign)):
-            out.append(stmt)
-        elif isinstance(stmt, ast.ClassDef):
-            out.extend(_constants(stmt.body))
-    return out
+        if isinstance(stmt, ast.ClassDef):
+            _scan_constants(stmt.body, dict(env), out)
+        elif isinstance(stmt, (ast.Assign, ast.AnnAssign)) and stmt.value is not None:
+            targets = stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target]
+            names = [t.id for t in targets if isinstance(t, ast.Name)]
+            text = _eval_str(stmt.value, env) if names else None
+            if text is None:
+                continue
+            env.update(dict.fromkeys(names, text))
+            if any(CONSTANT_NAME.match(n) for n in names) and RELATIVE_LINK.search(text):
+                out.append((stmt.lineno, names[0], text))
 
 
 def _contaminated(tree: ast.Module, rel: str) -> list[tuple[int, str]]:
     if "link" in rel:
         return []
-    found: list[tuple[int, str]] = []
-    for stmt in _constants(tree.body):
-        targets = stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target]
-        names = [t.id for t in targets if isinstance(t, ast.Name)]
-        value = stmt.value
-        if not (names and isinstance(value, ast.Constant) and isinstance(value.value, str)):
-            continue
-        if any(CONSTANT_NAME.match(n) for n in names) and RELATIVE_LINK.search(value.value):
-            found.append((stmt.lineno, f"fixture constant `{names[0]}` carries a relative markdown link"))
-    return found
+    found: list[tuple[int, str, str]] = []
+    _scan_constants(tree.body, {}, found)
+    return [(line, f"fixture constant `{name}` carries a relative markdown link") for line, name, _ in found]
+
+
+# --- driver -----------------------------------------------------------------------------------------
 
 
 def audit_file(path: Path, root: Path) -> list[Violation]:
@@ -161,16 +367,13 @@ def audit_file(path: Path, root: Path) -> list[Violation]:
         tree = ast.parse(path.read_text(encoding="utf-8"))
     except (SyntaxError, UnicodeDecodeError):
         return []
+    modules, skips = _pytest_names(tree)
     out = [Violation(rel, line, "contaminated-fixture", msg) for line, msg in _contaminated(tree, rel)]
     for func in ast.walk(tree):
         if not isinstance(func, (ast.FunctionDef, ast.AsyncFunctionDef)) or not _is_test_body(func):
             continue
-        for rule, hits in (
-            ("if-guarded-assert", _if_guarded(func)),
-            ("unguarded-all", _unguarded_all(func)),
-            ("bare-skip", _bare_skip(func)),
-        ):
-            out.extend(Violation(rel, line, rule, msg) for line, msg in hits)
+        hits = [*_branch_guarded(func), *_unguarded_all(func), *_bare_skip(func, modules, skips)]
+        out.extend(Violation(rel, line, rule, msg) for line, rule, msg in hits)
     return sorted(out)
 
 
@@ -211,18 +414,46 @@ def _report(items: list[Violation]) -> None:
         print(f"{v.path}:{v.line} {v.rule} {v.message}")
 
 
+def _per_rule(counts: dict[str, int]) -> dict[str, int]:
+    totals: dict[str, int] = {}
+    for key, n in counts.items():
+        rule = key.rsplit("::", 1)[-1]
+        totals[rule] = totals.get(rule, 0) + n
+    return totals
+
+
+def _reseed(baseline: Path, counts: dict[str, int], reason: str) -> int:
+    old, new = _per_rule(_load(baseline)), _per_rule(counts)
+    print(f"check_test_quality: reseed for rule change: {reason}")
+    for rule in sorted(set(old) | set(new)):
+        print(f"  {rule}: {old.get(rule, 0)} -> {new.get(rule, 0)}")
+    print(f"  total: {sum(old.values())} -> {sum(new.values())}")
+    _write(baseline, counts)
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Reject test bodies that cannot fail (shrink-only baseline).")
     parser.add_argument("--root", type=Path, default=ROOT, help="repository root holding tests/")
     parser.add_argument("--baseline", type=Path, default=None, help=f"baseline file (default tests/{BASELINE_NAME})")
     parser.add_argument("--update-baseline", action="store_true", help="record shrinkage; refuses growth")
     parser.add_argument("--seed", action="store_true", help="one-time: write the first baseline from the current tree")
+    parser.add_argument(
+        "--reseed-for-rule-change", action="store_true", help="rewrite the baseline after a rule was extended"
+    )
+    parser.add_argument("--reason", default="", help="why the baseline is reseeded (required with the reseed flag)")
     args = parser.parse_args(argv)
     root: Path = args.root.resolve()
     baseline: Path = args.baseline or root / "tests" / BASELINE_NAME
 
     violations = check(root)
     counts = _counts(violations)
+
+    if args.reseed_for_rule_change:
+        if not args.reason.strip():
+            print("check_test_quality: --reseed-for-rule-change requires --reason")
+            return 1
+        return _reseed(baseline, counts, args.reason.strip())
 
     if args.seed:
         if baseline.exists():

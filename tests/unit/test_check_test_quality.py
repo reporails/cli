@@ -120,6 +120,240 @@ def test_contaminated_fixture_allowed_in_link_file(tmp_path):
     assert _rules(tmp_path, "test_dead_link.py", source) == []
 
 
+# (shape id, planted violation, expected rule, clean twin)
+BRANCH_SHAPES = [
+    (
+        "while",
+        "def test_a(x):\n    while x:\n        assert x == 1\n        break\n",
+        "loop-guarded-assert",
+        "def test_a(x):\n    assert x == 1\n",
+    ),
+    (
+        "for-else",
+        "def test_a(xs):\n    for x in [1]:\n        pass\n    else:\n        assert xs\n",
+        "loop-guarded-assert",
+        "def test_a(xs):\n    for x in [1]:\n        pass\n    assert xs\n",
+    ),
+    (
+        "match-case",
+        "def test_a(x):\n    match x:\n        case 1:\n            assert x == 1\n",
+        "match-guarded-assert",
+        "def test_a(x):\n    assert x == 1\n",
+    ),
+    (
+        "try-else",
+        "def test_a(x):\n    try:\n        y = int(x)\n    except ValueError:\n        y = 0\n    else:\n        assert y\n",  # noqa: E501
+        "try-guarded-assert",
+        "def test_a(x):\n    try:\n        y = int(x)\n        assert y\n    except ValueError:\n        y = 0\n",
+    ),
+    (
+        "try-except",
+        "def test_a(x):\n    try:\n        y = int(x)\n    except ValueError:\n        assert x == 'a'\n",
+        "try-guarded-assert",
+        "def test_a(x):\n    try:\n        y = int(x)\n        assert y\n    finally:\n        x = 0\n",
+    ),
+    (
+        "try-finally",
+        "def test_a(x):\n    try:\n        y = int(x)\n    finally:\n        assert x\n",
+        "try-guarded-assert",
+        "def test_a(x):\n    try:\n        y = int(x)\n        assert y\n    finally:\n        x = 0\n",
+    ),
+    (
+        "if-statement-vs-conditional-expression",
+        "def test_a(x):\n    if x:\n        assert x\n",
+        "if-guarded-assert",
+        "def test_a(x):\n    assert (x if x else 1)\n",
+    ),
+]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+@pytest.mark.parametrize(
+    ("source", "rule"), [(b, r) for _, b, r, _ in BRANCH_SHAPES], ids=[s[0] for s in BRANCH_SHAPES]
+)
+def test_branch_guarded_shape_is_reported(tmp_path, source, rule):
+    assert _rules(tmp_path, "test_a.py", source) == [rule]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+@pytest.mark.parametrize("source", [c for _, _, _, c in BRANCH_SHAPES], ids=[s[0] for s in BRANCH_SHAPES])
+def test_branch_guarded_clean_twin_passes(tmp_path, source):
+    assert _rules(tmp_path, "test_a.py", source) == []
+
+
+ALL_SHAPES = [
+    (
+        "loop-over-subscript",
+        "def test_a(data):\n    for f in data['findings']:\n        assert f\n",
+        "def test_a(data):\n    assert len(data['findings']) > 0\n    for f in data['findings']:\n        assert f\n",
+    ),
+    (
+        "loop-over-call",
+        "def test_a(items):\n    for f in sorted(items):\n        assert f\n",
+        "def test_a(items):\n    ordered = sorted(items)\n    assert ordered\n    for f in ordered:\n        assert f\n",  # noqa: E501
+    ),
+    (
+        "loop-over-method-call",
+        "def test_a(d):\n    for f in d.values():\n        assert f\n",
+        "def test_a(d):\n    vals = d.values()\n    assert len(vals) >= 1\n    for f in vals:\n        assert f\n",
+    ),
+    (
+        "all-map",
+        "def test_a(items):\n    assert all(map(bool, items))\n",
+        "def test_a(items):\n    assert items\n    assert all(map(bool, items))\n",
+    ),
+    (
+        "all-comprehension-over-subscript",
+        "def test_a(data):\n    assert all(f for f in data['findings'])\n",
+        "def test_a(data):\n    assert data['findings']\n    assert all(f for f in data['findings'])\n",
+    ),
+    (
+        "all-comprehension-over-call",
+        "def test_a(items):\n    assert all(f for f in sorted(items))\n",
+        "def test_a(items):\n    assert all(f for f in (1, 2))\n",
+    ),
+    (
+        "weak-guard-is-not-none",
+        "def test_a(items):\n    assert items is not None\n    assert all(i > 0 for i in items)\n",
+        "def test_a(items):\n    assert items == [1, 2]\n    assert all(i > 0 for i in items)\n",
+    ),
+    (
+        "weak-guard-len-zero-bound",
+        "def test_a(items):\n    assert len(items) >= 0\n    for i in items:\n        assert i\n",
+        "def test_a(items):\n    assert 0 < len(items)\n    for i in items:\n        assert i\n",
+    ),
+]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+@pytest.mark.parametrize("source", [b for _, b, _ in ALL_SHAPES], ids=[s[0] for s in ALL_SHAPES])
+def test_unguarded_all_shape_is_reported(tmp_path, source):
+    assert _rules(tmp_path, "test_a.py", source) == ["unguarded-all"]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+@pytest.mark.parametrize("source", [c for _, _, c in ALL_SHAPES], ids=[s[0] for s in ALL_SHAPES])
+def test_unguarded_all_shape_clean_twin_passes(tmp_path, source):
+    assert _rules(tmp_path, "test_a.py", source) == []
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_unguarded_call_stays_reported_even_with_an_assert_on_the_same_call(tmp_path):
+    source = "def test_a(items):\n    assert sorted(items)\n    for f in sorted(items):\n        assert f\n"
+    assert _rules(tmp_path, "test_a.py", source) == ["unguarded-all"]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_loop_over_a_loop_variable_is_exempt(tmp_path):
+    source = (
+        "def test_a(groups):\n"
+        "    assert groups\n"
+        "    for g in groups:\n"
+        "        for f in g.items:\n"
+        "            assert f\n"
+    )
+    assert _rules(tmp_path, "test_a.py", source) == []
+
+
+SKIP_SHAPES = [
+    (
+        "from-import",
+        "from pytest import skip\n\n\ndef test_a(x):\n    skip('later')\n    assert x\n",
+        "from pytest import mark\n\n\n@mark.skip(reason='later')\ndef test_a(x):\n    assert x\n",
+    ),
+    (
+        "from-import-alias",
+        "from pytest import skip as bail\n\n\ndef test_a(x):\n    bail('later')\n    assert x\n",
+        "def skip(why):\n    return why\n\n\ndef test_a(x):\n    skip('later')\n    assert x\n",
+    ),
+    (
+        "module-alias",
+        "import pytest as pt\n\n\ndef test_a(x):\n    pt.skip('later')\n    assert x\n",
+        "import pytest as pt\n\n\n@pt.mark.skip(reason='later')\ndef test_a(x):\n    assert x\n",
+    ),
+]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+@pytest.mark.parametrize("source", [b for _, b, _ in SKIP_SHAPES], ids=[s[0] for s in SKIP_SHAPES])
+def test_bare_skip_shape_is_reported(tmp_path, source):
+    assert _rules(tmp_path, "test_a.py", source) == ["bare-skip"]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+@pytest.mark.parametrize("source", [c for _, _, c in SKIP_SHAPES], ids=[s[0] for s in SKIP_SHAPES])
+def test_bare_skip_shape_clean_twin_passes(tmp_path, source):
+    assert _rules(tmp_path, "test_a.py", source) == []
+
+
+FIXTURE_SHAPES = [
+    (
+        "constant-plus",
+        "_BASE = 'intro '\n_PROMPT = _BASE + 'See [notes](notes.md)'\n",
+        "_BASE = 'intro '\n_PROMPT = _BASE + 'See [docs](https://example.com)'\n",
+    ),
+    (
+        "f-string",
+        "_BASE = 'notes.md'\n_PROMPT = f'See [notes]({_BASE})'\n",
+        "_BASE = 'https://example.com'\n_PROMPT = f'See [notes]({_BASE})'\n",
+    ),
+    (
+        "format",
+        "_PROMPT = 'See [notes]({})'.format('notes.md')\n",
+        "_PROMPT = 'See [notes]({})'.format('#top')\n",
+    ),
+    (
+        "dedent",
+        "import textwrap\n\n_PROMPT = textwrap.dedent('''\n    See [notes](notes.md)\n''')\n",
+        "import textwrap\n\n_PROMPT = textwrap.dedent('''\n    See nothing here\n''')\n",
+    ),
+    (
+        "constant-chain",
+        "_a = '[notes](notes.md)'\n_B = _a\n",
+        "_a = 'plain'\n_B = _a\n",
+    ),
+]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+@pytest.mark.parametrize("source", [b for _, b, _ in FIXTURE_SHAPES], ids=[s[0] for s in FIXTURE_SHAPES])
+def test_built_contaminated_fixture_is_reported(tmp_path, source):
+    rules = _rules(tmp_path, "test_a.py", source)
+    assert rules
+    assert set(rules) == {"contaminated-fixture"}
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+@pytest.mark.parametrize("source", [c for _, _, c in FIXTURE_SHAPES], ids=[s[0] for s in FIXTURE_SHAPES])
+def test_built_fixture_clean_twin_passes(tmp_path, source):
+    assert _rules(tmp_path, "test_a.py", source) == []
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_reseed_for_rule_change_requires_a_reason_and_rewrites_with_growth(tmp_path, capsys):
+    module = _load()
+    root = _tree(tmp_path, "test_a.py", "def test_a(x):\n    assert x\n")
+    assert module.main(["--root", str(root), "--seed"]) == 0
+    baseline = root / "tests" / "test_quality_baseline.json"
+    _tree(tmp_path, "test_a.py", "def test_a(x):\n    if x:\n        assert x\n")
+    assert module.main(["--root", str(root), "--reseed-for-rule-change"]) == 1
+    assert json.loads(baseline.read_text(encoding="utf-8")) == {}
+    assert module.main(["--root", str(root), "--reseed-for-rule-change", "--reason", "rule extended"]) == 0
+    assert json.loads(baseline.read_text(encoding="utf-8")) == {"tests/test_a.py::if-guarded-assert": 1}
+    assert "if-guarded-assert: 0 -> 1" in capsys.readouterr().out
+
+
 @pytest.mark.unit
 @pytest.mark.subsys_gates
 def test_baseline_growth_exits_one(tmp_path):
