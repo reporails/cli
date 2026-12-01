@@ -1,0 +1,290 @@
+"""Unit tests for scripts/reset_plan.py (the unit-tier reset: plan, apply, check).
+
+Tiny synthetic reports, pytest maps and test files in a temp folder stand in for a proof run:
+
+- a unit test owned by the module where it runs the most mapped lines;
+- U' (killed by a unit test, by no integration test) and the greedy keep cover: a test that is the
+  only killer of a mutant is kept, a test whose kills a kept test also makes is deleted;
+- unproven and not-reached tests are deleted;
+- apply removes a decorated function, an emptied class and an emptied file, and leaves the rest
+  of each file byte-identical;
+- check exits 1 naming a newly surviving key, 0 when none, 2 when the after report lacks a key.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+_SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
+
+
+def _load(name: str) -> Any:
+    spec = importlib.util.spec_from_file_location(name, _SCRIPTS / f"{name}.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+reset_plan = _load("reset_plan")
+
+_SRC = "src/reporails_cli"
+_A, _B = "a.py", "b.py"
+_T = "tests/unit/test_x.py"
+
+
+def _mutant(module: str, line: int, unit: list[str], integration: list[str] | None = None) -> dict[str, Any]:
+    return {
+        "module": module,
+        "line": line,
+        "col": 4,
+        "operator": "swap",
+        "replacement": f"r{line}",
+        "verdict": "caught" if unit or integration else "survived",
+        "killed_by": {"unit": unit, "integration": integration or []},
+    }
+
+
+def _report(modules: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
+    return {
+        "modules": {
+            m: {
+                "status": "probed",
+                "kill_rate": {"unit": {"killed": 1, "planted": 2}, "integration": {"killed": 0, "planted": 2}},
+                "mutants": mutants,
+            }
+            for m, mutants in modules.items()
+        },
+        "tests": {},
+    }
+
+
+def _write(path: Path, data: Any) -> Path:
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return path
+
+
+def _plan_for(
+    tmp_path: Path, mutants: dict[str, list[dict[str, Any]]], cover: dict[str, dict[str, list[str]]]
+) -> dict[str, Any]:
+    report = _write(tmp_path / "ui.json", _report(mutants))
+    test_map = _write(tmp_path / "map.json", {f"{_SRC}/{m}": per for m, per in cover.items()})
+    out = tmp_path / "plan.json"
+    assert reset_plan.main(["plan", "--ui", str(report), "--test-map", str(test_map), "--out", str(out)]) == 0
+    return json.loads(out.read_text(encoding="utf-8"))
+
+
+def _kept(plan: dict[str, Any], module: str) -> list[str]:
+    return [k["function"] for k in plan["modules"][module]["keep"]]
+
+
+def test_the_only_killer_is_kept(tmp_path: Path) -> None:
+    only, dup1, dup2 = f"{_T}::test_only", f"{_T}::test_dup1", f"{_T}::test_dup2"
+    plan = _plan_for(
+        tmp_path,
+        {_A: [_mutant(_A, 1, [only]), _mutant(_A, 2, [dup1, dup2], ["tests/integration/test_i.py::test_i"])]},
+        {_A: {"1": [only], "2": [dup1, dup2]}},
+    )
+    module = plan["modules"][_A]
+    assert _kept(plan, _A) == [only]
+    assert module["delete"] == [dup1, dup2]
+    assert module["keep"][0]["u_prime"] == [reset_plan.mutant_key(_mutant(_A, 1, [only]))]
+
+
+def test_owner_is_the_module_with_most_mapped_lines(tmp_path: Path) -> None:
+    shared, other = f"{_T}::test_shared", f"{_T}::test_other"
+    plan = _plan_for(
+        tmp_path,
+        {_A: [_mutant(_A, 1, [])], _B: [_mutant(_B, 1, [])]},
+        {_A: {"1": [shared, other]}, _B: {"1": [shared], "2": [shared], "3": [shared]}},
+    )
+    assert plan["modules"][_B]["delete"] == [shared]
+    assert plan["modules"][_A]["delete"] == [other]
+
+
+def test_greedy_cover_prefers_the_test_killing_most(tmp_path: Path) -> None:
+    big, small = f"{_T}::test_big", f"{_T}::test_small"
+    plan = _plan_for(
+        tmp_path,
+        {_A: [_mutant(_A, 1, [big, small]), _mutant(_A, 2, [big])]},
+        {_A: {"1": [big, small], "2": [big]}},
+    )
+    assert _kept(plan, _A) == [big]
+    assert plan["modules"][_A]["delete"] == [small]
+
+
+def test_unproven_and_not_reached_tests_are_deleted(tmp_path: Path) -> None:
+    killer, unproven = f"{_T}::test_killer", f"{_T}::test_unproven"
+    plan = _plan_for(
+        tmp_path,
+        {_A: [_mutant(_A, 1, [killer]), _mutant(_A, 2, [])]},
+        {_A: {"1": [killer], "2": [unproven]}},
+    )
+    assert plan["modules"][_A]["delete"] == [unproven]
+    assert _kept(plan, _A) == [killer]
+
+
+def test_a_parametrized_function_is_kept_when_one_row_kills(tmp_path: Path) -> None:
+    rows = [f"{_T}::test_param[x]", f"{_T}::test_param[y]"]
+    plan = _plan_for(tmp_path, {_A: [_mutant(_A, 1, [rows[1]])]}, {_A: {"1": rows}})
+    assert _kept(plan, _A) == [f"{_T}::test_param"]
+    assert plan["modules"][_A]["delete"] == []
+
+
+def test_only_unit_tests_are_owned(tmp_path: Path) -> None:
+    integration = "tests/integration/test_i.py::test_i"
+    plan = _plan_for(tmp_path, {_A: [_mutant(_A, 1, [])]}, {_A: {"1": [integration, f"{_T}::test_u"]}})
+    assert plan["modules"][_A]["delete"] == [f"{_T}::test_u"]
+
+
+_SOURCE = '''"""Doc."""
+
+import os
+
+import pytest
+
+
+def test_keep() -> None:
+    assert os.sep
+
+
+@pytest.mark.parametrize("x", [1, 2])
+def test_drop(x: int) -> None:
+    assert x
+
+
+class TestAll:
+    def test_one(self) -> None:
+        assert True
+
+    def test_two(self) -> None:
+        assert True
+
+
+class TestPart:
+    def test_gone(self) -> None:
+        assert True
+
+    def test_stay(self) -> None:
+        assert True
+
+
+def test_last() -> None:
+    assert True
+'''
+
+_KEPT_SOURCE = '''"""Doc."""
+
+import os
+
+import pytest
+
+
+def test_keep() -> None:
+    assert os.sep
+
+
+class TestPart:
+    def test_stay(self) -> None:
+        assert True
+'''
+
+
+def _applied_plan(tmp_path: Path, deletes: list[str]) -> Path:
+    plan = {
+        "modules": {
+            _A: {
+                "delete": deletes,
+                "delete_ids": deletes,
+                "keep": [{"function": f"{_T}::test_keep", "ids": [f"{_T}::test_keep"], "u_prime": ["k1"]}],
+                "killed_before": ["k1", "k2"],
+            }
+        }
+    }
+    return _write(tmp_path / "plan.json", plan)
+
+
+def test_apply_removes_functions_classes_and_leaves_the_rest_byte_identical(tmp_path: Path) -> None:
+    target = tmp_path / _T
+    target.parent.mkdir(parents=True)
+    target.write_text(_SOURCE, encoding="utf-8")
+    deletes = [f"{_T}::{n}" for n in ("test_drop", "TestAll::test_one", "TestAll::test_two", "TestPart::test_gone")]
+    deletes.append(f"{_T}::test_last")
+    plan = _applied_plan(tmp_path, deletes)
+    args = ["apply", "--plan", str(plan), "--module", _A, "--root", str(tmp_path), "--no-fix-imports"]
+    assert reset_plan.main(args) == 0
+    assert target.read_text(encoding="utf-8") == _KEPT_SOURCE
+    record = json.loads((tmp_path / "tests/proof/reset/a.json").read_text(encoding="utf-8"))
+    assert record["module"] == _A
+    assert record["deleted"] == deletes
+    assert record["kept"] == [{"function": f"{_T}::test_keep", "u_prime": ["k1"]}]
+    assert record["killed_before"] == ["k1", "k2"]
+    assert reset_plan.main(args) == 0
+    assert target.read_text(encoding="utf-8") == _KEPT_SOURCE
+
+
+def test_apply_deletes_an_emptied_file(tmp_path: Path) -> None:
+    target = tmp_path / "tests/unit/test_gone.py"
+    target.parent.mkdir(parents=True)
+    target.write_text('"""Doc."""\n\nimport os\n\n\ndef test_a() -> None:\n    assert os.sep\n', encoding="utf-8")
+    plan = _applied_plan(tmp_path, ["tests/unit/test_gone.py::test_a"])
+    args = ["apply", "--plan", str(plan), "--module", _A, "--root", str(tmp_path), "--no-fix-imports"]
+    assert reset_plan.main(args) == 0
+    assert not target.exists()
+
+
+def _after(tmp_path: Path, killed: set[int], absent: bool = False) -> Path:
+    mutants = [_mutant(_A, n, [f"{_T}::t"] if n in killed else []) for n in (1, 2)]
+    return _write(tmp_path / "after.json", _report({} if absent else {_A: mutants}))
+
+
+def _check_plan(tmp_path: Path) -> Path:
+    keys = [reset_plan.key_dict(_mutant(_A, n, [])) for n in (1, 2)]
+    plan = {"modules": {_A: {"delete": [], "delete_ids": [], "keep": [], "killed_before": keys}}}
+    return _write(tmp_path / "plan.json", plan)
+
+
+def test_check_names_a_newly_surviving_key(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    args = ["check", "--plan", str(_check_plan(tmp_path)), "--module", _A, "--after", str(_after(tmp_path, {1}))]
+    assert reset_plan.main(args) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result == {"module": _A, "newly_surviving": [reset_plan.mutant_key(_mutant(_A, 2, []))]}
+
+
+def test_check_passes_when_every_key_is_still_killed(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    args = ["check", "--plan", str(_check_plan(tmp_path)), "--module", _A, "--after", str(_after(tmp_path, {1, 2}))]
+    assert reset_plan.main(args) == 0
+    assert json.loads(capsys.readouterr().out) == {"module": _A, "newly_surviving": []}
+
+
+def test_check_refuses_an_after_report_without_the_module(tmp_path: Path) -> None:
+    after = _after(tmp_path, set(), absent=True)
+    args = ["check", "--plan", str(_check_plan(tmp_path)), "--module", _A, "--after", str(after)]
+    assert reset_plan.main(args) == 2
+
+
+def test_check_refuses_an_after_report_missing_a_mutant(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    after = _write(tmp_path / "after.json", _report({_A: [_mutant(_A, 1, [f"{_T}::t"])]}))
+    args = ["check", "--plan", str(_check_plan(tmp_path)), "--module", _A, "--after", str(after)]
+    assert reset_plan.main(args) == 2
+    assert reset_plan.mutant_key(_mutant(_A, 2, [])) in capsys.readouterr().err
+
+
+def test_mutant_key_prefers_the_recorded_key() -> None:
+    record = _mutant(_A, 3, [])
+    recorded = {"line": 9, "col": 1, "operator": "swap", "replacement": "z"}
+    assert reset_plan.mutant_key({**record, "key": recorded}) == reset_plan.canon_key(_A, recorded)
+    assert reset_plan.mutant_key(record) != reset_plan.mutant_key({**record, "key": recorded})
+
+
+def test_plan_writes_killed_before_as_raw_key_dicts(tmp_path: Path) -> None:
+    recorded = {"line": 5, "col": 2, "operator": "swap", "replacement": "q"}
+    plan = _plan_for(tmp_path, {_A: [{**_mutant(_A, 5, [f"{_T}::t"]), "key": recorded}]}, {_A: {"5": [f"{_T}::t"]}})
+    assert plan["modules"][_A]["killed_before"] == [recorded]
