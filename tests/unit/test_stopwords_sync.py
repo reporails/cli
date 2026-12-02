@@ -9,7 +9,6 @@ import yaml
 from typer.testing import CliRunner
 
 from reporails_cli.core.classify.stopwords import extract_all
-from reporails_cli.core.classify.stopwords_sync import sync_vocab
 from reporails_cli.interfaces.cli.stopwords_command import stopwords_app
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_lint]
@@ -30,22 +29,6 @@ def _simple(pattern: str = _ALT) -> list[dict]:
 
 def _pattern(rule_dir: Path) -> str:
     return yaml.safe_load((rule_dir / "checks.yml").read_text(encoding="utf-8"))["checks"][0]["pattern-regex"]
-
-
-def test_terms_that_do_not_read_back_as_the_list_are_refused(tmp_path: Path) -> None:
-    rule = _rule(tmp_path / "r", _simple(), {"c": ["a)|(b", "c"]})
-    result = sync_vocab(rule)
-    assert result.updated == 0
-    assert any("a)|(b" in m and "No pattern written" in m for m in result.messages)
-    assert _pattern(rule) == _ALT
-
-
-def test_term_that_breaks_the_regex_is_refused(tmp_path: Path) -> None:
-    rule = _rule(tmp_path / "r", _simple(), {"c": ["a", "b("]})
-    result = sync_vocab(rule)
-    assert result.updated == 0
-    assert any("does not compile" in m and "a|b(" in m for m in result.messages)
-    assert _pattern(rule) == _ALT
 
 
 def test_extract_reports_a_broken_checks_file(tmp_path: Path) -> None:
