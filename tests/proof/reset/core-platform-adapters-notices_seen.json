@@ -1,0 +1,28 @@
+{
+ "module": "core/platform/adapters/notices_seen.py",
+ "deleted": [
+  "tests/unit/test_notices_seen.py::test_a_promo_shows_on_every_run_at_any_level_and_is_not_recorded",
+  "tests/unit/test_notices_seen.py::test_a_warn_notice_that_is_not_a_promo_shows_every_run",
+  "tests/unit/test_notices_seen.py::test_an_info_that_is_not_a_promo_still_shows_once_a_day_beside_a_promo",
+  "tests/unit/test_notices_seen.py::test_entries_older_than_thirty_days_are_pruned",
+  "tests/unit/test_notices_seen.py::test_info_is_due_once_per_day_then_again_the_next_day",
+  "tests/unit/test_notices_seen.py::test_mixed_batch_keeps_warn_and_drops_a_seen_info",
+  "tests/unit/test_notices_seen.py::test_no_notices_touches_nothing",
+  "tests/unit/test_notices_seen.py::test_unreadable_state_still_shows_the_notice[\"text\"]",
+  "tests/unit/test_notices_seen.py::test_unreadable_state_still_shows_the_notice[[1, 2]]",
+  "tests/unit/test_notices_seen.py::test_unreadable_state_still_shows_the_notice[]",
+  "tests/unit/test_notices_seen.py::test_unreadable_state_still_shows_the_notice[{not json]",
+  "tests/unit/test_notices_seen.py::test_unwritable_state_still_shows_the_notice",
+  "tests/unit/test_notices_seen.py::test_visible_notices_drops_promos_with_the_env_var[1]",
+  "tests/unit/test_notices_seen.py::test_visible_notices_drops_promos_with_the_env_var[YES]",
+  "tests/unit/test_notices_seen.py::test_visible_notices_drops_promos_with_the_env_var[true]",
+  "tests/unit/test_notices_seen.py::test_visible_notices_drops_promos_with_the_flag",
+  "tests/unit/test_notices_seen.py::test_visible_notices_keeps_everything_when_neither_is_set[0]",
+  "tests/unit/test_notices_seen.py::test_visible_notices_keeps_everything_when_neither_is_set[None]",
+  "tests/unit/test_notices_seen.py::test_visible_notices_keeps_everything_when_neither_is_set[]",
+  "tests/unit/test_notices_seen.py::test_visible_notices_keeps_everything_when_neither_is_set[no]",
+  "tests/unit/test_notices_seen.py::test_warn_is_due_every_time_and_never_recorded"
+ ],
+ "kept": [],
+ "killed_before": []
+}
