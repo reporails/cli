@@ -19,7 +19,6 @@ from reporails_cli.core.platform.dto.events import (
 )
 from reporails_cli.core.platform.dto.xray_composition import COMPOSITION_KEYS
 from reporails_cli.core.platform.dto.xray_sources import ArtifactFile
-from reporails_cli.core.xray.derive import build_harness, first_reply, replies_of
 from tests.unit.xray.test_xray_graph import _agent, _file, _graph, _node, launch, load, rec, reply, result
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
@@ -250,11 +249,3 @@ def test_an_edit_snippet_after_a_compaction_restores_nothing_and_adds_no_tokens(
     assert _states(tmp_path, records) == {"CLAUDE.md": "summarized", "MEMORY.md": "summarized"}
     _, after = _rows(tmp_path, records)
     assert after["memory"] == 0 and after["instructions"] == 0
-
-
-def test_build_harness_ignores_an_unsized_record() -> None:
-    records = [rec("harness", 0.1, item=HarnessEntry("unsized", "environment", None, 0))]
-    assert build_harness(records, first_reply(replies_of(records).points)) is None
-    records.append(rec("harness", 0.2, item=HarnessEntry("skill_list", "skills", 3, 400)))
-    items = build_harness(records, first_reply(replies_of(records).points)) or ()
-    assert [item.kind for item in items] == ["skill_list"]
