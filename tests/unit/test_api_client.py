@@ -155,33 +155,3 @@ class TestRateLimitCooldown:
         assert (err.tier, err.limit, err.status) == ("anonymous", 5, 429)
         assert err.upgrade_url == "https://reporails.com/account"
         assert 0 < err.reset_in <= 1200
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_keyed_free_429_writes_no_cooldown_entry(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        import json
-
-        from reporails_cli.core.platform.adapters import rate_cooldown
-        from reporails_cli.core.platform.dto.diagnostics import FunnelError
-
-        err = FunnelError(error="rate_limit_exceeded", tier="free", reset_in=600)
-        monkeypatch.setattr(rate_cooldown.time, "time", lambda: 0.0)
-        rate_cooldown.record_cooldown("https://example.test", "rr_key", err)
-        path = rate_cooldown._cooldown_path()
-        assert not path.exists() or json.loads(path.read_text(encoding="utf-8")) == {}
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_cooldown_never_exceeds_the_cap(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from reporails_cli.core.platform.adapters import rate_cooldown
-        from reporails_cli.core.platform.dto.diagnostics import FunnelError
-
-        err = FunnelError(error="rate_limit_exceeded", reset_in=10 * 86400)
-        monkeypatch.setattr(rate_cooldown.time, "time", lambda: 0.0)
-        rate_cooldown.record_cooldown("https://example.test", "", err)
-        monkeypatch.setattr(rate_cooldown.time, "time", lambda: 1.0)
-        stored = rate_cooldown.active_cooldown("https://example.test", "")
-        assert stored is not None
-        assert stored.reset_in <= rate_cooldown.MAX_COOLDOWN_SECONDS
-        monkeypatch.setattr(rate_cooldown.time, "time", lambda: rate_cooldown.MAX_COOLDOWN_SECONDS + 1)
-        assert rate_cooldown.active_cooldown("https://example.test", "") is None

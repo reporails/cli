@@ -1,0 +1,20 @@
+{
+ "module": "core/platform/adapters/rate_cooldown.py",
+ "deleted": [
+  "tests/unit/test_api_client.py::TestRateLimitCooldown::test_cooldown_never_exceeds_the_cap",
+  "tests/unit/test_api_client.py::TestRateLimitCooldown::test_keyed_free_429_writes_no_cooldown_entry",
+  "tests/unit/test_key_check.py::test_handshake_makes_no_request_inside_a_recorded_cooldown"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_key_check.py::test_a_rate_limited_handshake_reply_opens_the_cooldown",
+   "reason": "cover",
+   "u_prime": [
+    "core/platform/adapters/key_check.py:{\"col\": 4, \"line\": 102, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/platform/adapters/key_check.py:{\"col\": 4, \"line\": 62, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/platform/adapters/key_check.py:{\"col\": 8, \"line\": 91, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
+   ]
+  }
+ ],
+ "killed_before": []
+}
