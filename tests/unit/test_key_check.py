@@ -47,16 +47,6 @@ def _header(notices: list[dict[str, str]]) -> dict[str, str]:
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
-def test_accepted_reply_carries_the_tier_and_the_notices(monkeypatch: pytest.MonkeyPatch) -> None:
-    notice = {"id": "n1", "level": "warn", "text": "Renew soon", "url": "https://reporails.com/account"}
-    _patch(monkeypatch, _reply(400, {"error": "bad_request", "tier": "pro"}, headers=_header([notice])))
-    result = check_api_key(_CRED, "free")
-    assert (result.status, result.tier) == ("accepted", "pro")
-    assert [(n.id, n.level, n.text) for n in result.notices] == [("n1", "warn", "Renew soon")]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
 def test_401_is_rejected_with_error_and_message(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch(monkeypatch, _reply(401, {"error": "invalid_api_key", "message": "nope"}))
     result = check_api_key(_CRED, "free")

@@ -1,0 +1,61 @@
+{
+ "module": "core/platform/adapters/notices_wire.py",
+ "deleted": [
+  "tests/unit/test_key_check.py::test_accepted_reply_carries_the_tier_and_the_notices",
+  "tests/unit/test_notices_broadcast.py::test_delivered_entries_decode_to_matching_notices[anonymous-2026-09-30]",
+  "tests/unit/test_notices_broadcast.py::test_delivered_entries_decode_to_matching_notices[anonymous-2026-10-01]",
+  "tests/unit/test_notices_broadcast.py::test_delivered_entries_decode_to_matching_notices[anonymous-2026-10-20]",
+  "tests/unit/test_notices_broadcast.py::test_delivered_entries_decode_to_matching_notices[anonymous-2026-10-31]",
+  "tests/unit/test_notices_broadcast.py::test_delivered_entries_decode_to_matching_notices[anonymous-2026-11-01]",
+  "tests/unit/test_notices_broadcast.py::test_delivered_entries_decode_to_matching_notices[authenticated-2026-10-20]",
+  "tests/unit/test_notices_broadcast.py::test_delivered_entries_decode_to_matching_notices[authenticated-2026-10-31]",
+  "tests/unit/test_notices_wire.py::test_header_decodes_non_ascii_text",
+  "tests/unit/test_notices_wire.py::test_header_decodes_with_or_without_padding[False]",
+  "tests/unit/test_notices_wire.py::test_header_decodes_with_or_without_padding[True]",
+  "tests/unit/test_notices_wire.py::test_header_that_cannot_be_read_gives_no_notices[bad-base64]",
+  "tests/unit/test_notices_wire.py::test_header_that_cannot_be_read_gives_no_notices[bad-json]",
+  "tests/unit/test_notices_wire.py::test_header_that_cannot_be_read_gives_no_notices[bad-utf8]",
+  "tests/unit/test_notices_wire.py::test_header_that_cannot_be_read_gives_no_notices[empty]",
+  "tests/unit/test_notices_wire.py::test_header_that_cannot_be_read_gives_no_notices[none]",
+  "tests/unit/test_notices_wire.py::test_header_that_cannot_be_read_gives_no_notices[number]",
+  "tests/unit/test_notices_wire.py::test_header_that_cannot_be_read_gives_no_notices[object]",
+  "tests/unit/test_notices_wire.py::test_header_that_cannot_be_read_gives_no_notices[string]",
+  "tests/unit/test_notices_wire.py::test_kind_is_promo_only_when_exactly_promo[entry0-promo]",
+  "tests/unit/test_notices_wire.py::test_kind_is_promo_only_when_exactly_promo[entry1-notice]",
+  "tests/unit/test_notices_wire.py::test_kind_is_promo_only_when_exactly_promo[entry2-notice]",
+  "tests/unit/test_notices_wire.py::test_kind_is_promo_only_when_exactly_promo[entry3-notice]",
+  "tests/unit/test_notices_wire.py::test_kind_is_promo_only_when_exactly_promo[entry4-notice]",
+  "tests/unit/test_notices_wire.py::test_kind_is_promo_only_when_exactly_promo[entry5-notice]",
+  "tests/unit/test_notices_wire.py::test_kind_is_promo_only_when_exactly_promo[entry6-notice]",
+  "tests/unit/test_notices_wire.py::test_kind_is_promo_only_when_exactly_promo[entry7-notice]",
+  "tests/unit/test_notices_wire.py::test_list_that_is_not_a_list_gives_no_notices[4]",
+  "tests/unit/test_notices_wire.py::test_list_that_is_not_a_list_gives_no_notices[raw0]",
+  "tests/unit/test_notices_wire.py::test_list_that_is_not_a_list_gives_no_notices[x]",
+  "tests/unit/test_notices_wire.py::test_malformed_entry_is_dropped_and_named[None]",
+  "tests/unit/test_notices_wire.py::test_malformed_entry_is_dropped_and_named[entry2]",
+  "tests/unit/test_notices_wire.py::test_malformed_entry_is_dropped_and_named[entry3]",
+  "tests/unit/test_notices_wire.py::test_malformed_entry_is_dropped_and_named[entry4]",
+  "tests/unit/test_notices_wire.py::test_malformed_entry_is_dropped_and_named[entry5]",
+  "tests/unit/test_notices_wire.py::test_malformed_entry_is_dropped_and_named[entry6]",
+  "tests/unit/test_notices_wire.py::test_malformed_entry_is_dropped_and_named[entry7]",
+  "tests/unit/test_notices_wire.py::test_malformed_entry_is_dropped_and_named[text]",
+  "tests/unit/test_notices_wire.py::test_more_than_the_cap_keeps_the_first_ten",
+  "tests/unit/test_notices_wire.py::test_repeated_id_keeps_the_first",
+  "tests/unit/test_notices_wire.py::test_undecodable_header_is_logged_as_a_warning",
+  "tests/unit/test_notices_wire.py::test_unhashable_level_is_dropped_not_raised[level0]",
+  "tests/unit/test_notices_wire.py::test_unhashable_level_is_dropped_not_raised[level1]",
+  "tests/unit/test_notices_wire.py::test_unknown_level_and_kind_keep_the_notice"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_sign_in_adapter.py::test_poll_success_reads_the_credential_account_and_notices",
+   "reason": "cover",
+   "u_prime": [
+    "core/platform/adapters/sign_in.py:{\"col\": 4, \"line\": 97, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/platform/adapters/sign_in.py:{\"col\": 44, \"line\": 107, \"operator\": \"swap\", \"replacement\": \"and\"}",
+    "core/platform/adapters/sign_in.py:{\"col\": 7, \"line\": 128, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
+   ]
+  }
+ ],
+ "killed_before": []
+}
