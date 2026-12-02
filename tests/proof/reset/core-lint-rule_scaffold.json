@@ -1,0 +1,28 @@
+{
+ "module": "core/lint/rule_scaffold.py",
+ "deleted": [
+  "tests/unit/test_harness.py::TestGlobToConcrete::test_double_star_md",
+  "tests/unit/test_harness.py::TestGlobToConcrete::test_nested_glob",
+  "tests/unit/test_harness.py::TestGlobToConcrete::test_plain_path_preserved",
+  "tests/unit/test_harness.py::TestScaffoldFailFixture::test_file_present_creates_forbidden_file",
+  "tests/unit/test_harness.py::TestScaffoldFailFixture::test_filename_mismatch_renames_file",
+  "tests/unit/test_harness.py::TestScaffoldFailFixture::test_glob_count_deficit_reduces_files",
+  "tests/unit/test_harness.py::TestScaffoldFailFixture::test_no_scaffold_for_unsupported_checks",
+  "tests/unit/test_harness.py::TestScaffoldFixture::test_scaffolds_directory",
+  "tests/unit/test_harness.py::TestScaffoldFixture::test_scaffolds_file_for_file_exists",
+  "tests/unit/test_harness.py::TestScaffoldFixture::test_scaffolds_file_removal_for_file_absent",
+  "tests/unit/test_harness.py::TestScaffoldFixture::test_scaffolds_git_marker",
+  "tests/unit/test_rule_scaffold_mut.py::TestFilenameMismatchFallback::test_fallback_no_suffix_uses_md_default_under_new_parent",
+  "tests/unit/test_rule_scaffold_mut.py::TestFilenameMismatchFallback::test_fallback_top_level_parent_exists",
+  "tests/unit/test_rule_scaffold_mut.py::TestGitMarkerGuard::test_no_marker_created_when_git_dir_present",
+  "tests/unit/test_rule_scaffold_mut.py::TestScaffoldFilePresentNestedParent::test_nested_forbidden_file_created",
+  "tests/unit/test_rule_scaffold_mut.py::TestScaffoldFileRemovalRecursive::test_deeply_nested_file_removed",
+  "tests/unit/test_rule_scaffold_mut.py::TestScaffoldFileTopLevelParent::test_top_level_file_scaffold_succeeds",
+  "tests/unit/test_rule_scaffold_mut.py::TestScaffoldGlobCountParent::test_glob_count_deep_nested_creates_parents",
+  "tests/unit/test_rule_scaffold_mut.py::TestScaffoldGlobCountParent::test_glob_count_top_level_scaffold_succeeds",
+  "tests/unit/test_rule_scaffold_mut.py::TestScaffoldReadsMinAsTheCheckDoes::test_a_numeric_text_min_is_left_unmet_by_the_deficit",
+  "tests/unit/test_rule_scaffold_mut.py::TestScaffoldReadsMinAsTheCheckDoes::test_a_numeric_text_min_scaffolds_that_many_files"
+ ],
+ "kept": [],
+ "killed_before": []
+}
