@@ -130,24 +130,6 @@ def _split_plan() -> tuple[Plan, list[str], Atom]:
 
 @pytest.mark.unit
 @pytest.mark.subsys_heal
-def test_conformance_accepts_a_file_rewritten_as_planned() -> None:
-    plan, lines, _ = _split_plan()
-    new = ["Run the tests. Fix every failure.", "", "Keep notes short."]
-    atoms = [_atom("Run the tests."), _atom("Fix every failure.")]
-    assert check_plan(plan, {F: lines}, {F: new}, {F: atoms}) == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_conformance_flags_an_edit_that_changes_an_extra_line() -> None:
-    plan, lines, _ = _split_plan()
-    new = ["Run the tests. Fix every failure.", "", "Keep notes brief."]
-    found = check_plan(plan, {F: lines}, {F: new}, {F: [_atom("Run the tests.")]})
-    assert [(d.line, d.op, d.expected, d.found) for d in found] == [(3, "outside", "same", "changed")]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
 def test_conformance_flags_a_split_that_leaves_two_instructions_in_one_sentence() -> None:
     plan, lines, _ = _split_plan()
     new = ["Run the tests. Fix every failure.", "", "Keep notes short."]
@@ -164,31 +146,6 @@ def test_conformance_flags_an_edit_line_not_written_as_planned_and_lets_slot_lin
     new = ["Run the tests, fix every failure.", "", "Keep notes brief."]
     found = check_plan(plan, {F: lines}, {F: new}, {F: []})
     assert [(d.line, d.op, d.expected) for d in found] == [(1, "split", "after")]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_conformance_holds_line_shifts_from_a_move_and_a_dedupe() -> None:
-    lines = _lines("- Run `pytest` first.", "- Always run `pytest` before commit.", "- Run `ruff` too.", "- Tag it.")
-    atoms = [_atom(t[2:].strip(), line=n, charge=1, fmt="list", list_depth=1) for n, t in enumerate(lines, 1)]
-    ops = [_op("dedupe", 2, keep=[F, 1]), _op("move", 4, after=[F, 1, 0])]
-    plan = build_plan(ops, {F: atoms}, {F: lines}, partner_atoms={(F, 1): atoms[0]})
-    assert [e.op for e in plan.edits] == ["dedupe", "move"]
-    new = ["- Run `pytest` first.", "- Tag it.", "- Run `ruff` too."]
-    assert check_plan(plan, {F: lines}, {F: new}, {F: atoms}) == []
-    wrong = ["- Run `pytest` first.", "- Run `ruff` too.", "- Tag it."]
-    assert [d.op for d in check_plan(plan, {F: lines}, {F: wrong}, {F: atoms})] != []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_conformance_accepts_an_italic_fix_on_an_instruction_over_two_lines() -> None:
-    lines = _lines("Never commit secrets to the", "repository.")
-    edit = Edit(
-        F, 1, "Never commit secrets to the\nrepository.", "*Never commit secrets to the\nrepository.*", "italic", "R"
-    )
-    new = ["*Never commit secrets to the", "repository.*"]
-    assert check_plan(Plan(edits=(edit,)), {F: lines}, {F: new}, {F: []}) == []
 
 
 @pytest.mark.unit

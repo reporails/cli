@@ -1,0 +1,73 @@
+{
+ "module": "core/heal/conformance.py",
+ "deleted": [
+  "tests/unit/test_heal_plan.py::test_conformance_accepts_a_file_rewritten_as_planned",
+  "tests/unit/test_heal_plan.py::test_conformance_accepts_an_italic_fix_on_an_instruction_over_two_lines",
+  "tests/unit/test_heal_plan.py::test_conformance_flags_an_edit_that_changes_an_extra_line",
+  "tests/unit/test_heal_plan.py::test_conformance_holds_line_shifts_from_a_move_and_a_dedupe",
+  "tests/unit/test_mcp_introduced.py::test_introduced_is_zero_when_the_rewrite_adds_nothing",
+  "tests/unit/test_mcp_introduced.py::test_introduced_sums_each_rule_s_growth_since_the_brief",
+  "tests/unit/test_mcp_introduced.py::test_the_file_reply_carries_accepted_and_a_lower_score_refuses_it"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_heal_plan.py::test_conformance_accepts_a_dedupe_whose_kept_copy_is_in_the_same_file",
+   "u_prime": [
+    "core/heal/conformance.py:{\"col\": 26, \"line\": 115, \"operator\": \"swap\", \"replacement\": \"or\"}",
+    "core/heal/conformance.py:{\"col\": 8, \"line\": 140, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_heal_plan.py::test_conformance_flags_a_split_that_leaves_two_instructions_in_one_sentence",
+   "u_prime": [
+    "core/heal/conformance.py:{\"col\": 8, \"line\": 153, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_heal_plan.py::test_conformance_flags_an_edit_line_not_written_as_planned_and_lets_slot_lines_change",
+   "u_prime": [
+    "core/heal/conformance.py:{\"col\": 4, \"line\": 123, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/heal/conformance.py:{\"col\": 4, \"line\": 18, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/heal/conformance.py:{\"col\": 7, \"line\": 176, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 26,
+   "line": 115,
+   "operator": "swap",
+   "replacement": "or"
+  },
+  {
+   "col": 4,
+   "line": 123,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 18,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 7,
+   "line": 176,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 8,
+   "line": 140,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 8,
+   "line": 153,
+   "operator": "delete-call",
+   "replacement": "pass"
+  }
+ ]
+}
