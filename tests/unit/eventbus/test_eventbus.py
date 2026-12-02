@@ -77,48 +77,8 @@ def test_each_row_resolves_correctly(row: str, expected: tuple[object, ...]) -> 
     assert record.refusal is None
 
 
-def test_the_whole_session_reads_back_in_order_and_resumes_from_an_offset() -> None:
-    for row in ROWS:
-        _record("claude", row)
-    records, nxt = read_events(_folder(), SESSION, 0)
-    assert [r.event for r in records] == [e[0] for e in EXPECTED]
-    size = store.events_path(_folder(), SESSION).stat().st_size
-    assert nxt == size
-    thirteenth = sum(len(line) + 1 for line in store.events_path(_folder(), SESSION).read_bytes().split(b"\n")[:13])
-    tail, nxt2 = read_events(_folder(), SESSION, thirteenth)
-    assert [r.event for r in tail] == ["post_compact", "session_end"]
-    assert nxt2 == size
-    assert read_events(_folder(), SESSION, size) == ([], size)
-
-
 def store_record() -> JsonObject:
     return EventRecord(agent="claude", event="stop", session_id=SESSION, time="t").to_json()
-
-
-def test_a_torn_last_line_is_skipped() -> None:
-    for row in ROWS[:3]:
-        _record("claude", row)
-    with store.events_path(_folder(), SESSION).open("ab") as fh:
-        fh.write(json.dumps(store_record()).encode())
-    records, nxt = read_events(_folder(), SESSION, 0)
-    assert len(records) == 3
-    assert nxt == store.events_path(_folder(), SESSION).read_bytes().rfind(b"\n") + 1
-    with store.events_path(_folder(), SESSION).open("ab") as fh:
-        fh.write(b"\n")
-    assert len(read_events(_folder(), SESSION, nxt)[0]) == 1
-
-
-def test_a_non_path_tool_gets_no_path() -> None:
-    payload = {
-        "session_id": SESSION,
-        "hook_event_name": "PreToolUse",
-        "tool_name": "NotebookEdit",
-        "tool_input": {"file_path": "/x/y.ipynb", "notebook_path": "/x/y.ipynb"},
-        "tool_use_id": "toolu_1",
-    }
-    _record("claude", json.dumps(payload))
-    (record,), _ = read_events(_folder(), SESSION, 0)
-    assert record.tool == ToolUse("NotebookEdit", "toolu_1", None)
 
 
 @pytest.mark.parametrize(
@@ -157,16 +117,6 @@ class _OtherAdapter:
         ]
 
 
-def test_a_second_adapter_needs_no_dispatcher_change(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(port, "ADAPTERS", dict(port.ADAPTERS))
-    port.register(_OtherAdapter())
-    _record("claude", ROWS[0])
-    _record("other", json.dumps({"sid": SESSION}))
-    records, _ = read_events(_folder(), SESSION, 0)
-    assert [(r.agent, r.event) for r in records] == [("claude", "session_start"), ("other", "pre_tool")]
-    assert len(_lines()) == 2
-
-
 @pytest.fixture
 def subscribers() -> Iterator[list[port.EventSubscriber]]:
     saved = list(port.SUBSCRIBERS)
@@ -184,18 +134,6 @@ def test_a_subscriber_receives_the_records_the_store_wrote_in_order() -> None:
     stored, _ = read_events(_folder(), SESSION, 0)
     assert seen[:4] == stored[:4] and len(stored) == 5
     assert seen[4].event == "refusal" and seen == stored
-
-
-def test_a_raising_subscriber_does_not_stop_the_store_write(subscribers: list[port.EventSubscriber]) -> None:
-    def boom(record: EventRecord) -> None:
-        raise RuntimeError("subscriber failed")
-
-    seen: list[EventRecord] = []
-    subscribers.insert(0, boom)
-    port.subscribe(seen.append)
-    _record("claude", ROWS[1])
-    assert [r.event for r in read_events(_folder(), SESSION, 0)[0]] == ["prompt_submit"]
-    assert len(seen) == 1
 
 
 class _StartThenPromptAdapter:

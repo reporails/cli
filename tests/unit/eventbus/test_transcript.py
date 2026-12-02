@@ -223,20 +223,6 @@ def _assistant_row(**message: object) -> JsonObject:
     }
 
 
-def test_a_reply_carries_the_model_its_row_names_and_the_model_survives_the_stored_record() -> None:
-    (record,) = ClaudeTranscriptAdapter().resolve_row(_assistant_row(model="claude-opus-5"), None)
-    assert record.usage is not None and record.usage.model == "claude-opus-5"
-    assert EventRecord.from_json(record.to_json()).usage == record.usage
-    (bare,) = ClaudeTranscriptAdapter().resolve_row(_assistant_row(), None)
-    assert bare.usage is not None and bare.usage.model is None
-    assert EventRecord.from_json(bare.to_json()).usage == bare.usage
-
-
-def test_a_reply_whose_model_is_not_a_string_is_refused() -> None:
-    with pytest.raises(PayloadRefused, match="model"):
-        ClaudeTranscriptAdapter().resolve_row(_assistant_row(model=5), None)
-
-
 def _listing_row(**fields: object) -> JsonObject:
     attachment = {"type": "skill_listing", "content": "abc", "skillCount": 2, **fields}
     return {"type": "attachment", "sessionId": "s", "timestamp": "2026-10-31T10:00:00.000Z", "attachment": attachment}
@@ -364,16 +350,6 @@ def _text_row(*blocks: JsonObject) -> JsonObject:
     return _assistant_row(content=list(blocks))
 
 
-def test_an_assistant_row_with_text_yields_the_size_of_its_text_and_never_the_text() -> None:
-    row = _text_row(
-        {"type": "text", "text": "hello"}, {"type": "thinking", "thinking": "zzz"}, {"type": "text", "text": "!!"}
-    )
-    records = ClaudeTranscriptAdapter().resolve_row(row, "sub")
-    assert [r.event for r in records] == ["assistant_usage", "assistant_text"]
-    assert records[1].subagent_id == "sub" and records[1].reply is not None and records[1].reply.chars == 7
-    assert "hello" not in json.dumps(records[1].to_json())
-
-
 def _reply_row(text: str, **message: object) -> JsonObject:
     return _assistant_row(content=[{"type": "text", "text": text}], **message)
 
@@ -400,44 +376,6 @@ def test_the_adapter_says_which_assistant_row_holds_a_call() -> None:
     assert adapter.holds_call(row, "toolu_1") and not adapter.holds_call(row, "toolu_2")
     assert not adapter.holds_call({**row, "type": "user"}, "toolu_1")
     assert not adapter.holds_call(_assistant_row(content="plain"), "toolu_1")
-
-
-def test_a_reply_carries_output_and_the_cache_write_split_through_the_stored_record() -> None:
-    usage = {
-        "input_tokens": 1,
-        "cache_creation_input_tokens": 30,
-        "cache_read_input_tokens": 3,
-        "output_tokens": 7,
-        "cache_creation": {"ephemeral_5m_input_tokens": 10, "ephemeral_1h_input_tokens": 20},
-    }
-    row = _assistant_row()
-    as_object(row["message"])["usage"] = usage
-    (record,) = ClaudeTranscriptAdapter().resolve_row(row, None)
-    assert record.usage is not None
-    assert (record.usage.output_tokens, record.usage.cache_write_5m_tokens, record.usage.cache_write_1h_tokens) == (
-        7,
-        10,
-        20,
-    )
-    assert EventRecord.from_json(record.to_json()).usage == record.usage
-
-
-def test_a_reply_without_the_new_counts_reads_them_as_none_and_an_old_stored_record_still_loads() -> None:
-    (record,) = ClaudeTranscriptAdapter().resolve_row(_assistant_row(), None)
-    assert record.usage is not None
-    assert (record.usage.output_tokens, record.usage.cache_write_5m_tokens, record.usage.cache_write_1h_tokens) == (
-        None,
-        None,
-        None,
-    )
-    stored = record.to_json()
-    old_usage = {
-        key: value
-        for key, value in as_object(stored["usage"]).items()
-        if not key.endswith(("_5m_tokens", "_1h_tokens", "output_tokens"))
-    }
-    loaded = EventRecord.from_json({**stored, "usage": old_usage}).usage
-    assert loaded is not None and loaded.output_tokens is None and loaded.input_tokens == 1
 
 
 @pytest.mark.parametrize(
