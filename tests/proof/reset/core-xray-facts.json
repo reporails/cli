@@ -1,0 +1,49 @@
+{
+ "module": "core/xray/facts.py",
+ "deleted": [
+  "tests/unit/xray/test_xray_facts.py::test_an_agent_definition_launched_twice_is_not_a_repeated_instruction",
+  "tests/unit/xray/test_xray_facts.py::test_an_mcp_server_in_two_contexts_is_not_a_repeated_instruction_file",
+  "tests/unit/xray/test_xray_facts.py::test_memory_unlinked_counts_unlinked_memory_files_and_points_at_the_first_by_path",
+  "tests/unit/xray/test_xray_facts.py::test_no_memory_unlinked_when_every_memory_file_is_linked_or_unknown",
+  "tests/unit/xray/test_xray_facts.py::test_repeated_instructions_point_at_the_file_with_the_largest_extra"
+ ],
+ "kept": [],
+ "killed_before": [
+  {
+   "col": 4,
+   "line": 14,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 21,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 27,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 44,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 7,
+   "line": 15,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 7,
+   "line": 31,
+   "operator": "force-branch",
+   "replacement": "False"
+  }
+ ]
+}
