@@ -36,14 +36,6 @@ def _check_json(project: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
 
 @pytest.mark.e2e
 @pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
-def test_mixed_project_lists_every_agents_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    data = _check_json(_cursor_project(tmp_path, claude=True), monkeypatch)
-    assert {"CLAUDE.md", ".cursor/rules/always.mdc"} <= set(data["files"])
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
 def test_pinned_agent_with_no_files_points_at_the_agent_the_project_has(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

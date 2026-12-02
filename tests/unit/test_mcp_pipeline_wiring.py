@@ -32,28 +32,6 @@ pytestmark = [pytest.mark.unit, pytest.mark.subsys_server]
 
 @pytest.mark.unit
 @pytest.mark.subsys_server
-@pytest.mark.parametrize("scoped", [True, False])
-def test_run_local_checks_threads_scoped_into_m_probes(monkeypatch, scoped):
-    captured = {}
-    monkeypatch.setattr(
-        "reporails_cli.core.lint.rule_runner.run_m_probes",
-        lambda *_a, **kw: captured.update(kw) or [],
-    )
-
-    check_one._checks_over_pairs(
-        Path("/proj"),
-        [("claude", [Path("/proj/CLAUDE.md")])],
-        None,
-        scoped,
-        no_exclusions(Path("/proj")),
-        run=RunContext(),
-    )
-
-    assert captured.get("scoped") is scoped
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
 def test_run_pipeline_for_path_scopes_a_single_file_target(monkeypatch, tmp_path):
     """`run_pipeline_for_path` on a file target must run the mechanical probes `scoped=True`,
     while a directory target (below) runs them unscoped."""

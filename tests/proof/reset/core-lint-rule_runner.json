@@ -1,0 +1,104 @@
+{
+ "module": "core/lint/rule_runner.py",
+ "deleted": [
+  "tests/integration/test_agent_scope_never_narrows.py::test_agent_label_still_reads_claude",
+  "tests/integration/test_agent_scope_never_narrows.py::test_claude_owned_files_carry_claude_rules_unowned_files_carry_core_only",
+  "tests/integration/test_agent_union_check_flow.py::test_two_distinctive_agents_each_run_their_own_rules_never_generic",
+  "tests/integration/test_behavioral.py::TestCheckJsonSchema::test_files_is_dict_with_findings",
+  "tests/integration/test_behavioral.py::TestCheckJsonSchema::test_finding_has_required_fields",
+  "tests/integration/test_behavioral.py::TestCheckJsonSchema::test_required_keys_present",
+  "tests/integration/test_behavioral.py::TestCheckMultiFile::test_multiple_agents_detected",
+  "tests/integration/test_behavioral.py::TestCheckTextOutput::test_score_displayed",
+  "tests/integration/test_behavioral.py::TestContentChecks::test_content_checks_produce_findings",
+  "tests/integration/test_cli_e2e.py::TestCheckCommand::test_json_output_parseable",
+  "tests/integration/test_cli_e2e.py::TestCheckCommand::test_pre_run_prompt_skipped_in_json_format",
+  "tests/integration/test_cli_e2e.py::TestCheckCommand::test_strict_mode_exits_1_on_violations",
+  "tests/integration/test_cursor_rules_check_flow.py::test_mixed_project_lists_every_agents_files",
+  "tests/integration/test_mcp_cli_equivalence.py::test_cli_and_mcp_agree_on_a_multi_agent_project_with_unowned_files",
+  "tests/integration/test_mcp_cli_equivalence.py::test_cli_and_mcp_finding_sets_are_equal",
+  "tests/integration/test_mcp_cli_equivalence.py::test_two_agent_project_judges_project_wide_rules_over_all_files",
+  "tests/integration/test_mcp_e2e.py::TestCircuitBreaker::test_breaker_message_says_do_not_call_again",
+  "tests/integration/test_mcp_e2e.py::TestCircuitBreaker::test_different_paths_independent",
+  "tests/integration/test_mcp_e2e.py::TestCircuitBreaker::test_first_call_succeeds",
+  "tests/integration/test_mcp_e2e.py::TestCircuitBreaker::test_fourth_unchanged_still_blocked",
+  "tests/integration/test_mcp_e2e.py::TestCircuitBreaker::test_second_call_succeeds",
+  "tests/integration/test_mcp_e2e.py::TestCircuitBreaker::test_third_unchanged_triggers_breaker",
+  "tests/integration/test_mcp_e2e.py::TestFullMemoization::test_full_followup_returns_every_finding_the_bounded_call_withheld",
+  "tests/integration/test_mcp_e2e.py::TestValidateTool::test_json_has_files_and_stats",
+  "tests/integration/test_mcp_e2e.py::TestValidateTool::test_json_has_offline_flag",
+  "tests/integration/test_mcp_e2e.py::TestValidateTool::test_json_has_violations_grouped_by_file",
+  "tests/integration/test_mcp_e2e.py::TestValidateTool::test_no_shell_out_guidance",
+  "tests/integration/test_mcp_e2e.py::TestValidateTool::test_returns_valid_json",
+  "tests/integration/test_named_file_never_dropped.py::test_a_listed_link_named_beside_another_file_is_checked_as_a_run_naming_only_it",
+  "tests/integration/test_named_project_root.py::test_folder_named_from_a_plain_parent_is_checked_within_the_parent_project",
+  "tests/unit/test_mcp_pipeline_wiring.py::test_run_local_checks_threads_scoped_into_m_probes[False]",
+  "tests/unit/test_mcp_pipeline_wiring.py::test_run_local_checks_threads_scoped_into_m_probes[True]",
+  "tests/unit/test_project_wide_checks_once.py::test_a_core_size_finding_still_covers_files_no_agent_rule_replaces",
+  "tests/unit/test_project_wide_checks_once.py::test_a_size_finding_an_agent_s_rule_replaces_is_reported_once",
+  "tests/unit/test_project_wide_checks_once.py::test_modular_file_count_judges_the_whole_project",
+  "tests/unit/test_project_wide_checks_once.py::test_not_a_git_repository_is_kept_on_a_targeted_single_agent_run",
+  "tests/unit/test_project_wide_checks_once.py::test_not_a_git_repository_is_reported_once_across_agents[False]",
+  "tests/unit/test_project_wide_checks_once.py::test_not_a_git_repository_is_reported_once_across_agents[True]",
+  "tests/unit/test_project_wide_checks_once.py::test_single_file_project_reports_modular_once",
+  "tests/unit/test_project_wide_checks_once.py::test_total_size_limit_sums_every_agents_files",
+  "tests/unit/test_rule_runner_mut.py::test_collect_mechanical_preserves_check_id",
+  "tests/unit/test_rule_runner_mut.py::test_deterministic_type_rule_with_mechanical_checks_still_runs",
+  "tests/unit/test_rule_runner_mut.py::test_extend_does_not_duplicate_known_generic",
+  "tests/unit/test_rule_runner_mut.py::test_extend_noop_when_scanning_off",
+  "tests/unit/test_rule_runner_mut.py::test_extend_skips_non_generic",
+  "tests/unit/test_rule_runner_mut.py::test_mechanical_check_runs_in_a_local_rule_of_any_type"
+ ],
+ "kept": [
+  {
+   "function": "tests/integration/test_mcp_e2e.py::TestFullMemoization::test_full_followup_is_memoized_and_does_not_trip_the_breaker",
+   "reason": "cover",
+   "u_prime": [
+    "core/discovery/agent_discovery.py:{\"col\": 16, \"line\": 89, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/discovery/agent_surfaces.py:{\"col\": 4, \"line\": 54, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/discovery/agent_surfaces.py:{\"col\": 4, \"line\": 83, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/discovery/surface_config.py:{\"col\": 4, \"line\": 50, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/lint/rule_runner.py:{\"col\": 4, \"line\": 255, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "formatters/mcp_view.py:{\"col\": 20, \"line\": 41, \"operator\": \"swap\", \"replacement\": \"or\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_rule_runner_mut.py::test_extend_appends_generic_when_scanning",
+   "reason": "cover",
+   "u_prime": [
+    "core/lint/rule_runner.py:{\"col\": 11, \"line\": 148, \"operator\": \"force-branch\", \"replacement\": \"True\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 11,
+   "line": 148,
+   "operator": "force-branch",
+   "replacement": "True"
+  },
+  {
+   "col": 11,
+   "line": 63,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 4,
+   "line": 255,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 50,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 8,
+   "line": 66,
+   "operator": "delete-call",
+   "replacement": "pass"
+  }
+ ]
+}

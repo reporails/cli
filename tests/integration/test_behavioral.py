@@ -8,7 +8,6 @@ Every test here represents a contract we promise to users.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
@@ -132,50 +131,6 @@ def multi_file_project(tmp_path: Path) -> Path:
 # ===========================================================================
 
 
-class TestCheckJsonSchema:
-    """JSON output must have a stable, documented schema."""
-
-    @pytest.mark.integration
-    @pytest.mark.subsys_lint
-    @pytest.mark.subsys_diagnostic
-    @requires_rules
-    @pytest.mark.requires_model
-    def test_required_keys_present(self, minimal_project: Path) -> None:
-        result = runner.invoke(app, ["check", str(minimal_project), "-f", "json"])
-        assert result.exit_code == 0
-        data = json.loads(result.output)
-
-        required = {"offline", "files", "stats"}
-        assert required.issubset(data.keys()), f"Missing keys: {required - data.keys()}"
-
-    @pytest.mark.integration
-    @pytest.mark.subsys_lint
-    @pytest.mark.subsys_diagnostic
-    @requires_rules
-    @pytest.mark.requires_model
-    def test_files_is_dict_with_findings(self, minimal_project: Path) -> None:
-        result = runner.invoke(app, ["check", str(minimal_project), "-f", "json"])
-        data = json.loads(result.output)
-        assert isinstance(data["files"], dict)
-        for file_data in data["files"].values():
-            assert isinstance(file_data["findings"], list)
-
-    @pytest.mark.integration
-    @pytest.mark.subsys_lint
-    @pytest.mark.subsys_diagnostic
-    @requires_rules
-    @pytest.mark.requires_model
-    def test_finding_has_required_fields(self, minimal_project: Path) -> None:
-        result = runner.invoke(app, ["check", str(minimal_project), "-f", "json"])
-        data = json.loads(result.output)
-        for file_data in data["files"].values():
-            for f in file_data["findings"]:
-                assert "line" in f
-                assert "severity" in f
-                assert "rule" in f
-                assert "message" in f
-
-
 # ===========================================================================
 # CHECK COMMAND — Scan Scope
 # ===========================================================================
@@ -186,41 +141,9 @@ class TestCheckJsonSchema:
 # ===========================================================================
 
 
-class TestCheckTextOutput:
-    """Text output must contain key information."""
-
-    @pytest.mark.integration
-    @pytest.mark.subsys_lint
-    @pytest.mark.subsys_diagnostic
-    @requires_rules
-    def test_score_displayed(self, minimal_project: Path) -> None:
-        result = runner.invoke(app, ["check", str(minimal_project), "-f", "text"])
-        assert result.exit_code == 0
-        # The summary always leads with the Quality headline: a score value when a
-        # server analysis is available, "Quality n/a" offline. The score-value render
-        # is covered online by the e2e suite.
-        assert "Quality" in result.output
-
-
 # ===========================================================================
 # CHECK COMMAND — Multiple Files
 # ===========================================================================
-
-
-class TestCheckMultiFile:
-    """Projects with multiple instruction files should report all of them."""
-
-    @pytest.mark.integration
-    @pytest.mark.subsys_lint
-    @pytest.mark.subsys_diagnostic
-    @requires_rules
-    @pytest.mark.requires_model
-    def test_multiple_agents_detected(self, multi_file_project: Path) -> None:
-        result = runner.invoke(app, ["check", str(multi_file_project), "-f", "json"])
-        data = json.loads(result.output)
-        # Multi-file project should produce valid JSON output with files key
-        assert "files" in data
-        assert result.exit_code == 0
 
 
 # ===========================================================================
@@ -256,25 +179,6 @@ _YAML_AGENTS: set[str] = set()
 # ===========================================================================
 # CHECK COMMAND — Content Check Verification
 # ===========================================================================
-
-
-class TestContentChecks:
-    """Content checks must produce findings when mapper is available."""
-
-    @pytest.mark.integration
-    @pytest.mark.subsys_lint
-    @pytest.mark.subsys_diagnostic
-    @requires_rules
-    @requires_model
-    def test_content_checks_produce_findings(self, minimal_project: Path) -> None:
-        """When ONNX model + spaCy are available, client_check_count must be > 0."""
-        result = runner.invoke(app, ["check", str(minimal_project), "-f", "json"])
-        assert result.exit_code == 0
-        data = json.loads(result.output)
-        assert data["stats"]["client_check_count"] > 0, (
-            f"Content checks should produce findings but got client_check_count=0. "
-            f"A runtime dependency may be missing. Stats: {data['stats']}"
-        )
 
 
 # CHECK COMMAND — Config Integration

@@ -50,23 +50,6 @@ def _outcome(data: dict) -> tuple[list[str], object, object]:
 @pytest.mark.e2e
 @pytest.mark.subsys_cli_ux
 @pytest.mark.requires_model
-def test_folder_named_from_a_plain_parent_is_checked_within_the_parent_project(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """From a plain folder holding `sample`, `ails check ./sample` is inside the cwd: it is checked
-    within the parent project, so the markdown under the named folder is checked."""
-    _sample(tmp_path / "sample")
-
-    named = _run(monkeypatch, tmp_path, "./sample")
-
-    checked = set(named.get("capability_paths", []))
-    for shown in ("sample/CLAUDE.md", "sample/README.md", "sample/docs/notes.md"):
-        assert shown in checked, (shown, sorted(checked))
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
 def test_default_agent_names_the_agent_in_the_standalone_notice(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

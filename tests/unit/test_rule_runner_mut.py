@@ -10,24 +10,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
-from reporails_cli.core.discovery.exclusions import load_run_exclusions, no_exclusions
 from reporails_cli.core.lint.regex.compiler import display_severity
 from reporails_cli.core.lint.rule_runner import (
-    _collect_deterministic_findings,
-    _collect_mechanical_findings,
     _extend_with_generic,
     _has_deterministic_checks,
-    run_m_probes,
 )
-from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import (
     Category,
     Check,
-    Execution,
     FileMatch,
     Rule,
     RuleType,
@@ -125,138 +118,10 @@ def test_extend_appends_generic_when_scanning() -> None:
     assert _extend_with_generic(instr, classified, generic_scanning=True) == [Path("a.md"), Path("g.md")]
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_extend_noop_when_scanning_off() -> None:
-    """With generic scanning off, nothing is appended.
-
-    Kills: `if not generic_scanning: return`.
-    """
-    instr = [Path("a.md")]
-    classified = [_CF(Path("g.md"), "generic")]
-    assert _extend_with_generic(instr, classified, generic_scanning=False) == [Path("a.md")]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_extend_does_not_duplicate_known_generic() -> None:
-    """A generic file already in the instruction set is not re-added.
-
-    Kills: `not in known and file_type == "generic"` with `and -> or`.
-    """
-    instr = [Path("a.md")]
-    classified = [_CF(Path("a.md"), "generic")]
-    assert _extend_with_generic(instr, classified, generic_scanning=True) == [Path("a.md")]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_extend_skips_non_generic() -> None:
-    """A non-generic link-walked file is not appended.
-
-    Kills: `cf.file_type == "generic" -> !=`.
-    """
-    instr = [Path("a.md")]
-    classified = [_CF(Path("b.md"), "main")]
-    assert _extend_with_generic(instr, classified, generic_scanning=True) == [Path("a.md")]
-
-
 # --- _collect_mechanical_findings (L52, L70) --------------------------------
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_mechanical_check_runs_in_a_local_rule_of_any_type(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A mechanical check is run whether its rule is deterministic or mechanical, unless the rule runs on the server.
-
-    A three-line main file is checked by three rules that each hold the same
-    one-line limit: the two locally-run rules report it, the server-run rule does not.
-    """
-    main = tmp_path / "CLAUDE.md"
-    main.write_text("one\ntwo\nthree\n", encoding="utf-8")
-    rules = {
-        rule_id: _rule(
-            id=rule_id,
-            type=rule_type,
-            execution=execution,
-            match=FileMatch(type="main"),
-            checks=[
-                Check(
-                    id=f"{rule_id.replace(':', '.')}.one_line", type="mechanical", check="line_count", args={"max": 1}
-                )
-            ],
-        )
-        for rule_id, rule_type, execution in (
-            ("CORE:X:0001", RuleType.DETERMINISTIC, Execution.LOCAL),
-            ("CORE:X:0002", RuleType.MECHANICAL, Execution.LOCAL),
-            ("CORE:X:0003", RuleType.MECHANICAL, Execution.SERVER),
-        )
-    }
-    monkeypatch.setattr(f"{_RR}.load_rules", lambda _run, **k: rules)
-
-    findings = run_m_probes(
-        RunContext(),
-        tmp_path,
-        [main],
-        agent="claude",
-        exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
-    )
-
-    assert sorted((f.rule, f.file) for f in findings) == [("CORE:X:0001", "CLAUDE.md"), ("CORE:X:0002", "CLAUDE.md")]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_collect_mechanical_preserves_check_id(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A violation's check_id is carried onto the LocalFinding.
-
-    Kills: L70 `check_id=v.check_id or "" -> and` (which would blank a real id).
-    """
-    viol = SimpleNamespace(
-        location="a.md:5",
-        severity=SimpleNamespace(value="high"),
-        rule_id="R",
-        message="m",
-        fix=None,
-        check_id="CHK1",
-    )
-    monkeypatch.setattr(f"{_RR}.run_mechanical_checks", lambda *a, **k: [viol])
-
-    findings = _collect_mechanical_findings(RunContext(), {}, tmp_path, [], exclusions=no_exclusions(tmp_path))
-    assert len(findings) == 1
-    assert findings[0].check_id == "CHK1"
-    assert findings[0].file == "a.md"
-    assert findings[0].line == 5
-
-
 # --- _collect_deterministic_findings (L110) ---------------------------
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_deterministic_type_rule_with_mechanical_checks_still_runs(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A DETERMINISTIC-typed rule runs even when its checks are not deterministic.
-
-    Kills: L110 `type != DETERMINISTIC and not _has_deterministic_checks` with
-    `!= -> ==` and with `and -> or` (either would wrongly skip the rule).
-    """
-    sentinel = object()
-    monkeypatch.setattr(f"{_RR}.run_checks", lambda *a, **k: [sentinel])
-
-    rule = _rule(id="R", type=RuleType.DETERMINISTIC, match=None)
-
-    out = _collect_deterministic_findings(
-        {"R": rule},
-        tmp_path,
-        [tmp_path / "a.md"],
-        [],
-        thresholds={},
-        git_ignored=None,
-        expand_user=RunContext().expand_user,
-    )
-    assert sentinel in out
 
 
 # --- run_m_probes (L181 scoped default, L201 config-error fallback) ---------

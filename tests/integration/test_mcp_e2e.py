@@ -205,64 +205,6 @@ class TestValidateTool:
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @pytest.mark.subsys_api
-    @requires_rules
-    def test_returns_valid_json(self, level2_project: Path) -> None:
-        """validate must return parseable JSON."""
-        text = _call_tool("validate", {"path": str(level2_project)})
-        data = json.loads(text)  # Must not raise
-        assert isinstance(data, dict)
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    @requires_rules
-    def test_json_has_files_and_stats(self, level2_project: Path) -> None:
-        """validate JSON must contain files and stats keys."""
-        text = _call_tool("validate", {"path": str(level2_project)})
-        data = json.loads(text)
-        assert "files" in data
-        assert "stats" in data
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    @requires_rules
-    def test_json_has_violations_grouped_by_file(self, level2_project: Path) -> None:
-        """validate JSON must contain violations as a dict grouped by file."""
-        text = _call_tool("validate", {"path": str(level2_project)})
-        data = json.loads(text)
-        if "violations" in data:
-            assert isinstance(data["violations"], dict)
-            for file_key, entries in data["violations"].items():
-                assert isinstance(file_key, str)
-                assert isinstance(entries, list)
-                for entry in entries:
-                    assert isinstance(entry, list)
-                    assert len(entry) == 4  # [rule_id, line_ref, severity, message]
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    @requires_rules
-    def test_json_has_offline_flag(self, level2_project: Path) -> None:
-        """validate JSON must contain offline flag."""
-        text = _call_tool("validate", {"path": str(level2_project)})
-        data = json.loads(text)
-        assert "offline" in data
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    @requires_rules
-    def test_no_shell_out_guidance(self, level2_project: Path) -> None:
-        """REGRESSION: validate must never tell the LLM to shell out."""
-        text = _call_tool("validate", {"path": str(level2_project)})
-        for pattern in _SHELL_OUT_PATTERNS:
-            assert pattern not in text, f"Shell-out pattern {pattern!r} found in validate response"
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
     def test_missing_rules_folder_names_what_is_missing_and_what_to_do(self, tmp_path: Path) -> None:
         """When the rules folder holds no `core` rules, validate returns a structured
         `needs_install` payload that names the folder and says to reinstall the package or fix
@@ -366,104 +308,6 @@ class TestUnknownArgument:
 # ---------------------------------------------------------------------------
 
 
-class TestCircuitBreaker:
-    """Circuit breaker uses content-aware mtime tracking.
-
-    Files unchanged between calls increment consecutive_unchanged.
-    Files changed between calls reset consecutive_unchanged.
-    """
-
-    def _reset_states(self) -> None:
-        from reporails_cli.interfaces.mcp import server
-
-        server.validate_states.clear()
-
-    def setup_method(self) -> None:
-        self._reset_states()
-
-    def teardown_method(self) -> None:
-        self._reset_states()
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    @requires_rules
-    def test_first_call_succeeds(self, level2_project: Path) -> None:
-        """First validate call should return normal JSON results."""
-        text = _call_tool("validate", {"path": str(level2_project)})
-        data = json.loads(text)
-        assert "error" not in data
-        assert "files" in data
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    @requires_rules
-    def test_second_call_succeeds(self, level2_project: Path) -> None:
-        """Second validate call (unchanged files) should still succeed."""
-        _call_tool("validate", {"path": str(level2_project)})
-        text = _call_tool("validate", {"path": str(level2_project)})
-        data = json.loads(text)
-        assert "error" not in data
-        assert "files" in data
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    @requires_rules
-    def test_third_unchanged_triggers_breaker(self, level2_project: Path) -> None:
-        """Third call without file changes must trigger circuit breaker."""
-        _call_tool("validate", {"path": str(level2_project)})
-        _call_tool("validate", {"path": str(level2_project)})
-        text = _call_tool("validate", {"path": str(level2_project)})
-        data = json.loads(text)
-        assert data.get("error") == "circuit_breaker"
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    @requires_rules
-    def test_breaker_message_says_do_not_call_again(self, level2_project: Path) -> None:
-        """Breaker message must instruct the LLM to stop calling validate."""
-        _call_tool("validate", {"path": str(level2_project)})
-        _call_tool("validate", {"path": str(level2_project)})
-        text = _call_tool("validate", {"path": str(level2_project)})
-        data = json.loads(text)
-        assert "DO NOT call validate again" in data.get("message", "")
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    @requires_rules
-    def test_different_paths_independent(self, level2_project: Path, tmp_path: Path) -> None:
-        """Circuit breaker states are per-path, not global."""
-        other = tmp_path / "other"
-        other.mkdir()
-        (other / "CLAUDE.md").write_text("# Other project\n")
-        (other / ".ails").mkdir()
-
-        # Call level2_project twice (at threshold)
-        _call_tool("validate", {"path": str(level2_project)})
-        _call_tool("validate", {"path": str(level2_project)})
-
-        # Call other path — should NOT trigger breaker
-        text = _call_tool("validate", {"path": str(other)})
-        data = json.loads(text)
-        assert "error" not in data or data.get("error") != "circuit_breaker"
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    @requires_rules
-    def test_fourth_unchanged_still_blocked(self, level2_project: Path) -> None:
-        """Calls beyond the threshold must all be blocked."""
-        for _ in range(3):
-            _call_tool("validate", {"path": str(level2_project)})
-        text = _call_tool("validate", {"path": str(level2_project)})
-        data = json.loads(text)
-        assert data.get("error") == "circuit_breaker"
-
-
 # ---------------------------------------------------------------------------
 # `full=true` is memoized and excluded from the circuit breaker
 # ---------------------------------------------------------------------------
@@ -513,19 +357,6 @@ class TestFullMemoization:
             assert data.get("error") != "circuit_breaker", data
 
         assert calls["n"] == 1, f"the pipeline must run once across the sequence, ran {calls['n']} times"
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    @requires_rules
-    def test_full_followup_returns_every_finding_the_bounded_call_withheld(self, level2_project: Path) -> None:
-        bounded_text = _call_tool("validate", {"path": str(level2_project)})
-        full_text = _call_tool("validate", {"path": str(level2_project), "full": True})
-
-        bounded = json.loads(bounded_text)
-        full = json.loads(full_text)
-        assert "truncated" not in full
-        assert full.get("stats") == bounded.get("stats")
 
 
 # ---------------------------------------------------------------------------

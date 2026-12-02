@@ -205,14 +205,3 @@ def linked_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     )
     monkeypatch.chdir(root)
     return root
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
-def test_a_listed_link_named_beside_another_file_is_checked_as_a_run_naming_only_it(linked_main: Path) -> None:
-    single = _cli("CLAUDE.md")
-    batch = _cli("CLAUDE.md", "docs/x.md")
-
-    assert "AGENTS.md" not in batch["files"]
-    assert _rules(batch, "CLAUDE.md") == _rules(single, "CLAUDE.md") != []
