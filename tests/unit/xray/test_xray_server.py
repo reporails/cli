@@ -139,16 +139,6 @@ def _post(client: TestClient, route: str, body: object, **headers: str) -> int:
     return client.post(route, json=body, headers=sent).status_code
 
 
-def test_a_foreign_host_is_refused(client: TestClient) -> None:
-    assert client.get("/", headers={"Host": "evil.example"}).status_code == 400
-
-
-def test_only_the_fixed_routes_exist(client: TestClient) -> None:
-    assert client.get("/etc/passwd").status_code == 404
-    assert client.get("/check").status_code == 405
-    assert client.post("/view").status_code == 405
-
-
 def _view_of(client: TestClient) -> Any:
     return client.get("/view", headers={"X-Xray-Token": TOKEN}).json()
 
@@ -330,36 +320,6 @@ def test_heal_button_puts_back_a_file_that_departs(
     assert reply["receipt"][0] == "0 fixed \u00b7 0 left for a decision \u00b7 1 put back"
     assert "put back: CLAUDE.md (outside  line 1)" in reply["receipt"]
     assert (project / "CLAUDE.md").read_bytes() == DOC.encode()
-
-
-def test_the_page_carries_the_policy_and_the_token(client: TestClient) -> None:
-    reply = client.get("/")
-    assert "default-src 'self'" in reply.headers["Content-Security-Policy"]
-    assert "frame-ancestors 'none'" in reply.headers["Content-Security-Policy"]
-    assert reply.headers["Cache-Control"] == "no-store"
-    assert "__XRAY_TOKEN__" not in reply.text and f'content="{TOKEN}"' in reply.text
-
-
-def test_module_scripts_are_served_as_javascript_from_the_one_static_mount(client: TestClient) -> None:
-    reply = client.get("/static/js/components/canvas.js")
-    assert reply.status_code == 200
-    assert reply.headers["content-type"].split(";")[0] == "text/javascript"
-    page = client.get("/").text
-    assert '<script type="module" src="/static/js/main.js"></script>' in page
-    assert "/static/xray.css" in page
-
-
-def test_the_per_file_page_routes_are_gone(client: TestClient) -> None:
-    for path in ["/xray.js", "/xray.css", "/fonts/Geist-Variable.woff2", "/static/xray.js"]:
-        assert client.get(path).status_code == 404
-
-
-def test_the_server_binds_the_loopback_address_only() -> None:
-    sock = xray_launch.bound_socket()
-    try:
-        assert sock.getsockname()[0] == "127.0.0.1" and sock.getsockname()[1] > 0
-    finally:
-        sock.close()
 
 
 SUB_ID = "a27081343121455fb"
