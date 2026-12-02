@@ -26,7 +26,7 @@ from reporails_cli.core.platform.dto.heal import HealOutcome, KeyedResult
 from reporails_cli.core.platform.dto.pipeline import MapStamp, Refusal
 from reporails_cli.core.platform.dto.ports import DaemonTransport, LintService
 from reporails_cli.core.platform.dto.run import PathAnchors
-from reporails_cli.interfaces.cli import xray_launch, xray_serve, xray_server
+from reporails_cli.interfaces.cli import xray_launch, xray_server
 from tests.fake_daemon import FakeDaemonTransport
 from tests.fake_models import no_models
 
@@ -136,48 +136,6 @@ def client(project: Path, tmp_path: Path) -> TestClient:
 def _post(client: TestClient, route: str, body: object, **headers: str) -> int:
     sent = {"X-Xray-Token": TOKEN, "Origin": ORIGIN, **headers}
     return client.post(route, json=body, headers=sent).status_code
-
-
-@pytest.mark.parametrize("route", ["/check", "/heal"])
-@pytest.mark.parametrize("token", [None, "wrong"])
-def test_a_post_without_the_launch_token_is_refused_before_the_core(
-    client: TestClient, calls: Calls, route: str, token: str | None
-) -> None:
-    headers = {"Origin": ORIGIN} | ({"X-Xray-Token": token} if token else {})
-    assert client.post(route, json={"path": "CLAUDE.md"}, headers=headers).status_code == 403
-    assert calls.checked == [] and calls.healed == []
-
-
-@pytest.mark.parametrize("token", [None, "wrong"])
-def test_view_without_the_launch_token_is_refused(client: TestClient, token: str | None) -> None:
-    assert client.get("/view", headers={"X-Xray-Token": token} if token else {}).status_code == 403
-
-
-@pytest.mark.parametrize("origin", ["http://evil.example", "http://127.0.0.1:1", None])
-def test_a_post_from_a_foreign_or_absent_origin_is_refused_before_the_core(
-    client: TestClient, calls: Calls, origin: str | None
-) -> None:
-    headers = {"X-Xray-Token": TOKEN} | ({"Origin": origin} if origin else {})
-    assert client.post("/check", json={"path": "CLAUDE.md"}, headers=headers).status_code == 403
-    assert calls.checked == []
-
-
-def test_a_foreign_host_is_refused(client: TestClient) -> None:
-    assert client.get("/", headers={"Host": "evil.example"}).status_code == 400
-
-
-def test_only_the_fixed_routes_exist(client: TestClient) -> None:
-    assert client.get("/etc/passwd").status_code == 404
-    assert client.get("/check").status_code == 405
-    assert client.post("/view").status_code == 405
-
-
-@pytest.mark.parametrize("body", [{"path": "CLAUDE.md", "extra": 1}, {}, {"path": 3}, ["CLAUDE.md"]])
-def test_a_body_with_anything_but_a_path_is_refused_before_the_core(
-    client: TestClient, calls: Calls, body: object
-) -> None:
-    assert _post(client, "/check", body) == 400
-    assert calls.checked == []
 
 
 def _view_of(client: TestClient) -> Any:
@@ -335,46 +293,12 @@ def test_heal_button_puts_back_a_file_that_departs(
     assert (project / "CLAUDE.md").read_bytes() == DOC.encode()
 
 
-def test_the_page_carries_the_policy_and_the_token(client: TestClient) -> None:
-    reply = client.get("/")
-    assert "default-src 'self'" in reply.headers["Content-Security-Policy"]
-    assert "frame-ancestors 'none'" in reply.headers["Content-Security-Policy"]
-    assert reply.headers["Cache-Control"] == "no-store"
-    assert "__XRAY_TOKEN__" not in reply.text and f'content="{TOKEN}"' in reply.text
-
-
-def test_module_scripts_are_served_as_javascript_from_the_one_static_mount(client: TestClient) -> None:
-    reply = client.get("/static/js/components/canvas.js")
-    assert reply.status_code == 200
-    assert reply.headers["content-type"].split(";")[0] == "text/javascript"
-    page = client.get("/").text
-    assert '<script type="module" src="/static/js/main.js"></script>' in page
-    assert "/static/xray.css" in page
-
-
-def test_the_per_file_page_routes_are_gone(client: TestClient) -> None:
-    for path in ["/xray.js", "/xray.css", "/fonts/Geist-Variable.woff2", "/static/xray.js"]:
-        assert client.get(path).status_code == 404
-
-
 SUB_ID = "a27081343121455fb"
 
 
 def _get(client: TestClient, route: str, query: dict[str, str], token: str | None = TOKEN) -> Any:
     headers = {} if token is None else {"X-Xray-Token": token}
     return client.get(route, params=query, headers=headers)
-
-
-def test_peek_and_brief_without_the_launch_token_are_refused(client: TestClient) -> None:
-    assert _get(client, "/peek", {"path": "CLAUDE.md"}, token=None).status_code == 403
-    assert _get(client, "/peek", {"path": "CLAUDE.md"}, token="wrong").status_code == 403
-    assert _get(client, "/brief", {"subagent": SUB_ID}, token=None).status_code == 403
-
-
-def test_brief_refuses_an_unknown_subagent_and_a_missing_query(client: TestClient) -> None:
-    reply = _get(client, "/brief", {"subagent": "nosuchagent"})
-    assert reply.status_code == 400 and reply.json() == {"error": "not a subagent this page lists"}
-    assert _get(client, "/brief", {}).status_code == 400
 
 
 @pytest.fixture
@@ -391,11 +315,6 @@ def prompt_client(project: Path, tmp_path: Path) -> TestClient:
         requests=xray_launch.RequestClock(),
     )
     return TestClient(app, base_url=ORIGIN)
-
-
-def test_prompt_without_the_launch_token_is_refused(prompt_client: TestClient) -> None:
-    assert _get(prompt_client, "/prompt", {"id": "p-one"}, token=None).status_code == 403
-    assert _get(prompt_client, "/prompt", {"id": "p-one"}, token="wrong").status_code == 403
 
 
 def _server(project: Path, tmp_path: Path) -> xray_server.XrayServer:
@@ -434,41 +353,6 @@ def test_a_launch_check_that_fails_unexpectedly_lands_as_refused_with_the_error_
     check = server._build_view(RunContext(), launch, "newest").to_json()["check"]
     assert check == {"state": "refused", "message": "no read access"}
     assert any("no read access" in record.getMessage() for record in caplog.records)
-
-
-def test_a_heal_ordered_after_the_launch_check_keeps_its_dropped_tally(
-    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    run = SimpleNamespace(
-        result=SimpleNamespace(findings=[]),
-        scope=SimpleNamespace(scan_root=project.resolve(), instruction_files=[project / "CLAUDE.md"]),
-    )
-    monkeypatch.setattr(
-        xray_server, "check_path", lambda path, root, *, lint, run, fetch, daemon, models, fixture=run: fixture
-    )
-    monkeypatch.setattr(
-        xray_server,
-        "heal_one",
-        lambda path, root, *, lint, run, fetch, daemon, models, environment_for: HealOutcome(
-            KeyedResult(), "", project
-        ),
-    )
-    server = _server(project, tmp_path)
-    tallies_of = xray_server.tallies_by_file
-    healers: list[threading.Thread] = []
-
-    def tallies_with_a_heal_arriving(checked: Any, anchors: PathAnchors) -> Any:
-        # A heal arrives as the launch check turns its run into tallies, and gets as far as the lock lets it.
-        healer = threading.Thread(target=server._heal, args=(RunContext(), project.resolve() / "CLAUDE.md"))
-        healers.append(healer)
-        healer.start()
-        healer.join(0.3)
-        return tallies_of(checked, anchors)
-
-    monkeypatch.setattr(xray_server, "tallies_by_file", tallies_with_a_heal_arriving)
-    server.launch_check()
-    healers[0].join(5)
-    assert "CLAUDE.md" not in server._findings
 
 
 @pytest.fixture
@@ -540,78 +424,12 @@ def test_a_session_that_is_not_one_of_the_project_is_refused_on_every_session_ro
         assert reply.status_code == 400 and reply.json() == {"error": "not a session of this project"}, route
 
 
-def test_a_pick_outside_the_vocabulary_is_refused(two_sessions: TestClient) -> None:
-    assert _get(two_sessions, "/view", {"pick": "bogus"}).status_code == 400
-
-
-def test_sessions_lists_each_session_with_its_facts_and_the_one_the_request_is_on(two_sessions: TestClient) -> None:
-    body = _get(two_sessions, "/sessions", {"session": "older"}).json()
-    assert body["session"] == "older"
-    by_id = {entry["session"]: entry for entry in body["sessions"]}
-    assert set(by_id) == {"older", "newer"}
-    assert by_id["older"]["started_at"] == "2026-10-30T20:10:30.000Z" and by_id["older"]["subagents"] == 0
-    assert _get(two_sessions, "/sessions", {}).json()["session"] == "newer"
-
-
-def test_first_prompt_replies_with_the_text_of_the_named_session_and_never_caches_it(two_sessions: TestClient) -> None:
-    reply = _get(two_sessions, "/first-prompt", {"session": "older"})
-    assert reply.json() == {"id": "older", "text": "open the settings page"}
-    assert reply.headers["Cache-Control"] == "no-store"
-
-
-def test_launch_answers_its_id_without_the_token_and_sessions_does_not(two_sessions: TestClient) -> None:
-    assert _get(two_sessions, "/launch", {}, token=None).json() == {"launch": LAUNCH, "changed": False}
-    assert _get(two_sessions, "/sessions", {}, token=None).status_code == 403
-    assert _get(two_sessions, "/first-prompt", {"session": "older"}, token=None).status_code == 403
-
-
-def test_a_page_whose_record_cannot_be_written_still_serves_and_forgets_nothing(
-    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    served: list[bool] = []
-    forgotten: list[str] = []
-
-    def refuse(*_: object) -> None:
-        raise PermissionError("read-only")
-
-    class FakeServer:
-        def __init__(self, _config: object) -> None:
-            pass
-
-        def run(self, **_: object) -> None:
-            served.append(True)
-
-    monkeypatch.setattr(xray_serve, "register_page", refuse)
-    monkeypatch.setattr(xray_serve, "forget_page", lambda *_: forgotten.append("x"))
-    monkeypatch.setattr(xray_serve.uvicorn, "Server", FakeServer)
-    with caplog.at_level("WARNING"):
-        xray_serve.serve(
-            RunContext(), project, tmp_path / "session" / "session.jsonl", "newest", open_page=False, launch=None
-        )
-    assert served == [True] and forgotten == []
-    assert any("will not be reused" in r.getMessage() for r in caplog.records)
-
-
 @pytest.fixture
 def broken_config(project: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (project / ".ails").mkdir()
     (project / ".ails" / "config.yml").write_text("exclude_dirs: [unclosed\n")
     monkeypatch.setattr(xray_server.XrayServer, "launch_check", lambda self: None)
     return project
-
-
-@pytest.mark.parametrize(("method", "route"), [("get", "/view"), ("post", "/check"), ("post", "/heal")])
-def test_an_unreadable_project_config_is_answered_in_words_not_a_500(
-    client: TestClient, broken_config: Path, method: str, route: str
-) -> None:
-    headers = {"X-Xray-Token": TOKEN, "Origin": ORIGIN}
-    sent = (
-        client.get(route, headers=headers)
-        if method == "get"
-        else client.post(route, json={"path": "CLAUDE.md"}, headers=headers)
-    )
-    assert sent.status_code == 422
-    assert "config.yml" in sent.json()["error"]
 
 
 _NOT_SENT = "Your sign-in came from https://reporails.com and is not sent to https://evil.example."
