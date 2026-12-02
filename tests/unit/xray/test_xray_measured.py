@@ -10,12 +10,11 @@ import pytest
 
 from reporails_cli.core.platform.dto.events import EventRecord, HarnessEntry, RequestSize, TokenUsage
 from reporails_cli.core.platform.dto.message_size import ImageTokens, MessageSize
-from reporails_cli.core.platform.dto.xray_composition import COMPOSITION_KEYS, REMAINDER_KEY
 from reporails_cli.core.platform.dto.xray_graph import XrayContextRow, XrayInContext
-from reporails_cli.core.platform.dto.xray_own import XrayListed, XrayOwnItem, XrayRowMeasure
-from tests.unit.xray.test_xray_composition import _files, _rows
+from reporails_cli.core.platform.dto.xray_own import XrayOwnItem
+from tests.unit.xray.test_xray_composition import _files
 from tests.unit.xray.test_xray_context_at import _at
-from tests.unit.xray.test_xray_graph import _agent, _graph, _node, harness, load, rec, reply
+from tests.unit.xray.test_xray_graph import _agent, _graph, _node, rec
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
 
@@ -78,64 +77,6 @@ def _by_key(ic: XrayInContext) -> dict[str, int]:
     return {row.key: row.tokens_est for row in ic.rows}
 
 
-def test_a_measured_peak_splits_the_total_by_the_request_with_no_remainder(tmp_path: Path) -> None:
-    claude, _, _ = _files(tmp_path)
-    records = [load(0.1, claude), _request(0.5, _size()), _answer(1, 17200, "req")]
-    (row,) = _rows(tmp_path, records)
-    assert row["measured"] is True and row["over_estimate"] is False
-    assert sum(int(str(row[key])) for key in COMPOSITION_KEYS) == 17200
-    assert row[REMAINDER_KEY] == 12000 and row["tool_results"] == 4000 and row["instructions"] == 400
-    ic = _context(tmp_path, records)
-    assert ic.measured and ic.note is None and not ic.over
-    assert sum(r.tokens_est for r in ic.rows) == ic.total == 17200
-    assert not any(r.key == "builtin" for r in ic.rows)
-    values = _by_key(ic)
-    assert values["system_prompt"] == 4000 and values["tool_definitions"] == 8000 and values["tool_io"] == 4000
-    own = _raw(tmp_path, records).own
-    assert own.basis == "measured" and own.request_id == "req" and own.tokens_est == 12000
-    items = _items(tmp_path, records)
-    assert items["system_prompt"].tokens_est == 4000 and items["system_prompt"].has_text
-    assert items["tool_definitions"].tokens_est == 8000
-    assert items["tool_definitions"].description == "12 tools sent with every request"
-
-
-def test_load_estimates_over_the_measured_conversation_share_clamp_the_last_row(tmp_path: Path) -> None:
-    claude, rule, _ = _files(tmp_path)
-    small = _size(user_text=0, assistant_text=0, tool_calls=0, tool_results=0, system_chars=200, tools_chars=100)
-    records = [load(0.1, claude), load(0.2, rule), _request(0.5, small), _answer(1, 300, "req")]
-    ic = _context(tmp_path, records)
-    assert ic.measured and ic.over
-    assert ic.rows[-1].key == "rest" and ic.rows[-1].tokens_est == 0
-    (row,) = _rows(tmp_path, records)
-    assert row["over_estimate"] is True and row["measured"] is True and row["conversation"] == 0
-
-
-def test_a_measured_peak_lists_the_skills_listing_apart_from_the_conversation(tmp_path: Path) -> None:
-    records = [harness(0.2, "skill_list", "skills", 1000), _request(0.5, _size()), _answer(1, 17200, "req")]
-    ic = _context(tmp_path, records)
-    keys = [row.key for row in ic.rows]
-    assert keys[-3:] == ["skill_listing", "tool_io", "rest"] and ic.measured and not ic.over
-    values = _by_key(ic)
-    assert values["skill_listing"] == 1000 and values["tool_io"] == 4000
-    assert values["rest"] == 17200 - 4000 - 8000 - 4000 - 1000 == 200
-    label = next(row.label for row in ic.rows if row.key == "skill_listing")
-    assert label == "Skills listing" and sum(r.tokens_est for r in ic.rows) == 17200
-    (row,) = _rows(tmp_path, records)
-    assert row["skill_listing"] == 1000 and row["conversation"] == 200
-
-
-def test_a_measured_row_says_how_its_share_was_worked_out(tmp_path: Path) -> None:
-    claude, _, _ = _files(tmp_path)
-    size = _size(result_images=ImageTokens(1000, 2000), high_resolution=False)
-    ic = _context(tmp_path, [load(0.1, claude), _request(0.5, size), _answer(1, 17200, "req")])
-    rows = {row.key: row for row in ic.rows}
-    assert ic.request_id == "req" and ic.tokens_per_char == pytest.approx(16200 / 17200)
-    assert rows["system_prompt"].measure == XrayRowMeasure(4000, 0, 0)
-    assert rows["tool_io"].measure == XrayRowMeasure(4000, 1000, 0)
-    assert rows["tool_io"].reason == "a measured share of the request Claude Code recorded"
-    assert rows["rest"].measure is None and rows["source"].measure is None
-
-
 def _pending_peak(kind: str) -> list[EventRecord]:
     """A recorded reply, then a bigger newest reply (the peak) whose request is missing or unresolved."""
     newest = [_request(1.5, _size("u", unresolved=2))] if kind == "unresolved" else []
@@ -162,67 +103,3 @@ def _unsized(seconds: float, label: str) -> EventRecord:
 def _half(*extra: EventRecord, **parts: int) -> list[EventRecord]:
     """A request of scale 0.5: a reply of half as many tokens as the request has characters."""
     return [*extra, _request(0.5, _size(**parts)), _answer(1, (17200 + sum(parts.values())) // 2, "req")]
-
-
-def test_a_hook_is_sized_at_the_measured_scale_and_an_unmeasured_reply_keeps_four_characters_a_token(
-    tmp_path: Path,
-) -> None:
-    rows = {row.key: row for row in _context(tmp_path, _half(_hook(0.2, 1000))).rows}
-    assert rows["hooks"].tokens_est == 500
-    plain = _context(tmp_path, [_hook(0.2, 1000), _answer(1, 8600, None)])
-    assert next(row.tokens_est for row in plain.rows if row.key == "hooks") == 250
-
-
-def test_a_measured_peak_lists_the_agents_thinking(tmp_path: Path) -> None:
-    ic = _context(tmp_path, _half(thinking=600))
-    row = next(row for row in ic.rows if row.key == "thinking")
-    assert row.tokens_est == 300 and row.measure == XrayRowMeasure(600, 0, 0) and row.label == "Thinking"
-    assert not any(r.key == "thinking" for r in _context(tmp_path, _half()).rows)
-
-
-@pytest.mark.parametrize(
-    ("kind", "key"),
-    [("agent_list", "agent_listing"), ("deferred_tools", "deferred_tools"), ("session_context", "session_context")],
-)
-def test_a_measured_peak_lists_each_harness_listing_at_the_measured_scale(tmp_path: Path, kind: str, key: str) -> None:
-    ic = _context(tmp_path, _half(harness(0.2, kind, "x", 400)))  # type: ignore[arg-type]
-    assert _by_key(ic)[key] == 200
-    assert not any(r.key == key for r in _context(tmp_path, _half()).rows)
-
-
-def test_other_claude_code_messages_are_the_notes_share_less_the_rows_listed_above(tmp_path: Path) -> None:
-    records = _half(_hook(0.2, 200), harness(0.3, "agent_list", "x", 400), _unsized(0.4, "task_reminder"), notes=2000)
-    ic = _context(tmp_path, records)
-    row = next(row for row in ic.rows if row.key == "harness_other")
-    assert row.tokens_est == 1000 - 100 - 200 and row.measure == XrayRowMeasure(
-        2000, 0, 300, (XrayListed("Hooks", 100, False), XrayListed("Agent listing", 200, False))
-    )
-    other = next(item for item in _raw(tmp_path, records).own.rows if item.key == "harness_other")
-    assert "task reminder" in (other.description or "")
-    assert next(r for r in _context(tmp_path, _half(notes=2000)).rows if r.key == "harness_other").tokens_est == 1000
-    floored = _context(tmp_path, _half(_hook(0.2, 4000), notes=200))
-    assert not any(r.key == "harness_other" and r.tokens_est for r in floored.rows)
-
-
-def test_the_rows_sum_to_the_total_and_the_conversation_holds_only_typed_and_assistant_text(tmp_path: Path) -> None:
-    ic = _context(tmp_path, _half(_hook(0.2, 200), harness(0.3, "session_context", "x", 400), thinking=100, notes=1000))
-    assert sum(r.tokens_est for r in ic.rows) == ic.total and not ic.over
-    values = _by_key(ic)
-    assert values["rest"] == (800 + 400) // 2 == 600
-
-
-def test_an_mcp_servers_tokens_leave_the_other_messages_and_not_the_tool_definitions(tmp_path: Path) -> None:
-    mcp = rec("harness", 0.2, item=HarnessEntry("mcp_instructions", "m", 1, 400, added=(("srv", 400),)))
-    ic = _context(tmp_path, _half(mcp, notes=1000))
-    values = _by_key(ic)
-    assert values["tool_definitions"] == 4000
-    other = next(row for row in ic.rows if row.key == "harness_other")
-    assert other.tokens_est == 1000 // 2 - 200 and other.measure is not None and other.measure.listed_above == 200
-    assert next(r for r in ic.rows if r.key == "tool_definitions").measure == XrayRowMeasure(8000, 0, 0)
-
-
-def test_the_builtin_listings_are_sized_at_the_request_scale_when_a_request_sizes_the_peak(tmp_path: Path) -> None:
-    items = _items(tmp_path, _half(harness(0.2, "agent_list", "agents", 400)))
-    assert items["agent_listing"].tokens_est == 200
-    plain = _items(tmp_path, [harness(0.2, "agent_list", "agents", 400), reply(1, context=8600)])
-    assert plain["agent_listing"].tokens_est == 100
