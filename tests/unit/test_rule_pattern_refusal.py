@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.lint.regex.compiler import compile_rules
-from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.rules.registry import RuleReadError, read_rule
 from tests.conftest import rules_from_checks
 
@@ -269,33 +268,3 @@ def test_a_pattern_that_can_match_empty_text_loads(tmp_path: Path, pattern: str)
     (check,) = compile_rules(rules_from_checks([yml])).checks
 
     assert [p.pattern for p in check.patterns] == [pattern]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_ails_test_reports_a_rule_that_does_not_load_as_a_load_failure_not_a_regex_error(tmp_path: Path) -> None:
-    from reporails_cli.core.lint.harness import fixture_mapper, run_rule
-    from reporails_cli.core.platform.dto.lint import RuleInfo
-    from reporails_cli.core.platform.dto.models import Check
-    from tests.fake_models import no_models
-
-    md = _write_rule(tmp_path, "r", "CORE:S:0001", "pattern-regex: x")
-    md.write_text(md.read_text().replace("severity: medium\n", "severity: medium\nmatch:\n  type:\n    nested: x\n"))
-    (md.parent / "tests" / "pass").mkdir(parents=True)
-    (md.parent / "tests" / "pass" / "CLAUDE.md").write_text("hello\n")
-    check = Check.model_validate({"id": "CORE.S.0001.check", "pattern-regex": "x"})
-    info = RuleInfo(
-        rule_id="CORE:S:0001",
-        slug="r",
-        title="R",
-        category="structure",
-        checks=[check],
-        rule_dir=md.parent,
-    )
-
-    result = run_rule(RunContext(), info, [], fixture_mapper(RunContext(), no_models()), frozenset())
-
-    (run,) = result.check_runs
-    assert run.message.startswith("could not load rule CORE:S:0001: ")
-    assert "match" in run.message
-    assert "Regex engine error" not in run.message

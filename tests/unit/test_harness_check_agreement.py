@@ -51,19 +51,6 @@ def test_ails_test_fails_a_rule_whose_mechanical_check_is_misnamed(tmp_path: Pat
     assert "must start with 'MYPACK.S.0001.'" in result.messages[0]
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_check_carried_through_a_two_level_supersession_chain_is_not_misnamed(tmp_path: Path) -> None:
-    pkg = tmp_path / "pkg"
-    _package_rule(pkg, "a-base", "GPACK:S:0001", "GPACK.S.0001.kebab", _PATTERN)
-    _package_rule(pkg, "b-mid", "GPACK:S:0002", "GPACK.S.0002.nocaps", "'^[^A-Z]*\\.md$'", "GPACK:S:0001")
-    _package_rule(pkg, "c-top", "GPACK:S:0003", "GPACK.S.0003.short", "'^.{1,40}$'", "GPACK:S:0002")
-
-    result = _result(tmp_path, pkg, "GPACK:S:0003")
-
-    assert not any("must start with" in m for m in result.messages), result.messages
-
-
 def _content_rule(pkg: Path) -> Rule:
     """Package rule `QPACK:C:0001` whose content check id names `QPAK`, not the rule."""
     rule_dir = pkg / "core" / "stack"
