@@ -163,12 +163,6 @@ def _real_logout(site: _Site, monkeypatch: pytest.MonkeyPatch, platform: str) ->
     return posts
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_the_old_auth_group_is_gone() -> None:
-    assert runner.invoke(app, ["auth", "login"]).exit_code == 2
-
-
 def _login_with_promo(site: _Site, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> str:
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))

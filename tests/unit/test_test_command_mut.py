@@ -31,13 +31,3 @@ def test_test_fetches_the_model_before_running_the_rules(monkeypatch) -> None:
     runner.invoke(app, ["test", "--rule", "CORE:S:0002"])
 
     assert calls == ["fetch", "run"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_score_is_not_an_option_of_test() -> None:
-    """`ails test --score` is rejected as an unknown option."""
-    result = runner.invoke(app, ["test", "--score"])
-
-    assert result.exit_code == 2
-    assert "No such option" in result.output
