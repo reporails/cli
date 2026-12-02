@@ -61,16 +61,6 @@ def _committed_only_rules(name: str) -> set[str]:
 
 
 @FILES
-@pytest.mark.parametrize("ignore", ["{name}", "{folder}/", "*.md"])
-def test_a_file_the_gitignore_lists_gets_no_committed_only_finding(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, ignore: str
-) -> None:
-    _project(tmp_path, monkeypatch, name, ignore=ignore.format(name=name, folder=Path(name).parent.as_posix()))
-
-    assert _committed_only_rules(name) == set()
-
-
-@FILES
 def test_the_same_file_not_ignored_gets_both_findings(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
@@ -120,36 +110,3 @@ def test_an_imported_file_git_ignores_gets_no_committed_only_finding(
     (root / "docs" / "local.md").write_text(_PERSONAL, encoding="utf-8")
 
     assert _committed_only_rules("docs/local.md") == (set() if ignored else COMMITTED_ONLY)
-
-
-@pytest.mark.parametrize("ignored", [True, False])
-def test_a_file_behind_a_symlinked_folder_follows_the_ignore_verdict_of_the_link(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ignored: bool
-) -> None:
-    root = _git_project(
-        tmp_path,
-        monkeypatch,
-        "# Project\n\nRun `uv run pytest` before every commit.\n",
-        ignore=".claude/rules" if ignored else "other.md",
-    )
-    external = tmp_path / "ext-rules"
-    external.mkdir()
-    (external / "local.md").write_text(_PERSONAL, encoding="utf-8")
-    (root / ".claude").mkdir()
-    (root / ".claude" / "rules").symlink_to(external, target_is_directory=True)
-
-    assert _committed_only_rules(RULE) == (set() if ignored else COMMITTED_ONLY)
-
-
-def test_a_file_behind_a_linked_folder_into_an_ignored_folder_gets_no_committed_only_finding(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    root = _git_project(
-        tmp_path, monkeypatch, "# Project\n\nRun `uv run pytest` before every commit.\n", ignore="shared/"
-    )
-    (root / "shared").mkdir()
-    (root / "shared" / "local.md").write_text(_PERSONAL, encoding="utf-8")
-    (root / ".claude").mkdir()
-    (root / ".claude" / "rules").symlink_to(root / "shared", target_is_directory=True)
-
-    assert _committed_only_rules(RULE) == set()

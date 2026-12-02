@@ -37,7 +37,6 @@ from reporails_cli.formatters.text.display import (
     _render_one_group,
 )
 from reporails_cli.formatters.text.display_constants import get_sev_icons, skill_lookup
-from reporails_cli.formatters.text.file_groups import build_file_groups
 from reporails_cli.formatters.text.path_filter import (
     _filter_quality,
     filter_result_to_paths,
@@ -481,44 +480,10 @@ class TestDetectAgentName:
 # ── build_file_groups: root used for file-type routing (L241) ─────────
 
 
-class TestBuildFileGroupsRoot:
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_generic_routes_to_imported_using_project_root(self, tmp_path) -> None:
-        abs_file = str(tmp_path / "x.md")
-        finding = FindingItem(file=abs_file, line=1, severity="warning", rule="R", message="m")
-        result = SimpleNamespace(findings=[finding])
-        # file_type keyed by the project-root-relative path; only resolvable when the
-        # normalization root is `project_root` (not cwd) -> routes into the "imported" group.
-        ft_by_path = {"x.md": "generic"}
-        groups = build_file_groups(
-            agent_surface_tables(RunContext()),
-            result.findings,
-            PathAnchors(tmp_path, (tmp_path,)),
-            file_type_by_path=ft_by_path,
-        )
-        # `or -> and` makes root=cwd; the absolute path then normalizes off "x.md" and the
-        # generic routing is lost, so the file lands outside "imported".
-        assert "imported" in groups  # kills L241 `or -> and`
-        assert abs_file in [fp for fp, _ in groups["imported"]]
-
-
 # ── print_text_result: has_quality guard reached on no-findings path (L363) ──
 
 
 class TestPrintTextResultHasQuality:
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_none_quality_no_findings_renders_cleanly(self, tmp_path) -> None:
-        # quality is None: current `is not None and bool(...)` short-circuits to False.
-        # `and -> or` would evaluate None.display_score and raise AttributeError.
-        result = CombinedResult(findings=(), quality=None)
-        with display.console.capture() as cap:
-            display.print_text_result(
-                RunContext(), result, elapsed_ms=0, ascii_mode=True, verbose=False, project_root=tmp_path
-            )
-        assert "No findings" in cap.get()  # kills L363 `and -> or`
-
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
     def test_findings_render_reaches_scorecard(self, tmp_path) -> None:

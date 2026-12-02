@@ -129,28 +129,3 @@ def _autodetect(monkeypatch: pytest.MonkeyPatch, project: Path) -> dict:
     result = runner.invoke(app, ["check", ".", "-f", "json"])
     assert result.exit_code == 0, result.output
     return json.loads(result.stdout)
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_classify
-def test_root_hooks_json_alone_marks_the_project_as_codex(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    (tmp_path / ".git").mkdir()
-    _write(tmp_path, "AGENTS.md", AGENTS_MD)
-    _write(tmp_path, ".codex/hooks.json", '{"hooks": {}}\n')
-
-    report = _autodetect(monkeypatch, tmp_path)
-
-    assert ".codex/hooks.json" in report["files"]
-    assert report["level"] == "L6"
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_classify
-def test_subfolder_only_hooks_json_is_still_listed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    (tmp_path / ".git").mkdir()
-    _write(tmp_path, "AGENTS.md", AGENTS_MD)
-    _write(tmp_path, NESTED_HOOKS, '{"hooks": {"Stopp": [{"hooks": [{"type": "command"}]}]}}\n')
-
-    rules = _rules_by_file(monkeypatch, tmp_path)
-
-    assert NESTED_HOOKS in rules

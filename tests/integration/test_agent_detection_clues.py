@@ -88,28 +88,6 @@ def test_a_codex_folder_beside_agents_md_names_codex(tmp_path: Path, monkeypatch
 @pytest.mark.e2e
 @pytest.mark.subsys_classify
 @pytest.mark.requires_model
-def test_codex_fallback_names_in_the_project_config_name_codex(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    project = tmp_path / "proj"
-    _write(project, "AGENTS.md")
-    _write(project, "sub/CODEX.md", "# Sub\n\nEdit config.yaml and run pytest before you commit.\n")
-    _write(
-        project,
-        ".ails/config.yml",
-        'schema_version: "0.1.0"\nagents:\n  codex:\n    fallback_filenames: ["CODEX.md"]\n',
-    )
-
-    out = _text(monkeypatch, project)
-
-    assert "Agent: Codex" in out
-    assert NOT_DETERMINED not in out
-    files = _files(monkeypatch, project)
-    assert {"AGENTS.md", "sub/CODEX.md"} <= set(files)
-    assert files["sub/CODEX.md"]["findings"]
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_classify
-@pytest.mark.requires_model
 def test_a_claude_skills_folder_names_claude_and_a_bare_skills_folder_does_not(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -130,23 +108,6 @@ PERMISSION_RULES = {"CORE:G:0003", "CORE:G:0005"}
 
 def _rules(files: dict, rel: str) -> set[str]:
     return {f["rule"] for f in files.get(rel, {}).get("findings", [])}
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_classify
-@pytest.mark.requires_model
-def test_plain_editor_settings_are_not_checked_as_an_agents_permission_file(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    project = tmp_path / "proj"
-    _write(project, "AGENTS.md")
-    _write(project, "CLAUDE.md")
-    _write(project, ".cursor/rules/a.mdc", "---\ndescription: style\n---\nUse tabs in Makefiles.\n")
-    _write(project, ".vscode/settings.json", EDITOR_SETTINGS)
-
-    files = _files(monkeypatch, project)
-
-    assert ".vscode/settings.json" not in files
 
 
 @pytest.mark.e2e

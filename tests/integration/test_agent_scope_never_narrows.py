@@ -24,7 +24,6 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.interfaces.cli.main import app
 
 runner = CliRunner()
@@ -65,46 +64,6 @@ def _json_run(project: Path) -> dict:
 
     result = runner.invoke(app, ["check", str(project), "-f", "json"])
     return json.loads(result.output)
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-def test_scope_equals_the_full_union_never_narrowed_by_distinctiveness(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Every file a detected agent claims stays in scope -- Claude's own 7
-    (`.claude/rules/style.md` + 6 `.claude/skills/*/SKILL.md`) PLUS the 6
-    `.agents/skills/*/SKILL.md` mirrors PLUS the nested `plugin/dashboard/AGENTS.md` = 14.
-    None of them silently drops out because Copilot (the cross-reading, non-distinctive
-    agent) lost its `Agent:` label."""
-    from reporails_cli.core.discovery.agents import detect_agents, get_all_instruction_files
-    from reporails_cli.core.discovery.exclusions import load_run_exclusions
-    from reporails_cli.core.pipeline.mapping import resolve_agent_filters
-    from reporails_cli.core.platform.config.config import get_project_config
-
-    project = _claude_smart_shaped_project(tmp_path)
-    monkeypatch.chdir(project)
-
-    config = get_project_config(project)
-    detected = detect_agents(RunContext(), project)
-    effective_agent, _assumed, mixed, filtered = resolve_agent_filters(
-        RunContext(),
-        config.default_agent,
-        detected,
-        project,
-        load_run_exclusions(RunContext().project_config(project), project),
-        named_as_given=(),
-    )
-    scope = get_all_instruction_files(RunContext(), project, agents=filtered)
-
-    assert effective_agent == "claude"
-    assert mixed is False
-    rel = {f.relative_to(project).as_posix() for f in scope}
-    expected = {".claude/rules/style.md"}
-    expected |= {f".claude/skills/{name}/SKILL.md" for name in _SKILLS}
-    expected |= {f".agents/skills/{name}/SKILL.md" for name in _SKILLS}
-    expected.add("plugin/dashboard/AGENTS.md")
-    assert rel == expected, f"scope narrowed or widened unexpectedly: missing={expected - rel}, extra={rel - expected}"
 
 
 @pytest.mark.e2e

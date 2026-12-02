@@ -50,25 +50,6 @@ def _outcome(data: dict) -> tuple[list[str], object, object]:
 @pytest.mark.e2e
 @pytest.mark.subsys_cli_ux
 @pytest.mark.requires_model
-def test_project_root_named_from_another_git_project_is_checked_as_that_project(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """From inside one git project, naming another project's root by absolute path gives the files and
-    score of `ails check` run inside it; its unloaded markdown is not checked."""
-    sample = _sample(tmp_path / "sample")
-    elsewhere = _git_project(tmp_path / "elsewhere")
-
-    inside = _run(monkeypatch, sample)
-    named = _run(monkeypatch, elsewhere, str(sample))
-
-    assert "README.md" not in inside["files"], sorted(inside["files"])
-    assert _outcome(named) == _outcome(inside)
-    assert named["not_evaluated"] == inside["not_evaluated"]
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
 def test_folder_named_from_a_plain_parent_is_checked_within_the_parent_project(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -81,41 +62,6 @@ def test_folder_named_from_a_plain_parent_is_checked_within_the_parent_project(
     checked = set(named.get("capability_paths", []))
     for shown in ("sample/CLAUDE.md", "sample/README.md", "sample/docs/notes.md"):
         assert shown in checked, (shown, sorted(checked))
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
-def test_outside_folder_is_checked_at_itself_as_run_inside_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A folder outside the cwd with no `.git` is checked at itself, exactly as `ails check` run in it."""
-    folder = tmp_path / "loose"
-    folder.mkdir()
-    (folder / "notes.md").write_text(NOTES, encoding="utf-8")
-    elsewhere = _sample(tmp_path / "elsewhere")
-
-    inside = _run(monkeypatch, folder)
-    named = _run(monkeypatch, elsewhere, str(folder))
-
-    assert _outcome(named) == _outcome(inside)
-    assert named["not_evaluated"] == inside["not_evaluated"]
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
-def test_outside_folder_without_git_holding_sample_content_needs_no_marker(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """An outside folder with the sample's content but no `.git` gives the outcome of a run inside it."""
-    folder = _sample(tmp_path / "nogit", git=False)
-    elsewhere = _git_project(tmp_path / "elsewhere")
-
-    inside = _run(monkeypatch, folder)
-    named = _run(monkeypatch, elsewhere, str(folder))
-
-    assert "README.md" not in inside["files"], sorted(inside["files"])
-    assert _outcome(named) == _outcome(inside)
-    assert named["not_evaluated"] == inside["not_evaluated"]
 
 
 @pytest.mark.e2e

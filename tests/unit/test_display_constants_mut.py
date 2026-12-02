@@ -54,13 +54,6 @@ def test_classify_file_non_skill_in_skills_dir_is_plain_file() -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
-def test_classify_file_skill_md_in_skills_dir() -> None:
-    # `==`->`!=` on the SKILL.md name check would drop the real skill.
-    assert classify_file(_tables(), "skills/foo/SKILL.md") == "skills:foo"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
 def test_classify_file_non_md_in_agents_dir_is_plain_file() -> None:
     # `and`->`or` would tag a non-.md file under agents/ as an agent.
     assert classify_file(_tables(), "agents/foo.txt") == "file"

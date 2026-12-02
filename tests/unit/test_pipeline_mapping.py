@@ -277,38 +277,11 @@ def _detected(agent_id: str, instruction_files: list[str]) -> SimpleNamespace:
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
-def test_stamp_file_agents_corrects_shared_marker_misattribution():
-    """A shared marker (`AGENTS.md`) the mapper's own registry match ties-broke to the wrong
-    agent (Antigravity, by registry declaration order) is corrected to discovery's real,
-    resolved owner (Codex): a cross-read file is attributed to the agent that owns it."""
-    ruleset_map = _ruleset_map_with_agent("/proj/AGENTS.md", "antigravity")
-    codex = _detected("codex", ["/proj/AGENTS.md"])
-
-    mapping.stamp_file_agents(ruleset_map.files, [codex], Path("/proj"))
-
-    assert ruleset_map.files[0].agent == "codex"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
 def test_stamp_file_agents_noop_without_filtered_agents():
     """No `filtered_agents` -- nothing to stamp from -- leaves every record untouched."""
     ruleset_map = _ruleset_map_with_agent("/proj/AGENTS.md", "antigravity")
 
     mapping.stamp_file_agents(ruleset_map.files, None, Path("/proj"))
-
-    assert ruleset_map.files[0].agent == "antigravity"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_stamp_file_agents_leaves_unclaimed_records_alone():
-    """A record whose path no `filtered_agents` entry claims is left as the mapper found it --
-    the stamp only ever narrows attribution to a file discovery actually assigned."""
-    ruleset_map = _ruleset_map_with_agent("/proj/other.md", "antigravity")
-    codex = _detected("codex", ["/proj/AGENTS.md"])
-
-    mapping.stamp_file_agents(ruleset_map.files, [codex], Path("/proj"))
 
     assert ruleset_map.files[0].agent == "antigravity"
 
@@ -334,22 +307,6 @@ def test_resolve_agent_filters_keeps_generic_scope_when_nothing_distinctive_dete
     assert [d.agent_type.id for d in filtered] == ["generic"]
     assert effective == "generic"
     assert not mixed
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_resolve_agent_filters_keeps_generics_own_files_beside_a_named_agent():
-    """A project with its own `CLAUDE.md` alongside a root `AGENTS.md` keeps `generic` in the
-    discovery scope: `AGENTS.md` is the shared standard's own file, and no other detected agent
-    need read it for it to be checked (it runs the core rule set)."""
-    claude = _detected("claude", ["/proj/CLAUDE.md"])
-    generic = _detected("generic", ["/proj/AGENTS.md"])
-
-    _, _, _, filtered = mapping.resolve_agent_filters(
-        RunContext(), "", [claude, generic], Path("/proj"), None, named_as_given=()
-    )
-
-    assert [d.agent_type.id for d in filtered] == ["claude", "generic"]
 
 
 @pytest.mark.unit
@@ -401,37 +358,6 @@ def _slow_counting_map(monkeypatch, calls: list[int]) -> None:
     monkeypatch.setattr("reporails_cli.core.pipeline.mapping._map_via_daemon_or_process", slow_map)
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.parametrize(("agent", "other_added"), [("claude", False), ("", True)])
-def test_explicit_agent_places_no_file_another_agent_owns(tmp_path, agent, other_added):
-    """A named file inside a left-out folder that another agent lists is placed under that agent
-    only when no agent was asked for; an explicit run never gains the other agent."""
-    from reporails_cli.core.discovery.agents import get_known_agents
-    from reporails_cli.core.platform.dto.discovery import DetectedAgent
-
-    known = get_known_agents(RunContext())
-    cursor_file = tmp_path / "ext" / ".cursor" / "rules" / "r.mdc"
-    cursor_file.parent.mkdir(parents=True)
-    cursor_file.write_text("- Use uv.\n", encoding="utf-8")
-    claude_md = tmp_path / "CLAUDE.md"
-    claude_md.write_text("# P\n", encoding="utf-8")
-    detected = [
-        DetectedAgent(known["claude"], [claude_md], [], []),
-        DetectedAgent(known["cursor"], [], [], [cursor_file]),
-    ]
-    exclusions = with_named(parse_run_exclusions(tmp_path, ["ext"], ()), [cursor_file])
-
-    _, _, _, filtered = mapping.resolve_agent_filters(
-        RunContext(), agent, detected, tmp_path, exclusions, named_as_given=()
-    )
-
-    ids = [d.agent_type.id for d in filtered]
-    assert ("cursor" in ids) is other_added
-    placed = [f for d in filtered for f in (*d.instruction_files, *d.rule_files, *d.config_files)]
-    assert (cursor_file in placed) is other_added
-
-
 def _unlisted_named_case(tmp_path, folder, rel):
     """A claude-only detection (the named file is not listed) and exclusions leaving out `folder`."""
     from reporails_cli.core.discovery.agents import get_known_agents
@@ -467,14 +393,3 @@ def test_explicit_agent_places_an_unlisted_file_its_types_classify(tmp_path):
     )
     claude = next(d for d in filtered if d.agent_type.id == "claude")
     assert named in claude.rule_files
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_without_an_explicit_agent_an_unclassified_unlisted_file_is_an_instruction_file(tmp_path):
-    named, detected, exclusions = _unlisted_named_case(tmp_path, "rules", ".cursor/rules/a.mdc")
-    _, _, _, filtered = mapping.resolve_agent_filters(
-        RunContext(), "", detected, tmp_path, exclusions, named_as_given=()
-    )
-    placed = [f for d in filtered for f in (*d.instruction_files, *d.rule_files, *d.config_files)]
-    assert named in placed

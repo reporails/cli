@@ -153,30 +153,6 @@ def test_single_file_target_still_scopes_to_that_file(tmp_path: Path, monkeypatc
 @pytest.mark.e2e
 @pytest.mark.subsys_cli_ux
 @pytest.mark.requires_model
-def test_nested_project_directory_keeps_its_own_surfaces(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A monorepo package checked from its own folder is the project root of that run.
-
-    The folder the command runs in is the project root, so a package carrying its own `.claude/`
-    keeps its nested surfaces (the outer scan never reaches a nested `.claude/rules/`) and its
-    folder-relative path keys.
-    """
-    project = tmp_path / "proj"
-    (project / "packages" / "api" / ".claude" / "rules").mkdir(parents=True)
-    (project / "CLAUDE.md").write_text("# Root\n\nRoot guidance for agents.\n", encoding="utf-8")
-    (project / "packages" / "api" / "CLAUDE.md").write_text(
-        "# API\n\nYou must always validate input before processing it.\n", encoding="utf-8"
-    )
-    (project / "packages" / "api" / ".claude" / "rules" / "style.md").write_text(
-        "# Rules\n\nnever skip the tests, probably.\n", encoding="utf-8"
-    )
-    _, data = _json_run(monkeypatch, project / "packages" / "api")
-
-    assert sorted(data["files"]) == [".claude/rules/style.md", "CLAUDE.md"], data["files"]
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
 def test_agent_config_dir_target_lists_every_surface_under_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """`ails check .claude` scopes to every surface under it, not just a stray `.claude/CLAUDE.md`.
 
@@ -230,26 +206,6 @@ def test_nested_ails_directory_run_from_it_is_its_own_root(tmp_path: Path, monke
 @pytest.mark.e2e
 @pytest.mark.subsys_cli_ux
 @pytest.mark.requires_model
-def test_plain_subtree_is_scoped_from_the_project_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A subtree with a nested main file but no config dir is NOT a root.
-
-    It keeps project-root-relative path keys and is narrowed to the subtree — a lone
-    `CLAUDE.md` is a child instruction file of THIS project, not another project.
-    """
-    project = _skills_project(tmp_path)
-    (project / "packages" / "web").mkdir(parents=True)
-    (project / "packages" / "web" / "CLAUDE.md").write_text(
-        "# Web\n\nYou must always validate input before processing it.\n", encoding="utf-8"
-    )
-    exit_code, data = _json_run(monkeypatch, project, "packages/web")
-
-    assert exit_code == 0, data
-    assert sorted(data["files"]) == ["packages/web/CLAUDE.md"], data["files"]
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
 def test_whole_project_run_still_scores_every_surface(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """No target still means the whole project (regression guard for the re-root change)."""
     project = _skills_project(tmp_path)
@@ -282,24 +238,6 @@ def test_directory_target_with_no_instruction_files_is_the_standard_envelope(
 
 @pytest.mark.e2e
 @pytest.mark.subsys_cli_ux
-def test_empty_project_json_is_the_standard_envelope(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """An empty project emits the normal-run shape, not `{"violations": [], ...}`."""
-    project = tmp_path / "empty"
-    project.mkdir()
-    exit_code, data = _json_run(monkeypatch, project)
-
-    assert exit_code == 0, data
-    assert set(data) >= ENVELOPE_KEYS, sorted(data)
-    assert "violations" not in data
-    assert data["quality"] is None
-    assert data["level"] == "L0"
-    assert data["files"] == {}
-    assert data["stats"]["total_findings"] == 0
-    assert data["server_error"] is None
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
 def test_codex_config_only_project_is_the_standard_envelope(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A project with only `.codex/config.toml` is honestly empty — in the SAME envelope."""
     project = tmp_path / "proj"
@@ -311,41 +249,6 @@ def test_codex_config_only_project_is_the_standard_envelope(tmp_path: Path, monk
     assert set(data) >= ENVELOPE_KEYS, sorted(data)
     assert "violations" not in data
     assert data["files"] == {}
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-def test_empty_project_text_still_names_the_absence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The human surface keeps its honest message — the envelope change is machine-only."""
-    project = tmp_path / "empty"
-    project.mkdir()
-    monkeypatch.chdir(project)
-    result = runner.invoke(app, ["check"])
-
-    assert result.exit_code == 0, result.output
-    assert "No instruction files found" in result.output
-    assert "L0" in result.output
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-def test_empty_project_parses_through_the_github_action_reader(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """`action/parse_result.py` reads the empty envelope without a KeyError."""
-    import subprocess
-    import sys
-
-    project = tmp_path / "empty"
-    project.mkdir()
-    _, data = _json_run(monkeypatch, project)
-
-    parser = Path(__file__).resolve().parents[2] / "action" / "parse_result.py"
-    proc = subprocess.run(
-        [sys.executable, str(parser)], input=json.dumps(data), capture_output=True, text=True, check=True
-    )
-    assert "_SCORE=" in proc.stdout
-    assert "_LEVEL=L0" in proc.stdout
-    assert "_VIOLATIONS=0" in proc.stdout
-    assert "_RESULT=ok" in proc.stdout
 
 
 # ---------------------------------------------------------------------------

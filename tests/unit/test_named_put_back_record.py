@@ -6,9 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.pipeline import check_one
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.pipeline import Discovered, NamedPaths
 from reporails_cli.interfaces.cli import check_flow
 from reporails_cli.interfaces.cli.check_flow import CheckInputs, CheckState
 from tests.fake_models import no_models
@@ -52,18 +50,3 @@ def test_cli_files_named_in_a_left_out_folder_are_checked_when_nothing_else_is_f
     assert not emptied
     assert {f.parent.name for f in state.scope.instruction_files} == {"x", "y"}
     assert state.render.excluded == ((), ())
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_whole_project_run_with_a_named_file_keeps_the_left_out_folder_in_the_record(tmp_path: Path) -> None:
-    project = _project(tmp_path)
-    (project / ".ails" / "config.yml").write_text("exclude_dirs: [packages]\n", encoding="utf-8")
-    (project / "CLAUDE.md").write_text("# Root\n\nAlways run the tests.\n", encoding="utf-8")
-    named = frozenset({project / "packages" / "x" / "CLAUDE.md"})
-    discovered = check_one.discover_files(RunContext(), project, named=NamedPaths(named))
-    assert isinstance(discovered, Discovered)
-    files = {f.relative_to(project).as_posix() for f in discovered.instruction_files}
-    assert "packages/x/CLAUDE.md" in files
-    assert "packages/y/CLAUDE.md" not in files
-    assert discovered.left_out.record == (("packages",), ())

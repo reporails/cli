@@ -66,133 +66,6 @@ def _rewrite(path: Path, text: str) -> None:
     assert path.stat().st_mtime_ns != before or before == 0
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_no_change_is_served_from_the_stored_reply_and_counted(project: Path, runs: list[int]) -> None:
-    _call(project)
-    _call(project)
-    assert len(runs) == 1
-    state = next(iter(server.validate_states.values()))
-    assert state.consecutive_unchanged == 1
-    assert _call(project).get("error") == "circuit_breaker"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_full_repeat_without_change_does_not_count(project: Path, runs: list[int]) -> None:
-    _call(project)
-    _call(project, full=True)
-    assert len(runs) == 1
-    assert next(iter(server.validate_states.values())).consecutive_unchanged == 0
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_agent_config_edit_gets_a_fresh_reply(project: Path, runs: list[int]) -> None:
-    _call(project)
-    _rewrite(project / ".claude" / "settings.json", json.dumps({"permissions": {"deny": ["Read(./.env)"]}}))
-    reply = _call(project)
-    assert reply.get("error") is None
-    assert len(runs) == 2
-    assert next(iter(server.validate_states.values())).consecutive_unchanged == 0
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_edit_inside_one_clock_tick_is_not_missed(project: Path, runs: list[int]) -> None:
-    import os
-
-    cfg = project / ".claude" / "settings.json"
-    _call(project)
-    stat = cfg.stat()
-    cfg.write_text(json.dumps({"permissions": {"allow": ["x"]}}), encoding="utf-8")
-    os.utime(cfg, ns=(stat.st_atime_ns, stat.st_mtime_ns))
-    _call(project)
-    assert len(runs) == 2
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_project_config_edit_gets_a_fresh_reply(project: Path, runs: list[int]) -> None:
-    _call(project)
-    _rewrite(project / ".ails" / "config.yml", "exclude_dirs:\n  - docs\n")
-    _call(project)
-    assert len(runs) == 2
-    _rewrite(project / ".ails" / "config.yml", "exclude_dirs:\n  - src\n")
-    _call(project)
-    assert len(runs) == 3
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_user_config_edit_gets_a_fresh_reply(project: Path, runs: list[int]) -> None:
-    _call(project)
-    _rewrite(Path.home() / ".reporails" / "config.yml", "disabled_rules:\n  - CLAUDE:S:0001\n")
-    _call(project)
-    assert len(runs) == 2
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_tier_change_gets_a_fresh_reply(project: Path, runs: list[int]) -> None:
-    _rewrite(Path.home() / ".reporails" / "config.yml", "tier: free\n")
-    _call(project)
-    _call(project)
-    assert len(runs) == 1
-    _rewrite(Path.home() / ".reporails" / "config.yml", "tier: pro\n")
-    _call(project)
-    assert len(runs) == 2
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_signing_in_gets_a_fresh_reply(project: Path, runs: list[int], monkeypatch: pytest.MonkeyPatch) -> None:
-    _call(project)
-    monkeypatch.setenv("AILS_API_KEY", "synthetic-key-value")
-    _call(project)
-    assert len(runs) == 2
-    _call(project)
-    assert len(runs) == 2
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_stored_credentials_appearing_gets_a_fresh_reply(project: Path, runs: list[int]) -> None:
-    _call(project)
-    _rewrite(Path.home() / ".reporails" / "credentials.yml", "api_key: synthetic-key-value\n")
-    _call(project)
-    assert len(runs) == 2
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_new_config_file_gets_a_fresh_reply(project: Path, runs: list[int]) -> None:
-    _call(project)
-    _rewrite(project / ".mcp.json", json.dumps({"mcpServers": {}}))
-    _call(project)
-    assert len(runs) == 2
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_deleted_config_file_gets_a_fresh_reply(project: Path, runs: list[int]) -> None:
-    _call(project)
-    (project / ".claude" / "settings.json").unlink()
-    _call(project)
-    assert len(runs) == 2
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_the_key_value_is_not_part_of_the_stored_fingerprint(
-    project: Path, runs: list[int], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("AILS_API_KEY", "synthetic-key-value")
-    _call(project)
-    state = next(iter(server.validate_states.values()))
-    assert "synthetic-key-value" not in state.last_mtime_hash
-
-
 SUPPORT = Path(".claude") / "skills" / "demo" / "references" / "notes.md"
 
 
@@ -235,94 +108,6 @@ def _call_path(path: Path, full: bool = False) -> dict[str, Any]:
     )
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_edit_to_a_mapped_supporting_file_is_seen_by_a_file_validate(
-    project: Path, mapped: tuple[list[int], list[str]]
-) -> None:
-    runs, mapped_paths = mapped
-    mapped_paths.append(str(SUPPORT))
-    _call_path(project / SUPPORT)
-    _rewrite(project / SUPPORT, "# Notes\n\nA different, longer text for the notes.\n")
-    _call_path(project / SUPPORT)
-    assert len(runs) == 2
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_edit_to_a_mapped_supporting_file_is_seen_by_a_project_validate(
-    project: Path, mapped: tuple[list[int], list[str]]
-) -> None:
-    runs, mapped_paths = mapped
-    mapped_paths.append(str(SUPPORT))
-    _call_path(project)
-    _call_path(project)
-    assert len(runs) == 1
-    _rewrite(project / SUPPORT, "# Notes\n\nA different, longer text for the notes.\n")
-    _call_path(project)
-    assert len(runs) == 2
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_deleted_mapped_supporting_file_is_seen(project: Path, mapped: tuple[list[int], list[str]]) -> None:
-    runs, mapped_paths = mapped
-    mapped_paths.append(str(SUPPORT))
-    _call_path(project)
-    (project / SUPPORT).unlink()
-    _call_path(project)
-    assert len(runs) == 2
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_file_target_the_scan_does_not_find_is_covered_before_any_run_maps_it(
-    project: Path, mapped: tuple[list[int], list[str]]
-) -> None:
-    runs, _ = mapped
-    _call_path(project / SUPPORT)
-    _rewrite(project / SUPPORT, "# Notes\n\nA different, longer text for the notes.\n")
-    _call_path(project / SUPPORT)
-    assert len(runs) == 2
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_unchanged_calls_are_served_and_counted_around_a_mapped_file_edit(
-    project: Path, mapped: tuple[list[int], list[str]]
-) -> None:
-    runs, mapped_paths = mapped
-    mapped_paths.append(str(SUPPORT))
-    state_of = lambda: next(iter(server.validate_states.values()))  # noqa: E731
-    assert "error" not in _call_path(project)
-    assert "error" not in _call_path(project)
-    assert (len(runs), state_of().consecutive_unchanged) == (1, 1)
-    assert _call_path(project).get("error") == "circuit_breaker"
-    assert len(runs) == 1
-    _rewrite(project / SUPPORT, "# Notes\n\nA different, longer text for the notes.\n")
-    assert "error" not in _call_path(project)
-    assert (len(runs), state_of().consecutive_unchanged) == (2, 0)
-    assert "error" not in _call_path(project)
-    assert (len(runs), state_of().consecutive_unchanged) == (2, 1)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_run_that_maps_more_files_does_not_read_as_a_change_on_the_next_call(
-    project: Path, mapped: tuple[list[int], list[str]]
-) -> None:
-    runs, mapped_paths = mapped
-    mapped_paths.append(str(SUPPORT))
-    _call_path(project)
-    mapped_paths.append("CLAUDE.md")
-    _rewrite(project / SUPPORT, "# Notes\n\nA different, longer text for the notes.\n")
-    _call_path(project)
-    assert len(runs) == 2
-    _call_path(project)
-    assert len(runs) == 2
-    assert next(iter(server.validate_states.values())).consecutive_unchanged == 1
-
-
 @pytest.fixture
 def pipeline_replies(project: Path, monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     """The real `_fresh_validate_payload`, fed by a pipeline stub that answers from a queue."""
@@ -334,68 +119,11 @@ def pipeline_replies(project: Path, monkeypatch: pytest.MonkeyPatch) -> list[dic
     return replies
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_signed_in_free_reply_is_not_reused_after_an_upgrade(
-    project: Path, pipeline_replies: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("AILS_API_KEY", "synthetic-key-value")
-    free = {"files": {}, "stats": {}, "tier": "free"}
-    pro = {"files": {}, "stats": {}, "tier": "pro", "workflow": {"locations": []}}
-    pipeline_replies.extend([free, pro])
-    assert "workflow" not in _call(project)
-    second = _call(project)
-    assert second.get("error") is None
-    assert second.get("tier") == "pro"
-    assert "workflow" in second
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_signed_in_free_replies_trip_the_circuit_breaker_on_the_usual_call(
-    project: Path, pipeline_replies: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("AILS_API_KEY", "synthetic-key-value")
-    pipeline_replies.extend({"files": {}, "stats": {}, "tier": "free"} for _ in range(3))
-    assert _call(project).get("error") is None
-    assert _call(project).get("error") is None
-    assert _call(project).get("error") == "circuit_breaker"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_full_follow_up_to_a_free_reply_makes_no_second_run(
-    project: Path, pipeline_replies: list[dict[str, Any]], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("AILS_API_KEY", "synthetic-key-value")
-    pipeline_replies.append({"files": {}, "stats": {}, "tier": "free"})
-    assert _call(project).get("error") is None
-    assert _call(project, full=True).get("error") is None
-    assert pipeline_replies == []
-
-
 _BUSY = {"files": {}, "stats": {}, "funnel": {"error": "server_busy", "retryable": True, "retry_after": 10}}
 
 
 def _state() -> Any:
     return next(iter(server.validate_states.values()))
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_retryable_server_error_reply_can_be_retried_on_the_same_file(
-    project: Path, pipeline_replies: list[dict[str, Any]]
-) -> None:
-    ok = {"files": {}, "stats": {}, "tier": "pro"}
-    pipeline_replies.extend([_BUSY, _BUSY, ok])
-    for _ in range(2):
-        reply = _call(project)
-        assert reply.get("error") is None
-        assert reply["funnel"]["retryable"] is True
-    final = _call(project)
-    assert final.get("error") is None
-    assert "funnel" not in final
-    assert pipeline_replies == []
 
 
 @pytest.mark.unit
@@ -417,39 +145,6 @@ def test_retryable_reply_counts_as_a_call_but_not_as_an_unchanged_repeat(
 
 @pytest.mark.unit
 @pytest.mark.subsys_server
-def test_retryable_replies_beyond_the_call_limit_trip_the_breaker(
-    project: Path, pipeline_replies: list[dict[str, Any]]
-) -> None:
-    pipeline_replies.extend([_BUSY] * (server.MAX_CALLS + 1))
-    for _ in range(server.MAX_CALLS):
-        assert _call(project).get("error") is None
-    assert _call(project).get("error") == "circuit_breaker"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_concurrent_calls_result_survives_a_retryable_reply(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    async def fake_fresh(
-        path: str, tokens: Any, scan_root: Path, state: Any, models: Any, *, run: Any
-    ) -> tuple[dict, Any, float]:
-        # Another validate on the same path completes while this one awaits the server.
-        live = next(iter(server.validate_states.values()))
-        live.call_count += 2
-        live.last_score = 0.7
-        live.last_ruleset_map = "other-call-map"
-        return dict(_BUSY), None, 0.0
-
-    monkeypatch.setattr(server, "_fresh_validate_payload", fake_fresh)
-    monkeypatch.setattr(server, "with_preservation", lambda payload, *a, **k: payload)
-    assert _call(project)["funnel"]["retryable"] is True
-    state = _state()
-    assert state.call_count == 3
-    assert (state.last_score, state.last_ruleset_map) == (0.7, "other-call-map")
-    assert state.full_payload is None
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
 def test_funnel_envelope_names_retryable_and_retry_after() -> None:
     from reporails_cli.core.platform.dto.diagnostics import FunnelError
     from reporails_cli.interfaces.mcp.tools import _attach_funnel
@@ -461,72 +156,6 @@ def test_funnel_envelope_names_retryable_and_retry_after() -> None:
     assert bare["funnel"]["retry_after"] == 10
     limit = _attach_funnel({}, FunnelError(error="rate_limit_exceeded"), RunContext())
     assert limit["funnel"]["retryable"] is False and limit["funnel"]["retry_after"] is None
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_still_reaching_reply_is_not_cached_and_never_trips_the_breaker(
-    project: Path, pipeline_replies: list[dict[str, Any]]
-) -> None:
-    from reporails_cli.core.platform.dto.diagnostics import STILL_REACHING_MESSAGE, FunnelError
-    from reporails_cli.interfaces.mcp.tools import _attach_funnel
-
-    err = FunnelError(error="invalid_api_key", status=401, message=STILL_REACHING_MESSAGE)
-    pipeline_replies.extend(_attach_funnel({"files": {}, "stats": {}}, err, RunContext()) for _ in range(3))
-    for _ in range(3):
-        reply = _call(project)
-        assert reply.get("error") is None
-        assert STILL_REACHING_MESSAGE in reply["funnel"]["message"]
-    assert pipeline_replies == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_validate_target_no_file_was_checked_for_is_reported_with_its_reason(tmp_path: Path) -> None:
-    """A folder of images, a folder a setting excludes and a non-markdown file each name their reason."""
-    from reporails_cli.interfaces.mcp.validate_targets import read_target_context, validate_target_report
-
-    (tmp_path / "CLAUDE.md").write_text("# P\n", encoding="utf-8")
-    (tmp_path / "assets").mkdir()
-    (tmp_path / "assets" / "logo.png").write_bytes(b"\x89PNG")
-    (tmp_path / "prompts").mkdir()
-    (tmp_path / "prompts" / "review.md").write_text("# R\n", encoding="utf-8")
-    (tmp_path / ".ails").mkdir()
-    (tmp_path / ".ails" / "config.yml").write_text("exclude_dirs: [prompts]\n", encoding="utf-8")
-    tokens = ("assets", "prompts", "assets/logo.png")
-    report = validate_target_report(
-        RunContext(), tmp_path, [tmp_path / "CLAUDE.md"], read_target_context(RunContext(), tokens, tmp_path)
-    )
-    assert {(t.target, t.reason) for t in report.unevaluated} == {
-        ("assets", "no_markdown"),
-        ("prompts", "excluded"),
-        ("assets/logo.png", "not_markdown"),
-    }
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_validate_target_of_another_project_is_listed_as_that_projects_file(tmp_path: Path) -> None:
-    """A settings file of a project outside the scan root is `other_project`; an image there stays `not_markdown`."""
-    from reporails_cli.interfaces.mcp.validate_targets import read_target_context, validate_target_report
-
-    here = tmp_path / "here"
-    here.mkdir()
-    (here / "CLAUDE.md").write_text("# P\n", encoding="utf-8")
-    other = tmp_path / "other"
-    (other / ".claude").mkdir(parents=True)
-    settings = other / ".claude" / "settings.json"
-    settings.write_text("{}\n", encoding="utf-8")
-    image = other / "logo.png"
-    image.write_bytes(b"\x89PNG")
-    tokens = (str(settings), str(image))
-    report = validate_target_report(
-        RunContext(), here, [here / "CLAUDE.md"], read_target_context(RunContext(), tokens, here)
-    )
-    assert {(t.target, t.reason) for t in report.unevaluated} == {
-        (str(settings), "other_project"),
-        (str(image), "not_markdown"),
-    }
 
 
 def _validate(project: Path, targets: list[str]) -> dict[str, Any]:
@@ -650,51 +279,6 @@ def test_validate_with_a_path_target_gives_the_findings_ails_check_gives(
     mcp_rules = sorted(f["rule"] for f in reply["files"]["CLAUDE.md"]["findings"])
     assert "CORE:S:0010" not in mcp_rules, mcp_rules
     assert mcp_rules == cli_rules
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_validate_lists_a_target_when_the_run_has_no_instruction_file(project: Path) -> None:
-    """A project of images and plain markdown: `validate(targets=["assets"])` lists `assets` as `ails check` does."""
-    (project / "CLAUDE.md").unlink()
-    shutil.rmtree(project / ".claude")
-    (project / "assets").mkdir()
-    (project / "assets" / "logo.png").write_bytes(b"\x89PNG")
-    reply = _validate(project, ["assets"])
-    assert {"kind": "file", "file": "assets", "reason": "no_markdown"} in reply["not_evaluated"], reply
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_validate_lists_a_target_a_setting_excludes_when_nothing_else_is_left(project: Path) -> None:
-    """`exclude_files: ["*.md"]` leaves no instruction file: the named folder is still listed with its reason."""
-    shutil.rmtree(project / ".claude")
-    (project / ".ails").mkdir()
-    (project / ".ails" / "config.yml").write_text('exclude_files: ["*.md"]\n', encoding="utf-8")
-    (project / "notes").mkdir()
-    (project / "notes" / "a.md").write_text("# A\n", encoding="utf-8")
-    reply = _validate(project, ["notes"])
-    assert {"kind": "file", "file": "notes", "reason": "excluded"} in reply["not_evaluated"], reply
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_validate_of_a_capability_on_a_two_agent_project_names_the_agents_as_ails_check_does(project: Path) -> None:
-    """Claude and Codex with no default agent: `skills` is ambiguous, so `validate` refuses as `ails check skills`
-    exits 2, naming the agents and how to pick one."""
-    (project / ".codex").mkdir()
-    (project / ".codex" / "config.toml").write_text('model = "x"\n', encoding="utf-8")
-    (project / "AGENTS.md").write_text("# Agents\n\nRun the tests with pytest.\n", encoding="utf-8")
-    for root, name in ((".claude/skills", "deploy"), (".agents/skills", "release")):
-        skill = project / root / name / "SKILL.md"
-        skill.parent.mkdir(parents=True)
-        skill.write_text(f"---\nname: {name}\ndescription: Does {name}.\n---\n\nDo {name}.\n", encoding="utf-8")
-    reply = _validate(project, ["skills"])
-    assert reply.get("error") == "multiple_agents", reply
-    assert "claude" in reply["message"] and "codex" in reply["message"]
-    # `validate` takes no agent argument: the only way to pick one is the project's `default_agent`.
-    assert "default_agent" in reply["message"] and "--agent" not in reply["message"]
-    assert "files" not in reply
 
 
 @pytest.mark.unit

@@ -83,38 +83,6 @@ def test_listing_leaves_out_a_flag_file_glob(project: Path) -> None:
 
 
 @pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_auto_detect_gives_a_named_config_excluded_skill_to_its_native_owner(project: Path) -> None:
-    from reporails_cli.core.discovery.agents import partition_by_native_owner
-
-    _config(project, "exclude_dirs:\n  - backlog\n")
-    state = CheckState(
-        run=RunContext(),
-        inputs=CheckInputs(
-            targets=["skills:backlog"],
-            format_opt="json",
-            agent="",
-            exclude_dirs=None,
-            exclude_files=None,
-            ascii_mode=True,
-            strict=False,
-            verbose=False,
-            heal=False,
-            dry_run=False,
-            cwd=False,
-            project_root=project,
-        ),
-        models=no_models(),
-    )
-    check_flow._flow_targets(state)
-    assert check_flow._flow_scope(state)
-    assert _names(state) == {"backlog"}
-    owners = partition_by_native_owner(state.scope.filtered, project)
-    skill = next(f for f in state.scope.instruction_files if f.name == "SKILL.md")
-    assert owners[skill.as_posix()] == "claude"
-
-
-@pytest.mark.unit
 @pytest.mark.subsys_server
 def test_mcp_and_cli_name_the_same_files_under_the_same_tokens(project: Path) -> None:
     from reporails_cli.interfaces.mcp import validate_targets

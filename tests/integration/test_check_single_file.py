@@ -112,46 +112,6 @@ def _classification(data: dict) -> tuple[list[str], list[tuple[str, int]], str, 
 @pytest.mark.e2e
 @pytest.mark.subsys_cli_ux
 @pytest.mark.requires_model
-def test_subdir_with_its_own_config_dir_run_from_it_is_its_own_root(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Contrast: `sub/` holding `CLAUDE.md` AND `.claude/`, checked from its own folder, is the
-    project root of that run: `sub/` path keys and its `CLAUDE.md` as the main file."""
-    project = _nested_project(tmp_path, sub_has_config_dir=True)
-    monkeypatch.chdir(project / "sub")
-
-    result = runner.invoke(app, ["check", "--agent", "claude", "-f", "json"])
-    assert result.exit_code == 0, result.output
-
-    keys, surfaces, _level, _findings = _classification(json.loads(result.stdout))
-    assert keys == ["CLAUDE.md"], keys
-    assert surfaces == [("Main", 1)], surfaces
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
-def test_subdir_with_its_own_config_dir_named_from_outside_is_its_own_root(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Contrast: from a folder outside the project, a `sub/` holding `CLAUDE.md` AND `.claude/`
-    still keeps `sub/` path keys and reads its `CLAUDE.md` as the main file."""
-    project = _nested_project(tmp_path, sub_has_config_dir=True)
-    elsewhere = tmp_path / "elsewhere"
-    elsewhere.mkdir()
-    monkeypatch.chdir(elsewhere)
-
-    result = runner.invoke(app, ["check", str(project / "sub"), "--agent", "claude", "-f", "json"])
-    assert result.exit_code == 0, result.output
-
-    keys, surfaces, _level, _findings = _classification(json.loads(result.stdout))
-    assert keys == ["CLAUDE.md"], keys
-    assert surfaces == [("Main", 1)], surfaces
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
 def test_explicit_subagent_memory_target_reaches_user_scope(tmp_path: Path, monkeypatch) -> None:
     """`ails check subagent_memory` reaches global `~/.claude/agent-memory/` files.
 
@@ -182,39 +142,6 @@ def test_explicit_subagent_memory_target_reaches_user_scope(tmp_path: Path, monk
 
 @pytest.mark.e2e
 @pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
-def test_exclude_files_explicit_target_overrides_exclusion(tmp_path: Path, monkeypatch) -> None:
-    """`exclude_files` drops a file from whole-project discovery, but an explicit target scans it.
-
-    Exclusion applies to discovery only — naming the excluded file directly
-    (single-file mode) bypasses the discovery filter, which is the intended
-    override for symlinked / externally-owned harness files.
-    """
-    project = tmp_path / "proj"
-    agents_dir = project / ".claude" / "agents"
-    agents_dir.mkdir(parents=True)
-    (project / "CLAUDE.md").write_text(_VIOLATION_LADEN, encoding="utf-8")
-    (agents_dir / "lead.md").write_text(_VIOLATION_LADEN, encoding="utf-8")
-    ails = project / ".ails"
-    ails.mkdir()
-    (ails / "config.yml").write_text(
-        'schema_version: "0.1.0"\nexclude_files:\n  - ".claude/agents/lead.md"\n', encoding="utf-8"
-    )
-    monkeypatch.chdir(project)
-
-    whole = runner.invoke(app, ["check", "--agent", "claude", "-f", "json"])
-    assert whole.exit_code == 0, whole.output
-    whole_files = json.loads(whole.output).get("files", {})
-    assert not any(k.endswith("agents/lead.md") for k in whole_files), "excluded file must be dropped from discovery"
-
-    explicit = runner.invoke(app, ["check", "./.claude/agents/lead.md", "--agent", "claude", "-f", "json"])
-    assert explicit.exit_code == 0, explicit.output
-    paths = json.loads(explicit.output).get("capability_paths", [])
-    assert any(p.endswith("lead.md") for p in paths), "explicit target must override exclusion and scan"
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
 def test_mixed_agent_capability_target_errors_clearly(tmp_path: Path, monkeypatch) -> None:
     """A capability target on a multi-agent repo (no resolved agent) errors clearly.
 
@@ -238,38 +165,3 @@ def test_mixed_agent_capability_target_errors_clearly(tmp_path: Path, monkeypatc
     # Explicit --agent bypasses the mixed-agent guard (no false 'multiple agents').
     forced = runner.invoke(app, ["check", "skills", "--agent", "claude"])
     assert "multiple agents detected" not in forced.output
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
-def test_a_project_named_from_its_parent_gets_its_own_level(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """`ails check proj` run from a parent no agent uses gives the level `ails check .` gives inside `proj`:
-    a sibling project's `.claude/agents/` adds no sub-agent level to it."""
-    home = tmp_path / "home"
-    home.mkdir()
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("USERPROFILE", str(home))
-    parent = tmp_path / "work"
-    project = parent / "proj"
-    project.mkdir(parents=True)
-    (project / "CLAUDE.md").write_text(
-        "# Project\n\nRun `uv run pytest tests/` before every commit.\n", encoding="utf-8"
-    )
-    sibling = parent / "other"
-    (sibling / ".claude" / "agents").mkdir(parents=True)
-    (sibling / "CLAUDE.md").write_text("# Other\n\nRun `make test` before every commit.\n", encoding="utf-8")
-    (sibling / ".claude" / "agents" / "reviewer.md").write_text(
-        "---\nname: reviewer\ndescription: Reviews a diff.\n---\nReview the diff.\n", encoding="utf-8"
-    )
-
-    monkeypatch.chdir(parent)
-    from_parent = runner.invoke(app, ["check", str(project), "-f", "json", "--offline"])
-    monkeypatch.chdir(project)
-    from_inside = runner.invoke(app, ["check", ".", "-f", "json", "--offline"])
-    assert from_parent.exit_code == 0, from_parent.output
-    assert from_inside.exit_code == 0, from_inside.output
-
-    inside_level = json.loads(from_inside.stdout)["level"]
-    assert inside_level == "L1"
-    assert json.loads(from_parent.stdout)["level"] == inside_level

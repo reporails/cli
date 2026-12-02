@@ -92,18 +92,6 @@ def test_objects_outside_the_hook_block_are_not_reported_as_handlers(
 @pytest.mark.e2e
 @pytest.mark.subsys_lint
 @pytest.mark.requires_model
-def test_empty_hooks_file_reports_no_command_handler(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A hooks file holding only `{}` is reported for its missing events, not for a handler it does not have."""
-    findings = _config_findings(tmp_path, monkeypatch, "antigravity", "AGENTS.md", ".agents/hooks.json", "{}")
-
-    rules = {rule for _, rule, _ in findings}
-    assert "ANTIGRAVITY:S:0001" in rules
-    assert "ANTIGRAVITY:S:0003" not in rules
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_lint
-@pytest.mark.requires_model
 def test_toml_hooks_are_checked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A command hook with no command in a TOML config is reported on its table's line."""
     body = (

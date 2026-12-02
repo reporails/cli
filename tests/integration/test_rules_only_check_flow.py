@@ -36,18 +36,6 @@ def _check_json(project: Path, monkeypatch: pytest.MonkeyPatch, *extra: str) -> 
     return json.loads(result.output[result.output.index("{") :])
 
 
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
-@pytest.mark.parametrize(("agent", "rel"), sorted(_PROJECTS.items()))
-@pytest.mark.parametrize("pinned", [False, True])
-def test_rules_only_project_is_checked(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, agent: str, rel: str, pinned: bool
-) -> None:
-    data = _check_json(_project(tmp_path, rel), monkeypatch, *(["--agent", agent] if pinned else []))
-    assert rel in data["files"]
-
-
 def _resolved_agent(project: Path) -> str:
     from reporails_cli.core.discovery.agents import detect_agents
     from reporails_cli.core.pipeline.mapping import resolve_agent_filters

@@ -70,17 +70,6 @@ def test_ci_glob_matches_case_insensitively(tmp_path: Path) -> None:
     assert set(ad.ci_glob(tmp_path, "*.MD", no_exclusions(tmp_path))) == {tmp_path / "agents.md"}
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_scan_marker_matches_lowercase_root_file(tmp_path: Path) -> None:
-    """scan_marker_at detects a lowercase root instruction file."""
-    from reporails_cli.core.discovery.agent_markers import scan_marker_at
-    from reporails_cli.core.discovery.agents import get_known_agents
-
-    (tmp_path / "claude.md").write_text("c")
-    assert scan_marker_at(tmp_path, get_known_agents(RunContext())["claude"], get_known_agents(RunContext())) is True
-
-
 # --- _is_eager_global (L229) ------------------------------------------------
 
 

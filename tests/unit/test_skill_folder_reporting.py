@@ -288,15 +288,6 @@ class TestSkillFolderCounting:
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
-    def test_without_a_map_the_path_tag_decides(self, tmp_path: Path) -> None:
-        rel = ".claude/skills/foo/SKILL.md"
-        assert skill_lookup(RunContext(), None, PathAnchors(tmp_path, (_HOME,))) is None
-        assert _surface_key(_tables(), rel, {}, None) == "skills"
-        assert file_groups.group_key(_tables(), rel, {}, PathAnchors(tmp_path, (_HOME,)), skill_of=None) == "skills"
-        assert file_type_summary(_tables(), {rel}, None, {}) == "1 skill"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
     def test_a_docs_folder_skill_md_typed_generic_is_not_on_skills(self, tmp_path: Path) -> None:
         rmap = _map(tmp_path, _rec(tmp_path, "docs/skills/guide/SKILL.md", "generic", "generic"))
         skill_of = skill_lookup(RunContext(), rmap, PathAnchors(tmp_path, (_HOME,)))

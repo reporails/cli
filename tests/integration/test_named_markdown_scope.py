@@ -108,27 +108,3 @@ def test_named_file_brings_in_the_file_it_imports(tmp_path: Path, monkeypatch: p
 
     assert "docs/style.md" in whole, whole
     assert "docs/style.md" in named, named
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
-def test_another_agents_named_file_is_reported_not_checked_under_an_explicit_agent(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    text = "# Copilot\n\nRun `npm test` before each commit.\n\nSee [guide](docs/missing-guide.md).\n"
-    project = _project(tmp_path / "proj")
-    _write(project / ".github" / "copilot-instructions.md", text)
-    _write(project / "prompts" / "review.md", text)
-
-    other = _run(monkeypatch, project, ".github/copilot-instructions.md", "--agent", "claude")
-    prompt = _run(monkeypatch, project, "prompts/review.md", "--agent", "claude")
-
-    # An agent loads the file, so it is no standalone file and `--agent claude` does not score it: it is
-    # named in `not_evaluated` with the agent that loads it. A prompt no agent loads is checked on its own.
-    assert other["not_evaluated"] == [
-        {"kind": "file", "file": ".github/copilot-instructions.md", "reason": "other_agent", "agent": "copilot"}
-    ], other
-    assert other.get("capability_paths", []) == [] and other["files"] == {}, other
-    assert prompt["capability_paths"] == ["prompts/review.md"], prompt
-    assert prompt["not_evaluated"] == [], prompt

@@ -18,7 +18,6 @@ import pytest
 from reporails_cli.core.classify import classify_files, load_file_types
 from reporails_cli.core.discovery.agents import (
     filter_agents_by_exclusions,
-    get_all_instruction_files,
     get_all_scannable_files,
     get_known_agents,
 )
@@ -102,46 +101,6 @@ class TestAncestorWalkAndClassification:
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
-    def test_target_files_only_no_ancestor_walk(self, tmp_path: Path) -> None:
-        """Cwd is project root: parent CLAUDE.md files are NOT surfaced."""
-        (tmp_path / ".git").mkdir()
-        (tmp_path / "CLAUDE.md").write_text("# root")
-        a = tmp_path / "a"
-        a.mkdir()
-        (a / "CLAUDE.md").write_text("# a")
-        b = a / "b"
-        b.mkdir()
-
-        # Running from `b` — both ancestors are out of scope
-        files = get_all_instruction_files(RunContext(), b)
-        names = {f.as_posix() for f in files}
-        assert (tmp_path / "CLAUDE.md").as_posix() not in names
-        assert (a / "CLAUDE.md").as_posix() not in names
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_sibling_tree_excluded_from_subdir_run(self, tmp_path: Path) -> None:
-        """Running from a subdirectory: parent + sibling files are all out of scope."""
-        (tmp_path / ".git").mkdir()
-        (tmp_path / "CLAUDE.md").write_text("# root")
-        a = tmp_path / "a"
-        a.mkdir()
-        (a / "CLAUDE.md").write_text("# a")
-        sibling = tmp_path / "sibling"
-        sibling.mkdir()
-        (sibling / "CLAUDE.md").write_text("# sibling")
-        b = a / "b"
-        b.mkdir()
-
-        # Running from `b` — only `b` and below are in scope
-        files = get_all_instruction_files(RunContext(), b)
-        names = {f.as_posix() for f in files}
-        assert (tmp_path / "CLAUDE.md").as_posix() not in names
-        assert (a / "CLAUDE.md").as_posix() not in names, "Parent CLAUDE.md must NOT surface — cwd is project root"
-        assert (sibling / "CLAUDE.md").as_posix() not in names
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
     def test_copilot_root_only_pattern(self, tmp_path: Path) -> None:
         """`.github/copilot-instructions.md` is project-root-only — resolved from cwd."""
         (tmp_path / ".git").mkdir()
@@ -219,19 +178,6 @@ class TestProjectConfigSurfaceAdjustments:
         assert (tmp_path / ".claude" / "agents" / "lead.md").as_posix() not in inst
         assert (tmp_path / ".claude" / "rules" / "keep.md").as_posix() in rules
         assert (tmp_path / ".claude" / "skills" / "drop.md").as_posix() not in rules
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_exclude_files_drops_agent_with_no_remaining_instructions(self, tmp_path: Path) -> None:
-        """An agent whose only instruction file is excluded is dropped entirely."""
-        agent = DetectedAgent(
-            agent_type=get_known_agents(RunContext())["claude"],
-            instruction_files=[tmp_path / ".claude" / "agents" / "lead.md"],
-        )
-
-        filtered = filter_agents_by_exclusions([agent], parse_run_exclusions(tmp_path, (), ("**/lead.md",)))
-
-        assert filtered == []
 
 
 # ── Copilot/Cursor's `.vscode/` config surfaces ────

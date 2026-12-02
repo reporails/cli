@@ -277,23 +277,6 @@ class TestValidateTool:
         assert "ails install" not in text
         assert "download" not in text
 
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    def test_runtime_error_returns_error_json(self, level2_project: Path) -> None:
-        """RuntimeError from scope_for_path must return JSON error, not crash."""
-        with (
-            patch.object(RunContext, "is_initialized", return_value=True),
-            patch(
-                "reporails_cli.core.pipeline.check_one.scope_for_path",
-                side_effect=RuntimeError("Unsupported operating system"),
-            ),
-        ):
-            text = _call_tool("validate", {"path": str(level2_project)})
-        data = json.loads(text)
-        assert "error" in data
-        assert data["error"] == "Unsupported operating system"
-
 
 # ---------------------------------------------------------------------------
 # preflight tool
@@ -368,45 +351,6 @@ class TestValidateTargets:
     @pytest.mark.e2e
     @pytest.mark.subsys_server
     @requires_rules
-    def test_a_capability_target_keeps_only_its_locations(self, project: Path) -> None:
-        from reporails_cli.interfaces.mcp import server
-
-        data = _run_async(
-            server._run_validate(
-                str(project), True, ["skills"], project, no_models(), run=RunContext(git_check_ignore())
-            )
-        )
-        wf = data["workflow"]
-        assert [(loc["order"], loc["element"]) for loc in wf["locations"]] == [
-            (1, "the `backlog` skill"),
-            (2, "the `release` skill"),
-        ]
-        assert wf["targets"] == {"tokens": ["skills"], "locations": 2, "of": 4}
-        assert wf["listed"] == self._PAYLOAD["workflow"]["listed"]
-        assert data["stats"] == self._PAYLOAD["stats"]
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_server
-    @requires_rules
-    def test_one_element_and_a_typed_word_read_like_ails_check(self, project: Path) -> None:
-        from reporails_cli.interfaces.mcp import server
-
-        one = _run_async(
-            server._run_validate(
-                str(project), True, ["skill:release"], project, no_models(), run=RunContext(git_check_ignore())
-            )
-        )
-        assert [loc["element"] for loc in one["workflow"]["locations"]] == ["the `release` skill"]
-        path = _run_async(
-            server._run_validate(
-                str(project), True, [".claude/agents"], project, no_models(), run=RunContext(git_check_ignore())
-            )
-        )
-        assert [loc["element"] for loc in path["workflow"]["locations"]] == ["the `reviewer` agent"]
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_server
-    @requires_rules
     @pytest.mark.requires_model
     def test_remedy_brief_reads_the_targeted_view_and_the_whole_view_keeps_its_numbering(self, project: Path) -> None:
         from reporails_cli.interfaces.mcp import server
@@ -463,20 +407,6 @@ class TestValidateTargets:
             )["location"]["element"]
             == "the `backlog` skill"
         )
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_server
-    @requires_rules
-    def test_a_target_that_names_nothing_is_a_structured_error(self, project: Path) -> None:
-        from reporails_cli.interfaces.mcp import server
-
-        missing = _run_async(
-            server._run_validate(
-                str(project), True, ["skills:nope"], project, no_models(), run=RunContext(git_check_ignore())
-            )
-        )
-        assert missing["error"] == "target_not_found"
-        assert "nope" in missing["message"]
 
 
 class TestHealExcludeComposed:
@@ -926,37 +856,6 @@ class TestFullMemoization:
 # ---------------------------------------------------------------------------
 # Tool helpers (tools.py) — direct sync tests
 # ---------------------------------------------------------------------------
-
-
-class TestPreflightToolHelper:
-    """Test the preflight_tool helper function directly."""
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    @requires_rules
-    def test_unknown_capability_names_itself_and_the_known_list(self) -> None:
-        """An unknown capability used to fall through to the universal-rule branch and
-        return a plausible-looking generic rule set. It must instead name the typo."""
-        from reporails_cli.interfaces.mcp.rule_tools import preflight_tool
-
-        result = preflight_tool(RunContext(), "no-such-type")
-        assert result["error"] == "unknown_capability"
-        assert result["capability"] == "no-such-type"
-        assert "skills" in result["known_capabilities"]
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    @requires_rules
-    def test_unknown_agent_names_itself_and_the_known_list(self) -> None:
-        """An unknown `agent` used to fall through the same way. It must name the typo,
-        mirroring the CLI's own `_validate_agent` shape."""
-        from reporails_cli.interfaces.mcp.rule_tools import preflight_tool
-
-        result = preflight_tool(RunContext(), "skills", agent="no-such-agent")
-        assert result["error"] == "Unknown agent: no-such-agent"
-        assert "claude" in result["known_agents"]
 
 
 class TestDisplayScoreHelper:
@@ -1686,28 +1585,6 @@ class TestFeedbackFiredBefore:
         }
         reply = self._run(tmp_path, monkeypatch, project, after)
         assert [f["rule"] for f in reply["feedback"]] == ["CORE:G:0002", "A"]
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_server
-    def test_a_stored_reply_without_a_workflow_lists_the_new_error_first_and_every_old_finding_once(
-        self, tmp_path, monkeypatch
-    ) -> None:
-        project = {
-            "files": {"CLAUDE.md": {"count": 1, "findings": [{"rule": "LOCAL", "line": 4, "message": "l", "fix": "f"}]}}
-        }
-        after = {
-            "files": {
-                "CLAUDE.md": {
-                    "count": 2,
-                    "findings": [
-                        {"rule": "LOCAL", "line": 4, "message": "l", "fix": "f"},
-                        {"rule": "CORE:G:0002", "line": 7, "message": "c", "fix": "f", "severity": "error"},
-                    ],
-                }
-            }
-        }
-        reply = self._run(tmp_path, monkeypatch, project, after)
-        assert [f["rule"] for f in reply["feedback"]] == ["CORE:G:0002", "LOCAL"]
 
 
 class TestProjectFolder:

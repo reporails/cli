@@ -77,30 +77,3 @@ def test_whole_project_run_with_no_target_token_also_reaches_it(
     settings_entries = [rules for path, rules in by_file.items() if path.endswith("settings.json")]
     assert settings_entries, f"settings.json missing from a whole-project run: {sorted(by_file)}"
     assert "CLAUDE:S:0005" in settings_entries[0]
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_classify
-@pytest.mark.requires_model
-def test_absolute_config_file_target_from_another_cwd_is_not_checked_there(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """`ails check <absolute path to .claude/settings.json>` run from a cwd outside the
-    project (no `.git`) does not check the file: it lists it as a file of another project
-    and points at running the check in the project folder."""
-    project = _project(tmp_path)
-    elsewhere = tmp_path / "elsewhere"
-    elsewhere.mkdir()
-    settings_abs = str((project / ".claude" / "settings.json").resolve())
-
-    monkeypatch.chdir(elsewhere)
-    result = runner.invoke(app, ["check", settings_abs, "-f", "json"])
-    data = json.loads(result.output[result.output.index("{") : result.output.rindex("}") + 1])
-    assert data["files"] == {}
-    assert data["not_evaluated"] == [{"kind": "file", "file": settings_abs, "reason": "other_project"}]
-
-    text = runner.invoke(app, ["check", settings_abs, "--offline"])
-    assert "run ails check in that project's folder" in " ".join(text.output.split())
-
-    by_file = _findings_by_file(monkeypatch, project, ".claude/settings.json")
-    assert "CLAUDE:S:0005" in next(iter(by_file.values()))

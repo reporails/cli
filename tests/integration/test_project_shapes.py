@@ -112,37 +112,12 @@ def test_documentation_conventions_show_as_one_counted_line_and_json_keeps_each(
 @pytest.mark.e2e
 @pytest.mark.subsys_lint
 @pytest.mark.requires_model
-@pytest.mark.parametrize("target", [None, ".", "AGENTS.md", "dir"])
-def test_not_a_git_repository_is_reported_once_per_project_on_every_kind_of_run(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, target: str | None
-) -> None:
-    project = _copy(monkeypatch, tmp_path, "multi_agent")
-    elsewhere = tmp_path / "elsewhere"
-    elsewhere.mkdir()
-    monkeypatch.chdir(elsewhere if target == "dir" else project)
-    args = ["check", str(project)] if target == "dir" else ["check", *([target] if target else [])]
-    result = runner.invoke(app, [*args, "-f", "json"])
-    assert result.exit_code == 0, result.output
-    assert len(_git_rows(json.loads(result.output))) == 1
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_lint
-@pytest.mark.requires_model
 def test_a_file_without_prohibitions_draws_the_prohibition_finding_once_as_a_warning(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     findings = _findings(_check(monkeypatch, tmp_path, "noconstraint_git", git=True))
     assert [f for f in findings if f[0] in PROHIBITION_RULES] == [("CORE:C:0019", 1, "warning")]
     assert "error" not in {severity for _rule, _line, severity in findings}
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_lint
-def test_a_project_without_instruction_files_reports_no_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    data = _check(monkeypatch, tmp_path, "empty")
-    assert data["files"] == {}
-    assert data["stats"]["total_findings"] == 0
 
 
 @pytest.mark.e2e

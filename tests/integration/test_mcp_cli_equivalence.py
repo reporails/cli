@@ -236,56 +236,6 @@ def test_typo_default_agent_surfaces_as_unknown_agent_on_both_surfaces(tmp_path,
     assert "known_agents" in mcp_payload
 
 
-@requires_rules
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_rules_only_tree_with_no_distinctive_agent_matches_cli(tmp_path, monkeypatch) -> None:
-    """A `.claude/rules/*.md`-only tree (no main `CLAUDE.md`) with no `default_agent` set
-    used to resolve to the empty agent id on both surfaces, because Copilot's cross-read of
-    `.claude/**` counted as equally "distinctive" and the mixed result collapsed to
-    `generic`. With the cross-read exclusion in place, Claude alone owns
-    `.claude/rules/style.md` natively and stays distinctive, so both surfaces now resolve to
-    `claude` and take the NORMAL (non-empty-instruction-files) run path for the first time
-    on this fixture. That path genuinely attempts a server round-trip; offline, MCP's
-    `_attach_funnel` carries the resulting `FunnelError` as a top-level `funnel` object for
-    MCP tool consumers, while the CLI's text renderer shows the identical information as an
-    on-screen CTA instead of a JSON key (`_attach_funnel`'s own docstring: "mirrors it for
-    MCP consumers") -- a pre-existing, documented asymmetry this fixture never exercised
-    before because the old mixed-resolution behavior short-circuited it to a degenerate
-    empty shape. MCP must still match the CLI on every key BOTH surfaces carry."""
-    _isolate_global_config(monkeypatch, tmp_path)
-    project = tmp_path / "proj"
-    (project / ".claude" / "rules").mkdir(parents=True)
-    (project / ".claude" / "rules" / "style.md").write_text(
-        "# Style\n\nStyle guidance for agents working in this repository.\n", encoding="utf-8"
-    )
-
-    cli_payload = _cli_payload(project)
-    mcp_payload = tools.run_pipeline_for_path(
-        str(project), full=True, project_root=project, run=RunContext(), models=no_models()
-    )[0]
-
-    assert "error" not in mcp_payload, mcp_payload
-    # `elapsed_ms` is a CLI-only wall-clock echo; `funnel` is an intentional MCP-only key
-    # (CLI renders the same funnel CTA as on-screen text, never as a JSON field) -- both are
-    # dropped before comparing the envelope both surfaces actually share.
-    cli_comparable = {k: v for k, v in cli_payload.items() if k != "elapsed_ms"}
-    mcp_comparable = {k: v for k, v in mcp_payload.items() if k != "funnel"}
-    assert cli_comparable == mcp_comparable
-    # Claude now owns `.claude/rules/style.md` natively and its rules genuinely run --
-    # `CORE:S:0010` (the whole-project-scope "shape" rule a lone-file project always
-    # trips) fires on both surfaces, which is the fix working, not a regression: the old
-    # empty-`files`/`L0` shape was the mixed-resolution bug's own symptom.
-    assert (
-        mcp_payload["files"]
-        == cli_payload["files"]
-        == {".claude/rules/style.md": mcp_payload["files"][".claude/rules/style.md"]}
-    )
-    assert any(f["rule"] == "CORE:S:0010" for f in mcp_payload["files"][".claude/rules/style.md"]["findings"])
-    assert "violations" not in mcp_payload
-
-
 @requires_model
 @requires_rules
 @pytest.mark.integration

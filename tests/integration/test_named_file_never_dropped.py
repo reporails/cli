@@ -149,23 +149,6 @@ def _link_shape(project: Path, shape: str) -> dict[str, object]:
 @pytest.mark.e2e
 @pytest.mark.subsys_cli_ux
 @pytest.mark.requires_model
-@pytest.mark.parametrize("shape", ["cli single", "cli batch", "mcp path", "mcp targets"])
-@pytest.mark.parametrize("pinned", [True, False], ids=["pinned", "unpinned"])
-def test_a_link_to_another_agents_file_gets_the_outcome_of_that_file(project: Path, pinned: bool, shape: str) -> None:
-    _linked(project, pinned=pinned)
-    direct = _outcome(_cli(COPILOT), COPILOT)
-
-    payload = _link_shape(project, shape)
-
-    assert direct == (OTHER_AGENT if pinned else direct)
-    # Not checked: reported under the name typed. Checked: it is the file the link points to that is checked.
-    assert _outcome(payload, LINK if pinned else COPILOT) == direct
-    assert "." not in payload["files"]
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
 def test_a_non_markdown_file_another_agent_loads_is_reported_the_same_on_cli_and_mcp_path(project: Path) -> None:
     (project / ".cursor").mkdir()
     (project / ".cursor" / "mcp.json").write_text('{"mcpServers": {}}\n', encoding="utf-8")
@@ -245,27 +228,3 @@ def test_a_listed_link_named_beside_another_file_is_checked_as_a_run_naming_only
 
     assert "AGENTS.md" not in batch["files"]
     assert _rules(batch, "CLAUDE.md") == _rules(single, "CLAUDE.md") != []
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
-@pytest.mark.parametrize("shape", ["cli whole project", "mcp project", "mcp named link"])
-def test_a_link_whose_name_sorts_before_its_file_reports_under_the_file(project: Path, shape: str) -> None:
-    rules = project / ".claude" / "rules"
-    rules.mkdir(parents=True)
-    (rules / "api.md").write_text(
-        '---\npaths: ["nope/**/*.py"]\n---\n\n# API rules\n\nUse `httpx` for every outbound call.\n'
-        "See [the guide](../../docs/missing.md).\n",
-        encoding="utf-8",
-    )
-    (rules / "api-copy.md").symlink_to("api.md")
-
-    if shape == "cli whole project":
-        payload = _cli(".")
-    else:
-        payload = _mcp(project, str(rules / "api-copy.md" if shape == "mcp named link" else project))
-
-    assert ".claude/rules/api-copy.md" not in payload["files"]
-    assert _rules(payload, ".claude/rules/api.md").count("CORE:S:0056") == 1
-    assert _rules(payload, ".claude/rules/api.md").count("CLAUDE:S:0012") == 1

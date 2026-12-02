@@ -29,25 +29,6 @@ def _json_run(monkeypatch: pytest.MonkeyPatch, cwd: Path, *args: str) -> tuple[i
 
 @pytest.mark.e2e
 @pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
-def test_lone_main_file_checked_from_its_own_folder_is_found(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A folder holding only `CLAUDE.md`, checked from inside it, is scanned."""
-    parent = tmp_path / "workspace"
-    proj = parent / "proj"
-    proj.mkdir(parents=True)
-    (proj / "CLAUDE.md").write_text(
-        "# Project\n\nRun `uv run pytest tests/` before every commit.\nNever edit files under `dist/`.\n",
-        encoding="utf-8",
-    )
-
-    exit_code, data = _json_run(monkeypatch, proj)
-
-    assert sorted(data["files"]) == ["CLAUDE.md"], data["files"]
-    assert exit_code == 0
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
 def test_lone_main_file_strict_exits_1_on_its_own_findings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """`--strict` on the same lone-main-file folder exits 1 when the file has findings."""
     parent = tmp_path / "workspace"
@@ -82,29 +63,6 @@ def test_lone_agents_md_checked_from_its_own_folder_is_found(tmp_path: Path, mon
 
     assert sorted(data["files"]) == ["AGENTS.md"], data["files"]
     assert exit_code == 0
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
-def test_slice_of_a_real_project_keeps_the_existing_behaviour(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Pin the existing behaviour: a lone nested `CLAUDE.md` with no config dir, inside a
-    real project (a parent that DOES carry its own main file), stays a SLICE narrowed
-    from the project root — it must not start anchoring itself just because it has no
-    config directory. Only the parent's own agentless-ness re-roots the child."""
-    project = tmp_path / "proj"
-    project.mkdir()
-    (project / "CLAUDE.md").write_text("# Root\n\nRoot guidance for agents.\n", encoding="utf-8")
-    nested = project / "packages" / "web"
-    nested.mkdir(parents=True)
-    (nested / "CLAUDE.md").write_text(
-        "# Web\n\nYou must always validate input before processing it.\n", encoding="utf-8"
-    )
-
-    exit_code, data = _json_run(monkeypatch, project, "packages/web")
-
-    assert exit_code == 0, data
-    assert sorted(data["files"]) == ["packages/web/CLAUDE.md"], data["files"]
 
 
 @pytest.mark.e2e

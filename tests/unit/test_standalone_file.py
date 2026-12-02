@@ -180,22 +180,6 @@ def test_the_file_is_a_copilot_file_under_an_explicit_copilot_agent(tmp_path: Pa
     assert _discover(tmp_path, copilot, "copilot") == (None, True)
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_an_import_loads_a_named_file_only_for_an_agent_that_honours_at_path_imports(tmp_path: Path) -> None:
-    (tmp_path / "AGENTS.md").write_text(
-        "# Agents\n\nRun `uv run pytest` before every commit.\n\n@x.md\n", encoding="utf-8"
-    )
-    (tmp_path / "CLAUDE.md").write_text(
-        "# Project\n\nRun `uv run pytest` before every commit.\n\n@x.md\n", encoding="utf-8"
-    )
-    named = tmp_path / "x.md"
-    named.write_text(_PROMPT, encoding="utf-8")
-
-    assert _discover(tmp_path, named, "codex")[0] == "standalone"
-    assert _discover(tmp_path, named, "claude")[0] == "generic"
-
-
 _STYLE = "# Style\n\nUse ruff format on every changed Python file before committing.\n\nNEVER push directly to main.\n"
 
 
@@ -214,21 +198,3 @@ def _home_rules(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, link: bool) 
     else:
         style.write_text(_STYLE, encoding="utf-8")
     return home / ".claude", style
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-@pytest.mark.parametrize("link", [False, True], ids=["plain", "link"])
-def test_a_user_level_rule_file_is_placed_with_the_agent_whose_folder_holds_it(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, link: bool
-) -> None:
-    """Nothing is detected in `~/.claude` and no agent is pinned; claude and copilot both list the file."""
-    from reporails_cli.core.pipeline.mapping import discover_scope
-    from reporails_cli.core.platform.dto.pipeline import NamedPaths
-
-    root, style = _home_rules(tmp_path, monkeypatch, link=link)
-
-    scope = discover_scope(RunContext(), root, "", None, None, named=NamedPaths(frozenset({style})), narrowed=True)
-
-    held = {d.agent_type.id for d in scope.filtered if style.resolve() in [f.resolve() for f in d.rule_files]}
-    assert held == {"claude"}

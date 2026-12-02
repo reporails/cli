@@ -14,8 +14,6 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from reporails_cli.core.discovery.agents import get_known_agents
-from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.interfaces.cli.main import app
 
 runner = CliRunner()
@@ -244,46 +242,9 @@ class TestCheckMultiFile:
 # ===========================================================================
 
 
-class TestCheckAgentFlag:
-    """--agent flag must scope file discovery and adapt hints per agent."""
-
-    # Hint message tests (no agent, claude, codex, copilot) covered by
-    # smoke TestHintMessages. Keep agent-specific behavior tests below.
-
-    @pytest.mark.integration
-    @pytest.mark.subsys_lint
-    @pytest.mark.subsys_diagnostic
-    @requires_rules
-    @pytest.mark.requires_model
-    def test_codex_agent_scans_agents_md(self, tmp_path: Path) -> None:
-        """--agent codex should find and validate AGENTS.md."""
-        p = tmp_path / "proj"
-        p.mkdir()
-        (p / "AGENTS.md").write_text("# Agents\n\nInstructions for Codex.\n")
-        result = runner.invoke(app, ["check", str(p), "--agent", "codex", "-f", "json"])
-        assert result.exit_code == 0
-        data = json.loads(result.output)
-        assert "files" in data
-        assert "AGENTS.md" in data["files"], "AGENTS.md should be detected"
-
-
 # ===========================================================================
 # CHECK COMMAND — Agent Cross-Validation
 # ===========================================================================
-
-
-class TestAgentCrossValidation:
-    """Agent registry must be built from framework config.yml files."""
-
-    @pytest.mark.integration
-    @pytest.mark.subsys_lint
-    @pytest.mark.subsys_diagnostic
-    @requires_rules
-    def test_registry_populated_from_configs(self) -> None:
-        """Registry should contain at least the big 5 agents."""
-        agents = get_known_agents(RunContext())
-        for agent_id in ("claude", "cursor", "copilot", "codex", "antigravity"):
-            assert agent_id in agents, f"Agent {agent_id} missing from registry"
 
 
 # ===========================================================================

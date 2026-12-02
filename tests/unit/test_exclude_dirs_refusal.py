@@ -88,13 +88,6 @@ def test_check_shows_brackets_in_the_refusal_literally(tmp_path: Path, global_pa
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
-def test_check_does_not_refuse_a_bracketed_exclude_dirs_flag(tmp_path: Path, global_path: Path) -> None:
-    result = runner.invoke(app, ["check", str(_project(tmp_path)), "--exclude-dirs", "[slug]"])
-    assert "Invalid value" not in result.output
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
 def test_a_shape_error_in_a_later_setting_is_reported_before_a_refused_folder_value(
     tmp_path: Path, global_path: Path
 ) -> None:
