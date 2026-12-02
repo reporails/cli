@@ -1,0 +1,8 @@
+{
+ "module": "interfaces/cli/checks_command.py",
+ "deleted": [
+  "tests/unit/test_one_run_per_command.py::test_rules_list_builds_one_run"
+ ],
+ "kept": [],
+ "killed_before": []
+}
