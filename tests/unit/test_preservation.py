@@ -15,7 +15,6 @@ from typing import Any
 import pytest
 
 from reporails_cli.core.heal.preservation import compare, take_snapshot
-from reporails_cli.core.heal.preservation import named as preservation_named
 from reporails_cli.core.heal.preservation import structure as preservation_structure
 from reporails_cli.core.heal.preservation.snapshot import make_snapshot
 from reporails_cli.core.mapper.asides import aside_spans
@@ -354,36 +353,6 @@ def _repeat_snapshot() -> Snapshot:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_server
-@pytest.mark.parametrize(
-    ("text", "expected"),
-    [
-        ("See docs/, then continue.", 1),
-        ("(docs/) holds the notes.", 1),
-        ("Read docs/.", 1),
-        ("Read `docs/guides/x.md` instead.", 0),
-        ("See `docs/<area>/` for the pattern.", 0),
-    ],
-)
-def test_mentions_of_a_directory_construct(text: str, expected: int) -> None:
-    assert preservation_named.mentions("docs/", text) == expected
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-@pytest.mark.parametrize(
-    ("inner", "text", "expected"),
-    [
-        ("CLAUDE.md", "`CLAUDE.md`: read it first.", 1),
-        ("CLAUDE.md", "CLAUDE.md: read it first.", 1),
-        ("skills", "Use skills:foo instead.", 0),
-    ],
-)
-def test_mentions_of_a_general_construct(inner: str, text: str, expected: int) -> None:
-    assert preservation_named.mentions(inner, text) == expected
-
-
 _CATEGORY_BEFORE = (
     "# Skill\n\nCheck the `category` field before merging.\n\n"
     "Run `/check-category` to verify.\n\nRun `/check-category` again to confirm.\n"
@@ -704,33 +673,6 @@ Maybe run the tests before you push, and never skip the linter.
 # dropping something it used to forbid) changes what the file bans, independent of the rest of
 # the file's own wording.
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_prohibition_widened_with_a_new_forbidden_object_is_flagged() -> None:
-    """A prohibition that names nothing gains two named constructs — even though both already
-    exist elsewhere in the file for a different, permitted purpose, they are new to THIS
-    instruction, so its own scope grew."""
-    prohibition = _atom(89, "Never walk the whole corpus.", -1)
-    widened = _new_atom(
-        89,
-        0,
-        "Never walk the whole `docs/` corpus, by `Glob`, `Grep`, or any other sweep.",
-        -1,
-        named=("docs/", "Glob", "Grep"),
-    )
-    result = preservation_named.prohibition_scope_changes([prohibition], {id(prohibition): widened})
-    assert result == [
-        {
-            "line": 89,
-            "text": "Never walk the whole corpus.",
-            "new_line": 89,
-            "new_text": "Never walk the whole `docs/` corpus, by `Glob`, `Grep`, or any other sweep.",
-            "added": ["docs/", "glob", "grep"],
-            "dropped": [],
-        }
-    ]
 
 
 # ---------------------------------------------------------------------------

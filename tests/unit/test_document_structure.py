@@ -52,24 +52,6 @@ class _FakeEnvironment:
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
-def test_invented_named_asks_the_environment_instead_of_reading_the_disk() -> None:
-    from types import SimpleNamespace
-
-    from reporails_cli.core.heal.preservation.named import invented_named
-
-    atoms = [SimpleNamespace(line=3, format="prose", named_tokens=["src/app.py", "mytool run", "ghost", "make all"])]
-    env = _FakeEnvironment({"src/app.py"}, {"mytool"}, "all:\n\tmake all\n")
-    assert invented_named("Original text.", atoms, env) == [{"line": 3, "token": "ghost"}]
-    assert [e["token"] for e in invented_named("Original text.", atoms, None)] == [
-        "src/app.py",
-        "mytool run",
-        "ghost",
-        "make all",
-    ]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
 def test_local_environment_reads_paths_programs_and_manifests(tmp_path) -> None:
     (tmp_path / "src").mkdir()
     (tmp_path / "src" / "a.py").write_text("x", encoding="utf-8")

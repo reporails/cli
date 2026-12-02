@@ -1,0 +1,17 @@
+{
+ "module": "core/heal/preservation/named.py",
+ "deleted": [
+  "tests/unit/test_document_structure.py::test_invented_named_asks_the_environment_instead_of_reading_the_disk",
+  "tests/unit/test_preservation.py::test_a_prohibition_widened_with_a_new_forbidden_object_is_flagged",
+  "tests/unit/test_preservation.py::test_mentions_of_a_directory_construct[(docs/) holds the notes.-1]",
+  "tests/unit/test_preservation.py::test_mentions_of_a_directory_construct[Read `docs/guides/x.md` instead.-0]",
+  "tests/unit/test_preservation.py::test_mentions_of_a_directory_construct[Read docs/.-1]",
+  "tests/unit/test_preservation.py::test_mentions_of_a_directory_construct[See `docs/<area>/` for the pattern.-0]",
+  "tests/unit/test_preservation.py::test_mentions_of_a_directory_construct[See docs/, then continue.-1]",
+  "tests/unit/test_preservation.py::test_mentions_of_a_general_construct[CLAUDE.md-CLAUDE.md: read it first.-1]",
+  "tests/unit/test_preservation.py::test_mentions_of_a_general_construct[CLAUDE.md-`CLAUDE.md`: read it first.-1]",
+  "tests/unit/test_preservation.py::test_mentions_of_a_general_construct[skills-Use skills:foo instead.-0]"
+ ],
+ "kept": [],
+ "killed_before": []
+}
