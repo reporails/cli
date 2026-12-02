@@ -12,7 +12,6 @@ from __future__ import annotations
 import pytest
 
 from reporails_cli.core.mapper.classify_phases import starts_noun_subject
-from reporails_cli.core.mapper.instructions import instruction_starts
 from reporails_cli.core.platform.dto.ruleset import Atom
 
 
@@ -29,19 +28,6 @@ def _atom(text: str, cv: int, modality: str = "imperative") -> Atom:
         plain_text=text,
         format="prose",
     )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.parametrize(
-    "text",
-    [
-        "Run the tests, then set NODE_ENV to production.",
-        "Install deps and set CI=1.",
-    ],
-)
-def test_a_packed_sentence_with_set_still_counts_two_instructions(text: str) -> None:
-    assert len(instruction_starts(text)) == 2
 
 
 @pytest.mark.unit

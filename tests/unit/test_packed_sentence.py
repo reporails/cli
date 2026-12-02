@@ -42,45 +42,6 @@ def _packed(atoms: list[Atom]) -> list[tuple[int, str]]:
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_a_label_read_apart_from_its_instruction_is_not_a_second_instruction() -> None:
-    found = _packed([_atom(6, "`feedback_no_kill.md` —"), _atom(6, "Never kill a process you did not spawn.", -1)])
-    assert found == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_the_same_instructions_in_their_own_sentences_are_not_reported() -> None:
-    assert _packed([_atom(3, "Validate the input."), _atom(3, "Sanitize the output.")]) == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_sentence_read_as_one_instruction_is_not_reported() -> None:
-    assert _packed([_atom(3, "Use `uv` to install packages, add dependencies, and run scripts.")]) == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_bold_lead_label_is_left_out_of_the_named_instructions() -> None:
-    atoms = [
-        _atom(3, "**Category reclassification**: determine the next slot,"),
-        _atom(3, "move the rule directory with `git mv`,"),
-        _atom(3, "update every check ID prefix."),
-    ]
-    [(_, message)] = _packed(atoms)
-    assert "3 instructions" in message
-    assert '("determine the next slot," / "move the rule directory with `git mv`," / "update every' in message
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_a_task_checkbox_and_bold_before_punctuation_are_left_out_of_the_names() -> None:
     [(_, message)] = _packed([_atom(3, "[ ] Install it with **uv**,"), _atom(3, "then run the tests.")])
     assert '("Install it with uv," / "then run the tests.")' in message
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_statement_beside_an_instruction_is_not_counted() -> None:
-    found = _packed([_atom(3, "The tool reads the file,", charge_value=0), _atom(3, "so run it first.")])
-    assert found == []

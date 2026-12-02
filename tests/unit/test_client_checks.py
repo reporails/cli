@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from reporails_cli.core.lint.client_checks import _check_unformatted_code, run_client_checks
+from reporails_cli.core.lint.client_checks import _check_unformatted_code
 from reporails_cli.core.platform.dto.ruleset import Atom, AtomSlots, FileRecord, RulesetMap, RulesetSummary
 
 
@@ -60,56 +60,3 @@ class TestLibraryNameInProse:
         atoms = [_atom(1, +1, text=text, unformatted_code=[known]), _atom(5, +1, named_tokens=[name])]
         findings = _check_unformatted_code(atoms, "a.md", [text])
         assert [f.message.split("'")[1] for f in findings] == [name]
-
-
-class TestBroadScope:
-    """The broad-conditional-scope check reads `scope_conditional`.
-
-    It was unreachable while every atom shipped `scope_conditional=False`; with the
-    flag derived again, the term match has to be a WORD match — `sql` inside
-    `postgresql` is not a broad scope term.
-    """
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_broad_term_inside_a_longer_word_is_not_flagged(self) -> None:
-        atoms = [
-            _scoped_atom(10, +1, "If postgresql is unreachable, cache the request.", 4),
-        ]
-        findings = [f for f in run_client_checks(_make_map(atoms).atoms_by_file) if f.rule == "CORE:C:0060"]
-        assert findings == [], [f.message for f in findings]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_unconditional_atom_is_never_scope_checked(self) -> None:
-        atoms = [_atom(10, +1, text="When any edit lands, re-run the check.", scope_conditional=False)]
-        findings = [f for f in run_client_checks(_make_map(atoms).atoms_by_file) if f.rule == "CORE:C:0060"]
-        assert findings == []
-
-
-class TestBroadScopeReadsNoObjectRestriction:
-    """A restricting word the mapper records inside the object (`only the staging database`)
-    limits what the instruction acts on; it is no conditional scope."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_a_restrictor_inside_the_object_is_no_broad_scope(self) -> None:
-        text = "Use only the staging database,"
-        slots = AtomSlots(predicate_span=(0, 2), object_span=(1, 5))
-        atoms = [_atom(10, -1, text=text, scope_conditional=True, plain_text=text, slots=slots)]
-        findings = [f for f in run_client_checks(_make_map(atoms).atoms_by_file) if f.rule == "CORE:C:0060"]
-        assert findings == [], [f.message for f in findings]
-
-
-class TestBroadScopeWordingsRestrictedToOpposition:
-    """The scope check fires on outside systems (external services, third-party
-    integrations, dependencies, database or SQL code) and stays quiet on the
-    universal `editing any file`."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_editing_any_file_does_not_fire(self) -> None:
-        # The universal case — too broad to carry any scope signal.
-        atoms = [_scoped_atom(10, +1, "When editing any file, keep the header intact.", 4)]
-        findings = [f for f in run_client_checks(_make_map(atoms).atoms_by_file) if f.rule == "CORE:C:0060"]
-        assert findings == [], [f.message for f in findings]

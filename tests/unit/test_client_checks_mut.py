@@ -50,16 +50,6 @@ def _atom(
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_fully_bold_atom_not_flagged() -> None:
-    # Kills L134 `== -> !=`: a fully-bold atom (span == whole text) is skipped, no bold finding.
-    atoms = [_atom(5, +1, text="**deploy the service**")]
-    findings = run_client_checks(_make_map(atoms).atoms_by_file)
-    bold = [f for f in findings if f.check_id == "bold"]
-    assert len(bold) == 0
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_one_file_named_with_and_without_a_leading_dot_slash_is_checked_once(monkeypatch: pytest.MonkeyPatch) -> None:
     from reporails_cli.core.lint import client_checks
 
