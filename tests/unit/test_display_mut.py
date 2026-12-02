@@ -13,25 +13,18 @@ from types import SimpleNamespace
 
 import pytest
 
-from reporails_cli.core.discovery.file_tags import agent_surface_tables
-from reporails_cli.core.mapper.skills import record_skills
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import (
     CrossFileFinding,
-    FileAnalysis,
     FindingItem,
     FunnelError,
     Notice,
     QualityResult,
 )
-from reporails_cli.core.platform.dto.platform import CombinedResult, CombinedStats, ServerReply
+from reporails_cli.core.platform.dto.platform import CombinedResult, ServerReply
 from reporails_cli.core.platform.dto.ruleset import Atom, FileRecord, RulesetMap
 from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.formatters.text import display
-from reporails_cli.formatters.text.display_constants import skill_lookup
-from reporails_cli.formatters.text.path_filter import (
-    _filter_quality,
-)
 
 _ANCHORS = PathAnchors(Path("/proj"), (Path("/home/user"),))
 
@@ -78,45 +71,6 @@ def _cff(f1: str, f2: str, ftype: str) -> CrossFileFinding:
 
 
 # ── _filter_quality: None guard + mean fallback (L512/L525) ────────────
-
-
-class TestFilterQuality:
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_all_unscored_subset_yields_none_when_aggregate_is_none(self) -> None:
-        # Whole project has no scorable content: the api's own aggregate is `None`
-        # (not a fabricated floor), and every file in the filtered subset is also
-        # unscored. The mean-fallback chain must land on `None`, not raise, so the
-        # text/json renderers can show "n/a" instead of crashing on `float(None)`.
-        quality = QualityResult(display_score=None)
-        per_file = (
-            FileAnalysis(file="a.md", display_score=None, stats={"atoms": 2}),
-            FileAnalysis(file="b.md", display_score=None, stats={"atoms": 2}),
-        )
-        out = _filter_quality(quality, per_file)
-        assert out is not None
-        assert out.display_score is None
-
-        # The renderer must still succeed end-to-end on this filtered quality.
-        from reporails_cli.formatters.text.scorecard import ScopeInfo, ScorecardDetail, print_scorecard
-        from reporails_cli.formatters.text.scorecard import console as scorecard_console
-
-        combined = CombinedResult(
-            quality=out,
-            per_file_analysis=per_file,
-            stats=CombinedStats(total_findings=0),
-            offline=False,
-        )
-        with scorecard_console.capture() as cap:
-            print_scorecard(
-                RunContext(),
-                combined,
-                scope=ScopeInfo(type_str="2 files"),
-                detail=ScorecardDetail(
-                    anchors=PathAnchors(Path("/nonexistent-project-root"), (Path("/nonexistent-home"),))
-                ),
-            )
-        assert "n/a" in cap.get()
 
 
 # ── filter_ruleset_map_to_paths: None/empty guard + filtering (L534) ───
@@ -226,47 +180,6 @@ class TestPrintTextResultHasQuality:
 
 
 # ── _render_findings_and_scorecard: item-health gating (L423) ──────────
-
-
-class TestItemHealthGating:
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_single_surface_multifile_renders_per_item_bars(self, tmp_path) -> None:
-        # Two skills -> exactly ONE surface ("skill") whose item_count is 2. That is
-        # the `len(surfaces) == 1 and surfaces[0].item_count > 1` case: item-health bars
-        # (one per skill) render. `== -> !=` makes the guard False -> item_health None ->
-        # no per-item bars.
-        from reporails_cli.formatters.text import item_scorecard
-        from reporails_cli.formatters.text.scorecard import ScopeInfo
-
-        rmap = _rmap(
-            FileRecord(path=".claude/skills/alpha/SKILL.md", content_hash="sha256:a", type="skills", agent="claude"),
-            FileRecord(path=".claude/skills/beta/SKILL.md", content_hash="sha256:b", type="skills", agent="claude"),
-        )
-        record_skills(rmap.files, ["claude"], tmp_path, RunContext())
-        per_file = (
-            FileAnalysis(file=".claude/skills/alpha/SKILL.md", display_score=8.0, stats={"atoms": 5}),
-            FileAnalysis(file=".claude/skills/beta/SKILL.md", display_score=4.0, stats={"atoms": 5}),
-        )
-        quality = QualityResult(display_score=6.0)
-        result = CombinedResult(findings=(), quality=quality, per_file_analysis=per_file)
-
-        with item_scorecard.console.capture() as cap:
-            display._render_findings_and_scorecard(
-                RunContext(),
-                result,
-                rmap,
-                flags=display._TextRender(
-                    ascii_mode=True, verbose=False, surface_tables=agent_surface_tables(RunContext())
-                ),
-                summary=display._SummaryInputs(scope=ScopeInfo(), tier="free", elapsed_ms=0),
-                anchors=RunContext().home().anchors(tmp_path),
-                extras=display.TextExtras(file_type_by_path={}),
-                skill_of=skill_lookup(RunContext(), rmap, RunContext().home().anchors(tmp_path)),
-            )
-        out = cap.get()
-        # Both per-item rows render only when item_health is computed (the guard holds).
-        assert "alpha" in out and "beta" in out  # kills L423 `== -> !=`
 
 
 class TestElementNamerBuiltOnce:

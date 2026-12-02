@@ -17,4 +17,4 @@
 - Every test run now checks, in text, JSON, `github` and MCP, that each expected file is actually checked and that the service's findings reach every format, including for a named file, a folder, a file no agent loads and a file outside the project.
 - The test run no longer stops a local service it did not start, and does not retry a local service start that already failed.
 - New maintainer tooling labels each test by whether it catches deliberately planted bugs, and trims unit tests that catch nothing the rest of the suite does not already catch; a bug that only a timeout catches keeps the tests that ran on it, and a test run it gives up on is stopped with everything it started.
-- Unit tests are trimmed to those that alone catch a deliberately planted bug, module by module (14 modules so far); every bug the trimmed tests caught is still caught.
+- Unit tests are trimmed to those that alone catch a deliberately planted bug, module by module (15 modules so far); every bug the trimmed tests caught is still caught.

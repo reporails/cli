@@ -19,12 +19,8 @@ from reporails_cli.core.platform.dto.models import Level
 from reporails_cli.core.platform.dto.platform import CombinedStats, Omissions, ServerReply
 from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.formatters.text import scorecard
-from reporails_cli.formatters.text.health import SurfaceHealth
 from reporails_cli.formatters.text.scorecard import (
-    ScopeInfo,
-    ScorecardDetail,
     _render_verdict_block,
-    print_scorecard,
 )
 
 _ROOT = Path("/proj")
@@ -104,48 +100,6 @@ class TestProLineNumber:
         with scorecard.console.capture() as cap:
             scorecard._render_results_summary(result, _ANCHORS)
         assert expected in _plain(cap.get())
-
-
-@pytest.mark.parametrize("width", [80, 100, 140])
-class TestFitsTerminal:
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_summary_lines_fit_the_terminal(self, monkeypatch: pytest.MonkeyPatch, width: int) -> None:
-        """Every Summary line fits; nothing soft-wraps mid-sentence."""
-        findings = [_f("CORE:E:0004", "warning", "cosmetic", line=i) for i in range(1215)]
-        findings += [_f("CORE:C:0042", "error", "gate_mover", line=i) for i in range(53)]
-        findings += [_f("CORE:C:0044", "warning", "conditional", line=i) for i in range(91)]
-        result = _result(findings, hints=(_Hint(count=447, error_count=43, warning_count=404),))
-        rows = [
-            ("Main", 3.4, 1, 27, 10),
-            ("Nested", 8.1, 2, 16, 2),
-            ("Skills", 7.0, 15, 502, 15),
-            ("Agents", 8.0, 14, 707, 14),
-            ("Memory", 7.0, 29, 204, 12),
-        ]
-        surfaces = [
-            SurfaceHealth(name=n, score=s, file_count=fc, finding_count=fi, item_count=fc, errors=e)
-            for n, s, fc, fi, e in rows
-        ]
-        monkeypatch.setattr(scorecard, "get_term_width", lambda: width)
-        scorecard.console.width = width
-        try:
-            with scorecard.console.capture() as cap:
-                print_scorecard(
-                    RunContext(),
-                    result,
-                    tier="free",
-                    scope=ScopeInfo(type_str="61 files"),
-                    detail=ScorecardDetail(anchors=_ANCHORS, surface_health=surfaces),
-                )
-        finally:
-            scorecard.console.width = None
-        lines = cap.get().splitlines()
-        assert all(len(ln) <= width for ln in lines), [ln for ln in lines if len(ln) > width]
-        labelled = [ln for ln in lines if ln.startswith(("  Quality", "  Fix now", "  Findings"))]
-        assert len(labelled) == 3, lines
-        # A soft-wrapped sentence leaves an unindented fragment on the next line.
-        assert not any(ln and not ln.startswith(" ") for ln in lines), lines
 
 
 class TestExcludedLineOnEveryTextPath:

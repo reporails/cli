@@ -52,19 +52,6 @@ class TestComputeSurfaceScores:
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
-    def test_subdirectory_main_file_classifies_as_nested(self, tmp_path: Path) -> None:
-        """A `packages/web/CLAUDE.md` does belong in the Nested surface."""
-        nested_path = (tmp_path / "packages" / "web" / "CLAUDE.md").as_posix()
-        ruleset = _RulesetMap(files=(_FileRecord(path=nested_path),))
-
-        surfaces = surface_scores(_Result(), tmp_path, tmp_path / "home", ruleset_map=ruleset)
-
-        names = {s.name: s.file_count for s in surfaces}
-        assert names.get("Nested") == 1
-        assert "Main" not in names
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
     def test_copilot_main_file_classifies_as_main_not_nested(self, tmp_path: Path) -> None:
         """Copilot's main file always lives one directory deep
         (`.github/copilot-instructions.md`) — a path-depth heuristic tuned for
@@ -78,56 +65,6 @@ class TestComputeSurfaceScores:
         names = {s.name: s.file_count for s in surfaces}
         assert names.get("Main") == 1
         assert "Nested" not in names
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_cursor_mdc_rule_file_gets_rules_surface(self, tmp_path: Path) -> None:
-        """A Cursor `.mdc` rule file must group into the Rules surface, not fall
-        back to the generic (un-bucketed) file tag."""
-        rule_path = (tmp_path / ".cursor" / "rules" / "testing.mdc").as_posix()
-        ruleset = _RulesetMap(files=(_FileRecord(path=rule_path),))
-
-        surfaces = surface_scores(_Result(), tmp_path, tmp_path / "home", ruleset_map=ruleset)
-
-        names = {s.name: s.file_count for s in surfaces}
-        assert names.get("Rules") == 1
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_copilot_applyto_rule_file_gets_rules_surface(self, tmp_path: Path) -> None:
-        """A Copilot `applyTo` instructions file lives under `.github/instructions/`,
-        not Claude's `.../rules/` directory name — it must still group into Rules."""
-        rule_path = (tmp_path / ".github" / "instructions" / "python.instructions.md").as_posix()
-        ruleset = _RulesetMap(files=(_FileRecord(path=rule_path),))
-
-        surfaces = surface_scores(_Result(), tmp_path, tmp_path / "home", ruleset_map=ruleset)
-
-        names = {s.name: s.file_count for s in surfaces}
-        assert names.get("Rules") == 1
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_gemini_root_file_gets_main_surface(self, tmp_path: Path) -> None:
-        """An Antigravity project's root `GEMINI.md` is its Main surface, as `AGENTS.md` is."""
-        ruleset = _RulesetMap(files=(_FileRecord(path=(tmp_path / "GEMINI.md").as_posix()),))
-
-        surfaces = surface_scores(_Result(), tmp_path, tmp_path / "home", ruleset_map=ruleset)
-
-        names = {s.name: s.file_count for s in surfaces}
-        assert names.get("Main") == 1
-        assert "Nested" not in names
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_gemini_nested_file_gets_nested_surface(self, tmp_path: Path) -> None:
-        """A `GEMINI.md` in a subdirectory is a Nested copy, as a nested `AGENTS.md` is."""
-        ruleset = _RulesetMap(files=(_FileRecord(path=(tmp_path / "pkg" / "GEMINI.md").as_posix()),))
-
-        surfaces = surface_scores(_Result(), tmp_path, tmp_path / "home", ruleset_map=ruleset)
-
-        names = {s.name: s.file_count for s in surfaces}
-        assert names.get("Nested") == 1
-        assert "Main" not in names
 
 
 @dataclass
