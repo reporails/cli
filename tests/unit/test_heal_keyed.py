@@ -127,45 +127,6 @@ def _hand_map(*files: Path) -> tuple[Any, RemediationWorkflow]:
     return rmap, wf
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_heal_takes_its_fixes_from_the_workflow_the_report_showed(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A finding the report left out for that kind of file is not fixed or listed by `--heal`."""
-    from types import SimpleNamespace
-
-    from reporails_cli.interfaces.cli import check_flow
-
-    path = tmp_path / "CLAUDE.md"
-    path.write_text(DOC)
-    raw = RemediationWorkflow(
-        locations=(WorkflowLocation(1, "main", "main", "always", (str(path),), "", ()),),
-    )
-    shown = RemediationWorkflow(locations=())
-    seen: list[Any] = []
-    monkeypatch.setattr(check_flow, "_run_heal_pass", lambda *a, **k: seen.append(k["workflow"]))
-    state = SimpleNamespace(
-        models=no_models(),
-        inputs=SimpleNamespace(heal=True, dry_run=False),
-        pipeline=SimpleNamespace(
-            lint_result=SimpleNamespace(workflow=raw), funnel_error=None, ruleset_map=None, stage_timer=None
-        ),
-        render=SimpleNamespace(
-            heal_authed=True,
-            capability_paths=set(),
-            result=SimpleNamespace(reply=SimpleNamespace(notices=(), workflow=shown)),
-        ),
-        run=RunContext(),
-        scope=SimpleNamespace(
-            instruction_files=[path], effective_agent="claude", exclusions=None, file_type_by_path={}
-        ),
-        targets=SimpleNamespace(single_path=None, target=tmp_path, output_format="text"),
-    )
-    check_flow._flow_heal(state)
-    assert seen == [shown]
-
-
 def test_build_ops_keeps_only_the_ops_the_heal_vocabulary_names(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:

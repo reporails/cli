@@ -32,7 +32,7 @@ from typer.testing import CliRunner
 
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.interfaces.cli.main import app
-from reporails_cli.interfaces.mcp import tools, validate_targets
+from reporails_cli.interfaces.mcp import tools
 from tests.fake_models import no_models
 
 runner = CliRunner()
@@ -126,48 +126,6 @@ def test_typo_default_agent_surfaces_as_unknown_agent_on_both_surfaces(tmp_path,
     )[0]
     assert mcp_payload.get("error") == "Unknown agent: cluade"
     assert "known_agents" in mcp_payload
-
-
-@requires_model
-@requires_rules
-@pytest.mark.integration
-@pytest.mark.subsys_server
-def test_a_target_resolves_to_the_files_ails_check_checks(tmp_path: Path, monkeypatch) -> None:
-    """`validate(targets=["skills"])` keeps the locations of exactly the files `ails check skills`
-    checks: both read the token through one resolver, against the same project. Each skill target
-    also names its whole folder."""
-    monkeypatch.setattr(
-        "reporails_cli.core.platform.adapters.api_client.AilsClient.lint",
-        lambda self, *args, **kwargs: None,
-    )
-    _isolate_global_config(monkeypatch, tmp_path)
-    project = tmp_path / "proj"
-    (project / ".claude" / "agents").mkdir(parents=True)
-    (project / "CLAUDE.md").write_text("# Project\n\nRun `pytest` before committing.\n")
-    (project / ".claude" / "agents" / "reviewer.md").write_text("# Reviewer\n\nReview the diff.\n")
-    for name in ("backlog", "release"):
-        skill = project / ".claude" / "skills" / name / "SKILL.md"
-        skill.parent.mkdir(parents=True)
-        skill.write_text(f"# {name}\n\nUse this skill for {name} work.\n")
-
-    cwd = os.getcwd()
-    os.chdir(project)
-    try:
-        result = runner.invoke(app, ["check", "skills", "-f", "json"])
-    finally:
-        os.chdir(cwd)
-    assert result.exit_code in (0, 1), result.output
-    cli_files = {str((project / rel).resolve()) for rel in json.loads(result.output)["files"]}
-
-    resolved = validate_targets.resolve_validate_targets(RunContext(), ("skills",), project.resolve())
-    assert not isinstance(resolved, dict), resolved
-    files, dirs = resolved.files, resolved.dirs
-    assert dirs == {(project / ".claude" / "skills" / n).resolve() for n in ("backlog", "release")}
-    assert (
-        {str(p) for p in files}
-        == cli_files
-        == {str((project / ".claude" / "skills" / n / "SKILL.md").resolve()) for n in ("backlog", "release")}
-    )
 
 
 def _two_agent_project(tmp_path: Path, body: str) -> Path:

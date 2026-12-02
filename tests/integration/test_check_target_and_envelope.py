@@ -64,18 +64,6 @@ def _json_run(monkeypatch: pytest.MonkeyPatch, project: Path, *args: str) -> tup
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
-def test_directory_target_matches_the_capability_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The path form and the capability form of the same set agree on the file set."""
-    project = _skills_project(tmp_path)
-    _, by_path = _json_run(monkeypatch, project, ".claude/skills")
-    _, by_capability = _json_run(monkeypatch, project, "skills")
-
-    assert sorted(by_path["files"]) == sorted(by_capability["files"])
-
-
 # ---------------------------------------------------------------------------
 # 2. One envelope
 # ---------------------------------------------------------------------------

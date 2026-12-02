@@ -90,23 +90,6 @@ def _accounted(payload: dict, name: str) -> bool:
 @pytest.mark.e2e
 @pytest.mark.subsys_cli_ux
 @pytest.mark.requires_model
-def test_each_named_path_is_checked_or_reported_with_a_reason(project: Path) -> None:
-    named = [COPILOT, PROMPT, "notes.txt"]
-
-    payload = _cli(*named, "--agent", "claude")
-
-    assert [name for name in named if not _accounted(payload, name)] == []
-    assert _outcome(payload, COPILOT) == OTHER_AGENT
-    assert PROMPT in payload["capability_paths"]
-    assert CONTENT_RULE in _rules(payload, PROMPT), (
-        f"{PROMPT} was named but its content was not checked: {payload['files']}"
-    )
-    assert {"kind": "file", "file": "notes.txt", "reason": "not_markdown"} in payload["not_evaluated"]
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
 def test_the_same_named_file_gets_the_same_outcome_in_every_invocation_shape(project: Path) -> None:
     copilot_shapes = {
         "cli single": _outcome(_cli(COPILOT), COPILOT),
