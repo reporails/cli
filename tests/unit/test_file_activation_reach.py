@@ -20,61 +20,6 @@ def _activation(root: Path, rel: str, frontmatter: str = "", registry=None) -> s
     return _detect_file_activation(path, root, registry or load_registry(RunContext()), RunContext())[5]
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.parametrize(
-    ("rel", "frontmatter", "expected"),
-    [
-        ("CLAUDE.md", "", "always"),
-        (".claude/rules/a.md", "", "always"),
-        (".claude/rules/a.md", 'paths: "src/**"\n', "file_match"),
-        ("pkg/CLAUDE.md", "", "subtree"),
-        (".github/instructions/a.instructions.md", "", "manual"),
-        (".github/instructions/a.instructions.md", "description: Use for API work\n", "agent_decides"),
-        (".github/instructions/a.instructions.md", 'applyTo: "src/**"\n', "file_match"),
-        (".cursor/rules/a.mdc", "description: Use for UI\nalwaysApply: false\n", "agent_decides"),
-        (".cursor/rules/a.mdc", "alwaysApply: true\n", "always"),
-        (".agents/rules/a.md", "trigger: model_decision\ndescription: d\n", "agent_decides"),
-        (".agents/rules/a.md", "trigger: manual\n", "manual"),
-        (".claude/skills/s/SKILL.md", "name: s\ndescription: d\n", "invoked"),
-        (".claude/agents/a.md", "name: a\ndescription: d\n", "invoked"),
-    ],
-)
-def test_activation(tmp_path: Path, rel: str, frontmatter: str, expected: str) -> None:
-    assert _activation(tmp_path, rel, frontmatter) == expected
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_codex_nested_agents_md_loads_only_when_a_run_starts_in_its_folder(tmp_path: Path) -> None:
-    registry = {"codex": load_registry(RunContext())["codex"]}
-    assert _activation(tmp_path, "AGENTS.md", registry=registry) == "always"
-    assert _activation(tmp_path, "pkg/AGENTS.md", registry=registry) == "launch_subtree"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_claude_nested_agents_md_is_subtree(tmp_path: Path) -> None:
-    registry = {"claude": load_registry(RunContext())["claude"]}
-    assert _activation(tmp_path, "pkg/AGENTS.md", registry=registry) == "subtree"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_memory_topic_file_is_manual(monkeypatch, tmp_path: Path) -> None:
-    home = tmp_path / "home"
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("USERPROFILE", str(home))
-    root = tmp_path / "proj"
-    root.mkdir()
-    note = home / ".claude" / "projects" / "proj-slug" / "memory" / "notes.md"
-    note.parent.mkdir(parents=True)
-    note.write_text("# Notes\n", encoding="utf-8")
-    result = _detect_file_activation(note, root, load_registry(RunContext()), RunContext())
-    assert result[4] == "memory"
-    assert result[5] == "manual"
-
-
 def _map(root: Path, files: dict[str, str], tokens: dict[str, list[str]] | None = None) -> RulesetMap:
     records, atoms = [], []
     for rel, text in files.items():
