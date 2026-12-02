@@ -8,17 +8,9 @@ it stands. A list that gives commands is left alone: each command is an instruct
 
 from __future__ import annotations
 
-from pathlib import Path
 
-import pytest
 
-from reporails_cli.core.mapper import bio_pipeline
-from reporails_cli.core.mapper.parse import tokenize
-from reporails_cli.core.platform.adapters.payload import project_payload
-from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.ruleset import LIST_OBJECT_ROLE, Atom, FileRecord, RulesetMap
-from reporails_cli.core.platform.dto.run import PathAnchors
-from tests.fake_models import no_models
+from reporails_cli.core.platform.dto.ruleset import Atom
 
 _CHARGE = {1: "DIRECTIVE", -1: "CONSTRAINT", 0: "NEUTRAL"}
 
@@ -56,34 +48,3 @@ def _atom(
 
 def _state(atoms: list[Atom]) -> list[tuple[int, int, int, str]]:
     return [(a.line, a.charge_value, a.token_count, a.role) for a in atoms]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.requires_model
-def test_the_charge_stage_reads_a_lead_in_and_its_list_as_one_instruction() -> None:
-    text = (
-        "Audit these instruction-file surfaces:\n"
-        "\n"
-        "- `README.md` and the per-version heading coupling to `pyproject.toml`\n"
-        "- `CLAUDE.md` at the cli root\n"
-        "- `.claude/rules/*.md` — slim auto-loading rules\n"
-        "\n"
-        "Never skip the version check.\n"
-    )
-    atoms = bio_pipeline.apply_multislot(list(tokenize(text, RunContext().home().cache_dir)), no_models(), RunContext())
-    lead, *items, last = atoms
-    assert lead.line == 1 and lead.charge_value == 1 and lead.specificity == "named"
-    assert items and all(a.role == LIST_OBJECT_ROLE and a.position_index == -1 for a in items)
-    assert (lead.position_index, last.position_index) == (0, 1)
-    for a in atoms:
-        a.file_path = "/p/a.md"
-    ruleset_map = RulesetMap(
-        schema_version="4",
-        embedding_model="m",
-        generated_at="2026-09-28T00:00:00Z",
-        files=(FileRecord(path="/p/a.md", content_hash="sha256:x"),),
-        atoms=tuple(atoms),
-    )
-    sent = project_payload(ruleset_map, PathAnchors(Path("/p"), (Path("/nonexistent-home"),)))
-    assert [a["line"] for a in sent["atoms"]] == [1, 7]

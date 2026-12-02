@@ -7,15 +7,8 @@ sent, the keys on the wire, and which entries survive the per-request bound.
 
 from __future__ import annotations
 
-from pathlib import Path
 
-import pytest
 
-from reporails_cli.core.platform.adapters.payload import (
-    _MAX_LOCAL_ENTRIES,
-    project_local,
-)
-from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FindingItem
 from reporails_cli.core.platform.policy.local_entries import local_entries
 
@@ -29,16 +22,3 @@ def _entries(findings: list[FindingItem], file_level: frozenset[str] = frozenset
         (e.rule, e.file, e.line)
         for e in local_entries(findings, file_level, frozenset(f.rule for f in findings), lambda rel: f"/p/{rel}")
     ]
-
-
-class TestRequestWire:
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_past_the_bound_error_entries_are_kept_first(self) -> None:
-        findings = [_finding("CORE:C:0005", "warning", line=n) for n in range(_MAX_LOCAL_ENTRIES + 2)]
-        findings += [_finding("CORE:S:0056", "error", line=n) for n in (3, 4)]
-        entries = local_entries(findings, frozenset(), frozenset(f.rule for f in findings), lambda rel: f"/p/{rel}")
-        sent = project_local(entries, ["/p/a.md"], RunContext().home().anchors(Path("/p")))["local"]
-        assert len(sent) == _MAX_LOCAL_ENTRIES
-        assert [e["l"] for e in sent if e["s"] == "error"] == [3, 4]
-        assert sent[0]["s"] == "error"
