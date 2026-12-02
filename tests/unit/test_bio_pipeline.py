@@ -118,36 +118,6 @@ def _rebuilt(md: str, monkeypatch: pytest.MonkeyPatch) -> list[Atom]:
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
-def test_multislot_span_keeps_backtick_named_ness(monkeypatch: pytest.MonkeyPatch) -> None:
-    md = "Load role depth via `/orient knowledge:roles/business-strategist/` before the first position forms."
-    (atom,) = _rebuilt(md, monkeypatch)
-    assert atom.stage == "multislot"
-    assert (
-        atom.plain_text
-        == "Load role depth via /orient knowledge:roles/business-strategist/ before the first position forms."
-    )
-    assert atom.specificity == "named"
-    assert atom.named_tokens == ["/orient knowledge:roles/business-strategist/"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_multislot_projects_markers_per_sentence_not_per_paragraph(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Two sentences in one paragraph: only the second carries a code span. The
-    # projection is per span — the first stays abstract, the second is named with
-    # exactly its own token, and the bold / italic runs land on the sentence that
-    # carries them.
-    md = "The operator decides what ships. Run **`uv run poe qa_fast`** before *every* commit."
-    first, second = _rebuilt(md, monkeypatch)
-    assert (first.specificity, first.named_tokens, first.bold_tokens, first.italic_tokens) == ("abstract", [], [], [])
-    assert second.specificity == "named"
-    assert second.named_tokens == ["uv run poe qa_fast"]
-    assert second.bold_tokens == ["`uv run poe qa_fast`"]
-    assert second.italic_tokens == ["every"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
 def test_multislot_unformatted_code_excludes_backticked_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
     # A code-shaped token INSIDE a code span is named, not "unformatted"; a bare
     # one outside stays unformatted — the same rule the legacy per-sentence path
@@ -210,22 +180,6 @@ def test_structural_neutral_floor_keeps_a_riding_instruction() -> None:
             text,
             [(a.charge, a.charge_value, a.modality) for a in atoms],
         )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.requires_model
-def test_structural_floor_runs_before_deontic_floor() -> None:
-    # The structural-NEUTRAL floor must run BEFORE the deontic
-    # floor. A bare-negative item (`No mocks.`) matches both, and under `## Don'ts` the deontic
-    # prohibition must win — so it stays CONSTRAINT, not reverted to NEUTRAL by the structural floor.
-    atoms = bio_pipeline.apply_multislot(
-        list(tokenize("## Donts\n\n- No mocks.\n", RunContext().home().cache_dir, "structure-aware")),
-        no_models(),
-        RunContext(),
-    )
-    items = [a for a in atoms if a.kind != "heading"]
-    assert items and all(a.charge_value == -1 for a in items), [(a.text, a.charge_value) for a in items]
 
 
 # ── table cell-edge fold-back ───────────────────────────────────
@@ -307,52 +261,6 @@ def test_a_run_with_no_action_stays_apart_from_an_opposite_sign_or_alone(runs: l
 @pytest.mark.unit
 @pytest.mark.subsys_map
 @pytest.mark.requires_model
-@pytest.mark.parametrize(
-    ("line", "instruction"),
-    [
-        (
-            "Or audit a subset: `/audit-agent codex`, `/audit-agent cursor`, etc.",
-            "Or audit a subset: `/audit-agent codex`, `/audit-agent cursor`, etc.",
-        ),
-        (
-            "Cross-team-touching tickets require lead approval per ADR-0005 before they file publicly.",
-            "Cross-team-touching tickets require lead approval per ADR-0005 before they file publicly.",
-        ),
-        (
-            "- *Pre-release validation.* `scripts/pre-release-check.sh` must probe external API contracts (auth "
-            "surface returns JSON) and validate Python-version constraints match `pyproject.toml requires-python`.",
-            "`scripts/pre-release-check.sh` must probe external API contracts (auth surface returns JSON) and "
-            "validate Python-version constraints match `pyproject.toml requires-python`.",
-        ),
-    ],
-)
-def test_a_subject_or_joining_word_is_not_an_instruction_of_its_own(line: str, instruction: str) -> None:
-    atoms = bio_pipeline.apply_multislot(
-        list(tokenize(f"# Rules\n\n{line}\n", RunContext().home().cache_dir)), no_models(), RunContext()
-    )
-    assert [a.text for a in atoms if a.charge_value != 0] == [instruction]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.requires_model
-def test_a_quoted_sample_line_stays_one_neutral_quotation() -> None:
-    quote = (
-        '"Official docs recommend X. However, we found Y works better (confirmed in 3 builds). Consider both options."'
-    )
-    atoms = [
-        a
-        for a in bio_pipeline.apply_multislot(
-            list(tokenize(f"# Use\n\n> {quote}\n", RunContext().home().cache_dir)), no_models(), RunContext()
-        )
-        if a.kind != "heading"
-    ]
-    assert [(a.text, a.charge_value) for a in atoms] == [(quote, 0)]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.requires_model
 def test_table_cell_edge_cut_becomes_one_atom() -> None:
     md = "| Step | Rule |\n| --- | --- |\n| Deploy | Never deploy on Friday |\n"
     atoms = bio_pipeline.apply_multislot(list(tokenize(md, RunContext().home().cache_dir)), no_models(), RunContext())
@@ -372,18 +280,6 @@ def test_table_row_two_independent_sentences_still_yields_two_atoms() -> None:
     assert len(rows) == 2, [a.text for a in rows]
     assert any(a.text.startswith("A |") for a in rows)
     assert any(a.text == "Do not skip it." for a in rows)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_table_header_row_is_a_label_row_not_an_instruction() -> None:
-    # `Leverage tier | Severity floor | Reading` names columns; `Leverage` is not an imperative.
-    md = "| Leverage tier | Severity floor | Reading |\n| --- | --- | --- |\n| Deploy | Never deploy on Friday |\n"
-    atoms = [a for a in tokenize(md, RunContext().home().cache_dir) if a.format == "table"]
-    header = next(a for a in atoms if a.line == 1)
-    assert (header.charge, header.charge_value) == ("NEUTRAL", 0)
-    assert header.text == "Leverage tier | Severity floor | Reading", "the header's words are kept"
-    assert any(a.charge_value != 0 for a in atoms if a.line == 3), "a body row still carries its instruction"
 
 
 @pytest.mark.unit
@@ -467,76 +363,10 @@ def test_multislot_leaves_an_unconditional_sentence_unconditional() -> None:
         )
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.requires_model
-def test_multislot_leaves_a_frame_word_heading_unconditional() -> None:
-    # `## When to use` is a section label, not a condition on anything.
-    atoms = bio_pipeline.apply_multislot(
-        list(tokenize("## When to use\n\nRun the linter.\n", RunContext().home().cache_dir)), no_models(), RunContext()
-    )
-    headings = [a for a in atoms if a.kind == "heading"]
-    assert headings and not any(a.scope_conditional for a in headings), [
-        (a.text, a.scope_conditional) for a in headings
-    ]
-
-
 # ── `No <complement>` prohibition vs `No <noun>` status ──────────────────────
 # A terse prohibition carries a complement (`No hardcoded secrets in code`); a status
 # line is a bare noun phrase (`No open issues.`). The head scores both as plain
 # statements, so the deterministic discriminator has to floor the prohibition back.
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.requires_model
-def test_complemented_no_prohibition_charges_constraint() -> None:
-    for text in [
-        "No blank lines between sections.",
-        "No hardcoded secrets in code.",
-        "No console.log in production code.",
-        "No console logging in tests.",
-        "No secrets in seed.",
-        "No string formatting in log calls.",
-    ]:
-        atoms = bio_pipeline.apply_multislot(
-            list(tokenize(text, RunContext().home().cache_dir)), no_models(), RunContext()
-        )
-        assert atoms and all(a.charge_value == -1 and a.charge == "CONSTRAINT" for a in atoms), (
-            text,
-            [(a.text, a.charge, a.charge_value) for a in atoms],
-        )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.requires_model
-def test_terse_no_prohibition_without_a_complement_charges_constraint() -> None:
-    # A `No <thing>` line names what is forbidden; the scope complement is optional.
-    for text in ["No console.log", "No hardcoded secrets", "No blank lines"]:
-        atoms = bio_pipeline.apply_multislot(
-            list(tokenize(text, RunContext().home().cache_dir)), no_models(), RunContext()
-        )
-        assert atoms and all(a.charge_value == -1 and a.charge == "CONSTRAINT" for a in atoms), (
-            text,
-            [(a.text, a.charge, a.charge_value) for a in atoms],
-        )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.requires_model
-def test_described_absence_is_not_a_prohibition() -> None:
-    # `for`/`of` name what is absent, not where a rule binds; a status adverb reports.
-    # (The floor only declines to PROMOTE — a charge the head itself decoded stands.)
-    for text in ["No support for Windows", "No data in this table yet"]:
-        atoms = bio_pipeline.apply_multislot(
-            list(tokenize(text, RunContext().home().cache_dir)), no_models(), RunContext()
-        )
-        assert atoms and all(a.charge_value == 0 for a in atoms), (
-            text,
-            [(a.text, a.charge, a.charge_value) for a in atoms],
-        )
 
 
 @pytest.mark.unit

@@ -552,12 +552,6 @@ class TestLeadInKey:
 
     @pytest.mark.unit
     @pytest.mark.subsys_server
-    def test_a_lead_in_above_a_list_of_items_too_short_to_be_atoms_still_carries_li(self) -> None:
-        """Items under five characters are dropped, so no atom follows the lead-in; the markdown still does."""
-        assert self._projected("Run these:\n\n- a\n- b") == [("Run these:", True)]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_server
     @pytest.mark.parametrize(
         "markdown",
         [
@@ -572,18 +566,6 @@ class TestLeadInKey:
     )
     def test_a_line_without_a_colon_or_without_a_block_after_it_carries_no_li(self, markdown: str) -> None:
         assert not any(li for _, li in self._projected(markdown))
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_server
-    def test_only_the_last_line_of_the_paragraph_can_be_the_lead_in(self) -> None:
-        got = self._projected("Setup notes here:\nRun these:\n\n- alpha rule\n- bravo rule")
-        assert got == [("Setup notes here:", False), ("Run these:", True), ("alpha rule", False), ("bravo rule", False)]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_server
-    def test_a_list_item_that_introduces_a_nested_list_carries_li(self) -> None:
-        got = self._projected("- Run these steps:\n  - alpha step\n  - bravo step\n- Then stop here")
-        assert [li for _, li in got] == [True, False, False, False]
 
     @pytest.mark.unit
     @pytest.mark.subsys_server

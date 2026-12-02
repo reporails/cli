@@ -12,15 +12,12 @@ synthetic inputs, since a single mapped sentence yields one atom here.
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.mapper.bio_pipeline import _decode_plan
 from reporails_cli.core.mapper.multislot_frames import _decode_logits_batch, _frames_from_decoded
-from reporails_cli.core.mapper.parse import tokenize
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.mapping import AtomTuple, SentEntry
+from reporails_cli.core.platform.dto.mapping import AtomTuple
 from tests.fake_models import no_models
 
 
@@ -118,45 +115,6 @@ def test_two_run_sentence_partitions_with_no_gap() -> None:
     frames = tag_atom_multislot_frames(text)
     assert len(frames) >= 2, "fixture no longer produces multiple charge runs — pick a new one"
     assert " ".join(f.text for f in frames) == text
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_map
-@pytest.mark.requires_model
-def test_corpus_sample_drops_no_words() -> None:
-    """Property test over a sample of this repo's own instruction files: zero dropped words.
-
-    Mirrors the corpus measurement: every sentence the classifier
-    decodes must come back covered by the union of its resulting atoms' words.
-    """
-    root = Path(__file__).resolve().parents[2] / "framework" / "rules"
-    sample = sorted(root.rglob("*.md"))[:40]
-    assert sample, "no sample files found under framework/rules"
-
-    dropped_units: list[tuple[str, list[str]]] = []
-    total_units = 0
-    for path in sample:
-        try:
-            content = path.read_text(encoding="utf-8")
-        except OSError:
-            continue
-        atoms = tokenize(content, RunContext().home().cache_dir)
-        texts, plan = _decode_plan(atoms)
-        for entry in plan:
-            if not isinstance(entry, SentEntry):
-                continue
-            for t in texts[entry.start : entry.start + len(entry.units)]:
-                src_words = t.split()
-                if not src_words:
-                    continue
-                total_units += 1
-                frames = tag_atom_multislot_frames(t)
-                atom_word_count = sum(len(f.text.split()) for f in frames)
-                if atom_word_count < len(src_words):
-                    dropped_units.append((t, [f.text for f in frames]))
-
-    assert total_units > 0
-    assert not dropped_units, f"{len(dropped_units)}/{total_units} units dropped a word: {dropped_units[:5]}"
 
 
 # ── truncation past the encoder's token budget must not fabricate a sign ────

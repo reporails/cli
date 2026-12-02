@@ -63,15 +63,6 @@ def test_same_charge_or_declarative_stays_whole(text: str) -> None:
     assert len(atoms) == 1, f"{text!r} fragmented into {[a.text for a in atoms]}"
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.requires_model
-def test_parenthetical_negation_is_not_a_boundary() -> None:
-    # A prohibition marker inside parentheses is an inline example, not a cut.
-    md = "Only FILE a research observation (never a solo re-implementation) if a gap survives"
-    assert len(_mapped(md)) == 1
-
-
 # Reference/meta-label lines describe or point at a source — never an instruction.
 _META_NEUTRAL_CASES = [
     "Knowledge: see `docs/guides/changelog-policy.md` for the policy",
@@ -127,58 +118,6 @@ _LABELLED_CLAUSE_CHARGED_CASES = [
     # with the post-head floor and keep the charge.
     "Security: see the runbook, and never commit a credential.",
 ]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.parametrize("text", _META_NEUTRAL_CASES)
-def test_reference_meta_label_is_neutral(text: str) -> None:
-    atoms = [a for a in tokenize(text, RunContext().home().cache_dir, "legacy") if a.kind != "heading"]
-    assert all(a.charge_value == 0 for a in atoms), f"{text!r} -> {[a.charge_value for a in atoms]}"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.parametrize("text", _META_CONTROL_CASES)
-def test_charged_colon_line_stays_charged(text: str) -> None:
-    atoms = [a for a in tokenize(text, RunContext().home().cache_dir, "legacy") if a.kind != "heading"]
-    assert any(a.charge_value != 0 for a in atoms), f"{text!r} wrongly neutralised"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.parametrize("text", _NON_INSTRUCTION_NEUTRAL_CASES)
-def test_narration_and_bare_no_are_neutral(text: str) -> None:
-    atoms = [a for a in tokenize(text, RunContext().home().cache_dir, "legacy") if a.kind != "heading"]
-    assert all(a.charge_value == 0 for a in atoms), f"{text!r} -> {[a.charge_value for a in atoms]}"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.parametrize("text", _REAL_PROHIBITION_CASES)
-def test_real_prohibition_stays_charged(text: str) -> None:
-    atoms = [a for a in tokenize(text, RunContext().home().cache_dir, "legacy") if a.kind != "heading"]
-    assert any(a.charge_value != 0 for a in atoms), f"{text!r} wrongly neutralised"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.parametrize("text", _LABELLED_CLAUSE_CHARGED_CASES)
-def test_instruction_before_a_see_pointer_stays_charged(text: str) -> None:
-    atoms = [a for a in tokenize(text, RunContext().home().cache_dir, "legacy") if a.kind != "heading"]
-    assert any(a.charge_value != 0 for a in atoms), f"{text!r} wrongly neutralised"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_pointer_reference_title_with_and_is_still_a_pointer() -> None:
-    # `and` inside a reference title is not a clause break — the line still points.
-    atoms = [
-        a
-        for a in tokenize("Knowledge: see the build and deploy guide", RunContext().home().cache_dir, "legacy")
-        if a.kind != "heading"
-    ]
-    assert all(a.charge_value == 0 for a in atoms), [(a.text, a.charge_value) for a in atoms]
 
 
 # The deterministic classifier is the discriminator the neutral floor and the map

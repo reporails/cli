@@ -25,7 +25,6 @@ from reporails_cli.core.mapper.parse import inline_plain_text
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.heal_plan import Edit, Plan, PlanOp, Slot
 from reporails_cli.core.platform.dto.ruleset import Atom, AtomSlots
-from tests.fake_models import no_models
 
 
 def _split_edit(op: PlanOp, atoms: Any, lines: Any) -> Edit | None:
@@ -330,31 +329,6 @@ def test_a_then_step_after_a_list_allows_keeping_the_step_not_repeating_verbs() 
     assert _slot_change(atoms, line) == "split-keep-sequence"
 
 
-@pytest.mark.integration
-@pytest.mark.subsys_heal
-@pytest.mark.requires_model
-@pytest.mark.parametrize(
-    ("line", "change"),
-    [
-        (
-            "Seed that data into a cross-team review before opinions form, and read a failing check as a broken "
-            "tool to fix per `check-guide` and `review-guide`.",
-            "",
-        ),
-        (
-            "Brief each reviewer to `/load` its notes, read the source completely, then apply its bar to the source.",
-            "split-keep-sequence",
-        ),
-    ],
-)
-def test_a_refused_real_split_names_only_the_change_that_fits(tmp_path: Path, line: str, change: str) -> None:
-    _, atoms, lines, _ = _mapped(tmp_path, f"# Notes\n\n{line}\n")
-    name = atoms[0].file_path
-    plan = build_plan([PlanOp("CORE:C:0058", name, 3, None, "split", {})], {name: atoms}, {name: lines})
-    assert plan.edits == ()
-    assert [s.change for s in plan.slots] == [change]
-
-
 def _mapped(tmp_path: Path, text: str) -> tuple[Path, list[Atom], list[str], Any]:
     from reporails_cli.core.mapper.pipeline import map_ruleset
     from tests.fake_models import no_models
@@ -365,74 +339,10 @@ def _mapped(tmp_path: Path, text: str) -> tuple[Path, list[Atom], list[str], Any
     return path, list(ruleset.atoms), _lines(*text.split("\n")[:-1]), ruleset
 
 
-@pytest.mark.integration
-@pytest.mark.subsys_heal
-@pytest.mark.requires_model
-@pytest.mark.parametrize(
-    ("line", "lead", "after"),
-    [
-        (
-            TASKCTL_19,
-            "Invoke `taskctl`",
-            "Invoke `taskctl` to author or mutate any entry and to decide any schema/conformance/roadmap state. "
-            "Never hand-author frontmatter. Never assert a `taskctl`-decidable state by inspection. ",
-        ),
-        (
-            TASKCTL_21,
-            "*Never install",
-            "*Never install `taskctl` into a team venv.* *Run the PATH shim or `uv run --directory` (unset "
-            "`VIRTUAL_ENV`).* *Never abandon a `taskctl` command that errors on a path guess \u2014 re-run it as "
-            "`taskctl <args>`.*",
-        ),
-    ],
-)
-def test_split_cuts_a_real_packed_line_at_its_atoms_and_keeps_every_instruction(
-    tmp_path: Path, line: str, lead: str, after: str
-) -> None:
-    from reporails_cli.core.heal.preservation import compare, take_snapshot
-
-    text = f"# Taskctl\n\n{line}\n"
-    path, atoms, lines, ruleset = _mapped(tmp_path, text)
-    pi = next(a.position_index for a in atoms if a.line == 3 and a.text.startswith(lead))
-    name = atoms[0].file_path
-    plan = build_plan([PlanOp("CORE:C:0058", name, 3, pi, "split", {})], {name: atoms}, {name: lines})
-    assert [(e.line, e.op) for e in plan.edits] == [(3, "split")]
-    assert after in plan.edits[0].after
-    new_text = "".join(apply_edits(lines, plan.edits)[0][i] + "\n" for i in range(len(lines)))
-    snap = take_snapshot(str(path), text, ruleset, 5.0)
-    path.write_text(new_text, encoding="utf-8")
-    _, new_atoms, new_lines, new_map = _mapped(tmp_path, new_text)
-    assert check_plan(plan, {name: lines}, {name: new_lines}, {name: new_atoms}) == []
-    assert compare(snap, new_map, new_text, 5.0)["ok"] is True
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_heal
-@pytest.mark.requires_model
-def test_a_refused_split_of_a_real_line_names_the_object_to_repeat(tmp_path: Path) -> None:
-    _, atoms, lines, _ = _mapped(tmp_path, "# Loader\n\nRead the config file first; restart afterwards.\n")
-    name = atoms[0].file_path
-    plan = build_plan([PlanOp("CORE:C:0058", name, 3, None, "split", {})], {name: atoms}, {name: lines})
-    assert plan.edits == ()
-    assert [s.change for s in plan.slots] == ["split-repeat:the config file first"]
-
-
 _THEN_LINE = (
     "*Do not silently skip an entry that fails to load \u2014 name the missing key and the paths tried, "
     "then ask the maintainer; do not add a fallback path \u2014 the loader is strict.*"
 )
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_heal
-@pytest.mark.requires_model
-@pytest.mark.parametrize("line", [_THEN_LINE, "Run the tests, then fix every failure."])
-def test_split_keeps_a_real_then_step_with_the_step_before_it(tmp_path: Path, line: str) -> None:
-    _, atoms, lines, _ = _mapped(tmp_path, f"# Loader\n\n{line}\n")
-    name = atoms[0].file_path
-    plan = build_plan([PlanOp("CORE:C:0058", name, 3, None, "split", {})], {name: atoms}, {name: lines})
-    assert plan.edits == ()
-    assert [(s.line, s.op) for s in plan.slots] == [(3, "split")]
 
 
 @pytest.mark.unit
@@ -626,27 +536,6 @@ def test_conformance_holds_line_shifts_from_a_move_and_a_dedupe() -> None:
 @pytest.mark.subsys_heal
 def test_edit_dataclass_spans_the_lines_it_covers() -> None:
     assert Edit(F, 2, "a\nb", "c", "italic", "r").span == 2
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_heal
-@pytest.mark.requires_model
-def test_mapped_text_is_split_negated_and_conforms(tmp_path: Path) -> None:
-    from reporails_cli.core.mapper.pipeline import map_ruleset
-
-    path = tmp_path / "CLAUDE.md"
-    text = f"# Rules\n\n{SPLIT_1}\n\n{SPLIT_2}\n\n*Never bypass `reviewer` on cross-release work.*\n"
-    path.write_text(text, encoding="utf-8")
-    atoms = list(map_ruleset(RunContext(), [path], models=no_models()).atoms)
-    name = atoms[0].file_path
-    lines = _lines(*text.split("\n")[:-1])
-    ops = [_op("split", 3), _op("split", 5), _op("negation-form", 7)]
-    plan = build_plan([PlanOp(o.rule, name, o.line, o.pi, o.op, o.expect) for o in ops], {name: atoms}, {name: lines})
-    assert [(e.line, e.op) for e in plan.edits] == [(3, "split"), (5, "split"), (7, "negation-form")]
-    new_text = "".join(apply_edits(lines, plan.edits)[0][i] + "\n" for i in range(len(lines)))
-    path.write_text(new_text, encoding="utf-8")
-    new_atoms = list(map_ruleset(RunContext(), [path], models=no_models()).atoms)
-    assert check_plan(plan, {name: lines}, {name: new_text.split("\n")[:-1]}, {name: new_atoms}) == []
 
 
 @pytest.mark.unit

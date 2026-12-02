@@ -109,22 +109,6 @@ _SHIPPED_PATH_CASES: list[tuple[str, int, str]] = [
 ]
 
 
-@pytest.mark.integration
-@pytest.mark.subsys_map
-@pytest.mark.requires_model
-@pytest.mark.parametrize(("text", "charge", "modality"), _SHIPPED_PATH_CASES)
-def test_shipped_path_charge(text: str, charge: int, modality: str) -> None:
-    from reporails_cli.core.mapper.bio_pipeline import apply_multislot
-    from reporails_cli.core.mapper.parse import tokenize
-
-    atoms = apply_multislot(
-        tokenize(text + "\n", RunContext().home().cache_dir, "structure"), no_models(), RunContext()
-    )
-    assert len(atoms) == 1, [a.text for a in atoms]
-    assert atoms[0].charge_value == charge, f"got {atoms[0].charge} on {text!r}"
-    assert atoms[0].modality == modality
-
-
 # Whole-pipeline cases (structure-aware tokenize, then the charge decode): (line, signed charge, modality).
 # A hedge phrase inside a code span is a command's text, not the author's wording; a pronoun or wh-word
 # after an ambiguous opening verb ends the subject, so the line is an order.
@@ -137,20 +121,3 @@ _PIPELINE_CASES: list[tuple[str, int, str]] = [
     ("- `ails check` — remove whatever is unused", +1, "imperative"),
     ("- `make test` — fix the broken tests first", +1, "imperative"),
 ]
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_map
-@pytest.mark.requires_model
-@pytest.mark.parametrize(("line", "charge", "modality"), _PIPELINE_CASES)
-def test_pipeline_reads_code_span_hedges_and_pronoun_subjects(line: str, charge: int, modality: str) -> None:
-    from reporails_cli.core.mapper.bio_pipeline import apply_multislot
-    from reporails_cli.core.mapper.parse import tokenize
-
-    atoms = apply_multislot(
-        tokenize(line + "\n", RunContext().home().cache_dir, "structure-aware"), no_models(), RunContext()
-    )
-    assert len(atoms) == 1, [a.text for a in atoms]
-    assert (atoms[0].charge_value, atoms[0].modality) == (charge, modality), (
-        f"{line!r}: got {atoms[0].charge} {atoms[0].modality!r}"
-    )

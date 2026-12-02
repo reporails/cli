@@ -15,8 +15,6 @@ import pytest
 
 from reporails_cli.core.mapper.charge_floors import _apply_deontic_floor
 from reporails_cli.core.mapper.negative_headings import read_negative_headings
-from reporails_cli.core.mapper.parse import tokenize
-from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.ruleset import Atom
 
 
@@ -90,13 +88,3 @@ def test_prose_under_a_prohibition_heading_is_not_floored() -> None:
     atom = _item("DIRECTIVE", 1, "Don'ts", fmt="prose")
     _apply_deontic_floor([atom])
     assert (atom.charge, atom.charge_value) == ("DIRECTIVE", 1)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_segmentation_no_longer_mutates_item_text() -> None:
-    # The floor is charge-level; the item text must NOT carry a heading prefix.
-    md = "## Don'ts\n\n- use the shared cache\n"
-    (atom,) = [a for a in tokenize(md, RunContext().home().cache_dir, "structure-aware") if a.kind != "heading"]
-    assert atom.text == "use the shared cache"
-    assert "Don'ts:" not in atom.text

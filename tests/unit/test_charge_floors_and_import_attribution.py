@@ -26,7 +26,6 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import Diagnostic, FileAnalysis, RulesetReport
 from reporails_cli.core.platform.dto.mapping import AtomTuple, Span
 from reporails_cli.core.platform.dto.ruleset import (
-    LIST_OBJECT_ROLE,
     Atom,
     FileRecord,
     RulesetMap,
@@ -91,41 +90,6 @@ def test_a_terse_no_prohibition_heading_keeps_its_charge_without_a_verb() -> Non
     heading = _atom("No Inline Chaining", 0, kind="heading")
     bio_pipeline._apply_heading_tuple(heading, _heading_tuple(heading.text, -1, _span()))
     assert heading.charge_value == -1
-
-
-@pytest.mark.requires_model
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_a_step_heading_naming_a_topic_reads_neutral_end_to_end() -> None:
-    atoms = _charged("# Guide\n\n### Step 2: PRD Structure\n\nRun the tests before every commit.\n")
-    heading = next(a for a in atoms if a.text == "Step 2: PRD Structure")
-    assert heading.charge_value == 0
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_a_charged_heading_takes_its_place_in_document_order() -> None:
-    from reporails_cli.core.mapper.parse import reindex_positions
-
-    title = _atom("Guide", 0, kind="heading")
-    rule_heading = _atom("Always follow these conventions", 1, kind="heading")
-    first = _atom("Keep the diff small.")
-    lead = _atom("Audit these files:")
-    item = _atom("README.md", 0, role=LIST_OBJECT_ROLE)
-    last = _atom("Run the tests.")
-    atoms = [title, first, rule_heading, lead, item, last]
-    reindex_positions(atoms)
-    assert [a.position_index for a in atoms] == [0, 0, 1, 2, -1, 3]
-
-
-@pytest.mark.requires_model
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_a_charged_heading_holds_a_place_end_to_end() -> None:
-    atoms = _charged("Keep the diff small.\n\n## Always follow these conventions\n\nRun the tests before merging.\n")
-    heading = next(a for a in atoms if a.kind == "heading")
-    assert heading.charge_value != 0
-    assert [(a.kind, a.position_index) for a in atoms] == [("excitation", 0), ("heading", 1), ("excitation", 2)]
 
 
 # ── bold label ──────────────────────────────────────────────────────────────

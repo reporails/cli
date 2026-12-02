@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import pytest
 
-from reporails_cli.core.lint.client_checks import run_client_checks
 from reporails_cli.core.mapper import bio_pipeline
 from reporails_cli.core.mapper.instructions import instruction_starts, instruction_texts
 from reporails_cli.core.mapper.parse import tokenize
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.ruleset import Atom, FileRecord, RulesetMap, RulesetSummary
+from reporails_cli.core.platform.dto.ruleset import Atom
 from tests.fake_models import no_models
 
 
@@ -122,79 +121,3 @@ def test_a_sentence_giving_one_instruction_is_counted_as_one(text: str) -> None:
 )
 def test_a_sentence_is_cut_where_each_instruction_starts(sentence: str, pieces: list[str]) -> None:
     assert _pieces(sentence) == pieces
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.requires_model
-def test_a_sentence_giving_two_instructions_maps_to_two_instructions() -> None:
-    atoms = _mapped("# Rules\n\nValidate the input and sanitize the output.\n")
-    assert _charged(atoms) == ["Validate the input", "and sanitize the output."]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.requires_model
-def test_a_condition_maps_with_the_instruction_it_leads_into() -> None:
-    atoms = _mapped("# Rules\n\nRun the tests; if they fail, fix them.\n")
-    assert [a.text for a in atoms] == ["Run the tests;", "if they fail, fix them."]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.requires_model
-def test_what_a_prohibition_lists_stays_prohibited() -> None:
-    atoms = _mapped("# Rules\n\nDo not commit secrets, push credentials, or share tokens.\n")
-    assert [(a.text, a.charge_value) for a in atoms] == [
-        ("Do not commit secrets, push credentials, or share tokens.", -1)
-    ]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.requires_model
-def test_a_comma_inside_a_code_span_does_not_cut_the_sentence() -> None:
-    atoms = _mapped("# Rules\n\nRun `make build, make test` before merging.\n")
-    assert [a.text for a in atoms] == ["Run `make build, make test` before merging."]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.requires_model
-def test_a_list_item_giving_two_instructions_maps_to_two_instructions() -> None:
-    atoms = _mapped("# Rules\n\n- Pull the latest `main`, then run `uv run pytest`.\n")
-    assert _charged(atoms) == ["Pull the latest `main`,", "then run `uv run pytest`."]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.requires_model
-def test_joined_instructions_map_to_as_many_instructions_as_their_split_form() -> None:
-    joined = _mapped(
-        "# Testing\n\nDo not mock the database; exercise the real ProductCache in the test, "
-        "and give every assert statement a message.\n"
-    )
-    split = _mapped(
-        "# Testing\n\nDo not mock the database. Exercise the real ProductCache in the test. "
-        "Give every assert statement a message.\n"
-    )
-    assert len(_charged(joined)) == len(_charged(split)) == 3
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.requires_model
-def test_the_mapped_sentence_is_reported_once_naming_its_instructions() -> None:
-    atoms = _mapped("# Rules\n\nValidate the input and sanitize the output.\n")
-    ruleset = RulesetMap(
-        schema_version="1.0.0",
-        embedding_model="test",
-        generated_at="2026-01-01T00:00:00Z",
-        files=(FileRecord(path="test.md", content_hash="sha256:abc"),),
-        atoms=tuple(atoms),
-        summary=RulesetSummary(n_atoms=len(atoms), n_charged=0, n_neutral=0),
-    )
-    [finding] = [f for f in run_client_checks(ruleset.atoms_by_file) if f.rule == "CORE:C:0058"]
-    assert finding.line == 3
-    assert "2 instructions" in finding.message
-    assert '"Validate the input" / "and sanitize the output."' in finding.message

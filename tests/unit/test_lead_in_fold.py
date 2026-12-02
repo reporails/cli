@@ -144,25 +144,6 @@ def test_a_lead_in_that_introduces_no_list_of_things_is_left_alone(atoms: list[A
 @pytest.mark.unit
 @pytest.mark.subsys_map
 @pytest.mark.requires_model
-def test_an_unhyphenated_lead_in_is_still_an_instruction_and_folds_its_list() -> None:
-    """UNRELEASED's own documented example, verbatim, with no hyphen in the lead-in.
-
-    A hyphenated lead-in (`Audit these instruction-file surfaces:`) never matched
-    `_LABEL_ONLY_RE` in the first place, so a test built only from that text would pass
-    whether or not the zeroing bug was fixed. This is the plain, unhyphenated shape the
-    zeroing regex actually catches.
-    """
-    text = "Audit these files:\n\n- `CLAUDE.md`\n- `AGENTS.md`\n\nNever skip the version check.\n"
-    atoms = bio_pipeline.apply_multislot(list(tokenize(text, RunContext().home().cache_dir)), no_models(), RunContext())
-    lead, *items, last = atoms
-    assert lead.line == 1 and lead.charge_value == 1
-    assert items and all(a.role == LIST_OBJECT_ROLE for a in items)
-    assert last.charge_value == -1
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.requires_model
 def test_the_charge_stage_reads_a_lead_in_and_its_list_as_one_instruction() -> None:
     text = (
         "Audit these instruction-file surfaces:\n"

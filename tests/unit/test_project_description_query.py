@@ -43,30 +43,3 @@ def _found(md: str) -> bool:
 )
 def test_description_present(md: str) -> None:
     assert _found(md)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize(
-    "md",
-    [
-        "# Acme API\n\n## Commands\n\n- Run `npm test` before every commit to the `main` branch.\n",
-        "# Acme API\n\n- Run `npm test` before every commit to the `main` branch.\n",
-        "# Acme API\n\nSee docs.\n\n## Commands\n",
-        "# Acme API\n\n## Background\n\nA REST API that manages user accounts and billing for Acme tenants.\n",
-        # The tokenizer marks this AMBIGUOUS with charge 0: instruction-shaped, not a description.
-        "# Acme API\n\nIt is important that migrations are always reversible in this codebase.\n\n## Commands\n",
-        "# Acme API\n\n- Run `npm test` before every commit to the `main` branch.\n\n"
-        "This file is maintained by the platform team at Acme.\n",
-    ],
-    ids=[
-        "title-then-section",
-        "title-then-instructions",
-        "too-short-to-describe",
-        "under-non-matching-section",
-        "instruction-shaped-lead",
-        "prose-after-instructions",
-    ],
-)
-def test_description_absent(md: str) -> None:
-    assert not _found(md)

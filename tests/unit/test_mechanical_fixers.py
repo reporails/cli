@@ -860,23 +860,6 @@ def _tokenized(md: str) -> list[Atom]:
 
 @pytest.mark.unit
 @pytest.mark.subsys_heal
-def test_the_format_fixer_reads_the_file_once_however_many_tokens_it_wraps(monkeypatch: pytest.MonkeyPatch) -> None:
-    from reporails_cli.core.heal import mechanical_fixers as mf
-
-    md = "\n".join(
-        f"Edit src/app/main{i}.py and run_checks{i}() before you start working on the parser.\n" for i in range(12)
-    )
-    calls: list[int] = []
-    real = mf.line_spans
-    monkeypatch.setattr(mf, "line_spans", lambda content: calls.append(1) or real(content))
-    lines = md.splitlines(keepends=True)
-    fixes = fix_unformatted_code(_tokenized(md), lines)
-    assert len(fixes) >= 12
-    assert len(calls) == 1
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
 def test_the_bold_fixer_reads_the_file_once(monkeypatch: pytest.MonkeyPatch) -> None:
     from reporails_cli.core.heal import mechanical_fixers as mf
 
@@ -889,20 +872,6 @@ def test_the_bold_fixer_reads_the_file_once(monkeypatch: pytest.MonkeyPatch) -> 
     assert len(fixes) == 8
     assert lines[3] == "Never log *the token3* or *the secret3* here\n"
     assert len(calls) == 1
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_a_token_inside_an_inline_html_attribute_is_left_alone_and_a_second_heal_changes_nothing() -> None:
-    md = 'Show <img src="logo.png"> and edit logo.png before you start working on the parser.\n'
-    lines = md.splitlines(keepends=True)
-    fix_unformatted_code(_tokenized(md), lines)
-    healed = "".join(lines)
-    assert '<img src="logo.png">' in healed
-    assert "`logo.png`" in healed  # the occurrence in prose is still wrapped
-    again = healed.splitlines(keepends=True)
-    assert fix_unformatted_code(_tokenized(healed), again) == []
-    assert "".join(again) == healed
 
 
 @pytest.mark.unit

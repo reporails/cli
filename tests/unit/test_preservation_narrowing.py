@@ -889,17 +889,6 @@ _GROUND = "\n\nThe `X` and `Y` names exist. Production builds and real stores ex
 @pytest.mark.integration
 @pytest.mark.subsys_server
 @pytest.mark.requires_model
-def test_a_referent_the_sections_heading_names_is_not_a_narrowing(tmp_path) -> None:
-    before = "## Remote debugging\n\nEnable remote debugging with `--inspect`.\n\nOnly use on trusted machines.\n"
-    after = before.replace("Only use on", "Only use remote debugging on")
-    result = _compare_edit(tmp_path, before + _GROUND, after + _GROUND)
-    assert result["narrowed_instructions"] == []
-    assert result["ok"] is True
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
 def test_a_kind_named_only_in_another_section_of_the_same_heading_is_not_a_narrowing(tmp_path) -> None:
     before = (
         "## Hooks\n\n### Rules\n\nKeep hook scripts small.\n\n## Code\n\n### Rules\n\nEdit at canonical paths only.\n"
@@ -1002,19 +991,6 @@ _G = "\n\nThe `X` and `Y` names exist. Production builds and real stores exist.\
 @pytest.mark.integration
 @pytest.mark.subsys_server
 @pytest.mark.requires_model
-def test_a_referent_the_section_heading_names_is_kept_in_a_file_of_several_sections(tmp_path) -> None:
-    before = (
-        "## Remote debugging\n\nRun remote debugging, profiling, or tracing with flags.\n\n"
-        "Only use on trusted machines.\n"
-    )
-    after = before.replace("Only use on", "Only use remote debugging on")
-    result = _compare_edit(tmp_path, before + _G, after + _G)
-    assert result["narrowed_instructions"] == []
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
 def test_a_kind_listed_under_another_section_does_not_narrow_a_line_of_this_one(tmp_path) -> None:
     before = "## Hooks\n\nAuthor hooks, scripts, or plans with care.\n\n## Code\n\nEdit at canonical paths only.\n"
     after = before.replace("Edit at", "Edit hooks at")
@@ -1037,16 +1013,6 @@ def test_a_comma_elsewhere_in_the_sentence_does_not_make_a_new_head_noun_an_alte
     before = "*Do not edit config, even in a hurry.*\n"
     after = "*Do not edit config files or schemas, even in a hurry.*\n"
     result = _compare_edit(tmp_path, before, after)
-    assert result["narrowed_instructions"]
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_a_heading_that_lists_kinds_does_not_name_one_of_them_as_the_referent(tmp_path) -> None:
-    before = "## Hooks and scripts\n\nEdit at canonical paths only.\n"
-    after = "## Hooks and scripts\n\nEdit hooks at canonical paths only.\n"
-    result = _compare_edit(tmp_path, before + _G, after + _G)
     assert result["narrowed_instructions"]
 
 

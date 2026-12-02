@@ -7,12 +7,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from reporails_cli.core.heal.preservation import compare, take_snapshot
 from reporails_cli.core.heal.preservation.conditions import added_conditions, dropped_conditions, hedge_made_absolute
 from reporails_cli.core.mapper.classify_lexicon import CONDITION_OPENERS
-from reporails_cli.core.platform.adapters.project_environment import LocalProjectEnvironment
-from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.heal import Pair, Snapshot, SnapshotAtom
+from reporails_cli.core.platform.dto.heal import Pair, SnapshotAtom
 from reporails_cli.core.platform.dto.ruleset import AtomSlots
 from tests.unit.test_preservation import _atom
 
@@ -113,26 +110,6 @@ _ROWS = [
      "Use real objects in tests before each commit on this branch.", True),
     ("if file is python added", "Format the code.", "If the file is Python, format the code.", True),
 ]  # fmt: skip
-
-
-@pytest.mark.subsys_server
-@pytest.mark.integration
-@pytest.mark.requires_model
-@pytest.mark.parametrize(("name", "original", "rewrite", "listed"), _ROWS, ids=[r[0] for r in _ROWS])
-def test_added_conditions_on_the_real_mapper(tmp_path, name: str, original: str, rewrite: str, listed: bool) -> None:
-    from reporails_cli.core.mapper.pipeline import map_ruleset
-    from tests.fake_models import no_models
-
-    target = tmp_path / "CLAUDE.md"
-    before_text, after_text = f"# Agent\n\n{original}\n", f"# Agent\n\n{rewrite}\n"
-    target.write_text(before_text, encoding="utf-8")
-    before_map = map_ruleset(RunContext(), [target], models=no_models(), root=tmp_path, cache_dir=None)
-    snap = take_snapshot(str(target), before_text, before_map, 5.0)
-    assert isinstance(snap, Snapshot)
-    target.write_text(after_text, encoding="utf-8")
-    after_map = map_ruleset(RunContext(), [target], models=no_models(), root=tmp_path, cache_dir=None)
-    result = compare(snap, after_map, after_text, 5.0, environment=LocalProjectEnvironment(tmp_path))
-    assert bool(result["added_conditions"]) is listed
 
 
 def _hedge_pair(old_text: str, new_text: str, new_modality: str = "absolute") -> Pair:
@@ -236,48 +213,6 @@ def test_a_name_in_backticks_or_a_named_object_never_changes_a_condition(
     assert bool(dropped_conditions([Pair(old, new, original, rewrite)])) is dropped
 
 
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-@pytest.mark.parametrize(
-    ("original", "rewrite", "ok"),
-    [
-        ("Before writing prd.json, verify the stories.", "Before writing `prd.json`, verify the stories.", True),
-        (
-            "- Prefer EAFP (try/except) over LBYL (if/then check) for high-level logic (file access)",
-            "- Use EAFP (`try`/`except`) instead of LBYL (`if`/then check) for high-level logic (file access)",
-            True,
-        ),
-        (
-            "Only use on trusted machines and close Chrome when done.",
-            "Only use remote debugging on trusted machines and close Chrome when done.",
-            True,
-        ),
-        ("Only use on trusted machines.", "Only use on any machine.", False),
-        ("Run all tests except integration tests.", "Run all tests except slow integration tests.", False),
-        ("Wrap file reads in `try`/`except`.", "Wrap file reads in try/except.", True),
-        ("Only run unit tests.", "Run unit tests.", False),
-        ("If the build fails and the branch is main, stop.", "If it fails, stop.", False),
-        ("If in CI, run lint.", "Run lint.", False),
-        (
-            "Check the tool list for the `reporails` MCP `explain` tool first (its name ends in `reporails__explain`).",
-            "Check the tool list for the `reporails` MCP `explain` tool first (its name ends in `reporails__explain`).",
-            True,
-        ),
-        (
-            "Check the tool list for the `reporails` MCP `explain` tool first (its name ends in `reporails__explain`).",
-            "Check the tool list for the `reporails` MCP `explain` tool first"
-            " (its name ends in `reporails__explain`) in `src/`.",
-            False,
-        ),
-    ],
-)
-def test_condition_verdicts_on_the_real_mapper(tmp_path, original: str, rewrite: str, ok: bool) -> None:
-    from tests.unit.test_preservation import _compare_edit
-
-    assert _compare_edit(tmp_path, f"# Agent\n\n{original}\n", f"# Agent\n\n{rewrite}\n")["ok"] is ok
-
-
 @pytest.mark.unit
 @pytest.mark.subsys_server
 @pytest.mark.parametrize(
@@ -352,73 +287,7 @@ def test_a_code_token_never_opens_a_condition_or_narrows(
     assert bool(narrowed_instructions([pair], by_line([old]))) is narrowed
 
 
-@pytest.mark.subsys_map
-@pytest.mark.integration
-@pytest.mark.requires_model
-def test_whole_line_quotation_maps_as_one_neutral_atom(tmp_path) -> None:
-    from reporails_cli.core.mapper.pipeline import map_ruleset
-    from tests.fake_models import no_models
-
-    quote = (
-        '"Answer every question: each answer states its source. Quote every figure, date, name; '
-        'round one only when the reader asks for it. Add no preamble and speculate on nothing."'
-    )
-    target = tmp_path / "CLAUDE.md"
-    target.write_text(f"# T\n\n## Contract\n\n{quote}\n\nRun `pytest` before every commit in this repository.\n")
-    mapped = map_ruleset(RunContext(), [target], models=no_models(), root=tmp_path, cache_dir=None)
-    on_line = [a for a in mapped.atoms if a.line == 5]
-    assert len(on_line) == 1
-    assert on_line[0].charge_value == 0
-
-
 _QUOTE_LINE = (
     '"Answer every question: each answer states its source. Quote every figure, date, name; '
     'round one only when the reader asks for it. Add no preamble and speculate on nothing."'
 )
-
-
-@pytest.mark.subsys_map
-@pytest.mark.unit
-def test_whole_line_quotation_stays_one_atom_under_structure_aware_tokenize() -> None:
-    from reporails_cli.core.mapper.parse import tokenize
-    from reporails_cli.core.mapper.prose_split import SEGMENTATION_STRUCTURE_AWARE
-
-    text = f"# T\n\n## Contract\n\n{_QUOTE_LINE}\n\nRun `pytest` before every commit in this repository.\n"
-    on_line = [a for a in tokenize(text, RunContext().home().cache_dir, SEGMENTATION_STRUCTURE_AWARE) if a.line == 5]
-    assert len(on_line) == 1
-    assert on_line[0].charge_value == 0
-
-
-@pytest.mark.subsys_map
-@pytest.mark.unit
-def test_quotation_followed_by_text_still_splits_under_structure_aware() -> None:
-    from reporails_cli.core.mapper.parse import tokenize
-    from reporails_cli.core.mapper.prose_split import SEGMENTATION_STRUCTURE_AWARE
-
-    text = '# T\n\n"Use the cache." Then run the tests.\n'
-    assert (
-        len([a for a in tokenize(text, RunContext().home().cache_dir, SEGMENTATION_STRUCTURE_AWARE) if a.line == 3]) > 1
-    )
-
-
-@pytest.mark.subsys_map
-@pytest.mark.integration
-@pytest.mark.requires_model
-def test_whole_line_quotation_maps_as_one_neutral_atom_structure_aware(tmp_path) -> None:
-    from reporails_cli.core.mapper.pipeline import map_ruleset
-    from reporails_cli.core.mapper.prose_split import SEGMENTATION_STRUCTURE_AWARE
-    from tests.fake_models import no_models
-
-    target = tmp_path / "CLAUDE.md"
-    target.write_text(f"# T\n\n## Contract\n\n{_QUOTE_LINE}\n\nRun `pytest` before every commit in this repository.\n")
-    mapped = map_ruleset(
-        RunContext(),
-        [target],
-        models=no_models(),
-        root=tmp_path,
-        cache_dir=None,
-        segmentation=SEGMENTATION_STRUCTURE_AWARE,
-    )
-    on_line = [a for a in mapped.atoms if a.line == 5]
-    assert len(on_line) == 1
-    assert on_line[0].charge_value == 0

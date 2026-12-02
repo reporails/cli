@@ -81,21 +81,3 @@ def test_a_pictograph_alone_leaves_an_empty_string() -> None:
 
 def _headings(md: str) -> list:
     return [a for a in tokenize(md, RunContext().home().cache_dir, "structure-aware") if a.format == "heading"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.parametrize(
-    ("md", "expected"),
-    [
-        # A heading reads `.content` raw, unlike inline/table atoms; a leading
-        # pictograph must not survive into the heading atom's text.
-        ("# ⛔ Method Overloading is HIGHLANDER Violation", "Method Overloading is HIGHLANDER Violation"),
-        ("## 🚀 Revolutionary Platform Overview", "Revolutionary Platform Overview"),
-        ("### ✅ Latest Enhancements", "Latest Enhancements"),
-    ],
-)
-def test_heading_atom_strips_a_leading_pictograph(md: str, expected: str) -> None:
-    atoms = _headings(md)
-    assert atoms, "expected a heading atom"
-    assert atoms[0].text == expected

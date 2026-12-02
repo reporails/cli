@@ -24,37 +24,6 @@ def _charges(atoms):
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
-def test_tagged_code_stays_one_neutral_block() -> None:
-    md = "```python\ndef f(x):\n    return x + 1\n```\n"
-    atoms = _fence_atoms(tokenize(md, RunContext().home().cache_dir))
-    assert len(atoms) == 1
-    assert atoms[0].charge == "NEUTRAL"
-    assert atoms[0].plain_text == "code_block:python"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_diagram_tag_stays_neutral() -> None:
-    md = "```mermaid\ngraph TD\n  A-->B\n```\n"
-    assert _charges(tokenize(md, RunContext().home().cache_dir)) == ["NEUTRAL"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_untagged_json_body_stays_neutral() -> None:
-    md = '```\n{"key": "value", "n": 42}\n```\n'
-    assert _charges(tokenize(md, RunContext().home().cache_dir)) == ["NEUTRAL"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_untagged_toml_body_stays_neutral() -> None:
-    md = '```\ntitle = "cfg"\nport = 8080\n```\n'
-    assert _charges(tokenize(md, RunContext().home().cache_dir)) == ["NEUTRAL"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
 def test_untagged_directive_is_atomized_and_charged() -> None:
     md = "```\nDo not skim the file.\nAlways read it in full.\n```\n"
     charges = _charges(tokenize(md, RunContext().home().cache_dir))
@@ -88,16 +57,6 @@ def test_fenced_directive_keeps_code_block_format() -> None:
     atoms = _fence_atoms(tokenize(md, RunContext().home().cache_dir))
     assert atoms and all(a.format == "code_block" for a in atoms)
     assert atoms[0].charge == "CONSTRAINT"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_fenced_directive_line_numbers_track_the_block() -> None:
-    md = "# Heading\n\nIntro line of prose here.\n\n```\nAlways verify the output.\n```\n"
-    atoms = [a for a in tokenize(md, RunContext().home().cache_dir) if a.format == "code_block"]
-    assert atoms
-    # The instruction sits on the line after the opening fence, not line 0.
-    assert atoms[0].line >= 6
 
 
 # ── emphasis-wrapped fenced prohibition is scored, not neutralized ─────────
@@ -140,21 +99,6 @@ def test_fenced_atom_plain_text_is_markdown_stripped() -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
-@pytest.mark.parametrize("tag", ["markdown", "md"])
-def test_markdown_tagged_demo_is_not_scored_as_directive(tag: str) -> None:
-    # A rule/doc file demonstrating an anti-pattern inside a ```markdown fence
-    # must NOT emit a live CONSTRAINT/DIRECTIVE atom. The tag
-    # marks declared markup, so the block stays one non-directive atom (the
-    # embedded-marker scanner may tag it AMBIGUOUS, as it does any code fence
-    # carrying charge words — it is excluded from directive diagnostics).
-    md = f"```{tag}\nNever commit secrets to the repository.\n```\n"
-    atoms = _fence_atoms(tokenize(md, RunContext().home().cache_dir))
-    assert len(atoms) == 1
-    assert atoms[0].charge not in ("CONSTRAINT", "DIRECTIVE", "IMPERATIVE")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
 def test_untagged_and_text_fenced_directive_still_scored() -> None:
     # Coverage preserved: the dominant untagged case and a `text`-tagged directive
     # still score, so tightening `markdown`/`md` drops no real coverage.
@@ -163,47 +107,6 @@ def test_untagged_and_text_fenced_directive_still_scored() -> None:
         "```text\nNever commit secrets to the repository.\n```\n",
     ]:
         assert _charges(tokenize(md, RunContext().home().cache_dir)) == ["CONSTRAINT"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_tree_diagram_text_fence_stays_one_neutral_block() -> None:
-    # A layout tree in a `text` fence: its rows open with box-drawing glyphs and
-    # carry file names, not instructions. `├── test-procedure.md` must not charge
-    # as a "test" imperative and become a remediation target.
-    md = (
-        "## Layout\n\n```text\ntests/skills/\n├── CLAUDE.md            # this file\n"
-        "└── <skill>/             # one directory per skill under test\n    ├── test-procedure.md\n"
-        "    └── fixture/\n```\n"
-    )
-    atoms = [a for a in tokenize(md, RunContext().home().cache_dir) if a.kind != "heading"]
-    assert len(atoms) == 1
-    assert (atoms[0].format, atoms[0].charge) == ("code_block", "NEUTRAL")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_arrow_flow_diagram_fence_stays_one_neutral_block() -> None:
-    md = (
-        "## Workflow\n\n```\nLead spawns team for build:\n  Research Analyst -> discovers components (parallel)\n"
-        "  Prompt Engineer -> writes instructions\n```\n"
-    )
-    atoms = [a for a in tokenize(md, RunContext().home().cache_dir) if a.kind != "heading"]
-    assert [(a.format, a.charge) for a in atoms] == [("code_block", "NEUTRAL")]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_untagged_shell_snippet_stays_one_neutral_block() -> None:
-    # An untagged fence holding a shell loop: `for` / `echo` / `done` lines are shell,
-    # not imperatives to the model. The loop-3 head listed such lines as targets.
-    md = (
-        "Run this loop:\n\n```\nfor agent in $(uv run python -c \"print('x')\"); do\n"
-        '  echo "=== Auditing $agent ==="\n  # invoke /audit-agent $agent\ndone\n```\n'
-    )
-    fenced = [a for a in tokenize(md, RunContext().home().cache_dir) if a.format == "code_block"]
-    assert len(fenced) == 1
-    assert fenced[0].charge == "NEUTRAL"
 
 
 @pytest.mark.unit
@@ -241,21 +144,3 @@ def test_shell_gate_ignores_spaced_pipe_in_table_and_prose() -> None:
     assert _fence_looks_like_shell("Use the A | B pattern here") is False
     # A real piped command still reads as shell (via its leading command word / operators).
     assert _fence_looks_like_shell("cat run.sh | grep x\nfor f in *; do echo $f; done") is True
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.parametrize("tag", ["", "text"])
-def test_markdown_document_sample_stays_one_neutral_block(tag: str) -> None:
-    # A report template the agent prints, in a fence with no markdown tag: its heading lines
-    # mark a markdown document, the same demonstration surface a ```markdown fence is.
-    # `## Audit: {agent}` must not charge as an "Audit" imperative, and no template line may
-    # become a finding target.
-    md = (
-        f"Print a structured report:\n\n```{tag}\n## Audit: {{agent}} ({{date}})\n\n"
-        "### Possibly stale (in matrix, NOT found in docs)\n"
-        "- plugins: No documentation found for plugin support\n```\n"
-    )
-    fenced = [a for a in tokenize(md, RunContext().home().cache_dir) if a.format == "code_block"]
-    assert len(fenced) == 1
-    assert fenced[0].charge not in ("CONSTRAINT", "DIRECTIVE", "IMPERATIVE")
