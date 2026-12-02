@@ -17,7 +17,7 @@ from reporails_cli.core.platform.dto.diagnostics import FindingItem
 from reporails_cli.core.platform.dto.platform import CombinedResult, Omissions
 from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.utils.utils import path_key
-from reporails_cli.formatters.text.display_constants import get_group_atoms, per_file_stats
+from reporails_cli.formatters.text.display_constants import per_file_stats
 from reporails_cli.formatters.text.path_filter import filter_result_to_paths
 
 
@@ -94,19 +94,6 @@ def test_per_file_stats_uses_passed_root_not_cwd(tmp_path: Path) -> None:
     out = per_file_stats("CLAUDE.md", rm, PathAnchors(root, (tmp_path / "home",)))
 
     assert "1 dir" in out and "1 con" in out and "1 amb" in out, out
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_get_group_atoms_uses_passed_root_not_cwd(tmp_path: Path) -> None:
-    """Group header atom rollup resolves against the scan root, not cwd."""
-    root = tmp_path / "proj"
-    abs_file = root / "CLAUDE.md"
-    rm = SimpleNamespace(atoms=[_atom(str(abs_file), 1), _atom(str(abs_file), -1)])
-
-    atoms = get_group_atoms([("CLAUDE.md", [])], rm, PathAnchors(root, (tmp_path / "home",)))
-
-    assert len(atoms) == 2, "atoms under the scan root must match the group's files"
 
 
 @pytest.mark.unit

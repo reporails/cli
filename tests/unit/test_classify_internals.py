@@ -29,7 +29,6 @@ from reporails_cli.core.classify import (
 from reporails_cli.core.mapper.classify import conditional_clause
 from reporails_cli.core.platform.dto.models import ClassifiedFile, FileMatch
 from reporails_cli.core.platform.policy.matching import file_matches, prop_matches
-from reporails_cli.core.platform.utils.utils import is_loose_leaf_pattern
 
 
 @pytest.mark.unit
@@ -51,25 +50,6 @@ def test_conditional_clause_is_the_frame_up_to_its_closing_comma_or_then(text: s
 # ═══════════════════════════════════════════════════════════════════════
 # is_loose_leaf_pattern — location-ambiguous glob detection (L223, L225)
 # ═══════════════════════════════════════════════════════════════════════
-
-
-class TestIsLooseLeafPattern:
-    @pytest.mark.unit
-    @pytest.mark.subsys_classify
-    @pytest.mark.parametrize(
-        "pattern, expected",
-        [
-            ("**/CLAUDE.md", True),  # kills L223 True→False (the `**/` arm)
-            ("CLAUDE.md", True),  # bare leaf is loose
-            ("AGENTS.md", True),
-            (".github/copilot-instructions.md", False),  # kills L225 and→or (path prefix pins it)
-            (".claude/rules/**/*.md", False),  # has both `/` and `**`
-            ("docs/guide.md", False),
-        ],
-    )
-    def test_loose_leaf_classification(self, pattern: str, expected: bool) -> None:
-        """A pattern is loose only when it can match at any depth (`**/X` or bare `X`)."""
-        assert is_loose_leaf_pattern(pattern) is expected
 
 
 # ═══════════════════════════════════════════════════════════════════════

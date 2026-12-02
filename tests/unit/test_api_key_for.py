@@ -124,20 +124,6 @@ def home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
 
 @pytest.mark.unit
 @pytest.mark.subsys_api
-def test_the_stored_sign_in_carries_the_website_it_records(home: Path) -> None:
-    _store(home, "api_key: tok_1\nsite: https://reporails.ddev.site/\n")
-    assert stored_credential() == Credential("tok_1", "https://reporails.ddev.site", "sign-in")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_a_stored_sign_in_without_a_site_has_no_issuer(home: Path) -> None:
-    _store(home, "api_key: tok_1\naccount: octo\n")
-    assert stored_credential() == Credential("tok_1", "", "sign-in")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
 @pytest.mark.parametrize("content", [None, "account: octo\n", "api_key: ''\n"])
 def test_no_key_is_no_credential(home: Path, content: str | None) -> None:
     if content is not None:

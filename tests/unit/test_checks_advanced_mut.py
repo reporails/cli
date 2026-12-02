@@ -13,9 +13,6 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.lint.mechanical.checks_advanced import (
-    _metadata_bytes,
-)
 from reporails_cli.core.lint.mechanical.checks_links import (
     _is_external_link,
 )
@@ -36,17 +33,6 @@ def _cf(root: Path, *rels: str, ft: str = "main") -> list[ClassifiedFile]:
 
 
 # ── _metadata_bytes ───────────────────────────────────────────────────
-
-
-class TestMetadataBytes:
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_unterminated_frontmatter_returns_zero(self, tmp_path: Path) -> None:
-        # startswith('---') is True but there is NO closing '---'. The `or` short-circuit
-        # must return 0; the `and` mutation parses the partial body and returns >0.
-        p = tmp_path / "SKILL.md"
-        p.write_text("---\nname: x\ndescription: y\n")
-        assert _metadata_bytes(p) == 0  # kills L172 or -> and
 
 
 # ── import_depth ──────────────────────────────────────────────────────

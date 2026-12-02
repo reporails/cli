@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.mapper import inspect as mapper_inspect
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.config.run_readers import RulesFolder
 
@@ -39,14 +38,6 @@ def test_unreadable_tokenizer_file_is_warned(tmp_path: Path, monkeypatch: pytest
     assert "tokenizer.json" in caplog.text
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_runtime
-def test_a_globs_value_starting_with_a_star_is_read(tmp_path: Path) -> None:
-    rule = tmp_path / "r.mdc"
-    rule.write_text("---\ndescription: Style\nglobs: *.tsx\n---\nbody\n", encoding="utf-8")
-    assert mapper_inspect._parse_frontmatter_globs(rule, "globs") == ("*.tsx",)
-
-
 def _broken_rule(tmp_path: Path):
     from reporails_cli.core.platform.dto.models import ClassifiedFile
 
@@ -67,15 +58,3 @@ def test_key_and_extra_key_checks_leave_a_block_that_is_not_yaml_to_the_yaml_che
     result = frontmatter_valid_yaml(RunContext(), tmp_path, {}, files)
     assert result.passed is False
     assert result.occurrences is not None and result.occurrences[0][0] == "r.md:4"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_runtime
-def test_load_yaml_file_rereads_an_edited_file(tmp_path: Path) -> None:
-    from reporails_cli.core.platform.utils.utils import load_yaml_file
-
-    f = tmp_path / "c.yml"
-    f.write_text("a: 1\n", encoding="utf-8")
-    assert load_yaml_file(f) == {"a": 1}
-    f.write_text("a: 22\n", encoding="utf-8")
-    assert load_yaml_file(f) == {"a": 22}

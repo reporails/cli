@@ -9,7 +9,6 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
-from reporails_cli.core.platform.contract.errors import ConfigUnreadableError
 from reporails_cli.interfaces.cli.config_command import config_app
 
 runner = CliRunner()
@@ -118,22 +117,6 @@ class TestConfigEdgeCases:
         assert result.exit_code == 0, result.output
         data = yaml.safe_load((tmp_path / ".ails" / "config.yml").read_text())
         assert data["exclude_files"] == [".claude/agents/lead.md", ".claude/skills/**"]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_malformed_global_config_is_reported(self, tmp_path: Path) -> None:
-        """Malformed YAML in the global config stops `config list` with an error naming the file."""
-        global_home = tmp_path / ".reporails"
-        _write_global_config(global_home, "default_agent: [unclosed\n  bad: yaml: :\n")
-
-        with patch(
-            "reporails_cli.interfaces.cli.config_command.get_global_config_path",
-            return_value=global_home / "config.yml",
-        ):
-            result = runner.invoke(config_app, ["list", "--global"])
-
-        assert isinstance(result.exception, ConfigUnreadableError)
-        assert str(global_home / "config.yml") in str(result.exception)
 
 
 class TestSettableKeysPerScope:

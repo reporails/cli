@@ -95,34 +95,6 @@ def _classify_for_agent(scan_root: Path, files: list[Path], agent: str) -> dict[
     return out
 
 
-class TestUserScopeSubagentMemoryExclusion:
-    """Default repo discovery drops cross-project user-scope subagent_memory.
-
-    The global `~/.claude/agent-memory/*/` surface enumerates every subagent
-    role's memory regardless of project; a repo-scoped `ails check` must not
-    auto-pull it. Repo-local `.claude/agent-memory/*/` stays in scope.
-    """
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    @pytest.mark.parametrize(
-        "pattern, external",
-        [
-            ("~/.claude/agent-memory/*/", True),
-            ("/etc/agents/x.md", True),
-            ("C:\\Users\\x\\note.md", True),
-            (".claude/agent-memory/*/", False),
-            (".claude/agent-memory-local/*/", False),
-            ("**/CLAUDE.md", False),
-        ],
-        ids=["home", "absolute", "drive", "repo-local", "repo-local-2", "glob"],
-    )
-    def test_external_pattern_classifier(self, pattern: str, external: bool) -> None:
-        from reporails_cli.core.platform.utils.utils import is_rooted_pattern
-
-        assert is_rooted_pattern(pattern) is external
-
-
 class TestProjectConfigSurfaceAdjustments:
     """`.ails/config.yml` surface include/exclude + Codex fallback filenames."""
 

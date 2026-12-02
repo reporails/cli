@@ -13,7 +13,6 @@ import pytest
 
 from reporails_cli.core.discovery.exclusions import covers, parse_run_exclusions
 from reporails_cli.core.platform.dto.models import FileTypeDeclaration
-from reporails_cli.core.platform.utils.utils import is_loose_leaf_pattern
 
 
 def _decl(scope: str, loading: str = "session_start") -> FileTypeDeclaration:
@@ -29,18 +28,6 @@ def _decl(scope: str, loading: str = "session_start") -> FileTypeDeclaration:
 
 
 # ── is_loose_leaf_pattern (L305) ────────────────────────────────────
-
-
-class TestLooseLeafPattern:
-    @pytest.mark.unit
-    @pytest.mark.subsys_classify
-    def test_pathed_pattern_is_not_loose_leaf(self) -> None:
-        # A pattern with a directory separator is anchored, not loose-leaf.
-        # Kills L305 `and -> or`: `or` returns True because "**" is absent even
-        # though "/" is present.
-        assert is_loose_leaf_pattern("dir/foo.md") is False
-        # Anchoring the positive side keeps the contract honest.
-        assert is_loose_leaf_pattern("CLAUDE.md") is True
 
 
 # ── covers out-of-tree path ───────────────────

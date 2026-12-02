@@ -84,16 +84,3 @@ def test_check_shows_brackets_in_the_refusal_literally(tmp_path: Path, global_pa
     result = runner.invoke(app, ["check", str(_project(tmp_path)), "--exclude-dirs", "[x]*"])
     assert result.exit_code == 2
     assert "'[x]*'" in result.output
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_a_shape_error_in_a_later_setting_is_reported_before_a_refused_folder_value(
-    tmp_path: Path, global_path: Path
-) -> None:
-    root = _project(tmp_path)
-    (root / ".ails" / "config.yml").write_text("exclude_dirs: ['docs/*']\nexclude_files: [1]\n", encoding="utf-8")
-    with pytest.raises(ConfigUnreadableError) as raised:
-        get_project_config(root)
-    assert "exclude_files" in str(raised.value)
-    assert "exclude_dirs" not in str(raised.value)

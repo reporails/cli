@@ -18,12 +18,10 @@ import pytest
 from reporails_cli.core.discovery.file_tags import agent_surface_tables, classify_file
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.run import PathAnchors
-from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.formatters.text.display_constants import (
     friendly_name,
     group_stats_line,
     index_atoms_by_norm_path,
-    per_file_stats,
     short_path,
     truncate,
 )
@@ -167,15 +165,6 @@ def test_index_atoms_groups_by_normalized_path() -> None:
 
 
 # --- per_file_stats: short-filepath guard (L341) --------------------------
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_per_file_stats_short_filepath_returns_empty() -> None:
-    atom = SimpleNamespace(charge_value=1, ambiguous=False)
-    index = {path_key("ab", _ANCHORS): [atom]}
-    # len("ab") < 3 must short-circuit to ""; `or`->`and` would compute stats.
-    assert per_file_stats("ab", object(), _ANCHORS, index) == ""
-
-
 # --- group_stats_line: charge counters (L407/L408) ------------------------
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux

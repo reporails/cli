@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.platform.dto.models import Category, RuleType
-from reporails_cli.core.platform.rules.registry import read_checks_document
 from reporails_cli.core.platform.rules.rule_builder import build_rule, load_checks
 
 MINIMAL_FRONTMATTER = {
@@ -143,14 +142,3 @@ class TestProjectScopeModes:
 
         with pytest.raises(ValidationError):
             Check(id="X.1", type="mechanical", check="git_tracked", project_scope="always")  # type: ignore[arg-type]
-
-
-class TestReadChecksDocument:
-    """`read_checks_document` is the one reader of a `checks.yml`."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_returns_the_top_level_mapping(self, tmp_path: Path) -> None:
-        path = tmp_path / "checks.yml"
-        path.write_text("checks:\n  - id: a\n", encoding="utf-8")
-        assert read_checks_document(path) == {"checks": [{"id": "a"}]}

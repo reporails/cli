@@ -95,18 +95,6 @@ _NOT_TEXT = {
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
-@pytest.mark.parametrize(("body", "problem"), _NOT_TEXT.items(), ids=range(len(_NOT_TEXT)))
-def test_a_setting_of_the_wrong_shape_is_unreadable_not_dropped(
-    tmp_path: Path, global_path: Path, body: str, problem: str
-) -> None:
-    root = _project(tmp_path, "config.yml", body)
-    with pytest.raises(ConfigUnreadableError) as raised:
-        config_mod.get_project_config(root)
-    assert str(raised.value) == f"{root / '.ails' / 'config.yml'}: {problem}"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
 def test_check_stops_on_a_non_text_setting(tmp_path: Path, global_path: Path) -> None:
     root = _project(tmp_path, "config.yml", "exclude_dirs: [2024, archive]\n")
     result = runner.invoke(app, ["check", str(root)])

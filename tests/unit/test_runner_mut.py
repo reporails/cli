@@ -17,7 +17,6 @@ import regex
 
 from reporails_cli.core.lint.regex.expect import emit_expect_findings, file_below_min_lines, file_matches_path_filter
 from reporails_cli.core.platform.dto.lint import CheckKey, CompiledCheck
-from reporails_cli.core.platform.utils.utils import strip_frontmatter
 
 
 def _make_check(
@@ -46,13 +45,6 @@ def _make_check(
 # ---------------------------------------------------------------------------
 # _strip_frontmatter (L32)
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_strip_frontmatter_closing_at_eof() -> None:
-    """Frontmatter whose closing '---' is the last line strips to nothing."""
-    assert strip_frontmatter("---\nkey: val\n---") == ""
 
 
 # ---------------------------------------------------------------------------

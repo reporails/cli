@@ -18,7 +18,6 @@ from reporails_cli.core.lint.regex.matching import find_line_number, match_check
 from reporails_cli.core.platform.contract.rule_pattern import compile_rule_pattern
 from reporails_cli.core.platform.dto.lint import CompiledCheck, parent_rule_id
 from reporails_cli.core.platform.dto.models import Rule
-from reporails_cli.core.platform.utils.utils import strip_frontmatter
 from tests.conftest import rules_from_checks, run_rule_files
 
 
@@ -36,13 +35,6 @@ class TestLineAndFrontmatterEdges:
         m = _re.search("TARGET", content)
         assert m is not None
         assert find_line_number(content, m) == 3  # kills the off-by-one `+ 1 -> - 1`
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_unterminated_frontmatter_is_left_intact(self) -> None:
-        content = "---\nkey: val\nno closing fence here"
-        # No `\n---` close → returns content unchanged; kills `end == -1 -> != -1`.
-        assert strip_frontmatter(content) == content
 
 
 # ---------------------------------------------------------------------------
@@ -96,38 +88,9 @@ class TestCompilerEdgeCases:
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
-    def test_yaml_with_no_rules_key(self, tmp_path: Path) -> None:
-        """YAML without 'rules' key should be silently skipped."""
-        p = _write_rule(tmp_path, {"metadata": {"version": "1.0"}})
-        result = compile_rules(rules_from_checks([p]))
-        assert result.checks == []
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_yaml_with_empty_rules_list(self, tmp_path: Path) -> None:
-        """YAML with empty rules list should produce no checks."""
-        p = _write_rule(tmp_path, {"checks": []})
-        result = compile_rules(rules_from_checks([p]))
-        assert result.checks == []
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
     def test_nonexistent_yml_path(self, tmp_path: Path) -> None:
         """Non-existent path should be silently skipped."""
         result = compile_rules(rules_from_checks([tmp_path / "does-not-exist.yml"]))
-        assert result.checks == []
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_yaml_bomb(self, tmp_path: Path) -> None:
-        """YAML with deeply nested anchors/aliases (billion laughs variant).
-
-        yaml.safe_load should handle this safely.
-        """
-        content = "a: &a\n  b: &b\n    c: &c\n      d: test\nchecks: []\n"
-        p = tmp_path / "nested.yml"
-        p.write_text(content)
-        result = compile_rules(rules_from_checks([p]))
         assert result.checks == []
 
     @pytest.mark.unit

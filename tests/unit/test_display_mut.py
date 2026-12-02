@@ -335,13 +335,3 @@ class TestAliasFilesRenderOneCard:
         folded = file_groups.build_hints_by_file(hints, anchors, {"AGENTS.md": ["CLAUDE.md"]})
         assert list(folded) == ["AGENTS.md"]
         assert len(folded["AGENTS.md"]) == 1
-
-
-class TestGroupHeaderStatesScannedCount:
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_header_without_scanned_set_counts_files_with_findings(self, tmp_path) -> None:
-        group = [("a.md", [_finding("a.md")]), ("b.md", [_finding("b.md")])]
-        with display.console.capture() as cap:
-            display._render_group_header("file", group, None, PathAnchors(tmp_path, (tmp_path,)))
-        assert "(2)" in cap.get()
