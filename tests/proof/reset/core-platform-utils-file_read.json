@@ -1,0 +1,14 @@
+{
+ "module": "core/platform/utils/file_read.py",
+ "deleted": [
+  "tests/unit/test_file_read.py::test_bytes_and_head",
+  "tests/unit/test_file_read.py::test_limit_counts_characters_not_bytes",
+  "tests/unit/test_file_read.py::test_missing_file_raises_oserror",
+  "tests/unit/test_file_read.py::test_replace_substitutes_invalid_utf8",
+  "tests/unit/test_file_read.py::test_strict_raises_on_invalid_utf8",
+  "tests/unit/test_file_read.py::test_utf8_keeps_the_byte_order_mark",
+  "tests/unit/test_file_read.py::test_utf8_sig_drops_the_byte_order_mark"
+ ],
+ "kept": [],
+ "killed_before": []
+}
