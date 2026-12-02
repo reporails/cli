@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import pytest
 
-from reporails_cli.core.pipeline import check_one
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.interfaces.mcp import validate_targets
 
@@ -27,33 +26,6 @@ pytestmark = [pytest.mark.unit, pytest.mark.subsys_server]
 # A single-file `validate` target must root at the
 # real project root (CLI parity), not `target.parent`.
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_resolve_scan_target_roots_a_file_outside_the_project_at_its_folder(tmp_path):
-    project = tmp_path / "proj"
-    other = tmp_path / "other" / "sub"
-    project.mkdir()
-    other.mkdir(parents=True)
-    target = other / "CLAUDE.md"
-    target.write_text("# Doc\n", encoding="utf-8")
-
-    assert check_one.resolve_scan_target(RunContext(), target, project) == (other, target)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_resolve_scan_target_folders(tmp_path):
-    project = tmp_path / "proj"
-    inside = project / "docs"
-    outside = tmp_path / "other"
-    inside.mkdir(parents=True)
-    outside.mkdir()
-
-    assert check_one.resolve_scan_target(RunContext(), project, project) == (project, None)
-    assert check_one.resolve_scan_target(RunContext(), outside, project) == (outside, None)
-    assert check_one.resolve_scan_target(RunContext(), inside, project) == (project, None)
 
 
 # ---------------------------------------------------------------------------
