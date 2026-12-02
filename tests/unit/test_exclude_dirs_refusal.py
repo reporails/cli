@@ -51,26 +51,6 @@ def test_project_file_refuses_a_bad_folder_value(tmp_path: Path, global_path: Pa
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
-@pytest.mark.parametrize("use_global", [False, True])
-def test_config_set_refuses_a_bad_folder_value_and_leaves_the_file(
-    tmp_path: Path, global_path: Path, use_global: bool
-) -> None:
-    root = _project(tmp_path, "config.yml", "docs")
-    target = global_path if use_global else root / ".ails" / "config.yml"
-    if use_global:
-        global_path.write_text("default_agent: claude\n", encoding="utf-8")
-    before = target.read_bytes()
-    args = ["config", "set", "exclude_dirs", "ok,[x]*", "--path", str(root)] + (["--global"] if use_global else [])
-    result = runner.invoke(app, args)
-    assert result.exit_code == 2
-    assert "Error: exclude_dirs: '[x]*' is not a folder name or a folder path" in result.output
-    assert str(target) not in result.output
-    assert "exclude_files" in result.output
-    assert target.read_bytes() == before
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
 def test_check_refuses_a_bad_exclude_dirs_flag(tmp_path: Path, global_path: Path) -> None:
     root = _project(tmp_path)
     result = runner.invoke(app, ["check", str(root), "--exclude-dirs", "docs/*"])

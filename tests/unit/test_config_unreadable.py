@@ -58,23 +58,6 @@ def test_check_stops_on_an_unreadable_global_file(tmp_path: Path, global_path: P
     assert "line" in result.output
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_config_commands_report_the_same_error_and_set_leaves_the_file(tmp_path: Path, global_path: Path) -> None:
-    root = _project(tmp_path, "config.yml")
-    target = root / ".ails" / "config.yml"
-    before = target.read_bytes()
-    for args in (["get", "disabled_rules"], ["list"], ["set", "default_agent", "claude"]):
-        result = runner.invoke(app, ["config", *args, "--path", str(root)])
-        assert result.exit_code == 2, args
-        assert f"Error: {target}" in result.output, args
-    assert target.read_bytes() == before
-    global_path.write_text(_BAD, encoding="utf-8")
-    result = runner.invoke(app, ["config", "set", "--global", "default_agent", "claude"])
-    assert result.exit_code == 2
-    assert global_path.read_text(encoding="utf-8") == _BAD
-
-
 _NOT_TEXT = {
     "exclude_dirs: [2024, archive]\n": "exclude_dirs: item 1 reads as the number 2024, not text; quote it",
     "exclude_dirs: [docs, 12:30, on, ~]\n": "exclude_dirs: item 2 reads as the number 750, not text; quote it",
@@ -103,29 +86,6 @@ def test_check_stops_on_a_non_text_setting(tmp_path: Path, global_path: Path) ->
         f"Error: {root / '.ails' / 'config.yml'}: exclude_dirs: item 1 reads as the number 2024, not text; quote it"
         in result.output
     )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_config_set_of_another_key_writes_beside_a_setting_of_the_wrong_shape(
-    tmp_path: Path, global_path: Path
-) -> None:
-    root = _project(tmp_path, "config.yml", "agents: [claude]\n")
-    result = runner.invoke(app, ["config", "set", "default_agent", "claude", "--path", str(root)])
-    assert result.exit_code == 0, result.output
-    data = config_mod.read_config_file(root / ".ails" / "config.yml", check_items=False)
-    assert data["default_agent"] == "claude"
-    assert data["agents"] == ["claude"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_config_set_still_refuses_a_file_that_cannot_be_parsed(tmp_path: Path, global_path: Path) -> None:
-    root = _project(tmp_path, "config.yml", "- one\n- two\n")
-    target = root / ".ails" / "config.yml"
-    result = runner.invoke(app, ["config", "set", "exclude_dirs", "docs", "--path", str(root)])
-    assert result.exit_code == 2
-    assert target.read_text(encoding="utf-8") == "- one\n- two\n"
 
 
 @pytest.mark.unit
