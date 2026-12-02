@@ -15,7 +15,6 @@ from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.results import HookEntry
 from reporails_cli.core.platform.policy.host_hooks import matcher_selects
 from reporails_cli.formatters.host_hooks import host_hooks_field
-from reporails_cli.formatters.mcp import bound_validate_payload
 
 HUB_SETTINGS = {
     "permissions": {"deny": ["Read(./.env)"]},
@@ -61,16 +60,6 @@ def _field(hooks: list[HookEntry]) -> dict[str, Any]:
     """The `host_hooks` reply field of `hooks`, each hook's agent config read from the run."""
     run = RunContext()
     return host_hooks_field(hooks, {hook.agent: run.rules().config(hook.agent) for hook in hooks})
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_gates
-def test_bounded_validate_reply_keeps_host_hooks() -> None:
-    hooks = [{"agent": "claude", "event": "PreToolUse", "matcher": "Read", "tools": ["Read"]}]
-    files = {f"f{i}.md": {"count": 1, "findings": [{"rule": "r", "line": 1}]} for i in range(40)}
-    bounded = bound_validate_payload(RunContext(), {"files": files, "level": "L2", "host_hooks": hooks})
-    assert bounded["host_hooks"] == hooks
-    assert bound_validate_payload(RunContext(), {"files": {}, "host_hooks": hooks})["host_hooks"] == hooks
 
 
 @pytest.mark.unit

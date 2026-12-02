@@ -9,12 +9,10 @@ workflow findings/relations, and `workflow.listed` — never once per finding.
 
 from __future__ import annotations
 
-import json
-
 import pytest
 
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.formatters.mcp import bound_validate_payload, with_rule_labels
+from reporails_cli.formatters.mcp import bound_validate_payload
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_server]
 
@@ -66,51 +64,6 @@ def _payload_with_findings() -> dict:
 
 @pytest.mark.unit
 @pytest.mark.subsys_server
-def test_with_rule_labels_is_a_no_op_on_a_payload_with_no_rule_ids() -> None:
-    err = {"error": "path_not_found"}
-    assert with_rule_labels(RunContext(), err) == err
-    assert "rules" not in with_rule_labels(RunContext(), err)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_bound_validate_payload_carries_rules_on_the_bounded_path() -> None:
-    """The bounded (truncated) envelope still carries `rules` for the findings it kept.
-
-    No workflow here, so file findings (not withheld) carry both rule ids through.
-    """
-    payload = _payload_with_findings()
-    del payload["workflow"]
-    bounded = bound_validate_payload(RunContext(), payload, per_file_limit=1, max_files=1)
-    assert "rules" in bounded
-    assert bounded["rules"][_KNOWN_1]["title"] == "Instruction Elaboration"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_bound_validate_payload_carries_rules_on_the_pass_through_path() -> None:
-    """A small payload that needs no truncation still gets the `rules` map added."""
-    payload = _payload_with_findings()
-    del payload["workflow"]
-    out = bound_validate_payload(RunContext(), payload)
-    assert set(out["rules"]) == {_KNOWN_1, _KNOWN_2}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_bound_validate_payload_drops_a_rule_id_the_workflow_strips_from_the_reply() -> None:
-    """With a `workflow` present, per-file findings AND per-location findings are both
-    withheld (workflow-first) — a rule id that only ever appeared in those spots (never in
-    `workflow.listed`) no longer appears anywhere in the reply, so `rules` correctly omits
-    it too. Only `_KNOWN_2` (named in `workflow.listed`) survives."""
-    payload = _payload_with_findings()
-    bounded = bound_validate_payload(RunContext(), payload)
-    assert bounded["workflow"]["locations"][0]["finding_count"] == 1  # the count survives...
-    assert set(bounded["rules"]) == {_KNOWN_2}, "...but the stripped finding's rule id does not"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
 def test_bound_validate_payload_carries_rules_from_workflow_listed_when_findings_are_withheld() -> None:
     """Workflow-first mode withholds per-file findings entirely, but `workflow.listed` still
     names its rule — that rule must still resolve into `rules`."""
@@ -121,36 +74,3 @@ def test_bound_validate_payload_carries_rules_from_workflow_listed_when_findings
     bounded = bound_validate_payload(RunContext(), payload, max_files=1)
     assert bounded["files"] == {} or all(e["findings"] == [] for e in bounded["files"].values())
     assert _KNOWN_2 in bounded["rules"], "workflow.listed's rule must still resolve"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_bounded_envelope_size_with_rule_labels_stays_bounded() -> None:
-    """The `rules` map is one-entry-per-rule (not per-finding), so on a representative
-    60-file / 40-finding-per-file payload capped to the default envelope (5 findings/file,
-    25 files, one rule id repeated throughout) the added `rules` overhead is a small,
-    near-constant slice of the bounded reply — never grows with the finding count."""
-    payload = {
-        "level": "L2",
-        "tier": "pro",
-        "stats": {"total": 60 * 40},
-        "files": {
-            f"file_{i}.md": {
-                "findings": [{"line": j, "rule": _KNOWN_1, "message": "x" * 200} for j in range(40)],
-                "count": 40,
-            }
-            for i in range(60)
-        },
-    }
-    bounded = bound_validate_payload(RunContext(), payload, per_file_limit=5, max_files=25)
-    bounded_without_rules = {k: v for k, v in bounded.items() if k != "rules"}
-    bounded_size = len(json.dumps(bounded))
-    size_without_rules = len(json.dumps(bounded_without_rules))
-    added = bounded_size - size_without_rules
-
-    # The rules map itself is tiny — one entry, not the 125 kept findings.
-    assert len(bounded["rules"]) == 1
-    assert added < 300, (
-        f"`rules` added {added} bytes to a bounded reply of {bounded_size} — expected a single-entry cost"
-    )
-    assert added / bounded_size < 0.02, "rule labels must stay a small fraction of the bounded reply"

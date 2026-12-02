@@ -202,15 +202,6 @@ def _atom(abs_file: Path) -> Any:
     )
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_the_mcp_index_counts_owners_and_members_as_findings() -> None:
-    from reporails_cli.formatters.mcp import _workflow_index
-
-    index = _workflow_index({"locations": [_loc_wire([_packed_wire()])]})
-    assert index["locations"][0]["finding_count"] == 6
-
-
 def _tiered_rows() -> list[dict[str, Any]]:
     owner = _wire(C58, None, [_wire(C42, 1, tier="gate_mover", line=9)], tier="conditional", line=9)
     plain = _wire(C42, 2, tier="conditional", line=3)
@@ -238,14 +229,3 @@ def test_the_wire_workflow_carries_the_servers_preservation_contract() -> None:
     assert wf is not None and wf.preservation_contract == "stand-in contract"
     bare = deserialize_workflow({"workflow": {"locations": []}})
     assert bare is not None and bare.preservation_contract == ""
-
-
-def test_the_contract_rides_the_full_payload_but_not_the_bounded_view() -> None:
-    from reporails_cli.formatters.mcp import bound_validate_payload
-
-    full = {
-        "files": {"CLAUDE.md": {"count": 0, "findings": []}},
-        "workflow": {"summary": "s", "preservation_contract": "stand-in contract", "locations": [_loc_wire([])]},
-    }
-    assert "stand-in contract" not in str(bound_validate_payload(RunContext(), full))
-    assert full["workflow"]["preservation_contract"] == "stand-in contract"

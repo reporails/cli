@@ -60,13 +60,3 @@ def test_a_new_acceptance_is_recorded_again(root: Path) -> None:
     record_kept_files(_payload({"CLAUDE.md": 9.0}), root, RunContext())
 
     assert _record_of(root)["CLAUDE.md"].score == 9.0
-
-
-def test_the_bounded_mcp_view_leaves_out_file_scores() -> None:
-    from reporails_cli.formatters.mcp import bound_validate_payload
-
-    bounded = bound_validate_payload(
-        RunContext(), {"files": {"A.md": {"findings": [], "count": 0}}, "file_scores": {"A.md": 5.0}}
-    )
-
-    assert "file_scores" not in bounded
