@@ -65,6 +65,13 @@ logger = logging.getLogger(__name__)
 
 _REQUEST_TIMEOUT_S = 30.0
 
+# The server path a diagnose request is posted to.
+DIAGNOSE_PATH = "/v1/diagnose"
+# The diagnose path on a dev server (`AILS_DEV_MODE`).
+DEV_DIAGNOSE_PATH = "/diagnose"
+# The server path a handshake request is sent to.
+HANDSHAKE_PATH = "/v1/handshake"
+
 
 def _reply_notices(response: httpx.Response) -> tuple[Notice, ...]:
     """The notices a reply carries in its notices header; none when it has no headers or no header."""
@@ -209,14 +216,14 @@ class AilsClient:
         base = self.base_url
         ua = _user_agent()
         if env_flag("AILS_DEV_MODE"):
-            return f"{base}/diagnose", {"X-Tier": self.tier, "Content-Type": content_type, "User-Agent": ua}
+            return f"{base}{DEV_DIAGNOSE_PATH}", {"X-Tier": self.tier, "Content-Type": content_type, "User-Agent": ua}
         headers = {"Content-Type": content_type, "User-Agent": ua}
         key = api_key_for(base, self.credential)
         if key:
             headers["Authorization"] = f"Bearer {key}"
         if surface is None:
-            return f"{base}/v1/diagnose", headers
-        return f"{base}/v1/handshake", {**headers, "X-Reporails-Surface": surface}
+            return f"{base}{DIAGNOSE_PATH}", headers
+        return f"{base}{HANDSHAKE_PATH}", {**headers, "X-Reporails-Surface": surface}
 
     def _post_payload(self, body: bytes) -> LintResponse:
         """Execute the HTTP round-trip; isolated so _lint_remote stays within return-count budget."""

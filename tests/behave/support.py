@@ -30,6 +30,7 @@ from urllib.parse import unquote
 import msgpack
 
 from reporails_cli.core.mapper.daemon import pid_path, socket_path
+from reporails_cli.core.platform.adapters.api_client import DEV_DIAGNOSE_PATH, DIAGNOSE_PATH, HANDSHAKE_PATH
 from reporails_cli.core.platform.adapters.payload import WIRE_SCHEMA_VERSION
 from reporails_cli.core.platform.config.run_context import RunContext
 from tests.suite_env import suite_env
@@ -319,8 +320,8 @@ def run_all_formats(
 STAND_IN_RULE = "CORE:C:0042"
 STAND_IN_MESSAGE = "Stand-in server finding: this line comes from the test service, not from the product."
 
-# The path the cli posts its diagnose request to: the server's namespace, or the dev server's in dev mode.
-_DIAGNOSE_PATHS = ("/v1/diagnose", "/diagnose")
+# The paths the cli posts its diagnose request to: the server's, or the dev server's in dev mode.
+_DIAGNOSE_PATHS = (DIAGNOSE_PATH, DEV_DIAGNOSE_PATH)
 
 
 def decode_diagnose_body(body: bytes) -> dict:
@@ -417,7 +418,7 @@ class _ServiceHandler(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def _reply(self, service: ServiceStandIn, method: str, body: bytes) -> tuple[int, object]:
-        if method == "GET" and self.path == "/v1/handshake":
+        if method == "GET" and self.path == HANDSHAKE_PATH:
             return service.handshake
         if method == "POST" and self.path in _DIAGNOSE_PATHS:
             if service.forward_to is not None:
