@@ -1,0 +1,58 @@
+{
+ "module": "core/xray/graph/compaction_files.py",
+ "deleted": [
+  "tests/unit/xray/test_xray_compaction_files.py::test_a_file_state_says_whether_its_content_is_in_the_context",
+  "tests/unit/xray/test_xray_compaction_files.py::test_every_file_one_kept_row_loaded_is_restored"
+ ],
+ "kept": [],
+ "killed_before": [
+  {
+   "col": 12,
+   "line": 134,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 26,
+   "line": 44,
+   "operator": "swap",
+   "replacement": "and"
+  },
+  {
+   "col": 4,
+   "line": 108,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 25,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 52,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 7,
+   "line": 33,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 7,
+   "line": 85,
+   "operator": "force-branch",
+   "replacement": "True"
+  },
+  {
+   "col": 8,
+   "line": 86,
+   "operator": "delete-call",
+   "replacement": "pass"
+  }
+ ]
+}
