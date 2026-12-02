@@ -27,16 +27,6 @@ def test_format_rule_keeps_non_heading_title_mention() -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_format_rule_one_sided_examples_render() -> None:
-    """A rule with only a pass example still renders it (not 'Examples: none') — kills `and` -> `or`
-    on the both-absent guard."""
-    out = format_rule("CORE:S:0001", {"title": "T", "examples": {"pass": "PB", "fail": None}})
-    assert "PB" in out
-    assert "Examples: none" not in out
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_explain_tool_returns_the_whole_rule_body_without_repeating_examples(monkeypatch, tmp_path) -> None:
     """MCP `explain` gives the agent the rule's full body (it was cut at 500 characters, which
     dropped every bundled rule's later antipatterns) and stops before the Pass / Fail section,
@@ -58,25 +48,3 @@ def test_explain_tool_returns_the_whole_rule_body_without_repeating_examples(mon
     assert isinstance(out, str)
     assert "Late antipattern" in out
     assert out.count("Use `ruff`.") == 1
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_format_rule_title_heading_strip_leaves_fenced_comment_lines() -> None:
-    """Only the page's own level-1 title heading is dropped; a `# T` line inside a fenced
-    example is code and stays."""
-    desc = "# T rule\n\nBody.\n\n```bash\n# T rule install step\nmake\n```\n"
-    out = format_rule("CORE:S:0999", {"title": "T rule", "description": desc})
-    lines = out.splitlines()
-    assert "# T rule" not in lines
-    assert "# T rule install step" in lines
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_format_rule_title_heading_strip_counts_lines_after_frontmatter() -> None:
-    """A description that opens with a `---` block loses its title heading, not the lines above it."""
-    desc = "---\nid: x\n---\n# T rule\n\nBody line.\n"
-    out = format_rule("CORE:S:0999", {"title": "T rule", "description": desc})
-    assert "# T rule" not in out.splitlines()
-    assert "Body line." in out

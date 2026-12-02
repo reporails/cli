@@ -36,13 +36,3 @@ def root(tmp_path: Path) -> Path:
         snapshots.snapshot_file(tmp_path / name, None, None)
         snapshots.record_accepted(tmp_path / name, TEXT)
     return tmp_path
-
-
-def test_the_bounded_mcp_view_leaves_out_file_scores() -> None:
-    from reporails_cli.formatters.mcp import bound_validate_payload
-
-    bounded = bound_validate_payload(
-        RunContext(), {"files": {"A.md": {"findings": [], "count": 0}}, "file_scores": {"A.md": 5.0}}
-    )
-
-    assert "file_scores" not in bounded

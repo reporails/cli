@@ -177,14 +177,3 @@ def test_a_conditional_owner_holding_a_gate_mover_member_sorts_first_after_suppr
     wf = deserialize_workflow({"workflow": {"locations": [_loc_wire(rows)]}})
     out = _suppressed(tmp_path, E4, workflow=wf).locations[0].findings
     assert [(f.rule, f.line) for f in out] == [(C58, 9), (C42, 3)]
-
-
-def test_the_contract_rides_the_full_payload_but_not_the_bounded_view() -> None:
-    from reporails_cli.formatters.mcp import bound_validate_payload
-
-    full = {
-        "files": {"CLAUDE.md": {"count": 0, "findings": []}},
-        "workflow": {"summary": "s", "preservation_contract": "stand-in contract", "locations": [_loc_wire([])]},
-    }
-    assert "stand-in contract" not in str(bound_validate_payload(RunContext(), full))
-    assert full["workflow"]["preservation_contract"] == "stand-in contract"

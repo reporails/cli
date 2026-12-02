@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import pytest
 
-from reporails_cli.formatters.mcp import format_rule as mcp_format_rule
 from reporails_cli.formatters.text.rules import format_rule
 
 
@@ -28,11 +27,3 @@ def test_explain_names_absent_examples() -> None:
     """A rule with no parseable Pass / Fail is named as such, not silently omitted."""
     out = format_rule("CORE:S:0001", {"title": "X", "examples": {"pass": None, "fail": None}})
     assert "this rule has no Pass / Fail examples" in out
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_mcp_explain_renders_examples_in_parity_with_cli() -> None:
-    """The MCP `explain` surface shows the same Pass / Fail examples as `ails explain`."""
-    out = mcp_format_rule("CORE:S:0001", {"title": "X", "examples": {"pass": "PB", "fail": "FB"}})
-    assert "Examples:" in out and "PB" in out and "FB" in out

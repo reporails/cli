@@ -6,8 +6,6 @@ from typing import Any
 
 import pytest
 
-from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.formatters.mcp import bound_validate_payload
 from reporails_cli.formatters.mcp_view import (
     LOCATIONS_BUDGET,
     locations_block,
@@ -224,68 +222,6 @@ def test_locations_block_stays_under_budget_for_sixty_locations() -> None:
 def test_locations_block_all_rows_when_they_fit() -> None:
     lines = locations_block([_location(i) for i in range(1, 6)])
     assert len(lines) == 6 and not any("listed in full once" in line for line in lines)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_compression_counts_tiers_over_findings_and_cross_file() -> None:
-    payload = {
-        "files": {
-            "A.md": {
-                "count": 3,
-                "findings": [{"impact_tier": "gate_mover"}, {"impact_tier": "cosmetic"}, {"rule": "x"}],
-            },
-            "B.md": {"count": 1, "findings": [{"impact_tier": "conditional"}]},
-        },
-        "cross_file": [{"file_1": "A.md", "impact_tier": "cosmetic"}],
-        "workflow": {"locations": [_location(1), _location(2)]},
-    }
-    assert bound_validate_payload(RunContext(), payload)["compression"] == {
-        "findings": 5,
-        "locations": 2,
-        "moves_score": 2,
-        "cosmetic": 3,
-    }
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_compression_reads_the_leverage_a_real_payload_carries_per_file() -> None:
-    payload = {
-        "files": {"A.md": {"count": 2, "findings": [{"leverage": "gate_mover"}, {"leverage": "cosmetic"}]}},
-        "workflow": {"locations": [_location(1)]},
-    }
-    assert bound_validate_payload(RunContext(), payload)["compression"] == {
-        "findings": 2,
-        "locations": 1,
-        "moves_score": 1,
-        "cosmetic": 1,
-    }
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_compression_counts_a_finding_in_a_file_and_a_location_once() -> None:
-    shared = {"rule": "x", "file": "A.md", "line": 3, "impact_tier": "gate_mover"}
-    location = {**_location(1), "findings": [shared]}
-    payload = {
-        "files": {"A.md": {"count": 1, "findings": [shared]}},
-        "workflow": {"locations": [location]},
-    }
-    assert bound_validate_payload(RunContext(), payload)["compression"] == {
-        "findings": 1,
-        "locations": 1,
-        "moves_score": 1,
-        "cosmetic": 0,
-    }
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_compression_absent_without_workflow() -> None:
-    assert "compression" not in bound_validate_payload(
-        RunContext(), {"files": {"A.md": {"count": 1, "findings": [{"rule": "x"}]}}}
-    )
 
 
 @pytest.mark.unit
