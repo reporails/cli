@@ -1,0 +1,12 @@
+{
+ "module": "core/discovery/plugin_roots.py",
+ "deleted": [
+  "tests/unit/test_claude_plugin_layout.py::test_no_manifest_no_plugin_pattern",
+  "tests/unit/test_claude_plugin_layout.py::test_plugin_roots_at_the_root_and_below_it",
+  "tests/unit/test_claude_plugin_layout.py::test_split_plugin_pattern",
+  "tests/unit/test_left_out_folders.py::test_a_plugin_root_inside_a_folder_left_out_is_not_found",
+  "tests/unit/test_walk_excludes.py::test_plugin_root_search_honours_the_exclude_set"
+ ],
+ "kept": [],
+ "killed_before": []
+}

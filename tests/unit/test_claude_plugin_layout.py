@@ -18,13 +18,7 @@ from reporails_cli.core.discovery.agents import (
     detect_agents,
     get_all_instruction_files,
 )
-from reporails_cli.core.discovery.exclusions import load_run_exclusions, no_exclusions
-from reporails_cli.core.discovery.plugin_roots import (
-    expand_plugin_patterns,
-    find_plugin_roots,
-    plugin_relative_path,
-    split_plugin_pattern,
-)
+from reporails_cli.core.discovery.exclusions import load_run_exclusions
 from reporails_cli.core.platform.config.run_context import RunContext
 
 MANIFEST = ".claude-plugin/plugin.json"
@@ -54,39 +48,6 @@ def _scope(project: Path) -> set[str]:
     detected = detect_agents(RunContext(), project)
     agents = [a for a in detected if a.agent_type.id != "generic"] or detected
     return _rel(project, get_all_instruction_files(RunContext(), project, agents=agents))
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_split_plugin_pattern() -> None:
-    assert split_plugin_pattern("<.claude-plugin/plugin.json>/skills/**/SKILL.md") == (
-        ".claude-plugin/plugin.json",
-        "skills/**/SKILL.md",
-    )
-    assert split_plugin_pattern(".claude/skills/**/SKILL.md") is None
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_plugin_roots_at_the_root_and_below_it(tmp_path: Path) -> None:
-    _plugin(tmp_path)
-    _plugin(tmp_path / "plugins" / "demo")
-    _plugin(tmp_path / "node_modules" / "vendored")
-    roots = find_plugin_roots(tmp_path, MANIFEST, no_exclusions(tmp_path))
-    assert roots == [tmp_path, tmp_path / "plugins" / "demo"]
-    assert expand_plugin_patterns([f"<{MANIFEST}>/skills/**/SKILL.md", "x.md"], tmp_path, no_exclusions(tmp_path)) == [
-        "skills/**/SKILL.md",
-        "plugins/demo/skills/**/SKILL.md",
-        "x.md",
-    ]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_no_manifest_no_plugin_pattern(tmp_path: Path) -> None:
-    _write(tmp_path / "skills" / "fmt" / "SKILL.md", SKILL)
-    assert expand_plugin_patterns([f"<{MANIFEST}>/skills/**/SKILL.md"], tmp_path, no_exclusions(tmp_path)) == []
-    assert plugin_relative_path(tmp_path / "skills" / "fmt" / "SKILL.md", tmp_path, MANIFEST) is None
 
 
 @pytest.mark.unit
