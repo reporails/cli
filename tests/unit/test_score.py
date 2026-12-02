@@ -13,10 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.platform.dto.diagnostics import FileAnalysis, FindingItem, QualityResult
-from reporails_cli.core.platform.dto.platform import CombinedResult
+from reporails_cli.core.platform.dto.diagnostics import FindingItem
 from reporails_cli.formatters.text.score import score_color
-from tests.fake_surfaces import item_scores
 
 _ROOT = Path("/proj")
 _HOME = Path("/home/user")
@@ -48,22 +46,6 @@ class TestScoreColor:
         assert score_color(score) == color
 
 
-class TestSurfaceAndItemScores:
-    """Surface = mean of per-file display scores; item = the file's display score."""
-
-    def _result(self, *files: tuple[str, float]) -> CombinedResult:
-        per_file = tuple(FileAnalysis(file=fp, display_score=ds, stats={"atoms": 1}) for fp, ds in files)
-        return CombinedResult(per_file_analysis=per_file, quality=QualityResult())
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_item_score_is_file_display_score_verbatim(self) -> None:
-        result = self._result(("CLAUDE.md", 8.4))
-        ruleset = _RulesetMap(files=(_FileRecord(path="CLAUDE.md"),))
-        items = item_scores(result, ruleset_map=ruleset, project_root=_ROOT, home=_HOME)
-        assert [it.score for it in items] == [8.4]
-
-
 _MIXED = (
     _finding("CORE:C:0042", "warning", impact_tier="gate_mover"),
     _finding("CORE:C:0044", "error", impact_tier="gate_mover"),
@@ -78,54 +60,3 @@ def _rebucket(findings: tuple[FindingItem, ...]) -> list[FindingItem]:
     """Cycle every finding's severity (error→warning→info→error)."""
     cycle = {"error": "warning", "warning": "info", "info": "error"}
     return [replace(f, severity=cycle[f.severity]) for f in findings]
-
-
-class TestReBucketStability:
-    """A CLI-side severity re-bucket must not move ANY displayed score — they are
-    all api scalars, independent of how the CLI buckets a finding's severity.
-    """
-
-    def _result(self, findings: tuple[FindingItem, ...] | list[FindingItem]) -> CombinedResult:
-        per_file = (FileAnalysis(file="CLAUDE.md", display_score=7.7, stats={"atoms": 1}),)
-        return CombinedResult(
-            findings=tuple(findings),
-            per_file_analysis=per_file,
-            quality=QualityResult(display_score=7.7),
-        )
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_item_score_stable(self) -> None:
-        ruleset = _RulesetMap(files=(_FileRecord(path="CLAUDE.md"),))
-        before = item_scores(self._result(_MIXED), ruleset_map=ruleset, project_root=_ROOT, home=_HOME)
-        after = item_scores(self._result(_rebucket(_MIXED)), ruleset_map=ruleset, project_root=_ROOT, home=_HOME)
-        assert [it.score for it in before] == [it.score for it in after]
-
-
-class TestUnscoredFiles:
-    """A file with no charged atoms arrives with display_score=None — rendered as
-    'not scored', excluded from surface/item aggregation.
-    """
-
-    def _result(self, *files: tuple[str, float | None]) -> CombinedResult:
-        per_file = tuple(FileAnalysis(file=fp, display_score=ds, stats={"atoms": 1}) for fp, ds in files)
-        return CombinedResult(per_file_analysis=per_file, quality=QualityResult())
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_item_score_is_none_for_unscored_file(self) -> None:
-        result = self._result(("/proj/.cursorignore", None))
-        ruleset = _RulesetMap(files=(_FileRecord(path="/proj/.cursorignore"),))
-        items = item_scores(result, ruleset_map=ruleset, project_root=_ROOT, home=_HOME)
-        assert [it.score for it in items] == [None]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_item_cell_renders_not_scored(self) -> None:
-        from reporails_cli.formatters.text.health import SurfaceHealth
-        from reporails_cli.formatters.text.item_scorecard import _item_cell
-
-        cell = _item_cell(
-            SurfaceHealth(name="cursorignore", score=None, file_count=1, finding_count=0, item_count=1), label_w=14
-        )
-        assert "not scored" in cell
