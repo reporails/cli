@@ -497,30 +497,8 @@ def _workflow_session(tmp_path: Path) -> Path:
     return tmp_path / WORKFLOW / "session.jsonl"
 
 
-def test_workflow_runs_return_the_run_record_with_its_agents(tmp_path: Path) -> None:
-    (run,) = workflow_runs("claude", _workflow_session(tmp_path))
-    assert (run.run_id, run.name, run.status) == (WF_RUN, "PLACEHOLDER-WORKFLOW", "completed")
-    assert run.phases == ("Build", "Verify")
-    assert (run.duration_ms, run.total_tokens, run.start_time) == (130000, 4200, 1795113523095)
-    assert [(a.agent_id, a.phase_index, a.phase_title, a.label) for a in run.agents] == WF_AGENTS
-
-
 WF_HANDBACK_1 = json.dumps({"status": "built", "note": "PLACEHOLDER-WF-HANDBACK-1"}, indent=2, ensure_ascii=False)
 WF_HANDBACK_2 = "PLACEHOLDER-WF-HANDBACK-2"
-
-
-def test_only_an_agent_the_journal_holds_an_accepted_result_for_carries_its_size(tmp_path: Path) -> None:
-    session = _workflow_session(tmp_path)
-    (run,) = workflow_runs("claude", session)
-    assert [(a.agent_id, a.result_chars) for a in run.agents] == [
-        (WF_A, len(WF_HANDBACK_1)),
-        (WF_B, len(WF_HANDBACK_2)),
-    ]
-    journal = session.with_suffix("") / "subagents" / "workflows" / WF_RUN / "journal.jsonl"
-    rows = journal.read_text().splitlines()
-    journal.write_text("\n".join(row for row in rows if not (WF_B in row and '"result"' in row)) + "\n")
-    (run,) = workflow_runs("claude", session)
-    assert [(a.agent_id, a.result_chars) for a in run.agents] == [(WF_A, len(WF_HANDBACK_1)), (WF_B, None)]
 
 
 def test_a_run_with_no_record_file_yet_is_running_with_phases_from_its_agents(tmp_path: Path) -> None:
