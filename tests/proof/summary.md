@@ -1,143 +1,2329 @@
 # Proof report
 
-Each test is `proven` only with a recorded kill of a planted bug in the code it guards.
+Generated 2026-12-03 00:14:28; tiers unit, integration, behave; 10 mutants per module.
 
-| tier | label | tests |
-|---|---|---|
-| behave | proven | 38 |
-| behave | unproven | 19 |
-| behave | unproven: not reached | 13 |
-| behave | unproven: not run (capped) | 267 |
-| integration | proven | 184 |
-| integration | unproven | 119 |
-| integration | unproven: not reached | 1 |
-| integration | unproven: not run (capped) | 273 |
-| unit | proven | 249 |
-| unit | unproven | 9 |
-| unit | unproven: not reached | 123 |
-| unit | unproven: not run (capped) | 624 |
+## Tests
 
-## Kill rate per module (sampled planted bugs)
+| tier | proven | unproven | unproven: not reached | unproven: baseline red | unproven: not run (capped) |
+|---|---|---|---|---|---|
+| unit | 367 | 15 | 181 | 0 | 718 |
+| integration | 26 | 2 | 0 | 0 | 17 |
+| behave | 38 | 19 | 13 | 0 | 267 |
 
-Measured on the suite before unit tests were trimmed. Unit and integration: up to 10 sampled bugs per module. Behave: 2 of those bugs, at most 3 scenarios each, so its rate is a lower bound. `*` marks a rate measured without the bundled model, where model-needing tests and scenarios skip: a lower bound too.
+## Modules
 
-| module | sites | unit | integration | behave |
-|---|---|---|---|---|
-| `core/classify/generic_type.py` | 30 | 10/10 | 6/10 | 2/2* |
-| `core/classify/link_walker.py` | 35 | 5/9* | 4/9* | 1/2* |
-| `core/discovery/agent_config.py` | 43 | 7/9 | 5/9 | 1/2* |
-| `core/discovery/agent_discovery.py` | 167 | 4/10* | 3/10* | 1/2* |
-| `core/discovery/agent_surfaces.py` | 44 | 4/10 | 3/10 | 0/2* |
-| `core/discovery/agents.py` | 216 | 6/10* | 1/10* | 1/2* |
-| `core/discovery/exclusions.py` | 50 | 5/10 | 4/10 | 0/2* |
-| `core/discovery/features.py` | 88 | 6/10* | 0/10* | 0/2* |
-| `core/discovery/surface_config.py` | 38 | 3/10 | 2/10 | 1/2* |
-| `core/discovery/walk.py` | 158 | 4/10* | 4/10* | 1/2* |
-| `core/eventbus/adapters/claude.py` | 16 | 9/10 | 0/10 | - |
-| `core/eventbus/adapters/claude_calls.py` | 89 | 7/10* | 0/10* | - |
-| `core/eventbus/adapters/claude_harness.py` | 84 | 6/10 | 0/10 | - |
-| `core/eventbus/adapters/claude_hooks.py` | 60 | 7/10* | 0/10* | - |
-| `core/eventbus/adapters/claude_images.py` | 96 | 7/10 | 0/10 | - |
-| `core/eventbus/adapters/claude_launch.py` | 5 | 2/5* | 0/5* | - |
-| `core/eventbus/adapters/claude_requests.py` | 213 | 6/10 | 0/10 | - |
-| `core/eventbus/adapters/claude_rows.py` | 56 | 8/10* | 0/10* | - |
-| `core/eventbus/adapters/claude_transcript.py` | 165 | 7/9 | 0/9 | - |
-| `core/eventbus/adapters/claude_workflows.py` | 59 | 9/9* | 0/9* | - |
-| `core/eventbus/context_text.py` | 64 | 10/10 | 0/10 | - |
-| `core/eventbus/dispatcher.py` | 23 | 7/10* | 0/10* | - |
-| `core/eventbus/port.py` | 8 | 6/8 | 0/8 | - |
-| `core/eventbus/query.py` | 2 | 2/2* | 0/2* | - |
-| `core/eventbus/session_lookup.py` | 13 | 10/10 | 0/10 | - |
-| `core/eventbus/stop_firings.py` | 23 | 9/10* | 0/10* | - |
-| `core/eventbus/store.py` | 17 | 7/10 | 0/10 | - |
-| `core/eventbus/tail.py` | 7 | 5/7* | 0/7* | - |
-| `core/eventbus/transcript.py` | 200 | 7/10 | 0/10 | - |
-| `core/heal/apply.py` | 55 | 7/10 | 6/10 | 0/2* |
-| `core/heal/conformance.py` | 52 | 6/10* | 0/10* | 0/2* |
-| `core/heal/fixers.py` | 35 | 6/10 | 0/10 | 0/2* |
-| `core/heal/keyed.py` | 95 | 1/10* | 1/10* | 0/2* |
-| `core/heal/mechanical_fixers.py` | 143 | 8/10 | 2/10 | 0/2* |
-| `core/lint/client_checks.py` | 138 | 6/10* | 0/10* | 0/2* |
-| `core/lint/content_checker.py` | 44 | 8/10* | 0/10* | 1/2* |
-| `core/lint/content_queries.py` | 157 | 7/9* | 0/9* | 2/2* |
-| `core/lint/harness.py` | 151 | 6/10 | 0/10 | 0/2* |
-| `core/lint/harness_discovery.py` | 78 | 7/10* | 0/10* | 0/2* |
-| `core/lint/harness_quality.py` | 58 | 9/10 | 0/10 | 0/2* |
-| `core/lint/memory_checks.py` | 34 | 9/9* | 0/9* | 0/2* |
-| `core/lint/rule_runner.py` | 62 | 5/10 | 3/10 | 1/2* |
-| `core/lint/suppression.py` | 166 | 9/10* | 0/10* | 1/2* |
-| `core/mapper/daemon.py` | 112 | 4/10 | 1/10 | 1/2* |
-| `core/mapper/daemon_client.py` | 67 | 6/10* | 0/10* | 0/2* |
-| `core/mapper/daemon_server.py` | 50 | 2/9 | 0/9 | 0/2* |
-| `core/mapper/full_map_cache.py` | 28 | 4/10* | 0/10* | 0/2* |
-| `core/mapper/map_cache.py` | 136 | 4/9 | 1/9 | 1/2* |
-| `core/mapper/model_fetch.py` | 184 | 6/10* | 0/10* | 0/2* |
-| `core/mapper/model_manifest.py` | 14 | 7/10 | 3/10 | 0/1* |
-| `core/mapper/model_store.py` | 65 | 5/10* | 0/10* | 0/2* |
-| `core/mapper/models.py` | 23 | 5/10* | 1/10* | 1/2* |
-| `core/mapper/pipeline.py` | 146 | 3/9* | 0/9* | 0/2* |
-| `core/pipeline/assemble.py` | 68 | 7/9* | 0/9* | 1/2* |
-| `core/pipeline/check_one.py` | 127 | 3/10* | 3/10* | 0/2* |
-| `core/pipeline/mapping.py` | 107 | 4/9 | 5/9 | 1/2* |
-| `core/pipeline/named_targets.py` | 92 | 6/10* | 2/10* | 1/2* |
-| `core/pipeline/server_gate.py` | 6 | 5/6 | 5/6 | 1/2* |
-| `core/platform/adapters/api_client.py` | 161 | 8/10* | 0/10* | 1/2* |
-| `core/platform/adapters/key_check.py` | 39 | 9/9 | 2/9 | 0/2* |
-| `core/platform/adapters/payload.py` | 72 | 8/10* | 0/10* | 0/2* |
-| `core/platform/adapters/server_lint.py` | 3 | 0/3* | 0/3* | 2/2* |
-| `core/platform/adapters/sign_in.py` | 41 | 9/10* | 0/10* | 2/2* |
-| `core/platform/config/api_key.py` | 51 | 9/9 | 0/9 | 2/2* |
-| `core/platform/config/config.py` | 194 | 7/10* | 3/10* | 1/2* |
-| `core/platform/config/run_context.py` | 40 | 8/10 | 6/10 | 0/1* |
-| `core/platform/policy/exclusion.py` | 24 | 7/9* | 1/9* | 0/2* |
-| `core/platform/policy/levels.py` | 17 | 7/10* | 0/10* | 0/2* |
-| `core/platform/rules/registry.py` | 160 | 5/10* | 0/10* | 1/2* |
-| `core/platform/runtime/merger.py` | 95 | 10/10 | 2/10 | 1/2* |
-| `core/xray/artifacts.py` | 86 | 2/10 | 0/10 | - |
-| `core/xray/cost.py` | 95 | 9/10* | 0/10* | - |
-| `core/xray/derive.py` | 85 | 6/10 | 0/10 | - |
-| `core/xray/facts.py` | 17 | 6/9* | 0/9* | - |
-| `core/xray/funnel.py` | 26 | 4/10 | 0/10 | - |
-| `core/xray/graph/agents.py` | 249 | 8/10* | 0/10* | - |
-| `core/xray/graph/build.py` | 56 | 5/9 | 0/9 | - |
-| `core/xray/graph/builtin.py` | 54 | 5/10* | 0/10* | - |
-| `core/xray/graph/bursts.py` | 14 | 8/9 | 0/9 | - |
-| `core/xray/graph/compaction_files.py` | 94 | 8/8* | 0/8* | - |
-| `core/xray/graph/composition.py` | 158 | 9/10 | 0/10 | - |
-| `core/xray/graph/hook_sources.py` | 130 | 9/10* | 0/10* | - |
-| `core/xray/graph/in_context.py` | 156 | 8/10 | 0/10 | - |
-| `core/xray/graph/mcp_sources.py` | 68 | 2/8* | 0/8* | - |
-| `core/xray/graph/port.py` | 5 | 4/4 | 0/4 | - |
-| `core/xray/graph/shapes.py` | 35 | 4/8* | 0/8* | - |
-| `core/xray/graph/sources.py` | 41 | 4/10 | 0/10 | - |
-| `core/xray/graph/spine.py` | 131 | 5/10* | 0/10* | - |
-| `core/xray/graph/workflows.py` | 24 | 4/9 | 0/9 | - |
-| `core/xray/pages.py` | 78 | 8/10 | 0/10 | - |
-| `core/xray/session.py` | 186 | 3/10 | 0/10 | - |
-| `core/xray/sessions.py` | 49 | 9/10* | 0/10* | - |
-| `core/xray/tally.py` | 3 | 3/3 | 0/3 | - |
-| `core/xray/vocabulary.py` | 26 | 3/10* | 0/10* | - |
-| `formatters/github.py` | 25 | 8/10* | 2/10* | 1/2* |
-| `formatters/json.py` | 84 | 7/9* | 0/9* | 0/2* |
-| `formatters/listed_reasons.py` | 1 | 1/1* | 0/1* | 0/1* |
-| `formatters/mcp.py` | 169 | 8/10 | 2/10 | 0/2* |
-| `formatters/mcp_view.py` | 153 | 9/10* | 1/10* | 0/2* |
-| `formatters/text/display.py` | 149 | 5/9 | 1/9 | 0/1* |
-| `formatters/text/not_evaluated.py` | 21 | 9/10* | 2/10* | 1/2* |
-| `formatters/text/notices.py` | 50 | 7/10 | 0/10 | 0/2* |
-| `formatters/text/rules.py` | 62 | 5/10* | 0/10* | 0/2* |
-| `formatters/text/score.py` | 7 | 6/7 | 0/7 | 0/2* |
-| `formatters/text/scorecard.py` | 217 | 8/9* | 2/9* | 1/2* |
-| `interfaces/cli/check_command.py` | 23 | 4/10 | 3/10 | 1/2* |
-| `interfaces/cli/check_flow.py` | 177 | 5/10* | 2/10* | 0/2* |
-| `interfaces/cli/check_notices.py` | 74 | 2/10 | 1/10 | 0/2* |
-| `interfaces/cli/check_orchestration.py` | 82 | 8/10* | 1/10* | 1/2* |
-| `interfaces/cli/check_pipeline.py` | 62 | 2/9* | 1/9* | 1/2* |
-| `interfaces/cli/check_support.py` | 33 | 7/10* | 2/10* | 0/2* |
-| `interfaces/cli/heal.py` | 57 | 5/10 | 3/10 | 0/2* |
-| `interfaces/cli/output_formats.py` | 2 | 0/2* | 0/2* | 0/2* |
-| `interfaces/cli/xray_server.py` | 152 | 8/10 | 0/10 | 0/2* |
-| `interfaces/mcp/server.py` | 105 | 3/9* | 3/9* | 0/2* |
-| `interfaces/mcp/tools.py` | 56 | 6/8 | 3/8 | 0/2* |
-| `interfaces/mcp/validate_state.py` | 2 | 1/2* | 1/2* | 0/2* |
-| `interfaces/mcp/validate_targets.py` | 45 | 7/10* | 5/10* | 2/2* |
+| module | sampled | unit | integration | behave | any |
+|---|---|---|---|---|---|
+| core/classify/generic_type.py | 10 | 10/10* | 6/10* | 2/2* | 10/10* |
+| core/classify/link_walker.py | 10 | 5/9* | 4/9* | 1/2* | 5/9* |
+| core/discovery/agent_config.py | 10 | 7/9* | 5/9* | 1/2* | 7/9* |
+| core/discovery/agent_discovery.py | 10 | 4/10* | 3/10* | 1/2* | 4/10* |
+| core/discovery/agent_surfaces.py | 10 | 4/10* | 3/10* | 0/2* | 4/10* |
+| core/discovery/agents.py | 10 | 6/10* | 1/10* | 1/2* | 6/10* |
+| core/discovery/exclusions.py | 10 | 5/10* | 3/10* | 0/2* | 5/10* |
+| core/discovery/features.py | 10 | 6/10* | 0/10* | 0/2* | 6/10* |
+| core/discovery/surface_config.py | 10 | 3/10* | 2/10* | 1/2* | 3/10* |
+| core/discovery/walk.py | 10 | 4/10* | 4/10* | 1/2* | 5/10* |
+| core/eventbus/adapters/claude.py | 10 | 9/10 | 0/10 | - | 9/10 |
+| core/eventbus/adapters/claude_calls.py | 10 | 7/10* | 0/10* | - | 7/10* |
+| core/eventbus/adapters/claude_harness.py | 10 | 6/10 | 0/10 | - | 6/10 |
+| core/eventbus/adapters/claude_hooks.py | 10 | 7/10* | 0/10* | - | 7/10* |
+| core/eventbus/adapters/claude_images.py | 10 | 7/10 | 0/10 | - | 7/10 |
+| core/eventbus/adapters/claude_launch.py | 5 | 2/5* | 0/5* | - | 2/5* |
+| core/eventbus/adapters/claude_requests.py | 10 | 6/10 | 0/10 | - | 6/10 |
+| core/eventbus/adapters/claude_rows.py | 10 | 8/10* | 0/10* | - | 8/10* |
+| core/eventbus/adapters/claude_transcript.py | 10 | 7/9 | 0/9 | - | 7/9 |
+| core/eventbus/adapters/claude_workflows.py | 10 | 9/9* | 0/9* | - | 9/9* |
+| core/eventbus/context_text.py | 10 | 10/10 | 0/10 | - | 10/10 |
+| core/eventbus/dispatcher.py | 10 | 7/10* | 0/10* | - | 7/10* |
+| core/eventbus/port.py | 8 | 6/8 | 0/8 | - | 6/8 |
+| core/eventbus/query.py | 2 | 2/2* | 0/2* | - | 2/2* |
+| core/eventbus/session_lookup.py | 10 | 10/10 | 0/10 | - | 10/10 |
+| core/eventbus/stop_firings.py | 10 | 9/10* | 0/10* | - | 9/10* |
+| core/eventbus/store.py | 10 | 7/10 | 0/10 | - | 7/10 |
+| core/eventbus/tail.py | 7 | 5/7* | 0/7* | - | 5/7* |
+| core/eventbus/transcript.py | 10 | 7/10 | 0/10 | - | 7/10 |
+| core/heal/apply.py | 10 | 7/10* | 6/10* | 0/2* | 7/10* |
+| core/heal/conformance.py | 10 | 6/10* | 0/10* | 0/2* | 6/10* |
+| core/heal/fixers.py | 10 | 6/10* | 0/10* | 0/2* | 6/10* |
+| core/heal/keyed.py | 10 | 1/10* | 1/10* | 0/2* | 1/10* |
+| core/heal/mechanical_fixers.py | 10 | 8/10* | 2/10* | 0/2* | 8/10* |
+| core/lint/client_checks.py | 10 | 6/10* | 0/10* | 0/2* | 6/10* |
+| core/lint/content_checker.py | 10 | 8/10* | 0/10* | 1/2* | 8/10* |
+| core/lint/content_queries.py | 10 | 7/9* | 0/9* | 2/2* | 7/9* |
+| core/lint/harness.py | 10 | 6/10* | 0/10* | 0/2* | 6/10* |
+| core/lint/harness_discovery.py | 10 | 7/10* | 0/10* | 0/2* | 7/10* |
+| core/lint/harness_quality.py | 10 | 9/10* | 0/10* | 0/2* | 9/10* |
+| core/lint/memory_checks.py | 10 | 9/9* | 0/9* | 0/2* | 9/9* |
+| core/lint/rule_runner.py | 10 | 5/10* | 3/10* | 1/2* | 5/10* |
+| core/lint/suppression.py | 10 | 9/10* | 0/10* | 1/2* | 9/10* |
+| core/mapper/daemon.py | 10 | 4/10* | 1/10* | 1/2* | 4/10* |
+| core/mapper/daemon_client.py | 10 | 6/10* | 0/10* | 0/2* | 6/10* |
+| core/mapper/daemon_server.py | 10 | 2/9* | 0/9* | 0/2* | 2/9* |
+| core/mapper/full_map_cache.py | 10 | 4/10* | 0/10* | 0/2* | 4/10* |
+| core/mapper/map_cache.py | 10 | 4/9* | 1/9* | 1/2* | 4/9* |
+| core/mapper/model_fetch.py | 10 | 6/10* | 0/10* | 0/2* | 6/10* |
+| core/mapper/model_manifest.py | 10 | 7/9* | 3/9* | 0/1* | 7/9* |
+| core/mapper/model_store.py | 10 | 5/10* | 0/10* | 0/2* | 5/10* |
+| core/mapper/models.py | 10 | 5/10* | 1/10* | 1/2* | 5/10* |
+| core/mapper/pipeline.py | 10 | 3/9* | 0/9* | 0/2* | 3/9* |
+| core/pipeline/assemble.py | 10 | 7/9* | 0/9* | 1/2* | 7/9* |
+| core/pipeline/check_one.py | 10 | 3/10* | 3/10* | 0/2* | 4/10* |
+| core/pipeline/mapping.py | 10 | 4/9* | 5/9* | 1/2* | 6/9* |
+| core/pipeline/named_targets.py | 10 | 6/10* | 2/10* | 1/2* | 6/10* |
+| core/pipeline/server_gate.py | 6 | 5/6* | 5/6* | 1/2* | 6/6* |
+| core/platform/adapters/api_client.py | 10 | 8/10* | 0/10* | 1/2* | 8/10* |
+| core/platform/adapters/key_check.py | 10 | 9/9* | 2/9* | 0/2* | 9/9* |
+| core/platform/adapters/payload.py | 10 | 8/10* | 0/10* | 0/2* | 8/10* |
+| core/platform/adapters/server_lint.py | 3 | 0/3* | 0/3* | 2/2* | 2/3* |
+| core/platform/adapters/sign_in.py | 10 | 9/10* | 0/10* | 2/2* | 9/10* |
+| core/platform/config/api_key.py | 10 | 9/9* | 0/9* | 2/2* | 9/9* |
+| core/platform/config/config.py | 10 | 7/10* | 3/10* | 1/2* | 7/10* |
+| core/platform/config/run_context.py | 10 | 8/10* | 6/10* | 0/2* | 8/10* |
+| core/platform/policy/exclusion.py | 10 | 7/9* | 1/9* | 0/2* | 7/9* |
+| core/platform/policy/levels.py | 10 | 7/10* | 0/10* | 0/2* | 7/10* |
+| core/platform/rules/registry.py | 10 | 5/10* | 0/10* | 1/2* | 5/10* |
+| core/platform/runtime/merger.py | 10 | 10/10* | 2/10* | 1/2* | 10/10* |
+| core/xray/artifacts.py | 10 | 2/10 | 0/10 | - | 2/10 |
+| core/xray/cost.py | 10 | 9/10* | 0/10* | - | 9/10* |
+| core/xray/derive.py | 10 | 6/10 | 0/10 | - | 6/10 |
+| core/xray/facts.py | 10 | 6/9* | 0/9* | - | 6/9* |
+| core/xray/funnel.py | 10 | 4/10 | 0/10 | - | 4/10 |
+| core/xray/graph/agents.py | 10 | 8/10* | 0/10* | - | 8/10* |
+| core/xray/graph/build.py | 10 | 5/9 | 0/9 | - | 5/9 |
+| core/xray/graph/builtin.py | 10 | 5/10* | 0/10* | - | 5/10* |
+| core/xray/graph/bursts.py | 10 | 8/9 | 0/9 | - | 8/9 |
+| core/xray/graph/compaction_files.py | 10 | 8/8* | 0/8* | - | 8/8* |
+| core/xray/graph/composition.py | 10 | 9/10 | 0/10 | - | 9/10 |
+| core/xray/graph/hook_sources.py | 10 | 9/10* | 0/10* | - | 9/10* |
+| core/xray/graph/in_context.py | 10 | 8/10 | 0/10 | - | 8/10 |
+| core/xray/graph/mcp_sources.py | 10 | 2/8* | 0/8* | - | 2/8* |
+| core/xray/graph/port.py | 5 | 4/4 | 0/4 | - | 4/4 |
+| core/xray/graph/shapes.py | 10 | 4/8* | 0/8* | - | 4/8* |
+| core/xray/graph/sources.py | 10 | 4/10 | 0/10 | - | 4/10 |
+| core/xray/graph/spine.py | 10 | 5/10* | 0/10* | - | 5/10* |
+| core/xray/graph/workflows.py | 10 | 4/9 | 0/9 | - | 4/9 |
+| core/xray/pages.py | 10 | 8/10* | 0/10* | - | 8/10* |
+| core/xray/session.py | 10 | 3/10 | 0/10 | - | 3/10 |
+| core/xray/sessions.py | 10 | 9/10* | 0/10* | - | 9/10* |
+| core/xray/tally.py | 3 | 3/3 | 0/3 | - | 3/3 |
+| core/xray/vocabulary.py | 10 | 3/10* | 0/10* | - | 3/10* |
+| formatters/github.py | 10 | 8/10* | 2/10* | 1/2* | 8/10* |
+| formatters/json.py | 10 | 7/9* | 0/9* | 0/2* | 7/9* |
+| formatters/listed_reasons.py | 1 | 1/1* | 0/1* | 0/1* | 1/1* |
+| formatters/mcp.py | 10 | 8/10* | 2/10* | 0/2* | 8/10* |
+| formatters/mcp_view.py | 10 | 9/10* | 1/10* | 0/2* | 9/10* |
+| formatters/text/display.py | 10 | 5/9* | 1/9* | 0/1* | 5/9* |
+| formatters/text/not_evaluated.py | 10 | 9/10* | 2/10* | 1/2* | 9/10* |
+| formatters/text/notices.py | 10 | 7/10* | 0/10* | 0/2* | 7/10* |
+| formatters/text/rules.py | 10 | 5/10* | 0/10* | 0/2* | 5/10* |
+| formatters/text/score.py | 7 | 6/7* | 0/7* | 0/2* | 6/7* |
+| formatters/text/scorecard.py | 10 | 8/9* | 2/9* | 1/2* | 8/9* |
+| interfaces/cli/check_command.py | 10 | 4/10* | 3/10* | 1/2* | 4/10* |
+| interfaces/cli/check_flow.py | 10 | 5/10* | 2/10* | 0/2* | 6/10* |
+| interfaces/cli/check_notices.py | 10 | 2/10* | 1/10* | 0/2* | 3/10* |
+| interfaces/cli/check_orchestration.py | 10 | 8/10* | 1/10* | 1/2* | 8/10* |
+| interfaces/cli/check_pipeline.py | 10 | 2/9* | 1/9* | 1/2* | 2/9* |
+| interfaces/cli/check_support.py | 10 | 7/10* | 2/10* | 0/2* | 7/10* |
+| interfaces/cli/heal.py | 10 | 5/10* | 3/10* | 0/2* | 5/10* |
+| interfaces/cli/output_formats.py | 2 | 0/2* | 0/2* | 0/2* | 0/2* |
+| interfaces/cli/xray_server.py | 10 | 8/10* | 0/10* | 0/2* | 8/10* |
+| interfaces/mcp/server.py | 10 | 3/9* | 3/9* | 0/2* | 4/9* |
+| interfaces/mcp/tools.py | 10 | 6/8* | 3/8* | 0/2* | 6/8* |
+| interfaces/mcp/validate_state.py | 2 | 1/2* | 1/2* | 0/2* | 1/2* |
+| interfaces/mcp/validate_targets.py | 10 | 7/10* | 5/10* | 2/2* | 7/10* |
+
+`*` marks a rate measured without the bundled model: model-needing tests skip, so it is a lower bound.
+
+## Survivors
+
+- core/classify/generic_type.py (integration)
+  - L146 force-branch: `edge.verb != "imported"` -> `False` (capped)
+  - L147 delete-call: `links.setdefault(edge.target, []).append(edge)` -> `pass`
+  - L172 delete-call: `loading.setdefault(edge.target, []).append(edge)` -> `pass`
+  - L173 force-branch: `edge.target not in loaded` -> `False`
+- core/classify/link_walker.py (all tiers)
+  - L74 force-branch: `depth >= MAX_LINK_DEPTH` -> `False` (capped)
+  - L98 delete-call: `logger.debug("link_walker: cannot read %s: %s", file_path, exc)` -> `pass`
+  - L109 force-branch: `resolved is not None` -> `True` (capped)
+  - L117 swap: `or` -> `and` (capped)
+- core/classify/link_walker.py (behave)
+  - L33 swap: `and` -> `or` (capped)
+- core/classify/link_walker.py (integration)
+  - L33 swap: `and` -> `or` (capped)
+  - L74 force-branch: `depth >= MAX_LINK_DEPTH` -> `False` (capped)
+  - L98 delete-call: `logger.debug("link_walker: cannot read %s: %s", file_path, exc)` -> `pass`
+  - L109 force-branch: `resolved is not None` -> `True` (capped)
+  - L117 swap: `or` -> `and` (capped)
+- core/classify/link_walker.py (unit)
+  - L74 force-branch: `depth >= MAX_LINK_DEPTH` -> `False` (capped)
+  - L98 delete-call: `logger.debug("link_walker: cannot read %s: %s", file_path, exc)` -> `pass`
+  - L109 force-branch: `resolved is not None` -> `True` (capped)
+  - L117 swap: `or` -> `and` (capped)
+- core/discovery/agent_config.py (all tiers)
+  - L23 swap: `False` -> `True` (capped)
+  - L52 force-branch: `scope_name == plugin_roots.PLUGIN_SCOPE` -> `False` (capped)
+- core/discovery/agent_config.py (behave)
+  - L23 swap: `False` -> `True` (capped)
+- core/discovery/agent_config.py (integration)
+  - L23 swap: `False` -> `True` (capped)
+  - L34 force-branch: `patterns` -> `False` (capped)
+  - L52 force-branch: `scope_name == plugin_roots.PLUGIN_SCOPE` -> `False` (capped)
+- core/discovery/agent_config.py (unit)
+  - L23 swap: `False` -> `True` (capped)
+  - L52 force-branch: `scope_name == plugin_roots.PLUGIN_SCOPE` -> `False` (capped)
+- core/discovery/agent_discovery.py (all tiers)
+  - L48 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L74 swap: `True` -> `False` (capped)
+  - L151 early-return: `` -> `return` (capped)
+  - L235 force-branch: `nested` -> `False` (capped)
+  - L303 delete-call: `found.extend(
+                _run_descendant_recursive(run, target, pattern, ne` -> `pass` (capped)
+  - L356 force-branch: `base.is_dir()` -> `True`
+- core/discovery/agent_discovery.py (behave)
+  - L48 force-branch: `TYPE_CHECKING` -> `False` (capped)
+- core/discovery/agent_discovery.py (integration)
+  - L48 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L74 swap: `True` -> `False` (capped)
+  - L151 early-return: `` -> `return` (capped)
+  - L235 force-branch: `nested` -> `False` (capped)
+  - L292 swap: `and` -> `or` (capped)
+  - L303 delete-call: `found.extend(
+                _run_descendant_recursive(run, target, pattern, ne` -> `pass` (capped)
+  - L356 force-branch: `base.is_dir()` -> `True`
+- core/discovery/agent_discovery.py (unit)
+  - L48 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L74 swap: `True` -> `False` (capped)
+  - L151 early-return: `` -> `return` (capped)
+  - L235 force-branch: `nested` -> `False` (capped)
+  - L303 delete-call: `found.extend(
+                _run_descendant_recursive(run, target, pattern, ne` -> `pass` (capped)
+  - L356 force-branch: `base.is_dir()` -> `True`
+- core/discovery/agent_surfaces.py (all tiers)
+  - L16 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L32 swap: `or` -> `and` (capped)
+  - L38 delete-call: `literal.add(pattern)` -> `pass` (capped)
+  - L57 swap: `is` -> `is not` (capped)
+  - L88 force-branch: `not isinstance(ft, dict) or ft.get("scope") != "path_scoped"` -> `False` (capped)
+  - L96 delete-call: `dir_segs.append(seg)` -> `pass` (capped)
+- core/discovery/agent_surfaces.py (behave)
+  - L16 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L30 early-return: `` -> `return` (capped)
+- core/discovery/agent_surfaces.py (integration)
+  - L16 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L32 swap: `or` -> `and` (capped)
+  - L38 delete-call: `literal.add(pattern)` -> `pass` (capped)
+  - L57 force-branch: `not isinstance(spec, dict) or not (ft_name == "main" or spec.get("deprecated") i` -> `True` (capped)
+  - L57 swap: `is` -> `is not` (capped)
+  - L88 force-branch: `not isinstance(ft, dict) or ft.get("scope") != "path_scoped"` -> `False` (capped)
+  - L96 delete-call: `dir_segs.append(seg)` -> `pass` (capped)
+- core/discovery/agent_surfaces.py (unit)
+  - L16 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L32 swap: `or` -> `and` (capped)
+  - L38 delete-call: `literal.add(pattern)` -> `pass` (capped)
+  - L57 swap: `is` -> `is not` (capped)
+  - L88 force-branch: `not isinstance(ft, dict) or ft.get("scope") != "path_scoped"` -> `False` (capped)
+  - L96 delete-call: `dir_segs.append(seg)` -> `pass` (capped)
+- core/discovery/agents.py (all tiers)
+  - L34 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L41 swap: `or` -> `and` (capped)
+  - L159 force-branch: `cached is not None` -> `False` (capped)
+  - L342 force-branch: `not parts or not (parts[0].startswith(".") and len(parts[0]) > 1)` -> `False` (capped)
+- core/discovery/agents.py (behave)
+  - L34 force-branch: `TYPE_CHECKING` -> `False` (capped)
+- core/discovery/agents.py (integration)
+  - L34 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L41 swap: `or` -> `and` (capped)
+  - L159 force-branch: `cached is not None` -> `False` (capped)
+  - L271 early-return: `` -> `return`
+  - L316 swap: `or` -> `and` (capped)
+  - L342 force-branch: `not parts or not (parts[0].startswith(".") and len(parts[0]) > 1)` -> `False` (capped)
+  - L410 delete-call: `claimants.setdefault(f, []).append(detected.agent_type.id)` -> `pass` (capped)
+  - L449 early-return: `` -> `return` (capped)
+- core/discovery/agents.py (unit)
+  - L34 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L41 swap: `or` -> `and` (capped)
+  - L159 force-branch: `cached is not None` -> `False` (capped)
+  - L342 force-branch: `not parts or not (parts[0].startswith(".") and len(parts[0]) > 1)` -> `False` (capped)
+- core/discovery/exclusions.py (all tiers)
+  - L23 early-return: `` -> `return` (capped)
+  - L24 swap: `==` -> `!=` (capped)
+  - L52 early-return: `` -> `return` (capped)
+  - L53 force-branch: `path.is_relative_to(root)` -> `False` (capped)
+  - L76 force-branch: `not exclusions.dirs and not exclusions.files` -> `False` (capped)
+- core/discovery/exclusions.py (behave)
+  - L23 early-return: `` -> `return` (capped)
+  - L24 swap: `==` -> `!=` (capped)
+- core/discovery/exclusions.py (integration)
+  - L23 early-return: `` -> `return` (capped)
+  - L24 swap: `==` -> `!=` (capped)
+  - L52 early-return: `` -> `return` (capped)
+  - L53 force-branch: `path.is_relative_to(root)` -> `False` (capped)
+  - L66 swap: `False` -> `True`
+  - L76 force-branch: `not exclusions.dirs and not exclusions.files` -> `False` (capped)
+  - L157 delete-call: `tests.extend(
+            (ExclusionHit(setting, value, label), _setting_test(ru` -> `pass` (capped)
+- core/discovery/exclusions.py (unit)
+  - L23 early-return: `` -> `return` (capped)
+  - L24 swap: `==` -> `!=` (capped)
+  - L52 early-return: `` -> `return` (capped)
+  - L53 force-branch: `path.is_relative_to(root)` -> `False` (capped)
+  - L76 force-branch: `not exclusions.dirs and not exclusions.files` -> `False` (capped)
+- core/discovery/features.py (all tiers)
+  - L49 swap: `or` -> `and` (capped)
+  - L50 force-branch: `_agent_declares_path_scoped(load_config_file_types(run.rules().file_type_documen` -> `False` (capped)
+  - L237 force-branch: `spec is None` -> `False` (capped)
+  - L266 swap: `False` -> `True` (capped)
+- core/discovery/features.py (behave)
+  - L48 early-return: `` -> `return` (capped)
+  - L49 swap: `or` -> `and` (capped)
+- core/discovery/features.py (integration)
+  - L48 early-return: `` -> `return` (capped)
+  - L49 swap: `or` -> `and` (capped)
+  - L50 force-branch: `_agent_declares_path_scoped(load_config_file_types(run.rules().file_type_documen` -> `False` (capped)
+  - L130 swap: `and` -> `or` (capped)
+  - L147 early-return: `` -> `return` (capped)
+  - L219 delete-call: `seen.add(match)` -> `pass` (capped)
+  - L235 early-return: `` -> `return` (capped)
+  - L237 force-branch: `spec is None` -> `False` (capped)
+  - ... and 2 more
+- core/discovery/features.py (unit)
+  - L49 swap: `or` -> `and` (capped)
+  - L50 force-branch: `_agent_declares_path_scoped(load_config_file_types(run.rules().file_type_documen` -> `False` (capped)
+  - L237 force-branch: `spec is None` -> `False` (capped)
+  - L266 swap: `False` -> `True` (capped)
+- core/discovery/surface_config.py (all tiers)
+  - L14 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L28 swap: `or` -> `and` (capped)
+  - L68 swap: `is` -> `is not` (capped)
+  - L77 delete-call: `extra.extend(str(p) for p in include)` -> `pass` (capped)
+  - L79 force-branch: `file_type_name in _FALLBACK_FILE_TYPES` -> `False` (capped)
+  - L80 delete-call: `extra.extend(f"**/{name}" for name in _fallback_names(project_config, agent_id))` -> `pass` (capped)
+  - L91 early-return: `` -> `return` (capped)
+- core/discovery/surface_config.py (behave)
+  - L14 force-branch: `TYPE_CHECKING` -> `False` (capped)
+- core/discovery/surface_config.py (integration)
+  - L14 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L28 swap: `or` -> `and` (capped)
+  - L53 force-branch: `not names` -> `True` (capped)
+  - L68 swap: `is` -> `is not` (capped)
+  - L77 delete-call: `extra.extend(str(p) for p in include)` -> `pass` (capped)
+  - L79 force-branch: `file_type_name in _FALLBACK_FILE_TYPES` -> `False` (capped)
+  - L80 delete-call: `extra.extend(f"**/{name}" for name in _fallback_names(project_config, agent_id))` -> `pass` (capped)
+  - L91 early-return: `` -> `return` (capped)
+- core/discovery/surface_config.py (unit)
+  - L14 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L28 swap: `or` -> `and` (capped)
+  - L68 swap: `is` -> `is not` (capped)
+  - L77 delete-call: `extra.extend(str(p) for p in include)` -> `pass` (capped)
+  - L79 force-branch: `file_type_name in _FALLBACK_FILE_TYPES` -> `False` (capped)
+  - L80 delete-call: `extra.extend(f"**/{name}" for name in _fallback_names(project_config, agent_id))` -> `pass` (capped)
+  - L91 early-return: `` -> `return` (capped)
+- core/discovery/walk.py (all tiers)
+  - L49 swap: `False` -> `True` (capped)
+  - L82 delete-call: `candidates.append(safe_resolve(f))` -> `pass` (capped)
+  - L171 swap: `True` -> `False` (capped)
+  - L315 delete-call: `prefix.append(segment)` -> `pass` (capped)
+  - L365 force-branch: `literal.is_file()` -> `False` (capped)
+- core/discovery/walk.py (behave)
+  - L49 swap: `False` -> `True` (capped)
+- core/discovery/walk.py (integration)
+  - L49 swap: `False` -> `True` (capped)
+  - L82 delete-call: `candidates.append(safe_resolve(f))` -> `pass` (capped)
+  - L83 force-branch: `tgt.is_file()` -> `False` (capped)
+  - L171 swap: `True` -> `False` (capped)
+  - L315 delete-call: `prefix.append(segment)` -> `pass` (capped)
+  - L365 force-branch: `literal.is_file()` -> `False` (capped)
+- core/discovery/walk.py (unit)
+  - L49 swap: `False` -> `True` (capped)
+  - L82 delete-call: `candidates.append(safe_resolve(f))` -> `pass` (capped)
+  - L171 swap: `True` -> `False` (capped)
+  - L315 delete-call: `prefix.append(segment)` -> `pass` (capped)
+  - L355 swap: `==` -> `!=` (capped)
+  - L365 force-branch: `literal.is_file()` -> `False` (capped)
+- core/eventbus/adapters/claude.py (all tiers)
+  - L47 force-branch: `kind is None` -> `False` (capped)
+- core/eventbus/adapters/claude.py (integration)
+  - L45 early-return: `` -> `return` (capped)
+  - L47 force-branch: `kind is None` -> `False` (capped)
+  - L47 force-branch: `kind is None` -> `True` (capped)
+  - L47 swap: `is` -> `is not` (capped)
+  - L50 force-branch: `session_id is None` -> `False` (capped)
+  - L50 force-branch: `session_id is None` -> `True` (capped)
+  - L50 swap: `is` -> `is not` (capped)
+  - L54 swap: `or` -> `and` (capped)
+  - ... and 2 more
+- core/eventbus/adapters/claude.py (unit)
+  - L47 force-branch: `kind is None` -> `False` (capped)
+- core/eventbus/adapters/claude_calls.py (all tiers)
+  - L32 force-branch: `not isinstance(content, list)` -> `False` (capped)
+  - L93 force-branch: `texts is None` -> `False`
+  - L150 force-branch: `isinstance(value, str)` -> `True` (capped)
+- core/eventbus/adapters/claude_calls.py (integration)
+  - L31 early-return: `` -> `return` (capped)
+  - L32 force-branch: `not isinstance(content, list)` -> `False` (capped)
+  - L34 swap: `==` -> `!=` (capped)
+  - L68 early-return: `` -> `return`
+  - L83 swap: `==` -> `!=`
+  - L93 force-branch: `texts is None` -> `False`
+  - L102 early-return: `` -> `return`
+  - L137 swap: `or` -> `and` (capped)
+  - ... and 2 more
+- core/eventbus/adapters/claude_calls.py (unit)
+  - L32 force-branch: `not isinstance(content, list)` -> `False` (capped)
+  - L93 force-branch: `texts is None` -> `False`
+  - L150 force-branch: `isinstance(value, str)` -> `True` (capped)
+- core/eventbus/adapters/claude_harness.py (all tiers)
+  - L30 swap: `False` -> `True`
+  - L69 swap: `True` -> `False` (capped)
+  - L92 force-branch: `not isinstance(entries, list)` -> `False`
+  - L147 force-branch: `kind == "session_context"` -> `False` (capped)
+- core/eventbus/adapters/claude_harness.py (integration)
+  - L30 swap: `False` -> `True`
+  - L47 early-return: `` -> `return` (capped)
+  - L49 force-branch: `spec.count_is_number` -> `False` (capped)
+  - L69 swap: `True` -> `False` (capped)
+  - L92 force-branch: `not isinstance(entries, list)` -> `False`
+  - L103 delete-call: `names.append(name)` -> `pass`
+  - L108 early-return: `` -> `return` (capped)
+  - L147 force-branch: `kind == "session_context"` -> `False` (capped)
+  - ... and 2 more
+- core/eventbus/adapters/claude_harness.py (unit)
+  - L30 swap: `False` -> `True`
+  - L69 swap: `True` -> `False` (capped)
+  - L92 force-branch: `not isinstance(entries, list)` -> `False`
+  - L147 force-branch: `kind == "session_context"` -> `False` (capped)
+- core/eventbus/adapters/claude_hooks.py (all tiers)
+  - L25 force-branch: `items is None` -> `False` (capped)
+  - L54 early-return: `` -> `return` (capped)
+  - L93 force-branch: `kind == "hook_blocking_error"` -> `False`
+- core/eventbus/adapters/claude_hooks.py (integration)
+  - L24 early-return: `` -> `return` (capped)
+  - L25 force-branch: `items is None` -> `False` (capped)
+  - L25 swap: `is` -> `is not` (capped)
+  - L42 swap: `or` -> `and` (capped)
+  - L44 force-branch: `not isinstance(content, str)` -> `True` (capped)
+  - L54 early-return: `` -> `return` (capped)
+  - L69 swap: `or` -> `and` (capped)
+  - L91 early-return: `` -> `return`
+  - ... and 2 more
+- core/eventbus/adapters/claude_hooks.py (unit)
+  - L25 force-branch: `items is None` -> `False` (capped)
+  - L54 early-return: `` -> `return` (capped)
+  - L93 force-branch: `kind == "hook_blocking_error"` -> `False`
+- core/eventbus/adapters/claude_images.py (all tiers)
+  - L54 force-branch: `fits(width, height)` -> `False` (capped)
+  - L102 force-branch: `len(data) < 25 or data[:4] != b"RIFF" or data[8:12] != b"WEBP"` -> `False`
+  - L102 swap: `or` -> `and`
+- core/eventbus/adapters/claude_images.py (integration)
+  - L40 early-return: `` -> `return` (capped)
+  - L49 swap: `<=` -> `<` (capped)
+  - L54 force-branch: `fits(width, height)` -> `False` (capped)
+  - L71 early-return: `` -> `return` (capped)
+  - L90 early-return: `` -> `return`
+  - L102 force-branch: `len(data) < 25 or data[:4] != b"RIFF" or data[8:12] != b"WEBP"` -> `False`
+  - L102 swap: `or` -> `and`
+  - L116 early-return: `` -> `return`
+  - ... and 2 more
+- core/eventbus/adapters/claude_images.py (unit)
+  - L54 force-branch: `fits(width, height)` -> `False` (capped)
+  - L102 force-branch: `len(data) < 25 or data[:4] != b"RIFF" or data[8:12] != b"WEBP"` -> `False`
+  - L102 swap: `or` -> `and`
+- core/eventbus/adapters/claude_launch.py (all tiers)
+  - L22 swap: `is` -> `is not` (capped)
+  - L22 swap: `True` -> `False` (capped)
+  - L23 swap: `==` -> `!=` (capped)
+- core/eventbus/adapters/claude_launch.py (integration)
+  - L16 early-return: `` -> `return` (capped)
+  - L21 swap: `is` -> `is not` (capped)
+  - L22 swap: `is` -> `is not` (capped)
+  - L22 swap: `True` -> `False` (capped)
+  - L23 swap: `==` -> `!=` (capped)
+- core/eventbus/adapters/claude_launch.py (unit)
+  - L22 swap: `is` -> `is not` (capped)
+  - L22 swap: `True` -> `False` (capped)
+  - L23 swap: `==` -> `!=` (capped)
+- core/eventbus/adapters/claude_requests.py (all tiers)
+  - L59 swap: `False` -> `True` (capped)
+  - L76 force-branch: `role == "assistant"` -> `False` (capped)
+  - L231 force-branch: `chain.texts is not None` -> `True` (capped)
+  - L235 delete-call: `closed.update(_MERGE_CLOSE)` -> `pass` (capped)
+- core/eventbus/adapters/claude_requests.py (integration)
+  - L59 early-return: `` -> `return` (capped)
+  - L59 swap: `False` -> `True` (capped)
+  - L76 force-branch: `role == "assistant"` -> `False` (capped)
+  - L152 early-return: `` -> `return`
+  - L164 swap: `and` -> `or`
+  - L165 delete-call: `found.append(("notes", text))` -> `pass`
+  - L231 force-branch: `chain.texts is not None` -> `True` (capped)
+  - L235 delete-call: `closed.update(_MERGE_CLOSE)` -> `pass` (capped)
+  - ... and 2 more
+- core/eventbus/adapters/claude_requests.py (unit)
+  - L59 swap: `False` -> `True` (capped)
+  - L76 force-branch: `role == "assistant"` -> `False` (capped)
+  - L231 force-branch: `chain.texts is not None` -> `True` (capped)
+  - L235 delete-call: `closed.update(_MERGE_CLOSE)` -> `pass` (capped)
+- core/eventbus/adapters/claude_rows.py (all tiers)
+  - L27 force-branch: `not _is_compact_summary(row)` -> `False`
+  - L45 swap: `or` -> `and` (capped)
+- core/eventbus/adapters/claude_rows.py (integration)
+  - L22 early-return: `` -> `return`
+  - L22 swap: `==` -> `!=`
+  - L27 force-branch: `not _is_compact_summary(row)` -> `False`
+  - L35 early-return: `` -> `return`
+  - L45 swap: `or` -> `and` (capped)
+  - L55 force-branch: `not items` -> `True` (capped)
+  - L69 early-return: `` -> `return` (capped)
+  - L85 early-return: `` -> `return`
+  - ... and 2 more
+- core/eventbus/adapters/claude_rows.py (unit)
+  - L27 force-branch: `not _is_compact_summary(row)` -> `False`
+  - L45 swap: `or` -> `and` (capped)
+- core/eventbus/adapters/claude_transcript.py (all tiers)
+  - L401 force-branch: `not isinstance(name, str) or not name` -> `False` (capped)
+  - L401 swap: `or` -> `and` (capped)
+- core/eventbus/adapters/claude_transcript.py (integration)
+  - L195 early-return: `` -> `return` (capped)
+  - L196 force-branch: `requests is not None` -> `False` (capped)
+  - L277 early-return: `` -> `return`
+  - L303 force-branch: `row.get("type") != "user" or row.get("isMeta") is True` -> `True`
+  - L306 swap: `and` -> `or`
+  - L357 early-return: `` -> `return` (capped)
+  - L401 force-branch: `not isinstance(name, str) or not name` -> `False` (capped)
+  - L401 swap: `or` -> `and` (capped)
+  - ... and 1 more
+- core/eventbus/adapters/claude_transcript.py (unit)
+  - L401 force-branch: `not isinstance(name, str) or not name` -> `False` (capped)
+  - L401 swap: `or` -> `and` (capped)
+- core/eventbus/adapters/claude_workflows.py (integration)
+  - L27 early-return: `` -> `return` (capped)
+  - L28 force-branch: `value is None` -> `False` (capped)
+  - L28 swap: `is` -> `is not` (capped)
+  - L54 early-return: `` -> `return` (capped)
+  - L54 force-branch: `row.get("type") != "result"` -> `False` (capped)
+  - L77 delete-call: `found.setdefault(*pair)` -> `pass` (capped)
+  - L88 early-return: `` -> `return` (capped)
+  - L100 force-branch: `_required(record, "runId", str) != run_id` -> `True` (capped)
+  - ... and 1 more
+- core/eventbus/context_text.py (integration)
+  - L30 early-return: `` -> `return`
+  - L33 delete-call: `self.take(pieces)` -> `pass`
+  - L38 force-branch: `name is None` -> `False`
+  - L38 swap: `is` -> `is not`
+  - L45 delete-call: `self.slot.add(entry)` -> `pass`
+  - L50 early-return: `` -> `return`
+  - L75 early-return: `` -> `return`
+  - L91 swap: `is` -> `is not`
+  - ... and 2 more
+- core/eventbus/dispatcher.py (all tiers)
+  - L19 delete-call: `register(ClaudeAdapter())` -> `pass`
+  - L36 swap: `True` -> `False`
+  - L48 delete-call: `logger.debug("event subscriber failed", exc_info=True)` -> `pass`
+- core/eventbus/dispatcher.py (integration)
+  - L19 delete-call: `register(ClaudeAdapter())` -> `pass`
+  - L33 early-return: `` -> `return` (capped)
+  - L36 swap: `True` -> `False`
+  - L40 early-return: `` -> `return` (capped)
+  - L41 delete-call: `store.append(log_folder, record)` -> `pass` (capped)
+  - L48 delete-call: `logger.debug("event subscriber failed", exc_info=True)` -> `pass`
+  - L58 early-return: `` -> `return` (capped)
+  - L64 force-branch: `adapter is None` -> `False` (capped)
+  - ... and 2 more
+- core/eventbus/dispatcher.py (unit)
+  - L19 delete-call: `register(ClaudeAdapter())` -> `pass`
+  - L36 swap: `True` -> `False`
+  - L48 delete-call: `logger.debug("event subscriber failed", exc_info=True)` -> `pass`
+- core/eventbus/port.py (all tiers)
+  - L22 delete-call: `super().__init__(reason)` -> `pass` (capped)
+  - L172 early-return: `` -> `return`
+- core/eventbus/port.py (integration)
+  - L22 delete-call: `super().__init__(reason)` -> `pass` (capped)
+  - L22 early-return: `` -> `return` (capped)
+  - L162 early-return: `` -> `return`
+  - L167 early-return: `` -> `return` (capped)
+  - L172 early-return: `` -> `return`
+  - L177 early-return: `` -> `return` (capped)
+  - L182 delete-call: `SUBSCRIBERS.append(subscriber)` -> `pass`
+  - L182 early-return: `` -> `return`
+- core/eventbus/port.py (unit)
+  - L22 delete-call: `super().__init__(reason)` -> `pass` (capped)
+  - L172 early-return: `` -> `return`
+- core/eventbus/query.py (integration)
+  - L20 early-return: `` -> `return` (capped)
+  - L24 delete-call: `records.append(EventRecord.from_json(as_object(json.loads(line))))` -> `pass` (capped)
+- core/eventbus/session_lookup.py (integration)
+  - L17 early-return: `` -> `return` (capped)
+  - L23 early-return: `` -> `return`
+  - L23 force-branch: `not session_id or UNSAFE_ID_CHARS.search(session_id)` -> `False`
+  - L23 force-branch: `not session_id or UNSAFE_ID_CHARS.search(session_id)` -> `True`
+  - L23 swap: `or` -> `and`
+  - L32 early-return: `` -> `return` (capped)
+  - L32 force-branch: `not session_id or UNSAFE_ID_CHARS.search(session_id)` -> `False` (capped)
+  - L32 swap: `or` -> `and` (capped)
+  - ... and 2 more
+- core/eventbus/stop_firings.py (all tiers)
+  - L23 delete-call: `pending.remove(record.hook.command)` -> `pass`
+- core/eventbus/stop_firings.py (integration)
+  - L14 early-return: `` -> `return` (capped)
+  - L14 swap: `==` -> `!=` (capped)
+  - L14 swap: `==` -> `!=` (capped)
+  - L16 swap: `==` -> `!=` (capped)
+  - L16 swap: `is` -> `is not` (capped)
+  - L17 force-branch: `not summary` -> `False` (capped)
+  - L17 force-branch: `not summary` -> `True` (capped)
+  - L22 force-branch: `record.hook in summary and record.hook is not None and record.hook.command in pe` -> `False`
+  - ... and 2 more
+- core/eventbus/stop_firings.py (unit)
+  - L23 delete-call: `pending.remove(record.hook.command)` -> `pass`
+- core/eventbus/store.py (all tiers)
+  - L28 swap: `or` -> `and` (capped)
+  - L39 delete-call: `os.close(fd)` -> `pass` (capped)
+  - L51 swap: `True` -> `False` (capped)
+- core/eventbus/store.py (integration)
+  - L28 early-return: `` -> `return` (capped)
+  - L28 swap: `or` -> `and` (capped)
+  - L33 delete-call: `log_folder.mkdir(mode=0o700, parents=True, exist_ok=True)` -> `pass` (capped)
+  - L33 early-return: `` -> `return` (capped)
+  - L33 swap: `True` -> `False` (capped)
+  - L39 delete-call: `os.close(fd)` -> `pass` (capped)
+  - L50 early-return: `` -> `return` (capped)
+  - L51 swap: `True` -> `False` (capped)
+  - ... and 2 more
+- core/eventbus/store.py (unit)
+  - L28 swap: `or` -> `and` (capped)
+  - L39 delete-call: `os.close(fd)` -> `pass` (capped)
+  - L51 swap: `True` -> `False` (capped)
+- core/eventbus/tail.py (all tiers)
+  - L14 force-branch: `offset < 0` -> `False` (capped)
+  - L23 force-branch: `end < 0` -> `False` (capped)
+- core/eventbus/tail.py (integration)
+  - L14 early-return: `` -> `return` (capped)
+  - L14 force-branch: `offset < 0` -> `False` (capped)
+  - L14 force-branch: `offset < 0` -> `True` (capped)
+  - L18 delete-call: `handle.seek(offset)` -> `pass` (capped)
+  - L19 swap: `is` -> `is not` (capped)
+  - L23 force-branch: `end < 0` -> `False` (capped)
+  - L23 force-branch: `end < 0` -> `True` (capped)
+- core/eventbus/tail.py (unit)
+  - L14 force-branch: `offset < 0` -> `False` (capped)
+  - L23 force-branch: `end < 0` -> `False` (capped)
+- core/eventbus/transcript.py (all tiers)
+  - L35 force-branch: `TYPE_CHECKING` -> `False`
+  - L47 delete-call: `register_transcript(ClaudeTranscriptAdapter())` -> `pass`
+  - L463 delete-call: `records.append(run)` -> `pass` (capped)
+- core/eventbus/transcript.py (integration)
+  - L35 force-branch: `TYPE_CHECKING` -> `False`
+  - L47 delete-call: `register_transcript(ClaudeTranscriptAdapter())` -> `pass`
+  - L52 early-return: `` -> `return` (capped)
+  - L53 swap: `is` -> `is not` (capped)
+  - L234 force-branch: `source == "handback" and _workflow_of(path) is not None` -> `False`
+  - L287 early-return: `` -> `return` (capped)
+  - L295 delete-call: `spans.append(SummarySpan(found[0], len(found[1]), start, stop))` -> `pass`
+  - L309 swap: `!=` -> `==`
+  - ... and 2 more
+- core/eventbus/transcript.py (unit)
+  - L35 force-branch: `TYPE_CHECKING` -> `False`
+  - L47 delete-call: `register_transcript(ClaudeTranscriptAdapter())` -> `pass`
+  - L463 delete-call: `records.append(run)` -> `pass` (capped)
+- core/heal/apply.py (all tiers)
+  - L87 force-branch: `allowed is not None and heal_exclude` -> `True` (capped)
+  - L87 swap: `and` -> `or` (capped)
+  - L239 force-branch: `isinstance(checked, Refusal)` -> `False`
+- core/heal/apply.py (behave)
+  - L45 early-return: `` -> `return` (capped)
+  - L45 swap: `and` -> `or` (capped)
+- core/heal/apply.py (integration)
+  - L87 force-branch: `allowed is not None and heal_exclude` -> `True` (capped)
+  - L87 swap: `and` -> `or` (capped)
+  - L239 force-branch: `isinstance(checked, Refusal)` -> `False`
+  - L242 swap: `is` -> `is not`
+- core/heal/apply.py (unit)
+  - L87 force-branch: `allowed is not None and heal_exclude` -> `True` (capped)
+  - L87 swap: `and` -> `or` (capped)
+  - L239 force-branch: `isinstance(checked, Refusal)` -> `False`
+- core/heal/conformance.py (all tiers)
+  - L18 force-branch: `slot.bound == "line"` -> `False`
+  - L18 swap: `==` -> `!=`
+  - L63 early-return: `` -> `return`
+  - L180 force-branch: `anchor is None or anchor not in mapped` -> `False`
+- core/heal/conformance.py (behave)
+  - L18 early-return: `` -> `return`
+  - L18 force-branch: `slot.bound == "line"` -> `False`
+- core/heal/conformance.py (integration)
+  - L18 early-return: `` -> `return`
+  - L18 force-branch: `slot.bound == "line"` -> `False`
+  - L18 swap: `==` -> `!=`
+  - L63 early-return: `` -> `return`
+  - L115 swap: `and` -> `or` (capped)
+  - L123 early-return: `` -> `return`
+  - L140 delete-call: `out.extend(_check_file(plan, file, old_raw, new, new_atoms_by_file.get(file, ())` -> `pass` (capped)
+  - L153 delete-call: `out.extend(_check_edit(e, file, where=where, mapped=mapped, new=new, atoms=atoms` -> `pass` (capped)
+  - ... and 2 more
+- core/heal/conformance.py (unit)
+  - L18 force-branch: `slot.bound == "line"` -> `False`
+  - L18 swap: `==` -> `!=`
+  - L63 early-return: `` -> `return`
+  - L180 force-branch: `anchor is None or anchor not in mapped` -> `False`
+- core/heal/fixers.py (all tiers)
+  - L44 force-branch: `not classified_files or not rules` -> `False`
+  - L44 swap: `or` -> `and`
+  - L67 force-branch: `isinstance(match_type, list)` -> `True`
+  - L69 swap: `or` -> `and`
+- core/heal/fixers.py (behave)
+  - L44 early-return: `` -> `return`
+  - L44 force-branch: `not classified_files or not rules` -> `False`
+- core/heal/fixers.py (integration)
+  - L44 early-return: `` -> `return`
+  - L44 force-branch: `not classified_files or not rules` -> `False`
+  - L44 swap: `or` -> `and`
+  - L51 swap: `!=` -> `==`
+  - L54 force-branch: `is_under(cf.path, scan_root)` -> `False`
+  - L67 force-branch: `isinstance(match_type, list)` -> `True`
+  - L69 swap: `or` -> `and`
+  - L108 early-return: `` -> `return`
+  - ... and 2 more
+- core/heal/fixers.py (unit)
+  - L44 force-branch: `not classified_files or not rules` -> `False`
+  - L44 swap: `or` -> `and`
+  - L67 force-branch: `isinstance(match_type, list)` -> `True`
+  - L69 swap: `or` -> `and`
+- core/heal/keyed.py (all tiers)
+  - L43 delete-call: `out.add(str(p.relative_to(target)))` -> `pass` (capped)
+  - L52 force-branch: `not isinstance(name, str)` -> `False` (capped)
+  - L54 swap: `or` -> `and` (capped)
+  - L105 delete-call: `ops.append(PlanOp(r.rule, file, r.line, None, op, expect))` -> `pass`
+  - L111 early-return: `` -> `return` (capped)
+  - L118 force-branch: `i == len(new) - 1 and unterminated and old == len(lines) - 1` -> `True` (capped)
+  - L118 swap: `and` -> `or` (capped)
+  - L209 early-return: `` -> `return` (capped)
+  - ... and 1 more
+- core/heal/keyed.py (behave)
+  - L40 early-return: `` -> `return` (capped)
+  - L43 delete-call: `out.add(str(p.relative_to(target)))` -> `pass` (capped)
+- core/heal/keyed.py (integration)
+  - L43 delete-call: `out.add(str(p.relative_to(target)))` -> `pass` (capped)
+  - L52 force-branch: `not isinstance(name, str)` -> `False` (capped)
+  - L54 swap: `or` -> `and` (capped)
+  - L105 delete-call: `ops.append(PlanOp(r.rule, file, r.line, None, op, expect))` -> `pass`
+  - L111 early-return: `` -> `return` (capped)
+  - L118 force-branch: `i == len(new) - 1 and unterminated and old == len(lines) - 1` -> `True` (capped)
+  - L118 swap: `and` -> `or` (capped)
+  - L209 early-return: `` -> `return` (capped)
+  - ... and 1 more
+- core/heal/keyed.py (unit)
+  - L43 delete-call: `out.add(str(p.relative_to(target)))` -> `pass` (capped)
+  - L52 force-branch: `not isinstance(name, str)` -> `False` (capped)
+  - L54 swap: `or` -> `and` (capped)
+  - L105 delete-call: `ops.append(PlanOp(r.rule, file, r.line, None, op, expect))` -> `pass`
+  - L111 early-return: `` -> `return` (capped)
+  - L118 force-branch: `i == len(new) - 1 and unterminated and old == len(lines) - 1` -> `True` (capped)
+  - L118 swap: `and` -> `or` (capped)
+  - L209 early-return: `` -> `return` (capped)
+  - ... and 1 more
+- core/heal/mechanical_fixers.py (all tiers)
+  - L52 force-branch: `not atom.unformatted_code or atom.format == "table"` -> `False` (capped)
+  - L199 force-branch: `n > lo` -> `True` (capped)
+- core/heal/mechanical_fixers.py (behave)
+  - L37 early-return: `` -> `return` (capped)
+  - L37 swap: `<=` -> `<` (capped)
+- core/heal/mechanical_fixers.py (integration)
+  - L37 swap: `<=` -> `<` (capped)
+  - L52 force-branch: `not atom.unformatted_code or atom.format == "table"` -> `False` (capped)
+  - L119 swap: `!=` -> `==` (capped)
+  - L162 early-return: `` -> `return` (capped)
+  - L199 force-branch: `n > lo` -> `True` (capped)
+  - L204 delete-call: `where.append((n, col))` -> `pass` (capped)
+  - L233 early-return: `` -> `return` (capped)
+  - L256 swap: `is` -> `is not` (capped)
+- core/heal/mechanical_fixers.py (unit)
+  - L52 force-branch: `not atom.unformatted_code or atom.format == "table"` -> `False` (capped)
+  - L199 force-branch: `n > lo` -> `True` (capped)
+- core/lint/client_checks.py (all tiers)
+  - L42 early-return: `` -> `return` (capped)
+  - L51 force-branch: `not token.endswith("_")` -> `False` (capped)
+  - L54 swap: `or` -> `and`
+  - L175 early-return: `` -> `return` (capped)
+- core/lint/client_checks.py (behave)
+  - L42 early-return: `` -> `return` (capped)
+  - L51 force-branch: `not token.endswith("_")` -> `False` (capped)
+- core/lint/client_checks.py (integration)
+  - L42 early-return: `` -> `return` (capped)
+  - L51 force-branch: `not token.endswith("_")` -> `False` (capped)
+  - L54 swap: `or` -> `and`
+  - L121 force-branch: `token.lower() in _PROSE_NAMES` -> `True` (capped)
+  - L167 delete-call: `findings.extend(_check_file(list(atoms), display, _source_lines(filepath)))` -> `pass` (capped)
+  - L175 early-return: `` -> `return` (capped)
+  - L207 swap: `and` -> `or` (capped)
+  - L213 delete-call: `sentences.append([a])` -> `pass` (capped)
+  - ... and 2 more
+- core/lint/client_checks.py (unit)
+  - L42 early-return: `` -> `return` (capped)
+  - L51 force-branch: `not token.endswith("_")` -> `False` (capped)
+  - L54 swap: `or` -> `and`
+  - L175 early-return: `` -> `return` (capped)
+- core/lint/content_checker.py (all tiers)
+  - L62 delete-call: `logger.warning("Unknown content query: %s (check %s)", check.query, check.id)` -> `pass`
+  - L77 force-branch: `not message` -> `False` (capped)
+- core/lint/content_checker.py (behave)
+  - L34 early-return: `` -> `return` (capped)
+- core/lint/content_checker.py (integration)
+  - L34 early-return: `` -> `return` (capped)
+  - L36 force-branch: `match is None` -> `False` (capped)
+  - L36 swap: `is` -> `is not` (capped)
+  - L60 early-return: `` -> `return` (capped)
+  - L61 force-branch: `query_fn is None` -> `True` (capped)
+  - L62 delete-call: `logger.warning("Unknown content query: %s (check %s)", check.query, check.id)` -> `pass`
+  - L73 swap: `and` -> `or` (capped)
+  - L77 force-branch: `not message` -> `False` (capped)
+  - ... and 2 more
+- core/lint/content_checker.py (unit)
+  - L62 delete-call: `logger.warning("Unknown content query: %s (check %s)", check.query, check.id)` -> `pass`
+  - L77 force-branch: `not message` -> `False` (capped)
+- core/lint/content_queries.py (all tiers)
+  - L199 force-branch: `norm_file_key(fr.path) != key` -> `False`
+  - L202 swap: `True` -> `False`
+- core/lint/content_queries.py (integration)
+  - L30 early-return: `` -> `return` (capped)
+  - L30 force-branch: `not found` -> `False` (capped)
+  - L31 swap: `False` -> `True` (capped)
+  - L85 early-return: `` -> `return` (capped)
+  - L121 force-branch: `a.format in DESCRIPTION_FORMATS and a.token_count >= _LEAD_MIN_TOKENS` -> `False` (capped)
+  - L178 early-return: `` -> `return` (capped)
+  - L199 force-branch: `norm_file_key(fr.path) != key` -> `False`
+  - L202 swap: `True` -> `False`
+  - ... and 1 more
+- core/lint/content_queries.py (unit)
+  - L199 force-branch: `norm_file_key(fr.path) != key` -> `False`
+  - L202 swap: `True` -> `False`
+- core/lint/harness.py (all tiers)
+  - L70 force-branch: `TYPE_CHECKING` -> `False`
+  - L98 delete-call: `logger.warning("Unknown mechanical check: %s", check.check)` -> `pass`
+  - L99 swap: `False` -> `True`
+  - L242 force-branch: `renamed` -> `False` (capped)
+- core/lint/harness.py (behave)
+  - L70 force-branch: `TYPE_CHECKING` -> `False`
+  - L93 early-return: `` -> `return` (capped)
+- core/lint/harness.py (integration)
+  - L70 force-branch: `TYPE_CHECKING` -> `False`
+  - L93 early-return: `` -> `return` (capped)
+  - L98 delete-call: `logger.warning("Unknown mechanical check: %s", check.check)` -> `pass`
+  - L99 swap: `False` -> `True`
+  - L204 early-return: `` -> `return`
+  - L242 force-branch: `renamed` -> `False` (capped)
+  - L311 delete-call: `result.messages.append(rule.load_failure)` -> `pass`
+  - L370 force-branch: `kind == "pass" and not ok` -> `True` (capped)
+  - ... and 2 more
+- core/lint/harness.py (unit)
+  - L70 force-branch: `TYPE_CHECKING` -> `False`
+  - L98 delete-call: `logger.warning("Unknown mechanical check: %s", check.check)` -> `pass`
+  - L99 swap: `False` -> `True`
+  - L242 force-branch: `renamed` -> `False` (capped)
+- core/lint/harness_discovery.py (all tiers)
+  - L33 force-branch: `TYPE_CHECKING` -> `False`
+  - L43 delete-call: `logger.warning("Agent config not found: %s", read.config_path)` -> `pass`
+  - L164 force-branch: `not rule_md.exists()` -> `False` (capped)
+- core/lint/harness_discovery.py (behave)
+  - L33 force-branch: `TYPE_CHECKING` -> `False`
+  - L42 early-return: `` -> `return` (capped)
+- core/lint/harness_discovery.py (integration)
+  - L33 force-branch: `TYPE_CHECKING` -> `False`
+  - L42 early-return: `` -> `return` (capped)
+  - L43 delete-call: `logger.warning("Agent config not found: %s", read.config_path)` -> `pass`
+  - L60 swap: `or` -> `and` (capped)
+  - L80 early-return: `` -> `return` (capped)
+  - L83 force-branch: `prefix and agent` -> `True` (capped)
+  - L115 delete-call: `dirs.extend(_sorted_subdirs(core_dir))` -> `pass` (capped)
+  - L142 swap: `or` -> `and` (capped)
+  - ... and 2 more
+- core/lint/harness_discovery.py (unit)
+  - L33 force-branch: `TYPE_CHECKING` -> `False`
+  - L43 delete-call: `logger.warning("Agent config not found: %s", read.config_path)` -> `pass`
+  - L164 force-branch: `not rule_md.exists()` -> `False` (capped)
+- core/lint/harness_quality.py (all tiers)
+  - L105 swap: `and` -> `or` (capped)
+- core/lint/harness_quality.py (behave)
+  - L25 early-return: `` -> `return` (capped)
+  - L25 force-branch: `not rule.rule_id` -> `False` (capped)
+- core/lint/harness_quality.py (integration)
+  - L25 early-return: `` -> `return` (capped)
+  - L25 force-branch: `not rule.rule_id` -> `False` (capped)
+  - L41 swap: `is` -> `is not` (capped)
+  - L43 force-branch: `expected_cat.value != rule.category` -> `False` (capped)
+  - L71 early-return: `` -> `return` (capped)
+  - L105 swap: `and` -> `or` (capped)
+  - L106 delete-call: `errors.extend(_id_category_errors(rule, category_codes))` -> `pass` (capped)
+  - L137 early-return: `` -> `return` (capped)
+  - ... and 2 more
+- core/lint/harness_quality.py (unit)
+  - L105 swap: `and` -> `or` (capped)
+- core/lint/memory_checks.py (behave)
+  - L40 early-return: `` -> `return`
+  - L40 force-branch: `not target_path.exists()` -> `False`
+- core/lint/memory_checks.py (integration)
+  - L40 early-return: `` -> `return`
+  - L40 force-branch: `not target_path.exists()` -> `False`
+  - L68 early-return: `` -> `return`
+  - L69 swap: `is` -> `is not`
+  - L95 force-branch: `read.problem is not None and read.problem.message == NOT_A_MAPPING` -> `False`
+  - L128 force-branch: `missing` -> `True`
+  - L156 early-return: `` -> `return` (capped)
+  - L177 delete-call: `first_per_line.setdefault(line_num, target)` -> `pass`
+  - ... and 1 more
+- core/lint/rule_runner.py (all tiers)
+  - L44 swap: `False` -> `True` (capped)
+  - L116 swap: `and` -> `or` (capped)
+  - L143 early-return: `` -> `return` (capped)
+  - L174 swap: `or` -> `and` (capped)
+  - L235 delete-call: `findings.extend(
+            _collect_deterministic_findings(
+                ru` -> `pass` (capped)
+- core/lint/rule_runner.py (behave)
+  - L44 swap: `False` -> `True` (capped)
+- core/lint/rule_runner.py (integration)
+  - L44 swap: `False` -> `True` (capped)
+  - L63 force-branch: `":" in v.location` -> `False` (capped)
+  - L116 swap: `and` -> `or` (capped)
+  - L143 early-return: `` -> `return` (capped)
+  - L148 force-branch: `cf.path not in known and cf.file_type == "generic"` -> `True` (capped)
+  - L174 swap: `or` -> `and` (capped)
+  - L235 delete-call: `findings.extend(
+            _collect_deterministic_findings(
+                ru` -> `pass` (capped)
+- core/lint/rule_runner.py (unit)
+  - L44 swap: `False` -> `True` (capped)
+  - L116 swap: `and` -> `or` (capped)
+  - L143 early-return: `` -> `return` (capped)
+  - L174 swap: `or` -> `and` (capped)
+  - L235 delete-call: `findings.extend(
+            _collect_deterministic_findings(
+                ru` -> `pass` (capped)
+- core/lint/suppression.py (all tiers)
+  - L74 delete-call: `super().__init__()` -> `pass` (capped)
+- core/lint/suppression.py (behave)
+  - L74 delete-call: `super().__init__()` -> `pass` (capped)
+- core/lint/suppression.py (integration)
+  - L74 delete-call: `super().__init__()` -> `pass` (capped)
+  - L74 early-return: `` -> `return` (capped)
+  - L80 swap: `or` -> `and` (capped)
+  - L108 force-branch: `origin is None` -> `False` (capped)
+  - L114 delete-call: `index.import_rules.setdefault((rel, source_line), set()).update(rules)` -> `pass`
+  - L214 early-return: `` -> `return`
+  - L296 delete-call: `kept.append(pruned)` -> `pass` (capped)
+  - L299 swap: `True` -> `False`
+  - ... and 2 more
+- core/lint/suppression.py (unit)
+  - L74 delete-call: `super().__init__()` -> `pass` (capped)
+- core/mapper/daemon.py (all tiers)
+  - L31 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L49 delete-call: `pid_path(daemon_dir).write_text(str(pid))` -> `pass`
+  - L54 swap: `True` -> `False`
+  - L59 early-return: `` -> `return`
+  - L177 delete-call: `os.close(fd)` -> `pass`
+  - L213 force-branch: `is_daemon_running(daemon_dir)` -> `False` (capped)
+- core/mapper/daemon.py (behave)
+  - L31 force-branch: `TYPE_CHECKING` -> `False` (capped)
+- core/mapper/daemon.py (integration)
+  - L31 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L49 delete-call: `pid_path(daemon_dir).write_text(str(pid))` -> `pass`
+  - L54 swap: `True` -> `False`
+  - L59 early-return: `` -> `return`
+  - L101 force-branch: `pid is not None` -> `True`
+  - L134 early-return: `` -> `return`
+  - L134 swap: `==` -> `!=`
+  - L177 delete-call: `os.close(fd)` -> `pass`
+  - ... and 1 more
+- core/mapper/daemon.py (unit)
+  - L31 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L49 delete-call: `pid_path(daemon_dir).write_text(str(pid))` -> `pass`
+  - L54 swap: `True` -> `False`
+  - L59 early-return: `` -> `return`
+  - L177 delete-call: `os.close(fd)` -> `pass`
+  - L213 force-branch: `is_daemon_running(daemon_dir)` -> `False` (capped)
+- core/mapper/daemon_client.py (all tiers)
+  - L47 early-return: `` -> `return` (capped)
+  - L97 early-return: `` -> `return` (capped)
+  - L98 delete-call: `progress(str(frame.get("msg", "")))` -> `pass` (capped)
+  - L154 delete-call: `logger.debug("Failed to deserialize daemon response", exc_info=True)` -> `pass`
+- core/mapper/daemon_client.py (behave)
+  - L47 early-return: `` -> `return` (capped)
+  - L66 force-branch: `not isinstance(code, str)` -> `False` (capped)
+- core/mapper/daemon_client.py (integration)
+  - L47 early-return: `` -> `return` (capped)
+  - L66 force-branch: `not isinstance(code, str)` -> `False` (capped)
+  - L67 swap: `True` -> `False`
+  - L74 early-return: `` -> `return`
+  - L87 swap: `==` -> `!=` (capped)
+  - L97 early-return: `` -> `return` (capped)
+  - L98 delete-call: `progress(str(frame.get("msg", "")))` -> `pass` (capped)
+  - L148 force-branch: `map_data is None` -> `False` (capped)
+  - ... and 2 more
+- core/mapper/daemon_client.py (unit)
+  - L47 early-return: `` -> `return` (capped)
+  - L97 early-return: `` -> `return` (capped)
+  - L98 delete-call: `progress(str(frame.get("msg", "")))` -> `pass` (capped)
+  - L154 delete-call: `logger.debug("Failed to deserialize daemon response", exc_info=True)` -> `pass`
+- core/mapper/daemon_server.py (all tiers)
+  - L30 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L38 delete-call: `configure_logging(stage_timing=run.environment().stage_timing)` -> `pass` (capped)
+  - L38 early-return: `` -> `return`
+  - L41 swap: `!=` -> `==`
+  - L58 delete-call: `logger.warning("daemon warmup failed", exc_info=True)` -> `pass`
+  - L82 force-branch: `sys.platform == "win32"` -> `False`
+  - L122 force-branch: `cmd == "shutdown"` -> `False`
+- core/mapper/daemon_server.py (behave)
+  - L30 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L38 delete-call: `configure_logging(stage_timing=run.environment().stage_timing)` -> `pass` (capped)
+- core/mapper/daemon_server.py (integration)
+  - L30 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L38 delete-call: `configure_logging(stage_timing=run.environment().stage_timing)` -> `pass` (capped)
+  - L38 early-return: `` -> `return`
+  - L41 swap: `!=` -> `==`
+  - L58 delete-call: `logger.warning("daemon warmup failed", exc_info=True)` -> `pass`
+  - L82 force-branch: `sys.platform == "win32"` -> `False`
+  - L90 early-return: `` -> `return`
+  - L99 delete-call: `transport.serve(socket_path(daemon_dir), _handle, idle_timeout=run.environment()` -> `pass`
+  - ... and 1 more
+- core/mapper/daemon_server.py (unit)
+  - L30 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L38 delete-call: `configure_logging(stage_timing=run.environment().stage_timing)` -> `pass` (capped)
+  - L38 early-return: `` -> `return`
+  - L41 swap: `!=` -> `==`
+  - L58 delete-call: `logger.warning("daemon warmup failed", exc_info=True)` -> `pass`
+  - L82 force-branch: `sys.platform == "win32"` -> `False`
+  - L122 force-branch: `cmd == "shutdown"` -> `False`
+- core/mapper/full_map_cache.py (all tiers)
+  - L44 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L44 force-branch: `TYPE_CHECKING` -> `True`
+  - L77 delete-call: `digest.update(config_path.parent.name.encode("utf-8"))` -> `pass` (capped)
+  - L139 force-branch: `not entry.exists()` -> `False` (capped)
+  - L144 swap: `True` -> `False`
+  - L154 delete-call: `self.dir.mkdir(parents=True, exist_ok=True)` -> `pass` (capped)
+- core/mapper/full_map_cache.py (behave)
+  - L44 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L59 early-return: `` -> `return` (capped)
+- core/mapper/full_map_cache.py (integration)
+  - L44 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L44 force-branch: `TYPE_CHECKING` -> `True`
+  - L59 early-return: `` -> `return` (capped)
+  - L77 delete-call: `digest.update(config_path.parent.name.encode("utf-8"))` -> `pass` (capped)
+  - L130 early-return: `` -> `return` (capped)
+  - L139 force-branch: `not entry.exists()` -> `False` (capped)
+  - L144 swap: `True` -> `False`
+  - L153 early-return: `` -> `return` (capped)
+  - ... and 2 more
+- core/mapper/full_map_cache.py (unit)
+  - L44 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L44 force-branch: `TYPE_CHECKING` -> `True`
+  - L77 delete-call: `digest.update(config_path.parent.name.encode("utf-8"))` -> `pass` (capped)
+  - L139 force-branch: `not entry.exists()` -> `False` (capped)
+  - L144 swap: `True` -> `False`
+  - L154 delete-call: `self.dir.mkdir(parents=True, exist_ok=True)` -> `pass` (capped)
+- core/mapper/map_cache.py (all tiers)
+  - L51 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L212 early-return: `` -> `return` (capped)
+  - L294 delete-call: `os.unlink(tmp_name)` -> `pass`
+  - L346 force-branch: `self._write_shard(chash, _shard_payload(entry))` -> `True`
+  - L355 early-return: `` -> `return` (capped)
+- core/mapper/map_cache.py (behave)
+  - L51 force-branch: `TYPE_CHECKING` -> `False` (capped)
+- core/mapper/map_cache.py (integration)
+  - L51 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L199 delete-call: `self._migrate_monolith_if_present()` -> `pass` (capped)
+  - L212 early-return: `` -> `return` (capped)
+  - L251 force-branch: `not identity_ok` -> `False`
+  - L257 swap: `True` -> `False`
+  - L294 delete-call: `os.unlink(tmp_name)` -> `pass`
+  - L346 force-branch: `self._write_shard(chash, _shard_payload(entry))` -> `True`
+  - L355 early-return: `` -> `return` (capped)
+- core/mapper/map_cache.py (unit)
+  - L51 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L212 early-return: `` -> `return` (capped)
+  - L294 delete-call: `os.unlink(tmp_name)` -> `pass`
+  - L346 force-branch: `self._write_shard(chash, _shard_payload(entry))` -> `True`
+  - L355 early-return: `` -> `return` (capped)
+- core/mapper/model_fetch.py (all tiers)
+  - L51 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L139 delete-call: `cache_dir.mkdir(parents=True, exist_ok=True)` -> `pass` (capped)
+  - L408 delete-call: `_print(f"Downloading reporails model (~{_APPROX_TOTAL_MB} MB, one time)…")` -> `pass` (capped)
+  - L409 force-branch: `run.environment().in_github_actions` -> `False` (capped)
+- core/mapper/model_fetch.py (behave)
+  - L51 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L91 early-return: `` -> `return` (capped)
+- core/mapper/model_fetch.py (integration)
+  - L51 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L91 early-return: `` -> `return` (capped)
+  - L139 delete-call: `cache_dir.mkdir(parents=True, exist_ok=True)` -> `pass` (capped)
+  - L139 swap: `True` -> `False` (capped)
+  - L230 early-return: `` -> `return` (capped)
+  - L231 force-branch: `models_present(root)` -> `True` (capped)
+  - L353 swap: `is` -> `is not` (capped)
+  - L363 early-return: `` -> `return` (capped)
+  - ... and 2 more
+- core/mapper/model_fetch.py (unit)
+  - L51 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L139 delete-call: `cache_dir.mkdir(parents=True, exist_ok=True)` -> `pass` (capped)
+  - L408 delete-call: `_print(f"Downloading reporails model (~{_APPROX_TOTAL_MB} MB, one time)…")` -> `pass` (capped)
+  - L409 force-branch: `run.environment().in_github_actions` -> `False` (capped)
+- core/mapper/model_manifest.py (all tiers)
+  - L85 swap: `or` -> `and` (capped)
+  - L88 swap: `False` -> `True`
+- core/mapper/model_manifest.py (behave)
+  - L85 force-branch: `not f.is_file() or f.stat().st_size == 0` -> `False` (capped)
+- core/mapper/model_manifest.py (integration)
+  - L82 early-return: `` -> `return` (capped)
+  - L85 force-branch: `not f.is_file() or f.stat().st_size == 0` -> `True` (capped)
+  - L85 swap: `or` -> `and` (capped)
+  - L85 swap: `==` -> `!=` (capped)
+  - L88 swap: `False` -> `True`
+  - L94 early-return: `` -> `return`
+- core/mapper/model_manifest.py (unit)
+  - L85 swap: `or` -> `and` (capped)
+  - L88 swap: `False` -> `True`
+- core/mapper/model_store.py (all tiers)
+  - L19 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L34 swap: `False` -> `True` (capped)
+  - L39 delete-call: `self._done.set()` -> `pass` (capped)
+  - L125 force-branch: `model_manifest.in_package_tree_present()` -> `False` (capped)
+  - L156 delete-call: `flight.finish(retry)` -> `pass` (capped)
+- core/mapper/model_store.py (behave)
+  - L19 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L33 early-return: `` -> `return` (capped)
+- core/mapper/model_store.py (integration)
+  - L19 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L33 early-return: `` -> `return` (capped)
+  - L34 swap: `False` -> `True` (capped)
+  - L39 delete-call: `self._done.set()` -> `pass` (capped)
+  - L72 early-return: `` -> `return` (capped)
+  - L125 force-branch: `model_manifest.in_package_tree_present()` -> `False` (capped)
+  - L141 early-return: `` -> `return` (capped)
+  - L156 delete-call: `flight.finish(retry)` -> `pass` (capped)
+  - ... and 2 more
+- core/mapper/model_store.py (unit)
+  - L19 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L34 swap: `False` -> `True` (capped)
+  - L39 delete-call: `self._done.set()` -> `pass` (capped)
+  - L125 force-branch: `model_manifest.in_package_tree_present()` -> `False` (capped)
+  - L156 delete-call: `flight.finish(retry)` -> `pass` (capped)
+- core/mapper/models.py (all tiers)
+  - L16 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L45 force-branch: `self._st is None` -> `True` (capped)
+  - L45 swap: `is` -> `is not` (capped)
+  - L60 force-branch: `self._charge is None` -> `True`
+  - L99 early-return: `` -> `return`
+- core/mapper/models.py (behave)
+  - L16 force-branch: `TYPE_CHECKING` -> `False` (capped)
+- core/mapper/models.py (integration)
+  - L16 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L45 force-branch: `self._st is None` -> `True` (capped)
+  - L45 swap: `is` -> `is not` (capped)
+  - L47 swap: `is` -> `is not`
+  - L58 early-return: `` -> `return` (capped)
+  - L58 force-branch: `self._charge is None` -> `False` (capped)
+  - L60 force-branch: `self._charge is None` -> `True`
+  - L60 swap: `is` -> `is not`
+  - ... and 1 more
+- core/mapper/models.py (unit)
+  - L16 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L45 force-branch: `self._st is None` -> `True` (capped)
+  - L45 swap: `is` -> `is not` (capped)
+  - L60 force-branch: `self._charge is None` -> `True`
+  - L99 early-return: `` -> `return`
+- core/mapper/pipeline.py (all tiers)
+  - L51 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L77 swap: `<=` -> `<` (capped)
+  - L128 delete-call: `read_text_spans(atoms)` -> `pass` (capped)
+  - L228 early-return: `` -> `return` (capped)
+  - L228 force-branch: `progress is None` -> `True` (capped)
+  - L449 force-branch: `not any(a.over_merged for a in all_atoms)` -> `False` (capped)
+- core/mapper/pipeline.py (behave)
+  - L51 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L74 early-return: `` -> `return` (capped)
+- core/mapper/pipeline.py (integration)
+  - L51 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L74 early-return: `` -> `return` (capped)
+  - L77 swap: `<=` -> `<` (capped)
+  - L128 delete-call: `read_text_spans(atoms)` -> `pass` (capped)
+  - L228 early-return: `` -> `return` (capped)
+  - L228 force-branch: `progress is None` -> `True` (capped)
+  - L384 early-return: `` -> `return` (capped)
+  - L410 delete-call: `rebuilt.extend(new_group)` -> `pass` (capped)
+  - ... and 1 more
+- core/mapper/pipeline.py (unit)
+  - L51 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L77 swap: `<=` -> `<` (capped)
+  - L128 delete-call: `read_text_spans(atoms)` -> `pass` (capped)
+  - L228 early-return: `` -> `return` (capped)
+  - L228 force-branch: `progress is None` -> `True` (capped)
+  - L449 force-branch: `not any(a.over_merged for a in all_atoms)` -> `False` (capped)
+- core/pipeline/assemble.py (all tiers)
+  - L63 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L143 swap: `and` -> `or` (capped)
+- core/pipeline/assemble.py (behave)
+  - L63 force-branch: `TYPE_CHECKING` -> `False` (capped)
+- core/pipeline/assemble.py (integration)
+  - L63 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L85 early-return: `` -> `return` (capped)
+  - L123 force-branch: `lint_result is not None and lint_result.workflow is not None` -> `False` (capped)
+  - L143 swap: `and` -> `or` (capped)
+  - L183 early-return: `` -> `return` (capped)
+  - L213 swap: `is` -> `is not`
+  - L229 force-branch: `inp.ruleset_map is not None` -> `True` (capped)
+  - L246 delete-call: `rules.update(load_rules(run, project=root, agent=agent))` -> `pass` (capped)
+  - ... and 1 more
+- core/pipeline/assemble.py (unit)
+  - L63 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L143 swap: `and` -> `or` (capped)
+- core/pipeline/check_one.py (all tiers)
+  - L84 force-branch: `target.is_file() and target.is_symlink()` -> `False` (capped)
+  - L84 swap: `and` -> `or` (capped)
+  - L239 delete-call: `logger.warning("Mapper unavailable: %s", exc)` -> `pass`
+  - L282 delete-call: `ensure_models_available(fetch, run)` -> `pass`
+  - L299 force-branch: `not inside` -> `False`
+  - L443 early-return: `` -> `return` (capped)
+- core/pipeline/check_one.py (behave)
+  - L66 early-return: `` -> `return`
+  - L84 force-branch: `target.is_file() and target.is_symlink()` -> `False` (capped)
+- core/pipeline/check_one.py (integration)
+  - L84 force-branch: `target.is_file() and target.is_symlink()` -> `False` (capped)
+  - L84 swap: `and` -> `or` (capped)
+  - L239 delete-call: `logger.warning("Mapper unavailable: %s", exc)` -> `pass`
+  - L282 delete-call: `ensure_models_available(fetch, run)` -> `pass`
+  - L297 swap: `and` -> `or`
+  - L299 force-branch: `not inside` -> `False`
+  - L443 early-return: `` -> `return` (capped)
+- core/pipeline/check_one.py (unit)
+  - L84 force-branch: `target.is_file() and target.is_symlink()` -> `False` (capped)
+  - L84 swap: `and` -> `or` (capped)
+  - L239 delete-call: `logger.warning("Mapper unavailable: %s", exc)` -> `pass`
+  - L282 delete-call: `ensure_models_available(fetch, run)` -> `pass`
+  - L299 force-branch: `not inside` -> `False`
+  - L372 force-branch: `target is not None` -> `False` (capped)
+  - L443 early-return: `` -> `return` (capped)
+- core/pipeline/mapping.py (all tiers)
+  - L76 swap: `True` -> `False` (capped)
+  - L142 force-branch: `not importing` -> `False` (capped)
+  - L150 delete-call: `types.setdefault(cf.path, cf.file_type)` -> `pass` (capped)
+- core/pipeline/mapping.py (behave)
+  - L76 swap: `True` -> `False` (capped)
+- core/pipeline/mapping.py (integration)
+  - L76 swap: `True` -> `False` (capped)
+  - L142 force-branch: `not importing` -> `False` (capped)
+  - L150 delete-call: `types.setdefault(cf.path, cf.file_type)` -> `pass` (capped)
+  - L342 force-branch: `safe_resolve(target / record.path) not in stamp.standalone` -> `True` (capped)
+- core/pipeline/mapping.py (unit)
+  - L76 swap: `True` -> `False` (capped)
+  - L142 force-branch: `not importing` -> `False` (capped)
+  - L150 delete-call: `types.setdefault(cf.path, cf.file_type)` -> `pass` (capped)
+  - L337 early-return: `` -> `return` (capped)
+  - L412 delete-call: `_apply_run_context(run, ruleset_map, stamp, target)` -> `pass` (capped)
+- core/pipeline/named_targets.py (all tiers)
+  - L47 force-branch: `not named` -> `False` (capped)
+  - L83 swap: `or` -> `and` (capped)
+  - L175 swap: `and` -> `or` (capped)
+  - L220 force-branch: `any(file_under_target(f, path) for f in files)` -> `False` (capped)
+- core/pipeline/named_targets.py (behave)
+  - L47 force-branch: `not named` -> `False` (capped)
+- core/pipeline/named_targets.py (integration)
+  - L46 early-return: `` -> `return` (capped)
+  - L47 force-branch: `not named` -> `False` (capped)
+  - L83 swap: `or` -> `and` (capped)
+  - L122 force-branch: `token_agent and canonicalize_capability(self.run, payload[0], token_agent, confi` -> `False` (capped)
+  - L123 delete-call: `self.unevaluated.append(UnevaluatedTarget(token, "unknown_capability"))` -> `pass`
+  - L136 delete-call: `self.missing.append(MissingTarget(token, payload, hint))` -> `pass`
+  - L175 swap: `and` -> `or` (capped)
+  - L220 force-branch: `any(file_under_target(f, path) for f in files)` -> `False` (capped)
+- core/pipeline/named_targets.py (unit)
+  - L47 force-branch: `not named` -> `False` (capped)
+  - L83 swap: `or` -> `and` (capped)
+  - L175 swap: `and` -> `or` (capped)
+  - L220 force-branch: `any(file_under_target(f, path) for f in files)` -> `False` (capped)
+- core/pipeline/server_gate.py (behave)
+  - L36 early-return: `` -> `return` (capped)
+- core/pipeline/server_gate.py (integration)
+  - L46 swap: `==` -> `!=`
+- core/pipeline/server_gate.py (unit)
+  - L41 swap: `or` -> `and`
+- core/platform/adapters/api_client.py (all tiers)
+  - L307 delete-call: `logger.warning("Skipping per_file entry that is not an object: %s", fa)` -> `pass`
+  - L310 force-branch: `not isinstance(fa_file, str)` -> `False` (capped)
+- core/platform/adapters/api_client.py (behave)
+  - L71 swap: `or` -> `and` (capped)
+- core/platform/adapters/api_client.py (integration)
+  - L71 early-return: `` -> `return` (capped)
+  - L71 swap: `or` -> `and` (capped)
+  - L77 force-branch: `not offline_requested()` -> `False` (capped)
+  - L147 delete-call: `payload.update(project_local(local, mapped_paths(payload), anchors))` -> `pass`
+  - L196 early-return: `` -> `return` (capped)
+  - L283 swap: `is` -> `is not` (capped)
+  - L307 delete-call: `logger.warning("Skipping per_file entry that is not an object: %s", fa)` -> `pass`
+  - L310 force-branch: `not isinstance(fa_file, str)` -> `False` (capped)
+  - ... and 2 more
+- core/platform/adapters/api_client.py (unit)
+  - L307 delete-call: `logger.warning("Skipping per_file entry that is not an object: %s", fa)` -> `pass`
+  - L310 force-branch: `not isinstance(fa_file, str)` -> `False` (capped)
+- core/platform/adapters/key_check.py (behave)
+  - L27 early-return: `` -> `return` (capped)
+  - L28 force-branch: `err is not None and (status == 401 or err.error in AUTH_REJECTED_ERRORS)` -> `False` (capped)
+- core/platform/adapters/key_check.py (integration)
+  - L27 early-return: `` -> `return` (capped)
+  - L28 force-branch: `err is not None and (status == 401 or err.error in AUTH_REJECTED_ERRORS)` -> `False` (capped)
+  - L48 force-branch: `isinstance(granted, str) and granted in ACCOUNT_TIERS` -> `True`
+  - L48 swap: `and` -> `or`
+  - L81 force-branch: `verdict == "ok"` -> `False`
+  - L91 delete-call: `record_cooldown(client.base_url, client.api_key, limited)` -> `pass`
+  - L102 early-return: `` -> `return`
+- core/platform/adapters/payload.py (all tiers)
+  - L31 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L134 force-branch: `f.globs` -> `False` (capped)
+- core/platform/adapters/payload.py (behave)
+  - L31 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L66 early-return: `` -> `return` (capped)
+- core/platform/adapters/payload.py (integration)
+  - L31 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L66 early-return: `` -> `return` (capped)
+  - L67 swap: `is` -> `is not` (capped)
+  - L108 force-branch: `a.lead_in` -> `True` (capped)
+  - L109 swap: `True` -> `False`
+  - L134 force-branch: `f.globs` -> `False` (capped)
+  - L138 delete-call: `out.append(fd)` -> `pass` (capped)
+  - L147 early-return: `` -> `return` (capped)
+  - ... and 2 more
+- core/platform/adapters/payload.py (unit)
+  - L31 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L134 force-branch: `f.globs` -> `False` (capped)
+- core/platform/adapters/server_lint.py (all tiers)
+  - L37 early-return: `` -> `return` (capped)
+- core/platform/adapters/server_lint.py (integration)
+  - L20 early-return: `` -> `return` (capped)
+  - L33 early-return: `` -> `return` (capped)
+  - L37 early-return: `` -> `return` (capped)
+- core/platform/adapters/server_lint.py (unit)
+  - L20 early-return: `` -> `return` (capped)
+  - L33 early-return: `` -> `return` (capped)
+  - L37 early-return: `` -> `return` (capped)
+- core/platform/adapters/sign_in.py (all tiers)
+  - L46 delete-call: `logger.debug("Could not reach %s: %s", url, exc)` -> `pass`
+- core/platform/adapters/sign_in.py (integration)
+  - L38 early-return: `` -> `return` (capped)
+  - L44 swap: `or` -> `and` (capped)
+  - L46 delete-call: `logger.debug("Could not reach %s: %s", url, exc)` -> `pass`
+  - L55 early-return: `` -> `return`
+  - L56 force-branch: `number is not None` -> `False`
+  - L76 force-branch: `not 200 <= resp.status_code < 300` -> `False` (capped)
+  - L76 swap: `<=` -> `<` (capped)
+  - L97 early-return: `` -> `return`
+  - ... and 2 more
+- core/platform/adapters/sign_in.py (unit)
+  - L46 delete-call: `logger.debug("Could not reach %s: %s", url, exc)` -> `pass`
+- core/platform/config/api_key.py (integration)
+  - L33 early-return: `` -> `return` (capped)
+  - L38 swap: `or` -> `and` (capped)
+  - L39 force-branch: `scheme not in _DEFAULT_PORTS or not host` -> `False` (capped)
+  - L57 swap: `==` -> `!=` (capped)
+  - L62 early-return: `` -> `return` (capped)
+  - L71 force-branch: `credential.source == "environment"` -> `True` (capped)
+  - L107 force-branch: `credential.issuer and reachable` -> `False` (capped)
+  - L118 early-return: `` -> `return` (capped)
+  - ... and 1 more
+- core/platform/config/config.py (all tiers)
+  - L244 force-branch: `isinstance(existing, dict) and isinstance(ov, dict)` -> `False`
+  - L284 delete-call: `_check_text_list(config_path, key, value)` -> `pass` (capped)
+  - L345 force-branch: `value is None` -> `True` (capped)
+- core/platform/config/config.py (behave)
+  - L62 force-branch: `data is None` -> `False` (capped)
+- core/platform/config/config.py (integration)
+  - L62 force-branch: `data is None` -> `False` (capped)
+  - L62 swap: `is` -> `is not` (capped)
+  - L109 delete-call: `logger.warning("Skipping agent config %s: %s", config_path, problem)` -> `pass` (capped)
+  - L244 force-branch: `isinstance(existing, dict) and isinstance(ov, dict)` -> `False`
+  - L284 delete-call: `_check_text_list(config_path, key, value)` -> `pass` (capped)
+  - L345 force-branch: `value is None` -> `True` (capped)
+- core/platform/config/config.py (unit)
+  - L244 force-branch: `isinstance(existing, dict) and isinstance(ov, dict)` -> `False`
+  - L284 delete-call: `_check_text_list(config_path, key, value)` -> `pass` (capped)
+  - L345 force-branch: `value is None` -> `True` (capped)
+- core/platform/config/run_context.py (all tiers)
+  - L73 swap: `False` -> `True` (capped)
+  - L123 force-branch: `self._home is None` -> `True` (capped)
+- core/platform/config/run_context.py (behave)
+  - L73 swap: `False` -> `True` (capped)
+- core/platform/config/run_context.py (integration)
+  - L73 swap: `False` -> `True` (capped)
+  - L94 early-return: `` -> `return` (capped)
+  - L123 force-branch: `self._home is None` -> `True` (capped)
+- core/platform/config/run_context.py (unit)
+  - L73 swap: `False` -> `True` (capped)
+  - L123 force-branch: `self._home is None` -> `True` (capped)
+- core/platform/policy/exclusion.py (all tiers)
+  - L17 force-branch: `reason is None and ".." in value.split("/")` -> `False` (capped)
+  - L17 swap: `is` -> `is not` (capped)
+- core/platform/policy/exclusion.py (behave)
+  - L15 early-return: `` -> `return` (capped)
+  - L17 force-branch: `reason is None and ".." in value.split("/")` -> `False` (capped)
+- core/platform/policy/exclusion.py (integration)
+  - L15 early-return: `` -> `return` (capped)
+  - L17 force-branch: `reason is None and ".." in value.split("/")` -> `False` (capped)
+  - L17 swap: `is` -> `is not` (capped)
+  - L31 early-return: `` -> `return` (capped)
+  - L33 force-branch: `problem is not None` -> `True` (capped)
+  - L38 force-branch: `value == prefix or value.startswith(prefix + "/")` -> `True` (capped)
+  - L39 swap: `True` -> `False`
+  - L47 early-return: `` -> `return` (capped)
+- core/platform/policy/exclusion.py (unit)
+  - L17 force-branch: `reason is None and ".." in value.split("/")` -> `False` (capped)
+  - L17 swap: `is` -> `is not` (capped)
+- core/platform/policy/levels.py (all tiers)
+  - L17 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L70 swap: `or` -> `and` (capped)
+  - L85 force-branch: `not _level_has_capability(features, Level.L1)` -> `False` (capped)
+- core/platform/policy/levels.py (behave)
+  - L17 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L70 swap: `or` -> `and` (capped)
+- core/platform/policy/levels.py (integration)
+  - L17 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L70 swap: `or` -> `and` (capped)
+  - L85 early-return: `` -> `return` (capped)
+  - L85 force-branch: `not _level_has_capability(features, Level.L1)` -> `False` (capped)
+  - L90 force-branch: `_level_has_capability(features, level)` -> `True` (capped)
+  - L97 early-return: `` -> `return` (capped)
+  - L98 force-branch: `not capabilities` -> `True` (capped)
+  - L99 swap: `True` -> `False`
+  - ... and 2 more
+- core/platform/policy/levels.py (unit)
+  - L17 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L70 swap: `or` -> `and` (capped)
+  - L85 force-branch: `not _level_has_capability(features, Level.L1)` -> `False` (capped)
+- core/platform/rules/registry.py (all tiers)
+  - L66 force-branch: `not path.exists()` -> `False` (capped)
+  - L198 swap: `or` -> `and` (capped)
+  - L296 delete-call: `_validate_depends_on(rules, superseded_by, on_disk_ids)` -> `pass` (capped)
+  - L323 force-branch: `agent_config.overrides` -> `True` (capped)
+  - L428 swap: `or` -> `and` (capped)
+- core/platform/rules/registry.py (behave)
+  - L44 swap: `==` -> `!=` (capped)
+- core/platform/rules/registry.py (integration)
+  - L42 early-return: `` -> `return` (capped)
+  - L44 swap: `==` -> `!=` (capped)
+  - L66 force-branch: `not path.exists()` -> `False` (capped)
+  - L100 delete-call: `super().__init__(f"{path}: {problem}")` -> `pass` (capped)
+  - L144 early-return: `` -> `return` (capped)
+  - L198 swap: `or` -> `and` (capped)
+  - L296 delete-call: `_validate_depends_on(rules, superseded_by, on_disk_ids)` -> `pass` (capped)
+  - L323 force-branch: `agent_config.overrides` -> `True` (capped)
+  - ... and 2 more
+- core/platform/rules/registry.py (unit)
+  - L66 force-branch: `not path.exists()` -> `False` (capped)
+  - L198 swap: `or` -> `and` (capped)
+  - L296 delete-call: `_validate_depends_on(rules, superseded_by, on_disk_ids)` -> `pass` (capped)
+  - L323 force-branch: `agent_config.overrides` -> `True` (capped)
+  - L428 swap: `or` -> `and` (capped)
+- core/platform/runtime/merger.py (behave)
+  - L58 force-branch: `not diag.message` -> `False` (capped)
+- core/platform/runtime/merger.py (integration)
+  - L53 early-return: `` -> `return` (capped)
+  - L58 force-branch: `not diag.message` -> `False` (capped)
+  - L61 delete-call: `server_keys.add((norm_file, diag.line, diag.rule))` -> `pass` (capped)
+  - L161 force-branch: `_same_secret_rank(item) < _same_secret_rank(keep[best[key]])` -> `False`
+  - L230 delete-call: `whole_file.setdefault((file, served.rule), served.impact_tier)` -> `pass`
+  - L281 force-branch: `not row.impact_tier` -> `True`
+  - L292 swap: `or` -> `and`
+  - L317 early-return: `` -> `return` (capped)
+- core/xray/artifacts.py (all tiers)
+  - L50 early-return: `` -> `return` (capped)
+  - L51 force-branch: `not is_artifact_scope(precedence)` -> `False` (capped)
+  - L64 swap: `or` -> `and` (capped)
+  - L82 delete-call: `seen.add(resolved)` -> `pass` (capped)
+  - L114 delete-call: `files.append(_loaded_file(loaded, kind))` -> `pass` (capped)
+  - L132 force-branch: `item.kind in kinds and (held is None or rank(item) < rank(held))` -> `True` (capped)
+  - L176 swap: `and` -> `or` (capped)
+  - L185 force-branch: `item.kind == "hook"` -> `False` (capped)
+- core/xray/artifacts.py (integration)
+  - L50 early-return: `` -> `return` (capped)
+  - L51 force-branch: `not is_artifact_scope(precedence)` -> `False` (capped)
+  - L64 swap: `or` -> `and` (capped)
+  - L82 delete-call: `seen.add(resolved)` -> `pass` (capped)
+  - L114 delete-call: `files.append(_loaded_file(loaded, kind))` -> `pass` (capped)
+  - L125 early-return: `` -> `return` (capped)
+  - L132 force-branch: `item.kind in kinds and (held is None or rank(item) < rank(held))` -> `True` (capped)
+  - L169 early-return: `` -> `return` (capped)
+  - ... and 2 more
+- core/xray/artifacts.py (unit)
+  - L50 early-return: `` -> `return` (capped)
+  - L51 force-branch: `not is_artifact_scope(precedence)` -> `False` (capped)
+  - L64 swap: `or` -> `and` (capped)
+  - L82 delete-call: `seen.add(resolved)` -> `pass` (capped)
+  - L114 delete-call: `files.append(_loaded_file(loaded, kind))` -> `pass` (capped)
+  - L132 force-branch: `item.kind in kinds and (held is None or rank(item) < rank(held))` -> `True` (capped)
+  - L176 swap: `and` -> `or` (capped)
+  - L185 force-branch: `item.kind == "hook"` -> `False` (capped)
+- core/xray/cost.py (all tiers)
+  - L225 delete-call: `priced.append((cost, None if moment is None else moment - t0))` -> `pass` (capped)
+- core/xray/cost.py (integration)
+  - L35 early-return: `` -> `return`
+  - L35 force-branch: `isinstance(value, bool) or not isinstance(value, int | float) or value < 0` -> `False`
+  - L35 swap: `or` -> `and`
+  - L96 early-return: `` -> `return` (capped)
+  - L96 force-branch: `model is None` -> `False` (capped)
+  - L141 swap: `or` -> `and` (capped)
+  - L147 early-return: `` -> `return` (capped)
+  - L149 force-branch: `rate is None or context == 0` -> `False` (capped)
+  - ... and 2 more
+- core/xray/cost.py (unit)
+  - L225 delete-call: `priced.append((cost, None if moment is None else moment - t0))` -> `pass` (capped)
+- core/xray/derive.py (all tiers)
+  - L57 force-branch: `path in findings` -> `False` (capped)
+  - L170 delete-call: `seen.extend(compaction.before for compaction in compactions if compaction.before` -> `pass` (capped)
+  - L211 force-branch: `record.event == "post_compact"` -> `True` (capped)
+  - L216 force-branch: `id(record) in started` -> `False` (capped)
+- core/xray/derive.py (integration)
+  - L27 early-return: `` -> `return` (capped)
+  - L57 force-branch: `path in findings` -> `False` (capped)
+  - L69 swap: `is` -> `is not` (capped)
+  - L74 early-return: `` -> `return` (capped)
+  - L152 early-return: `` -> `return` (capped)
+  - L161 swap: `is` -> `is not` (capped)
+  - L170 delete-call: `seen.extend(compaction.before for compaction in compactions if compaction.before` -> `pass` (capped)
+  - L211 force-branch: `record.event == "post_compact"` -> `True` (capped)
+  - ... and 2 more
+- core/xray/derive.py (unit)
+  - L57 force-branch: `path in findings` -> `False` (capped)
+  - L170 delete-call: `seen.extend(compaction.before for compaction in compactions if compaction.before` -> `pass` (capped)
+  - L211 force-branch: `record.event == "post_compact"` -> `True` (capped)
+  - L216 force-branch: `id(record) in started` -> `False` (capped)
+- core/xray/facts.py (all tiers)
+  - L14 swap: `==` -> `!=` (capped)
+  - L14 swap: `is` -> `is not` (capped)
+  - L15 force-branch: `not paths` -> `True` (capped)
+- core/xray/facts.py (integration)
+  - L14 early-return: `` -> `return` (capped)
+  - L14 swap: `==` -> `!=` (capped)
+  - L14 swap: `is` -> `is not` (capped)
+  - L15 force-branch: `not paths` -> `False` (capped)
+  - L15 force-branch: `not paths` -> `True` (capped)
+  - L21 early-return: `` -> `return` (capped)
+  - L27 early-return: `` -> `return` (capped)
+  - L31 force-branch: `not several` -> `False` (capped)
+  - ... and 1 more
+- core/xray/facts.py (unit)
+  - L14 swap: `==` -> `!=` (capped)
+  - L14 swap: `is` -> `is not` (capped)
+  - L15 force-branch: `not paths` -> `True` (capped)
+- core/xray/funnel.py (all tiers)
+  - L14 early-return: `` -> `return` (capped)
+  - L14 force-branch: `kind == "skill"` -> `False` (capped)
+  - L14 swap: `==` -> `!=` (capped)
+  - L16 force-branch: `kind == "memory"` -> `False` (capped)
+  - L29 delete-call: `declared.update(handlers)` -> `pass` (capped)
+  - L30 force-branch: `item.id in had` -> `True` (capped)
+- core/xray/funnel.py (integration)
+  - L14 early-return: `` -> `return` (capped)
+  - L14 force-branch: `kind == "skill"` -> `False` (capped)
+  - L14 swap: `==` -> `!=` (capped)
+  - L16 force-branch: `kind == "memory"` -> `False` (capped)
+  - L25 early-return: `` -> `return` (capped)
+  - L29 delete-call: `declared.update(handlers)` -> `pass` (capped)
+  - L30 force-branch: `item.id in had` -> `True` (capped)
+  - L31 delete-call: `fired.update(handlers)` -> `pass` (capped)
+  - ... and 2 more
+- core/xray/funnel.py (unit)
+  - L14 early-return: `` -> `return` (capped)
+  - L14 force-branch: `kind == "skill"` -> `False` (capped)
+  - L14 swap: `==` -> `!=` (capped)
+  - L16 force-branch: `kind == "memory"` -> `False` (capped)
+  - L29 delete-call: `declared.update(handlers)` -> `pass` (capped)
+  - L30 force-branch: `item.id in had` -> `True` (capped)
+- core/xray/graph/agents.py (all tiers)
+  - L77 swap: `or` -> `and` (capped)
+  - L98 delete-call: `found.append(
+            ProducedCall(
+                t=called or 0.0,
+       ` -> `pass` (capped)
+- core/xray/graph/agents.py (integration)
+  - L75 early-return: `` -> `return` (capped)
+  - L77 swap: `or` -> `and` (capped)
+  - L91 force-branch: `record.event != "tool_call" or tool is None or tool.use_id is None` -> `False` (capped)
+  - L98 delete-call: `found.append(
+            ProducedCall(
+                t=called or 0.0,
+       ` -> `pass` (capped)
+  - L180 swap: `is` -> `is not` (capped)
+  - L197 force-branch: `last is None or last.reply is None` -> `True` (capped)
+  - L247 early-return: `` -> `return` (capped)
+  - L339 swap: `and` -> `or` (capped)
+  - ... and 2 more
+- core/xray/graph/agents.py (unit)
+  - L77 swap: `or` -> `and` (capped)
+  - L98 delete-call: `found.append(
+            ProducedCall(
+                t=called or 0.0,
+       ` -> `pass` (capped)
+- core/xray/graph/build.py (all tiers)
+  - L59 force-branch: `parent is not None` -> `False` (capped)
+  - L60 delete-call: `children[parent].append(node_id)` -> `pass` (capped)
+  - L133 swap: `==` -> `!=` (capped)
+  - L220 force-branch: `entry.kind == "agent"` -> `False` (capped)
+- core/xray/graph/build.py (integration)
+  - L53 early-return: `` -> `return` (capped)
+  - L59 force-branch: `parent is not None` -> `False` (capped)
+  - L60 delete-call: `children[parent].append(node_id)` -> `pass` (capped)
+  - L105 force-branch: `had_by or (isinstance(entry.detail, HookDetail) and entry.detail.firing_count)` -> `False` (capped)
+  - L114 early-return: `` -> `return` (capped)
+  - L133 swap: `==` -> `!=` (capped)
+  - L220 force-branch: `entry.kind == "agent"` -> `False` (capped)
+  - L227 early-return: `` -> `return` (capped)
+  - ... and 1 more
+- core/xray/graph/build.py (unit)
+  - L59 force-branch: `parent is not None` -> `False` (capped)
+  - L60 delete-call: `children[parent].append(node_id)` -> `pass` (capped)
+  - L133 swap: `==` -> `!=` (capped)
+  - L220 force-branch: `entry.kind == "agent"` -> `False` (capped)
+- core/xray/graph/builtin.py (all tiers)
+  - L31 early-return: `` -> `return` (capped)
+  - L35 swap: `!=` -> `==` (capped)
+  - L44 force-branch: `info.note_none is None` -> `False` (capped)
+  - L51 early-return: `` -> `return` (capped)
+  - L58 force-branch: `reply.measure is not None` -> `True` (capped)
+- core/xray/graph/builtin.py (integration)
+  - L31 early-return: `` -> `return` (capped)
+  - L35 force-branch: `record.event != "harness" or entry is None or entry.kind != "unsized"` -> `False` (capped)
+  - L35 swap: `!=` -> `==` (capped)
+  - L44 force-branch: `info.note_none is None` -> `False` (capped)
+  - L51 early-return: `` -> `return` (capped)
+  - L58 force-branch: `reply.measure is not None` -> `True` (capped)
+  - L69 early-return: `` -> `return` (capped)
+  - L73 delete-call: `listed.append((key, tokens_at(chars, None), None))` -> `pass` (capped)
+  - ... and 2 more
+- core/xray/graph/builtin.py (unit)
+  - L31 early-return: `` -> `return` (capped)
+  - L35 swap: `!=` -> `==` (capped)
+  - L44 force-branch: `info.note_none is None` -> `False` (capped)
+  - L51 early-return: `` -> `return` (capped)
+  - L58 force-branch: `reply.measure is not None` -> `True` (capped)
+- core/xray/graph/bursts.py (all tiers)
+  - L49 swap: `<=` -> `<` (capped)
+- core/xray/graph/bursts.py (integration)
+  - L15 early-return: `` -> `return` (capped)
+  - L15 force-branch: `any(edge.outcome == "running" for edge in group)` -> `False` (capped)
+  - L15 force-branch: `any(edge.outcome == "running" for edge in group)` -> `True` (capped)
+  - L15 swap: `==` -> `!=` (capped)
+  - L23 early-return: `` -> `return` (capped)
+  - L43 early-return: `` -> `return` (capped)
+  - L49 swap: `<=` -> `<` (capped)
+  - L51 force-branch: `end - start >= settings.min_size` -> `False` (capped)
+  - ... and 1 more
+- core/xray/graph/bursts.py (unit)
+  - L49 swap: `<=` -> `<` (capped)
+- core/xray/graph/compaction_files.py (integration)
+  - L25 early-return: `` -> `return` (capped)
+  - L33 force-branch: `record.event == "instruction_load" and record.load is not None` -> `False` (capped)
+  - L44 swap: `or` -> `and` (capped)
+  - L52 early-return: `` -> `return` (capped)
+  - L85 force-branch: `how in NAMED_ATTACHMENT_KINDS` -> `True` (capped)
+  - L86 delete-call: `named.add(attached)` -> `pass`
+  - L108 early-return: `` -> `return` (capped)
+  - L134 delete-call: `settle()` -> `pass` (capped)
+- core/xray/graph/composition.py (all tiers)
+  - L145 force-branch: `record.event == "tool_result" and record.tool is not None and record.tool.chars ` -> `False` (capped)
+- core/xray/graph/composition.py (integration)
+  - L65 early-return: `` -> `return` (capped)
+  - L70 swap: `and` -> `or` (capped)
+  - L80 force-branch: `category is None or load.t is None or load.chars is None` -> `False` (capped)
+  - L86 delete-call: `found.append((load.t, category, load.chars, load.source))` -> `pass` (capped)
+  - L130 early-return: `` -> `return` (capped)
+  - L137 swap: `is` -> `is not` (capped)
+  - L142 delete-call: `found.append((moment, "conversation", record.prompt.chars, none))` -> `pass` (capped)
+  - L145 force-branch: `record.event == "tool_result" and record.tool is not None and record.tool.chars ` -> `False` (capped)
+  - ... and 2 more
+- core/xray/graph/composition.py (unit)
+  - L145 force-branch: `record.event == "tool_result" and record.tool is not None and record.tool.chars ` -> `False` (capped)
+- core/xray/graph/hook_sources.py (all tiers)
+  - L85 delete-call: `seen.add(real)` -> `pass` (capped)
+- core/xray/graph/hook_sources.py (integration)
+  - L47 early-return: `` -> `return` (capped)
+  - L54 force-branch: `_GAP not in template` -> `False` (capped)
+  - L55 swap: `==` -> `!=`
+  - L85 delete-call: `seen.add(real)` -> `pass` (capped)
+  - L134 early-return: `` -> `return` (capped)
+  - L151 force-branch: `reason == "all_hooks_off"` -> `False`
+  - L181 force-branch: `reason is not None and key != "never_fired"` -> `True` (capped)
+  - L183 swap: `is` -> `is not` (capped)
+  - ... and 2 more
+- core/xray/graph/hook_sources.py (unit)
+  - L85 delete-call: `seen.add(real)` -> `pass` (capped)
+- core/xray/graph/in_context.py (all tiers)
+  - L114 swap: `or` -> `and` (capped)
+  - L203 delete-call: `rows.extend([] if definition is None else [definition])` -> `pass` (capped)
+- core/xray/graph/in_context.py (integration)
+  - L45 early-return: `` -> `return` (capped)
+  - L45 swap: `is` -> `is not` (capped)
+  - L67 force-branch: `index < 0` -> `False` (capped)
+  - L98 delete-call: `by_source.setdefault(load.source, []).append(load)` -> `pass` (capped)
+  - L114 swap: `or` -> `and` (capped)
+  - L124 early-return: `` -> `return` (capped)
+  - L203 delete-call: `rows.extend([] if definition is None else [definition])` -> `pass` (capped)
+  - L205 swap: `is` -> `is not` (capped)
+  - ... and 2 more
+- core/xray/graph/in_context.py (unit)
+  - L114 swap: `or` -> `and` (capped)
+  - L203 delete-call: `rows.extend([] if definition is None else [definition])` -> `pass` (capped)
+- core/xray/graph/mcp_sources.py (all tiers)
+  - L40 early-return: `` -> `return` (capped)
+  - L42 force-branch: `server is not None` -> `False`
+  - L44 delete-call: `found.tools.setdefault(tool, 0)` -> `pass`
+  - L67 delete-call: `_listing(seen, entry)` -> `pass` (capped)
+  - L89 early-return: `` -> `return`
+  - L89 force-branch: `entry.startswith(PLUGIN_SERVER_PREFIX)` -> `False`
+- core/xray/graph/mcp_sources.py (integration)
+  - L25 early-return: `` -> `return` (capped)
+  - L40 early-return: `` -> `return` (capped)
+  - L42 force-branch: `server is not None` -> `False`
+  - L44 delete-call: `found.tools.setdefault(tool, 0)` -> `pass`
+  - L62 force-branch: `record.event == "harness" and entry is not None and entry.kind == "mcp_instructi` -> `True` (capped)
+  - L67 delete-call: `_listing(seen, entry)` -> `pass` (capped)
+  - L89 early-return: `` -> `return`
+  - L89 force-branch: `entry.startswith(PLUGIN_SERVER_PREFIX)` -> `False`
+- core/xray/graph/mcp_sources.py (unit)
+  - L40 early-return: `` -> `return` (capped)
+  - L42 force-branch: `server is not None` -> `False`
+  - L44 delete-call: `found.tools.setdefault(tool, 0)` -> `pass`
+  - L67 delete-call: `_listing(seen, entry)` -> `pass` (capped)
+  - L89 early-return: `` -> `return`
+  - L89 force-branch: `entry.startswith(PLUGIN_SERVER_PREFIX)` -> `False`
+- core/xray/graph/port.py (integration)
+  - L14 early-return: `` -> `return`
+  - L14 force-branch: `any(item.kind == producer.kind for item in PRODUCERS)` -> `False`
+  - L14 swap: `==` -> `!=`
+  - L16 delete-call: `PRODUCERS.append(producer)` -> `pass`
+- core/xray/graph/shapes.py (all tiers)
+  - L26 swap: `and` -> `or` (capped)
+  - L33 early-return: `` -> `return` (capped)
+  - L33 force-branch: `not values` -> `False` (capped)
+  - L36 force-branch: `len(counts) == 1` -> `True` (capped)
+- core/xray/graph/shapes.py (integration)
+  - L14 early-return: `` -> `return` (capped)
+  - L16 force-branch: `record.subagent_id is not None and record.request is not None` -> `False` (capped)
+  - L17 delete-call: `first.setdefault(record.subagent_id, record.request)` -> `pass`
+  - L26 swap: `and` -> `or` (capped)
+  - L33 early-return: `` -> `return` (capped)
+  - L33 force-branch: `not values` -> `False` (capped)
+  - L36 force-branch: `len(counts) == 1` -> `True` (capped)
+  - L50 early-return: `` -> `return` (capped)
+- core/xray/graph/shapes.py (unit)
+  - L26 swap: `and` -> `or` (capped)
+  - L33 early-return: `` -> `return` (capped)
+  - L33 force-branch: `not values` -> `False` (capped)
+  - L36 force-branch: `len(counts) == 1` -> `True` (capped)
+- core/xray/graph/sources.py (all tiers)
+  - L31 early-return: `` -> `return` (capped)
+  - L36 force-branch: `entry.kind != "memory"` -> `False` (capped)
+  - L36 swap: `!=` -> `==` (capped)
+  - L48 force-branch: `entry.kind == "rule"` -> `False` (capped)
+  - L122 delete-call: `entries.extend(_unlisted_loads(run, records, by_real, frame))` -> `pass` (capped)
+  - L135 delete-call: `entries.extend(mcp_sources(records, frame))` -> `pass` (capped)
+- core/xray/graph/sources.py (integration)
+  - L31 early-return: `` -> `return` (capped)
+  - L36 force-branch: `entry.kind != "memory"` -> `False` (capped)
+  - L36 swap: `!=` -> `==` (capped)
+  - L44 early-return: `` -> `return` (capped)
+  - L44 force-branch: `entry.path is None` -> `True` (capped)
+  - L48 force-branch: `entry.kind == "rule"` -> `False` (capped)
+  - L50 swap: `==` -> `!=` (capped)
+  - L88 early-return: `` -> `return` (capped)
+  - ... and 2 more
+- core/xray/graph/sources.py (unit)
+  - L31 early-return: `` -> `return` (capped)
+  - L36 force-branch: `entry.kind != "memory"` -> `False` (capped)
+  - L36 swap: `!=` -> `==` (capped)
+  - L48 force-branch: `entry.kind == "rule"` -> `False` (capped)
+  - L122 delete-call: `entries.extend(_unlisted_loads(run, records, by_real, frame))` -> `pass` (capped)
+  - L135 delete-call: `entries.extend(mcp_sources(records, frame))` -> `pass` (capped)
+- core/xray/graph/spine.py (all tiers)
+  - L60 swap: `False` -> `True`
+  - L82 delete-call: `ids.extend(call.mcp_source for call in spine.calls if call.mcp_source is not Non` -> `pass` (capped)
+  - L90 force-branch: `not launched` -> `False` (capped)
+  - L284 early-return: `` -> `return` (capped)
+  - L308 delete-call: `found.sort(key=lambda pair: pair[0].first)` -> `pass` (capped)
+- core/xray/graph/spine.py (integration)
+  - L57 early-return: `` -> `return` (capped)
+  - L60 swap: `False` -> `True`
+  - L82 delete-call: `ids.extend(call.mcp_source for call in spine.calls if call.mcp_source is not Non` -> `pass` (capped)
+  - L90 force-branch: `not launched` -> `False` (capped)
+  - L132 early-return: `` -> `return` (capped)
+  - L162 swap: `and` -> `or` (capped)
+  - L266 swap: `is` -> `is not` (capped)
+  - L284 early-return: `` -> `return` (capped)
+  - ... and 2 more
+- core/xray/graph/spine.py (unit)
+  - L60 swap: `False` -> `True`
+  - L82 delete-call: `ids.extend(call.mcp_source for call in spine.calls if call.mcp_source is not Non` -> `pass` (capped)
+  - L90 force-branch: `not launched` -> `False` (capped)
+  - L284 early-return: `` -> `return` (capped)
+  - L308 delete-call: `found.sort(key=lambda pair: pair[0].first)` -> `pass` (capped)
+- core/xray/graph/workflows.py (all tiers)
+  - L17 early-return: `` -> `return`
+  - L18 force-branch: `started` -> `False`
+  - L18 force-branch: `started` -> `True`
+  - L20 swap: `is` -> `is not`
+  - L46 swap: `is` -> `is not`
+- core/xray/graph/workflows.py (integration)
+  - L17 early-return: `` -> `return`
+  - L18 force-branch: `started` -> `False`
+  - L18 force-branch: `started` -> `True`
+  - L20 swap: `is` -> `is not`
+  - L28 early-return: `` -> `return`
+  - L46 swap: `is` -> `is not`
+  - L50 early-return: `` -> `return`
+  - L76 early-return: `` -> `return`
+  - ... and 1 more
+- core/xray/graph/workflows.py (unit)
+  - L17 early-return: `` -> `return`
+  - L18 force-branch: `started` -> `False`
+  - L18 force-branch: `started` -> `True`
+  - L20 swap: `is` -> `is not`
+  - L46 swap: `is` -> `is not`
+- core/xray/pages.py (all tiers)
+  - L25 force-branch: `TYPE_CHECKING` -> `False`
+  - L61 delete-call: `path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)` -> `pass`
+- core/xray/pages.py (integration)
+  - L25 force-branch: `TYPE_CHECKING` -> `False`
+  - L39 early-return: `` -> `return`
+  - L54 swap: `is` -> `is not`
+  - L61 delete-call: `path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)` -> `pass`
+  - L67 early-return: `` -> `return`
+  - L91 force-branch: `_answers(page, probe)` -> `False`
+  - L105 delete-call: `os.close(os.open(lock, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))` -> `pass`
+  - L112 swap: `False` -> `True`
+  - ... and 2 more
+- core/xray/pages.py (unit)
+  - L25 force-branch: `TYPE_CHECKING` -> `False`
+  - L61 delete-call: `path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)` -> `pass`
+- core/xray/session.py (all tiers)
+  - L107 early-return: `` -> `return` (capped)
+  - L163 delete-call: `threading.Thread(target=job, daemon=True).start()` -> `pass`
+  - L163 swap: `True` -> `False`
+  - L173 force-branch: `record.hook is None or moment is None` -> `False`
+  - L230 delete-call: `logger.warning("the earlier sessions of %s could not all be read", self._root, e` -> `pass`
+  - L283 delete-call: `problems.extend(f"{problem}; {_CACHE_MAY_DIFFER}" for problem in dict.fromkeys(c` -> `pass` (capped)
+  - L373 early-return: `` -> `return`
+- core/xray/session.py (integration)
+  - L107 early-return: `` -> `return` (capped)
+  - L163 delete-call: `threading.Thread(target=job, daemon=True).start()` -> `pass`
+  - L163 swap: `True` -> `False`
+  - L173 force-branch: `record.hook is None or moment is None` -> `False`
+  - L230 delete-call: `logger.warning("the earlier sessions of %s could not all be read", self._root, e` -> `pass`
+  - L242 early-return: `` -> `return` (capped)
+  - L283 delete-call: `problems.extend(f"{problem}; {_CACHE_MAY_DIFFER}" for problem in dict.fromkeys(c` -> `pass` (capped)
+  - L327 force-branch: `source is None` -> `True`
+  - ... and 2 more
+- core/xray/session.py (unit)
+  - L107 early-return: `` -> `return` (capped)
+  - L163 delete-call: `threading.Thread(target=job, daemon=True).start()` -> `pass`
+  - L163 swap: `True` -> `False`
+  - L173 force-branch: `record.hook is None or moment is None` -> `False`
+  - L230 delete-call: `logger.warning("the earlier sessions of %s could not all be read", self._root, e` -> `pass`
+  - L283 delete-call: `problems.extend(f"{problem}; {_CACHE_MAY_DIFFER}" for problem in dict.fromkeys(c` -> `pass` (capped)
+  - L373 early-return: `` -> `return`
+- core/xray/sessions.py (all tiers)
+  - L27 force-branch: `TYPE_CHECKING` -> `False`
+- core/xray/sessions.py (integration)
+  - L27 force-branch: `TYPE_CHECKING` -> `False`
+  - L38 early-return: `` -> `return`
+  - L39 swap: `is` -> `is not`
+  - L57 early-return: `` -> `return`
+  - L58 force-branch: `left_at is None` -> `True`
+  - L74 delete-call: `ends.append(path)` -> `pass`
+  - L77 delete-call: `work.extend((item, found) for item in replacing if item not in seen)` -> `pass`
+  - L87 swap: `==` -> `!=`
+  - ... and 2 more
+- core/xray/sessions.py (unit)
+  - L27 force-branch: `TYPE_CHECKING` -> `False`
+- core/xray/tally.py (integration)
+  - L17 early-return: `` -> `return`
+  - L23 early-return: `` -> `return`
+  - L25 delete-call: `grouped.setdefault(path_key(finding.file, anchors), []).append(finding)` -> `pass`
+- core/xray/vocabulary.py (all tiers)
+  - L36 swap: `False` -> `True`
+  - L37 swap: `True` -> `False`
+  - L40 swap: `False` -> `True`
+  - L54 swap: `True` -> `False`
+  - L56 swap: `True` -> `False`
+  - L200 swap: `True` -> `False` (capped)
+  - L219 force-branch: `build is None` -> `False` (capped)
+- core/xray/vocabulary.py (integration)
+  - L36 swap: `False` -> `True`
+  - L37 swap: `True` -> `False`
+  - L40 swap: `False` -> `True`
+  - L54 swap: `True` -> `False`
+  - L56 swap: `True` -> `False`
+  - L189 early-return: `` -> `return` (capped)
+  - L200 swap: `True` -> `False` (capped)
+  - L218 early-return: `` -> `return` (capped)
+  - ... and 2 more
+- core/xray/vocabulary.py (unit)
+  - L36 swap: `False` -> `True`
+  - L37 swap: `True` -> `False`
+  - L40 swap: `False` -> `True`
+  - L54 swap: `True` -> `False`
+  - L56 swap: `True` -> `False`
+  - L200 swap: `True` -> `False` (capped)
+  - L219 force-branch: `build is None` -> `False` (capped)
+- formatters/github.py (all tiers)
+  - L25 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L116 delete-call: `lines.extend(
+        f"::warning title=reporails::{escape_workflow_data(line)}"` -> `pass` (capped)
+- formatters/github.py (behave)
+  - L25 force-branch: `TYPE_CHECKING` -> `False` (capped)
+- formatters/github.py (integration)
+  - L25 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L34 early-return: `` -> `return` (capped)
+  - L49 swap: `==` -> `!=` (capped)
+  - L58 force-branch: `severity == "error"` -> `False`
+  - L60 swap: `==` -> `!=`
+  - L111 force-branch: `server_error is not None` -> `True` (capped)
+  - L114 delete-call: `lines.append(f"::warning title={title}::{message}")` -> `pass`
+  - L116 delete-call: `lines.extend(
+        f"::warning title=reporails::{escape_workflow_data(line)}"` -> `pass` (capped)
+- formatters/github.py (unit)
+  - L25 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L116 delete-call: `lines.extend(
+        f"::warning title=reporails::{escape_workflow_data(line)}"` -> `pass` (capped)
+- formatters/json.py (all tiers)
+  - L39 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L277 force-branch: `f.overlap_pct is not None` -> `False` (capped)
+- formatters/json.py (behave)
+  - L39 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L59 early-return: `` -> `return` (capped)
+- formatters/json.py (integration)
+  - L39 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L59 early-return: `` -> `return` (capped)
+  - L122 early-return: `` -> `return`
+  - L199 force-branch: `server_error is None` -> `True` (capped)
+  - L257 early-return: `` -> `return` (capped)
+  - L277 force-branch: `f.overlap_pct is not None` -> `False` (capped)
+  - L342 swap: `==` -> `!=`
+  - L343 delete-call: `items.append({"kind": "capability", "capability": t.target, "reason": t.reason})` -> `pass`
+  - ... and 1 more
+- formatters/json.py (unit)
+  - L39 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L277 force-branch: `f.overlap_pct is not None` -> `False` (capped)
+- formatters/listed_reasons.py (behave)
+  - L87 early-return: `` -> `return`
+- formatters/listed_reasons.py (integration)
+  - L87 early-return: `` -> `return`
+- formatters/mcp.py (all tiers)
+  - L388 force-branch: `findings_shown == findings_total
+        and len(kept) == len(files)
+        and` -> `False` (capped)
+  - L388 swap: `==` -> `!=` (capped)
+- formatters/mcp.py (behave)
+  - L74 early-return: `` -> `return` (capped)
+  - L74 force-branch: `isinstance(node, dict)` -> `False` (capped)
+- formatters/mcp.py (integration)
+  - L74 early-return: `` -> `return` (capped)
+  - L74 force-branch: `isinstance(node, dict)` -> `False` (capped)
+  - L76 swap: `==` -> `!=` (capped)
+  - L77 delete-call: `out.add(value)` -> `pass` (capped)
+  - L212 early-return: `` -> `return` (capped)
+  - L388 force-branch: `findings_shown == findings_total
+        and len(kept) == len(files)
+        and` -> `False` (capped)
+  - L388 swap: `==` -> `!=` (capped)
+  - L520 delete-call: `parts.append(body)` -> `pass`
+- formatters/mcp.py (unit)
+  - L388 force-branch: `findings_shown == findings_total
+        and len(kept) == len(files)
+        and` -> `False` (capped)
+  - L388 swap: `==` -> `!=` (capped)
+- formatters/mcp_view.py (all tiers)
+  - L258 force-branch: `size([_LOCATIONS_HEADER, *rows]) <= budget` -> `False` (capped)
+- formatters/mcp_view.py (behave)
+  - L41 early-return: `` -> `return` (capped)
+  - L41 swap: `and` -> `or` (capped)
+- formatters/mcp_view.py (integration)
+  - L41 early-return: `` -> `return` (capped)
+  - L49 force-branch: `not isinstance(notices, list) or not notices` -> `False`
+  - L58 delete-call: `seen.add(key)` -> `pass`
+  - L173 swap: `==` -> `!=`
+  - L179 early-return: `` -> `return` (capped)
+  - L258 force-branch: `size([_LOCATIONS_HEADER, *rows]) <= budget` -> `False` (capped)
+  - L284 delete-call: `lines.append(row)` -> `pass` (capped)
+  - L322 early-return: `` -> `return` (capped)
+  - ... and 1 more
+- formatters/mcp_view.py (unit)
+  - L258 force-branch: `size([_LOCATIONS_HEADER, *rows]) <= budget` -> `False` (capped)
+- formatters/text/display.py (all tiers)
+  - L109 early-return: `` -> `return` (capped)
+  - L114 delete-call: `console.print(f"  [dim]\u250c\u2500[/dim] [bold]{label}[/bold] [dim]({n_items})[` -> `pass` (capped)
+  - L132 force-branch: `i >= max_cards` -> `False` (capped)
+  - L380 delete-call: `print_not_evaluated(console, result.omissions.not_evaluated)` -> `pass`
+- formatters/text/display.py (behave)
+  - L109 early-return: `` -> `return` (capped)
+- formatters/text/display.py (integration)
+  - L109 early-return: `` -> `return` (capped)
+  - L114 delete-call: `console.print(f"  [dim]\u250c\u2500[/dim] [bold]{label}[/bold] [dim]({n_items})[` -> `pass` (capped)
+  - L132 force-branch: `i >= max_cards` -> `False` (capped)
+  - L295 force-branch: `wire_tier` -> `False` (capped)
+  - L309 swap: `!=` -> `==` (capped)
+  - L318 early-return: `` -> `return` (capped)
+  - L380 delete-call: `print_not_evaluated(console, result.omissions.not_evaluated)` -> `pass`
+  - L451 swap: `and` -> `or` (capped)
+- formatters/text/display.py (unit)
+  - L109 early-return: `` -> `return` (capped)
+  - L114 delete-call: `console.print(f"  [dim]\u250c\u2500[/dim] [bold]{label}[/bold] [dim]({n_items})[` -> `pass` (capped)
+  - L132 force-branch: `i >= max_cards` -> `False` (capped)
+  - L380 delete-call: `print_not_evaluated(console, result.omissions.not_evaluated)` -> `pass`
+- formatters/text/not_evaluated.py (all tiers)
+  - L52 delete-call: `console.print()` -> `pass`
+- formatters/text/not_evaluated.py (behave)
+  - L30 force-branch: `rule not in rules` -> `False`
+- formatters/text/not_evaluated.py (integration)
+  - L30 force-branch: `rule not in rules` -> `False`
+  - L31 delete-call: `rules.append(rule)` -> `pass`
+  - L39 swap: `==` -> `!=`
+  - L45 early-return: `` -> `return` (capped)
+  - L51 force-branch: `lines` -> `False` (capped)
+  - L52 delete-call: `console.print()` -> `pass`
+  - L62 force-branch: `reason == "other_agent" and agent` -> `False`
+  - L62 swap: `==` -> `!=`
+- formatters/text/not_evaluated.py (unit)
+  - L52 delete-call: `console.print()` -> `pass`
+- formatters/text/notices.py (all tiers)
+  - L37 swap: `False` -> `True` (capped)
+  - L40 force-branch: `notice.level == "warn" and not block` -> `False` (capped)
+  - L64 swap: `True` -> `False`
+- formatters/text/notices.py (behave)
+  - L29 early-return: `` -> `return` (capped)
+  - L37 swap: `False` -> `True` (capped)
+- formatters/text/notices.py (integration)
+  - L29 early-return: `` -> `return` (capped)
+  - L37 swap: `False` -> `True` (capped)
+  - L39 early-return: `` -> `return` (capped)
+  - L40 force-branch: `notice.level == "warn" and not block` -> `False` (capped)
+  - L46 delete-call: `lines.append(f"{arrow} [link={_link_target(notice.url)}]{escape(notice.url)}[/li` -> `pass` (capped)
+  - L57 early-return: `` -> `return` (capped)
+  - L59 force-branch: `block` -> `False` (capped)
+  - L64 swap: `True` -> `False`
+  - ... and 2 more
+- formatters/text/notices.py (unit)
+  - L37 swap: `False` -> `True` (capped)
+  - L40 force-branch: `notice.level == "warn" and not block` -> `False` (capped)
+  - L64 swap: `True` -> `False`
+- formatters/text/rules.py (all tiers)
+  - L39 force-branch: `rule_data.get("category")` -> `False` (capped)
+  - L42 delete-call: `lines.append(f"Type: {rule_data['type']}")` -> `pass`
+  - L45 swap: `==` -> `!=` (capped)
+  - L48 force-branch: `match` -> `True` (capped)
+  - L78 swap: `or` -> `and`
+- formatters/text/rules.py (behave)
+  - L13 early-return: `` -> `return`
+  - L14 force-branch: `not pass_ex and not fail_ex` -> `False`
+- formatters/text/rules.py (integration)
+  - L13 early-return: `` -> `return`
+  - L14 force-branch: `not pass_ex and not fail_ex` -> `False`
+  - L14 swap: `and` -> `or`
+  - L15 delete-call: `lines.append("Examples: none — this rule has no Pass / Fail examples.")` -> `pass`
+  - L31 early-return: `` -> `return` (capped)
+  - L39 force-branch: `rule_data.get("category")` -> `False` (capped)
+  - L42 delete-call: `lines.append(f"Type: {rule_data['type']}")` -> `pass`
+  - L45 swap: `==` -> `!=` (capped)
+  - ... and 2 more
+- formatters/text/rules.py (unit)
+  - L39 force-branch: `rule_data.get("category")` -> `False` (capped)
+  - L42 delete-call: `lines.append(f"Type: {rule_data['type']}")` -> `pass`
+  - L45 swap: `==` -> `!=` (capped)
+  - L48 force-branch: `match` -> `True` (capped)
+  - L78 swap: `or` -> `and`
+- formatters/text/score.py (all tiers)
+  - L17 swap: `>=` -> `>` (capped)
+- formatters/text/score.py (behave)
+  - L15 early-return: `` -> `return` (capped)
+  - L15 force-branch: `score >= SCORE_GREEN_CUTOFF` -> `False` (capped)
+- formatters/text/score.py (integration)
+  - L15 early-return: `` -> `return` (capped)
+  - L15 force-branch: `score >= SCORE_GREEN_CUTOFF` -> `False` (capped)
+  - L15 force-branch: `score >= SCORE_GREEN_CUTOFF` -> `True` (capped)
+  - L15 swap: `>=` -> `>` (capped)
+  - L17 force-branch: `score >= SCORE_YELLOW_CUTOFF` -> `False` (capped)
+  - L17 force-branch: `score >= SCORE_YELLOW_CUTOFF` -> `True` (capped)
+  - L17 swap: `>=` -> `>` (capped)
+- formatters/text/score.py (unit)
+  - L17 swap: `>=` -> `>` (capped)
+- formatters/text/scorecard.py (all tiers)
+  - L317 force-branch: `scope.n_con or scope.n_amb` -> `False` (capped)
+- formatters/text/scorecard.py (behave)
+  - L64 force-branch: `not hints` -> `False` (capped)
+- formatters/text/scorecard.py (integration)
+  - L64 force-branch: `not hints` -> `False` (capped)
+  - L136 delete-call: `surface_paths.setdefault(_surface_key(tables, rel, ft_by_path, skill_of), set())` -> `pass` (capped)
+  - L278 early-return: `` -> `return` (capped)
+  - L317 force-branch: `scope.n_con or scope.n_amb` -> `False` (capped)
+  - L402 swap: `==` -> `!=` (capped)
+  - L414 force-branch: `opened is not None and opened > 0` -> `False`
+  - L484 delete-call: `console.print(f"  [dim]+ {counted(pro_total, 'Pro diagnostic')}{pro_detail}[/dim` -> `pass`
+- formatters/text/scorecard.py (unit)
+  - L317 force-branch: `scope.n_con or scope.n_amb` -> `False` (capped)
+- interfaces/cli/check_command.py (all tiers)
+  - L20 early-return: `` -> `return` (capped)
+  - L21 force-branch: `problem is not None` -> `False` (capped)
+  - L63 swap: `False` -> `True`
+  - L76 swap: `False` -> `True`
+  - L118 delete-call: `_validate_output_format(options.output_format)` -> `pass` (capped)
+  - L182 force-branch: `rule_id_upper not in loaded_rules` -> `False`
+- interfaces/cli/check_command.py (behave)
+  - L20 early-return: `` -> `return` (capped)
+- interfaces/cli/check_command.py (integration)
+  - L20 early-return: `` -> `return` (capped)
+  - L21 force-branch: `problem is not None` -> `False` (capped)
+  - L63 swap: `False` -> `True`
+  - L76 swap: `False` -> `True`
+  - L118 delete-call: `_validate_output_format(options.output_format)` -> `pass` (capped)
+  - L158 early-return: `` -> `return`
+  - L182 force-branch: `rule_id_upper not in loaded_rules` -> `False`
+- interfaces/cli/check_command.py (unit)
+  - L20 early-return: `` -> `return` (capped)
+  - L21 force-branch: `problem is not None` -> `False` (capped)
+  - L63 swap: `False` -> `True`
+  - L76 swap: `False` -> `True`
+  - L118 delete-call: `_validate_output_format(options.output_format)` -> `pass` (capped)
+  - L182 force-branch: `rule_id_upper not in loaded_rules` -> `False`
+- interfaces/cli/check_flow.py (all tiers)
+  - L87 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L133 swap: `False` -> `True` (capped)
+  - L385 delete-call: `_emit_empty_run(state)` -> `pass`
+  - L393 force-branch: `state.scope.imported` -> `False` (capped)
+- interfaces/cli/check_flow.py (behave)
+  - L87 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L133 swap: `False` -> `True` (capped)
+- interfaces/cli/check_flow.py (integration)
+  - L87 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L133 swap: `False` -> `True` (capped)
+  - L209 early-return: `` -> `return` (capped)
+  - L218 delete-call: `console.print(f"[red]Error:[/red] Path not found: {missing.path}{suggestion}")` -> `pass`
+  - L243 swap: `and` -> `or` (capped)
+  - L315 force-branch: `not state.scope.instruction_files and not (narrows and named_targets)` -> `False` (capped)
+  - L385 delete-call: `_emit_empty_run(state)` -> `pass`
+  - L393 force-branch: `state.scope.imported` -> `False` (capped)
+- interfaces/cli/check_flow.py (unit)
+  - L87 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L133 swap: `False` -> `True` (capped)
+  - L347 swap: `True` -> `False`
+  - L385 delete-call: `_emit_empty_run(state)` -> `pass`
+  - L393 force-branch: `state.scope.imported` -> `False` (capped)
+- interfaces/cli/check_notices.py (all tiers)
+  - L31 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L42 early-return: `` -> `return`
+  - L42 swap: `<=` -> `<`
+  - L44 delete-call: `console.print(
+        f"[dim]{n_skipped} file(s) skipped — they resolve outside` -> `pass`
+  - L107 early-return: `` -> `return` (capped)
+  - L140 force-branch: `output_format == "json"` -> `False`
+  - L141 delete-call: `print(payload)` -> `pass`
+- interfaces/cli/check_notices.py (behave)
+  - L31 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L42 early-return: `` -> `return`
+- interfaces/cli/check_notices.py (integration)
+  - L31 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L42 early-return: `` -> `return`
+  - L42 swap: `<=` -> `<`
+  - L44 delete-call: `console.print(
+        f"[dim]{n_skipped} file(s) skipped — they resolve outside` -> `pass`
+  - L86 force-branch: `root == run_folder` -> `True`
+  - L107 early-return: `` -> `return` (capped)
+  - L140 force-branch: `output_format == "json"` -> `False`
+  - L140 swap: `==` -> `!=`
+  - ... and 1 more
+- interfaces/cli/check_notices.py (unit)
+  - L31 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L42 early-return: `` -> `return`
+  - L42 swap: `<=` -> `<`
+  - L44 delete-call: `console.print(
+        f"[dim]{n_skipped} file(s) skipped — they resolve outside` -> `pass`
+  - L107 early-return: `` -> `return` (capped)
+  - L140 force-branch: `output_format == "json"` -> `False`
+  - L141 delete-call: `print(payload)` -> `pass`
+  - L152 early-return: `` -> `return` (capped)
+- interfaces/cli/check_orchestration.py (all tiers)
+  - L54 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L222 force-branch: `timer.enabled` -> `False` (capped)
+- interfaces/cli/check_orchestration.py (behave)
+  - L54 force-branch: `TYPE_CHECKING` -> `False` (capped)
+- interfaces/cli/check_orchestration.py (integration)
+  - L54 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L76 early-return: `` -> `return` (capped)
+  - L81 swap: `==` -> `!=`
+  - L82 delete-call: `console.print(
+                f"[red]Error:[/red] capability [bold]{capability}` -> `pass`
+  - L222 force-branch: `timer.enabled` -> `False` (capped)
+  - L226 delete-call: `print(json.dumps(data, indent=2))` -> `pass` (capped)
+  - L245 early-return: `` -> `return` (capped)
+  - L287 force-branch: `output_format == "json" or not stage_timer.enabled or not stage_timer.records` -> `False` (capped)
+  - ... and 1 more
+- interfaces/cli/check_orchestration.py (unit)
+  - L54 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L222 force-branch: `timer.enabled` -> `False` (capped)
+- interfaces/cli/check_pipeline.py (all tiers)
+  - L36 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L65 delete-call: `state.pipeline.stage_timer.reset(enabled=state.run.environment().stage_timing)` -> `pass` (capped)
+  - L67 swap: `and` -> `or` (capped)
+  - L78 early-return: `` -> `return` (capped)
+  - L102 force-branch: `spinner is not None` -> `False` (capped)
+  - L104 delete-call: `progress("Checking rules...")` -> `pass` (capped)
+  - L156 force-branch: `spinner is not None` -> `False` (capped)
+- interfaces/cli/check_pipeline.py (behave)
+  - L36 force-branch: `TYPE_CHECKING` -> `False` (capped)
+- interfaces/cli/check_pipeline.py (integration)
+  - L36 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L65 delete-call: `state.pipeline.stage_timer.reset(enabled=state.run.environment().stage_timing)` -> `pass` (capped)
+  - L67 swap: `and` -> `or` (capped)
+  - L78 early-return: `` -> `return` (capped)
+  - L102 force-branch: `spinner is not None` -> `False` (capped)
+  - L104 delete-call: `progress("Checking rules...")` -> `pass` (capped)
+  - L156 early-return: `` -> `return` (capped)
+  - L156 force-branch: `spinner is not None` -> `False` (capped)
+- interfaces/cli/check_pipeline.py (unit)
+  - L36 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L65 delete-call: `state.pipeline.stage_timer.reset(enabled=state.run.environment().stage_timing)` -> `pass` (capped)
+  - L67 swap: `and` -> `or` (capped)
+  - L78 early-return: `` -> `return` (capped)
+  - L102 force-branch: `spinner is not None` -> `False` (capped)
+  - L104 delete-call: `progress("Checking rules...")` -> `pass` (capped)
+  - L156 force-branch: `spinner is not None` -> `False` (capped)
+- interfaces/cli/check_support.py (all tiers)
+  - L79 force-branch: `sys.platform == "win32"` -> `False` (capped)
+  - L82 delete-call: `signal.setitimer(signal.ITIMER_REAL, remaining)` -> `pass` (capped)
+  - L95 force-branch: `sys.platform == "win32"` -> `False` (capped)
+- interfaces/cli/check_support.py (behave)
+  - L36 early-return: `` -> `return`
+  - L54 force-branch: `model_dir is None` -> `False` (capped)
+- interfaces/cli/check_support.py (integration)
+  - L36 early-return: `` -> `return`
+  - L54 force-branch: `model_dir is None` -> `False` (capped)
+  - L54 swap: `is` -> `is not` (capped)
+  - L55 delete-call: `print(
+                "No model is on disk and downloads are off (AILS_MODEL_OF` -> `pass`
+  - L79 force-branch: `sys.platform == "win32"` -> `False` (capped)
+  - L79 swap: `==` -> `!=` (capped)
+  - L82 delete-call: `signal.setitimer(signal.ITIMER_REAL, remaining)` -> `pass` (capped)
+  - L95 force-branch: `sys.platform == "win32"` -> `False` (capped)
+- interfaces/cli/check_support.py (unit)
+  - L79 force-branch: `sys.platform == "win32"` -> `False` (capped)
+  - L82 delete-call: `signal.setitimer(signal.ITIMER_REAL, remaining)` -> `pass` (capped)
+  - L95 force-branch: `sys.platform == "win32"` -> `False` (capped)
+- interfaces/cli/heal.py (all tiers)
+  - L30 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L62 delete-call: `console.print("[bold]Checking for missing sections...[/bold]")` -> `pass`
+  - L190 swap: `or` -> `and`
+  - L202 force-branch: `put_back` -> `True`
+  - L220 delete-call: `console.print(
+        f"\n[bold]{len(fixes)}[/bold] fix{'es' if len(fixes) != 1` -> `pass`
+- interfaces/cli/heal.py (behave)
+  - L30 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L61 early-return: `` -> `return`
+- interfaces/cli/heal.py (integration)
+  - L30 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L62 delete-call: `console.print("[bold]Checking for missing sections...[/bold]")` -> `pass`
+  - L120 swap: `or` -> `and`
+  - L190 swap: `or` -> `and`
+  - L195 early-return: `` -> `return`
+  - L202 force-branch: `put_back` -> `True`
+  - L220 delete-call: `console.print(
+        f"\n[bold]{len(fixes)}[/bold] fix{'es' if len(fixes) != 1` -> `pass`
+- interfaces/cli/heal.py (unit)
+  - L30 force-branch: `TYPE_CHECKING` -> `False` (capped)
+  - L62 delete-call: `console.print("[bold]Checking for missing sections...[/bold]")` -> `pass`
+  - L190 swap: `or` -> `and`
+  - L202 force-branch: `put_back` -> `True`
+  - L220 delete-call: `console.print(
+        f"\n[bold]{len(fixes)}[/bold] fix{'es' if len(fixes) != 1` -> `pass`
+- interfaces/cli/output_formats.py (all tiers)
+  - L14 swap: `!=` -> `==` (capped)
+  - L19 swap: `!=` -> `==` (capped)
+- interfaces/cli/output_formats.py (behave)
+  - L14 swap: `!=` -> `==` (capped)
+  - L19 swap: `!=` -> `==` (capped)
+- interfaces/cli/output_formats.py (integration)
+  - L14 swap: `!=` -> `==` (capped)
+  - L19 swap: `!=` -> `==` (capped)
+- interfaces/cli/output_formats.py (unit)
+  - L14 swap: `!=` -> `==` (capped)
+  - L19 swap: `!=` -> `==` (capped)
+- interfaces/cli/xray_server.py (all tiers)
+  - L85 delete-call: `mimetypes.add_type("text/javascript", ".js")` -> `pass`
+  - L127 force-branch: `request.method == "POST" and request.headers.get("origin") != self._identity.ori` -> `False` (capped)
+- interfaces/cli/xray_server.py (behave)
+  - L85 delete-call: `mimetypes.add_type("text/javascript", ".js")` -> `pass`
+  - L97 early-return: `` -> `return` (capped)
+- interfaces/cli/xray_server.py (integration)
+  - L85 delete-call: `mimetypes.add_type("text/javascript", ".js")` -> `pass`
+  - L97 early-return: `` -> `return` (capped)
+  - L127 force-branch: `request.method == "POST" and request.headers.get("origin") != self._identity.ori` -> `False` (capped)
+  - L127 swap: `==` -> `!=` (capped)
+  - L218 swap: `is` -> `is not` (capped)
+  - L239 early-return: `` -> `return`
+  - L240 force-branch: `refusal is not None` -> `True`
+  - L384 early-return: `` -> `return`
+  - ... and 2 more
+- interfaces/cli/xray_server.py (unit)
+  - L85 delete-call: `mimetypes.add_type("text/javascript", ".js")` -> `pass`
+  - L127 force-branch: `request.method == "POST" and request.headers.get("origin") != self._identity.ori` -> `False` (capped)
+- interfaces/mcp/server.py (all tiers)
+  - L85 swap: `False` -> `True` (capped)
+  - L105 force-branch: `"error" in payload or "needs_install" in payload` -> `False` (capped)
+  - L259 force-branch: `target.is_dir()` -> `False` (capped)
+  - L260 delete-call: `snapshots.release_holds(target)` -> `pass` (capped)
+  - L518 delete-call: `ensure_models_available(http_get, RunContext())` -> `pass`
+- interfaces/mcp/server.py (behave)
+  - L85 swap: `False` -> `True` (capped)
+  - L91 early-return: `` -> `return`
+- interfaces/mcp/server.py (integration)
+  - L85 swap: `False` -> `True` (capped)
+  - L105 force-branch: `"error" in payload or "needs_install" in payload` -> `False` (capped)
+  - L259 force-branch: `target.is_dir()` -> `False` (capped)
+  - L260 delete-call: `snapshots.release_holds(target)` -> `pass` (capped)
+  - L273 swap: `and` -> `or`
+  - L518 delete-call: `ensure_models_available(http_get, RunContext())` -> `pass`
+- interfaces/mcp/server.py (unit)
+  - L85 swap: `False` -> `True` (capped)
+  - L105 force-branch: `"error" in payload or "needs_install" in payload` -> `False` (capped)
+  - L259 force-branch: `target.is_dir()` -> `False` (capped)
+  - L260 delete-call: `snapshots.release_holds(target)` -> `pass` (capped)
+  - L498 early-return: `` -> `return`
+  - L518 delete-call: `ensure_models_available(http_get, RunContext())` -> `pass`
+- interfaces/mcp/tools.py (all tiers)
+  - L107 delete-call: `_gate_passed.clear()` -> `pass`
+  - L170 force-branch: `not run.has_api_key()` -> `True` (capped)
+- interfaces/mcp/tools.py (behave)
+  - L51 early-return: `` -> `return`
+  - L57 swap: `True` -> `False`
+- interfaces/mcp/tools.py (integration)
+  - L96 early-return: `` -> `return` (capped)
+  - L97 force-branch: `passed_at is not None and time.monotonic() - passed_at < HANDSHAKE_REUSE_S` -> `False` (capped)
+  - L107 delete-call: `_gate_passed.clear()` -> `pass`
+  - L170 force-branch: `not run.has_api_key()` -> `True` (capped)
+  - L244 force-branch: `given.is_file() and named.files - {given.resolve()}` -> `False` (capped)
+- interfaces/mcp/tools.py (unit)
+  - L107 delete-call: `_gate_passed.clear()` -> `pass`
+  - L170 force-branch: `not run.has_api_key()` -> `True` (capped)
+- interfaces/mcp/validate_state.py (all tiers)
+  - L30 swap: `False` -> `True` (capped)
+- interfaces/mcp/validate_state.py (behave)
+  - L30 swap: `False` -> `True` (capped)
+  - L50 early-return: `` -> `return` (capped)
+- interfaces/mcp/validate_state.py (integration)
+  - L30 swap: `False` -> `True` (capped)
+- interfaces/mcp/validate_state.py (unit)
+  - L30 swap: `False` -> `True` (capped)
+- interfaces/mcp/validate_targets.py (all tiers)
+  - L120 swap: `==` -> `!=`
+  - L150 swap: `!=` -> `==` (capped)
+  - L153 delete-call: `dirs.add(safe_resolve(path))` -> `pass`
+- interfaces/mcp/validate_targets.py (integration)
+  - L120 swap: `==` -> `!=`
+  - L150 swap: `!=` -> `==` (capped)
+  - L152 force-branch: `path.is_dir()` -> `True`
+  - L153 delete-call: `dirs.add(safe_resolve(path))` -> `pass`
+  - L155 delete-call: `files.add(safe_resolve(path))` -> `pass`
+- interfaces/mcp/validate_targets.py (unit)
+  - L120 swap: `==` -> `!=`
+  - L150 swap: `!=` -> `==` (capped)
+  - L153 delete-call: `dirs.add(safe_resolve(path))` -> `pass`
