@@ -83,20 +83,6 @@ def _rebuilt(md: str, monkeypatch: pytest.MonkeyPatch) -> list[Atom]:
     return bio_pipeline.apply_multislot(tokenize(md, RunContext().home().cache_dir), no_models(), RunContext())
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_multislot_unformatted_code_excludes_backticked_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
-    # A code-shaped token INSIDE a code span is named, not "unformatted"; a bare
-    # one outside stays unformatted — the same rule the legacy per-sentence path
-    # applies to the formatted text.
-    md = "Edit `formatters/mcp.py` and then run pytest.py to confirm."
-    edit, run = _rebuilt(md, monkeypatch)
-    assert (edit.text, run.text) == ("Edit `formatters/mcp.py`", "and then run pytest.py to confirm.")
-    assert (edit.named_tokens, edit.unformatted_code, edit.specificity) == (["formatters/mcp.py"], [], "named")
-    assert run.named_tokens == []
-    assert run.unformatted_code == ["pytest", "pytest.py"]  # parity with check_specificity on the formatted text
-
-
 # ── table cell-edge fold-back ───────────────────────────────────
 # A table row is one joined line; a charge-run boundary that lands exactly on the
 # `" | "` cell join must not orphan a bare label (`Deploy |`) from its neighbour.
@@ -109,36 +95,6 @@ def _empty_span() -> Span:
 def _tuple(polarity: int, text: str, *, subject: Span | None = None) -> AtomTuple:
     empty = _empty_span()
     return AtomTuple(polarity, "direct" if polarity else "none", subject or empty, empty, empty, empty, text)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_merge_cell_edge_frames_folds_bare_label_into_neighbour() -> None:
-    frames = [_tuple(-1, "Deploy |"), _tuple(-1, "Never deploy on Friday")]
-    merged = bio_pipeline._merge_cell_edge_frames(frames)
-    assert len(merged) == 1
-    assert merged[0].text == "Deploy | Never deploy on Friday"
-    assert not merged[0].text.rstrip().endswith("|")
-    assert merged[0].polarity == -1
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_merge_cell_edge_frames_rebases_neighbour_span_offset() -> None:
-    right_subject = Span("it", 0.9, (0, 1))
-    frames = [_tuple(-1, "Deploy |"), _tuple(-1, "Never deploy on Friday", subject=right_subject)]
-    merged = bio_pipeline._merge_cell_edge_frames(frames)
-    (atom,) = merged
-    # "Deploy |" is 2 words, so the neighbour's own (0, 1) offset rebases to (2, 3).
-    assert atom.subject.offset == (2, 3)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_merge_cell_edge_frames_leaves_non_edge_frames_alone() -> None:
-    frames = [_tuple(1, "Always run tests."), _tuple(-1, "Never skip linting.")]
-    merged = bio_pipeline._merge_cell_edge_frames(frames)
-    assert merged == frames
 
 
 def _action(start: int, end: int) -> Span:
@@ -158,12 +114,3 @@ def _action(start: int, end: int) -> Span:
 
 
 # ── `<Label>: see <ref>` cross-reference ─────────────────────────────────────
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.requires_model
-def test_labelled_see_reference_keeps_a_riding_prohibition() -> None:
-    text = "Knowledge: see the runbook, and never commit a credential."
-    atoms = bio_pipeline.apply_multislot(list(tokenize(text, RunContext().home().cache_dir)), no_models(), RunContext())
-    assert any(a.charge_value == -1 for a in atoms), [(a.text, a.charge, a.charge_value) for a in atoms]

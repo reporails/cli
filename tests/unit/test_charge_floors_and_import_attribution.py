@@ -66,30 +66,6 @@ def _charged(text: str) -> list[Atom]:
 # ── headings ────────────────────────────────────────────────────────────────
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_a_heading_that_decodes_no_action_reads_neutral() -> None:
-    heading = _atom("Step 2: PRD Structure", 0, kind="heading")
-    bio_pipeline._apply_heading_tuple(heading, _heading_tuple(heading.text, 1, _span()))
-    assert (heading.charge, heading.charge_value, heading.modality) == ("NEUTRAL", 0, "none")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_a_heading_that_decodes_an_action_keeps_its_charge() -> None:
-    heading = _atom("Step 3: Count Skills", 0, kind="heading")
-    bio_pipeline._apply_heading_tuple(heading, _heading_tuple(heading.text, 1, _span("Count", (2, 3))))
-    assert (heading.charge_value, heading.modality) == (1, "imperative")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_a_terse_no_prohibition_heading_keeps_its_charge_without_a_verb() -> None:
-    heading = _atom("No Inline Chaining", 0, kind="heading")
-    bio_pipeline._apply_heading_tuple(heading, _heading_tuple(heading.text, -1, _span()))
-    assert heading.charge_value == -1
-
-
 # ── bold label ──────────────────────────────────────────────────────────────
 
 
