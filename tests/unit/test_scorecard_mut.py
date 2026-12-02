@@ -24,8 +24,6 @@ from reporails_cli.formatters.text.scorecard import (
     ScorecardDetail,
     _render_cross_file_counts,
     _render_surface_health,
-    _render_verdict_block,
-    compute_score,
     console,
     print_scorecard,
 )
@@ -115,16 +113,6 @@ def _capture(fn, *args, **kwargs) -> str:
 # ── compute_score ─────────────────────────────────────────────────────
 
 
-class TestComputeScore:
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_no_quality_flag_returns_zero(self) -> None:
-        # has_quality=False must short-circuit to 0.0 even when a quality object is
-        # present; the `and -> or` mutation would return the display_score instead.
-        result = _Result(quality=_Quality(display_score=9.0))
-        assert compute_score(result, has_quality=False) == 0.0  # kills L49 and -> or
-
-
 # ── compute_surface_scores: error count ───────────────────────────────
 
 
@@ -135,30 +123,6 @@ class TestComputeScore:
 
 
 # ── _render_verdict_block ─────────────────────────────────────────────
-
-
-class TestVerdictBlock:
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_no_quality_renders_na(self) -> None:
-        # has_quality=False must render the n/a line, not a score; `and -> or` would
-        # try to render the score from the present quality object.
-        result = _Result(quality=_Quality(display_score=9.0), stats=_Stats())
-        out = _capture(_render_verdict_block, RunContext(), result, False, 0, hint_errors=0)
-        assert "n/a" in out  # kills L342 and -> or
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_unscored_project_renders_na_without_raising(self) -> None:
-        # `quality` is present (has_quality=True) but `display_score` is `None` — a
-        # project where no file had any charged atoms. Must render the distinct
-        # "no scorable content" line, not raise `TypeError: float() ... NoneType`,
-        # and must NOT read as the offline "server diagnostics unavailable" case.
-        result = _Result(quality=_Quality(display_score=None), stats=_Stats())
-        out = _capture(_render_verdict_block, RunContext(), result, True, 0, hint_errors=0)
-        assert "n/a" in out
-        assert "no scorable content" in out
-        assert "server diagnostics unavailable" not in out
 
 
 # ── _render_scope ─────────────────────────────────────────────────────

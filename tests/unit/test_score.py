@@ -16,7 +16,6 @@ import pytest
 from reporails_cli.core.platform.dto.diagnostics import FileAnalysis, FindingItem, QualityResult
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.formatters.text.score import score_color
-from reporails_cli.formatters.text.scorecard import compute_score
 from tests.fake_surfaces import item_scores
 
 _ROOT = Path("/proj")
@@ -47,29 +46,6 @@ class TestScoreColor:
     )
     def test_thresholds(self, score: float, color: str) -> None:
         assert score_color(score) == color
-
-
-class TestComputeScore:
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_returns_api_display_score_verbatim(self) -> None:
-        result = CombinedResult(quality=QualityResult(display_score=7.3))
-        assert compute_score(result, has_quality=True) == 7.3
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_offline_is_zero(self) -> None:
-        # No server quality → no api scalar to render.
-        assert compute_score(CombinedResult(quality=None), has_quality=False) == 0.0
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_none_display_score_returns_none_not_typeerror(self) -> None:
-        # A project where no file had any charged atoms: the api returns
-        # `display_score: null` (not a fabricated floor). The CLI must render that
-        # as "unscored", never raise `TypeError: float() argument ... NoneType`.
-        result = CombinedResult(quality=QualityResult(display_score=None))
-        assert compute_score(result, has_quality=True) is None
 
 
 class TestSurfaceAndItemScores:
@@ -116,13 +92,6 @@ class TestReBucketStability:
             per_file_analysis=per_file,
             quality=QualityResult(display_score=7.7),
         )
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_whole_project_score_stable(self) -> None:
-        before = compute_score(self._result(_MIXED), has_quality=True)
-        after = compute_score(self._result(_rebucket(_MIXED)), has_quality=True)
-        assert before == after == 7.7
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
