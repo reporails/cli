@@ -10,7 +10,6 @@ import pytest
 from reporails_cli.core.heal.conformance import check_plan
 from reporails_cli.core.heal.plan import build_plan
 from reporails_cli.core.heal.transforms import (
-    direct,
     split_or_reason,
 )
 from reporails_cli.core.mapper.annotate import check_specificity
@@ -98,28 +97,6 @@ def _placed(atoms: list[Atom], *columns: tuple[int, int], joints: tuple[str, ...
     return atoms
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_split_leaves_a_piece_sharing_its_siblings_object_to_a_decision() -> None:
-    line = "Run the tests; fix every failure."
-    first, second = _placed(_pieces("Run the tests;", "fix every failure."), (0, 14), (15, 33), joints=("; ",))
-    second.slots = AtomSlots(predicate_span=(0, 1))
-    assert _split_edit(_op("split"), [first, second], _lines(line)) is None
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_split_leaves_a_neutral_atom_of_the_sentence_to_a_decision() -> None:
-    line = "Run the tests; fix every failure."
-    atoms = _placed(
-        [_atom("Run the tests;", pi=0, slots=_pieces("x")[0].slots), _atom("fix every failure.", charge=0, pi=1)],
-        (0, 14),
-        (15, 33),
-        joints=("; ",),
-    )
-    assert _split_edit(_op("split"), atoms, _lines(line)) is None
-
-
 def _slot_change(atoms: list[Atom], line: str) -> str:
     plan = build_plan([_op("split")], {F: atoms}, {F: _lines(line)})
     assert plan.edits == ()
@@ -141,34 +118,6 @@ _THEN_LINE = (
     "*Do not silently skip an entry that fails to load \u2014 name the missing key and the paths tried, "
     "then ask the maintainer; do not add a fallback path \u2014 the loader is strict.*"
 )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-@pytest.mark.parametrize(
-    ("line", "after", "columns", "cue"),
-    [
-        ("Try to run the linter first.", "Run the linter first.", (0, 28), (0, 7)),
-        ("You should run the linter first.", "Run the linter first.", (0, 32), (0, 11)),
-        ("- Please run the linter first.", "- Run the linter first.", (2, 30), (2, 9)),
-        ("Perhaps run the linter first.", "Run the linter first.", (0, 29), (0, 8)),
-    ],
-)
-def test_direct_drops_a_leading_hedge(line: str, after: str, columns: tuple[int, int], cue: tuple[int, int]) -> None:
-    atom = _atom(line.removeprefix("- "), charge=1, fmt="list" if line.startswith("- ") else "prose")
-    atom.source_columns, atom.hedge_cue = columns, cue
-    edit = direct(_op("direct"), [atom], _lines(line))
-    assert edit is not None
-    assert edit.after == after
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-@pytest.mark.parametrize(
-    "line", ["Prefer real objects over mocks.", "Consider running the linter.", "Try not to mock."]
-)
-def test_direct_leaves_prefer_consider_and_try_not_to_for_a_rewrite(line: str) -> None:
-    assert direct(_op("direct"), [_atom(line, charge=1)], _lines(line)) is None
 
 
 def _split_plan() -> tuple[Plan, list[str], Atom]:

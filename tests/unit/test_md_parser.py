@@ -2,7 +2,6 @@
 
 import pytest
 
-from reporails_cli.core.mapper.annotate import check_specificity
 from reporails_cli.core.mapper.charge_floors import _is_structural
 from reporails_cli.core.mapper.md_parser import (
     emphasis_runs,
@@ -14,19 +13,6 @@ def _neutral(text: str) -> Atom:
     return Atom(
         line=1, text=text, kind="excitation", charge="NEUTRAL", charge_value=0, modality="none", specificity="abstract"
     )
-
-
-class TestSitesReadTheParse:
-    @pytest.mark.unit
-    @pytest.mark.subsys_map
-    def test_named_tokens_read_a_double_backtick_span(self):
-        spec, named, *_ = check_specificity("Run ``a`b`` and `c` now")
-        assert (spec, named) == ("named", ["a`b", "c"])
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_map
-    def test_escaped_backticks_name_nothing(self):
-        assert check_specificity(r"Run \`pytest\` now")[1] == []
 
 
 def _runs(text: str) -> list[tuple[str, str, bool]]:

@@ -1,0 +1,20 @@
+{
+ "module": "core/mapper/annotate.py",
+ "deleted": [
+  "tests/unit/test_check_heal_agreement.py::test_fully_italic_constraint_is_not_reported",
+  "tests/unit/test_client_checks_mut.py::test_one_file_named_with_and_without_a_leading_dot_slash_is_checked_once",
+  "tests/unit/test_heal_plan.py::test_direct_drops_a_leading_hedge[- Please run the linter first.-- Run the linter first.-columns2-cue2]",
+  "tests/unit/test_heal_plan.py::test_direct_drops_a_leading_hedge[Perhaps run the linter first.-Run the linter first.-columns3-cue3]",
+  "tests/unit/test_heal_plan.py::test_direct_drops_a_leading_hedge[Try to run the linter first.-Run the linter first.-columns0-cue0]",
+  "tests/unit/test_heal_plan.py::test_direct_drops_a_leading_hedge[You should run the linter first.-Run the linter first.-columns1-cue1]",
+  "tests/unit/test_heal_plan.py::test_direct_leaves_prefer_consider_and_try_not_to_for_a_rewrite[Consider running the linter.]",
+  "tests/unit/test_heal_plan.py::test_direct_leaves_prefer_consider_and_try_not_to_for_a_rewrite[Prefer real objects over mocks.]",
+  "tests/unit/test_heal_plan.py::test_direct_leaves_prefer_consider_and_try_not_to_for_a_rewrite[Try not to mock.]",
+  "tests/unit/test_heal_plan.py::test_split_leaves_a_neutral_atom_of_the_sentence_to_a_decision",
+  "tests/unit/test_heal_plan.py::test_split_leaves_a_piece_sharing_its_siblings_object_to_a_decision",
+  "tests/unit/test_md_parser.py::TestSitesReadTheParse::test_escaped_backticks_name_nothing",
+  "tests/unit/test_md_parser.py::TestSitesReadTheParse::test_named_tokens_read_a_double_backtick_span"
+ ],
+ "kept": [],
+ "killed_before": []
+}
