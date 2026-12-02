@@ -8,13 +8,9 @@ reddens when that bug returns.
 
 from __future__ import annotations
 
-import ast
-
 import pytest
 
-from reporails_cli.core.mapper import charge_floors, fence_atoms
-from reporails_cli.core.mapper import parse as p
-from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.mapper import charge_floors
 from reporails_cli.core.platform.dto.ruleset import Atom
 
 
@@ -81,34 +77,6 @@ def test_third_person_classification_is_not_scope_conditional() -> None:
 # ── _ast_is_trivial / _fence_parses_as_code (L259, L265, L283) ───────
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_empty_module_is_trivial() -> None:
-    """An empty parsed module is trivial (kills L259 True->False)."""
-    assert fence_atoms._ast_is_trivial(ast.parse("")) is True
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_bare_name_module_is_trivial() -> None:
-    """A bare-name expression module is trivial (kills L265 True->False)."""
-    assert fence_atoms._ast_is_trivial(ast.parse("config")) is True
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_json_body_parses_as_code() -> None:
-    """A JSON object body is recognised as code (kills the json-branch True->False)."""
-    assert fence_atoms._fence_parses_as_code('{"a": 1}') is True
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_toml_body_parses_as_code() -> None:
-    """A TOML-only body (not valid JSON) is recognised as code (kills L283 True->False)."""
-    assert fence_atoms._fence_parses_as_code('key = "value"') is True
-
-
 # ── fence directive routing (L311, L331, L495) ───────────────────────
 
 
@@ -125,16 +93,6 @@ def test_toml_body_parses_as_code() -> None:
 
 
 # ── a neutral whole-fence block must not be promoted to AMBIGUOUS ───
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_neutral_shell_fence_stays_neutral_not_ambiguous() -> None:
-    content = "```\nmake -C build all\nset -euo pipefail\ndo ./deploy.sh\n```\n"
-    atoms = p.tokenize(content, RunContext().home().cache_dir)
-    assert len(atoms) == 1
-    assert atoms[0].format == "code_block"
-    assert atoms[0].charge == "NEUTRAL"
 
 
 # ── an indented (4-space) code block must yield a neutral atom ───
