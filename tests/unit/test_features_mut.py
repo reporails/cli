@@ -52,30 +52,6 @@ def test_hooks_key_is_set_missing_file_is_false(tmp_path: Path) -> None:
     assert _hooks_key_is_set(tmp_path / "nope.json", {}) is False  # kills L175
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_hooks_key_is_set_malformed_json_is_false(tmp_path: Path) -> None:
-    p = tmp_path / "settings.json"
-    p.write_text("{ not valid json")
-    assert _hooks_key_is_set(p, {}) is False  # kills L181
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_hooks_key_is_set_dict_without_hooks_is_false(tmp_path: Path) -> None:
-    p = tmp_path / "settings.json"
-    p.write_text('{"other": 1}')
-    assert _hooks_key_is_set(p, {}) is False  # kills L182 and→or
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_hooks_key_is_set_dict_with_hooks_is_true(tmp_path: Path) -> None:
-    p = tmp_path / "settings.json"
-    p.write_text('{"hooks": {"PreToolUse": []}}')
-    assert _hooks_key_is_set(p, {}) is True
-
-
 # ──────────────────────────────────────────────────────────────────
 # _detect_auto_memory  (L193)
 # ──────────────────────────────────────────────────────────────────

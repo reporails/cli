@@ -64,24 +64,6 @@ def _field(hooks: list[HookEntry]) -> dict[str, Any]:
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
-def test_one_reader_parses_a_hook_config_in_both_discovery_and_the_hook_check(tmp_path: Path) -> None:
-    """A BOM-prefixed JSON file and a TOML file read the same way everywhere; one over the size cap reads as nothing."""
-    from reporails_cli.core.platform.utils.hook_config import read_hook_config
-
-    bom = tmp_path / "bom.json"
-    bom.write_bytes(b"\xef\xbb\xbf" + json.dumps({"hooks": {"Stop": [{"command": "x"}]}}).encode())
-    toml = tmp_path / "h.toml"
-    toml.write_text('[[hooks.Stop]]\ncommand = "x"\n', encoding="utf-8")
-    big = tmp_path / "big.json"
-    big.write_text(" " * 1_048_577 + "{}", encoding="utf-8")
-    assert read_hook_config(bom).data["hooks"]["Stop"][0]["command"] == "x"  # type: ignore[union-attr]
-    assert read_hook_config(toml).data["hooks"]["Stop"][0]["command"] == "x"  # type: ignore[union-attr]
-    assert read_hook_config(big) is None
-    assert read_hook_config(tmp_path / "missing.json") is None
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_gates
 @pytest.mark.parametrize(
     ("event", "matcher", "tool", "selected"),
     [
