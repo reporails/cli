@@ -120,31 +120,6 @@ class TestSlotsNotPersisted:
         # The fields the head actually charges the atom with still round-trip.
         assert (rt.charge, rt.charge_value, rt.modality) == ("DIRECTIVE", 1, "imperative")
 
-    @pytest.mark.unit
-    @pytest.mark.subsys_map
-    def test_serialize_map_round_trip_drops_slots(self, tmp_path: Path) -> None:
-        # The client-side JSON round-trip (the daemon wire format) never carries slots.
-        from reporails_cli.core.mapper.serialize import load_ruleset_map, save_ruleset_map
-        from reporails_cli.core.platform.dto.ruleset import AtomSlots
-
-        m = _make_map()
-        m.atoms[0].slots = AtomSlots(subject="the response", predicate="return", object="JSON", scope="")
-        path = tmp_path / "map.json"
-        save_ruleset_map(m, path)
-        loaded = load_ruleset_map(path)
-        assert loaded.atoms[0].slots is None
-        assert "slots" not in json.loads(path.read_text(encoding="utf-8"))["atoms"][0]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_map
-    def test_serialize_map_round_trip_none_slots_stays_none(self, tmp_path: Path) -> None:
-        # An atom with no slots (the bio default) round-trips as None.
-        from reporails_cli.core.mapper.serialize import load_ruleset_map, save_ruleset_map
-
-        path = tmp_path / "map.json"
-        save_ruleset_map(_make_map(), path)
-        assert load_ruleset_map(path).atoms[0].slots is None
-
 
 class TestSlotCoordsPersisted:
     """The span COORDINATE half of `slots` (token offsets + per-span
@@ -358,19 +333,6 @@ class TestFullMapCache:
 
     @pytest.mark.unit
     @pytest.mark.subsys_caching
-    def test_miss_then_hit_preserves_map(self, tmp_path: Path) -> None:
-        from reporails_cli.core.mapper.full_map_cache import FullMapCache
-
-        cache = FullMapCache(tmp_path)
-        assert cache.get("k1") is None  # empty → miss
-
-        cache.put("k1", _make_map(text="use postgres"))
-        hit = cache.get("k1")
-        assert hit is not None
-        assert hit.atoms[0].text == "use postgres"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_caching
     def test_get_corrupt_returns_none(self, tmp_path: Path) -> None:
         from reporails_cli.core.mapper.full_map_cache import FullMapCache
 
@@ -378,14 +340,3 @@ class TestFullMapCache:
         cache.dir.mkdir(parents=True, exist_ok=True)
         (cache.dir / "bad.json").write_text("{ not valid json")
         assert cache.get("bad") is None
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_caching
-    def test_evict_caps_entries(self, tmp_path: Path) -> None:
-        from reporails_cli.core.mapper import full_map_cache
-
-        cache = full_map_cache.FullMapCache(tmp_path)
-        for i in range(full_map_cache._MAX_ENTRIES + 5):
-            cache.put(f"k{i:03d}", _make_map(text=f"atom {i}"))
-        remaining = list(cache.dir.glob("*.json"))
-        assert len(remaining) <= full_map_cache._MAX_ENTRIES

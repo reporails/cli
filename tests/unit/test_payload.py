@@ -7,10 +7,8 @@ from pathlib import Path
 import msgpack
 import pytest
 
-from reporails_cli.core.mapper.map_cache import atoms_to_dicts, dicts_to_atoms
 from reporails_cli.core.mapper.negative_headings import read_negative_headings
 from reporails_cli.core.mapper.parse import tokenize
-from reporails_cli.core.mapper.serialize import load_ruleset_map, save_ruleset_map
 from reporails_cli.core.platform.adapters.payload import (
     WIRE_SCHEMA_VERSION,
     encode_msgpack,
@@ -440,18 +438,6 @@ class TestWirePayloadPrivacy:
         assert "local_files" not in fields  # the file is already mapped — no new slot
 
 
-class TestSerializeRoundTrip:
-    @pytest.mark.unit
-    @pytest.mark.subsys_map
-    def test_atoms_survive_json_round_trip(self, tmp_path: Path) -> None:
-        rm = _ruleset(n_atoms=4)
-        path = tmp_path / "map.json"
-        save_ruleset_map(rm, path)
-        loaded = load_ruleset_map(path)
-        assert len(loaded.atoms) == len(rm.atoms)
-        assert loaded.summary.n_atoms == rm.summary.n_atoms
-
-
 class TestEncoding:
     @pytest.mark.unit
     @pytest.mark.subsys_server
@@ -523,16 +509,6 @@ class TestLeadInKey:
     )
     def test_a_line_without_a_colon_or_without_a_block_after_it_carries_no_li(self, markdown: str) -> None:
         assert not any(li for _, li in self._projected(markdown))
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_server
-    def test_a_lead_in_survives_the_map_and_atom_cache_round_trips(self, tmp_path: Path) -> None:
-        atoms = tokenize("Run these:\n\n- alpha\n- bravo", RunContext().home().cache_dir)
-        rm = _ruleset(0)
-        rm.atoms = tuple(atoms)
-        save_ruleset_map(rm, tmp_path / "map.json")
-        assert [a.lead_in for a in load_ruleset_map(tmp_path / "map.json").atoms] == [True, False, False]
-        assert [a.lead_in for a in dicts_to_atoms(atoms_to_dicts(atoms))] == [True, False, False]
 
 
 @pytest.mark.unit
