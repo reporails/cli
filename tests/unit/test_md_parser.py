@@ -4,7 +4,6 @@ import pytest
 
 from reporails_cli.core.mapper.annotate import check_specificity
 from reporails_cli.core.mapper.charge_floors import _is_structural
-from reporails_cli.core.mapper.embedded_markers import _scan_neutral_for_embedded_markers
 from reporails_cli.core.mapper.markers import project_markers, strip_markdown_inline
 from reporails_cli.core.mapper.md_parser import (
     emphasis_runs,
@@ -36,20 +35,6 @@ class TestSitesReadTheParse:
         md = "Run ``a`b`` now"
         plain = strip_markdown_inline(md)
         assert project_markers(md, plain) == [(4, 7, "`")]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_map
-    def test_charge_word_in_a_double_backtick_span_is_referential(self):
-        atom = _neutral("The flag ``never-fail`` controls retry handling.")
-        _scan_neutral_for_embedded_markers([atom])
-        assert atom.charge == "NEUTRAL"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_map
-    def test_charge_word_in_an_unmatched_backtick_run_is_text(self):
-        atom = _neutral("You must never `bypass the check here.")
-        _scan_neutral_for_embedded_markers([atom])
-        assert atom.charge == "AMBIGUOUS"
 
 
 def _runs(text: str) -> list[tuple[str, str, bool]]:

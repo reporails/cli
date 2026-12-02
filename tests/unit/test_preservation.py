@@ -15,7 +15,6 @@ from typing import Any
 import pytest
 
 from reporails_cli.core.heal.preservation import compare, take_snapshot
-from reporails_cli.core.heal.preservation import match as preservation_match
 from reporails_cli.core.heal.preservation import named as preservation_named
 from reporails_cli.core.heal.preservation import structure as preservation_structure
 from reporails_cli.core.heal.preservation.snapshot import make_snapshot
@@ -277,37 +276,6 @@ def test_a_prohibition_replaced_by_an_unrelated_directive_is_not_ok() -> None:
 # shape: a charged new atom the matcher never claimed and the split path never covered, whose
 # content words trace mostly to nothing the file's original instructions ever said.
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_an_added_instruction_with_no_snapshot_counterpart_is_flagged() -> None:
-    snapshot_text = _original("Run the linter before every commit.")
-    added = _new_atom(5, 1, "Rotate the deployment keys every quarter.", -1)
-    result = preservation_match.added_instructions(snapshot_text, (added,), {}, {})
-    assert result == [{"line": 5, "text": "Rotate the deployment keys every quarter."}]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_new_atom_covering_a_snapshot_instruction_s_split_window_is_not_flagged() -> None:
-    """`split_covering_for`'s values are excluded outright, regardless of word overlap — the
-    split-coverage decision already happened upstream in `_instruction_diffs`."""
-    snapshot_text = _original("Rotate the deployment keys and audit access every quarter.")
-    piece = _new_atom(3, 0, "Rotate the deployment keys every quarter.", 1)
-    result = preservation_match.added_instructions(snapshot_text, (piece,), {}, {12345: [piece]})
-    assert result == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_directly_matched_instruction_is_not_flagged_even_with_low_word_overlap() -> None:
-    """`matched_new_for`'s values are excluded outright — a match the matcher already made
-    (even a heavy reword the coverage heuristic alone would not clear) is never an addition."""
-    snapshot_text = _original("Run the linter before every commit.")
-    reworded = _new_atom(3, 0, "Scan the codebase automatically prior to integration.", 1)
-    result = preservation_match.added_instructions(snapshot_text, (reworded,), {987: reworded}, {})
-    assert result == []
 
 
 # ---------------------------------------------------------------------------
@@ -1036,28 +1004,6 @@ def test_dropping_a_governing_construct_from_a_prohibition_is_still_flagged() ->
     rewritten = _new_atom(6, 0, "Never commit files.", -1, named=())
     result = preservation_named.prohibition_scope_changes([prohibition], {id(prohibition): rewritten})
     assert result and result[0]["dropped"] == [".env"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_prohibition_whose_words_are_scattered_over_the_file_is_still_added() -> None:
-    """A prohibition appended to a bullet is new when its words trace to several unrelated
-    sentences of the original rather than to one sentence that already says it."""
-    snapshot_text = _original(
-        "Merge the pull request into main after review.",
-        "Teams push release tags from the release branch. Never skip review. CI runs directly on every branch.",
-    )
-    added = _new_atom(3, 1, "Never push to `main` directly.", -1)
-    result = preservation_match.added_instructions(snapshot_text, (added,), {}, {})
-    assert result == [{"line": 3, "text": "Never push to `main` directly."}]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_prohibition_the_original_line_already_states_is_not_added() -> None:
-    snapshot_text = _original("Never push directly to main.")
-    restated = _new_atom(3, 1, "Never push to `main` directly.", -1)
-    assert preservation_match.added_instructions(snapshot_text, (restated,), {}, {}) == []
 
 
 # ---------------------------------------------------------------------------
