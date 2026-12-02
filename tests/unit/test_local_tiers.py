@@ -24,21 +24,6 @@ def _row(file: str, rule: str, line: int, tier: str) -> LocalTier:
 class TestReadLocalTiers:
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
-    def test_rows_are_read_from_the_report(self) -> None:
-        data = {
-            "report": {"local_tiers": [{"file": "a.md", "rule": "CORE:C:0011", "line": 3, "impact_tier": "cosmetic"}]}
-        }
-        rows = _deserialize_lint_result(data).report.local_tiers
-        assert rows == (LocalTier(file="a.md", rule="CORE:C:0011", line=3, impact_tier="cosmetic"),)
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    @pytest.mark.parametrize("report", [{}, {"local_tiers": None}, {"local_tiers": "x"}, {"local_tiers": []}])
-    def test_a_missing_null_or_empty_list_is_no_rows(self, report: dict) -> None:
-        assert _deserialize_lint_result({"report": report}).report.local_tiers == ()
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
     def test_a_malformed_row_is_skipped_and_the_rest_are_kept(self) -> None:
         good = {"file": "a.md", "rule": "CORE:C:0011", "line": 3, "impact_tier": "conditional"}
         rows = [

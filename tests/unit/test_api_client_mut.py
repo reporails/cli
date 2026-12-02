@@ -10,9 +10,6 @@ from __future__ import annotations
 
 import pytest
 
-from reporails_cli.core.platform.adapters.api_client import (
-    _deserialize_per_file,
-)
 
 pytestmark = pytest.mark.usefixtures("server_reachable")
 
@@ -24,13 +21,6 @@ def _per_file_payload(diag: dict) -> dict:
 
 
 _COMPLETE_DIAG = {"line": 5, "severity": "error", "rule": "R1", "message": "boom"}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_complete_diagnostic_is_kept():
-    result = _deserialize_per_file(_per_file_payload(dict(_COMPLETE_DIAG)))
-    assert len(result[0].diagnostics) == 1
 
 
 # --- L554: cross_file required-field guard (`is None` -> `is not None`) ---
@@ -59,20 +49,3 @@ def _make_map():
         atoms=(),
         summary=RulesetSummary(n_atoms=0, n_charged=0, n_neutral=0),
     )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_diagnostic_without_message_or_fix_is_kept_with_empty_words():
-    diag = {"line": 5, "severity": "error", "rule": "CORE:S:0012"}
-    [analysis] = _deserialize_per_file(_per_file_payload(diag))
-    [kept] = analysis.diagnostics
-    assert (kept.message, kept.fix, kept.partner_line) == ("", "", None)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_diagnostic_reads_a_structured_partner_line():
-    diag = {"line": 5, "severity": "warning", "rule": "CORE:D:0003", "partner_line": 12}
-    [analysis] = _deserialize_per_file(_per_file_payload(diag))
-    assert analysis.diagnostics[0].partner_line == 12

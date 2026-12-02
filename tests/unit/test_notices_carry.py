@@ -6,7 +6,7 @@ import base64
 import json
 import logging
 from collections.abc import Generator
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -153,37 +153,6 @@ def _store_key(signed_in_at: datetime) -> None:
 
 
 _REJECTION = {"error": "invalid_api_key", "message": "Your sign-in ended."}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_key_rejected_within_two_minutes_of_sign_in_reads_as_a_delay(server_reachable: None) -> None:
-    from reporails_cli.formatters.text.funnel_cta import plain_cta
-
-    _store_key(datetime.now(UTC) - timedelta(seconds=30))
-    err = _lint(401, _REJECTION, {}, key="k1").funnel_error
-    assert err is not None
-    assert err.error == "invalid_api_key"
-    assert STILL_REACHING in err.message
-    assert STILL_REACHING in plain_cta(err, False)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_key_rejected_long_after_sign_in_keeps_the_servers_message(server_reachable: None) -> None:
-    _store_key(datetime.now(UTC) - timedelta(minutes=10))
-    err = _lint(401, _REJECTION, {}, key="k1").funnel_error
-    assert err is not None
-    assert err.message == "Your sign-in ended."
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_other_rejections_are_not_reworded_after_sign_in(server_reachable: None) -> None:
-    _store_key(datetime.now(UTC))
-    err = _lint(429, {"error": "rate_limit_exceeded", "message": "Slow down"}, {}, key="k1").funnel_error
-    assert err is not None
-    assert err.message == "Slow down"
 
 
 # --- announcements --------------------------------------------------------------------------

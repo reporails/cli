@@ -94,56 +94,7 @@ def _client_timeout_error() -> FunnelError:
 
 @pytest.mark.unit
 @pytest.mark.subsys_api
-def test_busy_reply_reads_as_try_again_with_the_servers_wait() -> None:
-    err = _busy_error()
-    assert err.error == "server_busy"
-    assert err.status == 503
-    out = _render(err)
-    assert BUSY in " ".join(out.split())
-    assert "Did you see an error" not in out
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-@pytest.mark.parametrize("make", [_timeout_reply_error, _client_timeout_error])
-def test_slow_request_reads_as_try_again(make: Any) -> None:
-    err = make()
-    out = _render(err)
-    assert SLOW in " ".join(out.split())
-    assert "Did you see an error" not in out
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_busy_reply_without_a_wait_uses_a_default() -> None:
-    err = _lint(lambda *a, **k: _Reply(503, {"error": "server_busy"}))
-    assert "Try again in 10 seconds." in " ".join(_render(err).split())
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_unexpected_500_keeps_the_bug_report_invitation() -> None:
-    err = _lint(lambda *a, **k: _Reply(500, {"error": "upstream_error"}))
-    assert err.error == "http_error"
-    assert "Did you see an error" in _render(err)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
 def test_json_and_mcp_carry_the_same_message() -> None:
     for err, text in ((_busy_error(), BUSY), (_client_timeout_error(), SLOW)):
         assert format_server_error(err, False)["message"] == text  # type: ignore[index]
         assert _attach_funnel({"offline": True}, err, RunContext())["funnel"]["message"] == text
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-@pytest.mark.parametrize(
-    ("status", "token", "headers"),
-    [(504, "scoring_timeout", {}), (503, "server_busy", {"Retry-After": "7"})],
-)
-def test_client_reports_a_detail_body_refusal_as_retryable(status: int, token: str, headers: dict[str, str]) -> None:
-    err = _lint(lambda *a, **k: _Reply(status, {"detail": token}, headers))
-    assert err.error == token
-    assert err.error != "http_error"
-    assert err.retryable

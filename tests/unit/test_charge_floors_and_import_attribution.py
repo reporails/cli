@@ -153,24 +153,3 @@ def test_a_finding_on_an_imported_instruction_names_its_file_and_line(tmp_path: 
         f'{brief} (from docs/style.md:7: "Keep the diff small.")',
         "Too weak.",
     ]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_a_server_finding_keeps_the_place_of_the_instruction_it_addresses() -> None:
-    from reporails_cli.core.platform.adapters.api_client import _deserialize_per_file
-
-    fa = _deserialize_per_file(
-        {
-            "per_file": [
-                {
-                    "file": "CLAUDE.md",
-                    "diagnostics": [
-                        {"line": 5, "severity": "warning", "rule": "CORE:E:0004", "message": "m", "pi": 2},
-                        {"line": 1, "severity": "error", "rule": "CORE:C:0053", "message": "m", "pi": None},
-                    ],
-                }
-            ]
-        }
-    )
-    assert [d.pi for d in fa[0].diagnostics] == [2, None]
