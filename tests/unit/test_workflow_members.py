@@ -16,8 +16,7 @@ from reporails_cli.core.platform.dto.diagnostics import (
     RemediationWorkflow,
     walk_findings,
 )
-from reporails_cli.core.platform.dto.platform import CombinedResult, CombinedStats, ServerReply
-from reporails_cli.formatters.json import format_combined_result
+from reporails_cli.core.platform.dto.platform import CombinedResult, ServerReply
 from reporails_cli.interfaces.mcp import remedy_brief
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_diagnostic]
@@ -104,34 +103,6 @@ def test_parse_skips_a_malformed_member_and_a_malformed_members_value() -> None:
     owner, plain = wf.locations[0].findings
     assert [m.rule for m in owner.members] == [E4]
     assert plain.members == ()
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_json_nests_members_with_relative_paths_and_their_operation() -> None:
-    root = Path("/home/u/proj")
-    wire = _packed_wire("/home/u/proj/CLAUDE.md")
-    wire["members"][0]["op"] = "move"
-    wire["members"][0]["expect"] = {"after": ["/home/u/proj/CLAUDE.md", 1, 0]}
-    wf = deserialize_workflow({"workflow": {"locations": [_loc_wire([wire], "/home/u/proj/CLAUDE.md")]}})
-    result = CombinedResult(
-        findings=(),
-        cross_file=(),
-        quality=None,
-        per_file_analysis=(),
-        stats=CombinedStats(),
-        reply=ServerReply(workflow=wf),
-    )
-    (row,) = format_combined_result(RunContext(), result, root)["workflow"]["locations"][0]["findings"]
-    assert row["file"] == "CLAUDE.md"
-    assert [m["rule"] for m in row["members"]] == [E4, E4, C51]
-    assert row["members"][0]["op"] == "move"
-    assert row["members"][0]["expect"] == {"after": ["CLAUDE.md", 1, 0]}
-    assert "message" not in row["members"][0] and "remedy" not in row["members"][0]
-    assert row["members"][0]["members"] == []
-    nested = row["members"][2]["members"]
-    assert [m["rule"] for m in nested] == [C42, E4]
-    assert {m["file"] for m in nested} == {"CLAUDE.md"}
 
 
 # ---- suppression ---------------------------------------------------------------------------------

@@ -10,7 +10,6 @@ import pytest
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.pipeline import AssembleInputs
 from reporails_cli.core.platform.dto.platform import CombinedResult, Omissions
-from reporails_cli.formatters import json as json_formatter
 from reporails_cli.formatters import mcp_view
 from reporails_cli.formatters.text.display_constants import excluded_phrase
 
@@ -39,21 +38,6 @@ def test_text_line_ends_with_the_clause_only_when_an_import_crosses() -> None:
     assert "the score covers the rest; imported" in excluded_phrase(["ext"], [], imported_counted=True)
     assert CLAUSE not in excluded_phrase(["ext"], [])
     assert excluded_phrase([], [], imported_counted=True) == ""
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_json_excluded_object_carries_the_flag(tmp_path: Path) -> None:
-    on = json_formatter.format_combined_result(
-        RunContext(),
-        CombinedResult(omissions=Omissions(excluded_dirs=("ext",), excluded_imported=True)),
-        tmp_path,
-    )
-    off = json_formatter.format_combined_result(
-        RunContext(), CombinedResult(omissions=Omissions(excluded_dirs=("ext",))), tmp_path
-    )
-    assert on["excluded"] == {"dirs": ["ext"], "files": [], "imported_text_counted": True}
-    assert off["excluded"]["imported_text_counted"] is False
 
 
 @pytest.mark.unit

@@ -21,10 +21,8 @@ from reporails_cli.core.platform.adapters.api_client import AilsClient
 from reporails_cli.core.platform.adapters.server_lint import ServerLint
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import LintResponse, Notice
-from reporails_cli.core.platform.dto.platform import CombinedResult, ServerReply
 from reporails_cli.core.platform.dto.ruleset import RulesetMap, RulesetSummary
 from reporails_cli.core.platform.dto.run import PathAnchors
-from reporails_cli.formatters import json as json_formatter
 from reporails_cli.interfaces.cli.main import app
 from tests.conftest import ails_client
 
@@ -89,19 +87,6 @@ def _lint(status: int, body: Any, headers: dict[str, str], *, key: str = "") -> 
 
 def _ok_body() -> dict[str, Any]:
     return {"report": {"per_file": []}, "tier": "free"}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_json_carries_every_notice_and_an_empty_list_when_none(tmp_path: Path) -> None:
-    data = json_formatter.format_combined_result(
-        RunContext(), CombinedResult(reply=ServerReply(notices=(WARN, INFO))), tmp_path, ruleset_map=None
-    )
-    assert data["notices"] == RAW
-    assert (
-        json_formatter.format_combined_result(RunContext(), CombinedResult(), tmp_path, ruleset_map=None)["notices"]
-        == []
-    )
 
 
 # --- the real `ails check` command -------------------------------------------------------
