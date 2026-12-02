@@ -1,0 +1,67 @@
+{
+ "module": "core/lint/content_checker.py",
+ "deleted": [
+  "tests/unit/test_content_checker.py::test_an_absent_check_reports_the_file_and_line_the_query_found",
+  "tests/unit/test_content_checker.py::test_every_heading_with_an_instruction_gets_one_finding_of_the_same_shape",
+  "tests/unit/test_content_checker.py::test_every_non_italic_prohibition_gets_its_own_finding"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_content_checker.py::test_a_bare_negative_heading_is_not_reported_but_a_full_sentence_heading_is",
+   "u_prime": [
+    "core/lint/content_checker.py:{\"col\": 33, \"line\": 73, \"operator\": \"swap\", \"replacement\": \"or\"}",
+    "core/lint/content_checker.py:{\"col\": 4, \"line\": 93, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 12,
+   "line": 124,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 13,
+   "line": 36,
+   "operator": "swap",
+   "replacement": "is not"
+  },
+  {
+   "col": 33,
+   "line": 73,
+   "operator": "swap",
+   "replacement": "or"
+  },
+  {
+   "col": 4,
+   "line": 34,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 60,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 93,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 7,
+   "line": 36,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 7,
+   "line": 61,
+   "operator": "force-branch",
+   "replacement": "True"
+  }
+ ]
+}
