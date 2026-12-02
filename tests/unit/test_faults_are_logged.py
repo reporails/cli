@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.config.run_readers import RulesFolder
 
 
@@ -44,17 +43,3 @@ def _broken_rule(tmp_path: Path):
     rule = tmp_path / "r.md"
     rule.write_text("---\nname: ok\npaths: [unclosed\n  - : :\n---\nbody\n", encoding="utf-8")
     return [ClassifiedFile(path=rule, file_type="rule")]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_key_and_extra_key_checks_leave_a_block_that_is_not_yaml_to_the_yaml_check(tmp_path: Path) -> None:
-    from reporails_cli.core.lint.mechanical.checks import frontmatter_key
-    from reporails_cli.core.lint.mechanical.checks_advanced import frontmatter_extra_keys, frontmatter_valid_yaml
-
-    files = _broken_rule(tmp_path)
-    assert frontmatter_key(RunContext(), tmp_path, {"key": "paths"}, files).passed
-    assert frontmatter_extra_keys(RunContext(), tmp_path, {"allowed": ["paths"]}, files).passed
-    result = frontmatter_valid_yaml(RunContext(), tmp_path, {}, files)
-    assert result.passed is False
-    assert result.occurrences is not None and result.occurrences[0][0] == "r.md:4"

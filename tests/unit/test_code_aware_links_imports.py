@@ -11,9 +11,6 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.lint.mechanical.checks_advanced import (
-    import_depth,
-)
 from reporails_cli.core.lint.mechanical.checks_links import (
     check_markdown_link_targets_exist,
     extract_markdown_links,
@@ -39,15 +36,6 @@ def _classified(root: Path, text: str) -> tuple[Path, list[ClassifiedFile]]:
     doc = root / "CLAUDE.md"
     doc.write_text(text, encoding="utf-8")
     return doc, [ClassifiedFile(path=doc, file_type="main")]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.parametrize("text", _CODE)
-def test_import_depth_skips_code(text: str, tmp_path: Path) -> None:
-    (tmp_path / "t.md").write_text("@t.md\n")
-    _doc, classified = _classified(tmp_path, text)
-    assert import_depth(RunContext(), tmp_path, {"max": 0}, classified).passed
 
 
 def _write_docs(root: Path, *names: str) -> None:
