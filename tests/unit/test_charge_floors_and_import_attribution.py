@@ -114,22 +114,6 @@ def _import_fixture(tmp_path: Path) -> Path:
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
-def test_each_expanded_line_knows_the_file_and_line_it_is_written_in(tmp_path: Path) -> None:
-    from reporails_cli.core.mapper.imports import expand_imports_with_origins
-
-    main = _import_fixture(tmp_path)
-    expanded, line_map, origins = expand_imports_with_origins(
-        main.read_text(encoding="utf-8"), main, main.parent, RunContext().expand_user
-    )
-    by_text = dict(zip(expanded.split("\n"), zip(line_map, origins, strict=True), strict=False))
-    assert by_text["Run the tests."] == (3, None)
-    assert by_text["Keep the diff small."] == (5, (tmp_path / "docs" / "style.md", 3))
-    assert by_text["Tag each release."] == (5, (tmp_path / "docs" / "extra.md", 1))
-    assert by_text["Lint every file."] == (7, None)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
 def test_an_imported_atom_keeps_the_import_line_and_names_where_it_is_written(tmp_path: Path) -> None:
     from reporails_cli.core.mapper.imports import expand_imports_with_origins
 

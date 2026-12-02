@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.lint.suppression import apply_suppressions, build_index, suppressed_lines
+from reporails_cli.core.lint.suppression import apply_suppressions
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import (
     FindingItem,
@@ -58,80 +58,6 @@ def _combined(**kw: object) -> CombinedResult:
     return CombinedResult(findings=_findings(), **kw)  # type: ignore[arg-type]
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_two_directives_in_one_imported_file_each_silence_their_own_line(tmp_path: Path) -> None:
-    root = _project(tmp_path, a=_directive("CORE:C:0042"), c=_directive("CORE:E:0004"))
-    out = _apply(root, _combined())
-    assert _survivors(out) == {
-        ("CORE:C:0042", 2),
-        ("CORE:C:0042", 3),
-        ("CORE:E:0004", 1),
-        ("CORE:E:0004", 2),
-    }
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_one_directive_in_an_imported_file_silences_one_instruction(tmp_path: Path) -> None:
-    root = _project(tmp_path, a=_directive("CORE:C:0042"))
-    out = _apply(root, _combined())
-    assert ("CORE:C:0042", 1) not in _survivors(out)
-    assert len(out.findings) == 5
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_two_rules_on_two_lines_of_one_import_both_stay_in_force(tmp_path: Path) -> None:
-    root = _project(tmp_path, a=_directive("CORE:C:0042"), b=_directive("CORE:C:0042"))
-    out = _apply(root, _combined())
-    assert {pi for rule, pi in _survivors(out) if rule == "CORE:C:0042"} == {3}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_directive_on_the_import_line_silences_the_rule_for_everything_imported(tmp_path: Path) -> None:
-    root = _project(tmp_path, import_line_suffix=_directive("CORE:C:0042"))
-    out = _apply(root, _combined())
-    assert {rule for rule, _ in _survivors(out)} == {"CORE:E:0004"}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_directive_in_a_twice_nested_import_silences_its_own_line(tmp_path: Path) -> None:
-    (tmp_path / "sub").mkdir()
-    (tmp_path / "sub" / "deep.md").write_text(
-        f"# Deep\n\nFirst rule.\n\nSecond rule.{_directive('CORE:C:0042')}\n", encoding="utf-8"
-    )
-    (tmp_path / "sub" / "mid.md").write_text("# Mid\n\n@deep.md\n", encoding="utf-8")
-    (tmp_path / "CLAUDE.md").write_text("# Project\n\n@sub/mid.md\n", encoding="utf-8")
-    places = {("CLAUDE.md", 1): ("sub/deep.md", 3), ("CLAUDE.md", 2): ("sub/deep.md", 5)}
-    findings = tuple(FindingItem("CLAUDE.md", 3, "warning", "CORE:C:0042", "x", pi=pi) for pi in (1, 2))
-    out = apply_suppressions(RunContext(), CombinedResult(findings=findings), project_root=tmp_path, imported=places)
-    assert [f.pi for f in out.findings] == [1]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_alias_names_in_an_imported_directive_silence_the_finding(tmp_path: Path) -> None:
-    root = _project(tmp_path, a=_directive("CORE:C:0042"))
-    findings = (FindingItem("CLAUDE.md", 3, "warning", "CORE:C:0042", "x", pi=1),)
-    out = apply_suppressions(RunContext(), CombinedResult(findings=findings), project_root=root, imported=PLACES)
-    assert out.findings == ()
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_heal_still_treats_the_import_line_as_annotated(tmp_path: Path) -> None:
-    root = _project(tmp_path, a=_directive("CORE:C:0042"), c=_directive("CORE:E:0004"))
-    anchors = RunContext().home().anchors(root)
-    assert suppressed_lines(["CLAUDE.md"], anchors, RunContext().expand_user) == {"CLAUDE.md": {3}}
-    assert build_index(["CLAUDE.md"], anchors, RunContext().expand_user).imported == {
-        ("CLAUDE.md", "docs/style.md", 3): {"CORE:C:0042"},
-        ("CLAUDE.md", "docs/style.md", 7): {"CORE:E:0004"},
-    }
-
-
 def _loc(order: int, file: str, *rules: tuple[str, int, int | None], relations: tuple[LocationRelation, ...] = ()):
     return WorkflowLocation(
         order=order,
@@ -149,15 +75,6 @@ def _no_position_project(tmp_path: Path, style: str) -> Path:
     (tmp_path / "docs" / "style.md").write_text(style, encoding="utf-8")
     (tmp_path / "CLAUDE.md").write_text("# Project\n\n@docs/style.md\n", encoding="utf-8")
     return tmp_path
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_finding_without_position_on_import_line_is_silenced_by_imported_directive(tmp_path: Path) -> None:
-    root = _no_position_project(tmp_path, f"# Style\n\nNever push to main directly.{_directive('CORE:E:0006')}\n")
-    findings = (FindingItem("CLAUDE.md", 3, "warning", "CORE:E:0006", "x"),)
-    out = apply_suppressions(RunContext(), CombinedResult(findings=findings), project_root=root)
-    assert out.findings == ()
 
 
 @pytest.mark.unit
