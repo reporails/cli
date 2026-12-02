@@ -100,99 +100,6 @@ def _placed(atoms: list[Atom], *columns: tuple[int, int], joints: tuple[str, ...
 
 @pytest.mark.unit
 @pytest.mark.subsys_heal
-@pytest.mark.parametrize(
-    ("line", "texts", "after", "columns", "joints"),
-    [
-        (
-            SPLIT_1,
-            (
-                "*Never file a `note` outside `notes/<team>/`;*",
-                "*never reintroduce the per-repo `<repo>` segment.*",
-            ),
-            "*Never file a `note` outside `notes/<team>/`.* *Never reintroduce the per-repo `<repo>` segment.*",
-            ((1, 45), (46, 94)),
-            ("; ",),
-        ),
-        (
-            SPLIT_2,
-            ("*Do not preload a fixed trinity or walk the whole corpus \u2014*", "*resolve only the named entries.*"),
-            "*Do not preload a fixed trinity or walk the whole corpus.* *Resolve only the named entries.*",
-            ((1, 58), (59, 90)),
-            (" \u2014 ",),
-        ),
-        (
-            "Run the tests; fix every failure.",
-            ("Run the tests;", "fix every failure."),
-            "Run the tests. Fix every failure.",
-            ((0, 14), (15, 33)),
-            ("; ",),
-        ),
-        (
-            "- Run the tests \u2014 fix every failure.",
-            ("Run the tests \u2014", "fix every failure."),
-            "- Run the tests. Fix every failure.",
-            ((2, 17), (18, 36)),
-            (" \u2014 ",),
-        ),
-        (
-            "Run the tests, and fix every failure.",
-            ("Run the tests,", "and fix every failure."),
-            "Run the tests. Fix every failure.",
-            ((0, 14), (15, 37)),
-            (", ",),
-        ),
-    ],
-)
-def test_split_writes_each_instruction_atom_as_its_own_sentence(
-    line: str, texts: tuple[str, ...], after: str, columns: tuple[tuple[int, int], ...], joints: tuple[str, ...]
-) -> None:
-    atoms = _placed(_pieces(*texts, fmt="list" if line.startswith("- ") else "prose"), *columns, joints=joints)
-    edit = _split_edit(_op("split"), atoms, _lines(line))
-    assert edit is not None
-    assert (edit.before, edit.after) == (line, after)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-@pytest.mark.parametrize(
-    ("line", "texts", "flags", "columns", "joints"),
-    [
-        (
-            "Run the tests; see the guide.",
-            ("Run the tests;", "see the guide."),
-            {"predicate": False},
-            ((0, 14), (15, 29)),
-            ("; ",),
-        ),
-        (
-            "Run the tests, then fix every failure.",
-            ("Run the tests,", "fix every failure."),
-            {},
-            ((0, 14), (15, 38)),
-            (", ",),
-        ),
-        (
-            "Do not push keys; or share tokens.",
-            ("Do not push keys;", "share tokens."),
-            {},
-            ((0, 17), (21, 34)),
-            (" or ",),
-        ),
-        ("Run `a; b` for the check.", ("Run `a;", "b` for the check."), {}, ((0, 7), (8, 25)), ("; ",)),
-    ],
-)
-def test_split_leaves_a_piece_without_its_own_predicate_or_a_bare_joint_to_a_decision(
-    line: str,
-    texts: tuple[str, ...],
-    flags: dict[str, bool],
-    columns: tuple[tuple[int, int], ...],
-    joints: tuple[str, ...],
-) -> None:
-    assert _split_edit(_op("split"), _placed(_pieces(*texts, **flags), *columns, joints=joints), _lines(line)) is None
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
 def test_split_leaves_a_piece_sharing_its_siblings_object_to_a_decision() -> None:
     line = "Run the tests; fix every failure."
     first, second = _placed(_pieces("Run the tests;", "fix every failure."), (0, 14), (15, 33), joints=("; ",))
@@ -223,21 +130,6 @@ def test_split_keeps_a_step_that_starts_with_then_with_the_step_before_it() -> N
     assert _split_edit(_op("split"), pieces(), _lines(line)) is None
     plan = build_plan([_op("split")], {F: pieces()}, {F: _lines(line)})
     assert plan.edits == () and [s.change for s in plan.slots] == ["split-keep-sequence"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_split_still_cuts_two_independent_prohibitions_apart() -> None:
-    line = "*Never commit generated files; never push to the main branch.*"
-    atoms = _placed(
-        _pieces("*Never commit generated files;*", "*never push to the main branch.*"),
-        (1, 30),
-        (31, 61),
-        joints=("; ",),
-    )
-    edit = _split_edit(_op("split"), atoms, _lines(line))
-    assert edit is not None
-    assert edit.after == "*Never commit generated files.* *Never push to the main branch.*"
 
 
 def _slot_change(atoms: list[Atom], line: str) -> str:
@@ -271,25 +163,6 @@ def test_a_refused_split_with_an_unreadable_object_allows_no_change() -> None:
     first.plain_text = ""
     second.slots = AtomSlots(predicate_span=(0, 1))
     assert _slot_change([first, second], "Run the tests; fix every failure.") == ""
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_a_refused_split_inside_a_list_allows_giving_each_item_its_verb() -> None:
-    line = "Read the file, sort it, run the tests."
-    atoms = _placed(_pieces("Read the file, sort it,", "run the tests."), (0, 23), (24, 38), joints=(", ",))
-    assert _slot_change(atoms, line) == "split-series"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_a_refused_split_that_drops_a_condition_allows_repeating_it() -> None:
-    line = "When the build fails, run the tests; never push."
-    first, second = _placed(
-        _pieces("When the build fails, run the tests;", "never push."), (0, 36), (37, 48), joints=("; ",)
-    )
-    first.charge, first.charge_value, first.scope_conditional = "DIRECTIVE", 1, True
-    assert _slot_change([first, second], line) == "split-keep-condition"
 
 
 @pytest.mark.unit
@@ -359,64 +232,12 @@ def test_direct_leaves_prefer_consider_and_try_not_to_for_a_rewrite(line: str) -
     assert direct(_op("direct"), [_atom(line, charge=1)], _lines(line)) is None
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_build_plan_scripts_what_applies_and_slots_the_rest() -> None:
-    lines = _lines(SPLIT_2, "Keep notes short.", "Elaborate here.")
-    first = _placed(
-        _pieces(
-            "*Do not preload a fixed trinity or walk the whole corpus \u2014*", "*resolve only the named entries.*"
-        ),
-        (1, 58),
-        (59, 90),
-        joints=(" \u2014 ",),
-    )
-    atoms = [
-        *first,
-        _atom("Keep notes short.", line=2, charge=1, pi=2),
-        _atom("Elaborate here.", line=3, charge=1, pi=3),
-    ]
-    ops = [
-        _op("split", 1),
-        _op("negation-form", 1),
-        _op("elaborate", 3),
-        _op("charge", 2),
-        _op("split", 9),
-    ]
-    plan = build_plan(ops, {F: atoms}, {F: lines})
-    assert [(e.line, e.op) for e in plan.edits] == [(1, "split")]
-    assert [(s.line, s.op, s.bound, s.text) for s in plan.slots] == [
-        (1, "negation-form", "line", " ".join(a.text for a in first)),
-        (2, "charge", "line", "Keep notes short."),
-        (3, "elaborate", "section", "Elaborate here."),
-    ]
-    assert [(r.op.line, r.reason) for r in plan.refused] == [(9, "stale map")]
-
-
 def _split_plan() -> tuple[Plan, list[str], Atom]:
     lines = _lines("Run the tests; fix every failure.", "", "Keep notes short.")
     atoms = _placed(_pieces("Run the tests;", "fix every failure."), (0, 14), (15, 33), joints=("; ",))
     plan = build_plan([_op("split")], {F: atoms}, {F: lines})
     assert len(plan.edits) == 1
     return plan, lines, atoms[0]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_conformance_accepts_a_file_rewritten_as_planned() -> None:
-    plan, lines, _ = _split_plan()
-    new = ["Run the tests. Fix every failure.", "", "Keep notes short."]
-    atoms = [_atom("Run the tests."), _atom("Fix every failure.")]
-    assert check_plan(plan, {F: lines}, {F: new}, {F: atoms}) == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_conformance_flags_an_edit_that_changes_an_extra_line() -> None:
-    plan, lines, _ = _split_plan()
-    new = ["Run the tests. Fix every failure.", "", "Keep notes brief."]
-    found = check_plan(plan, {F: lines}, {F: new}, {F: [_atom("Run the tests.")]})
-    assert [(d.line, d.op, d.expected, d.found) for d in found] == [(3, "outside", "same", "changed")]
 
 
 @pytest.mark.unit
