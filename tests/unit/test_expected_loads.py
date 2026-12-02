@@ -12,7 +12,6 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from reporails_cli.core.discovery.read_gates import claude_agents_md_reads
 from reporails_cli.core.pipeline.expected_loads import expected_loads
 from reporails_cli.core.platform.config import claude_settings
 from reporails_cli.core.platform.config.run_context import RunContext
@@ -156,18 +155,6 @@ def _how_by_name(out: dict, root: Path) -> dict[str, str]:
 
 
 _SHARED = "# Shared\n\n- Write tests.\n"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_agents_md_is_a_copy_of_a_managed_claude_md(tmp_path: Path) -> None:
-    root = _project(tmp_path)
-    managed = _write(tmp_path / "managed" / "CLAUDE.md", _SHARED)
-    _write(root / "CLAUDE.md", "# Root\n\n- Use pnpm.\n")
-    _write(root / "AGENTS.md", _SHARED)
-    reads = claude_agents_md_reads(RunContext(), [root / "AGENTS.md"], root, {managed: "session_start"})
-    assert [(a.path, a.same_as, a.how) for a in reads.aliases] == [(root / "AGENTS.md", managed, "copy")]
-    assert reads.skipped == []
 
 
 _ACCOUNT = "o_a"

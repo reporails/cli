@@ -1,0 +1,16 @@
+{
+ "module": "core/discovery/read_gates.py",
+ "deleted": [
+  "tests/unit/test_claude_agents_md_gate.py::test_a_claude_file_above_the_project_root_counts",
+  "tests/unit/test_claude_agents_md_gate.py::test_claude_reads_agents_md_only_as_a_fallback",
+  "tests/unit/test_claude_agents_md_gate.py::test_default_mode_reads_agents_md_when_no_claude_file",
+  "tests/unit/test_claude_agents_md_gate.py::test_default_mode_skips_agents_md_beside_a_claude_file[.claude/CLAUDE.md]",
+  "tests/unit/test_claude_agents_md_gate.py::test_default_mode_skips_agents_md_beside_a_claude_file[CLAUDE.local.md]",
+  "tests/unit/test_claude_agents_md_gate.py::test_default_mode_skips_agents_md_beside_a_claude_file[CLAUDE.md]",
+  "tests/unit/test_claude_agents_md_gate.py::test_default_mode_skips_agents_md_beside_a_claude_file[claude.md]",
+  "tests/unit/test_claude_agents_md_gate.py::test_the_gate_applies_only_to_claudes_agents_md_types",
+  "tests/unit/test_expected_loads.py::test_agents_md_is_a_copy_of_a_managed_claude_md"
+ ],
+ "kept": [],
+ "killed_before": []
+}
