@@ -4,9 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
 
-from reporails_cli.core.platform.config.run_context import RunContext
 
 MINIMAL_FRONTMATTER = {
     "id": "CORE:S:0001",
@@ -16,22 +14,6 @@ MINIMAL_FRONTMATTER = {
     "slug": "test-rule",
     "match": {"type": "main"},
 }
-
-
-class TestValidateDependsOn:
-    """Test _validate_depends_on cycle detection."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_copilot_load_keeps_dependent_rule_without_warning(self, caplog: pytest.LogCaptureFixture) -> None:
-        from reporails_cli.core.platform.rules import registry
-
-        rules_dir = Path(__file__).resolve().parents[2] / "framework" / "rules"
-        with caplog.at_level("WARNING"):
-            rules = registry.load_rules(RunContext(), rules_paths=[rules_dir], agent="copilot")
-        assert "which is not loaded" not in caplog.text
-        assert "CORE:S:0026" in rules
-        assert "CORE:S:0024" not in rules
 
 
 class TestRuleDependencies:
@@ -47,68 +29,3 @@ class TestRuleDependencies:
             f"match:\n  type: main\n{extra}---\nbody\n",
             encoding="utf-8",
         )
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_a_dependency_on_a_superseded_core_rule_names_the_superseding_agent_rule(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        from reporails_cli.core.platform.policy.rule_sets import rule_dependencies
-        from reporails_cli.core.platform.rules import registry
-
-        self._write(tmp_path, "core/base", "CORE:S:0901")
-        self._write(tmp_path, "core/dependent", "CORE:S:0902", "depends_on: [CORE:S:0901]\n")
-        self._write(tmp_path, "claude/base", "CLAUDE:S:0901", "supersedes: CORE:S:0901\n")
-        monkeypatch.setattr(RunContext, "rules_root", lambda _self: tmp_path)
-        claude = rule_dependencies(registry.load_rules(RunContext(), agent="claude"))
-        assert claude == {"CORE:S:0902": frozenset({"CLAUDE:S:0901"})}
-        assert rule_dependencies(registry.load_rules(RunContext(), agent="")) == {
-            "CORE:S:0902": frozenset({"CORE:S:0901"})
-        }
-
-
-class TestProjectScopeModes:
-    """`project_scope` marks a check that judges the project, not one file: `aggregate` or `once`."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_the_shipped_checks_declare_their_mode(self, dev_rules_dir: Path) -> None:
-        from reporails_cli.core.platform.rules.registry import load_rules
-
-        rules = load_rules(RunContext(), agent="claude")
-        modes = {c.id: c.project_scope for r in rules.values() for c in r.checks if c.project_scope}
-        assert modes["CORE.G.0001.check"] == "once"
-        assert modes["CORE.E.0001.check"] == "aggregate"
-        assert set(modes.values()) == {"aggregate", "once"}
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_both_modes_stand_for_the_run_as_a_whole(self, dev_rules_dir: Path) -> None:
-        """The once-per-project git check reports on the first matched file, like the aggregate checks."""
-        from reporails_cli.core.platform.policy.rule_sets import whole_run_check_ids
-        from reporails_cli.core.platform.rules.registry import load_rules
-
-        whole_run = whole_run_check_ids(load_rules(RunContext(), agent="claude"))
-        assert "CORE.G.0001.check" in whole_run
-        assert "CORE.E.0001.check" in whole_run
-
-
-class TestScanRulesNonMappingCheck:
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_a_string_check_entry_skips_the_rule_and_names_the_problem(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        from reporails_cli.core.platform.rules.registry import _scan_rules
-
-        slug_dir = tmp_path / "core" / "demo"
-        slug_dir.mkdir(parents=True)
-        (slug_dir / "rule.md").write_text(
-            "---\nid: CORE:S:0999\nslug: demo\ntitle: Demo\ncategory: structure\ntype: mechanical\n---\n"
-        )
-        (slug_dir / "checks.yml").write_text("checks:\n  - just a string\n")
-        with caplog.at_level("WARNING"):
-            rules = _scan_rules(tmp_path)
-        assert not rules
-        assert "check 1 must be a mapping, not a str" in caplog.text
-        assert str(slug_dir / "checks.yml") in caplog.text

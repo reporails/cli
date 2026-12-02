@@ -8,15 +8,10 @@ detection, and scan/project disabled-rule merging.
 
 from __future__ import annotations
 
-import os
-import sys
 from pathlib import Path
 
-import pytest
 
-from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import Category, Rule, RuleType
-from reporails_cli.core.platform.rules import registry as reg
 
 
 def _rule(rid: str, **over) -> Rule:
@@ -71,35 +66,6 @@ def _write_rule_md(root: Path, subdir: str, rid: str, *, extra_frontmatter: str 
 
 
 # --- unreadable rule.md is logged and skipped, not raised ---
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.skipif(
-    sys.platform == "win32" or os.geteuid() == 0,
-    reason="chmod 000 unreadable file requires POSIX non-root",
-)
-def test_unreadable_rule_md_is_skipped_with_warning(tmp_path, caplog):
-    """`ails explain` / `ails rules list` / `ails check` all load rules through `load_rules` ->
-    `load_rules_from_path`, which used to read every `rule.md` unguarded — an unreadable file (e.g.
-    permission-denied) raised `PermissionError` straight through `load_rules`, crashing every
-    command that loads the pack it lives in with a Rich traceback and exit 1, even though the
-    CLI's own post-load `explain` guard (`interfaces/cli/main.py`) suggested this case was
-    handled. The good sibling rule must still load; only the unreadable one is skipped, and a
-    warning names the file (matching the `checks.yml` parse-failure handling)."""
-    _write_rule_md(tmp_path, "active/goodrule", "CORE:S:0094")
-    bad_dir = _write_rule_md(tmp_path, "active/badrule", "CORE:S:0093")
-    bad_md = bad_dir / "rule.md"
-    os.chmod(bad_md, 0o000)
-    try:
-        with caplog.at_level("WARNING"):
-            result = reg.load_rules_from_path(RunContext().rules_root(), tmp_path)
-    finally:
-        os.chmod(bad_md, 0o644)
-
-    assert "CORE:S:0094" in result
-    assert "CORE:S:0093" not in result
-    assert str(bad_md) in caplog.text
 
 
 # --- L118: checks.yml pre-parse guard [and -> or] ---

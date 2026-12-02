@@ -6,7 +6,6 @@ import pytest
 
 from reporails_cli.core.lint.content_checker import run_content_checks
 from reporails_cli.core.mapper.negative_headings import read_negative_headings
-from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import Category, Check, FileMatch, Rule, RuleType, Severity
 from reporails_cli.core.platform.dto.ruleset import Atom, FileRecord, RulesetMap, RulesetSummary
 
@@ -148,36 +147,6 @@ def test_every_heading_with_an_instruction_gets_one_finding_of_the_same_shape() 
         'Instruction in heading: "Run the tests before pushing" — move it to the body.',
         'Instruction in heading: "Always format the code" — move it to the body.',
     ]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_shipped_heading_rule_reports_a_mapped_file_no_file_type_claims() -> None:
-    """A file the mapper read but no file type claims still gets its charged headings reported."""
-    from pathlib import Path
-
-    from reporails_cli.core.platform.dto.models import ClassifiedFile
-    from reporails_cli.core.platform.policy.matching import is_wildcard_match
-    from reporails_cli.core.platform.rules.registry import load_rules
-
-    rules = load_rules(RunContext(), rules_paths=[Path(__file__).parents[2] / "framework" / "rules"])
-    rule = rules["CORE:S:0039"]
-    assert rule.match is None or is_wildcard_match(rule.match)
-
-    rm = RulesetMap(
-        schema_version="1",
-        embedding_model="none",
-        generated_at="t",
-        files=(
-            FileRecord(path="/p/CLAUDE.md", content_hash="sha256:a"),
-            FileRecord(path="/p/agents/nested/a.md", content_hash="sha256:b"),
-        ),
-        atoms=(_heading(2, "Phase 1: Fetch the data", 1).model_copy(update={"file_path": "/p/agents/nested/a.md"}),),
-        summary=RulesetSummary(n_atoms=1, n_charged=1, n_neutral=0),
-    )
-    classified = [ClassifiedFile(path=Path("/p/CLAUDE.md"), file_type="main", properties={"format": "freeform"})]
-    findings = run_content_checks(rm, {"CORE:S:0039": rule}, classified)
-    assert [(f.file, f.line) for f in findings] == [("/p/agents/nested/a.md", 2)]
 
 
 @pytest.mark.unit

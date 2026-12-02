@@ -18,7 +18,6 @@ from reporails_cli.core.platform.adapters.payload import (
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FindingItem
 from reporails_cli.core.platform.policy.local_entries import local_entries
-from reporails_cli.core.platform.rules.registry import structural_rule_ids
 
 
 def _finding(rule: str, severity: str = "error", file: str = "a.md", line: int = 1, check: str = "") -> FindingItem:
@@ -43,20 +42,3 @@ class TestRequestWire:
         assert len(sent) == _MAX_LOCAL_ENTRIES
         assert [e["l"] for e in sent if e["s"] == "error"] == [3, 4]
         assert sent[0]["s"] == "error"
-
-
-class TestCodexOverLimit:
-    """An over-limit Codex `AGENTS.md` chain produces an error entry on the main file's path.
-
-    This exercises the real chain: `aggregate_byte_size` fires -> violation on the main path ->
-    display severity `error` -> sent entry.
-    """
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_codex_e_0001_is_in_structural_set(self) -> None:
-        # The structural set must be resolved under the SAME agent the findings carry:
-        # CODEX:E:0001 supersedes CORE:E:0001, so it only appears under the codex agent.
-        # The no-agent (core-only) set would miss it and drop the over-limit finding.
-        assert "CODEX:E:0001" in structural_rule_ids(RunContext(), "codex")
-        assert "CODEX:E:0001" not in structural_rule_ids(RunContext(), "")

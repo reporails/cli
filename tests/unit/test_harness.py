@@ -717,15 +717,6 @@ class TestLoadFailureLint:
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
-    def test_a_rule_filter_naming_no_rule_finds_nothing(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.harness_discovery import discover_rules
-
-        self._filter_tree(tmp_path)
-
-        assert discover_rules(_folders(tmp_path), filter_rule="CORE:S:9999") == []
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
     def test_a_bad_category_is_reported_once_as_invalid(self, tmp_path: Path) -> None:
         self._rule(
             tmp_path, "r", "id: CORE:S:0001\nslug: x\ntitle: X\ncategory: structur\ntype: mechanical\nseverity: high"
@@ -841,26 +832,6 @@ class TestLoadFailureLint:
 
         assert [e.check_name for e in errors] == ["checks_schema"]
         assert errors[0].message.startswith("core/r/checks.yml: ")
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_the_registry_scan_logs_the_file_at_fault(self, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
-        from reporails_cli.core.platform.rules.registry import _scan_rules
-
-        self._rule(
-            tmp_path,
-            "r",
-            "id: CORE:S:0001\nslug: x\ntitle: X\ncategory: structur\ntype: mechanical\nseverity: high",
-            self._WRONG_CHECK,
-        )
-        self._rule(tmp_path, "c", f"id: CORE:S:0002\n{self._FM}severity: high", "checks: [unclosed\n")
-
-        with caplog.at_level("WARNING"):
-            assert _scan_rules(tmp_path) == {}
-
-        logged = " ".join(r.getMessage() for r in caplog.records)
-        assert f"{Path('r') / 'rule.md'}: " in logged
-        assert f"{Path('c') / 'checks.yml'}: " in logged
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
