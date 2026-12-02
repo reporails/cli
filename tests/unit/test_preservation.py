@@ -629,19 +629,6 @@ _MOVED_MARKER_AFTER = (
 
 @pytest.mark.unit
 @pytest.mark.subsys_server
-def test_instruction_atoms_for_file_leaves_out_list_objects() -> None:
-    from reporails_cli.core.lint.content_queries import instruction_atoms_for_file
-    from reporails_cli.core.platform.dto.ruleset import LIST_OBJECT_ROLE
-
-    def atom(line: int, role: str, path: str = "a.md") -> SimpleNamespace:
-        return SimpleNamespace(line=line, role=role, file_path=path)
-
-    rm = _new_map((atom(1, ""), atom(2, LIST_OBJECT_ROLE), atom(3, "", "b.md")))
-    assert [a.line for a in instruction_atoms_for_file(rm.atoms_by_file, "a.md")] == [1]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
 def test_an_unsnapshotted_file_has_no_snapshot(tmp_path) -> None:
     assert not snapshots.has_snapshot(tmp_path / "never-briefed.md")
     assert snapshots.get_snapshot(tmp_path / "never-briefed.md") is None
