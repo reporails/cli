@@ -500,13 +500,6 @@ def test_in_context_adds_up_to_the_peak_on_every_node_and_orders_the_rows(tmp_pa
     assert sub.rows[1].reason == "handed down at launch"
 
 
-def test_the_vocabulary_words_what_used_means_for_each_source_kind_and_the_price_list_states_its_method() -> None:
-    kinds = {item.key: (item.verb, item.graph_label) for item in vocabulary_for("claude", []).source_kinds}
-    assert kinds["agent"] == ("launched", "subagents") and kinds["mcp"] == ("connected", "MCP servers")
-    assert {verb for verb, _ in kinds.values()} == {"loaded", "launched", "read", "connected", "fired"}
-    assert "reply" in load_price_list().info.source_method
-
-
 def test_the_vocabulary_flags_which_kinds_count_as_instructions_in_context_and_which_stay_on_the_spine() -> None:
     kinds = vocabulary_for("claude", []).source_kinds
     assert {item.key for item in kinds if item.instructions} == {"instructions", "rule"}

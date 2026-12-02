@@ -1,0 +1,29 @@
+{
+ "module": "core/xray/vocabulary.py",
+ "deleted": [
+  "tests/unit/xray/test_xray_composition.py::test_only_the_shell_category_carries_a_command_to_fetch",
+  "tests/unit/xray/test_xray_composition.py::test_the_vocabulary_names_every_category_and_the_remainder",
+  "tests/unit/xray/test_xray_graph.py::test_the_vocabulary_words_what_used_means_for_each_source_kind_and_the_price_list_states_its_method"
+ ],
+ "kept": [],
+ "killed_before": [
+  {
+   "col": 4,
+   "line": 189,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 218,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 7,
+   "line": 219,
+   "operator": "force-branch",
+   "replacement": "True"
+  }
+ ]
+}

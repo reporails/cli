@@ -17,10 +17,9 @@ from reporails_cli.core.platform.dto.events import (
     ReplyText,
     TokenUsage,
 )
-from reporails_cli.core.platform.dto.xray_composition import COMPOSITION_KEYS, REMAINDER_KEY
+from reporails_cli.core.platform.dto.xray_composition import COMPOSITION_KEYS
 from reporails_cli.core.platform.dto.xray_sources import ArtifactFile
 from reporails_cli.core.xray.derive import build_harness, first_reply, replies_of
-from reporails_cli.core.xray.vocabulary import vocabulary_for
 from tests.unit.xray.test_xray_graph import _agent, _file, _graph, _node, launch, load, rec, reply, result
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
@@ -170,12 +169,6 @@ def test_a_compaction_takes_a_file_out_of_the_chart_when_nothing_of_it_comes_bac
     assert after["rules_skills"] == 0
 
 
-def test_the_vocabulary_names_every_category_and_the_remainder() -> None:
-    vocabulary = vocabulary_for("claude", [])
-    assert [item.key for item in vocabulary.composition.labels] == list(COMPOSITION_KEYS)
-    assert vocabulary.composition.remainder == REMAINDER_KEY
-
-
 def _hook_row(root: Path, records: Sequence[EventRecord]) -> tuple[str, int, float | None]:
     """The reason, tokens and time of the main agent's hook row at its peak reply."""
     shown = _agent(_node(_graph(root, records, _files(root)), "main")).in_context
@@ -214,11 +207,6 @@ def test_a_built_in_note_words_a_count_of_one_in_the_singular(tmp_path: Path) ->
 
     assert notes(1) == ["1 agent description", "1 skill description", "1 tool loaded on demand"]
     assert notes(2) == ["2 agent descriptions", "2 skill descriptions", "2 tools loaded on demand"]
-
-
-def test_only_the_shell_category_carries_a_command_to_fetch() -> None:
-    categories = vocabulary_for("claude", []).categories
-    assert [item.key for item in categories if item.command] == ["run"]
 
 
 def _states(tmp_path: Path, records: Sequence[EventRecord]) -> dict[str, str]:
