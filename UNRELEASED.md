@@ -18,4 +18,4 @@
 - The test run no longer stops a local service it did not start, and does not retry a local service start that already failed.
 - A test run that is cut short no longer leaves background processes holding memory for half an hour; they stop on their own after a minute idle.
 - New maintainer tooling labels each test by whether it catches deliberately planted bugs, and trims unit tests that catch nothing the rest of the suite does not already catch; a bug that only a timeout catches keeps the tests that ran on it, and a test run it gives up on is stopped with everything it started.
-- Unit tests are trimmed to those that alone catch a deliberately planted bug, module by module (42 modules); every bug the trimmed tests caught is still caught.
+- Unit tests are trimmed to those that alone catch a deliberately planted bug, module by module (42 modules); every bug the trimmed tests caught is still caught. A committed report labels every remaining test and gives the planted-bug catch rate for each module behind the README's promises.
