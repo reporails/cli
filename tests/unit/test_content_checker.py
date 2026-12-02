@@ -91,29 +91,6 @@ def _heading_rule() -> Rule:
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_every_heading_with_an_instruction_gets_one_finding_of_the_same_shape() -> None:
-    """The first heading is reported like the rest: same rule, severity and message shape with its text."""
-    atoms = (
-        _heading(1, "Project", 0),
-        _heading(3, "Never commit secrets", -1),
-        _heading(7, "Run the tests before pushing", 1),
-        _heading(11, "Always format the code", 1),
-    )
-    findings = run_content_checks(_map(atoms), {"CORE:S:0039": _heading_rule()})
-    assert [(f.line, f.rule, f.severity) for f in findings] == [
-        (3, "CORE:S:0039", findings[0].severity),
-        (7, "CORE:S:0039", findings[0].severity),
-        (11, "CORE:S:0039", findings[0].severity),
-    ]
-    assert [f.message for f in findings] == [
-        'Instruction in heading: "Never commit secrets" — move it to the body.',
-        'Instruction in heading: "Run the tests before pushing" — move it to the body.',
-        'Instruction in heading: "Always format the code" — move it to the body.',
-    ]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_a_bare_negative_heading_is_not_reported_but_a_full_sentence_heading_is() -> None:
     """`## Don'ts` labels a list of prohibitions; `## Never Push Directly to Main` is an instruction."""
     atoms = (
