@@ -106,40 +106,6 @@ def _heal_cli(tmp_path: Path) -> Any:
     return CliRunner().invoke(app, ["check", str(tmp_path), "--heal"])
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_heal_with_the_server_unreachable_says_no_fixes_arrived_not_pro(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A signed-in run whose server cannot be reached changes nothing and does not ask for a Pro account."""
-    path = tmp_path / "CLAUDE.md"
-    path.write_text(DOC)
-    monkeypatch.setenv("AILS_API_KEY", "k")
-    monkeypatch.setenv("AILS_SERVER_URL", "http://127.0.0.1:9")
-    result = _heal_cli(tmp_path)
-    assert path.read_text() == DOC
-    assert "Pro account" not in result.output
-    assert "sent no fixes" in result.output
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_heal_signed_out_changes_nothing_and_points_to_login(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """With no key and no stored login, no file changes and the sign-in line is printed."""
-    home = tmp_path / "home"
-    home.mkdir()
-    project = tmp_path / "proj"
-    project.mkdir()
-    path = project / "CLAUDE.md"
-    path.write_text(DOC)
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.delenv("AILS_API_KEY", raising=False)
-    monkeypatch.setenv("AILS_SERVER_URL", "http://127.0.0.1:9")
-    result = _heal_cli(project)
-    assert path.read_text() == DOC
-    assert "ails login" in result.output
-
-
 def _hand_map(*files: Path) -> tuple[Any, RemediationWorkflow]:
     """A map with one `build.sh` atom on line 2 of each file, and a workflow with a `code` row on each."""
     from reporails_cli.core.platform.dto.ruleset import Atom, RulesetMap

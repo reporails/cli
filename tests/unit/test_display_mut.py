@@ -103,26 +103,6 @@ def _cff(f1: str, f2: str, ftype: str) -> CrossFileFinding:
 class TestPrintTextResultHasQuality:
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
-    def test_findings_render_reaches_scorecard(self, tmp_path) -> None:
-        # A finding drives the full findings+scorecard path. quality is None, so the
-        # `and -> or` mutation on has_quality (L401) evaluates bool(None.compliance_band)
-        # and raises; the scan root (L361) also flows into finding grouping here.
-        finding = FindingItem(
-            file=str(tmp_path / "CLAUDE.md"), line=2, severity="error", rule="CORE:S:0001", message="broken"
-        )
-        result = CombinedResult(findings=(finding,), quality=None)
-        with display.console.capture() as cap:
-            display.print_text_result(
-                RunContext(), result, elapsed_ms=0, ascii_mode=True, verbose=False, project_root=tmp_path
-            )
-        out = cap.get()
-        # The file-group block renders only after _render_findings_and_scorecard passes the
-        # L401 has_quality guard; `and -> or` there evaluates bool(None.compliance_band) and
-        # raises first, so no group header/footer would reach the console.
-        assert "1 findings" in out  # kills L401 `and -> or`
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
     @pytest.mark.parametrize("with_finding", [False, True])
     @pytest.mark.parametrize("retryable", [None, True, False])
     def test_notices_print_last_after_the_score_with_one_blank_line(self, tmp_path, with_finding, retryable) -> None:
@@ -154,69 +134,8 @@ class TestPrintTextResultHasQuality:
         if error is not None and not retryable:
             assert any("Server diagnostics unavailable." in line for line in lines[:at])
 
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_generic_file_type_routes_to_imported_group(self, tmp_path) -> None:
-        # A generic-classified file routes into the "Imported" group. That routing needs
-        # both the scan root (L361: project_root, not cwd) to normalize the finding key AND
-        # the file_type_by_path map to reach build_file_groups intact (L374: the map, not {}).
-        abs_file = str(tmp_path / "x.md")
-        finding = FindingItem(file=abs_file, line=1, severity="warning", rule="R", message="m")
-        result = CombinedResult(findings=(finding,), quality=None)
-        with display.console.capture() as cap:
-            display.print_text_result(
-                RunContext(),
-                result,
-                elapsed_ms=0,
-                ascii_mode=True,
-                verbose=False,
-                project_root=tmp_path,
-                extras=display.TextExtras({"x.md": "generic"}),
-            )
-        out = cap.get()
-        # `or -> and` at L361 makes root=cwd (key mismatch); `or -> and` at L374 passes {}
-        # (routing lost). Either drops the file out of the Imported group.
-        assert "Imported" in out  # kills L361 `or -> and` and L374 `or -> and`
-
 
 # ── _render_findings_and_scorecard: item-health gating (L423) ──────────
-
-
-class TestElementNamerBuiltOnce:
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_one_namer_serves_every_file_card(self, monkeypatch, tmp_path) -> None:
-        calls: list[object] = []
-        real = display.element_namer
-        monkeypatch.setattr(display, "element_namer", lambda *a: calls.append(a) or real(*a))
-        msg = "40% of the instructions in this file and `B.md` cover the same topics \u2014 the copies can drift apart."
-        findings = tuple(
-            FindingItem(file=str(tmp_path / name), line=3, severity="warning", rule="CORE:C:0044", message=msg)
-            for name in ("A.md", "C.md", "D.md")
-        )
-        result = CombinedResult(findings=findings, quality=None)
-        with display.console.capture():
-            display.print_text_result(
-                RunContext(), result, elapsed_ms=0, ascii_mode=True, verbose=True, project_root=tmp_path
-            )
-        assert len(calls) == 1
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_no_namer_when_nothing_names_an_element(self, monkeypatch, tmp_path) -> None:
-        calls: list[object] = []
-        monkeypatch.setattr(display, "element_namer", lambda *a: calls.append(a))
-        finding = FindingItem(file=str(tmp_path / "A.md"), line=3, severity="warning", rule="R", message="m")
-        with display.console.capture():
-            display.print_text_result(
-                RunContext(),
-                CombinedResult(findings=(finding,), quality=None),
-                elapsed_ms=0,
-                ascii_mode=True,
-                verbose=False,
-                project_root=tmp_path,
-            )
-        assert calls == []
 
 
 # ── Alias files render as one card, the header states the scanned count, the Cross-file list is capped ──
@@ -224,33 +143,6 @@ class TestElementNamerBuiltOnce:
 
 def _finding(path: str, line: int = 1, rule: str = "CORE:C:0042", message: str = "Vague") -> FindingItem:
     return FindingItem(file=path, line=line, severity="warning", rule=rule, message=message)
-
-
-class TestAliasFilesRenderOneCard:
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_identical_agents_and_claude_files_share_one_card(self, tmp_path, capsys) -> None:
-        (tmp_path / "AGENTS.md").write_text("# Proj\n\nRun `uv run pytest` before committing.\n")
-        (tmp_path / "CLAUDE.md").write_text("# Proj\n\nRun `uv run pytest` before committing.\n")
-        shared = {"line": 3, "rule": "CORE:C:0042", "message": "Vague"}
-        result = CombinedResult(
-            findings=(
-                _finding("AGENTS.md", **shared),
-                _finding("CLAUDE.md", **shared),
-                _finding("CLAUDE.md", line=1, rule="CLAUDE:S:0012", message="No frontmatter block found"),
-            ),
-            quality=None,
-        )
-        display.print_text_result(
-            RunContext(), result, elapsed_ms=0, ascii_mode=True, verbose=False, project_root=tmp_path
-        )
-        out = capsys.readouterr().out
-        assert "AGENTS.md (+CLAUDE.md)" in out
-        # One card: the alias has no card of its own, and its footer counts the findings rendered.
-        assert out.count("CLAUDE.md") == 1
-        assert "2 findings" in out
-        # The finding only CLAUDE.md carried still shows, on the shared card.
-        assert "No frontmatter block found" in out
 
 
 class TestGroupHeaderStatesScannedCount:

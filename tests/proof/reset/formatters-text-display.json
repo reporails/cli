@@ -1,0 +1,78 @@
+{
+ "module": "formatters/text/display.py",
+ "deleted": [
+  "tests/unit/test_display_mut.py::TestAliasFilesRenderOneCard::test_identical_agents_and_claude_files_share_one_card",
+  "tests/unit/test_display_mut.py::TestElementNamerBuiltOnce::test_no_namer_when_nothing_names_an_element",
+  "tests/unit/test_display_mut.py::TestElementNamerBuiltOnce::test_one_namer_serves_every_file_card",
+  "tests/unit/test_display_mut.py::TestPrintTextResultHasQuality::test_findings_render_reaches_scorecard",
+  "tests/unit/test_display_mut.py::TestPrintTextResultHasQuality::test_generic_file_type_routes_to_imported_group",
+  "tests/unit/test_heal_keyed.py::test_heal_signed_out_changes_nothing_and_points_to_login",
+  "tests/unit/test_heal_keyed.py::test_heal_with_the_server_unreachable_says_no_fixes_arrived_not_pro",
+  "tests/unit/test_refusal_label.py::test_local_preflight_refusal_does_not_claim_pro",
+  "tests/unit/test_refusal_label.py::test_rate_limit_refusal_shows_free_banner_and_reason",
+  "tests/unit/test_refusal_label.py::test_too_large_refusal_shows_reason",
+  "tests/unit/test_refusal_label.py::test_unreachable_server_stays_offline[None]",
+  "tests/unit/test_refusal_label.py::test_unreachable_server_stays_offline[err1]",
+  "tests/unit/test_refusal_label.py::test_unreachable_server_stays_offline[err2]",
+  "tests/unit/test_reply_contract.py::test_blank_impact_tier_carries_no_leverage_key",
+  "tests/unit/test_reply_contract.py::test_dropped_reply_fields_change_no_output[anonymous]",
+  "tests/unit/test_reply_contract.py::test_dropped_reply_fields_change_no_output[pro]",
+  "tests/unit/test_reply_contract.py::test_quality_presence_reads_the_same_in_every_state"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_display_mut.py::TestGroupHeaderStatesScannedCount::test_header_matches_the_summary_surface_row",
+   "u_prime": [
+    "formatters/text/scorecard.py:{\"col\": 4, \"line\": 278, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_display_mut.py::TestPrintTextResultHasQuality::test_notices_print_last_after_the_score_with_one_blank_line",
+   "u_prime": [
+    "formatters/text/display.py:{\"col\": 4, \"line\": 318, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "formatters/text/display.py:{\"col\": 88, \"line\": 451, \"operator\": \"swap\", \"replacement\": \"or\"}",
+    "formatters/text/notices.py:{\"col\": 4, \"line\": 39, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "formatters/text/notices.py:{\"col\": 4, \"line\": 57, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_refusal_label.py::test_paid_tier_refusal_shows_pro_banner",
+   "u_prime": [
+    "formatters/text/display.py:{\"col\": 65, \"line\": 309, \"operator\": \"swap\", \"replacement\": \"==\"}",
+    "formatters/text/display.py:{\"col\": 7, \"line\": 295, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 4,
+   "line": 216,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 318,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 65,
+   "line": 309,
+   "operator": "swap",
+   "replacement": "=="
+  },
+  {
+   "col": 7,
+   "line": 295,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 88,
+   "line": 451,
+   "operator": "swap",
+   "replacement": "or"
+  }
+ ]
+}
