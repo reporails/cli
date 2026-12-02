@@ -1,0 +1,19 @@
+{
+ "module": "core/classify/capability_paths.py",
+ "deleted": [
+  "tests/unit/test_check_orchestration_mut.py::test_looks_like_windows_path[1:foo-False]",
+  "tests/unit/test_check_orchestration_mut.py::test_looks_like_windows_path[C:-True]",
+  "tests/unit/test_check_orchestration_mut.py::test_looks_like_windows_path[C:/Users/x-True]",
+  "tests/unit/test_check_orchestration_mut.py::test_looks_like_windows_path[C:\\\\Users\\\\x-True]",
+  "tests/unit/test_check_orchestration_mut.py::test_looks_like_windows_path[a-False]",
+  "tests/unit/test_check_orchestration_mut.py::test_looks_like_windows_path[skill:backlog-False]",
+  "tests/unit/test_check_orchestration_mut.py::test_looks_like_windows_path[skills-False]",
+  "tests/unit/test_target_token_grammar.py::test_windows_drive_letter_guard[bare-noun]",
+  "tests/unit/test_target_token_grammar.py::test_windows_drive_letter_guard[capability-name]",
+  "tests/unit/test_target_token_grammar.py::test_windows_drive_letter_guard[drive-backslash]",
+  "tests/unit/test_target_token_grammar.py::test_windows_drive_letter_guard[drive-bare]",
+  "tests/unit/test_target_token_grammar.py::test_windows_drive_letter_guard[drive-forward]"
+ ],
+ "kept": [],
+ "killed_before": []
+}

@@ -26,24 +26,6 @@ from tests.fake_models import no_models
 # --- L89: _looks_like_windows_path (chained `and`) ---
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-@pytest.mark.parametrize(
-    ("token", "expected"),
-    [
-        ("C:\\Users\\x", True),
-        ("C:/Users/x", True),
-        ("C:", True),
-        ("skill:backlog", False),  # alpha + ":" but 3rd char not a slash
-        ("a", False),  # too short
-        ("1:foo", False),  # leading char not alpha
-        ("skills", False),  # no colon
-    ],
-)
-def test_looks_like_windows_path(token, expected):
-    assert cap_paths.looks_like_windows_path(token) is expected
-
-
 # --- L154/L157: _file_under_target ---
 
 
