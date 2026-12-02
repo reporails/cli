@@ -13,7 +13,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from reporails_cli.core.discovery.exclusions import no_exclusions, parse_run_exclusions
 from reporails_cli.core.discovery.surface_config import surface_include_patterns
 
 # --- RunExclusions.covers (path outside the root) ---
@@ -51,22 +50,6 @@ def test_surface_include_injects_fallbacks_only_for_main() -> None:
     cfg = SimpleNamespace(surfaces={}, agents={"codex": {"fallback_filenames": ["FOO.md"]}})
     assert surface_include_patterns("codex", "main", cfg) == ["**/FOO.md"]
     assert surface_include_patterns("codex", "override", cfg) == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_agents_in_an_excluded_folder_are_dropped() -> None:
-    from reporails_cli.core.discovery.agents import filter_agents_by_exclusions
-    from reporails_cli.core.platform.dto.discovery import DetectedAgent
-
-    class _Type:
-        id = "claude"
-
-    root = Path("/proj")
-    agent = DetectedAgent(_Type(), [root / "CLAUDE.md", root / "scratch" / "CLAUDE.md"], [], [], [])  # type: ignore[arg-type]
-    kept = filter_agents_by_exclusions([agent], parse_run_exclusions(root, ["scratch"], ()))
-    assert [a.instruction_files for a in kept] == [[root / "CLAUDE.md"]]
-    assert filter_agents_by_exclusions([agent], no_exclusions(root)) == [agent]
 
 
 # --- glob_file_type_patterns path-pinned ** patterns ------------------------

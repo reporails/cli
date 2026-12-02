@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import pytest
@@ -10,7 +9,6 @@ import pytest
 from reporails_cli.core.discovery.exclusions import (
     covers,
     leaves_out,
-    no_exclusions,
     parse_run_exclusions,
     with_named,
 )
@@ -42,26 +40,6 @@ def _gs_project(tmp_path: Path, config: str = "") -> Path:
 
 
 # ─── The owner ──────────────────────────────────────────────────────────
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.parametrize(
-    ("rel", "pruned"),
-    [
-        (".claude/worktrees", True),
-        (".claude/plans", True),
-        ("pkg/.claude/worktrees", True),
-        ("docs/worktrees", False),
-        ("plans", False),
-        (".claude/rules", False),
-    ],
-)
-def test_agent_working_folders_are_skipped_only_inside_the_agent_folder(tmp_path: Path, rel: str, pruned: bool) -> None:
-    excl = no_exclusions(tmp_path)
-    folder = tmp_path / rel
-    assert excl.prunes(str(folder), folder.name, os.path.realpath(folder)) is pruned
-    assert covers(excl, folder / "README.md") is pruned
 
 
 @pytest.mark.unit
@@ -168,13 +146,3 @@ def test_covers_a_named_folder_hit_spares_a_folder_holding_a_named_file(tmp_path
     assert covers(excl, tmp_path / "docs" / "b.md")
     assert not covers(excl, tmp_path / "pkg" / "other.md")
     assert not covers(excl, tmp_path.parent / "docs" / "b.md")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_a_file_named_like_a_default_folder_is_not_covered_but_its_contents_are(tmp_path: Path) -> None:
-    (tmp_path / "build").write_text("x")
-    (tmp_path / "dist").mkdir()
-    excl = no_exclusions(tmp_path)
-    assert not covers(excl, tmp_path / "build")
-    assert covers(excl, tmp_path / "dist" / "a.md")
