@@ -4,11 +4,12 @@
     uv run python scripts/reset_plan.py plan --ui <report>[,<report>...] --test-map <map.json> \\
         [--topup <behave report>[,...]] --out plan.json
     uv run python scripts/reset_plan.py apply --plan plan.json --module <rel path> [--root <repo>] [--no-fix-imports]
-    uv run python scripts/reset_plan.py check --plan plan.json --after <report>[,...] --module <rel path>
+    uv run python scripts/reset_plan.py check --plan plan.json --after <report>[,...] [--module <rel path>]
 
-`plan` merges the `proof_report.py` reports (union of modules and of kill lists), owns every `tests/unit/`
-test to the reset module where it runs the most mapped lines (the pytest map of `test_coverage_map.py`),
-and per module computes:
+`plan` merges the `proof_report.py` reports (union of modules and of kill lists; any number of reports, each
+module probed in one of them is a probed module), owns every `tests/unit/` test to the source module where it
+runs the most `|run` lines over every source module (the ownership file `<map stem>.owners.json` that
+`test_coverage_map.py build` writes beside the map), and per module computes:
 
   U'            the mutants killed by a unit test and by no integration test (with `--topup`, also by no
                 behave scenario of the top-up report);
@@ -16,16 +17,24 @@ and per module computes:
                 by the mutant's own module, then lexical order); a U' mutant a test outside the reset
                 modules also kills needs no cover; a mutant only a unit run's timeout killed keeps every
                 unit test that ran on it;
-  delete        every other owned unit test: proven-redundant, unproven, not reached, capped, baseline red;
+  delete        an owned unit test that ran (uncapped) against a sampled mutant of its owner module and whose
+                every kill another kept test, integration or behave also makes;
+  unmeasured    an owned test no sampled mutant of its owner ran (not reached, not run under a cap, baseline
+                red), or one whose owner no report probed: always kept, labelled `kept: unmeasured`;
   killed_before every mutant key any credited tier killed, a timeout counting as a kill;
   capped_survivors  the count and keys of the surviving mutants some tier ran under a covering cap (a
                 killer may sit among the tests the cap left unrun); the summary line prints the total.
+
+`check_modules` lists every probed module in which a deleted test killed a mutant (the modules to re-probe, not
+only the owners that lost tests). `plan` exits 2 naming the module when a report counts unit tests as run
+against a mutant but records no ids for them.
 
 The unit of deletion is a test function: a parametrized id `f[...]` belongs to function `f`, and a function
 is kept when any of its ids is kept. `apply` removes a module's delete list through the AST (decorators
 included, an emptied class or file goes too), fixes the imports of the touched files and writes
 `tests/proof/reset/<module-slug>.json`. `check` lists the killed-before mutants the after reports no
-longer kill and exits 1 when there are any, 2 when the after reports lack the module or one of the mutants.
+longer kill and exits 1 when there are any, 2 when the after reports lack the module or one of the mutants;
+without `--module` it checks every module of the plan's `check_modules`.
 
 This script runs no mutation and no test.
 """
@@ -34,36 +43,20 @@ from __future__ import annotations
 
 import argparse
 import ast
-import importlib.util
 import json
 import subprocess
 import sys
 from functools import partial
 from pathlib import Path
-from types import ModuleType
 from typing import Any
 
-SRC_PREFIX = "src/reporails_cli"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from proof_report import SRC_PREFIX, _load_sibling
+
+_is_docstring = _load_sibling("mutation_probe")._is_docstring
+test_coverage_map = _load_sibling("test_coverage_map")
 _UNIT = "tests/unit/"
 _RESET_DIR = Path("tests/proof/reset")
-_NON_CALLABLE = (ast.Import, ast.ImportFrom, ast.Assign, ast.AnnAssign)
-
-
-def _load_sibling(name: str) -> ModuleType:
-    """A script that sits beside this one, loaded by path (the scripts folder is not a package)."""
-    loaded = sys.modules.get(name)
-    if loaded is not None:
-        return loaded
-    spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().with_name(f"{name}.py"))
-    if spec is None or spec.loader is None:
-        raise ImportError(name)
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-proof_report = _load_sibling("proof_report")
 
 
 # --- reports ----------------------------------------------------------------------------------
@@ -88,9 +81,10 @@ def mutant_key(record: dict[str, Any]) -> str:
 
 
 def merge_reports(paths: list[Path]) -> dict[str, dict[str, Any]]:
-    """`{module: {"kill_rate", "mutants", "hung", "capped", "raw"}}` over the reports.
+    """`{module: {"kill_rate", "mutants", "hung", "capped", "raw", "ran"}}` over the reports.
 
-    `mutants` is `{key: {tier: set of killing test ids}}`; `hung` is `{key: {tier: set of the ids that ran,
+    `mutants` is `{key: {tier: set of killing test ids}}`; `ran` is the set of unit test ids that ran against
+    a mutant of the module (a killer ran too); `hung` is `{key: {tier: set of the ids that ran,
     or None when the report does not say}}` for the tiers whose run timed out (a kill no test is named
     for); `capped` holds the keys some report ran under a covering cap. A module that is not `probed` (or
     has no mutant list) is left out. The lists of one mutant that several reports name are unioned.
@@ -102,7 +96,15 @@ def merge_reports(paths: list[Path]) -> dict[str, dict[str, Any]]:
             if entry.get("status", "probed") != "probed" or "mutants" not in entry:
                 continue
             slot = merged.setdefault(
-                module, {"kill_rate": entry.get("kill_rate", {}), "mutants": {}, "hung": {}, "capped": set(), "raw": {}}
+                module,
+                {
+                    "kill_rate": entry.get("kill_rate", {}),
+                    "mutants": {},
+                    "hung": {},
+                    "capped": set(),
+                    "raw": {},
+                    "ran": set(),
+                },
             )
             for record in entry["mutants"]:
                 key = canon_key(module, key_dict(record))
@@ -110,7 +112,12 @@ def merge_reports(paths: list[Path]) -> dict[str, dict[str, Any]]:
                 kills = slot["mutants"].setdefault(key, {})
                 for tier, ids in record.get("killed_by", {}).items():
                     kills.setdefault(tier, set()).update(ids)
+                slot["ran"].update(kills.get("unit", ()))
                 for tier, result in record.get("tiers", {}).items():
+                    if tier == "unit":
+                        if result.get("ran") and "ran_ids" not in result:
+                            raise ValueError(f"{module}: a report lists unit tests as run but records no ran ids")
+                        slot["ran"].update(result.get("ran_ids") or ())
                     if result.get("verdict") == "hang":
                         _merge_hang(slot["hung"].setdefault(key, {}), tier, result.get("ran_ids"))
                 if record.get("capped"):
@@ -145,21 +152,29 @@ def function_id(test_id: str) -> str:
 # --- plan -------------------------------------------------------------------------------------
 
 
-def _own_tests(test_map: Path, modules: list[str]) -> tuple[dict[str, str], dict[str, list[str]]]:
-    """`({function: owner module}, {function: node ids})` for the unit tests the map names under `modules`."""
-    cover = proof_report.read_cover(test_map, [f"{SRC_PREFIX}/{m}" for m in modules])
+def _own_tests(test_map: Path) -> tuple[dict[str, str], dict[str, list[str]]]:
+    """`({function: owner module}, {function: node ids})` for the unit tests that run source lines.
+
+    The owner is the source module (any module, probed or not) where the function's ids run the most `|run`
+    lines; the counts come from the ownership file beside `test_map`.
+    """
+    sidecar = test_coverage_map.owners_path(test_map)
+    if not sidecar.is_file():
+        raise ValueError(
+            f"no ownership file {sidecar.name} beside the test map; rebuild the map with test_coverage_map"
+        )
     lines: dict[str, dict[str, int]] = {}
     ids: dict[str, set[str]] = {}
-    for module in modules:
-        for per_line in cover[f"{SRC_PREFIX}/{module}"].values():
-            for test_id in per_line:
-                if not test_id.startswith(_UNIT):
-                    continue
-                func = function_id(test_id)
-                counts = lines.setdefault(func, {})
-                counts[module] = counts.get(module, 0) + 1
-                ids.setdefault(func, set()).add(test_id)
-    owner = {f: min(c, key=lambda m: (-c[m], m)) for f, c in lines.items()}
+    for test_id, per_file in json.loads(sidecar.read_text(encoding="utf-8")).items():
+        if not test_id.startswith(_UNIT):
+            continue
+        func = function_id(test_id)
+        counts = lines.setdefault(func, {})
+        for rel, n in per_file.items():
+            module = rel.removeprefix(f"{SRC_PREFIX}/")
+            counts[module] = counts.get(module, 0) + n
+        ids.setdefault(func, set()).add(test_id)
+    owner = {f: min(c, key=lambda m: (-c[m], m)) for f, c in lines.items() if c}
     return owner, {f: sorted(v) for f, v in ids.items()}
 
 
@@ -195,34 +210,41 @@ def build_plan(
     behave top-up kill) keeps every unit test that ran on it, since any of them may be the one that hung.
     Raises `ValueError` naming such a mutant when its report does not record the ids that ran.
     """
+    ran: dict[str, set[str]] = {m: {function_id(t) for t in e["ran"]} for m, e in reports.items()}
+    # only a test that ran against a sampled mutant of its owner module may be deleted; every other is unmeasured
+    candidates = {f for f, o in owner.items() if o in reports and f in ran[o]}
     key_module: dict[str, str] = {}
     u_prime: dict[str, list[str]] = {m: [] for m in reports}
     killers: dict[str, set[str]] = {}
+    unit_killers: dict[str, set[str]] = {}
     hung_keep: dict[str, set[str]] = {}
     for module, entry in reports.items():
         for key, kills in entry["mutants"].items():
             key_module[key] = module
             hung = entry["hung"].get(key, {})
             unit = {t for t in kills.get("unit", ()) if t.startswith(_UNIT)}
+            unit_killers[key] = {function_id(t) for t in unit}
             others = any(v for tier, v in kills.items() if tier != "unit") or any(t != "unit" for t in hung)
             if others or key in behave_killed:
                 continue
             if unit:
                 u_prime[module].append(key)
-                killers[key] = {function_id(t) for t in unit}
+                killers[key] = unit_killers[key]
             elif "unit" in hung:
-                ran = hung["unit"]
-                if ran is None:
+                ran_ids = hung["unit"]
+                if ran_ids is None:
                     raise ValueError(f"a unit run timed out on {key} and its report does not record the ids that ran")
-                hung_keep[key] = {function_id(t) for t in ran if t.startswith(_UNIT)}
-    # a U' mutant a test outside the reset modules also kills is covered by that test, which stays
-    needs = {k: v if all(f in owner for f in v) else set() for k, v in killers.items()}
+                hung_keep[key] = {function_id(t) for t in ran_ids if t.startswith(_UNIT)}
+    # a U' mutant a test outside the candidates also kills is covered by that test, which stays
+    needs = {k: v if all(f in candidates for f in v) else set() for k, v in killers.items()}
     kept = set(_greedy_cover(needs, key_module, owner))
-    kept |= {f for funcs in hung_keep.values() for f in funcs if f in owner}
+    kept |= {f for funcs in hung_keep.values() for f in funcs if f in candidates}
+    deleted_all = candidates - kept
+    check_modules = sorted({key_module[k] for k, funcs in unit_killers.items() if funcs & deleted_all})
     modules: dict[str, Any] = {}
     for module, entry in sorted(reports.items()):
         mine = sorted(f for f, o in owner.items() if o == module)
-        deleted = [f for f in mine if f not in kept]
+        deleted = [f for f in mine if f in deleted_all]
         capped = sorted(k for k in entry["capped"] if not _killed(entry, k))
         modules[module] = {
             "kill_rate": {t: r for t, r in entry["kill_rate"].items() if t in ("unit", "integration")},
@@ -233,30 +255,34 @@ def build_plan(
                     "ids": ids[f],
                     "u_prime": sorted(k for k, v in killers.items() if f in v),
                     "hung": sorted(k for k, v in hung_keep.items() if f in v),
+                    **({} if f in candidates else {"label": "kept: unmeasured"}),
                 }
                 for f in mine
-                if f in kept
+                if f not in deleted_all
             ],
             "delete": deleted,
             "delete_ids": [i for f in deleted for i in ids[f]],
             "killed_before": [entry["raw"][k] for k in sorted(entry["mutants"]) if _killed(entry, k)],
             "capped_survivors": {"count": len(capped), "keys": [entry["raw"][k] for k in capped]},
         }
-    return {"modules": modules, "owners": dict(sorted(owner.items()))}
+    probed = {f: o for f, o in sorted(owner.items()) if o in reports}
+    return {"modules": modules, "owners": probed, "check_modules": check_modules}
 
 
 def cmd_plan(args: argparse.Namespace) -> int:
-    reports = merge_reports(_paths(args.ui))
-    skipped: list[str] = []
-    for path in _paths(args.ui):
-        skipped += [m for m in json.loads(path.read_text(encoding="utf-8")).get("modules", {}) if m not in reports]
-    owner, ids = _own_tests(args.test_map, sorted(reports))
-    behave_killed: set[str] = set()
-    if args.topup:
-        for entry in merge_reports(_paths(args.topup)).values():
-            hung = entry["hung"]
-            behave_killed |= {k for k, v in entry["mutants"].items() if v.get("behave") or "behave" in hung.get(k, {})}
     try:
+        reports = merge_reports(_paths(args.ui))
+        skipped: list[str] = []
+        for path in _paths(args.ui):
+            skipped += [m for m in json.loads(path.read_text(encoding="utf-8")).get("modules", {}) if m not in reports]
+        owner, ids = _own_tests(args.test_map)
+        behave_killed: set[str] = set()
+        if args.topup:
+            for entry in merge_reports(_paths(args.topup)).values():
+                hung = entry["hung"]
+                behave_killed |= {
+                    k for k, v in entry["mutants"].items() if v.get("behave") or "behave" in hung.get(k, {})
+                }
         plan = build_plan(reports, owner, ids, behave_killed)
     except ValueError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
@@ -267,18 +293,16 @@ def cmd_plan(args: argparse.Namespace) -> int:
     kept = sum(len(m["keep"]) for m in plan["modules"].values())
     gone = sum(len(m["delete"]) for m in plan["modules"].values())
     capped = sum(m["capped_survivors"]["count"] for m in plan["modules"].values())
+    unmeasured = sum(k.get("label") == "kept: unmeasured" for m in plan["modules"].values() for k in m["keep"])
     print(
-        f"plan: {len(plan['modules'])} modules, keep {kept} functions, delete {gone}, skipped {len(skipped)}, "
-        f"{capped} capped survivors (a killer may sit among the tests the cap left unrun)"
+        f"plan: {len(plan['modules'])} modules, keep {kept} functions ({unmeasured} unmeasured), delete {gone}, "
+        f"skipped {len(skipped)}, {capped} capped survivors (a killer may sit among the tests the cap left unrun)"
     )
+    print(f"check after apply: {len(plan['check_modules'])} modules: {', '.join(plan['check_modules'])}")
     return 0
 
 
 # --- apply ------------------------------------------------------------------------------------
-
-
-def _is_docstring(node: ast.stmt) -> bool:
-    return isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str)
 
 
 def _doomed(body: list[ast.stmt], path: tuple[str, ...], targets: set[tuple[str, ...]]) -> list[ast.stmt]:
@@ -338,7 +362,13 @@ def remove_functions(source: str, targets: set[tuple[str, ...]]) -> tuple[str, i
 
 
 def _is_empty_file(source: str) -> bool:
-    return all(isinstance(n, _NON_CALLABLE) or _is_docstring(n) for n in ast.parse(source).body)
+    """Whether `source` has no `test_*` function and no `Test*` class left (helpers and fixtures alone do not stay)."""
+    for node in ast.parse(source).body:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name.startswith("test_"):
+            return False
+        if isinstance(node, ast.ClassDef) and node.name.startswith("Test"):
+            return False
+    return True
 
 
 def _slug(module: str) -> str:
@@ -393,25 +423,35 @@ def cmd_apply(args: argparse.Namespace) -> int:
 # --- check ------------------------------------------------------------------------------------
 
 
-def cmd_check(args: argparse.Namespace) -> int:
-    plan = json.loads(args.plan.read_text(encoding="utf-8"))
-    entry = plan["modules"].get(args.module)
+def _check_module(plan: dict[str, Any], module: str, after_paths: list[Path]) -> int:
+    entry = plan["modules"].get(module)
     if entry is None:
-        print(f"ERROR: module {args.module} is not in the plan", file=sys.stderr)
+        print(f"ERROR: module {module} is not in the plan", file=sys.stderr)
         return 2
-    after = merge_reports(_paths(args.after)).get(args.module)
+    after = merge_reports(after_paths).get(module)
     if after is None:
-        print(f"ERROR: the after report has no probed entry for {args.module}", file=sys.stderr)
+        print(f"ERROR: the after report has no probed entry for {module}", file=sys.stderr)
         return 2
-    before = [canon_key(args.module, k) for k in entry["killed_before"]]
+    before = [canon_key(module, k) for k in entry["killed_before"]]
     missing = [k for k in before if k not in after["mutants"]]
     if missing:
         names = "; ".join(missing)
-        print(f"ERROR: the after report lacks {len(missing)} mutant(s) of {args.module}: {names}", file=sys.stderr)
+        print(f"ERROR: the after report lacks {len(missing)} mutant(s) of {module}: {names}", file=sys.stderr)
         return 2
     surviving = [k for k in before if not _killed(after, k)]
-    print(json.dumps({"module": args.module, "newly_surviving": surviving}))
+    print(json.dumps({"module": module, "newly_surviving": surviving}))
     return 1 if surviving else 0
+
+
+def cmd_check(args: argparse.Namespace) -> int:
+    plan = json.loads(args.plan.read_text(encoding="utf-8"))
+    modules = [args.module] if args.module else plan.get("check_modules", [])
+    try:
+        codes = [_check_module(plan, m, _paths(args.after)) for m in modules]
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    return 2 if 2 in codes else int(1 in codes)
 
 
 # --- cli --------------------------------------------------------------------------------------
@@ -435,7 +475,7 @@ def build_parser() -> argparse.ArgumentParser:
     check = sub.add_parser("check", help="list the killed-before mutants an after report no longer kills")
     check.add_argument("--plan", required=True, type=Path)
     check.add_argument("--after", required=True, help="comma-separated after reports")
-    check.add_argument("--module", required=True)
+    check.add_argument("--module", help="one module; default: every module of the plan's check_modules")
     check.set_defaults(func=cmd_check)
     return parser
 

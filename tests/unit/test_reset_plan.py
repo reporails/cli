@@ -42,8 +42,15 @@ _A, _B = "a.py", "b.py"
 _T = "tests/unit/test_x.py"
 
 
-def _mutant(module: str, line: int, unit: list[str], integration: list[str] | None = None) -> dict[str, Any]:
+def _mutant(
+    module: str, line: int, unit: list[str], integration: list[str] | None = None, ran: list[str] | None = None
+) -> dict[str, Any]:
+    """A mutant record in the shape of a real report record: `tiers.unit.ran_ids` names the unit tests that ran."""
+    ran_ids = sorted({*unit, *(ran or [])})
+    verdict = "caught" if unit else "survived"
+    tiers = {"unit": {"verdict": verdict, "capped": False, "ran": len(ran_ids), "ran_ids": ran_ids}}
     return {
+        "tiers": tiers if ran_ids else {},
         "module": module,
         "line": line,
         "col": 4,
@@ -73,11 +80,39 @@ def _write(path: Path, data: Any) -> Path:
     return path
 
 
+def _owners(cover: dict[str, dict[str, list[str]]]) -> dict[str, dict[str, int]]:
+    """`{test id: {src path: run-line count}}`, the ownership sidecar a map build writes beside the map."""
+    owners: dict[str, dict[str, int]] = {}
+    for module, per_line in cover.items():
+        for ids in per_line.values():
+            for test_id in ids:
+                counts = owners.setdefault(test_id, {})
+                counts[f"{_SRC}/{module}"] = counts.get(f"{_SRC}/{module}", 0) + 1
+    return owners
+
+
+def _map_files(
+    tmp_path: Path, cover: dict[str, dict[str, list[str]]], setup: dict[str, dict[str, list[str]]] | None = None
+) -> Path:
+    """The folded test map (run and setup lines both) and the run-only ownership sidecar beside it."""
+    folded: dict[str, dict[str, list[str]]] = {}
+    for part in (cover, setup or {}):
+        for module, per_line in part.items():
+            for line, ids in per_line.items():
+                slot = folded.setdefault(f"{_SRC}/{module}", {}).setdefault(line, [])
+                slot.extend(i for i in ids if i not in slot)
+    _write(tmp_path / "map.owners.json", _owners(cover))
+    return _write(tmp_path / "map.json", folded)
+
+
 def _plan_for(
-    tmp_path: Path, mutants: dict[str, list[dict[str, Any]]], cover: dict[str, dict[str, list[str]]]
+    tmp_path: Path,
+    mutants: dict[str, list[dict[str, Any]]],
+    cover: dict[str, dict[str, list[str]]],
+    setup: dict[str, dict[str, list[str]]] | None = None,
 ) -> dict[str, Any]:
     report = _write(tmp_path / "ui.json", _report(mutants))
-    test_map = _write(tmp_path / "map.json", {f"{_SRC}/{m}": per for m, per in cover.items()})
+    test_map = _map_files(tmp_path, cover, setup)
     out = tmp_path / "plan.json"
     assert reset_plan.main(["plan", "--ui", str(report), "--test-map", str(test_map), "--out", str(out)]) == 0
     return json.loads(out.read_text(encoding="utf-8"))
@@ -104,7 +139,7 @@ def test_owner_is_the_module_with_most_mapped_lines(tmp_path: Path) -> None:
     shared, other = f"{_T}::test_shared", f"{_T}::test_other"
     plan = _plan_for(
         tmp_path,
-        {_A: [_mutant(_A, 1, [])], _B: [_mutant(_B, 1, [])]},
+        {_A: [_mutant(_A, 1, [], ran=[other])], _B: [_mutant(_B, 1, [], ran=[shared])]},
         {_A: {"1": [shared, other]}, _B: {"1": [shared], "2": [shared], "3": [shared]}},
     )
     assert plan["modules"][_B]["delete"] == [shared]
@@ -122,11 +157,11 @@ def test_greedy_cover_prefers_the_test_killing_most(tmp_path: Path) -> None:
     assert plan["modules"][_A]["delete"] == [small]
 
 
-def test_unproven_and_not_reached_tests_are_deleted(tmp_path: Path) -> None:
+def test_a_test_that_ran_and_killed_nothing_is_deleted(tmp_path: Path) -> None:
     killer, unproven = f"{_T}::test_killer", f"{_T}::test_unproven"
     plan = _plan_for(
         tmp_path,
-        {_A: [_mutant(_A, 1, [killer]), _mutant(_A, 2, [])]},
+        {_A: [_mutant(_A, 1, [killer]), _mutant(_A, 2, [], ran=[unproven])]},
         {_A: {"1": [killer], "2": [unproven]}},
     )
     assert plan["modules"][_A]["delete"] == [unproven]
@@ -142,7 +177,9 @@ def test_a_parametrized_function_is_kept_when_one_row_kills(tmp_path: Path) -> N
 
 def test_only_unit_tests_are_owned(tmp_path: Path) -> None:
     integration = "tests/integration/test_i.py::test_i"
-    plan = _plan_for(tmp_path, {_A: [_mutant(_A, 1, [])]}, {_A: {"1": [integration, f"{_T}::test_u"]}})
+    plan = _plan_for(
+        tmp_path, {_A: [_mutant(_A, 1, [], ran=[f"{_T}::test_u"])]}, {_A: {"1": [integration, f"{_T}::test_u"]}}
+    )
     assert plan["modules"][_A]["delete"] == [f"{_T}::test_u"]
 
 
@@ -305,7 +342,11 @@ def _hung(module: str, line: int, ran: list[str], tier: str = "unit") -> dict[st
 
 def test_a_hang_killed_mutant_keeps_the_tests_that_ran_on_it(tmp_path: Path) -> None:
     hung_test, idle = f"{_T}::test_hung", f"{_T}::test_idle"
-    plan = _plan_for(tmp_path, {_A: [_hung(_A, 1, [hung_test]), _mutant(_A, 2, [])]}, {_A: {"1": [hung_test, idle]}})
+    plan = _plan_for(
+        tmp_path,
+        {_A: [_hung(_A, 1, [hung_test]), _mutant(_A, 2, [], ran=[idle])]},
+        {_A: {"1": [hung_test, idle]}},
+    )
     module = plan["modules"][_A]
     assert _kept(plan, _A) == [hung_test]
     assert module["delete"] == [idle]
@@ -316,7 +357,7 @@ def test_a_hang_killed_mutant_also_killed_by_name_keeps_only_the_named_cover(tmp
     hung_test, namer = f"{_T}::test_hung", f"{_T}::test_namer"
     named = _write(tmp_path / "named.json", _report({_A: [_mutant(_A, 1, [namer])]}))
     hung = _write(tmp_path / "hung.json", _report({_A: [_hung(_A, 1, [hung_test])]}))
-    test_map = _write(tmp_path / "map.json", {f"{_SRC}/{_A}": {"1": [hung_test, namer]}})
+    test_map = _map_files(tmp_path, {_A: {"1": [hung_test, namer]}})
     out = tmp_path / "plan.json"
     argv = ["plan", "--ui", f"{named},{hung}", "--test-map", str(test_map), "--out", str(out)]
     assert reset_plan.main(argv) == 0
@@ -327,11 +368,9 @@ def test_a_hang_killed_mutant_also_killed_by_name_keeps_only_the_named_cover(tmp
 
 def test_a_hang_in_a_surviving_tier_keeps_no_unit_test(tmp_path: Path) -> None:
     unit_test = f"{_T}::test_u"
-    plan = _plan_for(
-        tmp_path,
-        {_A: [_hung(_A, 1, ["tests/integration/test_i.py::test_i"], tier="integration")]},
-        {_A: {"1": [unit_test]}},
-    )
+    record = _hung(_A, 1, ["tests/integration/test_i.py::test_i"], tier="integration")
+    record["tiers"]["unit"] = {"verdict": "survived", "ran": 1, "ran_ids": [unit_test]}
+    plan = _plan_for(tmp_path, {_A: [record]}, {_A: {"1": [unit_test]}})
     assert plan["modules"][_A]["delete"] == [unit_test]
     assert len(plan["modules"][_A]["killed_before"]) == 1
 
@@ -340,7 +379,7 @@ def test_plan_refuses_a_unit_hang_without_the_ids_that_ran(tmp_path: Path, capsy
     record = _hung(_A, 1, [])
     del record["tiers"]["unit"]["ran_ids"]
     report = _write(tmp_path / "ui.json", _report({_A: [record]}))
-    test_map = _write(tmp_path / "map.json", {f"{_SRC}/{_A}": {"1": [f"{_T}::test_u"]}})
+    test_map = _map_files(tmp_path, {_A: {"1": [f"{_T}::test_u"]}})
     out = tmp_path / "plan.json"
     assert reset_plan.main(["plan", "--ui", str(report), "--test-map", str(test_map), "--out", str(out)]) == 2
     assert not out.exists()
@@ -372,3 +411,119 @@ def test_plan_reports_the_capped_survivors_per_module_and_in_total(
     plan = _plan_for(tmp_path, {_A: [capped, killed_capped, _mutant(_A, 3, [])]}, {_A: {"1": [f"{_T}::t"]}})
     assert plan["modules"][_A]["capped_survivors"] == {"count": 1, "keys": [reset_plan.key_dict(capped)]}
     assert "1 capped survivors" in capsys.readouterr().out
+
+
+# --- which tests the reset may delete ------------------------------------------------------------
+
+_C = "c.py"
+
+
+def _unmeasured(plan: dict[str, Any], module: str) -> list[str]:
+    return [k["function"] for k in plan["modules"][module]["keep"] if k.get("label") == "kept: unmeasured"]
+
+
+def test_setup_lines_do_not_decide_the_owner(tmp_path: Path) -> None:
+    only_run = f"{_T}::test_run_hits_b"
+    plan = _plan_for(
+        tmp_path,
+        {_A: [_mutant(_A, 1, [], ran=[only_run])], _B: [_mutant(_B, 1, [], ran=[only_run])]},
+        {_B: {"1": [only_run]}},
+        setup={_A: {"1": [only_run], "2": [only_run], "3": [only_run]}},
+    )
+    assert plan["modules"][_B]["delete"] == [only_run]
+    assert plan["modules"][_A]["delete"] == []
+
+
+def test_a_test_no_mutant_ran_is_kept_and_labelled_unmeasured(tmp_path: Path) -> None:
+    ran, capped = f"{_T}::test_ran", f"{_T}::test_capped_out"
+    plan = _plan_for(
+        tmp_path,
+        {_A: [_mutant(_A, 1, [], ran=[ran]), _mutant(_A, 2, [])]},
+        {_A: {"1": [ran, capped], "2": [capped]}},
+    )
+    assert plan["modules"][_A]["delete"] == [ran]
+    assert _unmeasured(plan, _A) == [capped]
+
+
+def test_a_test_owned_by_an_unprobed_module_is_kept(tmp_path: Path) -> None:
+    visitor = f"{_T}::test_owned_by_c"
+    plan = _plan_for(
+        tmp_path,
+        {_A: [_mutant(_A, 1, [], ran=[visitor])]},
+        {_A: {"1": [visitor]}, _C: {"1": [visitor], "2": [visitor]}},
+    )
+    assert plan["modules"][_A]["delete"] == []
+    assert _kept(plan, _A) == []
+
+
+def test_a_kill_a_kept_test_also_makes_deletes_the_test_and_a_unique_kill_keeps_it(tmp_path: Path) -> None:
+    unique, shared, twin = f"{_T}::test_unique", f"{_T}::test_shared", f"{_T}::test_twin"
+    plan = _plan_for(
+        tmp_path,
+        {_A: [_mutant(_A, 1, [unique]), _mutant(_A, 2, [shared, twin])]},
+        {_A: {"1": [unique], "2": [shared, twin]}},
+    )
+    assert unique in _kept(plan, _A)
+    assert len(_kept(plan, _A)) == 2
+    assert len(plan["modules"][_A]["delete"]) == 1
+
+
+def test_check_lists_a_module_outside_the_owners_when_a_deleted_test_killed_there(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    deleted, keeper = f"{_T}::test_deleted", f"{_T}::test_keeper"
+    plan = _plan_for(
+        tmp_path,
+        {_A: [_mutant(_A, 1, [], ran=[deleted])], _B: [_mutant(_B, 1, [deleted, keeper])]},
+        {_A: {"1": [deleted]}, _C: {"1": [keeper]}},
+    )
+    assert plan["modules"][_A]["delete"] == [deleted]
+    assert plan["modules"][_B]["delete"] == []
+    assert plan["check_modules"] == [_B]
+    plan_path = _write(tmp_path / "plan.json", plan)
+    after = _write(tmp_path / "after.json", _report({_B: [_mutant(_B, 1, [keeper])]}))
+    capsys.readouterr()
+    assert reset_plan.main(["check", "--plan", str(plan_path), "--after", str(after)]) == 0
+    assert json.loads(capsys.readouterr().out) == {"module": _B, "newly_surviving": []}
+    gone = _write(tmp_path / "gone.json", _report({_B: [_mutant(_B, 1, [])]}))
+    assert reset_plan.main(["check", "--plan", str(plan_path), "--after", str(gone)]) == 1
+
+
+_HELPER_ONLY = '''"""Doc."""
+
+import pytest
+
+
+def _helper() -> int:
+    return 1
+
+
+@pytest.fixture
+def shared() -> int:
+    return _helper()
+
+
+def test_a(shared: int) -> None:
+    assert shared
+'''
+
+
+def test_apply_deletes_a_file_left_with_only_helpers_and_fixtures(tmp_path: Path) -> None:
+    target = tmp_path / "tests/unit/test_helpers.py"
+    target.parent.mkdir(parents=True)
+    target.write_text(_HELPER_ONLY, encoding="utf-8")
+    plan = _applied_plan(tmp_path, ["tests/unit/test_helpers.py::test_a"])
+    args = ["apply", "--plan", str(plan), "--module", _A, "--root", str(tmp_path), "--no-fix-imports"]
+    assert reset_plan.main(args) == 0
+    assert not target.exists()
+
+
+def test_plan_refuses_a_run_test_with_no_recorded_ids(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    record = _mutant(_A, 1, [])
+    record["tiers"] = {"unit": {"verdict": "survived", "capped": False, "ran": 2}}
+    report = _write(tmp_path / "ui.json", _report({_A: [record]}))
+    test_map = _map_files(tmp_path, {_A: {"1": [f"{_T}::t"]}})
+    out = tmp_path / "plan.json"
+    assert reset_plan.main(["plan", "--ui", str(report), "--test-map", str(test_map), "--out", str(out)]) == 2
+    assert not out.exists()
+    assert _A in capsys.readouterr().err

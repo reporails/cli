@@ -10,6 +10,10 @@ run executes the chosen tests under `coverage` with a dynamic context per test
 id is the pytest node id (`tests/unit/test_x.py::TestC::test_a[param]`; the `|run`, `|setup` and
 `|teardown` phases of one test fold into its id). Everything after the known flags goes to pytest.
 
+The phase is kept in a second file, `<out stem>.owners.json` (`{test id: {src relpath: run-line count}}`):
+it counts only the `|run` lines of each test, so a fixture that every test uses (an autouse home
+isolation) does not make its code every test's. Ownership readers use it and never the folded map.
+
 A sidecar `<out stem>.tests.json` lists every collected node id, so a reader can name the tests that
 reach no source line. Only in-process lines are measured: a test that drives `ails` through a
 subprocess reaches the code through the behave map, not this one.
@@ -31,6 +35,22 @@ _DEFAULT_SOURCE = "src/reporails_cli"
 _PHASES = ("|run", "|setup", "|teardown")
 # pytest exit codes that still leave a usable coverage file: 0 all green, 1 some tests failed.
 _USABLE_EXIT = (0, 1)
+
+
+def owners_path(out: Path) -> Path:
+    """The per-test run-line counts that sit beside the map `out`."""
+    return out.with_suffix(".owners.json")
+
+
+def run_line_counts(contexts: dict[str, dict[str, list[str]]]) -> dict[str, dict[str, int]]:
+    """`{test id: {src relpath: lines}}` from `{relpath: {line: [raw contexts]}}`, counting `|run` contexts only."""
+    counts: dict[str, dict[str, int]] = {}
+    for rel, per_line in contexts.items():
+        for line_contexts in per_line.values():
+            for test_id in {c[: -len("|run")] for c in line_contexts if c.endswith("|run") and len(c) > len("|run")}:
+                per_file = counts.setdefault(test_id, {})
+                per_file[rel] = per_file.get(rel, 0) + 1
+    return counts
 
 
 def sidecar_path(out: Path) -> Path:
@@ -64,6 +84,21 @@ def read_map(data_file: Path, source: Path, root: Path) -> dict[str, dict[str, l
                 per_line[str(line)] = ids
         mapping[path.relative_to(root).as_posix()] = per_line
     return mapping
+
+
+def read_owners(data_file: Path, source: Path, root: Path) -> dict[str, dict[str, int]]:
+    """`{test id: {relpath: run-line count}}` for the measured files under `source`."""
+    from coverage import CoverageData
+
+    data = CoverageData(basename=str(data_file))
+    data.read()
+    contexts: dict[str, dict[str, list[str]]] = {}
+    for file in sorted(data.measured_files()):
+        path = Path(file)
+        if path.is_relative_to(source):
+            per_line = data.contexts_by_lineno(file)
+            contexts[path.relative_to(root).as_posix()] = {str(n): list(c) for n, c in per_line.items()}
+    return run_line_counts(contexts)
 
 
 def collect_ids(pytest_args: list[str], root: Path) -> list[str]:
@@ -109,9 +144,11 @@ def build(out: Path, source: str, pytest_args: list[str]) -> int:
             print(f"ERROR: pytest exited {proc.returncode}; no map written\n{proc.stdout[-2000:]}", file=sys.stderr)
             return 1
         mapping = read_map(work / ".coverage", source_path, root)
+        owners = read_owners(work / ".coverage", source_path, root)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     out.write_text(json.dumps(mapping, sort_keys=True), encoding="utf-8")
+    owners_path(out).write_text(json.dumps(owners, sort_keys=True), encoding="utf-8")
     ids = collect_ids(pytest_args, root)
     sidecar_path(out).write_text(json.dumps(ids), encoding="utf-8")
     print(
