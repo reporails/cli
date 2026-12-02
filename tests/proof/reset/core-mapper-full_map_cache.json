@@ -1,0 +1,33 @@
+{
+ "module": "core/mapper/full_map_cache.py",
+ "deleted": [
+  "tests/unit/test_cache.py::TestFullMapCache::test_get_corrupt_returns_none"
+ ],
+ "kept": [],
+ "killed_before": [
+  {
+   "col": 4,
+   "line": 59,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 50,
+   "line": 154,
+   "operator": "swap",
+   "replacement": "False"
+  },
+  {
+   "col": 8,
+   "line": 130,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 8,
+   "line": 153,
+   "operator": "early-return",
+   "replacement": "return"
+  }
+ ]
+}

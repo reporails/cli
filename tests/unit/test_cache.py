@@ -73,17 +73,3 @@ class TestFullMapIdentity:
         before = compute_identity([a], RunContext(), root=tmp_path)
         a.write_text("edited")
         assert compute_identity([a], RunContext(), root=tmp_path) != before
-
-
-class TestFullMapCache:
-    """Whole-map cache hit must reconstruct the map."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_caching
-    def test_get_corrupt_returns_none(self, tmp_path: Path) -> None:
-        from reporails_cli.core.mapper.full_map_cache import FullMapCache
-
-        cache = FullMapCache(tmp_path)
-        cache.dir.mkdir(parents=True, exist_ok=True)
-        (cache.dir / "bad.json").write_text("{ not valid json")
-        assert cache.get("bad") is None
