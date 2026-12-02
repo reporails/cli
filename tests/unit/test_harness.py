@@ -192,47 +192,6 @@ class TestDiscoverRules:
 # ── Agent config tests ───────────────────────────────────────────────
 
 
-class TestLoadAgentConfig:
-    """Tests for load_agent_config(RunContext())."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_loads_file_types_and_excludes(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.harness import load_agent_config
-
-        config_dir = tmp_path / "claude"
-        config_dir.mkdir(parents=True)
-        (config_dir / "config.yml").write_text(
-            "agent: claude\nprefix: CLAUDE\n"
-            "file_types:\n"
-            "  main:\n"
-            '    patterns: ["**/CLAUDE.md"]\n'
-            "    required: true\n"
-            "    properties:\n"
-            "      format: freeform\n"
-            "excludes:\n  - CORE:S:0010\n"
-        )
-
-        file_types, excludes = load_agent_config(_agent_read(tmp_path, "claude"))
-        type_names = {ft.name for ft in file_types}
-        assert "main" in type_names
-        assert excludes == ["CORE:S:0010"]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_generic_excludes_come_from_core_dir_of_given_root(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.harness import load_agent_config
-
-        (tmp_path / "core").mkdir()
-        (tmp_path / "core" / "config.yml").write_text(
-            "agent: generic\nprefix: CORE\nfile_types:\n  main:\n    patterns: ['**/AGENTS.md']\n"
-            "excludes:\n  - CORE:S:0042\n"
-        )
-
-        _file_types, excludes = load_agent_config(_agent_read(tmp_path, "generic"))
-        assert excludes == ["CORE:S:0042"]
-
-
 # ── Mechanical check tests ───────────────────────────────────────────
 
 

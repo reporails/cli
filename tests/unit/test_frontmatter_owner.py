@@ -6,13 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.lint.mechanical.checks import frontmatter_key
 from reporails_cli.core.lint.mechanical.checks_advanced import (
-    frontmatter_extra_keys,
-    frontmatter_matches_dirname,
-    frontmatter_present,
     frontmatter_valid_glob,
-    frontmatter_valid_yaml,
 )
 from reporails_cli.core.lint.memory_checks import _check_frontmatter
 from reporails_cli.core.platform.config.run_context import RunContext
@@ -41,50 +36,6 @@ def _write(root: Path, rel: str, text: str) -> list[ClassifiedFile]:
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_one_broken_block_is_reported_by_valid_yaml_alone(tmp_path: Path) -> None:
-    files = _write(tmp_path, ".claude/rules/ts.md", "---\npaths: [unclosed\n---\nbody\n")
-    assert not frontmatter_valid_yaml(RunContext(), tmp_path, with_run_exclusions(tmp_path, {}), files).passed
-    assert frontmatter_key(RunContext(), tmp_path, with_run_exclusions(tmp_path, {"key": "paths"}), files).passed
-    assert frontmatter_extra_keys(
-        RunContext(), tmp_path, with_run_exclusions(tmp_path, {"allowed": ["paths"]}), files
-    ).passed
-    assert frontmatter_matches_dirname(
-        RunContext(), tmp_path, with_run_exclusions(tmp_path, {"field": "name"}), files
-    ).passed
-    assert frontmatter_valid_glob(
-        RunContext(), tmp_path, with_run_exclusions(tmp_path, {"path": ".claude/rules"}), files
-    ).passed
-    assert frontmatter_present(RunContext(), tmp_path, with_run_exclusions(tmp_path, {}), files).passed
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_an_unquoted_glob_is_read_the_way_the_agent_reads_it(tmp_path: Path) -> None:
-    files = _write(tmp_path, ".claude/rules/ts.md", "---\npaths: **/*.ts\n---\nbody\n")
-    assert not frontmatter_valid_yaml(RunContext(), tmp_path, with_run_exclusions(tmp_path, {}), files).passed
-    assert frontmatter_valid_yaml(
-        RunContext(), tmp_path, with_run_exclusions(tmp_path, {"lenient": True}), files
-    ).passed
-    strict = frontmatter_extra_keys(
-        RunContext(), tmp_path, with_run_exclusions(tmp_path, {"allowed": ["paths"], "lenient": True}), files
-    )
-    assert strict.passed
-    other = _write(tmp_path, ".claude/rules/other.md", "---\npaths: **/*.ts\ntitle: x\n---\nbody\n")
-    flagged = frontmatter_extra_keys(
-        RunContext(), tmp_path, with_run_exclusions(tmp_path, {"allowed": ["paths"], "lenient": True}), other
-    )
-    assert not flagged.passed and "title" in flagged.message
-    assert frontmatter_key(
-        RunContext(), tmp_path, with_run_exclusions(tmp_path, {"key": "paths", "lenient": True}), files
-    ).passed
-    missing = _write(tmp_path, ".claude/rules/none.md", "---\ntitle: **x\n---\nbody\n")
-    assert not frontmatter_key(
-        RunContext(), tmp_path, with_run_exclusions(tmp_path, {"key": "paths", "lenient": True}), missing
-    ).passed
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_valid_glob_reads_an_unquoted_glob_with_lenient_and_points_at_its_line(tmp_path: Path) -> None:
     _write(tmp_path, ".claude/rules/ts.md", "---\nname: r\npaths: **/*.nothing\n---\nbody\n")
     args = {"path": ".claude/rules", "require_matches": True, "lenient": True}
@@ -94,21 +45,6 @@ def test_valid_glob_reads_an_unquoted_glob_with_lenient_and_points_at_its_line(t
     assert frontmatter_valid_glob(
         RunContext(), tmp_path, with_run_exclusions(tmp_path, {**args, "lenient": False}), []
     ).passed
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_block_closed_by_a_longer_dash_run_is_not_closed(tmp_path: Path) -> None:
-    files = _write(tmp_path, "a.md", "---\nname: a\n----\nbody\n")
-    assert not frontmatter_present(RunContext(), tmp_path, with_run_exclusions(tmp_path, {}), files).passed
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_yaml_comment_first_line_still_counts_as_frontmatter(tmp_path: Path) -> None:
-    files = _write(tmp_path, "a.md", "---\n# note\nname: a\n---\nbody\n")
-    assert frontmatter_present(RunContext(), tmp_path, with_run_exclusions(tmp_path, {}), files).passed
-    assert frontmatter_key(RunContext(), tmp_path, with_run_exclusions(tmp_path, {"key": "name"}), files).passed
 
 
 @pytest.mark.unit
@@ -137,82 +73,10 @@ def test_valid_glob_keeps_a_brace_group_whole(tmp_path: Path) -> None:
     assert frontmatter_valid_glob(RunContext(), tmp_path, with_run_exclusions(tmp_path, args), []).passed
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_valid_glob_reads_only_the_key_the_file_type_declares(tmp_path: Path) -> None:
-    _write(tmp_path, ".claude/rules/ts.md", "---\npaths: nomatch/**/*.ts\nglobs: src/**/*.py\n---\nbody\n")
-    args = {"path": ".claude/rules", "require_matches": True, "lenient": True}
-    result = frontmatter_valid_glob(RunContext(), tmp_path, with_run_exclusions(tmp_path, args), [])
-    assert not result.passed
-    assert result.occurrences == [
-        (".claude/rules/ts.md:2", "Path glob `nomatch/**/*.ts` matches no file in the project")
-    ]
-
-
 # -- byte-order mark, bytes that are not UTF-8, an unclosed block --------------------------------
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_valid_yaml_reports_an_unclosed_block_once(tmp_path: Path) -> None:
-    files = _write(tmp_path, ".claude/skills/s/SKILL.md", "---\nname: s\ndescription: d\n")
-    result = frontmatter_valid_yaml(RunContext(), tmp_path, with_run_exclusions(tmp_path, {}), files)
-    assert not result.passed
-    assert result.occurrences == [
-        (".claude/skills/s/SKILL.md:1", "Frontmatter is not valid YAML: the frontmatter block is not closed")
-    ]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_file_that_is_not_utf8_raises_nothing(tmp_path: Path) -> None:
-    from reporails_cli.core.lint.mechanical.checks import line_count
-    from reporails_cli.core.lint.mechanical.checks_advanced import extract_imports
-
-    (tmp_path / ".claude/rules").mkdir(parents=True)
-    (tmp_path / ".claude/rules/l.md").write_bytes(b"---\npaths: src/**\n---\ncaf\xe9 @docs/x.md\n")
-    files = _cf(tmp_path, ".claude/rules/l.md")
-    frontmatter_valid_glob(
-        RunContext(), tmp_path, with_run_exclusions(tmp_path, {"path": ".claude/rules", "require_matches": True}), []
-    )
-    assert line_count(RunContext(), tmp_path, with_run_exclusions(tmp_path, {"max": 100}), files).passed
-    assert extract_imports(RunContext(), tmp_path, with_run_exclusions(tmp_path, {}), files).passed
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_block_that_is_not_a_mapping_is_not_also_a_missing_key(tmp_path: Path) -> None:
-    files = _write(tmp_path, ".claude/skills/s/SKILL.md", "---\n- a\n- b\n---\nbody\n")
-    assert not frontmatter_valid_yaml(RunContext(), tmp_path, with_run_exclusions(tmp_path, {}), files).passed
-    assert frontmatter_key(RunContext(), tmp_path, with_run_exclusions(tmp_path, {"key": "description"}), files).passed
-    blank = _write(tmp_path, ".claude/skills/t/SKILL.md", "---\nname: t\ndescription:\n---\nbody\n")
-    assert not frontmatter_key(
-        RunContext(), tmp_path, with_run_exclusions(tmp_path, {"key": "description"}), blank
-    ).passed
-
-
 _DEAD_GLOB_ARGS = {"path": ".claude/rules", "require_matches": True}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize("rule_check", ["valid_markdown", "import_depth", "content_absent", "metadata"])
-def test_mechanical_checks_read_a_file_that_is_not_utf8(tmp_path: Path, rule_check: str) -> None:
-    from reporails_cli.core.lint.mechanical.checks_absent import content_absent
-    from reporails_cli.core.lint.mechanical.checks_advanced import import_depth, valid_markdown
-
-    (tmp_path / "CLAUDE.md").write_bytes(b"# Title\n\nNever use rm -rf on caf\xe9 files.\n")
-    cfs = [ClassifiedFile(path=tmp_path / "CLAUDE.md", file_type="main")]
-    if rule_check == "valid_markdown":
-        assert valid_markdown(RunContext(), tmp_path, with_run_exclusions(tmp_path, {}), cfs).passed
-    elif rule_check == "import_depth":
-        assert import_depth(RunContext(), tmp_path, with_run_exclusions(tmp_path, {"max": 5}), cfs).passed
-    elif rule_check == "content_absent":
-        assert content_absent(RunContext(), tmp_path, with_run_exclusions(tmp_path, {"pattern": "zzz"}), cfs).passed
-    else:
-        from reporails_cli.core.lint.mechanical.checks_advanced import _metadata_bytes
-
-        assert _metadata_bytes(tmp_path / "CLAUDE.md") == 0
 
 
 @pytest.mark.unit

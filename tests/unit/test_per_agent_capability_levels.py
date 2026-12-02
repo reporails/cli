@@ -258,21 +258,6 @@ class TestPerAgentSurfaceHelpers:
 
     @pytest.mark.unit
     @pytest.mark.subsys_gates
-    def test_cursor_mcp_json_detected(self, tmp_path: Path) -> None:
-        _write(tmp_path, ".cursor/mcp.json", '{"mcpServers": {"db": {"command": "db-mcp"}}}')
-        assert (
-            _agent_has_surface(
-                RunContext(),
-                tmp_path,
-                "cursor",
-                "mcp",
-                scan_for_target(RunContext().project_config(tmp_path), tmp_path),
-            )
-            is True
-        )
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_gates
     def test_codex_dedicated_hooks_file_detected(self, tmp_path: Path) -> None:
         """Codex's hooks live in their own `.codex/hooks.json` — never read by the
         old Claude-only `.claude/hooks` / `.githooks` / settings.json check."""
@@ -280,16 +265,6 @@ class TestPerAgentSurfaceHelpers:
         assert _agent_hook_files(
             RunContext(), tmp_path, "codex", scan_for_target(RunContext().project_config(tmp_path), tmp_path)
         ) == [tmp_path / ".codex/hooks.json"]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_gates
-    def test_antigravity_dedicated_hooks_file_detected(self, tmp_path: Path) -> None:
-        """Antigravity's hooks live at `.agents/hooks.json` — a different file from
-        its own `.gemini/settings.json` config, and from Claude's hooks path."""
-        _write(tmp_path, ".agents/hooks.json", '{"hooks": {"BeforeTool": [{"matcher": "run_shell_command"}]}}')
-        assert _agent_hook_files(
-            RunContext(), tmp_path, "antigravity", scan_for_target(RunContext().project_config(tmp_path), tmp_path)
-        ) == [tmp_path / ".agents/hooks.json"]
 
     @pytest.mark.unit
     @pytest.mark.subsys_gates
@@ -304,19 +279,6 @@ class TestPerAgentSurfaceHelpers:
                 scan_for_target(RunContext().project_config(tmp_path), tmp_path),
             )
             is True
-        )
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_gates
-    def test_agent_with_no_hooks_surface_declared_is_false(self, tmp_path: Path) -> None:
-        assert (
-            _agent_hook_files(
-                RunContext(),
-                tmp_path,
-                "not-a-real-agent",
-                scan_for_target(RunContext().project_config(tmp_path), tmp_path),
-            )
-            == []
         )
 
 

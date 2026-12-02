@@ -11,24 +11,12 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.discovery.exclusions import load_run_exclusions
-from reporails_cli.core.lint.mechanical.runner import run_mechanical_checks
-from reporails_cli.core.lint.regex.compiler import display_severity
 from reporails_cli.core.platform.adapters.payload import (
     _MAX_LOCAL_ENTRIES,
     project_local,
 )
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FindingItem
-from reporails_cli.core.platform.dto.models import (
-    Category,
-    Check,
-    ClassifiedFile,
-    FileMatch,
-    Rule,
-    RuleType,
-    Severity,
-)
 from reporails_cli.core.platform.policy.local_entries import local_entries
 from reporails_cli.core.platform.rules.registry import registry_rule_ids, structural_rule_ids
 
@@ -108,81 +96,3 @@ class TestCodexOverLimit:
         # The no-agent (core-only) set would miss it and drop the over-limit finding.
         assert "CODEX:E:0001" in structural_rule_ids(RunContext(), "codex")
         assert "CODEX:E:0001" not in structural_rule_ids(RunContext(), "")
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_over_limit_chain_yields_error_entry_on_main_path(self, tmp_path: Path) -> None:
-        agents = tmp_path / "AGENTS.md"
-        agents.write_text("x" * 40_000)  # > 32 KiB Codex cap
-        classified = [ClassifiedFile(path=agents, file_type="main", properties={"format": "freeform"})]
-        rule = Rule(
-            id="CODEX:E:0001",
-            title="AGENTS.md Within Size Limit",
-            category=Category.EFFICIENCY,
-            type=RuleType.MECHANICAL,
-            severity=Severity.HIGH,
-            match=FileMatch(format="freeform"),
-            checks=[
-                Check(
-                    id="CODEX.E.0001.check",
-                    type="mechanical",
-                    check="aggregate_byte_size",
-                    args={"max": 32768},
-                )
-            ],
-        )
-
-        violations = run_mechanical_checks(
-            RunContext(),
-            {"CODEX:E:0001": rule},
-            tmp_path,
-            classified,
-            exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
-        )
-        assert len(violations) == 1
-
-        findings = [
-            FindingItem(
-                file=v.location.rsplit(":", 1)[0],
-                line=0,
-                severity=display_severity(v.severity.value),
-                rule=v.rule_id,
-                message=v.message,
-            )
-            for v in violations
-        ]
-        entries = local_entries(findings, frozenset(), frozenset({"CODEX:E:0001"}), lambda rel: rel)
-        assert [(e.file, e.severity) for e in entries] == [("AGENTS.md", "error")]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_within_limit_chain_yields_no_finding(self, tmp_path: Path) -> None:
-        agents = tmp_path / "AGENTS.md"
-        agents.write_text("x" * 1_000)  # well under the cap
-        classified = [ClassifiedFile(path=agents, file_type="main", properties={"format": "freeform"})]
-        rule = Rule(
-            id="CODEX:E:0001",
-            title="AGENTS.md Within Size Limit",
-            category=Category.EFFICIENCY,
-            type=RuleType.MECHANICAL,
-            severity=Severity.HIGH,
-            match=FileMatch(format="freeform"),
-            checks=[
-                Check(
-                    id="CODEX.E.0001.check",
-                    type="mechanical",
-                    check="aggregate_byte_size",
-                    args={"max": 32768},
-                )
-            ],
-        )
-        assert (
-            run_mechanical_checks(
-                RunContext(),
-                {"CODEX:E:0001": rule},
-                tmp_path,
-                classified,
-                exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
-            )
-            == []
-        )

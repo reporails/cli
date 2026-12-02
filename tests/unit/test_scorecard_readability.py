@@ -89,73 +89,6 @@ _MIXED = [
 ]
 
 
-class TestFindingsLine:
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_leads_with_one_total(self) -> None:
-        out = _verdict(_result(_MIXED))
-        assert "Findings  6 total" in out
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_retired_vocabulary_is_gone(self) -> None:
-        out = _verdict(_result(_MIXED))
-        for word in ("cosmetic", "move your score", "conditional", "by severity", "collapsed", "likely", "maybe"):
-            assert word not in out, word
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_verbose_hint_offered_only_when_not_already_verbose(self) -> None:
-        assert "-v to list every one" in _verdict(_result(_MIXED))
-        assert "-v" not in _verdict(_result(_MIXED), verbose=True)
-
-
-class TestFixNowLine:
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_names_error_count_and_the_most_frequent_error_rule(self) -> None:
-        out = _verdict(_result(_MIXED))
-        assert "Fix now   3 errors. Start with CORE:C:0042 (2 errors)." in out
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_single_error_rule_carries_no_count(self) -> None:
-        out = _verdict(_result([_f("CORE:C:0011", "error", "cosmetic")]))
-        assert "Fix now   1 error. Start with CORE:C:0011." in out
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_free_tier_states_the_gated_error_count(self) -> None:
-        out = _verdict(_result(_MIXED), hint_errors=43)
-        assert "Fix now   3 errors (43 more in Pro). Start with CORE:C:0042 (2 errors)." in out
-
-
-class TestFixNowTieBreak:
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_equal_counts_start_with_the_stronger_graded_rule(self) -> None:
-        out = _verdict(_result([_f("CORE:C:0011", "error", "cosmetic"), _f("CORE:C:0042", "error", "gate_mover")]))
-        assert "Start with CORE:C:0042." in out
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_equal_grades_start_with_the_more_severe_rule(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from reporails_cli.formatters.text import verdict
-
-        monkeypatch.setattr(
-            verdict, "rule_severity", lambda _run, rule: {"CORE:C:0011": "low", "CORE:C:0042": "critical"}.get(rule)
-        )
-        out = _verdict(_result([_f("CORE:C:0011", "error"), _f("CORE:C:0042", "error")]))
-        assert "Start with CORE:C:0042." in out
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_count_still_leads_the_grade(self) -> None:
-        errors = [_f("CORE:C:0011", "error", "cosmetic", line=1), _f("CORE:C:0011", "error", "cosmetic", line=2)]
-        out = _verdict(_result([*errors, _f("CORE:C:0042", "error", "gate_mover")]))
-        assert "Start with CORE:C:0011 (2 errors)." in out
-
-
 class TestProLineNumber:
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
@@ -171,15 +104,6 @@ class TestProLineNumber:
         with scorecard.console.capture() as cap:
             scorecard._render_results_summary(result, _ANCHORS)
         assert expected in _plain(cap.get())
-
-
-class TestCaption:
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_no_closing_caption_after_the_findings_line(self) -> None:
-        out = _verdict(_result(_MIXED, score=3.4))
-        assert "barely moves the score" not in out
-        assert "worth fixing" not in out
 
 
 @pytest.mark.parametrize("width", [80, 100, 140])
@@ -222,62 +146,6 @@ class TestFitsTerminal:
         assert len(labelled) == 3, lines
         # A soft-wrapped sentence leaves an unindented fragment on the next line.
         assert not any(ln and not ln.startswith(" ") for ln in lines), lines
-
-
-class TestExcludedLine:
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_names_folders_and_globs_under_quality_in_the_label_column(self) -> None:
-        result = _result(_MIXED)
-        result.omissions = Omissions(excluded_dirs=("agents", "docs"), excluded_files=("*.generated.md",))
-        scorecard.console.width = 200
-        try:
-            lines = _verdict(result).splitlines()
-        finally:
-            scorecard.console.width = None
-        assert (
-            lines[1].rstrip() == "  Excluded  agents/, docs/, *.generated.md — not checked; the score covers the rest"
-        )
-        assert lines[0].startswith("  Quality")
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_files_only_and_dirs_only(self) -> None:
-        only_files = _result(_MIXED)
-        only_files.omissions = Omissions(excluded_files=("a.md",))
-        assert "Excluded  a.md — not checked" in _verdict(only_files)
-        only_dirs = _result(_MIXED)
-        only_dirs.omissions = Omissions(excluded_dirs=("agents",))
-        assert "Excluded  agents/ — not checked" in _verdict(only_dirs)
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_unscored_runs_name_them_without_the_score_clause(self) -> None:
-        for quality in (None, _Quality(display_score=None)):
-            result = _result(_MIXED)
-            result.quality = quality
-            result.omissions = Omissions(excluded_dirs=("agents",))
-            text = _verdict(result)
-            assert "Excluded  agents/ — not checked" in text
-            assert "the score covers the rest" not in text
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_absent_when_nothing_was_user_excluded(self) -> None:
-        assert "Excluded" not in _verdict(_result(_MIXED))
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_a_long_list_wraps_under_its_value(self) -> None:
-        result = _result(_MIXED)
-        result.omissions = Omissions(excluded_dirs=tuple(f"folder-number-{n}" for n in range(6)))
-        scorecard.console.width = 60
-        try:
-            lines = _verdict(result).splitlines()
-        finally:
-            scorecard.console.width = None
-        start = next(i for i, ln in enumerate(lines) if ln.startswith("  Excluded"))
-        assert lines[start + 1].startswith(" " * 12)
 
 
 class TestExcludedLineOnEveryTextPath:

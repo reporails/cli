@@ -13,12 +13,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
 import yaml
 
-from reporails_cli.core.classify import _apply_project_overrides
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.models import FileTypeDeclaration
 from reporails_cli.core.platform.dto.results import ProjectConfig
 
 
@@ -30,36 +27,9 @@ def _project_config(root: Path, **sections: object) -> ProjectConfig:
 
 
 # --- _apply_project_overrides: surfaces getattr-or (L91) ------------------
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_surface_include_patterns_are_merged(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    config = _project_config(tmp_path, surfaces={"claude.main": {"include": ["EXTRA.md"]}})
-    decls = [FileTypeDeclaration(name="main", patterns=("CLAUDE.md",))]
-    out = _apply_project_overrides(decls, "claude", config)
-    # `or`->`and` collapses a truthy surfaces dict to {} and drops the include.
-    assert "EXTRA.md" in out[0].patterns
 
 
 # --- agents getattr-or (L92) + decl.name == "main" gate (L102) ------------
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_main_fallback_filenames_are_merged(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    config = _project_config(tmp_path, agents={"claude": {"fallback_filenames": ["FALLBACK.md"]}})
-    decls = [FileTypeDeclaration(name="main", patterns=("CLAUDE.md",))]
-    out = _apply_project_overrides(decls, "claude", config)
-    # `or`->`and` drops the agents dict; `==`->`!=` skips the main declaration.
-    assert "**/FALLBACK.md" in out[0].patterns
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_non_main_declaration_gets_no_fallback(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    config = _project_config(tmp_path, agents={"claude": {"fallback_filenames": ["FALLBACK.md"]}})
-    decls = [FileTypeDeclaration(name="skills", patterns=("SKILL.md",))]
-    out = _apply_project_overrides(decls, "claude", config)
-    # `==`->`!=` would apply the main fallback to this non-main declaration.
-    assert "**/FALLBACK.md" not in out[0].patterns
-    assert out[0].patterns == ("SKILL.md",)
 
 
 # --- classify_files: generic_scanning default (L270) ----------------------

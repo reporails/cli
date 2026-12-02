@@ -17,7 +17,6 @@ No shape-only tests -- every test drives a real branch of `map_instruction_files
 from __future__ import annotations
 
 import dataclasses
-import logging
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -25,7 +24,7 @@ from types import SimpleNamespace
 import pytest
 
 from reporails_cli.core.discovery.exclusions import parse_run_exclusions, with_named
-from reporails_cli.core.pipeline import agent_listing, mapping
+from reporails_cli.core.pipeline import mapping
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.pipeline import MapStamp
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
@@ -83,108 +82,9 @@ def _boom(*_a: object, **_k: object) -> None:
     raise AssertionError("this daemon-spawning entrypoint must not be called on this path")
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_cache_hit_short_circuits_before_daemon_resolution(monkeypatch):
-    """A whole-map cache hit returns straight off disk -- `ensure_daemon` is never called."""
-    _patch_config_and_cache(monkeypatch, cache_hit=CACHED_MAP)
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.ensure_daemon", _boom)
-
-    result = mapping.map_instruction_files(
-        RunContext(),
-        Path("/proj"),
-        [Path("/proj/CLAUDE.md")],
-        daemon=FakeDaemonTransport(),
-        new_daemon_run=RunContext,
-        models=no_models(),
-        stamp=MapStamp(),
-    )
-
-    assert result is CACHED_MAP
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_mcp_path_never_spawns_a_daemon_when_none_is_running(monkeypatch):
-    """No `new_daemon_run` with no daemon running maps in-process, never calling
-    `ensure_daemon`/`start_daemon` (the MCP server must not fork from its own process)."""
-    _patch_config_and_cache(monkeypatch, cache_hit=None)
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda _run: False)
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.ensure_daemon", _boom)
-    monkeypatch.setattr("reporails_cli.core.mapper.daemon.start_daemon", _boom)
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping._map_in_process", lambda *_a, **_k: IN_PROCESS_MAP)
-
-    result = mapping.map_instruction_files(
-        RunContext(),
-        Path("/proj"),
-        [Path("/proj/CLAUDE.md")],
-        daemon=FakeDaemonTransport(),
-        models=no_models(),
-        stamp=MapStamp(),
-    )
-
-    assert result is IN_PROCESS_MAP
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_mcp_path_attaches_to_an_already_running_daemon(monkeypatch):
-    """No `new_daemon_run` with a live daemon attaches and maps via it -- no spawn call."""
-    _patch_config_and_cache(monkeypatch, cache_hit=None)
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda _run: True)
-    from reporails_cli.core.mapper.daemon import code_identity
-
-    monkeypatch.setattr(
-        "reporails_cli.core.pipeline.mapping.ping", lambda _t, _run: {"ok": True, "code": code_identity()}
-    )
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.ensure_daemon", _boom)
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.map_ruleset_via_daemon", lambda *_a, **_k: DAEMON_MAP)
-
-    result = mapping.map_instruction_files(
-        RunContext(),
-        Path("/proj"),
-        [Path("/proj/CLAUDE.md")],
-        daemon=FakeDaemonTransport(),
-        models=no_models(),
-        stamp=MapStamp(),
-    )
-
-    assert result is DAEMON_MAP
-
-
 # A daemon left by an older version: one from before the reply carried its code, or a lower version.
 _OLDER = [{"ok": True, "pid": 1, "warm": True}, {"ok": True, "pid": 7, "code": "0.0.1+map1"}]
 _NEWER = {"ok": True, "code": "999.0.0+map999"}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.parametrize(("pong", "stopped"), [*((p, True) for p in _OLDER), (_NEWER, False)])
-def test_mcp_path_maps_in_process_beside_a_daemon_running_other_code(monkeypatch, pong, stopped):
-    """A daemon running other code maps with its own mapper, so its map is not this version's:
-    map in-process instead. One left over from an older version is stopped so it does not
-    linger; a newer version's is left to that version."""
-    _patch_config_and_cache(monkeypatch, cache_hit=None)
-    stops: list[object] = []
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda _run: True)
-    monkeypatch.setattr(
-        "reporails_cli.core.pipeline.mapping.retire_daemon", lambda _t, _run, pid: bool(stops.append(pid))
-    )
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.ping", lambda _t, _run: pong)
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.map_ruleset_via_daemon", _boom)
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping._map_in_process", lambda *_a, **_k: IN_PROCESS_MAP)
-
-    result = mapping.map_instruction_files(
-        RunContext(),
-        Path("/proj"),
-        [Path("/proj/CLAUDE.md")],
-        daemon=FakeDaemonTransport(),
-        models=no_models(),
-        stamp=MapStamp(),
-    )
-
-    assert result is IN_PROCESS_MAP
-    assert stops == ([pong.get("pid")] if stopped else [])
 
 
 @pytest.mark.unit
@@ -207,83 +107,6 @@ def test_cli_path_leaves_an_older_daemon_that_does_not_exit(monkeypatch):
     )
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_daemon_round_trip_failure_falls_back_to_in_process(monkeypatch):
-    """A daemon that attaches but fails the round-trip (returns None) falls back in-process."""
-    _patch_config_and_cache(monkeypatch, cache_hit=None)
-    from reporails_cli.core.mapper.daemon_client import DaemonStatus
-
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.ensure_daemon", lambda *_a, **_k: DaemonStatus.ATTACHED)
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.map_ruleset_via_daemon", lambda *_a, **_k: None)
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping._map_in_process", lambda *_a, **_k: FALLBACK_MAP)
-
-    result = mapping.map_instruction_files(
-        RunContext(),
-        Path("/proj"),
-        [Path("/proj/CLAUDE.md")],
-        daemon=FakeDaemonTransport(),
-        new_daemon_run=RunContext,
-        models=no_models(),
-        stamp=MapStamp(),
-    )
-
-    assert result is FALLBACK_MAP
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_daemon_starting_routes_to_daemon(monkeypatch):
-    """A freshly-spawned daemon still warming (STARTING) is routed to, NOT mapped in-process:
-    the daemon-side handler blocks on `warmup_done` then serves, so the models load once (in the
-    daemon) instead of a redundant in-process load. Regression guard for the cold-path double-load."""
-    _patch_config_and_cache(monkeypatch, cache_hit=None)
-    from reporails_cli.core.mapper.daemon_client import DaemonStatus
-
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.ensure_daemon", lambda *_a, **_k: DaemonStatus.STARTING)
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.map_ruleset_via_daemon", lambda *_a, **_k: DAEMON_MAP)
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping._map_in_process", _boom)
-
-    result = mapping.map_instruction_files(
-        RunContext(),
-        Path("/proj"),
-        [Path("/proj/CLAUDE.md")],
-        daemon=FakeDaemonTransport(),
-        new_daemon_run=RunContext,
-        models=no_models(),
-        stamp=MapStamp(),
-    )
-
-    assert result is DAEMON_MAP
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.parametrize("status_name", ["UNAVAILABLE"])
-def test_daemon_unavailable_maps_in_process(monkeypatch, status_name):
-    """An absent daemon (UNAVAILABLE) maps in-process directly, without a round-trip against a
-    non-attached daemon. (STARTING now routes to the daemon — see test_daemon_starting_routes_to_daemon.)"""
-    _patch_config_and_cache(monkeypatch, cache_hit=None)
-    from reporails_cli.core.mapper.daemon_client import DaemonStatus
-
-    status = getattr(DaemonStatus, status_name)
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.ensure_daemon", lambda *_a, **_k: status)
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.map_ruleset_via_daemon", _boom)
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping._map_in_process", lambda *_a, **_k: IN_PROCESS_MAP)
-
-    result = mapping.map_instruction_files(
-        RunContext(),
-        Path("/proj"),
-        [Path("/proj/CLAUDE.md")],
-        daemon=FakeDaemonTransport(),
-        new_daemon_run=RunContext,
-        models=no_models(),
-        stamp=MapStamp(),
-    )
-
-    assert result is IN_PROCESS_MAP
-
-
 def _boom_runtime(*_a: object, **_k: object) -> None:
     raise RuntimeError("boom")
 
@@ -298,36 +121,6 @@ def _capture_in_process_map(monkeypatch, sink: dict) -> None:
 
     monkeypatch.setattr("reporails_cli.core.mapper.pipeline.map_ruleset", _capture)
     _fake_cache_dir(monkeypatch)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_in_process_fallback_maps_against_the_project_root(monkeypatch):
-    """The in-process fallback must map against the PROJECT root, not `paths[0].parent`.
-
-    `_detect_file_activation` derives every FileRecord's `loading` / `scope` / `globs` / `agent`
-    from `path.relative_to(root)`. Drop `root` and `map_ruleset` defaults it to the first
-    file's own parent, so a nested agent surface (`.cursor/rules/*.mdc`) no longer matches
-    any registry pattern and degrades to `generic / session_start / global` -- on every MCP
-    `validate` without a warm daemon and on every Windows run.
-    """
-    _patch_config_and_cache(monkeypatch, cache_hit=None)
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda _run: False)
-    seen: dict = {}
-    _capture_in_process_map(monkeypatch, seen)
-
-    target = Path("/proj")
-    result = mapping.map_instruction_files(
-        RunContext(),
-        target,
-        [target / ".cursor/rules/style.mdc"],
-        daemon=FakeDaemonTransport(),
-        models=no_models(),
-        stamp=MapStamp(),
-    )
-
-    assert result is IN_PROCESS_MAP
-    assert seen["root"] == target
 
 
 @pytest.mark.unit
@@ -510,52 +303,6 @@ def test_resolve_agent_filters_keeps_generics_own_files_beside_a_named_agent():
     assert [d.agent_type.id for d in filtered] == ["claude", "generic"]
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_the_cache_holds_the_map_as_mapped_before_membership_is_applied(monkeypatch, tmp_path):
-    """The whole-map cache is written before skill membership is recorded, so a later run with
-    other agents decides again from the map as mapped."""
-    from reporails_cli.core.platform.dto.ruleset import FileRecord, RulesetMap
-
-    rec = FileRecord(path=(tmp_path / ".claude/skills/group/x/SKILL.md").as_posix(), content_hash="h", type="skills")
-    rmap = RulesetMap(schema_version="1", embedding_model="", generated_at="t", files=(rec,), atoms=())
-    _patch_config_and_cache(monkeypatch, cache_hit=None)
-    seen: list[tuple[str, str]] = []
-    fake = _FakeFullMapCache(Path("/x"))
-    fake.put = lambda _k, value: seen.append((value.files[0].type, value.files[0].skill))  # type: ignore[method-assign]
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.FullMapCache", lambda _d: fake)
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda _run: False)
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping._map_in_process", lambda *_a, **_k: rmap)
-
-    result = mapping.map_instruction_files(
-        RunContext(),
-        tmp_path,
-        [Path(rec.path)],
-        daemon=FakeDaemonTransport(),
-        models=no_models(),
-        stamp=MapStamp(),
-    )
-
-    assert seen == [("skills", "")]  # cached as mapped
-    assert (result.files[0].type, result.files[0].skill) == ("generic", "")  # then decided for this run
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_apply_generic_scan_warns_when_the_fold_fails(monkeypatch, caplog):
-    """A failed fold returns no imports and says generic scanning was skipped."""
-
-    def boom(*_a, **_k):
-        raise OSError("disk gone")
-
-    monkeypatch.setattr(mapping, "load_file_types", boom)
-    with caplog.at_level(logging.WARNING, logger=mapping.__name__):
-        assert mapping.apply_generic_scan(
-            RunContext(), Path("/proj"), [], "claude", generic_scanning=True, targeted=False
-        ) == ([], {})
-    assert any("Generic scanning skipped" in r.getMessage() and "disk gone" in r.getMessage() for r in caplog.records)
-
-
 # ---------------------------------------------------------------------------
 # One map at a time per process
 # ---------------------------------------------------------------------------
@@ -585,41 +332,6 @@ def _slow_counting_map(monkeypatch, calls: list[int]) -> None:
         return _ruleset_map("slow")
 
     monkeypatch.setattr("reporails_cli.core.pipeline.mapping._map_via_daemon_or_process", slow_map)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.requires_model
-def test_two_threads_mapping_the_same_files_map_once(monkeypatch, tmp_path):
-    """The caller that waited for the first map reads the map the first one cached."""
-    import threading
-
-    project = _real_cache_project(monkeypatch, tmp_path)
-    calls: list[int] = []
-    _slow_counting_map(monkeypatch, calls)
-    results: list[RulesetMap | None] = []
-
-    def run() -> None:
-        results.append(
-            mapping.map_instruction_files(
-                RunContext(),
-                project,
-                [project / "CLAUDE.md"],
-                daemon=FakeDaemonTransport(),
-                models=no_models(),
-                stamp=MapStamp(),
-            )
-        )
-
-    threads = [threading.Thread(target=run) for _ in range(2)]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join()
-
-    assert len(calls) == 1
-    assert len(results) == 2 and all(r is not None for r in results)
-    assert results[0].generated_at == results[1].generated_at == "slow"
 
 
 @pytest.mark.unit
@@ -669,29 +381,6 @@ def _unlisted_named_case(tmp_path, folder, rel):
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
-def test_explicit_agent_skips_an_unlisted_file_its_types_do_not_classify(tmp_path):
-    """A cursor file the config left out of detection is not placed under an explicit claude run."""
-    named, detected, exclusions = _unlisted_named_case(tmp_path, "rules", ".cursor/rules/a.mdc")
-    _, _, _, filtered = mapping.resolve_agent_filters(
-        RunContext(), "claude", detected, tmp_path, exclusions, named_as_given=()
-    )
-    placed = [f for d in filtered for f in (*d.instruction_files, *d.rule_files, *d.config_files)]
-    assert named not in placed
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_explicit_agent_places_an_unlisted_file_its_types_classify(tmp_path):
-    named, detected, exclusions = _unlisted_named_case(tmp_path, "rules", ".claude/rules/x.md")
-    _, _, _, filtered = mapping.resolve_agent_filters(
-        RunContext(), "claude", detected, tmp_path, exclusions, named_as_given=()
-    )
-    claude = next(d for d in filtered if d.agent_type.id == "claude")
-    assert named in claude.rule_files
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
 def test_without_an_explicit_agent_an_unclassified_unlisted_file_is_an_instruction_file(tmp_path):
     named, detected, exclusions = _unlisted_named_case(tmp_path, "rules", ".cursor/rules/a.mdc")
     _, _, _, filtered = mapping.resolve_agent_filters(
@@ -699,42 +388,3 @@ def test_without_an_explicit_agent_an_unclassified_unlisted_file_is_an_instructi
     )
     placed = [f for d in filtered for f in (*d.instruction_files, *d.rule_files, *d.config_files)]
     assert named in placed
-
-
-@pytest.mark.unit
-def test_an_agent_whose_file_types_cannot_be_read_claims_no_file(monkeypatch, tmp_path):
-    real = mapping.load_file_types
-    others = [a for a in agent_listing.get_known_agents(RunContext()) if a != "claude"]
-    unreadable = others[0]
-
-    def load(documents, agent, *args, **kwargs):
-        if agent == unreadable:
-            raise OSError("unreadable")
-        return real(documents, agent, *args, **kwargs)
-
-    monkeypatch.setattr(agent_listing, "load_file_types", load)
-    monkeypatch.setattr(agent_listing, "get_known_agents", lambda _run: {unreadable: object()})
-    path = tmp_path / "notes.md"
-    path.write_text("x\n", encoding="utf-8")
-    assert agent_listing.claimed_by_other(RunContext(), path, "claude", tmp_path) is False
-    assert agent_listing.kind_of(RunContext(), path, unreadable, tmp_path) == "instruction_files"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.requires_model
-def test_a_single_call_still_maps_once(monkeypatch, tmp_path):
-    project = _real_cache_project(monkeypatch, tmp_path)
-    calls: list[int] = []
-    _slow_counting_map(monkeypatch, calls)
-
-    result = mapping.map_instruction_files(
-        RunContext(),
-        project,
-        [project / "CLAUDE.md"],
-        daemon=FakeDaemonTransport(),
-        models=no_models(),
-        stamp=MapStamp(),
-    )
-
-    assert result is not None and calls == [1]

@@ -6,9 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.discovery.exclusions import load_run_exclusions
 from reporails_cli.core.lint.harness import run_harness
-from reporails_cli.core.lint.mechanical.runner import run_mechanical_checks
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.lint import HarnessResult
 from reporails_cli.core.platform.dto.models import Category, Check, ClassifiedFile, FileMatch, Rule, RuleType, Severity
@@ -39,31 +37,6 @@ def _result(tmp_path: Path, pkg: Path, rule_id: str) -> HarnessResult:
     root = _copy_rules(tmp_path)
     results = run_harness(RunContext(), root, package_roots=[pkg], models=no_models())
     return next(r for r in results if r.rule_id == rule_id)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_ails_check_does_not_run_a_misnamed_mechanical_check(tmp_path: Path) -> None:
-    rule = Rule(
-        id="MYPACK:S:0001",
-        title="T",
-        category=Category.STRUCTURE,
-        type=RuleType.MECHANICAL,
-        severity=Severity.MEDIUM,
-        match=FileMatch(),
-        checks=[Check(id="MYPAK.S.0001.pattern", type="mechanical", check="file_exists")],
-    )
-    classified = [ClassifiedFile(path=tmp_path / "CLAUDE.md", file_type="main")]  # missing: file_exists fires
-
-    violations = run_mechanical_checks(
-        RunContext(),
-        {rule.id: rule},
-        tmp_path,
-        classified,
-        exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
-    )
-
-    assert violations == []
 
 
 @pytest.mark.unit

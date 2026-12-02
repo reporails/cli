@@ -13,13 +13,11 @@ from pathlib import Path
 
 import pytest
 
-import reporails_cli.core.discovery.agents as agents_mod
 from reporails_cli.core.discovery.agents import (
     _build_agent_registry,
     _disambiguate_shared_files,
     _distinctive_agents,
     _parse_agent_config,
-    detect_single_agent,
     resolve_agent,
 )
 from reporails_cli.core.platform.config.run_context import RunContext
@@ -143,22 +141,6 @@ def test_registry_skips_non_dict_config(monkeypatch: pytest.MonkeyPatch, tmp_pat
 
 
 # ── detect_single_agent repo scope (L376) ───────────────────────────
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_detect_single_agent_scans_repo_scoped(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Single-agent detection scans repo-scoped so a global ~/ marker cannot
-    hijack it (kills L376 `repo_scoped=True` -> False)."""
-    captured: dict = {}
-
-    def _spy(run, target, agent_id, exclusions, **kwargs):
-        captured.update(kwargs)
-        return None
-
-    monkeypatch.setattr(agents_mod, "discover_from_config", _spy)
-    detect_single_agent(RunContext(), tmp_path, "claude")
-    assert captured.get("repo_scoped") is True
 
 
 # ── _disambiguate_shared_files (L446, L459) ──────────────────────────

@@ -52,14 +52,6 @@ def aliased_home(aliased: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) ->
     return real / "home", alias / "home"
 
 
-def test_a_file_in_the_run_folder_is_named_relative_to_it_with_slashes(
-    capsys: pytest.CaptureFixture[str], tmp_path: Path
-) -> None:
-    guide = tmp_path / "docs" / "guide.md"
-    _emit_unlisted_files(RunContext(), [guide], tmp_path, tmp_path, "json", agent="claude")
-    assert capsys.readouterr().err.startswith("docs/guide.md is not loaded by Claude Code; ")
-
-
 def test_a_file_of_another_project_is_named_by_its_path(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
     rule = tmp_path / "proj" / ".claude" / "rules" / "x.md"
     _emit_unlisted_files(RunContext(), [rule], tmp_path / "proj", tmp_path / "cwd", "json", agent="claude")

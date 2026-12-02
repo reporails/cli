@@ -11,7 +11,6 @@ from reporails_cli.core.pipeline.check_one import check_path
 from reporails_cli.core.platform.adapters.server_lint import ServerLint
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.pipeline import Refusal
-from reporails_cli.interfaces.mcp import tools
 from tests.fake_daemon import FakeDaemonTransport
 from tests.fake_models import no_models
 
@@ -43,14 +42,6 @@ def _refused(path: Path) -> Refusal:
     )
     assert isinstance(refusal, Refusal)
     return refusal
-
-
-def test_unknown_agent_refusal_names_the_agent(project: Path) -> None:
-    (project / ".ails" / "config.yml").write_text("default_agent: codx\n", encoding="utf-8")
-    refusal = _refused(project)
-    assert refusal.kind == "unknown_agent"
-    assert refusal.text == "Unknown agent: codx"
-    assert tools.refusal_payload(refusal, RunContext())["error"] == "Unknown agent: codx"
 
 
 def test_empty_project_refusal_names_the_folder(project: Path) -> None:

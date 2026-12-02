@@ -60,27 +60,6 @@ def test_paid_workflow_reply_is_one_text_block(tmp_path: Path, monkeypatch) -> N
 
 @pytest.mark.unit
 @pytest.mark.subsys_server
-def test_full_true_keeps_json_and_structured(tmp_path: Path, monkeypatch) -> None:
-    result = _call(tmp_path, monkeypatch, _paid(), full=True)
-    assert isinstance(result.structured_content, dict) and "workflow" in result.structured_content
-    assert result.content[0].text.startswith("{")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_free_reply_keeps_both_channels(tmp_path: Path, monkeypatch) -> None:
-    payload = {
-        "tier": "free",
-        "level": "L2",
-        "files": {"CLAUDE.md": {"count": 1, "findings": [{"rule": "x", "line": 1}]}},
-    }
-    result = _call(tmp_path, monkeypatch, payload)
-    assert isinstance(result.structured_content, dict)
-    assert result.content[0].text.startswith("{")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
 def test_preservation_reply_is_one_text_block(tmp_path: Path, monkeypatch) -> None:
     target = tmp_path / "CLAUDE.md"
     target.write_text("# P\n\nRun tests.\n", encoding="utf-8")

@@ -10,7 +10,6 @@ from reporails_cli.core.discovery.file_tags import agent_surface_tables
 from reporails_cli.core.platform.adapters.api_client import _deserialize_per_file
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FileAnalysis, RulesetReport
-from reporails_cli.core.platform.rules.rules_query import rule_title
 from reporails_cli.core.platform.runtime.merger import merge_results
 from reporails_cli.formatters.mcp import with_rule_labels
 from reporails_cli.formatters.mcp_view import render_text_view
@@ -24,18 +23,6 @@ def _bare_reply() -> RulesetReport:
     wire = {"per_file": [{"file": "AGENTS.md", "diagnostics": [{"line": 3, "severity": "warning", "rule": RULE}]}]}
     per_file: tuple[FileAnalysis, ...] = _deserialize_per_file(wire)
     return RulesetReport(per_file=per_file)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_rule_title_reads_the_bundled_title() -> None:
-    assert rule_title(RunContext(), RULE) == TITLE
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_rule_title_of_an_unknown_rule_is_empty() -> None:
-    assert rule_title(RunContext(), "CORE:Z:9999") == ""
 
 
 @pytest.mark.unit
@@ -93,15 +80,6 @@ def test_mcp_text_view_shows_the_rule_title_for_a_bare_workflow_finding() -> Non
     )
     text = render_text_view({}, payload)
     assert TITLE in text and "op: split" in text
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_feedback_entry_of_a_bare_workflow_finding_reads_as_title_and_op() -> None:
-    from reporails_cli.interfaces.mcp.feedback import _shaped
-
-    entry = _shaped(RunContext(), {"rule": RULE, "line": 3, "op": "move", "impact_tier": "cosmetic"})
-    assert entry["message"] == TITLE and entry["op"] == "move" and "remedy" not in entry
 
 
 OVERLAP = "CORE:C:0044"

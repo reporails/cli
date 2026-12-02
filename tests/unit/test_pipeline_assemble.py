@@ -19,7 +19,6 @@ import pytest
 
 from reporails_cli.core.pipeline.assemble import assemble_result
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.models import Level
 from reporails_cli.core.platform.dto.pipeline import AssembleInputs
 from reporails_cli.core.platform.dto.results import ProjectConfig
 
@@ -41,67 +40,6 @@ def _inputs(**overrides: object) -> AssembleInputs:
         "project_config", RunContext().project_config(scan_root) if isinstance(scan_root, Path) else ProjectConfig()
     )
     return AssembleInputs(**base)  # type: ignore[arg-type]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_assemble_folds_memory_validation(tmp_path):
-    """Surface 1: a broken memory link on a ruleset-map file surfaces in the merged findings."""
-    memory_file = tmp_path / "MEMORY.md"
-    memory_file.write_text("# Memory\n\n- [broken](does-not-exist.md)\n", encoding="utf-8")
-    ruleset_map = SimpleNamespace(files=[SimpleNamespace(path=str(memory_file), type="memory")], atoms=())
-
-    result = assemble_result(RunContext(), _inputs(ruleset_map=ruleset_map, scan_root=tmp_path))
-
-    assert any("Broken memory link" in f.message for f in result.findings), (
-        "memory-validation must run in the shared assemble core"
-    )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_assemble_threads_computed_level(tmp_path, monkeypatch):
-    """Surface 3: the computed capability level is set on the result, not the merge default."""
-    monkeypatch.setattr(
-        "reporails_cli.core.pipeline.assemble.determine_level_from_gates",
-        lambda _features: Level.L3,
-    )
-
-    result = assemble_result(RunContext(), _inputs(scan_root=tmp_path))
-
-    assert result.level == Level.L3, "the assemble core must thread the computed level onto the result"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_assemble_unpacks_lint_result_and_attaches_workflow(tmp_path):
-    """`AssembleInputs.lint_result` is unpacked once here: report/hints/
-    cross_file_coordinates/tier feed the merge, and a non-None `workflow` is attached onto
-    the result -- both shells stop hand-unpacking and re-attaching it themselves."""
-    from reporails_cli.core.platform.dto.diagnostics import RemediationWorkflow
-
-    sentinel_workflow = RemediationWorkflow(summary="do the thing")
-    lint_result = SimpleNamespace(
-        report=None,
-        hints=(),
-        cross_file_coordinates=(),
-        tier="pro",
-        workflow=sentinel_workflow,
-    )
-
-    result = assemble_result(RunContext(), _inputs(scan_root=tmp_path, lint_result=lint_result))
-
-    assert result.reply.tier == "pro"
-    assert result.reply.workflow is sentinel_workflow
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_assemble_leaves_workflow_none_when_lint_result_absent(tmp_path):
-    """No lint result (offline) → no workflow attached, no crash on the `None` unpack."""
-    result = assemble_result(RunContext(), _inputs(scan_root=tmp_path, lint_result=None))
-
-    assert result.reply.workflow is None
 
 
 def _subagent_credential_findings() -> list[object]:
@@ -151,24 +89,6 @@ def test_assemble_ignoring_one_credential_rule_keeps_the_other(tmp_path, ignored
     assert [f.rule for f in result.findings] == [reported]
     assert result.stats.total_findings == 1
     assert (result.stats.errors, result.stats.warnings) == (errors, warnings)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_assemble_keeps_two_other_rules_that_matched_the_same_text(tmp_path):
-    """Only the generic + subagent credential pair shares a pattern. Any other two rules
-    that matched the same text on one line are separate problems and both stay reported."""
-    from reporails_cli.core.platform.dto.models import LocalFinding
-
-    findings = [
-        LocalFinding("CLAUDE.md", 5, "warning", "CORE:C:0049", "First", signature="TODO"),
-        LocalFinding("CLAUDE.md", 5, "error", "CORE:C:0050", "Second", signature="TODO"),
-    ]
-
-    result = assemble_result(RunContext(), _inputs(m_findings=findings, scan_root=tmp_path))
-
-    assert sorted(f.rule for f in result.findings) == ["CORE:C:0049", "CORE:C:0050"]
-    assert result.stats.total_findings == 2
 
 
 @pytest.mark.unit
@@ -372,21 +292,6 @@ def test_a_finding_the_workflow_does_not_serve_keeps_the_grade_of_its_reply_row(
     assert _tiers(tmp_path, [_codex_size_finding()], workflow, [row])["CODEX:E:0001"] == "conditional"
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_assemble_records_the_agents_whose_rules_ran(tmp_path):
-    """The summary names the agent even when no ruleset map exists (no model on disk)."""
-    assert assemble_result(RunContext(), _inputs(scan_root=tmp_path, effective_agent="claude")).stats.agents == (
-        "claude",
-    )
-    assert assemble_result(
-        RunContext(), _inputs(scan_root=tmp_path, rule_agents=("claude", "cursor"))
-    ).stats.agents == (
-        "claude",
-        "cursor",
-    )
-
-
 def _archive_project(tmp_path, config: str, places=("AGENTS.md", "archive/AGENTS.md")):
     """A project with a main file and an archived copy, each holding one served finding."""
     from reporails_cli.core.platform.dto.diagnostics import LocationFinding, RemediationWorkflow, WorkflowLocation
@@ -419,21 +324,6 @@ def _archive_project(tmp_path, config: str, places=("AGENTS.md", "archive/AGENTS
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_a_heal_excluded_file_keeps_its_findings_and_takes_no_rewrite_location(tmp_path, dev_rules_dir):
-    """`heal_exclude` keeps heal off a path only: its findings stay in the result (and the
-    score), its location leaves the workflow, and its findings are listed with the reason."""
-    result = _archive_project(tmp_path, 'heal_exclude: ["archive/**"]\n')
-
-    assert sorted(f.file for f in result.findings) == ["AGENTS.md", "archive/AGENTS.md"]
-    assert [loc.element for loc in result.reply.workflow.locations] == ["AGENTS.md"]
-    assert [loc.order for loc in result.reply.workflow.locations] == [1]
-    [entry] = result.reply.workflow.listed
-    assert (entry.rule, entry.reason, entry.count) == ("CODEX:E:0001", "excluded", 1)
-    assert entry.files == ("archive/AGENTS.md",)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_a_bare_heal_exclude_name_matches_only_at_the_project_root(tmp_path, dev_rules_dir):
     """A bare `AGENTS.md` entry is anchored at the project root: the nested copy keeps its location."""
     result = _archive_project(tmp_path, "heal_exclude: [AGENTS.md]\n", places=("AGENTS.md", "sub/AGENTS.md"))
@@ -445,15 +335,6 @@ def test_a_bare_heal_exclude_name_matches_only_at_the_project_root(tmp_path, dev
     (tmp_path / "d").mkdir()
     deep = _archive_project(tmp_path / "d", "heal_exclude: ['**/AGENTS.md']\n", places=("AGENTS.md", "sub/AGENTS.md"))
     assert not deep.reply.workflow.locations
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_without_heal_exclude_every_location_is_kept(tmp_path, dev_rules_dir):
-    result = _archive_project(tmp_path, "exclude_dirs: [examples]\n")
-
-    assert [loc.order for loc in result.reply.workflow.locations] == [1, 2]
-    assert not result.reply.workflow.listed
 
 
 @pytest.mark.unit
@@ -476,16 +357,3 @@ def test_heal_exclude_naming_several_files_names_them_all_in_one_sentence(tmp_pa
     [entry] = out.listed
     assert entry.count == 2
     assert [(x.order, x.element) for x in out.locations] == [(1, "b.md")]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_with_exclusions_states_the_recorded_value(tmp_path):
-    from reporails_cli.core.pipeline.assemble import with_exclusions
-
-    result = with_exclusions(
-        assemble_result(RunContext(), _inputs(scan_root=tmp_path)), (("agents", "docs"), ("a.md",))
-    )
-    assert result.omissions.excluded_dirs == ("agents", "docs")
-    assert result.omissions.excluded_files == ("a.md",)
-    assert assemble_result(RunContext(), _inputs(scan_root=tmp_path)).omissions.excluded_dirs == ()

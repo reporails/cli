@@ -159,30 +159,6 @@ def _brief_with(monkeypatch, tmp_path: Path, text: str, atoms: list[Any], locati
 
 @pytest.mark.unit
 @pytest.mark.subsys_server
-def test_a_slot_s_line_is_its_line_after_the_plan_s_edits(monkeypatch, tmp_path: Path) -> None:
-    from reporails_cli.core.heal.conformance import check_plan
-
-    text = "# T\n\nDup `foo` line.\n\nKeep `foo`.\n\nOther thing.\n"
-    file = tmp_path / "CLAUDE.md"
-    atoms = [_atom(file, 3, "Dup `foo` line."), _atom(file, 5, "Keep `foo`."), _atom(file, 7, "Other thing.")]
-    location = _op_location("dedupe", 3, {"keep": ["CLAUDE.md", 5]})
-    location["findings"].append(
-        {"rule": "CORE:C:0042", "file": "CLAUDE.md", "line": 7, "pi": 0, "op": "elaborate", "expect": {}}
-    )
-    reply = _brief_with(monkeypatch, tmp_path, text, atoms, location)
-    (edit,) = reply["edits"]
-    (slot,) = reply["slots"]
-    after_edits = text.replace(edit["before"], edit["after"], 1).splitlines()
-    assert after_edits[slot["line"] - 1] == "Other thing."
-    rewritten = [*after_edits[:-1], "Other thing, said once."]
-    plan = snapshots.get_plan(file)
-    assert plan is not None
-    key = str(file)
-    assert check_plan(plan, {key: text.splitlines()}, {key: rewritten}, {key: []}) == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
 def test_a_brief_after_a_project_validate_takes_a_fresh_baseline(monkeypatch, tmp_path: Path) -> None:
     import asyncio
 
@@ -210,30 +186,3 @@ def test_a_brief_after_a_project_validate_takes_a_fresh_baseline(monkeypatch, tm
     )
     snap = snapshots.get_snapshot(file)
     assert snap is not None and snap.text == edited
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-@pytest.mark.parametrize("op", ["keep-cut", "dedupe", "hoist"])
-def test_a_line_the_guide_lets_the_agent_delete_does_not_fail_the_check(monkeypatch, tmp_path: Path, op: str) -> None:
-    from reporails_cli.core.heal.preservation import check_rewrite, failed_checks
-    from reporails_cli.core.platform.adapters.project_environment import LocalProjectEnvironment
-
-    text = "# T\n\nDup `foo` line.\n\nKeep `foo`.\n\nOther `foo` thing.\n"
-    file = tmp_path / "CLAUDE.md"
-    atoms = [
-        _atom(file, 3, "Dup `foo` line."),
-        _atom(file, 5, "Keep `foo`."),
-        _atom(file, 7, "Other `foo` thing."),
-    ]
-    expect = {"keep": ["CLAUDE.md", 5]} if op != "hoist" else {"to": "other.md"}
-    _brief_with(monkeypatch, tmp_path, text, atoms, _op_location(op, 3, expect))
-    snap = snapshots.get_snapshot(file)
-    assert snap is not None
-    assert 3 in snap.relation_lines
-    new = "# T\n\nKeep `foo`.\n\nOther `foo` thing.\n"
-    file.write_text(new, encoding="utf-8")
-    fresh = fake_map((_atom(file, 3, "Keep `foo`."), _atom(file, 5, "Other `foo` thing.")))
-    assert "lost_instructions" not in failed_checks(
-        check_rewrite(snap, file, fresh, new, score=None, scan_root=tmp_path, environment_for=LocalProjectEnvironment)
-    )

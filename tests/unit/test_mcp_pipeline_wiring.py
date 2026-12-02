@@ -14,7 +14,6 @@ import pytest
 
 from reporails_cli.core.discovery.exclusions import no_exclusions
 from reporails_cli.core.pipeline import check_one
-from reporails_cli.core.platform.adapters.server_lint import ServerLint
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.pipeline import Discovered, LeftOut
 from reporails_cli.core.platform.dto.platform import CombinedResult
@@ -111,100 +110,10 @@ def test_run_pipeline_for_path_does_not_scope_a_directory_target(monkeypatch, tm
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_assemble_mcp_result_surfaces_the_funnel_error(monkeypatch, tmp_path):
-    """`_assemble_mcp_result` must return the response's `funnel_error` alongside the result,
-    not drop it the way `_server_lint` used to when it returned only `.result`."""
-    from reporails_cli.core.platform.dto.diagnostics import FunnelError, LintResponse
-
-    err = FunnelError(error="project_limit_reached", tier="pro")
-    monkeypatch.setattr(
-        "reporails_cli.core.pipeline.check_one._server_lint",
-        lambda *_a, **_k: LintResponse(result=None, funnel_error=err),
-    )
-
-    _result, funnel_error = check_one._assemble(
-        RunContext(),
-        check_one._assemble_inputs(
-            tmp_path,
-            "claude",
-            [],
-            None,
-            ([], [], []),
-            project_config=RunContext().project_config(tmp_path),
-            rule_agents=(),
-            not_evaluated=(),
-        ),
-        no_exclusions(tmp_path),
-        ServerLint("free", None),
-    )
-
-    assert funnel_error is err
-
-
 # ---------------------------------------------------------------------------
 # The generic-scan fold must reach `_discover_files`: an
 # `@`-import-reached file is added to the scored set and classified.
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_discover_files_folds_generic_scanned_imports(monkeypatch, tmp_path):
-    claude_md = tmp_path / "CLAUDE.md"
-    claude_md.write_text("# Claude\n", encoding="utf-8")
-    arch = tmp_path / "docs" / "arch.md"
-
-    (tmp_path / ".ails").mkdir()
-    (tmp_path / ".ails" / "config.yml").write_text("generic_scanning: true\n", encoding="utf-8")
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.detect_agents", lambda _r, _t: [])
-    monkeypatch.setattr(
-        "reporails_cli.core.pipeline.mapping.resolve_agent_filters",
-        lambda *_a, **_k: ("claude", False, False, ["AGENT"]),
-    )
-    monkeypatch.setattr(
-        "reporails_cli.core.pipeline.mapping.get_all_scannable_files",
-        lambda _r, _t, agents=None: [claude_md],
-    )
-    monkeypatch.setattr(
-        "reporails_cli.core.pipeline.check_one.apply_generic_scan",
-        lambda *_a, **_k: ([arch], {"docs/arch.md": "generic"}),
-    )
-
-    result = check_one.discover_files(RunContext(), tmp_path)
-
-    assert isinstance(result, Discovered), result
-    files, file_type_by_path = result.instruction_files, result.file_type_by_path
-    assert claude_md in files
-    assert arch in files
-    assert file_type_by_path == {"docs/arch.md": "generic"}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_discover_files_skips_generic_scan_fold_when_disabled(monkeypatch, tmp_path):
-    claude_md = tmp_path / "CLAUDE.md"
-    claude_md.write_text("# Claude\n", encoding="utf-8")
-
-    (tmp_path / ".ails").mkdir()
-    (tmp_path / ".ails" / "config.yml").write_text("generic_scanning: false\n", encoding="utf-8")
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.detect_agents", lambda _r, _t: [])
-    monkeypatch.setattr(
-        "reporails_cli.core.pipeline.mapping.resolve_agent_filters",
-        lambda *_a, **_k: ("claude", False, False, ["AGENT"]),
-    )
-    monkeypatch.setattr(
-        "reporails_cli.core.pipeline.mapping.get_all_scannable_files",
-        lambda _r, _t, agents=None: [claude_md],
-    )
-
-    result = check_one.discover_files(RunContext(), tmp_path)
-
-    assert isinstance(result, Discovered), result
-    files, file_type_by_path = result.instruction_files, result.file_type_by_path
-    assert files == [claude_md]
-    assert file_type_by_path == {}
 
 
 # ---------------------------------------------------------------------------

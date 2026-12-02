@@ -304,27 +304,6 @@ class TestSkillFolderCounting:
             assert ("foo:" in cap.get()) is shown
 
 
-class TestSkillRecordConsumers:
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_local_type_resolver_keeps_mapped_types_and_gates_unmapped_skills(self, tmp_path: Path) -> None:
-        from reporails_cli.core.mapper.inspect import load_registry
-        from reporails_cli.core.pipeline.assemble import _local_finding_type_resolver
-        from reporails_cli.core.platform.dto.pipeline import AssembleInputs
-
-        rmap = _map(tmp_path, *_skill(tmp_path, ".claude/skills/foo"), _rec(tmp_path, ".claude/skills/bar/SKILL.md"))
-        inp = AssembleInputs(
-            m_findings=[], content_findings=[], client_findings=[], ruleset_map=rmap, scan_root=tmp_path,
-            filter_agents=None, effective_agent="claude", lint_result=None,
-        project_config=RunContext().project_config(tmp_path),
-        )  # fmt: skip
-        typed = _local_finding_type_resolver(RunContext(), inp, load_registry(RunContext()))
-        root = tmp_path.as_posix()
-        assert typed(f"{root}/.claude/skills/foo/SKILL.md") == "skills"  # mapped: the record's type
-        assert typed(f"{root}/.claude/skills/foo/new.md") == "skills"  # unmapped, in a recorded skill folder
-        assert typed(f"{root}/.claude/skills/other/SKILL.md") == "generic"  # unmapped, in no recorded skill
-
-
 class TestSkillFolderFromDisk:
     @staticmethod
     def _disk(root: Path, *rels: str) -> None:

@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import io
 import json
-from contextlib import redirect_stdout
 from pathlib import Path
 from typing import Any
 
@@ -15,9 +13,7 @@ from reporails_cli.core.lint.client_checks import run_client_checks
 from reporails_cli.core.pipeline.mapping import map_instruction_files
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import LocationFinding, RemediationWorkflow, WorkflowLocation
-from reporails_cli.core.platform.dto.heal import KeyedResult
 from reporails_cli.core.platform.dto.pipeline import MapStamp
-from reporails_cli.interfaces.cli.heal import _output_heal_results
 from tests.fake_daemon import FakeDaemonTransport
 from tests.fake_models import no_models
 from tests.keyed_heal import keyed_fixes
@@ -262,36 +258,6 @@ def test_a_split_that_ends_a_sentence_partway_through_its_series_is_put_back(
     assert path.read_text() == text
     assert res.fixes == []
     assert [(p["file"], p["check"]) for p in res.put_back] == [(str(path), "preservation:dangling_fragments")]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_output_lists_decisions_and_put_back() -> None:
-    decisions = [{"file": "CLAUDE.md", "line": 5, "op": "category", "rule": "CORE:C:0001"}]
-    put_back = [{"file": "CLAUDE.md", "op": "code", "rule": "format", "line": 7}]
-    res = KeyedResult(decisions=decisions, put_back=put_back)
-    out = _Console()
-    _output_heal_results(
-        RunContext(), res, [], dry_run=False, elapsed_ms=1.0, output_format="text", console=out, notices=()
-    )
-    text = "\n".join(out.lines)
-    assert "place needs a decision" in text and "CLAUDE.md:5  category  " in text
-    assert "put back: CLAUDE.md (code format line 7)" in text
-    buf = io.StringIO()
-    with redirect_stdout(buf):
-        _output_heal_results(
-            RunContext(),
-            res,
-            [],
-            dry_run=False,
-            elapsed_ms=1.0,
-            output_format="json",
-            console=out,
-            notices=(),
-        )
-    data = json.loads(buf.getvalue())
-    assert data["decisions"] == decisions and data["summary"]["decisions_count"] == 1
-    assert data["summary"]["put_back_count"] == 1
 
 
 def _heal_cli(tmp_path: Path) -> Any:

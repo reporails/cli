@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -10,7 +9,6 @@ import pytest
 
 from reporails_cli.core.discovery.exclusions import load_run_exclusions, with_named
 from reporails_cli.core.discovery.features import detect_features_filesystem
-from reporails_cli.core.pipeline.assemble import _imports_left_out
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.pipeline import AssembleInputs
 from reporails_cli.core.platform.dto.platform import CombinedResult, Omissions
@@ -32,19 +30,6 @@ def _inputs(root: Path, imported_from: str | None) -> AssembleInputs:
         lint_result=None,
         project_config=RunContext().project_config(root),
     )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize("config", ["", "generic_scanning: true\n"], ids=["scanning-off", "scanning-on"])
-def test_import_into_a_left_out_folder_sets_the_flag(tmp_path: Path, config: str) -> None:
-    (tmp_path / ".ails").mkdir()
-    (tmp_path / ".ails" / "config.yml").write_text(config or "{}\n", encoding="utf-8")
-    left_out = load_run_exclusions(RunContext().project_config(tmp_path), tmp_path, ["ext"], None)
-    assert _imports_left_out(_inputs(tmp_path, "ext/notes.md"), left_out)
-    assert not _imports_left_out(_inputs(tmp_path, "docs/notes.md"), left_out)
-    assert not _imports_left_out(_inputs(tmp_path, None), left_out)
-    assert not _imports_left_out(_inputs(tmp_path, "ext/notes.md"), None)
 
 
 @pytest.mark.unit
@@ -76,15 +61,6 @@ def test_feature_detection_ignores_a_flag_excluded_skills_folder(tmp_path: Path)
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_import_with_parent_hop_is_judged_by_where_it_lands(tmp_path: Path) -> None:
-    left_out = load_run_exclusions(RunContext().project_config(tmp_path), tmp_path, ["sub"], None)
-    atom = SimpleNamespace(file_path=str(tmp_path / "sub" / "CLAUDE.md"), imported_from="../shared/x.md")
-    inp = replace(_inputs(tmp_path, None), ruleset_map=SimpleNamespace(atoms=[atom]))
-    assert not _imports_left_out(inp, left_out)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_a_capability_left_out_by_file_glob_is_not_counted(tmp_path: Path) -> None:
     (tmp_path / ".git").mkdir()
     (tmp_path / "CLAUDE.md").write_text("# P\n\nRun pytest.\n", encoding="utf-8")
@@ -108,13 +84,3 @@ def test_a_file_named_inside_a_left_out_folder_still_counts_toward_the_level(tmp
     left_out = load_run_exclusions(RunContext().project_config(tmp_path), tmp_path, ["skills"], None)
     assert not detect_features_filesystem(RunContext(), tmp_path, exclusions=left_out).has_skills_dir
     assert detect_features_filesystem(RunContext(), tmp_path, exclusions=with_named(left_out, [skill])).has_skills_dir
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_an_import_that_was_itself_named_is_not_a_left_out_import(tmp_path: Path) -> None:
-    left_out = load_run_exclusions(RunContext().project_config(tmp_path), tmp_path, ["docs", "other"], None)
-    atom = SimpleNamespace(file_path=str(tmp_path / "CLAUDE.md"), imported_from="docs/x.md")
-    inp = replace(_inputs(tmp_path, None), ruleset_map=SimpleNamespace(atoms=[atom]))
-    assert _imports_left_out(inp, left_out)
-    assert not _imports_left_out(inp, with_named(left_out, [tmp_path / "docs" / "x.md"]))

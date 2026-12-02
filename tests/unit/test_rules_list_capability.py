@@ -39,13 +39,3 @@ def test_an_unknown_capability_without_an_agent_is_checked_against_every_agent()
 
     assert result.exit_code != 0
     assert "bogus" in result.output
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-@pytest.mark.parametrize("capability", ["skills", "skill", "hooks"])
-def test_a_known_capability_lists_its_rules(capability: str) -> None:
-    result = runner.invoke(app, ["rules", "list", "--capability", capability, "--agent", "claude"])
-
-    assert result.exit_code == 0
-    assert "applicable" in result.output

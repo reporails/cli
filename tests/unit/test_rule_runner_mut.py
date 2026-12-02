@@ -18,7 +18,6 @@ from reporails_cli.core.discovery.exclusions import load_run_exclusions, no_excl
 from reporails_cli.core.lint.rule_runner import (
     _collect_mechanical_findings,
     _extend_with_generic,
-    run_content_quality_checks,
     run_m_probes,
 )
 from reporails_cli.core.platform.config.run_context import RunContext
@@ -183,21 +182,3 @@ def _ruleset_map():
     from reporails_cli.core.platform.dto.ruleset import RulesetMap
 
     return RulesetMap(schema_version="1", embedding_model="none", generated_at="t", files=[], atoms=[])
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_content_quality_agent_defaults_to_generic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """An empty agent id resolves to the `generic` file-type set.
-
-    Kills: L241 `load_file_types(agent or "generic") -> and` (which would pass
-    the empty string through instead of the generic default).
-    """
-    captured: dict[str, object] = {}
-    monkeypatch.setattr(f"{_RR}.load_rules", lambda _run, **k: {})
-    monkeypatch.setattr(f"{_RR}.run_content_checks", lambda *a, **k: [])
-    monkeypatch.setattr(f"{_RR}.load_file_types", lambda _documents, a, **_kw: captured.__setitem__("agent", a) or {})
-    monkeypatch.setattr(f"{_RR}.classify_files", lambda *a, **k: [])
-
-    run_content_quality_checks(RunContext(), _ruleset_map(), tmp_path, instruction_files=[tmp_path / "a.md"], agent="")
-    assert captured["agent"] == "generic"

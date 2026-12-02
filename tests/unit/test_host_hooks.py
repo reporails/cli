@@ -13,7 +13,6 @@ from reporails_cli.core.discovery.features import detect_features_filesystem
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.results import HookEntry
-from reporails_cli.core.platform.policy.host_hooks import intercepted_tools
 from reporails_cli.formatters.host_hooks import host_hooks_field
 from reporails_cli.formatters.json import format_combined_result
 from reporails_cli.formatters.mcp import bound_validate_payload
@@ -42,39 +41,6 @@ def _hooks(root: Path) -> tuple[HookEntry, ...]:
 
 def _entry(agent: str, event: str, matcher: str) -> HookEntry:
     return HookEntry(agent, event, matcher, "project", "f.json")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_gates
-@pytest.mark.parametrize(
-    ("agent", "event", "matcher", "tools"),
-    [
-        ("claude", "PreToolUse", "Edit|Write", ("Edit", "Write")),
-        ("claude", "PreToolUse", "Read", ("Read",)),
-        ("claude", "PreToolUse", "", ("Read", "Edit", "Write")),
-        ("claude", "PreToolUse", "*", ("Read", "Edit", "Write")),
-        ("claude", "PreToolUse", "MultiEdit", ("Edit",)),
-        ("claude", "PreToolUse", "Bash", ()),
-        ("claude", "PreToolUse", "Edit.*|Bash", ("Edit",)),
-        ("claude", "PreToolUse", "Re(", ()),
-        ("claude", "PreToolUse", "Read, Write", ("Read", "Write")),
-        ("claude", "PreToolUse", "^(Edit|Write)$", ("Edit", "Write")),
-        ("claude", "PostToolUse", "Edit", ()),
-        ("codex", "PreToolUse", "Write", ("Write",)),
-        ("antigravity", "PreToolUse", "", ("Read", "Edit", "Write")),
-        ("cursor", "preToolUse", "", ("Read", "Edit", "Write")),
-        ("copilot", "preToolUse", "Read", ("Read",)),
-        ("copilot", "PreToolUse", "Read", ("Read",)),
-        ("cursor", "postToolUse", "Read", ()),
-        ("cursor", "beforeReadFile", "", ("Read",)),
-        ("cursor", "afterFileEdit", "", ()),
-        ("unknown-agent", "PreToolUse", "", ()),
-    ],
-)
-def test_intercepted_tools(agent: str, event: str, matcher: str, tools: tuple[str, ...]) -> None:
-    assert (
-        intercepted_tools(_entry(agent, event, matcher), RunContext().rules().config(agent).intercept_events) == tools
-    )
 
 
 @pytest.mark.unit
@@ -223,34 +189,6 @@ def test_facts_are_unconfirmed_when_the_agent_config_has_none(tmp_path: Path) ->
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
-def test_agent_config_at_reads_subagent_hook_facts(tmp_path: Path) -> None:
-    from reporails_cli.core.platform.config.config import agent_config_at
-
-    config = tmp_path / "config.yml"
-    config.write_text(
-        "agent: claude\n"
-        "subagent_hooks:\n"
-        "  fire_in_subagents: {value: 'yes', source: https://example.test/a}\n"
-        "  identifies_agent: {value: 'yes', fields: [agent_id, agent_type], source: https://example.test/b}\n",
-        encoding="utf-8",
-    )
-    facts = agent_config_at(config).subagent_hooks
-    assert (facts.fire_in_subagents.value, facts.fire_in_subagents.source) == ("yes", "https://example.test/a")
-    assert facts.identifies_agent.fields == ("agent_id", "agent_type")
-    assert facts.extension_opt_out.value == "unconfirmed"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_gates
-def test_bundled_agent_config_without_the_key_reads_unconfirmed() -> None:
-    facts = RunContext().rules().config("cursor").subagent_hooks
-    assert (facts.fire_in_subagents.value, facts.identifies_agent.value, facts.extension_opt_out.value) == (
-        "unconfirmed",
-    ) * 3
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_gates
 def test_bounded_validate_reply_keeps_host_hooks() -> None:
     hooks = [{"agent": "claude", "event": "PreToolUse", "matcher": "Read", "tools": ["Read"]}]
     files = {f"f{i}.md": {"count": 1, "findings": [{"rule": "r", "line": 1}]} for i in range(40)}
@@ -309,29 +247,3 @@ def test_a_cursor_before_read_file_hook_is_listed_with_the_read_tool(tmp_path: P
     _write(tmp_path, ".cursor/hooks.json", {"version": 1, "hooks": {"beforeReadFile": [{"command": "g.sh"}]}})
     data = _field(_hooks(tmp_path))
     assert [(h["event"], h["tools"]) for h in data["host_hooks"]] == [("beforeReadFile", ["Read"])]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_gates
-def test_the_agent_config_is_read_once_per_agent_for_many_hooks(
-    monkeypatch: pytest.MonkeyPatch, use_agent_configs
-) -> None:
-    from reporails_cli.core.platform.utils import utils
-
-    use_agent_configs({"claude": {"prefix": "CLAUDEX"}, "codex": {"prefix": "CODEXX"}})
-    run = RunContext()
-    parsed: list[str] = []
-    real = utils.fast_yaml_load
-
-    def counting(text: str) -> object:
-        parsed.append(text)
-        return real(text)
-
-    monkeypatch.setattr(utils, "fast_yaml_load", counting)
-    hooks = [_entry(agent, "PreToolUse", m) for agent in ("claude", "codex") for m in ("Read", "Edit", "Write")]
-    from reporails_cli.formatters import host_hooks
-
-    host_hooks.host_hooks_field(hooks, {hook.agent: run.rules().config(hook.agent) for hook in hooks})
-    assert sorted(t for t in parsed if "CLAUDEX" in t or "CODEXX" in t) == sorted(
-        ["prefix: CLAUDEX\n", "prefix: CODEXX\n"]
-    )

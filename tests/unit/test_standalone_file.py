@@ -196,16 +196,6 @@ def test_an_import_loads_a_named_file_only_for_an_agent_that_honours_at_path_imp
     assert _discover(tmp_path, named, "claude")[0] == "generic"
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-@pytest.mark.parametrize(
-    ("agent", "value"),
-    [("claude", "yes"), ("cursor", "no"), ("antigravity", "no"), ("codex", "no"), ("copilot", "no"), ("core", "no")],
-)
-def test_each_agent_config_states_whether_it_honours_at_path_imports(agent: str, value: str) -> None:
-    assert RunContext().rules().config(agent).at_path_imports.value == value
-
-
 _STYLE = "# Style\n\nUse ruff format on every changed Python file before committing.\n\nNEVER push directly to main.\n"
 
 

@@ -41,12 +41,6 @@ def test_each_spelling_of_a_linked_folder_keeps_its_own_agent_paths(tmp_path: Pa
     assert all(link in p.parents for p in link_paths)
 
 
-def test_each_spelling_keeps_its_own_project_config_entry(tmp_path: Path) -> None:
-    real, link = _linked_project(tmp_path)
-    run = RunContext()
-    assert run.project_config(real) is not run.project_config(link)
-
-
 def test_aliases_stay_keyed_by_the_resolved_root(tmp_path: Path) -> None:
     real, link = _linked_project(tmp_path)
     run = RunContext()

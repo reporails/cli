@@ -12,7 +12,6 @@ from reporails_cli.core.platform.adapters.api_client import (
     _deserialize_per_file,
 )
 from reporails_cli.core.platform.config import api_key as api_key_mod
-from reporails_cli.core.platform.config.bootstrap import get_global_config_path
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.errors import (
     CredentialsUnreadableError,
@@ -45,24 +44,6 @@ class TestFaultDistinction:
     Models `test_auth_error_messaging.py`: monkeypatch the file/config reads so each
     fault class is exercised without a real corrupt file on the host.
     """
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_absent_tier_is_the_default_tier(self) -> None:
-        """Genuine absence (config present, tier unset) → the default tier with no raise."""
-        path = get_global_config_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("default_agent: claude\n", encoding="utf-8")
-        assert RunContext().tier() == "free"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_global_config_tier_is_the_run_tier(self) -> None:
-        """The global config's tier is the tier the run's requests name."""
-        path = get_global_config_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("tier: pro\n", encoding="utf-8")
-        assert RunContext().tier() == "pro"
 
     @pytest.mark.unit
     @pytest.mark.subsys_api

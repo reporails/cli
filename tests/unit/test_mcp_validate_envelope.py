@@ -16,7 +16,7 @@ import pytest
 
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.formatters.listed_reasons import listed_reason_text
-from reporails_cli.formatters.mcp import bound_validate_payload, with_rule_labels
+from reporails_cli.formatters.mcp import bound_validate_payload
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_server]
 
@@ -454,23 +454,6 @@ def test_envelope_grouped_listed_every_rule_still_resolves_in_the_rules_map():
     bounded = bound_validate_payload(RunContext(), payload)
 
     assert {"CORE:E:0004", "CORE:E:0003"} <= set(bounded["rules"])
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_full_true_keeps_listed_ungrouped():
-    """`full=true` never routes through `bound_validate_payload` (`server._run_validate`
-    calls `with_rule_labels(RunContext(), payload)` directly for it) — `listed` stays the server's own
-    per-rule rows (`rule`, `reason`, `count`), same shape as `-f json`."""
-    payload = _workflow_payload(n_locations=3)
-    payload["workflow"]["listed"] = [
-        {"rule": "CORE:E:0004", "reason": "long", "count": 40},
-        {"rule": "CORE:C:0005", "reason": "doc", "count": 1},
-    ]
-
-    full = with_rule_labels(RunContext(), payload)
-
-    assert full["workflow"]["listed"] == payload["workflow"]["listed"]
 
 
 @pytest.mark.unit

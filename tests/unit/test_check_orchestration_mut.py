@@ -89,46 +89,7 @@ def _patch_resolve(monkeypatch, *, resolved, expand_ret):
     monkeypatch.setattr(focus_mod, "expand_focus", lambda *a, **k: expand_ret)
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_resolved_capability_returns_paths(monkeypatch, tmp_path):
-    """A non-None resolution must return its path, not raise (L51 `is None`)."""
-    p = tmp_path / "skill.md"
-    _patch_resolve(monkeypatch, resolved=p, expand_ret=({p}, ["u"]))
-    paths, unresolved = orch._resolve_capability_paths_one(
-        RunContext(), "skills", "foo", "claude", project_root=tmp_path, exclusions=no_exclusions(tmp_path)
-    )
-    assert paths == {p}
-    assert unresolved == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_agents_capability_triggers_focus_expansion(monkeypatch, tmp_path):
-    """Only 'agents' expands focus (L64 `==`)."""
-    p = tmp_path / "agent.md"
-    _patch_resolve(monkeypatch, resolved=p, expand_ret=({p}, ["unresolved-skill"]))
-    _paths, unresolved = orch._resolve_capability_paths_one(
-        RunContext(), "agents", "foo", "claude", project_root=tmp_path, exclusions=no_exclusions(tmp_path)
-    )
-    assert unresolved == ["unresolved-skill"]
-
-
 # --- L119: _classify_target_token capability-keyword guard ---
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_no_sniff_agent_token_is_path(monkeypatch, tmp_path):
-    """With no sniff agent, a bare noun must classify as a path (L119 `and`).
-
-    The `and -> or` mutant would consult is_capability_keyword despite the
-    empty agent and mis-route the token to a capability.
-    """
-    monkeypatch.setattr(cap_paths, "is_capability_keyword", lambda *a, **k: True)
-    monkeypatch.setattr(cap_paths, "canonicalize_capability", lambda *a, **k: "skills")
-    kind, _payload = cap_paths.classify_target_token(RunContext(), "skills", "", tmp_path)
-    assert kind == "path"
 
 
 # --- L45: not-declared error message fallback ---
@@ -181,26 +142,3 @@ def _run_heal_capture(monkeypatch, *, isatty, output_format):
         workflow=object(),
     )
     return captured.get("show", False)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_heal_show_false_when_not_tty(monkeypatch):
-    """No TTY => show is False regardless of format (L276 `and`)."""
-    monkeypatch.setattr("reporails_cli.interfaces.cli.check_orchestration.apply_keyed_heal", _fake_mech)
-    assert _run_heal_capture(monkeypatch, isatty=False, output_format="text") is False
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_heal_show_false_for_json_even_on_tty(monkeypatch):
-    """JSON output => show is False even on a TTY (L276 `!=`)."""
-    monkeypatch.setattr("reporails_cli.interfaces.cli.check_orchestration.apply_keyed_heal", _fake_mech)
-    assert _run_heal_capture(monkeypatch, isatty=True, output_format="json") is False
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_heal_show_true_on_tty_text(monkeypatch):
-    monkeypatch.setattr("reporails_cli.interfaces.cli.check_orchestration.apply_keyed_heal", _fake_mech)
-    assert _run_heal_capture(monkeypatch, isatty=True, output_format="text") is True

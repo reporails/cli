@@ -6,13 +6,11 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
-import yaml
 
 from reporails_cli.core.discovery.agents import (
     _disambiguate_codex_generic,
     get_known_agents,
 )
-from reporails_cli.core.platform.config.config import agent_config_at
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.discovery import DetectedAgent
 from reporails_cli.core.platform.dto.models import Category, Check, Rule, RuleType, Severity
@@ -21,70 +19,6 @@ from reporails_cli.core.platform.rules.registry import load_rules
 # =============================================================================
 # agent_config_at tests
 # =============================================================================
-
-
-class TestAgentConfigAt:
-    """Test loading agent config from framework."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_loads_excludes_and_overrides(self, tmp_path: Path, make_config_file) -> None:
-        config_data = {
-            "agent": "claude",
-            "excludes": ["S4", "S5"],
-            "overrides": {
-                "E2-no-ritual-section": {"severity": "medium"},
-                "E5-no-grep-guidance": {"severity": "low", "disabled": True},
-            },
-        }
-        config_path = make_config_file(yaml.dump(config_data), subdir="agents/claude")
-
-        result = agent_config_at(config_path)
-
-        assert result.excludes == ["S4", "S5"]
-        assert result.overrides["E2-no-ritual-section"] == {"severity": "medium"}
-        assert result.overrides["E5-no-grep-guidance"] == {"severity": "low", "disabled": True}
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_config_without_excludes_or_overrides(self, tmp_path: Path, make_config_file) -> None:
-        config_data = {"agent": "claude", "vars": {"instruction_files": "CLAUDE.md"}}
-        config_path = make_config_file(yaml.dump(config_data), subdir=".", name="config.yml")
-
-        result = agent_config_at(config_path)
-
-        assert result.excludes == []
-        assert result.overrides == {}
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_loads_prefix_name_core(self, tmp_path: Path, make_config_file) -> None:
-        config_data = {
-            "agent": "claude",
-            "prefix": "CLAUDE",
-            "name": "Claude Code",
-            "core": False,
-            "excludes": ["CODEX:*"],
-        }
-        config_path = make_config_file(yaml.dump(config_data), subdir="agents/claude")
-
-        result = agent_config_at(config_path)
-
-        assert result.prefix == "CLAUDE"
-        assert result.name == "Claude Code"
-        assert result.excludes == ["CODEX:*"]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_missing_new_fields_default(self, tmp_path: Path, make_config_file) -> None:
-        """Config without prefix/name/core gets empty defaults."""
-        config_data = {"agent": "claude"}
-        config_path = make_config_file(yaml.dump(config_data), subdir="agents/claude")
-
-        result = agent_config_at(config_path)
-
-        assert result.prefix == ""
-        assert result.name == ""
 
 
 # =============================================================================

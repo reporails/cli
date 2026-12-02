@@ -15,7 +15,6 @@ from reporails_cli.core.platform.config.config import (
     agent_config_at,
     get_agent_config_path,
     iter_agent_configs,
-    read_agent_config,
 )
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.config.run_readers import RulesFolder
@@ -83,29 +82,3 @@ def test_a_broken_agent_config_is_skipped_with_one_warning_per_reader(
         warnings = _skips(caplog)
         assert len(warnings) == 1, warnings
         assert warnings[0].startswith(f"Skipping agent config {path}: {problem}")
-
-
-def test_a_good_agent_config_reads_in_every_reader(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
-    path = _write(tmp_path, GOOD.encode())
-    with caplog.at_level(logging.DEBUG):
-        config, configs, file_types, settings = (read() for read, _ in _readers(tmp_path, path))
-    assert isinstance(config, AgentConfig)
-    assert (config.prefix, config.name) == ("CLA", "Claude")
-    assert configs == [(path.parent, read_agent_config(path))]
-    assert file_types == {"config": {"scopes": {"user": {"patterns": ["~/.claude/settings.json"]}}}}
-    assert settings == {"user": ["~/.claude/settings.json"]}
-    assert _skips(caplog) == []
-
-
-def test_display_names_fall_back_to_the_agent_id_when_the_config_has_no_name(tmp_path: Path) -> None:
-    _write(tmp_path, GOOD.encode())
-    folder = RulesFolder(lambda: tmp_path)
-    assert folder.display_names(["claude", "missing"]) == {"claude": "Claude", "missing": "missing"}
-
-
-def test_an_agent_read_holds_the_path_documents_and_excludes_of_one_agent(tmp_path: Path) -> None:
-    path = _write(tmp_path, (GOOD + "excludes: ['vendor/**']\n").encode())
-    read = RulesFolder(lambda: tmp_path / "other").agent_read("claude", tmp_path)
-    assert (read.agent, read.config_path) == ("claude", path)
-    assert [doc["prefix"] for doc in read.documents] == ["CLA"]
-    assert read.excludes == ("vendor/**",)

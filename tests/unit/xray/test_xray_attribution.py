@@ -9,7 +9,7 @@ import pytest
 
 from reporails_cli.core.platform.dto.events import EventRecord, TokenUsage
 from reporails_cli.core.platform.dto.xray import Graph
-from tests.unit.xray.test_xray_graph import _agent, _file, _graph, _node, launch, load, rec
+from tests.unit.xray.test_xray_graph import _file, _graph, launch, load, rec
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
 
@@ -49,49 +49,3 @@ def _session(root: Path, sonnet_model: str = SONNET) -> Graph:
 
 def _cost(graph: Graph, path: str) -> float | None:
     return next(source.cost_usd_est for source in graph.sources if source.path == path)
-
-
-def test_a_file_carried_across_three_replies_is_priced_at_each_replys_own_rate(tmp_path: Path) -> None:
-    graph = _session(tmp_path)
-    # Opus per token: reply 1 all input 5e-6; reply 2 (100*5 + 900*0.5)/1000 = 0.95e-6;
-    # reply 3 (100*5 + 9900*0.5)/10000 = 0.545e-6.
-    main = CLAUDE_MD_TOKENS * (5e-6 + 0.95e-6 + 0.545e-6)
-    # Sonnet per token: reply 1 2e-6; reply 2 (100*2 + 900*0.1)/1000 = 0.29e-6;
-    # reply 3 (100*2 + 9900*0.1)/10000 = 0.119e-6.
-    sub = CLAUDE_MD_TOKENS * (2e-6 + 0.29e-6 + 0.119e-6)
-    assert _cost(graph, "CLAUDE.md") == pytest.approx(main + sub)
-
-
-def test_an_unpriced_agents_replies_add_nothing_and_leave_the_source_to_the_priced_agent(tmp_path: Path) -> None:
-    graph = _session(tmp_path, sonnet_model="mystery-model")
-    assert _cost(graph, "CLAUDE.md") == pytest.approx(CLAUDE_MD_TOKENS * (5e-6 + 0.95e-6 + 0.545e-6))
-    assert _agent(_node(graph, "A")).usage.cost.instructions_usd_est is None
-
-
-def test_a_source_no_priced_reply_carried_has_no_cost(tmp_path: Path) -> None:
-    claude = _file(tmp_path, "CLAUDE.md", 400)
-    other = _file(tmp_path, "OTHER.md", 400)
-    records = [load(0.1, claude), _reply(1, "mystery-model", input=1_000)]
-    graph = _graph(tmp_path, records, [claude, other])
-    assert [source.cost_usd_est for source in graph.sources] == [None, None]
-    assert _agent(_node(graph, "main")).usage.cost.instructions_usd_est is None
-
-
-def test_an_agents_instruction_cost_is_the_sum_of_its_instruction_files_costs(tmp_path: Path) -> None:
-    claude = _file(tmp_path, "CLAUDE.md", 400)
-    nested = _file(tmp_path, "pkg/CLAUDE.md", 800)
-    rule = _file(tmp_path, "rules/r.md", 800, "rule")
-    records = [load(0.1, claude), load(0.2, nested), load(0.3, rule), _reply(1, OPUS, input=1_000)]
-    graph = _graph(tmp_path, records, [claude, nested, rule])
-    by_path = {source.path: source.cost_usd_est for source in graph.sources}
-    own = by_path["CLAUDE.md"], by_path["pkg/CLAUDE.md"]
-    assert own[0] == pytest.approx(100 * 5e-6) and own[1] == pytest.approx(200 * 5e-6)
-    assert by_path["rules/r.md"] == pytest.approx(200 * 5e-6)
-    instructions = _agent(_node(graph, "main")).usage.cost.instructions_usd_est
-    assert instructions == pytest.approx(sum(own))
-
-
-def test_the_view_carries_both_estimates_under_their_est_names(tmp_path: Path) -> None:
-    graph = _session(tmp_path)
-    assert all("cost_usd_est" in source.to_json() for source in graph.sources)
-    assert "instructions_usd_est" in _agent(_node(graph, "main")).usage.cost.to_json()

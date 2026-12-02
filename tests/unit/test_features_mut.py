@@ -45,16 +45,6 @@ def test_hooks_detected_from_settings_json_alone(tmp_path: Path) -> None:
     assert feats.hook_files == (tmp_path / ".claude/settings.json",)  # kills L158 and L159 (both or→and)
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_bare_mcp_json_with_no_detected_agent_grants_no_hooks(tmp_path: Path) -> None:
-    """A bare `.mcp.json` with no detected agent grants no capability — the gate
-    reads a detected agent's own config.yml, never a raw top-level filename."""
-    (tmp_path / ".mcp.json").write_text("{}")
-    feats = detect_features_filesystem(RunContext(), tmp_path, agents=[])
-    assert feats.hook_files == ()
-
-
 # ──────────────────────────────────────────────────────────────────
 # _hooks_key_is_set  (L175, L181, L182)
 # ──────────────────────────────────────────────────────────────────

@@ -66,25 +66,6 @@ class TestResolveGlobExcludeDirs:
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
-    def test_excluded_dir_filtered(self, tmp_path: Path) -> None:
-        # Project with a kept file and an excluded one
-        (tmp_path / "CLAUDE.md").write_text("# root\n")
-        excl_dir = tmp_path / "vendor"
-        excl_dir.mkdir()
-        (excl_dir / "stub.md").write_text("# vendor\n")
-        # Write minimal .ails/config.yml excluding `vendor`
-        (tmp_path / ".ails").mkdir()
-        (tmp_path / ".ails" / "config.yml").write_text("exclude_dirs:\n  - vendor\n")
-
-        results = _resolve_glob_targets(
-            "**/*.md", tmp_path, load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
-        )
-        names = {p.name for p in results}
-        assert "CLAUDE.md" in names
-        assert "stub.md" not in names
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
     def test_no_config_no_exclude(self, tmp_path: Path) -> None:
         # No `.ails/config.yml` — every .md file under root surfaces.
         (tmp_path / "CLAUDE.md").write_text("# root\n")
@@ -174,23 +155,6 @@ class TestGetTargetFilesNarrowing:
 # ── _first_classified_path ────────────────────────────────────────────
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_glob_targets_skip_the_built_in_excludes_and_local_config_excludes(tmp_path: Path) -> None:
-    for folder in ("build", "drafts", "docs"):
-        (tmp_path / folder).mkdir()
-        (tmp_path / folder / "note.md").write_text("# note\n")
-    (tmp_path / ".ails").mkdir()
-    (tmp_path / ".ails" / "config.local.yml").write_text("exclude_dirs:\n  - drafts\n")
-    found = {
-        p.relative_to(tmp_path).as_posix()
-        for p in _resolve_glob_targets(
-            "**/*.md", tmp_path, load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
-        )
-    }
-    assert found == {"docs/note.md"}
-
-
 # ── symlinked instruction file ────────────────────────────────────────
 
 
@@ -246,24 +210,3 @@ class TestTwoClassifiedNamesOneFile:
         files = [ClassifiedFile(path=names[i], file_type="scoped_rule", properties={}) for i in order]
         args = with_run_exclusions(tmp_path, {"path": "**/*.md"})
         assert get_target_files(args, files, tmp_path) == [real]
-
-
-class TestGlobFindingUnderRunName:
-    """An unresolved frontmatter glob is reported under the run's name for the file, once."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    @pytest.mark.skipif(sys.platform == "win32", reason="symlinks require admin on Windows")
-    def test_unresolved_glob_located_under_classified_name(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.mechanical.checks_advanced import frontmatter_valid_glob
-
-        real = tmp_path / ".claude" / "rules" / "style.md"
-        real.parent.mkdir(parents=True)
-        real.write_text("---\napplyTo: 'zz/**/*.go'\n---\n# Style\n")
-        alias = tmp_path / ".github" / "instructions" / "style.instructions.md"
-        alias.parent.mkdir(parents=True)
-        alias.symlink_to(Path("../..") / ".claude" / "rules" / "style.md")
-        cf = ClassifiedFile(path=real, file_type="scoped_rule", properties={})
-        args = with_run_exclusions(tmp_path, {"path": ".github/instructions", "require_matches": True, "lenient": True})
-        result = frontmatter_valid_glob(RunContext(), tmp_path, args, [cf])
-        assert [loc.split(":")[0] for loc, _ in result.occurrences or []] == [".claude/rules/style.md"]

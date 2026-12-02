@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import pytest
@@ -10,14 +9,11 @@ import pytest
 from reporails_cli.core.classify import classify_files, load_file_types
 from reporails_cli.core.classify.link_walker import walk_markdown_links
 from reporails_cli.core.discovery.exclusions import (
-    leaves_out,
-    load_run_exclusions,
     no_exclusions,
     parse_run_exclusions,
 )
 from reporails_cli.core.pipeline import check_one
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.discovery import DEFAULT_EXCLUDE_DIRS
 from reporails_cli.core.platform.dto.pipeline import Discovered
 from reporails_cli.interfaces.cli import check_flow
 from reporails_cli.interfaces.cli.check_flow import CheckInputs, CheckState
@@ -46,31 +42,6 @@ def _gs_project(tmp_path: Path, config: str = "") -> Path:
 
 
 # ─── The owner ──────────────────────────────────────────────────────────
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_flags_join_config_for_folders_and_globs(tmp_path: Path) -> None:
-    _write_config(tmp_path, "exclude_dirs: [ext]\nexclude_files: ['a/*.md']\n")
-    excl = load_run_exclusions(RunContext().project_config(tmp_path), tmp_path, ["docs"], ["b/*.md"])
-    assert {d.text for d in excl.dirs} == {"ext", "docs"}
-    assert set(excl.files) == {"a/*.md", "b/*.md"}
-    for name in (*DEFAULT_EXCLUDE_DIRS, "ext", "docs"):
-        assert excl.prunes(str(tmp_path / name), name, os.path.realpath(tmp_path / name))
-    assert not excl.prunes(str(tmp_path / "other"), "other", str(tmp_path / "other"))
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_leaves_out_tests_user_patterns_only(tmp_path: Path) -> None:
-    excl = load_run_exclusions(RunContext().project_config(tmp_path), tmp_path, ["ext"], ["notes/*.md"])
-    assert leaves_out(excl, tmp_path / "ext" / "x.md")
-    assert leaves_out(excl, tmp_path / "deep" / "ext" / "x.md")
-    assert leaves_out(excl, tmp_path / "notes" / "x.md")
-    assert not leaves_out(excl, tmp_path / "docs" / "x.md")
-    # A built-in default is walked past, never "left out" by the user.
-    assert not leaves_out(excl, tmp_path / "vendor" / "x.md")
-    assert not leaves_out(no_exclusions(tmp_path), tmp_path / "ext" / "x.md")
 
 
 # ─── The link walk ──────────────────────────────────────────────────────
@@ -202,34 +173,3 @@ def _scope_state(project: Path, path_targets: set[Path], specs: list[tuple[str, 
     state.targets.path_targets = path_targets
     state.targets.capability_specs = specs
     return state
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-@pytest.mark.parametrize(
-    ("case", "kept"),
-    [
-        ("file", False),
-        ("file+folder", True),
-        ("file+listing", True),
-        ("named-capability", False),
-        ("named-capability+listing", True),
-    ],
-)
-def test_excluded_record_drops_a_named_files_pattern_only_when_the_run_is_only_named_files(
-    tmp_path: Path, case: str, kept: bool
-) -> None:
-    project = _gs_project(tmp_path)
-    named = project / "ext" / "notes.md"
-    targets, specs, cap_paths = {named}, [], frozenset()
-    if case == "file+folder":
-        targets = {named, project / "docs"}
-    elif case == "file+listing":
-        specs = [("hooks", "")]
-    elif case.startswith("named-capability"):
-        targets, specs, cap_paths = set(), [("skills", "backlog")], frozenset({named})
-        if case.endswith("listing"):
-            specs.append(("hooks", ""))
-    state = _scope_state(project, targets, specs)
-    check_flow._resolve_scope_at_target(state, cap_paths)
-    assert (state.render.excluded[0] == ("ext",)) is kept

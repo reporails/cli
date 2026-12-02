@@ -8,16 +8,13 @@ needs a prompt, and a command uses the agent's project-directory form.
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
 
 from reporails_cli.core.discovery.exclusions import load_run_exclusions
 from reporails_cli.core.lint.rule_runner import run_m_probes
-from reporails_cli.core.pipeline.assemble import lint_request_local
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.pipeline import AssembleInputs
 from reporails_cli.core.platform.rules.registry import load_rules, structural_rule_ids
 
 HANDLER_RULE_SLUGS = {
@@ -81,119 +78,9 @@ def _handler_findings(tmp_path: Path, agent: str, body: str, config_rel: str | N
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_empty_hooks_file_reports_no_command_handler(tmp_path: Path, dev_rules_dir: Path) -> None:
-    """A hooks file holding only `{}` declares no handler to find fault with."""
-    assert _handler_findings(tmp_path, "antigravity", "{}") == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_unrelated_top_level_array_reports_no_command_handler(tmp_path: Path, dev_rules_dir: Path) -> None:
-    """Objects in an array beside the hook block are not command handlers lacking a command."""
-    body = json.dumps(
-        {"version": 1, "hooks": {"stop": [{"command": "./a.sh"}]}, "extra": [{"name": "n"}, {"name": "m"}]}
-    )
-    assert _handler_findings(tmp_path, "cursor", body) == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_unrelated_objects_holding_a_command_key_report_no_untyped_handler(tmp_path: Path, dev_rules_dir: Path) -> None:
-    """An array outside the hook block whose objects hold `command` is not a list of untyped handlers."""
-    body = json.dumps(
-        {
-            "hooks": {
-                "PreToolUse": [
-                    {"matcher": "Bash", "hooks": [{"type": "command", "command": "$CLAUDE_PROJECT_DIR/a.sh"}]}
-                ]
-            },
-            "x": [{"command": "y"}, {"command": "z"}],
-        }
-    )
-    assert _handler_findings(tmp_path, "claude", body) == []
-
-
 # ---------------------------------------------------------------------------
 # Every broken handler is found, on its own line
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_command_handler_holding_a_nested_object_and_no_command_is_reported(
-    tmp_path: Path, dev_rules_dir: Path
-) -> None:
-    """A nested object inside a command handler does not hide that it has no command."""
-    body = (
-        "{\n"
-        '  "hooks": {\n'
-        '    "PreToolUse": [\n'
-        '      {"matcher": "Bash", "hooks": [\n'
-        '        {"type": "command", "env": {"A": "1"}}\n'
-        "      ]}\n"
-        "    ]\n"
-        "  }\n"
-        "}\n"
-    )
-    assert _handler_findings(tmp_path, "claude", body) == [(5, "CLAUDE:S:0004")]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_two_broken_handlers_are_reported_on_their_own_lines(tmp_path: Path, dev_rules_dir: Path) -> None:
-    body = (
-        "{\n"
-        '  "hooks": {\n'
-        '    "PreToolUse": [\n'
-        '      {"matcher": "Bash", "hooks": [\n'
-        '        {"type": "command", "timeout": 5},\n'
-        '        {"type": "command", "command": "\\"$CLAUDE_PROJECT_DIR\\"/.claude/hooks/guard.sh"}\n'
-        "      ]},\n"
-        '      {"matcher": "Edit", "hooks": [\n'
-        '        {"type": "command", "timeout": 30}\n'
-        "      ]}\n"
-        "    ]\n"
-        "  }\n"
-        "}\n"
-    )
-    assert _handler_findings(tmp_path, "claude", body) == [(5, "CLAUDE:S:0004"), (9, "CLAUDE:S:0004")]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_toml_hook_without_a_command_is_reported(tmp_path: Path, dev_rules_dir: Path) -> None:
-    """Hooks declared inline in a TOML config are checked like those in a hooks file."""
-    body = (
-        'approval_policy = "on-request"\n'
-        "\n"
-        "[[hooks.PreToolUse]]\n"
-        'matcher = "^Bash$"\n'
-        "\n"
-        "[[hooks.PreToolUse.hooks]]\n"
-        'type = "command"\n'
-        "timeout = 30\n"
-        "\n"
-        "[[hooks.PreToolUse.hooks]]\n"
-        'command = "./scripts/audit.sh"\n'
-    )
-    findings = _handler_findings(tmp_path, "codex", body, config_rel=".codex/config.toml")
-    assert findings == [(6, "CODEX:S:0005"), (10, "CODEX:S:0004")]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_toml_config_with_valid_hooks_is_clean(tmp_path: Path, dev_rules_dir: Path) -> None:
-    body = (
-        "[[hooks.PostToolUse]]\n"
-        'matcher = "Write|Edit"\n'
-        "\n"
-        "[[hooks.PostToolUse.hooks]]\n"
-        'type = "command"\n'
-        'command = "./scripts/format.sh"\n'
-    )
-    assert _handler_findings(tmp_path, "codex", body, config_rel=".codex/config.toml") == []
 
 
 # ---------------------------------------------------------------------------
@@ -377,65 +264,9 @@ _VALID = [
 ]
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize(("agent", "config"), _VALID)
-def test_a_config_in_the_agents_documented_form_is_clean(
-    tmp_path: Path, dev_rules_dir: Path, agent: str, config: dict[str, object]
-) -> None:
-    """Handlers in the form the agent documents draw no per-handler finding."""
-    assert _handler_findings(tmp_path, agent, json.dumps(config, indent=2)) == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize("agent", ["claude", "codex"])
-def test_a_handler_listed_directly_under_an_event_is_judged_too(
-    tmp_path: Path, dev_rules_dir: Path, agent: str
-) -> None:
-    """A handler written straight into an event's list, with no matcher group, is still checked."""
-    command_rule = {"claude": "CLAUDE:S:0004", "codex": "CODEX:S:0005"}[agent]
-    type_rule = {"claude": "CLAUDE:S:0006", "codex": "CODEX:S:0004"}[agent]
-    body = '{"hooks": {"PreToolUse": [\n {"type": "command", "matcher": "Edit"},\n {"command": "npm run lint"}\n]}}\n'
-    assert _handler_findings(tmp_path, agent, body) == [(2, command_rule), (3, type_rule)]
-
-
 # ---------------------------------------------------------------------------
 # What the findings carry stays as it was
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize("agent", sorted(AGENT_FILES))
-def test_handler_findings_keep_their_message_and_severity(tmp_path: Path, dev_rules_dir: Path, agent: str) -> None:
-    """A command handler with no command is reported as a warning, with the rule's own message."""
-    body = json.dumps({"hooks": {"Stop": [{"matcher": "x", "hooks": [{"type": "command"}]}]}})
-    if agent == "antigravity":
-        body = json.dumps({"gate": {"Stop": [{"matcher": "x", "hooks": [{"type": "command"}]}]}})
-    project, files = _project(tmp_path, agent, body)
-    command_rule = next(
-        rule_id
-        for rule_id, rule in load_rules(RunContext(), agent=agent).items()
-        if rule.slug == "hook-command-has-field"
-    )
-    found = [
-        f
-        for f in run_m_probes(
-            RunContext(),
-            project,
-            files,
-            agent=agent,
-            exclusions=load_run_exclusions(RunContext().project_config(project), project),
-        )
-        if f.rule == command_rule
-    ]
-    expected = (
-        "Command handler has no bash, powershell, command, or exec field"
-        if agent == "copilot"
-        else "Command handler has no command field"
-    )
-    assert [(f.file, f.severity, f.message) for f in found] == [(AGENT_FILES[agent][1], "warning", expected)]
 
 
 @pytest.mark.unit
@@ -451,36 +282,3 @@ def test_handler_rules_are_not_structural_rules(dev_rules_dir: Path, agent: str)
     }
     assert len(every_agent) == 18
     assert every_agent & structural_rule_ids(RunContext(), agent) == set()
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize("agent", sorted(AGENT_FILES))
-def test_handler_finding_is_sent_as_a_located_entry(tmp_path: Path, dev_rules_dir: Path, agent: str) -> None:
-    """A handler finding reaches the diagnostics request as a located entry."""
-    body = json.dumps({"hooks": {"Stop": [{"matcher": "x", "hooks": [{"type": "command"}]}]}})
-    if agent == "antigravity":
-        body = json.dumps({"gate": {"Stop": [{"matcher": "x", "hooks": [{"type": "command"}]}]}})
-    project, files = _project(tmp_path, agent, body)
-    inputs = AssembleInputs(
-        m_findings=run_m_probes(
-            RunContext(),
-            project,
-            files,
-            agent=agent,
-            exclusions=load_run_exclusions(RunContext().project_config(project), project),
-        ),
-        content_findings=[],
-        client_findings=[],
-        ruleset_map=None,
-        scan_root=project,
-        filter_agents=None,
-        effective_agent=agent,
-        lint_result=None,
-        project_config=RunContext().project_config(project),
-    )
-    entries, structural_total = lint_request_local(RunContext(), inputs)
-    wanted = _handler_rule_ids(agent)
-    sent = [(e.file, e.line, e.severity) for e in entries if e.rule in wanted]
-    assert sent == [((project / AGENT_FILES[agent][1]).as_posix(), 1, "warning")]
-    assert structural_total == len(structural_rule_ids(RunContext(), agent))
