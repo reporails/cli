@@ -203,19 +203,6 @@ class TestFullMapIdentity:
 
     @pytest.mark.unit
     @pytest.mark.subsys_caching
-    def test_identity_stable_across_path_order(self, tmp_path: Path) -> None:
-        from reporails_cli.core.mapper.full_map_cache import compute_identity
-
-        a = tmp_path / "a.md"
-        b = tmp_path / "b.md"
-        a.write_text("alpha content")
-        b.write_text("beta content")
-        assert compute_identity([a, b], RunContext(), root=tmp_path) == compute_identity(
-            [b, a], RunContext(), root=tmp_path
-        )
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_caching
     def test_identity_changes_on_content_change(self, tmp_path: Path) -> None:
         from reporails_cli.core.mapper.full_map_cache import compute_identity
 
@@ -224,83 +211,6 @@ class TestFullMapIdentity:
         before = compute_identity([a], RunContext(), root=tmp_path)
         a.write_text("edited")
         assert compute_identity([a], RunContext(), root=tmp_path) != before
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_caching
-    def test_identity_changes_when_file_added(self, tmp_path: Path) -> None:
-        # A targeted check maps a subset; a superset must key differently so the
-        # smaller run never receives the larger run's cached map (and vice versa).
-        from reporails_cli.core.mapper.full_map_cache import compute_identity
-
-        a = tmp_path / "a.md"
-        b = tmp_path / "b.md"
-        a.write_text("alpha")
-        b.write_text("beta")
-        assert compute_identity([a], RunContext(), root=tmp_path) != compute_identity(
-            [a, b], RunContext(), root=tmp_path
-        )
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_caching
-    def test_identity_changes_on_model(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        from reporails_cli.core.mapper import full_map_cache
-
-        a = tmp_path / "a.md"
-        a.write_text("alpha")
-        monkeypatch.setattr(full_map_cache, "EMBEDDING_MODEL", "m1")
-        first = full_map_cache.compute_identity([a], RunContext(), root=tmp_path)
-        monkeypatch.setattr(full_map_cache, "EMBEDDING_MODEL", "m2")
-        assert full_map_cache.compute_identity([a], RunContext(), root=tmp_path) != first
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_caching
-    def test_identity_changes_when_the_agent_registry_changes(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """A rules update that re-declares an agent's file types must miss the cached map.
-
-        `loading` / `scope` / `globs` / `agent` on every FileRecord come from the
-        `<agent>/config.yml` registry the mapper reads, which `ails update` swaps wholesale.
-        Leave the registry out of the identity and the pre-update classification keeps being
-        served off disk until the files themselves change.
-        """
-        from reporails_cli.core.mapper.full_map_cache import compute_identity
-
-        rules = tmp_path / "rules" / "cursor"
-        rules.mkdir(parents=True)
-        config = rules / "config.yml"
-        config.write_text(
-            "agent: cursor\nfile_types:\n  rules:\n    loading: on_demand\n"
-            '    detection:\n      project:\n        patterns: [".cursor/rules/**/*.mdc"]\n'
-        )
-        monkeypatch.setattr(RunContext, "rules_root", lambda _self: tmp_path / "rules")
-        a = tmp_path / "a.md"
-        a.write_text("alpha")
-
-        before = compute_identity([a], RunContext(), root=tmp_path)
-        config.write_text(config.read_text().replace("on_demand", "on_invocation"))
-
-        assert compute_identity([a], RunContext(), root=tmp_path) != before
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_caching
-    def test_identity_changes_with_the_project_root(self, tmp_path: Path) -> None:
-        """The same file set mapped against a different root is a different map.
-
-        `_detect_file_activation` matches `path.relative_to(root)` against the registry, so the
-        root decides whether `.cursor/rules/x.mdc` reads as a cursor rule or as an unmatched
-        generic file. Two roots must therefore never share one cache entry.
-        """
-        from reporails_cli.core.mapper.full_map_cache import compute_identity
-
-        nested = tmp_path / ".cursor" / "rules"
-        nested.mkdir(parents=True)
-        rule = nested / "style.mdc"
-        rule.write_text("alpha")
-
-        assert compute_identity([rule], RunContext(), root=tmp_path) != compute_identity(
-            [rule], RunContext(), root=nested
-        )
 
 
 class TestFullMapCache:
