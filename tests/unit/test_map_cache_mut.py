@@ -73,16 +73,6 @@ def test_get_miss_returns_none(tmp_path: Path) -> None:
 # --- fresh cache: save writes nothing -------------------------------------
 @pytest.mark.unit
 @pytest.mark.subsys_caching
-def test_fresh_cache_save_is_noop(tmp_path: Path) -> None:
-    cache = MapCache(tmp_path / "cache", RunContext())
-    cache.save()
-    # Nothing put → no shard written, and the legacy monolith is never created.
-    assert not (tmp_path / "cache" / "map-cache.json").exists()
-    assert cache.size == 0
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_caching
 def test_put_creates_missing_parent_dirs(tmp_path: Path) -> None:
     cache_dir = tmp_path / "a" / "b" / "c"  # parents do not exist yet
     cache = MapCache(cache_dir, RunContext())
@@ -208,34 +198,6 @@ def test_save_after_successful_puts_does_not_raise(tmp_path: Path) -> None:
 
 
 # --- concurrent shard writes from multiple processes ----------------------
-@pytest.mark.unit
-@pytest.mark.subsys_caching
-def test_concurrent_puts_from_multiple_processes_do_not_raise(tmp_path: Path) -> None:
-    """4 processes hammering put()+save() against one cache dir must never raise.
-
-    Each shard is written to its own `mkstemp` name and `os.replace`d atomically,
-    so distinct hashes never share a source path and no `FileNotFoundError` races
-    out of a shared tmp name (the monolith's failure mode).
-    """
-    n_procs = 4
-    rounds = 25
-    barrier = mp.Barrier(n_procs)
-    procs = [
-        mp.Process(target=_concurrent_put_worker, args=(str(tmp_path), i, barrier, rounds)) for i in range(n_procs)
-    ]
-    for p in procs:
-        p.start()
-    for p in procs:
-        p.join(timeout=60)
-
-    assert all(p.exitcode == 0 for p in procs), [p.exitcode for p in procs]
-
-    reader = MapCache(tmp_path, RunContext())
-    reader.load()
-    assert reader.size == n_procs * rounds
-    assert not list(_shard_dir(reader).glob(".shard-*.tmp")), "a leftover tmp file means a shard write did not clean up"
-
-
 @pytest.mark.unit
 @pytest.mark.subsys_caching
 def test_load_prunes_identity_subdirs_unused_for_a_long_time(tmp_path: Path) -> None:

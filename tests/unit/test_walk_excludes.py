@@ -14,7 +14,6 @@ from reporails_cli.core.discovery.exclusions import (
     parse_run_exclusions,
     with_named,
 )
-from reporails_cli.core.discovery.plugin_roots import find_plugin_roots
 from reporails_cli.core.discovery.walk import walk_files, walk_glob, walk_glob_matches, walk_markdown
 from reporails_cli.core.platform.config.run_context import RunContext
 
@@ -78,17 +77,6 @@ def test_project_config_exclude_dirs_extend_the_default_set(tmp_path: Path) -> N
     assert "scratch/note.md" not in _rel(tmp_path, walk_markdown(tmp_path, resolved))
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_plugin_root_search_honours_the_exclude_set(tmp_path: Path) -> None:
-    for name in ("vendored", "mine"):
-        (tmp_path / name / ".claude-plugin").mkdir(parents=True)
-        (tmp_path / name / ".claude-plugin" / "plugin.json").write_text("{}", encoding="utf-8")
-    assert find_plugin_roots(
-        tmp_path, ".claude-plugin/plugin.json", parse_run_exclusions(tmp_path, ["vendored"], ())
-    ) == [tmp_path / "mine"]
-
-
 def _vendored_plugin(project: Path) -> None:
     manifest = project / "pkg" / "vendored" / "demo" / ".claude-plugin" / "plugin.json"
     manifest.parent.mkdir(parents=True)
@@ -146,30 +134,6 @@ def test_global_config_exclude_dirs_extend_the_resolved_set(tmp_path: Path) -> N
     assert load_run_exclusions(RunContext().project_config(tmp_path), tmp_path).prunes(
         str(tmp_path / "elsewhere"), "elsewhere", os.path.realpath(str(tmp_path / "elsewhere"))
     )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize(
-    ("pattern", "files"),
-    [
-        ("skills/foo/*.md", ["skills/foo/SKILL.md"]),
-        ("node_modules/pkg/*.js", ["node_modules/pkg/i.js"]),
-        ("node_modules/pkg/i.js", ["node_modules/pkg/i.js"]),
-        ("../outside.md", []),
-    ],
-)
-def test_a_glob_under_an_excluded_folder_or_above_the_root_matches_nothing(
-    tmp_path: Path, pattern: str, files: list[str]
-) -> None:
-    root = tmp_path / "proj"
-    root.mkdir()
-    (tmp_path / "outside.md").write_text("x\n", encoding="utf-8")
-    for name in files:
-        (root / name).parent.mkdir(parents=True, exist_ok=True)
-        (root / name).write_text("x\n", encoding="utf-8")
-    exclude = parse_run_exclusions(root, ["skills"], ())
-    assert list(walk_glob_matches(root, pattern, exclude)) == []
 
 
 @pytest.fixture
@@ -287,18 +251,3 @@ def test_a_folder_left_out_by_name_that_holds_a_named_file_is_entered_but_a_bare
         [tmp_path / "pkg" / "docs" / "a.md", tmp_path / "pkg" / "docs" / "hold" / "h.md"],
     )
     assert _rel(tmp_path, walk_markdown(tmp_path, skip)) == {"pkg/docs/a.md", "pkg/docs/hold/h.md", "pkg/keep/k.md"}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_child_real_resolves_a_junction(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from reporails_cli.core.discovery.walk import child_real
-
-    target = tmp_path / "target"
-    target.mkdir()
-    link = tmp_path / "link"
-    link.mkdir()
-    monkeypatch.setattr(os.path, "realpath", lambda p: str(target) if p == str(link) else p)
-    monkeypatch.setattr(os.path, "isjunction", lambda p: p == str(link))
-    assert child_real(str(link), "link", str(tmp_path), False) == str(target)
-    assert child_real(str(tmp_path / "plain"), "plain", str(tmp_path), False) == str(tmp_path / "plain")

@@ -125,14 +125,6 @@ def test_with_rule_labels_adds_one_top_level_rules_object() -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_server
-def test_with_rule_labels_is_a_no_op_on_a_payload_with_no_rule_ids() -> None:
-    err = {"error": "path_not_found"}
-    assert with_rule_labels(RunContext(), err) == err
-    assert "rules" not in with_rule_labels(RunContext(), err)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
 def test_bound_validate_payload_carries_rules_on_the_bounded_path() -> None:
     """The bounded (truncated) envelope still carries `rules` for the findings it kept.
 

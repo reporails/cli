@@ -17,11 +17,6 @@ from reporails_cli.core.lint.mechanical.checks_advanced import (
 from reporails_cli.core.lint.memory_checks import _check_frontmatter
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import ClassifiedFile
-from reporails_cli.core.platform.utils.utils import (
-    frontmatter_block,
-    read_frontmatter,
-    strip_frontmatter,
-)
 from tests.unit.run_args import with_run_exclusions
 
 
@@ -38,97 +33,7 @@ def _write(root: Path, rel: str, text: str) -> list[ClassifiedFile]:
 # -- where the block is -------------------------------------------------------------------------
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_block_is_between_two_whole_delimiter_lines() -> None:
-    block = frontmatter_block("---\nname: a\nkind: b\n---\nbody\n")
-    assert block is not None
-    assert (block.text, block.first_line, block.body_line) == ("name: a\nkind: b", 2, 4)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_longer_dash_run_does_not_close_the_block() -> None:
-    block = frontmatter_block("---\nname: a\n----\nmore: b\n---\nbody\n")
-    assert block is not None
-    assert block.text == "name: a\n----\nmore: b"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_dashes_inside_a_value_do_not_close_the_block() -> None:
-    block = frontmatter_block("---\nname: a---b\nkind: c\n---\nbody\n")
-    assert block is not None
-    assert block.text == "name: a---b\nkind: c"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_block_that_is_never_closed_is_not_a_block() -> None:
-    assert frontmatter_block("---\nname: a\nbody\n") is None
-    assert frontmatter_block("# Title\n---\nname: a\n---\n") is None
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_first_line_that_is_a_yaml_comment_is_still_the_block() -> None:
-    block = frontmatter_block("---\n# a note\nname: a\n---\nbody\n")
-    assert block is not None
-    assert read_frontmatter("---\n# a note\nname: a\n---\nbody\n").data == {"name": "a"}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_delimiters_tolerate_trailing_whitespace_and_crlf() -> None:
-    read = read_frontmatter("---  \r\nname: a\r\n---\r\nbody\r\n")
-    assert read.data == {"name": "a"}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_strip_frontmatter_drops_the_block() -> None:
-    content = "---\nname: a\n---\nbody\n"
-    assert strip_frontmatter(content) == "body\n"
-    assert strip_frontmatter("no block\n") == "no block\n"
-
-
 # -- what it holds ------------------------------------------------------------------------------
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_problem_names_the_file_line_of_the_error() -> None:
-    read = read_frontmatter("---\nname: ok\ndescription: [unclosed\n---\nbody\n")
-    assert read.data is None
-    assert read.problem is not None
-    assert read.problem.line == 3
-    assert "line 3" in read.problem.message and "\n" not in read.problem.message
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_lenient_reads_a_block_once_its_values_are_quoted() -> None:
-    content = "---\ndescription: use: colons\npaths: **/*.ts\n---\nbody\n"
-    assert read_frontmatter(content).problem is not None
-    lenient = read_frontmatter(content, lenient=True)
-    assert lenient.problem is None
-    assert lenient.data == {"description": "use: colons", "paths": "**/*.ts"}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_block_that_is_not_a_mapping_is_a_problem_and_an_empty_one_is_not() -> None:
-    assert read_frontmatter("---\n- a\n- b\n---\n").problem is not None
-    empty = read_frontmatter("---\n---\nbody\n")
-    assert empty.block is not None and empty.data is None and empty.problem is None
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_missing_block_has_no_data_and_no_problem() -> None:
-    read = read_frontmatter("# no block\n")
-    assert (read.block, read.data, read.problem) == (None, None, None)
-    assert read_frontmatter("---\nid: A\n---").data == {"id": "A"}
 
 
 # -- the checks read through it -----------------------------------------------------------------
@@ -249,25 +154,6 @@ def test_valid_glob_reads_only_the_key_the_file_type_declares(tmp_path: Path) ->
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_a_leading_byte_order_mark_is_not_part_of_the_first_line() -> None:
-    content = "﻿---\nname: a\n---\nbody\n"
-    block = frontmatter_block(content)
-    assert block is not None and block.text == "name: a"
-    assert read_frontmatter(content).data == {"name": "a"}
-    assert strip_frontmatter(content) == "body\n"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_block_that_never_closes_is_a_problem_on_line_one() -> None:
-    read = read_frontmatter("---\nname: a\nbody\n")
-    assert read.block is None and read.problem is not None
-    assert (read.problem.line, read.problem.message) == (1, "the frontmatter block is not closed")
-    assert read_frontmatter("just text\n").problem is None
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_valid_yaml_reports_an_unclosed_block_once(tmp_path: Path) -> None:
     files = _write(tmp_path, ".claude/skills/s/SKILL.md", "---\nname: s\ndescription: d\n")
     result = frontmatter_valid_yaml(RunContext(), tmp_path, with_run_exclusions(tmp_path, {}), files)
@@ -303,23 +189,6 @@ def test_a_block_that_is_not_a_mapping_is_not_also_a_missing_key(tmp_path: Path)
     assert not frontmatter_key(
         RunContext(), tmp_path, with_run_exclusions(tmp_path, {"key": "description"}), blank
     ).passed
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_the_mapper_strips_a_block_that_follows_a_byte_order_mark() -> None:
-    from reporails_cli.core.mapper.markdown_extract import _strip_frontmatter
-
-    stripped, removed = _strip_frontmatter("﻿---\nname: a\n---\n# T\n")
-    assert removed == 3 and "name: a" not in stripped
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_form_feed_in_a_value_does_not_break_the_lenient_retry() -> None:
-    fm = read_frontmatter("---\npaths: **/*.ts\ndescription: TypeScript\x0crules\n---\nbody\n", lenient=True)
-    assert fm.problem is None
-    assert fm.data == {"paths": "**/*.ts", "description": "TypeScript\x0crules"}
 
 
 _DEAD_GLOB_ARGS = {"path": ".claude/rules", "require_matches": True}

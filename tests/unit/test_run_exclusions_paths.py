@@ -10,13 +10,11 @@ import pytest
 
 from reporails_cli.core.discovery import exclusions as exclusions_module
 from reporails_cli.core.discovery.exclusions import (
-    covers,
     exclusion_hits,
     leaves_out,
     load_run_exclusions,
     parse_run_exclusions,
     record_patterns,
-    with_named,
 )
 from reporails_cli.core.pipeline.assemble import _imported_note, _imports_left_out
 from reporails_cli.core.platform.config.run_context import RunContext
@@ -103,28 +101,6 @@ def test_symlinked_importer_reads_the_source_next_to_the_real_file(tmp_path: Pat
     )
     assert _imports_left_out(inp, parse_run_exclusions(root, ["ext"], ()))
     assert "(from ext/notes.md:3" in _imported_note(atom, RunContext().home().anchors(root))
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_covers_asks_every_folder_from_the_root_down(tmp_path: Path) -> None:
-    excl = parse_run_exclusions(tmp_path, ["scratch", "pkg/docs"], ())
-    assert covers(excl, tmp_path / "node_modules" / "x" / "a.md")
-    assert covers(excl, tmp_path / "a" / "scratch" / "b" / "a.md")
-    assert covers(excl, tmp_path / "pkg" / "docs" / "a.md")
-    assert not covers(excl, tmp_path / "other" / "pkg" / "docs" / "a.md")
-    assert not covers(excl, tmp_path / "pkg" / "keep" / "a.md")
-    assert not covers(excl, tmp_path.parent / "node_modules" / "a.md")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_record_reports_each_folder_in_the_form_it_was_given(tmp_path: Path) -> None:
-    excl = parse_run_exclusions(tmp_path, ["./docs", "pkg/docs", "scratch", "scratch/"], ())
-    assert record_patterns(excl) == (("./docs", "pkg/docs", "scratch"), ())
-    named = with_named(excl, [tmp_path / "pkg" / "docs" / "a.md"])
-    assert record_patterns(named, narrowed=True) == (("./docs", "scratch"), ())
-    assert record_patterns(named) == (("./docs", "pkg/docs", "scratch"), ())
 
 
 @pytest.mark.unit

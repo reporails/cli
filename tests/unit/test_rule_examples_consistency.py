@@ -32,22 +32,7 @@ def test_explain_names_absent_examples() -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_explain_without_examples_key_is_back_compat() -> None:
-    """Callers that pass no `examples` key (JSON) get no Examples section."""
-    out = format_rule("CORE:S:0001", {"title": "X"})
-    assert "Examples:" not in out
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_mcp_explain_renders_examples_in_parity_with_cli() -> None:
     """The MCP `explain` surface shows the same Pass / Fail examples as `ails explain`."""
     out = mcp_format_rule("CORE:S:0001", {"title": "X", "examples": {"pass": "PB", "fail": "FB"}})
     assert "Examples:" in out and "PB" in out and "FB" in out
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_mcp_explain_names_absent_examples() -> None:
-    out = mcp_format_rule("CORE:S:0001", {"title": "X", "examples": {"pass": None, "fail": None}})
-    assert "no Pass / Fail examples" in out

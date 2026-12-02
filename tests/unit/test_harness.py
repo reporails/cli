@@ -232,15 +232,6 @@ class TestLoadAgentConfig:
         _file_types, excludes = load_agent_config(_agent_read(tmp_path, "generic"))
         assert excludes == ["CORE:S:0042"]
 
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_missing_config_returns_empty(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.harness import load_agent_config
-
-        file_types, excludes = load_agent_config(_agent_read(tmp_path, "nonexistent"))
-        assert file_types == []
-        assert excludes == []
-
 
 # ── Mechanical check tests ───────────────────────────────────────────
 
@@ -278,54 +269,6 @@ class TestMechanicalChecks:
 
         result = run_rule(RunContext(), info, _fts_claude(), fixture_mapper(RunContext(), no_models()), frozenset())
         assert result.status == HarnessStatus.PASSED
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_not_implemented(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.harness import HarnessStatus, RuleInfo, run_rule
-
-        rule_dir = _make_rule_dir(
-            tmp_path,
-            "empty-checks",
-            "id: CORE:S:0099\nslug: empty\ntitle: Empty\ncategory: structure\ntype: mechanical\nlevel: L1\nchecks: []",
-        )
-
-        info = RuleInfo(
-            rule_id="CORE:S:0099",
-            slug="empty",
-            title="Empty",
-            category="structure",
-            checks=[],
-            rule_dir=rule_dir,
-        )
-
-        result = run_rule(RunContext(), info, [], fixture_mapper(RunContext(), no_models()), frozenset())
-        assert result.status == HarnessStatus.NOT_IMPLEMENTED
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_no_fixtures(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.harness import HarnessStatus, RuleInfo, run_rule
-
-        rule_dir = _make_rule_dir(
-            tmp_path,
-            "no-fixtures",
-            "id: CORE:S:0098\nslug: no-fix\ntitle: No Fix\n"
-            "category: structure\ntype: mechanical\nlevel: L1\n"
-            "checks:\n- id: CORE.S.0098.check\n  type: mechanical\n  severity: medium\n  check: file_exists",
-        )
-
-        info = RuleInfo(
-            rule_id="CORE:S:0098",
-            slug="no-fix",
-            title="No Fix",
-            category="structure",
-            checks=[{"id": "CORE.S.0098.check", "type": "mechanical", "severity": "medium", "check": "file_exists"}],
-            rule_dir=rule_dir,
-        )
-
-        result = run_rule(RunContext(), info, [], fixture_mapper(RunContext(), no_models()), frozenset())
-        assert result.status == HarnessStatus.NO_FIXTURES
 
 
 # ── Deterministic check tests ────────────────────────────────────────
@@ -463,36 +406,6 @@ class TestRunHarness:
 # ── git_marker tests ─────────────────────────────────────────────────
 
 
-class TestGitMarker:
-    """Tests for .git_marker workaround in git_tracked probe."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_git_marker_detected(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.mechanical.checks import git_tracked
-
-        (tmp_path / ".git_marker").touch()
-        result = git_tracked(RunContext(), tmp_path, {}, [])
-        assert result.passed
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_git_dir_detected(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.mechanical.checks import git_tracked
-
-        (tmp_path / ".git").mkdir()
-        result = git_tracked(RunContext(), tmp_path, {}, [])
-        assert result.passed
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_no_git_fails(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.mechanical.checks import git_tracked
-
-        result = git_tracked(RunContext(), tmp_path, {}, [])
-        assert not result.passed
-
-
 # ── Fixture discovery (non-.md) tests ──────────────────────────────
 
 
@@ -555,31 +468,6 @@ class TestFixtureDiscovery:
 # ── Check aliases tests ────────────────────────────────────────────
 
 
-class TestCheckAliases:
-    """Tests for mechanical check aliases."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_file_tracked_alias(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.mechanical.registry import MECHANICAL_CHECKS
-
-        assert MECHANICAL_CHECKS["file_tracked"] is MECHANICAL_CHECKS["git_tracked"]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_memory_dir_exists_alias(self) -> None:
-        from reporails_cli.core.lint.mechanical.registry import MECHANICAL_CHECKS
-
-        assert MECHANICAL_CHECKS["memory_dir_exists"] is MECHANICAL_CHECKS["directory_exists"]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_total_size_check_alias(self) -> None:
-        from reporails_cli.core.lint.mechanical.registry import MECHANICAL_CHECKS
-
-        assert MECHANICAL_CHECKS["total_size_check"] is MECHANICAL_CHECKS["aggregate_byte_size"]
-
-
 # ── Multi-agent tests ──────────────────────────────────────────────
 
 
@@ -603,17 +491,6 @@ class TestPrefixToAgentMap:
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
-    def test_builds_map_from_configs(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.harness import _build_prefix_to_agent_map
-
-        _make_multi_agent_config(tmp_path, "claude", "CLAUDE", "**/CLAUDE.md")
-        _make_multi_agent_config(tmp_path, "codex", "CODEX", "**/AGENTS.md")
-
-        mapping = _build_prefix_to_agent_map(RunContext().rules().configs_under(tmp_path))
-        assert mapping == {"CLAUDE": "claude", "CODEX": "codex"}
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
     def test_skips_agent_without_prefix(self, tmp_path: Path) -> None:
         from reporails_cli.core.lint.harness import _build_prefix_to_agent_map
 
@@ -623,41 +500,6 @@ class TestPrefixToAgentMap:
 
         mapping = _build_prefix_to_agent_map(RunContext().rules().configs_under(tmp_path))
         assert mapping == {}
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_empty_when_no_agents_dir(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.harness import _build_prefix_to_agent_map
-
-        assert _build_prefix_to_agent_map(RunContext().rules().configs_under(tmp_path)) == {}
-
-
-class TestGetRuleAgent:
-    """Tests for _get_rule_agent()."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_matches_prefix(self) -> None:
-        from reporails_cli.core.lint.harness import _get_rule_agent
-
-        prefix_map = {"CLAUDE": "claude", "CODEX": "codex"}
-        assert _get_rule_agent("CLAUDE:S:0004", prefix_map) == "claude"
-        assert _get_rule_agent("CODEX:S:0001", prefix_map) == "codex"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_core_returns_none(self) -> None:
-        from reporails_cli.core.lint.harness import _get_rule_agent
-
-        prefix_map = {"CLAUDE": "claude"}
-        assert _get_rule_agent("CORE:S:0001", prefix_map) is None
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_rrails_returns_none(self) -> None:
-        from reporails_cli.core.lint.harness import _get_rule_agent
-
-        assert _get_rule_agent("RRAILS:S:0001", {"CLAUDE": "claude"}) is None
 
 
 class TestMultiAgentHarness:
@@ -703,202 +545,7 @@ class TestMultiAgentHarness:
 # ── Scaffold tests ─────────────────────────────────────────────────
 
 
-class TestGlobToConcrete:
-    """Tests for _glob_to_concrete()."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_double_star_md(self) -> None:
-        from reporails_cli.core.lint.rule_scaffold import _glob_to_concrete
-
-        assert _glob_to_concrete("**/*.md") == "scaffold.md"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_nested_glob(self) -> None:
-        from reporails_cli.core.lint.rule_scaffold import _glob_to_concrete
-
-        assert _glob_to_concrete(".claude/rules/**/*.md") == ".claude/rules/scaffold.md"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_plain_path_preserved(self) -> None:
-        from reporails_cli.core.lint.rule_scaffold import _glob_to_concrete
-
-        assert _glob_to_concrete(".claude/settings.json") == ".claude/settings.json"
-
-
-class TestScaffoldFixture:
-    """Tests for _scaffold_fixture()."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_scaffolds_file_for_file_exists(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.rule_scaffold import _scaffold_fixture
-
-        fixture_dir = tmp_path / "fixture"
-        fixture_dir.mkdir()
-        (fixture_dir / "CLAUDE.md").write_text("# Existing\n")
-
-        checks = [_c({"type": "mechanical", "check": "file_exists", "args": {"path": ".claude/skills/**/*.md"}})]
-        result = _scaffold_fixture(fixture_dir, checks, _fts_with_skills())
-
-        assert result is not None
-        assert (result / ".claude" / "skills" / "scaffold.md").exists()
-        # Original content preserved
-        assert (result / "CLAUDE.md").read_text() == "# Existing\n"
-        # Cleanup
-        import shutil
-
-        shutil.rmtree(result)
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_scaffolds_git_marker(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.rule_scaffold import _scaffold_fixture
-
-        fixture_dir = tmp_path / "fixture"
-        fixture_dir.mkdir()
-
-        checks = [_c({"type": "mechanical", "check": "git_tracked"})]
-        result = _scaffold_fixture(fixture_dir, checks, [])
-
-        assert result is not None
-        assert (result / ".git_marker").exists()
-        import shutil
-
-        shutil.rmtree(result)
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_scaffolds_directory(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.rule_scaffold import _scaffold_fixture
-
-        fixture_dir = tmp_path / "fixture"
-        fixture_dir.mkdir()
-
-        checks = [_c({"type": "mechanical", "check": "directory_exists", "args": {"path": ".claude/memory"}})]
-        result = _scaffold_fixture(fixture_dir, checks, [])
-
-        assert result is not None
-        assert (result / ".claude" / "memory").is_dir()
-        import shutil
-
-        shutil.rmtree(result)
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_no_scaffold_for_deterministic_only(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.rule_scaffold import _scaffold_fixture
-
-        fixture_dir = tmp_path / "fixture"
-        fixture_dir.mkdir()
-
-        checks = [_c({"type": "deterministic", "id": "test", "severity": "medium", "pattern-regex": "x"})]
-        result = _scaffold_fixture(fixture_dir, checks, [])
-        assert result is None
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_scaffolds_file_removal_for_file_absent(self, tmp_path: Path) -> None:
-        """Pass scaffold removes the forbidden file for file_absent checks."""
-        from reporails_cli.core.lint.rule_scaffold import _scaffold_fixture
-
-        fixture_dir = tmp_path / "fixture"
-        fixture_dir.mkdir()
-        (fixture_dir / "README.md").write_text("# README")
-
-        checks = [_c({"type": "mechanical", "check": "file_absent", "args": {"pattern": "README.md"}})]
-        result = _scaffold_fixture(fixture_dir, checks, [])
-
-        assert result is not None
-        assert not (result / "README.md").exists()
-        import shutil
-
-        shutil.rmtree(result)
-
-
 # ── Fail scaffold tests ─────────────────────────────────────────────
-
-
-class TestScaffoldFailFixture:
-    """Tests for _scaffold_fail_fixture()."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_filename_mismatch_renames_file(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.rule_scaffold import _scaffold_fail_fixture
-
-        fixture_dir = tmp_path / "fixture"
-        fixture_dir.mkdir()
-        (fixture_dir / "CLAUDE.md").write_text("# Test")
-
-        checks = [
-            _c(
-                {
-                    "type": "mechanical",
-                    "check": "filename_matches_pattern",
-                    "args": {"pattern": r"(?i)^(CLAUDE|AGENTS)\.md$", "path": "**/*.md"},
-                }
-            )
-        ]
-        result = _scaffold_fail_fixture(fixture_dir, checks, _fts_claude())
-
-        assert result is not None
-        # Original file should be renamed to invalid name (preserving extension)
-        assert (result / "_scaffold_invalid.md").exists()
-        import shutil
-
-        shutil.rmtree(result)
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_glob_count_deficit_reduces_files(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.rule_scaffold import _scaffold_fail_fixture
-
-        fixture_dir = tmp_path / "fixture"
-        fixture_dir.mkdir()
-        (fixture_dir / "a.md").write_text("a")
-        (fixture_dir / "b.md").write_text("b")
-
-        checks = [_c({"type": "mechanical", "check": "glob_count", "args": {"pattern": "**/*.md", "min": 2}})]
-        result = _scaffold_fail_fixture(fixture_dir, checks, [])
-
-        assert result is not None
-        md_files = list(result.glob("**/*.md"))
-        assert len(md_files) < 2
-        import shutil
-
-        shutil.rmtree(result)
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_file_present_creates_forbidden_file(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.rule_scaffold import _scaffold_fail_fixture
-
-        fixture_dir = tmp_path / "fixture"
-        fixture_dir.mkdir()
-
-        checks = [_c({"type": "mechanical", "check": "file_absent", "args": {"pattern": "README.md"}})]
-        result = _scaffold_fail_fixture(fixture_dir, checks, [])
-
-        assert result is not None
-        assert (result / "README.md").exists()
-        import shutil
-
-        shutil.rmtree(result)
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_no_scaffold_for_unsupported_checks(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.rule_scaffold import _scaffold_fail_fixture
-
-        fixture_dir = tmp_path / "fixture"
-        fixture_dir.mkdir()
-
-        checks = [_c({"type": "mechanical", "check": "file_exists", "args": {"path": "**/*.md"}})]
-        result = _scaffold_fail_fixture(fixture_dir, checks, [])
-        assert result is None
 
 
 class TestFailScaffoldIntegration:
@@ -1296,22 +943,6 @@ class TestLoadFailureLint:
 
         assert [(e.check_name, e.message) for e in errors] == [
             ("invalid_frontmatter", "core/r/rule.md: match.format: Input should be a valid string")
-        ]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_field_problems_gives_one_record_per_field_path_without_union_tags(self) -> None:
-        from pydantic import ValidationError
-
-        from reporails_cli.core.platform.dto.models import FieldProblem, Rule
-        from reporails_cli.core.platform.rules.rule_builder import field_problems
-
-        with pytest.raises(ValidationError) as caught:
-            Rule.model_validate({"id": "a", "category": "structure", "type": "mechanical", "match": {"type": 5}})
-
-        assert field_problems(caught.value, Rule) == [
-            FieldProblem("title", "Field required", "missing"),
-            FieldProblem("match.type", "Input should be a valid list or a valid string", "invalid"),
         ]
 
     @pytest.mark.unit

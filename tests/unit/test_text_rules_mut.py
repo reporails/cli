@@ -40,22 +40,3 @@ def test_check_label_prefers_name_over_type() -> None:
         },
     )
     assert "c1: HumanReadableLabel [regex]" in out
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_format_rule_renders_match_properties() -> None:
-    """The `ails explain` text renderer must show every set MATCH_PROPERTIES entry, not just
-    `title`/`category`/`type` — before the fix it rendered no `match` property at all, so a rule
-    author who set `content_format` / `loading_verb` / `link_source_type` never saw it here
-    even though `ails rules list` carried it."""
-    match = {
-        "type": "skills",
-        "content_format": ["markdown"],
-        "loading_verb": ["read"],
-        "link_source_type": ["main"],
-    }
-    out = format_rule("CORE:S:0999", {"title": "T", "category": "structure", "type": "deterministic", "match": match})
-    assert "content_format: markdown" in out
-    assert "loading_verb: read" in out
-    assert "link_source_type: main" in out

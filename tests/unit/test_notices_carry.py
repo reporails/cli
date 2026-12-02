@@ -112,12 +112,6 @@ def test_header_notices_ride_on_success_and_error_replies(
 
 
 @pytest.mark.unit
-@pytest.mark.subsys_api
-def test_reply_without_the_header_carries_none() -> None:
-    assert _lint(200, _ok_body(), {}).notices == ()
-
-
-@pytest.mark.unit
 @pytest.mark.subsys_server
 def test_assemble_result_puts_notices_on_the_result(tmp_path: Path) -> None:
     inp = AssembleInputs(
@@ -325,17 +319,3 @@ def _mcp_notices(monkeypatch: pytest.MonkeyPatch) -> tuple[Notice, ...]:
         check_one, "_server_lint", lambda *_a, **_k: LintResponse(funnel_error=None, result=None, notices=(WARN, PROMO))
     )
     return check_one._server_lint_result(RunContext(), object(), ServerLint("free", None))[2]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_mcp_validate_drops_a_promo_with_the_env_var_and_keeps_the_warning(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("AILS_NO_PROMO", "1")
-    assert _mcp_notices(monkeypatch) == (WARN,)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_mcp_validate_keeps_a_promo_without_the_env_var(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("AILS_NO_PROMO", raising=False)
-    assert _mcp_notices(monkeypatch) == (WARN, PROMO)

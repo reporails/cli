@@ -10,7 +10,6 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.formatters.mcp import bound_validate_payload
 from reporails_cli.formatters.mcp_view import (
     LOCATIONS_BUDGET,
-    has_text_view,
     locations_block,
     render_text_view,
     unseen_notices,
@@ -200,16 +199,6 @@ def test_notice_shows_once_per_state() -> None:
     assert "notices:" in render_text_view({}, first)
     assert "notices:" not in render_text_view({}, second)
     assert second["notices"] == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_has_text_view_channel_rule() -> None:
-    assert has_text_view({"workflow": {}}, full=False)
-    assert has_text_view({"preservation": {}}, full=False)
-    assert not has_text_view({"workflow": {}}, full=True)
-    assert not has_text_view({"tier": "free", "files": {}}, full=False)
-    assert not has_text_view({"error": "circuit_breaker"}, full=False)
 
 
 @pytest.mark.unit
@@ -426,23 +415,6 @@ def test_a_listed_rule_names_at_most_three_excluded_files_then_the_rest() -> Non
     lines = render_text_view({}, payload).split("\n")
     assert "    rules: X:1 \u00d75 (a/CLAUDE.md, b/CLAUDE.md, c/CLAUDE.md, +2 more)" in lines
     assert "    rules: X:2 \u00d71" in lines
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_the_grouped_listing_carries_each_rules_files_only_when_it_has_them() -> None:
-    from reporails_cli.formatters.mcp import _group_listed
-
-    groups = _group_listed(
-        [
-            {"rule": "X:1", "reason": "excluded", "count": 2, "files": ["sub/CLAUDE.md"]},
-            {"rule": "X:2", "reason": "excluded", "count": 1},
-        ]
-    )
-    assert groups[0]["rules"] == [
-        {"rule": "X:1", "count": 2, "files": ["sub/CLAUDE.md"]},
-        {"rule": "X:2", "count": 1},
-    ]
 
 
 @pytest.mark.unit

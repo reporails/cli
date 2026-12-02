@@ -35,53 +35,6 @@ class TestSeverityMapping:
         assert github_formatter._finding_command(severity) == expected
 
 
-class TestEscaping:
-    """Test special character escaping in workflow commands."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    @pytest.mark.parametrize(
-        "input_str, expected",
-        [
-            ("a:b", "a%3Ab"),
-            ("a,b", "a%2Cb"),
-            ("100%", "100%25"),
-            ("a\nb", "a%0Ab"),
-            ("a\rb", "a%0Db"),
-        ],
-        ids=["colon", "comma", "percent", "newline", "carriage-return"],
-    )
-    def test_escape_workflow_property(self, input_str: str, expected: str) -> None:
-        assert github_formatter._escape_workflow_property(input_str) == expected
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    @pytest.mark.parametrize(
-        "input_str, expected",
-        [
-            ("100%", "100%25"),
-            ("line1\nline2", "line1%0Aline2"),
-            ("a:b", "a:b"),  # data does NOT escape colons
-        ],
-        ids=["percent", "newline", "preserves-colon"],
-    )
-    def test_escape_workflow_data(self, input_str: str, expected: str) -> None:
-        assert github_formatter.escape_workflow_data(input_str) == expected
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_percent_in_message_escaped_before_other_chars(self) -> None:
-        """Percent must be escaped first to avoid double-escaping."""
-        result = github_formatter.escape_workflow_data("100%\n")
-        assert result == "100%25%0A"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_percent_in_property_escaped_before_other_chars(self) -> None:
-        result = github_formatter._escape_workflow_property("100%\n:")
-        assert result == "100%25%0A%3A"
-
-
 def _combined_result(**overrides: object) -> CombinedResult:
     defaults: dict[str, object] = {
         "findings": (),

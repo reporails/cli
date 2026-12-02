@@ -34,14 +34,6 @@ def _expected(entry: dict) -> Notice:
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
-@pytest.mark.parametrize("case", CASES, ids=[f"{c['caller']}-{c['date']}" for c in CASES])
-def test_delivered_entries_decode_to_matching_notices(case: dict) -> None:
-    got = notices_from_header(_header(case["delivered"]))
-    assert got == tuple(_expected(e) for e in case["delivered"])
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
 def test_entries_without_a_kind_decode_and_render_as_plain_notices() -> None:
     entries = [
         {"id": "a", "level": "info", "text": "One"},

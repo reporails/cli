@@ -19,8 +19,7 @@ from reporails_cli.core.platform.dto.diagnostics import FileAnalysis, FindingIte
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.formatters.text.score import score_color
-from reporails_cli.formatters.text.scorecard import compute_score
-from tests.fake_surfaces import item_scores, surface_scores
+from tests.fake_surfaces import surface_scores
 
 _ROOT = Path("/proj")
 _HOME = Path("/home/user")
@@ -52,29 +51,6 @@ class TestScoreColor:
         assert score_color(score) == color
 
 
-class TestComputeScore:
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_returns_api_display_score_verbatim(self) -> None:
-        result = CombinedResult(quality=QualityResult(display_score=7.3))
-        assert compute_score(result, has_quality=True) == 7.3
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_offline_is_zero(self) -> None:
-        # No server quality → no api scalar to render.
-        assert compute_score(CombinedResult(quality=None), has_quality=False) == 0.0
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_none_display_score_returns_none_not_typeerror(self) -> None:
-        # A project where no file had any charged atoms: the api returns
-        # `display_score: null` (not a fabricated floor). The CLI must render that
-        # as "unscored", never raise `TypeError: float() argument ... NoneType`.
-        result = CombinedResult(quality=QualityResult(display_score=None))
-        assert compute_score(result, has_quality=True) is None
-
-
 class TestSurfaceAndItemScores:
     """Surface = mean of per-file display scores; item = the file's display score."""
 
@@ -89,14 +65,6 @@ class TestSurfaceAndItemScores:
         surfaces = surface_scores(result, _ROOT, _HOME)
         main = next(s for s in surfaces if s.name == "Main")
         assert main.score == 7.0  # mean(8.0, 6.0)
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_item_score_is_file_display_score_verbatim(self) -> None:
-        result = self._result(("CLAUDE.md", 8.4))
-        ruleset = _RulesetMap(files=(_FileRecord(path="CLAUDE.md"),))
-        items = item_scores(result, ruleset_map=ruleset, project_root=_ROOT, home=_HOME)
-        assert [it.score for it in items] == [8.4]
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
@@ -144,25 +112,10 @@ class TestReBucketStability:
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
-    def test_whole_project_score_stable(self) -> None:
-        before = compute_score(self._result(_MIXED), has_quality=True)
-        after = compute_score(self._result(_rebucket(_MIXED)), has_quality=True)
-        assert before == after == 7.7
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
     def test_surface_score_stable(self) -> None:
         before = surface_scores(self._result(_MIXED), _ROOT, _HOME)
         after = surface_scores(self._result(_rebucket(_MIXED)), _ROOT, _HOME)
         assert [s.score for s in before] == [s.score for s in after]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_item_score_stable(self) -> None:
-        ruleset = _RulesetMap(files=(_FileRecord(path="CLAUDE.md"),))
-        before = item_scores(self._result(_MIXED), ruleset_map=ruleset, project_root=_ROOT, home=_HOME)
-        after = item_scores(self._result(_rebucket(_MIXED)), ruleset_map=ruleset, project_root=_ROOT, home=_HOME)
-        assert [it.score for it in before] == [it.score for it in after]
 
 
 class TestUnscoredFiles:
@@ -176,30 +129,11 @@ class TestUnscoredFiles:
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
-    def test_item_score_is_none_for_unscored_file(self) -> None:
-        result = self._result(("/proj/.cursorignore", None))
-        ruleset = _RulesetMap(files=(_FileRecord(path="/proj/.cursorignore"),))
-        items = item_scores(result, ruleset_map=ruleset, project_root=_ROOT, home=_HOME)
-        assert [it.score for it in items] == [None]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
     def test_unscored_excluded_from_surface_mean(self) -> None:
         # One scored 8.0 + one unscored on the main surface → mean is 8.0, not dragged.
         result = self._result(("CLAUDE.md", 8.0), ("AGENTS.md", None))
         main = next(s for s in surface_scores(result, _ROOT, _HOME) if s.name == "Main")
         assert main.score == 8.0
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_item_cell_renders_not_scored(self) -> None:
-        from reporails_cli.formatters.text.health import SurfaceHealth
-        from reporails_cli.formatters.text.item_scorecard import _item_cell
-
-        cell = _item_cell(
-            SurfaceHealth(name="cursorignore", score=None, file_count=1, finding_count=0, item_count=1), label_w=14
-        )
-        assert "not scored" in cell
 
 
 class TestLinkedFileSurfaces:

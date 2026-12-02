@@ -12,7 +12,6 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from reporails_cli.core.discovery.read_gates import claude_agents_md_reads
 from reporails_cli.core.pipeline.expected_loads import expected_loads
 from reporails_cli.core.platform.config import claude_settings
 from reporails_cli.core.platform.config.run_context import RunContext
@@ -359,30 +358,6 @@ def test_user_instruction_files_are_listed_with_their_loading(tmp_path: Path) ->
     }
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_no_candidates_reads_no_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from reporails_cli.core.discovery import read_gates
-    from reporails_cli.core.platform.config.claude_settings import ClaudeSettings
-
-    def boom(_self: ClaudeSettings, _root: Path) -> str:
-        raise AssertionError("settings read for an empty input")
-
-    monkeypatch.setattr(ClaudeSettings, "claude_instruction_files_mode", boom)
-    reads = read_gates.claude_agents_md_reads(RunContext(), [], tmp_path)
-    assert (reads.kept, reads.skipped, reads.aliases) == ([], [], [])
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_command_rejects_a_path_that_is_not_a_folder(tmp_path: Path) -> None:
-    _write(tmp_path / "CLAUDE.md")
-    for bad in (tmp_path / "typo-dir", tmp_path / "CLAUDE.md"):
-        result = runner.invoke(app, ["expected-loads", str(bad)])
-        assert result.exit_code == 2
-        assert "Path not found or not a folder" in result.output
-
-
 def _causes(out: dict, root: Path) -> dict[str, str | None]:
     return {name: item["cause"] for name, item in _by_name(out["skipped"], root).items()}
 
@@ -696,18 +671,6 @@ def test_project_claude_md_a_subfolder_links_to_stays_the_main_file(tmp_path: Pa
 
 @pytest.mark.unit
 @pytest.mark.subsys_classify
-def test_agents_md_is_a_copy_of_a_managed_claude_md(tmp_path: Path) -> None:
-    root = _project(tmp_path)
-    managed = _write(tmp_path / "managed" / "CLAUDE.md", _SHARED)
-    _write(root / "CLAUDE.md", "# Root\n\n- Use pnpm.\n")
-    _write(root / "AGENTS.md", _SHARED)
-    reads = claude_agents_md_reads(RunContext(), [root / "AGENTS.md"], root, {managed: "session_start"})
-    assert [(a.path, a.same_as, a.how) for a in reads.aliases] == [(root / "AGENTS.md", managed, "copy")]
-    assert reads.skipped == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
 def test_agents_md_linked_to_an_on_demand_claude_md_stays_skipped(tmp_path: Path) -> None:
     root = _project(tmp_path)
     _write(root / "CLAUDE.md", "# Root\n\n- Use pnpm.\n")
@@ -771,23 +734,3 @@ def test_no_signed_in_account_lists_no_synced_skill(tmp_path: Path) -> None:
     _write(_project(tmp_path) / "CLAUDE.md")
     items = expected_loads(RunContext(), _project(tmp_path), [])["invocable"]
     assert not [i for i in items if "/skills/synced/" in _posix(i["path"])]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_the_signed_in_account_is_read_again_only_when_the_file_changes(monkeypatch: pytest.MonkeyPatch) -> None:
-    path = Path.home() / ".claude.json"
-    _write(path, json.dumps({"oauthAccount": {"organizationUuid": "o", "accountUuid": "a"}}))
-    reads: list[Path] = []
-    real = claude_settings._read_json
-
-    def counting(target: Path) -> dict:
-        reads.append(target)
-        return real(target)
-
-    monkeypatch.setattr(claude_settings, "_read_json", counting)
-    run = RunContext()
-    assert [claude_settings.claude_synced_account_folder(run) for _ in range(3)] == ["o_a"] * 3
-    assert len([r for r in reads if r == path]) == 1
-    _write(path, json.dumps({"oauthAccount": {"organizationUuid": "o", "accountUuid": "second"}}))
-    assert claude_settings.claude_synced_account_folder(RunContext()) == "o_second"

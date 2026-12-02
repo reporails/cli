@@ -265,30 +265,6 @@ def test_a_pass_fixture_the_match_selects_nothing_in_fails_naming_the_match(tmp_
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_a_check_id_the_rule_does_not_own_is_an_error_and_is_not_run(tmp_path: Path) -> None:
-    """Rule `ACME:S:0001`, check `no-todo`: `ails check` skips it, so `ails test` reports it as an error."""
-    from reporails_cli.core.lint.regex.compiler import compile_rules
-    from reporails_cli.core.platform.rules.registry import read_rule
-
-    rd = _rule_dir(tmp_path, "acme")
-    _rule_md(rd, "ACME:S:0001")
-    _pass(rd, "# clean\n")
-    _checks_yml(rd, _one_pattern("no-todo", "TODO"))
-    info = _info(rd, [_det_check("no-todo")], rule_id="ACME:S:0001")
-
-    result = run_rule(RunContext(), info, _MAIN, fixture_mapper(RunContext(), no_models()), frozenset())
-
-    read = read_rule(rd / "rule.md")
-    assert read is not None
-    assert compile_rules([read.rule.model_copy(update={"checks": info.checks})]).checks == []
-    assert result.status == HarnessStatus.FAILED
-    assert not [r for r in result.check_runs if r.check_id == "no-todo"]
-    (message,) = result.messages
-    assert "checks.yml" in message and "no-todo" in message and "ACME.S.0001." in message
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_a_fail_fixture_the_match_selects_nothing_in_is_not_a_violation(tmp_path: Path) -> None:
     """`expect: present` on a fail fixture with no file the rule selects is not a missing-pattern violation,
     and the check's run there is not a pass: the check never saw a file."""

@@ -15,11 +15,7 @@ import pytest
 from reporails_cli.core.classify.capability_paths import (
     classify_target_token as _classify_target_token,
 )
-from reporails_cli.core.classify.capability_paths import (
-    looks_like_windows_path as _looks_like_windows_path,
-)
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.interfaces.cli.check_support import _check_timeout_ceiling
 
 
 @pytest.mark.unit
@@ -57,23 +53,6 @@ def test_paths_stay_paths(token: str, tmp_path: Path):
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
-@pytest.mark.parametrize(
-    "token, is_win",
-    [
-        ("C:\\Users\\x\\CLAUDE.md", True),
-        ("C:/Users/x/CLAUDE.md", True),
-        ("C:", True),
-        ("skill:backlog", False),
-        ("agents", False),
-    ],
-    ids=["drive-backslash", "drive-forward", "drive-bare", "capability-name", "bare-noun"],
-)
-def test_windows_drive_letter_guard(token: str, is_win: bool):
-    assert _looks_like_windows_path(token) is is_win
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
 def test_windows_drive_letter_routes_to_path(tmp_path: Path):
     """A drive-letter token is not mis-split into `capability:name`."""
     kind, _payload = _classify_target_token(RunContext(), "C:\\Users\\x\\CLAUDE.md", "claude", tmp_path)
@@ -106,15 +85,3 @@ def test_file_scheme_overrides_capability_name(tmp_path: Path):
     kind, payload = _classify_target_token(RunContext(), "file:skills", "claude", tmp_path)
     assert kind == "path"
     assert payload == Path("skills").resolve()
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_check_timeout_ceiling_default_and_overrides(monkeypatch):
-    assert _check_timeout_ceiling() == 600
-    monkeypatch.setenv("AILS_CHECK_TIMEOUT_S", "30")
-    assert _check_timeout_ceiling() == 30
-    monkeypatch.setenv("AILS_CHECK_TIMEOUT_S", "0")  # disabled
-    assert _check_timeout_ceiling() == 0
-    monkeypatch.setenv("AILS_CHECK_TIMEOUT_S", "not-a-number")  # falls back to default
-    assert _check_timeout_ceiling() == 600

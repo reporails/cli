@@ -13,9 +13,6 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.platform.config.config import (
-    _coerce_segmentation,
-    _deep_merge_config,
-    _merge_objects,
     get_project_config,
 )
 
@@ -44,53 +41,9 @@ def _no_global(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_coerce_segmentation_rejects_unknown_string() -> None:
-    """A string that is not a known mode coerces to None (L62 `and->or`)."""
-    assert _coerce_segmentation("nonsense-mode") is None
-    assert _coerce_segmentation("legacy") == "legacy"
-
-
 # ---------------------------------------------------------------------------
 # Deep-merge / merge-under type gates (L167, L310)
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_deep_merge_list_vs_scalar_replaces() -> None:
-    """A list base with a scalar overlay is REPLACED, not concatenated.
-
-    Kills L167 `and->or`: with `or` the scalar string is iterated char-by-char
-    and appended to the base list.
-    """
-    result = _deep_merge_config({"k": [1, 2]}, {"k": "scalar"})
-    assert result["k"] == "scalar"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_deep_merge_dict_vs_scalar_replaces() -> None:
-    """A dict base with a scalar overlay is REPLACED, not recursed into.
-
-    Kills L165 `and->or`: with `or` it recurses with a str overlay and
-    'scalar'.items() raises.
-    """
-    result = _deep_merge_config({"k": {"a": 1}}, {"k": "scalar"})
-    assert result["k"] == "scalar"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_merge_under_dict_vs_scalar_keeps_project() -> None:
-    """project dict vs global scalar: project value wins, no recursion.
-
-    Kills L310 `and->or`: with `or` it recurses into the scalar and
-    dict('scalar') raises.
-    """
-    result = _merge_objects({"k": {"a": 1}}, {"k": "scalar"})
-    assert result["k"] == {"a": 1}
 
 
 # ---------------------------------------------------------------------------

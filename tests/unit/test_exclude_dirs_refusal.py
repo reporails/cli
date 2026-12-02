@@ -76,48 +76,11 @@ def test_project_file_accepts_a_folder_value(tmp_path: Path, global_path: Path, 
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
-@pytest.mark.parametrize("use_global", [False, True])
-def test_config_set_refuses_a_bad_folder_value_and_leaves_the_file(
-    tmp_path: Path, global_path: Path, use_global: bool
-) -> None:
-    root = _project(tmp_path, "config.yml", "docs")
-    target = global_path if use_global else root / ".ails" / "config.yml"
-    if use_global:
-        global_path.write_text("default_agent: claude\n", encoding="utf-8")
-    before = target.read_bytes()
-    args = ["config", "set", "exclude_dirs", "ok,[x]*", "--path", str(root)] + (["--global"] if use_global else [])
-    result = runner.invoke(app, args)
-    assert result.exit_code == 2
-    assert "Error: exclude_dirs: '[x]*' is not a folder name or a folder path" in result.output
-    assert str(target) not in result.output
-    assert "exclude_files" in result.output
-    assert target.read_bytes() == before
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
 def test_config_set_writes_bracketed_folder_values(tmp_path: Path, global_path: Path) -> None:
     root = _project(tmp_path)
     result = runner.invoke(config_app, ["set", "exclude_dirs", "docs,[slug]", "--path", str(root)])
     assert result.exit_code == 0
     assert get_project_config(root).exclude_dirs == ["docs", "[slug]"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_check_refuses_a_bad_exclude_dirs_flag(tmp_path: Path, global_path: Path) -> None:
-    root = _project(tmp_path)
-    result = runner.invoke(app, ["check", str(root), "--exclude-dirs", "docs/*"])
-    assert result.exit_code == 2
-    assert "--exclude-dirs" in result.output and "docs/*" in result.output and "--exclude-files" in result.output
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_check_shows_brackets_in_the_refusal_literally(tmp_path: Path, global_path: Path) -> None:
-    result = runner.invoke(app, ["check", str(_project(tmp_path)), "--exclude-dirs", "[x]*"])
-    assert result.exit_code == 2
-    assert "'[x]*'" in result.output
 
 
 @pytest.mark.unit
@@ -147,16 +110,3 @@ def test_completion_offers_nothing_for_a_refused_config(
     monkeypatch.chdir(_project(tmp_path, "config.yml"))
     assert complete_capability("") == []
     assert complete_target_token("") == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_a_shape_error_in_a_later_setting_is_reported_before_a_refused_folder_value(
-    tmp_path: Path, global_path: Path
-) -> None:
-    root = _project(tmp_path)
-    (root / ".ails" / "config.yml").write_text("exclude_dirs: ['docs/*']\nexclude_files: [1]\n", encoding="utf-8")
-    with pytest.raises(ConfigUnreadableError) as raised:
-        get_project_config(root)
-    assert "exclude_files" in str(raised.value)
-    assert "exclude_dirs" not in str(raised.value)

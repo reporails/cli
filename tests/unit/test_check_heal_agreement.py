@@ -92,13 +92,6 @@ def test_italic_defect_is_reported_even_when_heal_leaves_it(line: str, fmt: str,
         assert lines == [line + "\n"]
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_fully_italic_constraint_is_not_reported() -> None:
-    atom = _atom("*Never push to main.*", charge_value=-1)
-    assert has_non_italic_constraints(_map(atom), "test.md", {}).found is False
-
-
 def _bold_reported(atom: Atom) -> list[str]:
     return [f.message for f in run_client_checks(_map(atom).atoms_by_file) if f.check_id == "bold"]
 

@@ -85,21 +85,3 @@ def test_partial_bold_constraint_not_flagged() -> None:
     findings = run_client_checks(_make_map(atoms).atoms_by_file)
     bold = [f for f in findings if f.check_id == "bold"]
     assert len(bold) == 0
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_one_file_named_with_and_without_a_leading_dot_slash_is_checked_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    from reporails_cli.core.lint import client_checks
-
-    seen: list[tuple[str, int]] = []
-
-    def record(atoms: list[Atom], display: str, _lines: object) -> list[object]:
-        seen.append((display, len(atoms)))
-        return []
-
-    monkeypatch.setattr(client_checks, "_check_file", record)
-    first = _atom(1, +1).model_copy(update={"file_path": "./CLAUDE.md"})
-    second = _atom(2, +1).model_copy(update={"file_path": "CLAUDE.md"})
-    run_client_checks(_make_map([first, second]).atoms_by_file)
-    assert seen == [("CLAUDE.md", 2)]

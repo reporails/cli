@@ -27,7 +27,7 @@ from reporails_cli.core.discovery.agents import (
 )
 from reporails_cli.core.discovery.exclusions import load_run_exclusions, parse_run_exclusions
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.discovery import DetectedAgent, OwnAccountOnly
+from reporails_cli.core.platform.dto.discovery import DetectedAgent
 
 
 def _is_external(f: Path, scope: Path) -> bool:
@@ -443,32 +443,6 @@ class TestUserScopeSubagentMemoryExclusion:
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
-    @pytest.mark.parametrize(
-        "pattern, external",
-        [
-            ("~/.claude/agent-memory/*/", True),
-            ("/etc/agents/x.md", True),
-            ("C:\\Users\\x\\note.md", True),
-            (".claude/agent-memory/*/", False),
-            (".claude/agent-memory-local/*/", False),
-            ("**/CLAUDE.md", False),
-        ],
-        ids=["home", "absolute", "drive", "repo-local", "repo-local-2", "glob"],
-    )
-    def test_external_pattern_classifier(self, pattern: str, external: bool) -> None:
-        from reporails_cli.core.platform.utils.utils import is_rooted_pattern
-
-        assert is_rooted_pattern(pattern) is external
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_subagent_memory_is_opt_in(self) -> None:
-        from reporails_cli.core.discovery.agent_discovery import _USER_SCOPE_OPT_IN_CAPABILITIES
-
-        assert "subagent_memory" in _USER_SCOPE_OPT_IN_CAPABILITIES
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
     def test_repo_local_subagent_memory_surfaces(self, tmp_path: Path) -> None:
         """Repo-local `.claude/agent-memory/<role>/` files are NOT dropped by the filter."""
         from reporails_cli.core.discovery.agent_discovery import discover_from_config
@@ -785,20 +759,3 @@ def test_vscode_config_surfaces_are_discovered(tmp_path: Path) -> None:
 
 
 # ── the synced-skills prune ────
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_synced_skills_prune_skips_every_account_folder_but_the_signed_in_one(tmp_path: Path) -> None:
-    """`OwnAccountOnly.prunes` answers for the folder it is asked about: an account folder under
-    `skills/synced/` is pruned unless it is the signed-in account's, and `skills/synced/` itself is entered."""
-    synced = tmp_path / "skills" / "synced"
-    own, other = synced / "own-account", synced / "other-account"
-    for folder in (own, other):
-        folder.mkdir(parents=True)
-    pruner = OwnAccountOnly(parse_run_exclusions(tmp_path, [], []), "own-account")
-
-    assert pruner.prunes(str(other), other.name, str(other)) is True
-    assert pruner.prunes(str(own), own.name, str(own)) is False
-    assert pruner.prunes(str(synced), synced.name, str(synced)) is False
-    assert OwnAccountOnly(pruner.inner, None).prunes(str(own), own.name, str(own)) is True

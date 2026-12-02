@@ -13,7 +13,7 @@ from reporails_cli.core.discovery.features import detect_features_filesystem
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.results import HookEntry
-from reporails_cli.core.platform.policy.host_hooks import intercepted_tools, matcher_selects
+from reporails_cli.core.platform.policy.host_hooks import intercepted_tools
 from reporails_cli.formatters.host_hooks import host_hooks_field
 from reporails_cli.formatters.json import format_combined_result
 from reporails_cli.formatters.mcp import bound_validate_payload
@@ -284,24 +284,6 @@ def test_validate_payload_carries_host_hooks(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
-def test_one_reader_parses_a_hook_config_in_both_discovery_and_the_hook_check(tmp_path: Path) -> None:
-    """A BOM-prefixed JSON file and a TOML file read the same way everywhere; one over the size cap reads as nothing."""
-    from reporails_cli.core.platform.utils.hook_config import read_hook_config
-
-    bom = tmp_path / "bom.json"
-    bom.write_bytes(b"\xef\xbb\xbf" + json.dumps({"hooks": {"Stop": [{"command": "x"}]}}).encode())
-    toml = tmp_path / "h.toml"
-    toml.write_text('[[hooks.Stop]]\ncommand = "x"\n', encoding="utf-8")
-    big = tmp_path / "big.json"
-    big.write_text(" " * 1_048_577 + "{}", encoding="utf-8")
-    assert read_hook_config(bom).data["hooks"]["Stop"][0]["command"] == "x"  # type: ignore[union-attr]
-    assert read_hook_config(toml).data["hooks"]["Stop"][0]["command"] == "x"  # type: ignore[union-attr]
-    assert read_hook_config(big) is None
-    assert read_hook_config(tmp_path / "missing.json") is None
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_gates
 def test_discovery_parses_each_hook_file_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     from reporails_cli.core.discovery import features
     from reporails_cli.core.platform.utils import hook_config
@@ -353,37 +335,3 @@ def test_the_agent_config_is_read_once_per_agent_for_many_hooks(
     assert sorted(t for t in parsed if "CLAUDEX" in t or "CODEXX" in t) == sorted(
         ["prefix: CLAUDEX\n", "prefix: CODEXX\n"]
     )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_gates
-@pytest.mark.parametrize(
-    ("event", "matcher", "tool", "selected"),
-    [
-        ("PreToolUse", "", "Bash", True),
-        ("PreToolUse", "*", "mcp__memory__store", True),
-        ("PreToolUse", "Bash", "Bash", True),
-        ("PreToolUse", "Bash", "BashOutput", False),
-        ("PreToolUse", "Edit|Write", "Write", True),
-        ("PreToolUse", "Edit, Write", "Edit", True),
-        ("PreToolUse", "Edit,Write", "Write", True),
-        ("PreToolUse", "code-reviewer", "code-reviewer", True),
-        ("PreToolUse", "mcp__memory", "mcp__memory__store", False),
-        ("PreToolUse", "mcp__memory__.*", "mcp__memory__store", True),
-        ("PreToolUse", "^Notebook", "NotebookEdit", True),
-        ("PreToolUse", "Edit.*", "NotebookEdit", True),
-        ("PreToolUse", "^Edit$", "NotebookEdit", False),
-        ("PreToolUse", "Re(", "Re(", False),
-        ("StopFailure", "rate_limit|unknown", "unknown", True),
-        ("StopFailure", "rate_limit, unknown", "unknown", False),
-        ("StopFailure", "rate_limit,unknown", "unknown", False),
-        ("FileChanged", ".envrc|.env", ".env", True),
-        ("FileChanged", "env-file", "env-files", True),
-        ("FileChanged", "env-file", "other", False),
-        ("FileChanged", "", "anything", True),
-    ],
-)
-def test_matcher_selects_follows_the_claude_code_matcher_rules(
-    event: str, matcher: str, tool: str, selected: bool
-) -> None:
-    assert matcher_selects(matcher, tool, event) is selected

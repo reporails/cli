@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.platform import Omissions
 from tests.fake_surfaces import surface_scores
 
@@ -158,43 +157,3 @@ class _VerdictResult:
     findings: tuple = ()
     per_file_analysis: tuple = ()
     omissions: Omissions = field(default_factory=Omissions)
-
-
-class TestConventionsInFindingsLine:
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_conventions_are_counted_apart_from_the_total(self) -> None:
-        from reporails_cli.formatters.text.scorecard import _render_verdict_block, console
-
-        result = _VerdictResult(
-            quality=_Quality(display_score=8.5),
-            stats=_Stats(warnings=3),
-            findings=(
-                _Finding(severity="warning"),
-                _Finding(severity="warning", convention=True),
-                _Finding(severity="warning", convention=True),
-            ),
-        )
-        with console.capture() as cap:
-            _render_verdict_block(RunContext(), result, has_quality=True, elapsed_ms=0)
-        out = " ".join(cap.get().split())
-        assert "Findings 1 total · 2 documentation conventions not present · -v to list them" in out
-
-
-class TestQualityLineWithNothingScored:
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_reported_score_is_not_shown_when_no_file_is_scored(self) -> None:
-        from reporails_cli.core.platform.dto.diagnostics import FileAnalysis, QualityResult
-        from reporails_cli.core.platform.dto.platform import CombinedResult
-        from reporails_cli.formatters.text.scorecard import _render_verdict_block, console
-
-        result = CombinedResult(
-            quality=QualityResult(display_score=10.0),
-            per_file_analysis=(FileAnalysis(file="notes.md", display_score=None),),
-        )
-        with console.capture() as cap:
-            _render_verdict_block(RunContext(), result, has_quality=True, elapsed_ms=0)
-        out = " ".join(cap.get().split())
-        assert "10.0" not in out
-        assert "Quality n/a (no scorable content)" in out

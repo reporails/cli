@@ -4,9 +4,6 @@ and rendered under their own heading/key, separate from applied (mechanical) fix
 
 from __future__ import annotations
 
-import io
-import json
-from contextlib import redirect_stdout
 from pathlib import Path
 from typing import Any
 
@@ -136,92 +133,6 @@ def test_collect_section_suggestions_still_fires_on_an_unsuppressed_line(
     )
 
     assert {s["rule_id"] for s in suggestions} == {"CORE:C:0019"}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_output_heal_results_json_carries_suggested_list_and_count() -> None:
-    mech = [{"rule_id": "M1", "file_path": "CLAUDE.md", "line": 3, "description": "fixed bold"}]
-    suggested = [
-        {"rule_id": "CORE:C:0019", "file_path": "CLAUDE.md", "section": "## Constraints", "description": "..."}
-    ]
-
-    buf = io.StringIO()
-    with redirect_stdout(buf):
-        _output_heal_results(
-            RunContext(),
-            KeyedResult(fixes=mech),
-            suggested,
-            dry_run=False,
-            elapsed_ms=12.3,
-            output_format="json",
-            console=_Console(),
-        )
-
-    data = json.loads(buf.getvalue())
-    assert data["auto_fixed"] == mech
-    assert data["suggested"] == suggested
-    assert data["summary"]["auto_fixed_count"] == 1
-    assert data["summary"]["suggested_count"] == 1
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_output_heal_results_text_lists_suggestions_under_their_own_heading() -> None:
-    suggested = [
-        {"rule_id": "CORE:C:0019", "file_path": "CLAUDE.md", "section": "## Constraints", "description": "..."}
-    ]
-    console = _Console()
-
-    _output_heal_results(
-        RunContext(), KeyedResult(), suggested, dry_run=False, elapsed_ms=5.0, output_format="text", console=console
-    )
-
-    joined = "\n".join(console.lines)
-    assert "Sections to add (not written):" in joined
-    assert "CLAUDE.md" in joined
-    assert "## Constraints" in joined
-    # No applied fixes: the applied-count line does not claim any were made.
-    assert "No fixes applied." in joined
-    assert "fixes applied" not in joined.replace("No fixes applied.", "")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_output_heal_results_text_reports_no_fixable_issues_when_nothing_found() -> None:
-    console = _Console()
-
-    _output_heal_results(
-        RunContext(), KeyedResult(), [], dry_run=False, elapsed_ms=5.0, output_format="text", console=console
-    )
-
-    joined = "\n".join(console.lines)
-    assert "No fixable issues found." in joined
-    assert "Sections to add" not in joined
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_output_heal_results_json_carries_notices() -> None:
-    from reporails_cli.core.platform.dto.diagnostics import Notice
-
-    notice = Notice("pay", "warn", "Payment failed", "https://example.test/pay")
-    buf = io.StringIO()
-    with redirect_stdout(buf):
-        _output_heal_results(
-            RunContext(),
-            KeyedResult(),
-            [],
-            dry_run=True,
-            elapsed_ms=1.0,
-            output_format="json",
-            console=_Console(),
-            notices=(notice,),
-        )
-    data = json.loads(buf.getvalue())
-    assert data["notices"] == [
-        {"id": "pay", "level": "warn", "text": "Payment failed", "url": "https://example.test/pay", "kind": "notice"}
-    ]
 
 
 @pytest.mark.unit

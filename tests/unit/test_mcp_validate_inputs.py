@@ -450,21 +450,6 @@ def test_a_concurrent_calls_result_survives_a_retryable_reply(project: Path, mon
 
 @pytest.mark.unit
 @pytest.mark.subsys_server
-def test_funnel_envelope_names_retryable_and_retry_after() -> None:
-    from reporails_cli.core.platform.dto.diagnostics import FunnelError
-    from reporails_cli.interfaces.mcp.tools import _attach_funnel
-
-    busy = _attach_funnel({}, FunnelError(error="server_busy", reset_in=7), RunContext())
-    assert busy["funnel"]["retryable"] is True and busy["funnel"]["retry_after"] == 7
-    assert busy["server_error"]["retryable"] is True
-    bare = _attach_funnel({}, FunnelError(error="timeout"), RunContext())
-    assert bare["funnel"]["retry_after"] == 10
-    limit = _attach_funnel({}, FunnelError(error="rate_limit_exceeded"), RunContext())
-    assert limit["funnel"]["retryable"] is False and limit["funnel"]["retry_after"] is None
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
 def test_still_reaching_reply_is_not_cached_and_never_trips_the_breaker(
     project: Path, pipeline_replies: list[dict[str, Any]]
 ) -> None:

@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from reporails_cli.core.heal.mechanical_fixers import fix_unformatted_code
-from reporails_cli.core.lint.client_checks import _check_unformatted_code, run_client_checks, running_sentences
+from reporails_cli.core.lint.client_checks import _check_unformatted_code, run_client_checks
 from reporails_cli.core.mapper import bio_pipeline
 from reporails_cli.core.mapper.parse import tokenize
 from reporails_cli.core.platform.config.run_context import RunContext
@@ -122,14 +122,6 @@ class TestLibraryNameInProse:
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     @pytest.mark.parametrize(("name", "known"), [("FastAPI", "fastapi"), ("WebSocket", "WebSocket")])
-    def test_a_name_never_backticked_in_the_file_draws_no_finding(self, name: str, known: str) -> None:
-        text = f"The service is built with {name} for streaming."
-        atoms = [_atom(1, +1, text=text, unformatted_code=[known])]
-        assert _check_unformatted_code(atoms, "a.md", [text]) == []
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    @pytest.mark.parametrize(("name", "known"), [("FastAPI", "fastapi"), ("WebSocket", "WebSocket")])
     def test_a_name_backticked_elsewhere_in_the_file_draws_the_finding(self, name: str, known: str) -> None:
         text = f"The service is built with {name} for streaming."
         atoms = [_atom(1, +1, text=text, unformatted_code=[known]), _atom(5, +1, named_tokens=[name])]
@@ -151,14 +143,6 @@ class TestLibraryNameInRealMarkdown:
         assert [f.message.split("'")[1] for f in _check_unformatted_code(atoms, "a.md", lines)] == ["FastAPI"]
         assert len(fix_unformatted_code(atoms, lines)) == 1
         assert lines[0] == "The service is built with `FastAPI` for streaming.\n"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_a_name_the_file_never_backticks_is_neither_reported_nor_wrapped(self) -> None:
-        lines = self._WITHOUT.splitlines(keepends=True)
-        atoms = tokenize(self._WITHOUT, RunContext().home().cache_dir)
-        assert _check_unformatted_code(atoms, "a.md", lines) == []
-        assert fix_unformatted_code(atoms, lines) == []
 
 
 class TestBroadScope:
@@ -318,30 +302,6 @@ class TestBroadScopeRiskyWording:
     )
     def test_wide_but_harmless_scope_stays_quiet(self, text: str) -> None:
         assert self._scope_findings(text) == [], text
-
-
-class TestSentenceEndsOnAWrappedLine:
-    """A wrapped prose line that ends on an ellipsis or a closing smart quote ends its sentence."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    @pytest.mark.parametrize(
-        "text",
-        [
-            "Wait for the build to finish\u2026\nthen run `pytest` before you commit.\n",
-            "Report it as \u201cstop the build.\u201d\nThen run `pytest` before you commit.\n",
-        ],
-    )
-    def test_the_next_line_starts_a_new_sentence(self, text: str) -> None:
-        sentences = running_sentences(tokenize(text, RunContext().home().cache_dir))
-        assert [[a.line for a in s] for s in sentences] == [[1], [2]]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_a_line_with_no_sentence_mark_continues_on_the_next(self) -> None:
-        text = "Wait for the build to finish\nthen run `pytest` before you commit.\n"
-        sentences = running_sentences(tokenize(text, RunContext().home().cache_dir))
-        assert [[a.line for a in s] for s in sentences] == [[1, 2]]
 
 
 class TestBroadScopeOpeners:

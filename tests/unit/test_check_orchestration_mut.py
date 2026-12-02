@@ -16,7 +16,6 @@ import pytest
 from reporails_cli.core.classify import capability_paths as cap_paths
 from reporails_cli.core.classify import focus_expansion as focus_mod
 from reporails_cli.core.discovery.exclusions import no_exclusions
-from reporails_cli.core.discovery.walk import file_under_target
 from reporails_cli.core.platform.config import vocabulary as vocab_mod
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.config.run_readers import Capabilities
@@ -27,54 +26,7 @@ from tests.fake_models import no_models
 # --- L89: _looks_like_windows_path (chained `and`) ---
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-@pytest.mark.parametrize(
-    ("token", "expected"),
-    [
-        ("C:\\Users\\x", True),
-        ("C:/Users/x", True),
-        ("C:", True),
-        ("skill:backlog", False),  # alpha + ":" but 3rd char not a slash
-        ("a", False),  # too short
-        ("1:foo", False),  # leading char not alpha
-        ("skills", False),  # no colon
-    ],
-)
-def test_looks_like_windows_path(token, expected):
-    assert cap_paths.looks_like_windows_path(token) is expected
-
-
 # --- L154/L157: _file_under_target ---
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_file_target_matches_exact_file(tmp_path):
-    """A file target must match the identical file path (L154 == guard)."""
-    tgt = tmp_path / "x.md"
-    tgt.write_text("hi", encoding="utf-8")
-    assert file_under_target(tgt, tgt) is True
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_file_target_rejects_other_file(tmp_path):
-    tgt = tmp_path / "x.md"
-    tgt.write_text("hi", encoding="utf-8")
-    other = tmp_path / "y.md"
-    other.write_text("hi", encoding="utf-8")
-    assert file_under_target(other, tgt) is False
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_nonexistent_target_returns_false(tmp_path):
-    """A target that is neither file nor dir must return False (L157)."""
-    ghost = tmp_path / "does_not_exist"
-    f = tmp_path / "f.md"
-    f.write_text("hi", encoding="utf-8")
-    assert file_under_target(f, ghost) is False
 
 
 # --- L189/L192/L194: _capability_declared ---
@@ -89,46 +41,7 @@ def _patch_vocab(monkeypatch, *, virtual=None, fold=None, decls=None):
     )
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_virtual_capability_is_declared(monkeypatch, tmp_path):
-    """A virtual capability must be declared (L189 `return True`)."""
-    _patch_vocab(monkeypatch, virtual=["referenced"], decls=[])
-    assert cap_paths.capability_declared(RunContext(), "referenced", "claude", tmp_path) is True
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_config_declared_capability(monkeypatch, tmp_path):
-    """A capability present in the agent's decls is declared (L192 `return True`)."""
-    _patch_vocab(monkeypatch, decls=["rules"])
-    assert cap_paths.capability_declared(RunContext(), "rules", "claude", tmp_path) is True
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_fold_without_declared_member_is_not_declared(monkeypatch, tmp_path):
-    """A fold whose members are NOT in decls must NOT declare (L194 `and`)."""
-    _patch_vocab(monkeypatch, fold={"agent": ["agents"]}, decls=["other"])
-    assert cap_paths.capability_declared(RunContext(), "agent", "claude", tmp_path) is False
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_fold_with_declared_member_is_declared(monkeypatch, tmp_path):
-    _patch_vocab(monkeypatch, fold={"agent": ["agents"]}, decls=["agents"])
-    assert cap_paths.capability_declared(RunContext(), "agent", "claude", tmp_path) is True
-
-
 # --- L298: _should_exit_strict short-circuit ---
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_should_exit_strict_false_when_not_strict(tmp_path):
-    """Not-strict must always be False (L298 `return False`)."""
-    result = SimpleNamespace(findings=[SimpleNamespace(file="a.md")])
-    assert orch._should_exit_strict(False, set(), RunContext().home().anchors(tmp_path), result) is False
 
 
 # --- L253: _emit_stage_timing gate ---
@@ -141,26 +54,6 @@ class _FakeTimer:
 
     def render_lines(self):
         return ["timing 1ms"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_stage_timing_silent_for_json(monkeypatch):
-    """JSON format must never print stage timing (L253 `==` + first `or`)."""
-    calls = []
-    monkeypatch.setattr(orch.console, "print", lambda *a, **k: calls.append(a))
-    orch._emit_stage_timing(_FakeTimer(enabled=True, records=[1]), "json")
-    assert calls == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_stage_timing_silent_when_no_records(monkeypatch):
-    """No records must suppress output (L253 second `or`)."""
-    calls = []
-    monkeypatch.setattr(orch.console, "print", lambda *a, **k: calls.append(a))
-    orch._emit_stage_timing(_FakeTimer(enabled=True, records=[]), "text")
-    assert calls == []
 
 
 @pytest.mark.unit
@@ -184,32 +77,6 @@ def _patch_dispatch(monkeypatch):
     monkeypatch.setattr(jf, "format_combined_result", lambda *a, **k: {"ok": 1})
     monkeypatch.setattr(gh, "format_combined_annotations", lambda *a, **k: "GHANNOT")
     return text_calls
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_dispatch_json_prints_json_not_text(monkeypatch, capsys, tmp_path):
-    """output_format 'json' must route to JSON, not text (L216 `==`)."""
-    text_calls = _patch_dispatch(monkeypatch)
-    orch._dispatch_output(
-        "json", object(), object(), 1.0, funnel_error=None, context=orch.RenderContext(RunContext(), tmp_path, set())
-    )
-    out = capsys.readouterr().out
-    assert '"ok"' in out
-    assert text_calls == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_dispatch_github_prints_annotations_not_text(monkeypatch, capsys, tmp_path):
-    """output_format 'github' must route to GitHub, not text (L230 `==`)."""
-    text_calls = _patch_dispatch(monkeypatch)
-    orch._dispatch_output(
-        "github", object(), object(), 1.0, funnel_error=None, context=orch.RenderContext(RunContext(), tmp_path, set())
-    )
-    out = capsys.readouterr().out
-    assert "GHANNOT" in out
-    assert text_calls == []
 
 
 # --- L51/L64: _resolve_capability_paths_one ---

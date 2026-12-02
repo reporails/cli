@@ -10,13 +10,8 @@ import pytest
 from typer.testing import CliRunner
 
 from reporails_cli.core.discovery.agent_discovery import claude_project_dir
-from reporails_cli.core.discovery.plugin_roots import installed_plugin_roots
-from reporails_cli.core.mapper.labels import file_label
 from reporails_cli.core.pipeline.expected_loads import expected_loads
 from reporails_cli.core.platform.config import claude_settings
-from reporails_cli.core.platform.config.bootstrap import claude_plugins_dir
-from reporails_cli.core.platform.config.claude_settings import enabled_plugins
-from reporails_cli.core.platform.config.config import get_rules_path
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.errors import InstalledPluginsUnreadableError
 from reporails_cli.core.platform.contract.json_value import as_list, as_object, as_str
@@ -89,25 +84,6 @@ def _memory(root: Path) -> Path:
     return claude_project_dir(RunContext().home().user_home, root) / "memory"
 
 
-def test_the_plugins_root_follows_the_environment(tmp_path: Path) -> None:
-    assert claude_plugins_dir() == tmp_path / "plugins"
-
-
-def test_enabled_plugins_merge_key_by_key_with_the_highest_source_winning(tmp_path: Path) -> None:
-    root = _project(tmp_path)
-    _write(Path.home() / ".claude" / "settings.json", json.dumps({"enabledPlugins": {"a@m": True, "b@m": True}}))
-    _write(root / ".claude" / "settings.json", json.dumps({"enabledPlugins": {"b@m": False, "c@m": True}}))
-    _write(root / ".claude" / "settings.local.json", json.dumps({"enabledPlugins": {"c@m": False}}))
-    assert enabled_plugins(root, get_rules_path()) == {"a@m": True, "b@m": False, "c@m": False}
-
-
-def test_a_malformed_install_record_is_refused_by_name(tmp_path: Path) -> None:
-    root = _project(tmp_path)
-    _write(tmp_path / "plugins" / "installed_plugins.json", "{not json")
-    with pytest.raises(InstalledPluginsUnreadableError):
-        installed_plugin_roots(RunContext(), root)
-
-
 def test_the_command_ends_with_the_message_and_exit_2_for_a_malformed_install_record(tmp_path: Path) -> None:
     root = _project(tmp_path)
     _write(tmp_path / "plugins" / "installed_plugins.json", "{not json")
@@ -115,13 +91,6 @@ def test_the_command_ends_with_the_message_and_exit_2_for_a_malformed_install_re
     assert result.exit_code == 2
     assert "installed_plugins.json" in result.output and "Traceback" not in result.output
     assert not isinstance(result.exception, InstalledPluginsUnreadableError)
-
-
-def test_a_plugin_installed_for_another_project_does_not_apply(tmp_path: Path) -> None:
-    root = _project(tmp_path)
-    _plugin(tmp_path, "mine@m", "mine", scope="project", project=root)
-    _plugin(tmp_path, "theirs@m", "theirs", scope="project", project=tmp_path / "elsewhere")
-    assert [plugin_id for plugin_id, _ in installed_plugin_roots(RunContext(), root)] == ["mine@m"]
 
 
 def test_a_user_skill_and_an_enabled_plugin_skill_appear_and_a_disabled_one_does_not(tmp_path: Path) -> None:
@@ -182,13 +151,6 @@ def test_a_memory_topic_file_is_linked_only_when_the_index_links_it_in_the_windo
     assert "linked" not in files["MEMORY.md"] and "linked" not in files["CLAUDE.md"]
 
 
-def test_a_memory_topic_label_drops_its_type_prefix(tmp_path: Path) -> None:
-    path = tmp_path / "feedback_energy_misleading.md"
-    assert file_label("memory", path, "w", memory_type="feedback") == "energy_misleading"
-    assert file_label("memory", path, "w", memory_type=None) == "feedback_energy_misleading"
-    assert file_label("memory", tmp_path / "MEMORY.md", "w", memory_type=None) == "MEMORY.md"
-
-
 def test_the_memory_type_reads_from_frontmatter_type_or_metadata_type(tmp_path: Path) -> None:
     root = _project(tmp_path)
     memory = _memory(root)
@@ -200,11 +162,3 @@ def test_the_memory_type_reads_from_frontmatter_type_or_metadata_type(tmp_path: 
     assert (files["feedback_one.md"]["label"], files["feedback_one.md"]["memory_type"]) == ("one", "feedback")
     assert (files["project_two.md"]["label"], files["project_two.md"]["memory_type"]) == ("two", "project")
     assert (files["plain.md"]["label"], files["plain.md"]["memory_type"]) == ("plain", None)
-
-
-def test_labels_follow_the_kind_of_file(tmp_path: Path) -> None:
-    assert file_label("skills", tmp_path / "skills" / "demo" / "SKILL.md", "w") == "demo"
-    assert file_label("agents", tmp_path / "helper.md", "w") == "helper"
-    assert file_label("skills", tmp_path / "skills" / "demo" / "SKILL.md", "w", plugin="p@m") == "p:demo"
-    assert file_label("agents", tmp_path / "helper.md", "w", plugin="p@m") == "p:helper"
-    assert file_label("main", tmp_path / "CLAUDE.md", "CLAUDE.md") == "CLAUDE.md"

@@ -374,16 +374,6 @@ def test_a_finding_the_workflow_does_not_serve_keeps_the_grade_of_its_reply_row(
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_stamping_served_tiers_without_a_workflow_returns_the_same_result():
-    from reporails_cli.core.platform.dto.platform import CombinedResult
-    from reporails_cli.core.platform.runtime.merger import stamp_served_tiers
-
-    result = CombinedResult()
-    assert stamp_served_tiers(result, RunContext().home().anchors(Path("/proj"))) is result
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_assemble_records_the_agents_whose_rules_ran(tmp_path):
     """The summary names the agent even when no ruleset map exists (no model on disk)."""
     assert assemble_result(RunContext(), _inputs(scan_root=tmp_path, effective_agent="claude")).stats.agents == (

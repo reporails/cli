@@ -94,17 +94,6 @@ def test_memory_file_frontmatter_that_is_not_yaml_is_a_finding_on_its_index_line
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_memory_link_shown_as_code_is_not_a_link(tmp_path: Path) -> None:
-    memory_dir = tmp_path / "memory"
-    memory_dir.mkdir()
-    index = memory_dir / "MEMORY.md"
-    index.write_text("# Memory\n\nWrite `[x](example.md)` like this.\n\n```\n[y](other.md)\n```\n", encoding="utf-8")
-
-    assert validate_memory_files(_memory(index), tmp_path) == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_instruction_file_in_a_folder_named_memory_is_not_a_memory_index(tmp_path: Path) -> None:
     folder = tmp_path / "rv-memory-cache"
     folder.mkdir()

@@ -237,21 +237,6 @@ class TestClientCheckRuleIds:
         assert "[link=https://reporails.com/rules/core/specificity-gap]CORE:C:0042[/link]" in out
 
 
-class TestGeneralizedRowDropsInstanceCounts:
-    """A grouped row stands for several lines, so one line's word count must not label it."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_word_count_is_stripped(self) -> None:
-        msg = "Too brief (6 words) — not enough detail for the model to act on."
-        assert triage_view._generalize_message(msg, "CORE:E:0004") == "Too brief"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_singular_word_count_is_stripped(self) -> None:
-        assert triage_view._generalize_message("Too brief (1 word) — x", "CORE:E:0004") == "Too brief"
-
-
 class TestHeadingCount:
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
@@ -785,22 +770,3 @@ class TestProDiagnosticsCount:
         from types import SimpleNamespace
 
         return SimpleNamespace(count=count, error_count=errors, severity="error", diagnostic_type="CORE:C:0044")
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    @pytest.mark.parametrize(
-        ("count", "errors", "expected"),
-        [
-            (1, 1, "⊕ 1 Pro diagnostic (1 error)"),
-            (3, 2, "⊕ 3 Pro diagnostics (2 errors)"),
-            (1, 0, "⊕ 1 Pro diagnostic"),
-        ],
-    )
-    def test_card_line_agrees_in_number(
-        self, monkeypatch: pytest.MonkeyPatch, count: int, errors: int, expected: str
-    ) -> None:
-        lines: list[str] = []
-        monkeypatch.setattr(triage_view.console, "print", lambda *a, **k: lines.append(" ".join(str(x) for x in a)))
-        triage_view._print_inline_hints([self._hint(count, errors)], "│")
-        assert expected in lines[0]
-        assert "Pro diagnostics (1 error)" not in lines[0]

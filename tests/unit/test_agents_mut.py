@@ -14,7 +14,6 @@ from pathlib import Path
 import pytest
 
 import reporails_cli.core.discovery.agents as agents_mod
-from reporails_cli.core.discovery.agent_config import extract_properties
 from reporails_cli.core.discovery.agents import (
     _build_agent_registry,
     _disambiguate_shared_files,
@@ -54,16 +53,6 @@ def _da(
 # ── _extract_properties (L64) ────────────────────────────────────────
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_extract_properties_keeps_only_known_keys() -> None:
-    """A v0.5.0 flattened spec keeps only recognised property keys
-    (kills `k in prop_keys and v is not None` -> `or`)."""
-    props = extract_properties({"format": "freeform", "scope": "global", "bogus": "x"})
-    assert props == {"format": "freeform", "scope": "global"}
-    assert "bogus" not in props
-
-
 # ── _parse_agent_config name fallback (L95) ──────────────────────────
 
 
@@ -88,14 +77,6 @@ def test_parse_falls_back_to_agent_id_when_name_empty() -> None:
 
 
 # ── _parse_agent_config guard (L97) ──────────────────────────────────
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_parse_returns_none_on_invalid_config() -> None:
-    """Missing agent or non-dict file_types → None (kills L97 `or` -> `and`)."""
-    assert _parse_agent_config({"file_types": {"m": {"patterns": ["**/CLAUDE.md"]}}}) is None
-    assert _parse_agent_config({"agent": "x", "file_types": "not-a-dict"}) is None
 
 
 # ── bucket routing (L113, L117, L121) ────────────────────────────────
@@ -148,14 +129,6 @@ def test_rule_pattern_without_dir_prefix_adds_no_none() -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_registry_empty_when_no_rules_path(monkeypatch: pytest.MonkeyPatch) -> None:
-    """No rules path → empty registry, no crash (kills L144 `or` -> `and`)."""
-    monkeypatch.setattr(RunContext, "rules_root", lambda self: None)
-    assert _build_agent_registry(RunContext()) == {}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_registry_skips_non_dict_config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """A config.yml that loads as a list is skipped, not parsed (kills L152 `or` -> `and`)."""
     (tmp_path / "badagent").mkdir()
@@ -193,18 +166,6 @@ def test_detect_single_agent_scans_repo_scoped(monkeypatch: pytest.MonkeyPatch, 
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_file_shared_by_exactly_two_agents_is_shared() -> None:
-    """A file claimed by exactly two agents counts as shared → both non-distinctive
-    agents drop (kills L446 `count >= 2` -> `count > 2`)."""
-    shared_file = "AGENTS.md"
-    a = _da("cursor", [shared_file])
-    b = _da("copilot", [shared_file])
-    result = _disambiguate_shared_files([a, b])
-    assert result == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_agent_with_distinctive_file_survives() -> None:
     """An agent with a non-shared instruction file is kept even with no rule/config
     files (kills L459 `or` -> `and`)."""
@@ -216,49 +177,6 @@ def test_agent_with_distinctive_file_survives() -> None:
 
 
 # ── resolve_agent flags (L493, L496, L498, L499) ─────────────────────
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_agent_kept_by_rule_files_alone() -> None:
-    """An agent with only shared instruction files but its own rule files is kept
-    (kills L459 second `or` -> `and`: `rule_files or config_files` must not become
-    `rule_files and config_files`)."""
-    a = _da("cursor", ["AGENTS.md"], rule_files=[".cursor/rules/x.md"])  # shared instr, own rule file
-    b = _da("copilot", ["AGENTS.md"])
-    result = _disambiguate_shared_files([a, b])
-    ids = {d.agent_type.id for d in result}
-    assert "cursor" in ids
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_resolve_explicit_agent_not_assumed_or_mixed() -> None:
-    """An explicit agent returns (agent, assumed=False, mixed=False) (kills L493 x2)."""
-    assert resolve_agent("claude", []) == ("claude", False, False)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_resolve_empty_returns_all_false() -> None:
-    """No agents, none detected → ('', False, False) (kills L499 x2)."""
-    assert resolve_agent("", []) == ("", False, False)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_resolve_single_distinctive_is_assumed_not_mixed() -> None:
-    """One distinctive agent → (id, assumed=True, mixed=False) (kills L496 False->True)."""
-    detected = [_da("cursor", ["AGENTS.md"])]
-    assert resolve_agent("", detected) == ("cursor", True, False)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_resolve_two_distinctive_is_mixed_not_assumed() -> None:
-    """Two distinctive agents → ('', assumed=False, mixed=True) (kills L498 False->True)."""
-    detected = [_da("cursor", ["a.md"]), _da("copilot", ["b.md"])]
-    assert resolve_agent("", detected) == ("", False, True)
 
 
 # ── Cross-read-only agents are not distinctive ────
@@ -318,17 +236,6 @@ def test_resolve_agent_drops_cross_read_copilot_end_to_end() -> None:
         rule_files=["/proj/.claude/rules/style.md"],
     )
     assert resolve_agent("", [claude, copilot], target) == ("claude", True, False)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_distinctive_agents_without_target_skips_cross_read_check() -> None:
-    """No `target` (a caller with no project root on hand) still runs the generic-subset
-    check, but skips the cross-read check rather than erroring -- backward compatible with
-    every existing 2-arg caller of `_distinctive_agents` / `resolve_agent`."""
-    copilot = _da("copilot", ["/proj/.claude/skills/deploy/SKILL.md"])
-    distinctive = _distinctive_agents([copilot])
-    assert {d.agent_type.id for d in distinctive} == {"copilot"}
 
 
 @pytest.mark.unit

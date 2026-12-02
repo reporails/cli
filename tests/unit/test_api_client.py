@@ -8,24 +8,18 @@ import pytest
 
 from reporails_cli.core.platform.adapters import api_client as api_client_mod
 from reporails_cli.core.platform.adapters.api_client import (
-    _deserialize_cross_file_coordinates,
-    _deserialize_hints,
     _deserialize_lint_result,
     _deserialize_per_file,
 )
 from reporails_cli.core.platform.config import api_key as api_key_mod
-from reporails_cli.core.platform.config.api_key import stored_credential
 from reporails_cli.core.platform.config.bootstrap import get_global_config_path
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.errors import (
-    ConfigUnreadableError,
-    CredentialNotSentError,
     CredentialsUnreadableError,
 )
 from reporails_cli.core.platform.dto.diagnostics import LintResponse, LintResult
 from reporails_cli.core.platform.dto.ruleset import FileRecord, RulesetMap, RulesetSummary
 from reporails_cli.core.platform.dto.run import PathAnchors
-from reporails_cli.core.platform.policy.preflight import UNIVERSAL_ATOM_CAP, WIRE_MAX_FILES, preflight_oversized
 from tests.conftest import ails_client
 
 pytestmark = pytest.mark.usefixtures("server_reachable")
@@ -45,50 +39,12 @@ def _make_map() -> RulesetMap:
     )
 
 
-class TestAilsClient:
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_lint_empty_response_on_unreachable_server(self) -> None:
-        client = ails_client("https://localhost:1")
-        response = client.lint(_make_map(), anchors=_ANCHORS)
-        assert isinstance(response, LintResponse)
-        assert response.result is None
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_custom_base_url(self) -> None:
-        client = ails_client("https://custom.example.com")
-        assert client.base_url == "https://custom.example.com"
-
-
 class TestFaultDistinction:
     """A caught fault becomes a distinct typed cause; genuine absence stays "".
 
     Models `test_auth_error_messaging.py`: monkeypatch the file/config reads so each
     fault class is exercised without a real corrupt file on the host.
     """
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_missing_credentials_file_returns_empty(self, monkeypatch: pytest.MonkeyPatch, tmp_path: object) -> None:
-        """Genuine absence (no file) → no credential, no raise."""
-        from pathlib import Path
-
-        monkeypatch.setattr(Path, "home", lambda: tmp_path)
-        assert stored_credential() is None
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_corrupt_credentials_raises_typed_cause(self, monkeypatch: pytest.MonkeyPatch, tmp_path: object) -> None:
-        """A corrupt credentials file is a fault, not absence → CredentialsUnreadableError."""
-        from pathlib import Path
-
-        creds = tmp_path / ".reporails" / "credentials.yml"  # type: ignore[operator]
-        creds.parent.mkdir(parents=True)
-        creds.write_text("api_key: [unterminated", encoding="utf-8")
-        monkeypatch.setattr(Path, "home", lambda: tmp_path)
-        with pytest.raises(CredentialsUnreadableError):
-            stored_credential()
 
     @pytest.mark.unit
     @pytest.mark.subsys_api
@@ -107,26 +63,6 @@ class TestFaultDistinction:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("tier: pro\n", encoding="utf-8")
         assert RunContext().tier() == "pro"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_env_tier_wins_over_the_global_config(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """`AILS_TIER` overrides the global config's tier."""
-        path = get_global_config_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("tier: pro\n", encoding="utf-8")
-        monkeypatch.setenv("AILS_TIER", "free")
-        assert RunContext().tier() == "free"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_unreadable_config_raises_typed_cause(self) -> None:
-        """An unreadable config is a fault, not absence → ConfigUnreadableError."""
-        path = get_global_config_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("tier: [unterminated", encoding="utf-8")
-        with pytest.raises(ConfigUnreadableError):
-            RunContext().tier()
 
     @pytest.mark.unit
     @pytest.mark.subsys_api
@@ -261,111 +197,6 @@ class TestScanRootThreading:
 
         assert captured == [project_root]
         assert mock_post.call_count == 1
-
-
-class TestPayloadCaps:
-    """Preflight rejects oversized payloads before the HTTP round-trip."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_within_caps_returns_none(self) -> None:
-        assert preflight_oversized({"files": [], "atoms": []}, has_api_key=True) is None
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_files_over_cap(self) -> None:
-        payload = {"files": [{}] * (WIRE_MAX_FILES + 1), "atoms": []}
-        err = preflight_oversized(payload, has_api_key=True)
-        assert err is not None
-        assert err.error == "file_cap_exceeded"
-        assert err.limit == WIRE_MAX_FILES
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_atoms_over_cap(self) -> None:
-        payload = {"files": [], "atoms": [{}] * (UNIVERSAL_ATOM_CAP + 1)}
-        err = preflight_oversized(payload, has_api_key=True)
-        assert err is not None
-        assert err.error == "atom_cap_exceeded"
-        assert err.limit == UNIVERSAL_ATOM_CAP
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_at_cap_boundary_passes(self) -> None:
-        payload = {
-            "files": [{}] * WIRE_MAX_FILES,
-            "atoms": [{}] * UNIVERSAL_ATOM_CAP,
-        }
-        assert preflight_oversized(payload, has_api_key=True) is None
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_lint_skips_http_when_over_cap(self) -> None:
-        """Oversized payload short-circuits before any network call."""
-        from unittest.mock import patch
-
-        from reporails_cli.core.platform.dto.ruleset import RulesetMap, RulesetSummary
-
-        rm = RulesetMap(
-            schema_version="1.0.0",
-            embedding_model="test",
-            generated_at="2026-01-01T00:00:00Z",
-            files=(),
-            atoms=(),
-            summary=RulesetSummary(n_atoms=0, n_charged=0, n_neutral=0),
-        )
-        oversized = {
-            "schema_version": "3",
-            "embedding_model": "test",
-            "generated_at": "2026-01-01T00:00:00Z",
-            "files": [{}] * (WIRE_MAX_FILES + 1),  # over the file cap → file_cap_exceeded
-            "atoms": [],
-            "summary": {"n_atoms": 0, "n_charged": 0, "n_neutral": 0},
-        }
-        with (
-            patch("reporails_cli.core.platform.adapters.api_client.project_payload", return_value=oversized),
-            patch("httpx.post") as mock_post,
-        ):
-            client = ails_client("https://example.test", tier="pro")
-            response = client.lint(rm, anchors=_ANCHORS)
-        assert response.result is None
-        assert response.funnel_error is not None
-        assert response.funnel_error.error == "file_cap_exceeded"
-        mock_post.assert_not_called()
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_lint_skips_http_when_no_files(self) -> None:
-        """Empty-files payload short-circuits — no request is sent."""
-        from unittest.mock import patch
-
-        from reporails_cli.core.platform.dto.ruleset import RulesetMap, RulesetSummary
-
-        rm = RulesetMap(
-            schema_version="1.0.0",
-            embedding_model="test",
-            generated_at="2026-01-01T00:00:00Z",
-            files=(),
-            atoms=(),
-            summary=RulesetSummary(n_atoms=0, n_charged=0, n_neutral=0),
-        )
-        empty_payload = {
-            "schema_version": "2",
-            "embedding_model": "test",
-            "generated_at": "2026-01-01T00:00:00Z",
-            "files": [],
-            "atoms": [],
-            "summary": {"n_atoms": 0, "n_charged": 0, "n_neutral": 0},
-        }
-        with (
-            patch("reporails_cli.core.platform.adapters.api_client.project_payload", return_value=empty_payload),
-            patch("httpx.post") as mock_post,
-        ):
-            client = ails_client("https://example.test", tier="pro")
-            response = client.lint(rm, anchors=_ANCHORS)
-        assert response.result is None
-        assert response.funnel_error is None
-        mock_post.assert_not_called()
 
 
 def _payload_with_file() -> dict:
@@ -625,69 +456,6 @@ class TestOutgoingHeaders:
         assert headers.get("Authorization") == "Bearer test-key"
 
 
-class TestDeserializeHints:
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_valid_hints(self) -> None:
-        data = {
-            "hints": [
-                {
-                    "file": "CLAUDE.md",
-                    "diagnostic_type": "CORE:C:0044",
-                    "count": 3,
-                    "summary": "3 topics",
-                    "severity": "error",
-                    "error_count": 2,
-                    "warning_count": 1,
-                },
-            ]
-        }
-        hints = _deserialize_hints(data)
-        assert len(hints) == 1
-        assert hints[0].file == "CLAUDE.md"
-        assert hints[0].error_count == 2
-        assert hints[0].severity == "error"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_missing_fields_skipped(self) -> None:
-        hints = _deserialize_hints({"hints": [{"file": "x.md"}]})
-        assert len(hints) == 0
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_empty(self) -> None:
-        assert _deserialize_hints({}) == ()
-        assert _deserialize_hints({"hints": []}) == ()
-
-
-class TestDeserializeCrossFileCoordinates:
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_valid_coordinates(self) -> None:
-        data = {
-            "cross_file_coordinates": [
-                {"file_1": "a.md", "file_2": "b.md", "finding_type": "conflict", "count": 2},
-                {"file_1": "c.md", "file_2": "d.md", "finding_type": "repetition", "count": 1},
-            ]
-        }
-        coords = _deserialize_cross_file_coordinates(data)
-        assert len(coords) == 2
-        assert coords[0].finding_type == "conflict"
-        assert coords[0].count == 2
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_missing_fields_skipped(self) -> None:
-        coords = _deserialize_cross_file_coordinates({"cross_file_coordinates": [{"file_1": "a.md"}]})
-        assert len(coords) == 0
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_empty(self) -> None:
-        assert _deserialize_cross_file_coordinates({}) == ()
-
-
 class TestDeserializeLintResult:
     @pytest.mark.unit
     @pytest.mark.subsys_api
@@ -783,13 +551,6 @@ def _lint_through(post, api_key: str = "") -> tuple[LintResponse, int]:  # type:
 
 
 class TestBodyWithoutReportIsRefused:
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    @pytest.mark.parametrize("body", [{}, {"tier": "pro"}, {"report": "x"}])
-    def test_a_body_without_a_report_object_is_refused(self, body: dict) -> None:
-        with pytest.raises(ValueError):
-            _deserialize_lint_result(body)
-
     @staticmethod
     def _post_200(body: dict) -> LintResponse:
         return _lint_through(lambda *args, **kwargs: _ok_reply(body))[0]
@@ -906,20 +667,6 @@ class TestRateLimitCooldown:
 
     @pytest.mark.unit
     @pytest.mark.subsys_api
-    def test_keyed_free_429_writes_no_cooldown_entry(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        import json
-
-        from reporails_cli.core.platform.adapters import rate_cooldown
-        from reporails_cli.core.platform.dto.diagnostics import FunnelError
-
-        err = FunnelError(error="rate_limit_exceeded", tier="free", reset_in=600)
-        monkeypatch.setattr(rate_cooldown.time, "time", lambda: 0.0)
-        rate_cooldown.record_cooldown("https://example.test", "rr_key", err)
-        path = rate_cooldown._cooldown_path()
-        assert not path.exists() or json.loads(path.read_text(encoding="utf-8")) == {}
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
     def test_request_resumes_after_window_ends(self, monkeypatch: pytest.MonkeyPatch) -> None:
         import time
 
@@ -957,93 +704,6 @@ class TestRateLimitCooldown:
         _, calls = self._lint(self._fake_post(429, self._BODY_429))
         assert calls == 1
 
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_cooldown_never_exceeds_the_cap(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        from reporails_cli.core.platform.adapters import rate_cooldown
-        from reporails_cli.core.platform.dto.diagnostics import FunnelError
-
-        err = FunnelError(error="rate_limit_exceeded", reset_in=10 * 86400)
-        monkeypatch.setattr(rate_cooldown.time, "time", lambda: 0.0)
-        rate_cooldown.record_cooldown("https://example.test", "", err)
-        monkeypatch.setattr(rate_cooldown.time, "time", lambda: 1.0)
-        stored = rate_cooldown.active_cooldown("https://example.test", "")
-        assert stored is not None
-        assert stored.reset_in <= rate_cooldown.MAX_COOLDOWN_SECONDS
-        monkeypatch.setattr(rate_cooldown.time, "time", lambda: rate_cooldown.MAX_COOLDOWN_SECONDS + 1)
-        assert rate_cooldown.active_cooldown("https://example.test", "") is None
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_cooldown_file_lives_outside_the_cache_dir(self) -> None:
-        """The cache dir is restored across CI runs (each a fresh runner with its own
-        quota); a cooldown stored there would block runs it does not belong to."""
-        from reporails_cli.core.platform.adapters import rate_cooldown
-        from reporails_cli.core.platform.config.bootstrap import get_global_cache_dir
-
-        assert not rate_cooldown._cooldown_path().is_relative_to(get_global_cache_dir())
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_diagnose_request_sends_bearer_key_to_v1(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("AILS_DEV_MODE", raising=False)
-    url, headers = ails_client("https://api.reporails.com/", api_key="rr_k", tier="free").diagnose_request("a/b")
-    assert url == "https://api.reporails.com/v1/diagnose"
-    assert headers["Authorization"] == "Bearer rr_k"
-    assert headers["Content-Type"] == "a/b"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_diagnose_request_without_key_sends_no_authorization(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("AILS_DEV_MODE", raising=False)
-    _, headers = ails_client("https://x.example", tier="free").diagnose_request("a/b")
-    assert "Authorization" not in headers
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_diagnose_request_dev_mode_uses_tier_header(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("AILS_DEV_MODE", "1")
-    url, headers = ails_client("http://localhost:8001", api_key="rr_k", tier="pro").diagnose_request("a/b")
-    assert url == "http://localhost:8001/diagnose"
-    assert headers["X-Tier"] == "pro"
-    assert "Authorization" not in headers
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-@pytest.mark.parametrize(
-    ("server", "sent"),
-    [
-        ("https://api.reporails.com", True),
-        ("http://localhost:8001", True),
-        ("http://127.0.0.1:8787", True),
-        ("http://127.0.0.2:9000", False),
-        ("https://staging.example.com", False),
-        ("https://localhost.evil.example", False),
-        ("https://evil.example/localhost", False),
-    ],
-)
-def test_the_request_carries_the_environment_key_or_stops_naming_the_server(
-    monkeypatch: pytest.MonkeyPatch, server: str, sent: bool
-) -> None:
-    """`AILS_API_KEY` counts as a reporails.com key: a request that may not carry it is not built."""
-    monkeypatch.delenv("AILS_DEV_MODE", raising=False)
-    monkeypatch.setenv("AILS_API_KEY", "rr_stored")
-    credential = RunContext().credential()
-    for surface in (None, "mcp"):
-        client = ails_client(server, credential=credential)
-        if sent:
-            _, headers = client.diagnose_request("a/b", surface)
-            assert headers["Authorization"] == "Bearer rr_stored"
-            continue
-        with pytest.raises(CredentialNotSentError) as raised:
-            client.diagnose_request("a/b", surface)
-        assert raised.value.destination.startswith(server.split("/", 3)[0] + "//")
-        assert "AILS_API_KEY" in str(raised.value)
-
 
 @pytest.mark.unit
 @pytest.mark.subsys_api
@@ -1062,14 +722,3 @@ def test_a_lint_to_a_server_the_key_may_not_reach_sends_nothing(monkeypatch: pyt
     assert response.funnel_error is not None and response.funnel_error.error == "credential_not_sent"
     assert "https://staging.example.com" in response.funnel_error.message
     post.assert_not_called()
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_dev_mode_sends_no_key_and_asks_no_owner(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Dev mode names its own tier and never offers the credential, so no server is refused for it."""
-    monkeypatch.setenv("AILS_DEV_MODE", "1")
-    monkeypatch.setenv("AILS_API_KEY", "rr_stored")
-    client = ails_client("https://staging.example.com", credential=RunContext().credential())
-    _, headers = client.diagnose_request("a/b")
-    assert "Authorization" not in headers

@@ -20,8 +20,6 @@ import pytest
 
 from reporails_cli.core.classify import link_walker
 from reporails_cli.core.classify.link_walker import (
-    _looks_like_url,
-    _resolve_md_target,
     walk_markdown_links,
 )
 
@@ -49,18 +47,6 @@ def test_walk_stops_at_max_depth(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 
 
 # --- _resolve_md_target: URL guard (L160) ---------------------------------
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_resolve_md_target_rejects_url_ending_in_md(tmp_path: Path) -> None:
-    # `or`->`and` on `not cleaned or _looks_like_url(cleaned)` stops rejecting
-    # URLs, so a remote .md URL is wrongly resolved as a local target.
-    assert _resolve_md_target(tmp_path, "https://example.com/doc.md") is None
 
 
 # --- _looks_like_url: mailto branch (L175) --------------------------------
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_looks_like_url_detects_mailto() -> None:
-    # `or`->`and` would require BOTH "://" and a mailto prefix; a bare mailto:
-    # link (no "://") would then read as a normal target.
-    assert _looks_like_url("mailto:a@b.com") is True

@@ -32,7 +32,6 @@ from reporails_cli.core.platform.dto.events import (
 from reporails_cli.core.platform.dto.xray import (
     AdapterVocabulary,
     Graph,
-    XrayBurstSettings,
     XrayCheck,
     XrayGaps,
     XrayNodeKindInfo,
@@ -71,7 +70,6 @@ from reporails_cli.core.xray.derive import epoch
 from reporails_cli.core.xray.funnel import build_funnel
 from reporails_cli.core.xray.graph.agents import MAIN_ID
 from reporails_cli.core.xray.graph.build import build_graph
-from reporails_cli.core.xray.graph.bursts import bursts
 from reporails_cli.core.xray.graph.port import PRODUCERS, register
 from reporails_cli.core.xray.graph.sources import build_sources, ran_sources
 from reporails_cli.core.xray.vocabulary import vocabulary_for
@@ -692,12 +690,6 @@ def test_a_second_node_kind_with_a_spine_gets_a_station_and_a_track(tmp_path: Pa
     assert _node(graph, "w1").slots["instructions"].count == 1
 
 
-def test_a_producer_of_a_kind_already_registered_is_refused(widget: _Widget) -> None:
-    with pytest.raises(ValueError, match="widget"):
-        register(_Widget("A").producer)
-    assert widget.producer in PRODUCERS
-
-
 def _shape(value: JsonValue) -> JsonValue:
     """The keys a JSON value holds, recursively; a list holds the merge of its elements' keys."""
     if isinstance(value, dict):
@@ -1075,33 +1067,6 @@ def _handoff_edge(
     return XrayEdge("p", child, down, None, out_t, back_t, outcome)
 
 
-def test_the_window_grows_with_a_long_agent_and_a_burst_sums_what_went_down() -> None:
-    settings = XrayBurstSettings(window_s=90.0, window_share=0.013, min_size=3)
-    edges = [_handoff_edge("a", 0, 50), _handoff_edge("b", 93, 80), _handoff_edge("c", 93.5, 120)]
-    assert bursts(edges, 600.0, settings, {}, ()) == ()
-    (found,) = bursts(edges, 7200.0, settings, {}, ())
-    assert (found.members, found.first_launch, found.last_return, found.down_tokens) == (("a", "b", "c"), 0, 120, 30)
-    (open_run,) = bursts(
-        [_handoff_edge("a", 0, 5), _handoff_edge("b", 1, None, outcome="running"), _handoff_edge("c", 2, 7)],
-        600.0,
-        settings,
-        {"a": 5, "b": 9, "c": 7},
-        (),
-    )
-    assert open_run.last_return is None
-
-
-def test_a_member_that_did_not_hand_back_ends_the_burst_at_its_own_end() -> None:
-    settings = XrayBurstSettings(window_s=90.0, window_share=0.013, min_size=3)
-    edges = [
-        _handoff_edge("a", 0, 5),
-        _handoff_edge("b", 1, None, outcome="stopped"),
-        _handoff_edge("c", 2, None, outcome="no_handback"),
-    ]
-    (found,) = bursts(edges, 600.0, settings, {"a": 5, "b": 40, "c": 30}, ())
-    assert found.last_return == 40
-
-
 def _entry(kind: HarnessKind, label: str, count: int | None, chars: int, seconds: float = 0.5) -> EventRecord:
     return rec("harness", seconds, item=HarnessEntry(kind, label, count, chars))
 
@@ -1286,13 +1251,6 @@ def test_in_context_marks_an_overshoot_and_leaves_the_last_row_at_zero(tmp_path:
     assert shown.rows[-1].key == "rest" and shown.rows[-1].tokens_est == 0
 
 
-def test_the_vocabulary_words_what_used_means_for_each_source_kind_and_the_price_list_states_its_method() -> None:
-    kinds = {item.key: (item.verb, item.graph_label) for item in vocabulary_for("claude", []).source_kinds}
-    assert kinds["agent"] == ("launched", "subagents") and kinds["mcp"] == ("connected", "MCP servers")
-    assert {verb for verb, _ in kinds.values()} == {"loaded", "launched", "read", "connected", "fired"}
-    assert "reply" in load_price_list().info.source_method
-
-
 @pytest.mark.parametrize(
     ("tail", "back"),
     [
@@ -1318,17 +1276,6 @@ def test_a_launch_acknowledgement_is_never_the_size_an_agent_handed_back(
     assert detail.back.tokens_est == back
     assert (detail.back.ratio is None) == (back is None)
     assert _edge(graph, "X").back == back
-
-
-def test_the_vocabulary_flags_which_kinds_count_as_instructions_in_context_and_which_stay_on_the_spine() -> None:
-    kinds = vocabulary_for("claude", []).source_kinds
-    assert {item.key for item in kinds if item.instructions} == {"instructions", "rule"}
-    assert {item.key for item in kinds if item.spine} == {"hook"}
-    flagged = {
-        item["key"]: (item["instructions"], item["spine"])
-        for item in vocabulary_for("claude", []).to_json()["source_kinds"]
-    }  # type: ignore[index, union-attr]
-    assert flagged["hook"] == (False, True) and flagged["rule"] == (True, False)
 
 
 def _priced(seconds: float, sub: str | None = None, model: str = "claude-opus-4-8") -> EventRecord:

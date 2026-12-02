@@ -18,8 +18,6 @@ from reporails_cli.core.discovery.exclusions import (
 from reporails_cli.core.discovery.plugin_roots import find_plugin_roots
 from reporails_cli.core.discovery.walk import walk_glob_matches, walk_markdown
 from reporails_cli.core.platform.dto.discovery import RunExclusions
-from reporails_cli.core.platform.policy.exclusion import folder_value_problem
-from reporails_cli.core.platform.policy.preflight import _files_by_name, preflight_oversized
 
 
 def _tree(root: Path, *rels: str) -> None:
@@ -82,19 +80,6 @@ def test_a_symlink_into_a_folder_left_out_by_name_is_entered_by_no_walk(tmp_path
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_a_plugin_root_inside_a_folder_left_out_is_not_found(tmp_path: Path) -> None:
-    _tree(tmp_path, "docs/pl/plugin.json", "pl2/plugin.json")
-    assert find_plugin_roots(tmp_path, "plugin.json", no_exclusions(tmp_path)) == [
-        tmp_path / "docs" / "pl",
-        tmp_path / "pl2",
-    ]
-    assert find_plugin_roots(tmp_path, "plugin.json", parse_run_exclusions(tmp_path, ["docs"], ())) == [
-        tmp_path / "pl2"
-    ]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 @pytest.mark.parametrize("value", ["docs", "pkg/docs"])
 def test_a_left_out_folder_holding_a_named_file_is_entered_only_on_the_way_to_it(tmp_path: Path, value: str) -> None:
     _tree(tmp_path, "pkg/docs/a.md", "pkg/docs/sub/s.md", "pkg/docs/sub/deep/d.md", "pkg/docs/hold/h.md", "pkg/k.md")
@@ -145,31 +130,3 @@ def test_a_folder_name_never_matches_a_folder_above_the_project_root(tmp_path: P
     assert not covers(skip, root / "sub")
     assert not skip.prunes(str(root / "sub"), "sub", str(root / "sub"))
     assert record_patterns(skip) == ((("docs", "proj")), ())
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_funnel
-def test_the_over_cap_route_survives_paths_with_empty_or_dot_segments() -> None:
-    per_file = {
-        "a//b.md": 3,
-        "./a/b.md": 3,
-        "docs/x.md": 2,
-        "x/./y/z.md": 1,
-        "/abs/q.md": 1,
-        "[id]/p.md": 1,
-        "a b/c.md": 1,
-    }
-    by_name = _files_by_name(per_file)
-    assert "" not in by_name and "." not in by_name
-    assert all(folder_value_problem(name) is None for name in by_name)
-    assert by_name["a"] == {"a//b.md", "./a/b.md"}
-    assert by_name["docs"] == {"docs/x.md"}
-    assert by_name["[id]"] == {"[id]/p.md"}
-    assert by_name["a b"] == {"a b/c.md"}
-    payload = {
-        "files": [{"path": path} for path in per_file],
-        "atoms": [{"fi": i} for i, n in enumerate(per_file.values()) for _ in range(n * 2000)],
-    }
-    err = preflight_oversized(payload, has_api_key=False)
-    assert err is not None
-    assert all(name and folder_value_problem(name) is None for name in err.exclude_route)

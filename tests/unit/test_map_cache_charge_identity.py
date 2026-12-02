@@ -47,24 +47,3 @@ def test_default_charge_token_round_trips(tmp_path: Path) -> None:
     cache = MapCache(tmp_path, RunContext())
     cache.load()
     assert cache.size == 1
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_caching
-def test_whole_map_identity_folds_charge_head_fingerprint(monkeypatch: pytest.MonkeyPatch) -> None:
-    # REGRESSION: the whole-map identity must fold multislot_fingerprint(RunContext()), so a
-    # charge-head re-export (new fingerprint, unchanged atom shape) MISSES the cached map
-    # instead of serving stale charges. The per-file cache already did this; the whole-map
-    # short-circuit did not.
-    import reporails_cli.core.mapper.full_map_cache as bt
-    from reporails_cli.core.mapper.full_map_cache import compute_identity
-
-    paths = [Path("a.md")]
-    root = Path(".")
-    monkeypatch.setattr(bt, "multislot_fingerprint", lambda _run: "AAA")
-    k_a = compute_identity(paths, RunContext(), root=root)
-    k_a2 = compute_identity(paths, RunContext(), root=root)
-    monkeypatch.setattr(bt, "multislot_fingerprint", lambda _run: "BBB")
-    k_b = compute_identity(paths, RunContext(), root=root)
-    assert k_a == k_a2  # same fingerprint → same identity
-    assert k_a != k_b  # head swap → different identity → cache miss

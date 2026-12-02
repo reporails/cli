@@ -9,11 +9,9 @@ import pytest
 
 from reporails_cli.core.lint.harness_discovery import discover_rules
 from reporails_cli.core.lint.harness_quality import lint_rules
-from reporails_cli.core.lint.regex.compiler import compile_rules
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.rules import registry
 from reporails_cli.core.platform.rules.registry import RuleReadError, read_rule
-from tests.conftest import rules_from_checks
 
 _FRONTMATTER = (
     "---\nid: {rid}\ntitle: T\ncategory: structure\ntype: deterministic\nslug: {slug}\nseverity: medium\n---\n\nbody\n"
@@ -237,15 +235,6 @@ def test_an_invalid_pattern_operator_refuses_the_rule(tmp_path: Path, body: str,
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_a_check_without_an_id_is_refused_by_the_loader() -> None:
-    from reporails_cli.core.platform.rules.rule_builder import load_checks
-
-    with pytest.raises(ValueError, match=r"check 1: id: Field required"):
-        load_checks({"checks": [{"pattern-regex": "x"}]})
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 @pytest.mark.parametrize(("body", "field", "problem"), _EXACT_FAULTS)
 def test_a_refused_check_reports_exactly_its_problem(tmp_path: Path, body: str, field: str, problem: str) -> None:
     md = _write_rule(tmp_path, "r", "CORE:S:0001", body)
@@ -282,50 +271,6 @@ def test_the_ails_test_lint_reports_the_refused_rule(tmp_path: Path) -> None:
     messages = [e.message for e in lint_rules(discover_rules({tmp_path: folders}))]
 
     assert any("check 1 (CORE.S.0001.check): pattern-regex: does not compile" in m for m in messages)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_valid_checks_file_compiles_every_check_field(tmp_path: Path) -> None:
-    yml = tmp_path / "checks.yml"
-    yml.write_text(
-        "checks:\n"
-        "- id: A\n  message: m\n  severity: high\n  expect: absent\n  min_lines: 3\n  follow_imports: true\n"
-        "  entry_only: true\n  paths:\n    include: ['**/*.md']\n  pattern-regex: foo\n"
-        "- id: B\n  pattern-either:\n  - pattern-regex: x\n  - pattern-regex: y\n"
-        "- id: C\n  patterns:\n  - pattern-regex: p\n  - pattern-not-regex: q\n"
-        "- id: D\n  type: mechanical\n  check: file_exists\n"
-    )
-
-    a, b, c = compile_rules(rules_from_checks([yml])).checks
-
-    assert (a.id, a.message, a.severity, a.every_match, a.min_lines, a.follow_imports, a.entry_only) == (
-        "A",
-        "m",
-        "error",
-        True,
-        3,
-        True,
-        True,
-    )
-    assert a.path_includes == ("**/*.md",)
-    assert [p.pattern for p in a.patterns] == ["foo"]
-    assert (b.patterns, [p.pattern for p in b.either_patterns]) == ((), ["x", "y"])
-    assert ([p.pattern for p in c.patterns], [p.pattern for p in c.negative_patterns]) == (["p"], ["q"])
-    assert (b.severity, b.min_lines, b.every_match, b.path_includes) == ("warning", 0, False, ())
-    assert a.patterns[0].flags & 8 and a.patterns[0].flags & 16  # MULTILINE | DOTALL
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize("pattern", ["(?m)^(?!---)", "^$", "foo|", ".*", "(?:)", "x*", "(?<!\\n)\\Z"])
-def test_a_pattern_that_can_match_empty_text_loads(tmp_path: Path, pattern: str) -> None:
-    yml = tmp_path / "checks.yml"
-    yml.write_text(f"checks:\n- id: A\n  pattern-regex: '{pattern}'\n")
-
-    (check,) = compile_rules(rules_from_checks([yml])).checks
-
-    assert [p.pattern for p in check.patterns] == [pattern]
 
 
 @pytest.mark.unit

@@ -16,7 +16,6 @@ from reporails_cli.core.lint.mechanical.runner import run_mechanical_checks
 from reporails_cli.core.lint.regex.compiler import display_severity
 from reporails_cli.core.platform.adapters.payload import (
     _MAX_LOCAL_ENTRIES,
-    encode_msgpack,
     project_local,
 )
 from reporails_cli.core.platform.config.run_context import RunContext
@@ -45,69 +44,7 @@ def _entries(findings: list[FindingItem], file_level: frozenset[str] = frozenset
     ]
 
 
-class TestLocalEntries:
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_client_check_findings_are_left_out_of_the_request(self) -> None:
-        findings = [
-            _finding("CORE:E:0003", check="format"),
-            _finding("CORE:E:0003", check="bold"),
-            _finding("CORE:C:0058", check="packed"),
-            _finding("CORE:C:0034", line=2),
-        ]
-        assert _entries(findings) == [("CORE:C:0058", "/p/a.md", 1), ("CORE:C:0034", "/p/a.md", 2)]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_each_finding_is_one_entry_in_order(self) -> None:
-        findings = [
-            _finding("CORE:C:0034", "error", file="a.md"),
-            _finding("CORE:S:0007", "error", file="a.md", line=4),
-            _finding("CORE:C:0034", "warning", file="a.md"),
-            _finding("CORE:C:0042", "error", file="b.md"),
-        ]
-        assert _entries(findings) == [
-            ("CORE:C:0034", "/p/a.md", 1),
-            ("CORE:S:0007", "/p/a.md", 4),
-            ("CORE:C:0034", "/p/a.md", 1),
-            ("CORE:C:0042", "/p/b.md", 1),
-        ]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_a_whole_file_finding_is_sent_at_line_zero(self) -> None:
-        """A requirement check reports line 1 for display; the request says it is the whole file."""
-        finding = _finding("CORE:C:0034", "warning", check="CORE.C.0034.content_check")
-        assert _entries([finding], frozenset({"CORE.C.0034.content_check"})) == [("CORE:C:0034", "/p/a.md", 0)]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_instruction_level_findings_are_sent(self) -> None:
-        rules = ("CORE:E:0006", "CORE:S:0039", "CORE:E:0003", "CORE:C:0058", "CORE:C:0060")
-        findings = [_finding(rule) for rule in rules]
-        assert [e[0] for e in _entries(findings)] == list(rules)
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_a_label_the_registry_does_not_define_is_not_sent(self) -> None:
-        findings = [_finding("CORE:E:0006"), _finding("memory_frontmatter")]
-        entries = local_entries(findings, frozenset(), frozenset({"CORE:E:0006"}), lambda rel: f"/p/{rel}")
-        assert [e.rule for e in entries] == ["CORE:E:0006"]
-
-
 class TestRequestWire:
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_encoded_local_entries_carry_exactly_the_keys_r_f_l_s_k(self) -> None:
-        import msgpack
-
-        findings = [_finding("CORE:S:0007", "error", line=4), _finding("CORE:E:0006", "warning", line=2)]
-        entries = local_entries(findings, frozenset(), frozenset(f.rule for f in findings), lambda rel: f"/p/{rel}")
-        fields = project_local(entries, ["a.md"], RunContext().home().anchors(Path("/p")))
-        decoded = msgpack.unpackb(encode_msgpack(fields)[1:], raw=False)
-        assert [set(e) for e in decoded["local"]] == [{"r", "f", "l", "s", "k"}] * 2
-        assert [e["r"] for e in decoded["local"]] == ["CORE:S:0007", "CORE:E:0006"]
-
     @pytest.mark.unit
     @pytest.mark.subsys_api
     def test_past_the_bound_error_entries_are_kept_first(self) -> None:

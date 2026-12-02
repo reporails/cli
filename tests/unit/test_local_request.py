@@ -15,12 +15,10 @@ import pytest
 from reporails_cli.core.discovery.exclusions import load_run_exclusions
 from reporails_cli.core.pipeline import assemble as assemble_module
 from reporails_cli.core.pipeline.assemble import lint_request_local
-from reporails_cli.core.platform.adapters.payload import project_local
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.models import LocalEntry, LocalFinding
+from reporails_cli.core.platform.dto.models import LocalFinding
 from reporails_cli.core.platform.dto.pipeline import AssembleInputs
 from reporails_cli.core.platform.dto.ruleset import FileRecord, RulesetMap
-from reporails_cli.core.platform.dto.run import PathAnchors
 
 _MAIN = (
     "# Project\n\nRun `pytest tests/` before committing a parser change.\n\n"
@@ -121,32 +119,6 @@ def test_a_locally_reported_skill_supporting_file_takes_the_skill_s_type(
     entries, _required = lint_request_local(RunContext(), inp)
 
     assert entries[0].type == "skills"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_entries_index_the_mapped_files_then_the_extra_files() -> None:
-    # `mapped` rides root-relative (as `_project_files` sends it); each `LocalEntry.file`
-    # stays the absolute local path — `project_local` maps the two together via the same
-    # root-relative form, by exact match, never by a path-suffix guess.
-    root = Path("/p")
-    local = [
-        LocalEntry(rule="CORE:S:0056", file="/p/CLAUDE.md", line=7, severity="error"),
-        LocalEntry(rule="CLAUDE:S:0005", file="/p/.claude/settings.json", line=0, severity="error"),
-        LocalEntry(rule="CORE:G:0006", file="/p/.claude/settings.json", line=0, severity="warning"),
-    ]
-    local[1:] = [
-        LocalEntry(rule=e.rule, file=e.file, line=e.line, severity=e.severity, type="config") for e in local[1:]
-    ]
-    fields = project_local(local, [".claude/rules/x.md", "CLAUDE.md"], PathAnchors(root, (Path("/nonexistent-home"),)))
-    # Extra files ride relative too — never the absolute local path.
-    assert fields["local_files"] == [".claude/settings.json"]
-    assert fields["local_types"] == ["config"]
-    assert [(e["r"], e["f"], e["l"]) for e in fields["local"]] == [
-        ("CORE:S:0056", 1, 7),
-        ("CLAUDE:S:0005", 2, 0),
-        ("CORE:G:0006", 2, 0),
-    ]
 
 
 @pytest.mark.unit

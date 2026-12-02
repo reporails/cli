@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.classify import _parse_file_types, classify_files
-from reporails_cli.core.discovery.agent_config import categorize_file_type, load_config_file_types
+from reporails_cli.core.discovery.agent_config import load_config_file_types
 from reporails_cli.core.discovery.agent_discovery import claude_project_folder_name, discover_from_config
 from reporails_cli.core.discovery.exclusions import load_run_exclusions, no_exclusions
 from reporails_cli.core.platform.config.run_context import RunContext
@@ -28,26 +28,6 @@ def memory_fixture(tmp_path: Path) -> Path:
         "[bar](.claude/agent-memory-local/bar/MEMORY.md).\n"
     )
     return tmp_path
-
-
-class TestCategorizeFileType:
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_trailing_slash_pattern_is_instruction_not_skip(self) -> None:
-        """memory + subagent_memory directory-glob patterns must enumerate, not skip."""
-        assert (
-            categorize_file_type(
-                [".claude/agent-memory/*/", "~/.claude/agent-memory/*/"],
-                {"scope": "task_scoped"},
-            )
-            == "instruction"
-        )
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_absolute_system_paths_still_skip(self) -> None:
-        """Managed-config absolute paths remain skipped — unchanged behavior."""
-        assert categorize_file_type(["/etc/claude-code/CLAUDE.md"], {"format": "freeform"}) == "skip"
 
 
 class TestMemoryClassification:

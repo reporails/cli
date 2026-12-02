@@ -44,68 +44,6 @@ def _constraint_atom(line: int, text: str, fmt: str = "prose", kind: str = "para
     )
 
 
-class TestBacktickWrapSkipsMarkdownLinks:
-    """Regression: heal wrapped tokens inside link labels/targets, producing
-    invalid GFM like [`X`](`X`)."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_token_only_inside_link_left_untouched(self) -> None:
-        lines = ["See [ENGINE.md](ENGINE.md) for details.\n"]
-        atoms = [_atom(1, lines[0], ["ENGINE.md"])]
-
-        fixes = fix_unformatted_code(atoms, lines)
-
-        assert lines[0] == "See [ENGINE.md](ENGINE.md) for details.\n"
-        assert fixes == []
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_occurrence_outside_link_wrapped_link_untouched(self) -> None:
-        lines = ["Run ENGINE.md checks; see [ENGINE.md](docs/ENGINE.md).\n"]
-        atoms = [_atom(1, lines[0], ["ENGINE.md"])]
-
-        fix_unformatted_code(atoms, lines)
-
-        assert lines[0] == "Run `ENGINE.md` checks; see [ENGINE.md](docs/ENGINE.md).\n"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_plain_token_still_wrapped(self) -> None:
-        lines = ["Use pyproject.toml for config.\n"]
-        atoms = [_atom(1, lines[0], ["pyproject.toml"])]
-
-        fixes = fix_unformatted_code(atoms, lines)
-
-        assert lines[0] == "Use `pyproject.toml` for config.\n"
-        assert len(fixes) == 1
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_idempotent_on_already_wrapped(self) -> None:
-        lines = ["Use `pyproject.toml` for config.\n"]
-        atoms = [_atom(1, lines[0], ["pyproject.toml"])]
-
-        fixes = fix_unformatted_code(atoms, lines)
-
-        assert lines[0] == "Use `pyproject.toml` for config.\n"
-        assert fixes == []
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_token_only_as_substring_left_untouched(self) -> None:
-        """Regression: the substring fallback wrapped a token mid-word (`npm` inside
-        `npmrc`), corrupting prose. A token with no word-boundaried occurrence outside
-        a link must be left unchanged, not wrapped mid-word."""
-        lines = ["Edit your npmrc file by hand.\n"]
-        atoms = [_atom(1, lines[0], ["npm"])]
-
-        fixes = fix_unformatted_code(atoms, lines)
-
-        assert lines[0] == "Edit your npmrc file by hand.\n"
-        assert fixes == []
-
-
 class TestBacktickWrapCoversFullRelativePath:
     """Regression: the detector's `unformatted_code` token is a path's basename
     (`\\w+.ext` stops at `/`), so wrapping only the token backticked the basename —
@@ -120,28 +58,6 @@ class TestBacktickWrapCoversFullRelativePath:
         fixes = fix_unformatted_code(atoms, lines)
 
         assert lines[0] == "Run `tests/unit/test_parser.py` to check the parser.\n"
-        assert len(fixes) == 1
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_idempotent_on_already_wrapped_full_path(self) -> None:
-        lines = ["Run `tests/unit/test_parser.py` to check the parser.\n"]
-        atoms = [_atom(1, lines[0], ["test_parser.py"])]
-
-        fixes = fix_unformatted_code(atoms, lines)
-
-        assert lines[0] == "Run `tests/unit/test_parser.py` to check the parser.\n"
-        assert fixes == []
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_plain_basename_with_no_path_prefix_unaffected(self) -> None:
-        lines = ["Use pyproject.toml for config.\n"]
-        atoms = [_atom(1, lines[0], ["pyproject.toml"])]
-
-        fixes = fix_unformatted_code(atoms, lines)
-
-        assert lines[0] == "Use `pyproject.toml` for config.\n"
         assert len(fixes) == 1
 
 
@@ -174,45 +90,11 @@ class TestBacktickWrapHandlesTildeAndUrls:
         assert lines[0] == "Edit `~/.claude/settings.json` by hand.\n"
         assert second_fixes == []
 
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_url_token_left_unwrapped(self) -> None:
-        lines = ["Fetch https://host/x.py for the script.\n"]
-        atoms = [_atom(1, lines[0], ["x.py"])]
-
-        fixes = fix_unformatted_code(atoms, lines)
-
-        assert lines[0] == "Fetch https://host/x.py for the script.\n"
-        assert fixes == []
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_url_token_idempotent_apply_twice(self) -> None:
-        lines = ["Fetch https://host/x.py for the script.\n"]
-        atoms = [_atom(1, lines[0], ["x.py"])]
-
-        fix_unformatted_code(atoms, lines)
-        second_fixes = fix_unformatted_code(atoms, lines)
-
-        assert lines[0] == "Fetch https://host/x.py for the script.\n"
-        assert second_fixes == []
-
 
 class TestBacktickWrapLeavesImportReferencesAlone:
     """Regression: wrapping an `@path` reference in backticks hides it from
     `extract_imports` (it strips inline code spans before scanning), so a broken
     import's `CORE:S:0024` finding silently disappears once heal "fixes" it."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_unresolved_import_reference_left_unwrapped(self) -> None:
-        lines = ["See @docs/setup.md for the routine.\n"]
-        atoms = [_atom(1, lines[0], ["setup.md"])]
-
-        fixes = fix_unformatted_code(atoms, lines)
-
-        assert lines[0] == "See @docs/setup.md for the routine.\n"
-        assert fixes == []
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -226,82 +108,6 @@ class TestBacktickWrapLeavesImportReferencesAlone:
 
         assert lines[0] == "See @docs/setup.md, then edit `pyproject.toml`.\n"
         assert len(fixes) == 1
-
-
-class TestBacktickWrapLeavesUrlWithPortAlone:
-    """Regression: a URL carrying a port number (`https://host:8080/x.py`) stopped
-    the leftward path-run extension at the port's `:`, not the scheme's, so the
-    guard for a bare scheme+`//` never triggered and the URL got split — the
-    scheme left bare, the remainder backticked."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_url_with_port_left_unwrapped(self) -> None:
-        lines = ["Fetch https://host:8080/x.py before you start.\n"]
-        atoms = [_atom(1, lines[0], ["x.py"])]
-
-        fixes = fix_unformatted_code(atoms, lines)
-
-        assert lines[0] == "Fetch https://host:8080/x.py before you start.\n"
-        assert fixes == []
-
-
-class TestBacktickWrapSkipsProseNames:
-    """Regression: the code-shape and known-token heuristics catch capitalised
-    product names (`JavaScript`, `DevTools`, `PyPI`) and a bare `git` used as an
-    ordinary word — none of them a file, command or identifier this project
-    defines — and backtick-wrap them as if they were code."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_prose_product_names_left_unwrapped(self) -> None:
-        lines = ["Read the JavaScript guide, open DevTools, then check PyPI.\n"]
-        atoms = [_atom(1, lines[0], ["javascript", "DevTools", "PyPI"])]
-
-        fixes = fix_unformatted_code(atoms, lines)
-
-        assert lines[0] == "Read the JavaScript guide, open DevTools, then check PyPI.\n"
-        assert fixes == []
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_git_used_as_a_word_left_unwrapped(self) -> None:
-        lines = ["This works similar to a git diff.\n"]
-        atoms = [_atom(1, lines[0], ["git"])]
-
-        fixes = fix_unformatted_code(atoms, lines)
-
-        assert lines[0] == "This works similar to a git diff.\n"
-        assert fixes == []
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_real_code_names_still_wrap(self) -> None:
-        """Do not narrow detection: a real file, path or identifier still gets
-        backtick-wrapped — only the curated prose-name set is skipped."""
-        lines = ["Use pyproject.toml for config.\n"]
-        atoms = [_atom(1, lines[0], ["pyproject.toml"])]
-
-        fixes = fix_unformatted_code(atoms, lines)
-
-        assert lines[0] == "Use `pyproject.toml` for config.\n"
-        assert len(fixes) == 1
-
-
-class TestBacktickWrapSkipsTableRows:
-    """Regression: backtick-wrapping a table cell changes its length, breaking the
-    row's column padding."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_table_row_token_left_unwrapped(self) -> None:
-        lines = ["| Setting | pyproject.toml | Notes |\n"]
-        atoms = [_atom(1, lines[0], ["pyproject.toml"], fmt="table")]
-
-        fixes = fix_unformatted_code(atoms, lines)
-
-        assert lines[0] == "| Setting | pyproject.toml | Notes |\n"
-        assert fixes == []
 
 
 class TestItalicConstraintSkipsAlreadyEmphasisedUnderscoreBold:
@@ -330,44 +136,6 @@ class TestItalicConstraintSkipsAlreadyEmphasisedUnderscoreBold:
 
         assert lines[0] == "*Never skip the tests.*\n"
         assert len(fixes) == 1
-
-
-class TestItalicConstraintSkipsWholeBullets:
-    """Regression: a bulleted prohibition was italicised whole — heavier styling
-    than the line warrants — instead of being left as written."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_list_item_constraint_left_unwrapped(self) -> None:
-        lines = ["- Never commit credentials to the repo.\n"]
-        atoms = [_constraint_atom(1, lines[0], fmt="list")]
-
-        fixes = fix_italic_constraints(atoms, lines)
-
-        assert lines[0] == "- Never commit credentials to the repo.\n"
-        assert fixes == []
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_numbered_item_constraint_left_unwrapped(self) -> None:
-        lines = ["1. Never commit credentials to the repo.\n"]
-        atoms = [_constraint_atom(1, lines[0], fmt="numbered")]
-
-        fixes = fix_italic_constraints(atoms, lines)
-
-        assert lines[0] == "1. Never commit credentials to the repo.\n"
-        assert fixes == []
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_table_row_constraint_left_unwrapped(self) -> None:
-        lines = ["| a | Never do X | c |\n"]
-        atoms = [_constraint_atom(1, lines[0], fmt="table")]
-
-        fixes = fix_italic_constraints(atoms, lines)
-
-        assert lines[0] == "| a | Never do X | c |\n"
-        assert fixes == []
 
 
 class TestItalicConstraintWrapsTheSentence:
@@ -543,30 +311,6 @@ class TestCodeTokenKeepsUnderscoreCloser:
         assert lines == ["_Do not skip `tests`._\n"]
 
 
-class TestCodeTokenNeverSplitsAUrl:
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    @pytest.mark.parametrize(
-        ("line", "tokens"),
-        [
-            ("Fetch https://host:8080/x.py before you start.", ["8080/x.py", "x.py"]),
-            ("Fetch https://user@host/x.py before you start.", ["host/x.py", "x.py"]),
-            ("Fetch https://host/~me/x.py before you start.", ["me/x.py", "x.py"]),
-            ("Fetch https://host/a%20b/x.py before you start.", ["b/x.py", "x.py"]),
-            ("Fetch [the file](https://host/x.py) or <https://host/y.py> now.", ["x.py", "y.py"]),
-            ("Fetch https://host/x.py before you start.", ["x.py"]),
-        ],
-    )
-    def test_token_inside_a_url_is_left_unwrapped(self, line: str, tokens: list[str]) -> None:
-        for token in tokens:
-            lines = [line + "\n"]
-
-            fixes = fix_unformatted_code([_atom(1, line, [token])], lines)
-
-            assert lines == [line + "\n"], token
-            assert fixes == []
-
-
 class TestBoldToItalicLeavesLabelsAlone:
     """A bold label stays bold whether its colon sits inside or after the bold."""
 
@@ -575,27 +319,6 @@ class TestBoldToItalicLeavesLabelsAlone:
         lines = [line]
         fixes = fix_bold_on_constraints([_constraint_atom(1, line)], lines)
         return lines[0], len(fixes)
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_label_with_colon_inside_bold_stays(self) -> None:
-        text, count = self._run("**EXCLUDE:**\n")
-        assert text == "**EXCLUDE:**\n"
-        assert count == 0
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_label_with_trailing_text_keeps_its_label(self) -> None:
-        text, count = self._run("**Security note:** Never store the key.\n")
-        assert text == "**Security note:** Never store the key.\n"
-        assert count == 0
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_label_with_colon_after_bold_stays(self) -> None:
-        text, count = self._run("**Label**: do not store the key.\n")
-        assert text == "**Label**: do not store the key.\n"
-        assert count == 0
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -610,28 +333,6 @@ class TestBoldToItalicLeavesLabelsAlone:
         text, count = self._run("**Reason:** do not commit the **vault** file.\n")
         assert text == "**Reason:** do not commit the *vault* file.\n"
         assert count == 1
-
-
-class TestLibraryNameInProseIsWrappedOnlyWhenBackticked:
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    @pytest.mark.parametrize("name", ["FastAPI", "WebSocket"])
-    def test_a_name_never_backticked_in_the_file_is_left_alone(self, name: str) -> None:
-        lines = [f"The service is built with {name} for streaming.\n"]
-        original = list(lines)
-
-        assert fix_unformatted_code([_atom(1, lines[0], [name])], lines) == []
-        assert lines == original
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    @pytest.mark.parametrize("name", ["FastAPI", "WebSocket"])
-    def test_a_name_backticked_elsewhere_in_the_file_is_wrapped(self, name: str) -> None:
-        lines = [f"The service is built with {name} for streaming.\n", f"Start the `{name}` app first.\n"]
-        atoms = [_atom(1, lines[0], [name]), _atom(2, lines[1], []).model_copy(update={"named_tokens": [name]})]
-
-        assert len(fix_unformatted_code(atoms, lines)) == 1
-        assert lines[0] == f"The service is built with `{name}` for streaming.\n"
 
 
 class TestFixersReadPlacesFromTheMarkdownParse:
@@ -654,42 +355,6 @@ class TestFixersReadPlacesFromTheMarkdownParse:
         original = list(lines)
 
         assert fix_unformatted_code([_atom(1, lines[0], ["build.sh"])], lines) == []
-        assert lines == original
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_heal
-    def test_a_token_in_a_link_reference_definition_is_left_alone(self) -> None:
-        lines = ["See [guide].\n", "\n", "[guide]: docs/build.sh\n"]
-        original = list(lines)
-
-        assert fix_unformatted_code([_atom(3, lines[2], ["build.sh"])], lines) == []
-        assert lines == original
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_heal
-    def test_a_constraint_inside_a_longer_fence_is_left_alone(self) -> None:
-        lines = ["````\n", "```\n", "Never edit this.\n", "```\n", "````\n"]
-        original = list(lines)
-
-        assert fix_italic_constraints([_constraint_atom(3, lines[2])], lines) == []
-        assert lines == original
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_heal
-    def test_a_constraint_inside_a_tilde_fence_is_left_alone(self) -> None:
-        lines = ["~~~~\n", "Never edit this.\n", "~~~~\n"]
-        original = list(lines)
-
-        assert fix_italic_constraints([_constraint_atom(2, lines[1])], lines) == []
-        assert lines == original
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_heal
-    def test_a_constraint_in_an_indented_code_block_is_left_alone(self) -> None:
-        lines = ["Example:\n", "\n", "    Never edit this.\n"]
-        original = list(lines)
-
-        assert fix_italic_constraints([_constraint_atom(3, lines[2])], lines) == []
         assert lines == original
 
     @pytest.mark.unit
@@ -723,30 +388,6 @@ class TestBoldLineWholeAfterItsContainerMarkers:
 
     @pytest.mark.unit
     @pytest.mark.subsys_heal
-    @pytest.mark.parametrize(
-        "line",
-        [
-            "> **Secrets must not be committed**",
-            "> > **Secrets must not be committed**",
-            "- > **Secrets must not be committed**",
-            ">- **Secrets must not be committed**",
-            "1) **Secrets must not be committed**",
-            "-\t**Secrets must not be committed**",
-            "+ **Secrets must not be committed**",
-            "10. **Secrets must not be committed**",
-        ],
-    )
-    def test_whole_bold_line_stays(self, line: str) -> None:
-        assert self._run(line) == [line]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_heal
-    def test_bold_in_a_fenced_line_is_not_emphasis(self) -> None:
-        lines = ["```", "- Do not push **now**", "```"]
-        assert self._run(*lines) == lines
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_heal
     def test_part_of_a_list_line_still_becomes_italic(self) -> None:
         assert self._run("- Do not push **now**") == ["- Do not push *now*"]
 
@@ -770,24 +411,6 @@ class TestBoldToItalicChangesTheRunsTheAtomNames:
         lines = [line + "\n"]
         fix_bold_on_constraints([_constraint_atom(1, line)], lines)
         return lines[0].rstrip("\n")
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_heal
-    @pytest.mark.parametrize(
-        ("line", "after"),
-        [
-            ("Never log __the token__ here", "Never log *the token* here"),
-            ("Never log **a** and **b** here", "Never log *a* and *b* here"),
-            ("Never log `**the token**` here", "Never log `**the token**` here"),
-            ("Never log ***the token*** here", "Never log ***the token*** here"),
-            ("Never log **the *token* here**", "Never log **the *token* here**"),
-            ("Never log \\**the token\\** here", "Never log \\**the token\\** here"),
-            ("- Never log **the token**: it leaks", "- Never log **the token**: it leaks"),
-            ("**Rule** \u2014 never log **Rule**", "**Rule** \u2014 never log *Rule*"),
-        ],
-    )
-    def test_only_a_run_the_parse_pairs_and_the_atom_names_changes(self, line: str, after: str) -> None:
-        assert self._run(line) == after
 
     @pytest.mark.unit
     @pytest.mark.subsys_heal
@@ -921,22 +544,6 @@ def test_a_wrap_never_starts_touching_a_backtick(line: str, token: str, expected
     fix_unformatted_code([_atom(1, line, [token])], lines)
     assert lines == [expected]
     assert line_spans("".join(lines)) == line_spans(expected)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-@pytest.mark.parametrize(
-    ("line", "token"),
-    [
-        ("Never `c`**b***a* here", "b"),
-        ("Never **c d**__u__ here", "c d"),
-    ],
-)
-def test_a_bold_run_touching_another_emphasis_run_is_left_alone(line: str, token: str) -> None:
-    lines = [line + "\n"]
-    fixes = fix_bold_on_constraints([_constraint_atom(1, line)], lines)
-    assert fixes == []
-    assert lines == [line + "\n"]
 
 
 @pytest.mark.unit

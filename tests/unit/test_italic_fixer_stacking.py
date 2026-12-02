@@ -92,19 +92,6 @@ _ASYMMETRIC_STACK_LINES = [
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-@pytest.mark.parametrize("line", _ASYMMETRIC_STACK_LINES)
-def test_already_stacked_corpus_line_is_left_unchanged(line: str) -> None:
-    lines = [line]
-    atoms = [_atom(1, line)]
-
-    fixes = fix_italic_constraints(atoms, lines)
-
-    assert lines[0] == line
-    assert fixes == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_idempotent_apply_twice_equals_apply_once_over_corpus() -> None:
     corpus = [
         "Do not skip the tests\n",

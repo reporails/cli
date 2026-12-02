@@ -7,7 +7,6 @@ import os
 import shutil
 import sys
 import time
-from collections import Counter
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -16,23 +15,16 @@ from types import SimpleNamespace
 import pytest
 
 from reporails_cli.core.discovery.agent_discovery import claude_project_dir
-from reporails_cli.core.eventbus.adapters.claude_transcript import ClaudeTranscriptAdapter
-from reporails_cli.core.eventbus.transcript import read_transcript
-from reporails_cli.core.platform.config import claude_settings
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_list
-from reporails_cli.core.platform.dto.events import EventRecord, InstructionLoad, TranscriptCursor
+from reporails_cli.core.platform.dto.events import InstructionLoad
 from reporails_cli.core.platform.dto.xray import SessionPick, XrayCheck, XrayView
-from reporails_cli.core.platform.dto.xray_build import Frame
 from reporails_cli.core.platform.dto.xray_sources import ArtifactFile, FindingTally, HookDetail
-from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.core.xray import session as xray_session
 from reporails_cli.core.xray.artifacts import PEEK_LIMIT, agent_file_sizes, artifact_files, build_artifacts
 from reporails_cli.core.xray.derive import BYTES_PER_TOKEN
 from reporails_cli.core.xray.graph.build import build_graph
-from reporails_cli.core.xray.graph.hook_sources import hook_sources
 from reporails_cli.core.xray.session import LIVE_WINDOW_S, XraySession
-from tests.unit.xray.test_xray_graph import rec
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
 
@@ -318,14 +310,6 @@ def test_the_source_list_carries_user_and_plugin_files_with_their_label_and_kind
     assert by_name[("rule", ".claude/rules/style.md")].actionable
 
 
-def test_a_path_shows_relative_to_the_project_or_the_home_folder(tmp_path: Path) -> None:
-    home = Path.home()
-    anchors = RunContext().home().anchors(tmp_path)
-    assert path_key(str(tmp_path / "a" / "b.md"), anchors) == "a/b.md"
-    assert path_key(str(home / ".claude" / "x.md"), anchors) == "~/.claude/x.md"
-    assert path_key("/elsewhere/x.md", anchors) == "/elsewhere/x.md"
-
-
 def test_a_session_peeks_only_a_listed_file_that_is_not_a_hook_config(tmp_path: Path) -> None:
     root = _project(tmp_path)
     (root / "notes.txt").write_text("notes\n")
@@ -345,23 +329,6 @@ def test_a_peek_is_cut_at_the_character_limit(tmp_path: Path) -> None:
     session = _session(tmp_path, "2.1.301", root)
     peeked = session.peek(RunContext(), "CLAUDE.md")
     assert peeked is not None and len(peeked.text) == PEEK_LIMIT and peeked.truncated is True
-
-
-def test_a_brief_is_given_only_for_a_subagent_the_records_name(tmp_path: Path) -> None:
-    session = _session(tmp_path, "2.1.308-harness", _project(tmp_path))
-    session.refresh(RunContext().now())
-    assert session.brief("abrief0000000001") == "PLACEHOLDER-TEXT-19"
-    assert session.brief("nosuchagent") is None
-    assert session.brief("../../../etc/passwd") is None
-
-
-def test_a_file_whose_config_scope_is_no_artifact_scope_is_refused(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    listing = {"invocable": [{"path": "a/SKILL.md", "file_type": "skills", "precedence": "enterprise", "label": "a"}]}
-    monkeypatch.setattr("reporails_cli.core.xray.artifacts.expected_loads", lambda _run, root, plugins: listing)
-    with pytest.raises(ValueError, match="enterprise"):
-        artifact_files(RunContext(), tmp_path, [])
 
 
 def test_the_model_is_the_latest_main_reply_that_names_one_and_the_window_shows_past_200k(tmp_path: Path) -> None:
@@ -552,13 +519,6 @@ def test_a_hook_that_fired_without_adding_to_the_context_counts_as_fired(tmp_pat
     # The firing names no command and the project declares one handler for it, so that handler ran too.
     assert (row.loaded, row.on_disk) == (6, 6)
     assert not [source for source in view.sources if source.id.startswith("hook:declared:")]
-
-
-def test_a_summary_id_with_a_non_ascii_digit_is_no_summary_not_an_error(tmp_path: Path) -> None:
-    session = _session(tmp_path, HANDOFFS, _project(tmp_path))
-    session.refresh(RunContext().now())
-    session._transcript.append(rec("post_compact", 1, source="auto"))
-    assert session.summary(":²") is None
 
 
 def test_two_views_with_nothing_changed_walk_the_project_once_and_a_config_edit_walks_again(
@@ -770,89 +730,6 @@ def _other_rows() -> list[str]:
     return [line + "\n" for line in (FIXTURES / "2.1.301" / "session.jsonl").read_text("utf-8").splitlines()]
 
 
-def test_the_settings_files_are_read_once_for_a_view_however_many_hook_configs_it_has(
-    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    root = tmp_path / "proj"
-    (root / ".claude").mkdir(parents=True)
-    hooks = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "true"}]}]}}
-    configs = (
-        root / ".claude" / "settings.json",
-        root / ".claude" / "settings.local.json",
-        home / ".claude" / "settings.json",
-    )
-    for config in configs:
-        config.write_text(json.dumps(hooks))
-    frame = Frame(
-        0.0, RunContext().home().anchors(root), {}, {}, {}, False, RunContext().expand_user, settings_files=configs
-    )
-    reads: Counter[Path] = Counter()
-    real_read = claude_settings._read_json
-
-    def counting(path: Path, *, strict: bool = False) -> JsonObject:
-        reads[path] += 1
-        return real_read(path, strict=strict)
-
-    monkeypatch.setattr(claude_settings, "_read_json", counting)
-    sources = hook_sources(RunContext().claude().hooks_switch(frame.anchors.root), [], [], frame)
-    declared = [e for e in sources if isinstance(e.detail, HookDetail)]
-    assert len(declared) == 3
-    assert reads and max(reads.values()) == 1
-
-
-def test_an_earlier_session_is_read_for_its_hook_rows_only(
-    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    root = _project(tmp_path)
-    others = _other_rows() * 25
-    path = _earlier_session(root, "previous", *others, _hook_row("PreToolUse:Read", "true", "h1"), *others)
-    resolved: list[object] = []
-    real_resolve = ClaudeTranscriptAdapter.resolve_row
-
-    def counting(self: ClaudeTranscriptAdapter, row: JsonObject, *args: object) -> list[EventRecord]:
-        resolved.append(row)
-        return real_resolve(self, row, *args)  # type: ignore[arg-type]
-
-    monkeypatch.setattr(ClaudeTranscriptAdapter, "resolve_row", counting)
-    found = xray_session._latest_firings(RunContext().now(), path)
-    assert [item.firing.command for item in found] == ["true"]
-    assert len(resolved) == 1
-
-
-def test_an_earlier_sessions_only_firing_in_its_first_bytes_is_found_however_long_the_session_is(
-    tmp_path: Path, home: Path
-) -> None:
-    root = _project(tmp_path)
-    filler = json.dumps({"type": "user", "uuid": "f", "message": {"role": "user", "content": "x" * 1000}}) + "\n"
-    path = _earlier_session(root, "previous", _hook_row("SessionStart:startup", "echo hi", "h1", "SessionStart"))
-    with path.open("a", encoding="utf-8") as handle:
-        handle.write(filler * 12_000)
-    assert path.stat().st_size > 9 * 1024 * 1024
-    found = xray_session._latest_firings(RunContext().now(), path)
-    assert [item.firing.command for item in found] == ["echo hi"]
-
-
-def test_only_the_newest_other_sessions_are_read_up_to_the_cap(
-    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    root = _project(tmp_path)
-    now = time.time()
-    for age, name in enumerate(("fresh", "recent", "old", "older")):
-        path = _earlier_session(root, name, _hook_row("PreToolUse:Read", name, name))
-        os.utime(path, (now - age * 100, now - age * 100))
-    monkeypatch.setattr(xray_session, "EARLIER_SESSIONS", 2)
-    earlier = xray_session._EarlierSessions(root, tmp_path / "own.jsonl")
-    earlier._read_gained(RunContext())
-    assert {item.session for item in earlier.found().firings} == {"fresh", "recent"}
-
-
-def test_a_hook_only_read_finds_what_a_full_read_finds_of_every_fixture_session() -> None:
-    for session_file in sorted(FIXTURES.glob("*/session.jsonl")):
-        everything, _ = read_transcript(RunContext().now(), "claude", session_file, TranscriptCursor())
-        hooks, _ = read_transcript(RunContext().now(), "claude", session_file, TranscriptCursor(), hooks_only=True)
-        assert [r.hook for r in hooks] == [r.hook for r in everything if r.hook is not None], session_file
-
-
 # --- a call's label names its path the way the call gave it ------------------------------------------------------
 
 
@@ -908,21 +785,3 @@ def test_a_relative_search_path_labels_the_call_as_it_was_written(tmp_path: Path
     labels = _labels_with(_view(session).to_json(), ("Grep", "Glob"))
     assert "Grep · ./src/" in labels
     assert "Glob · docs/" in labels
-
-
-def test_a_same_size_edit_changes_the_stamp_where_the_change_time_is_the_creation_time(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """On Windows `st_ctime_ns` is the creation time, so an edit moves only the modified time."""
-    target = tmp_path / "CLAUDE.md"
-    target.write_text("one", encoding="utf-8")
-
-    def windows_like(modified_ns: int) -> Callable[..., SimpleNamespace]:
-        return lambda *_args, **_kwargs: SimpleNamespace(
-            st_mode=0o100666, st_mtime_ns=modified_ns, st_ctime_ns=1_700_000_000_000_000_000, st_size=3
-        )
-
-    monkeypatch.setattr(Path, "stat", windows_like(1_700_000_100_000_000_000))
-    before = xray_session._stat_of(target)
-    monkeypatch.setattr(Path, "stat", windows_like(1_700_000_200_000_000_000))
-    assert xray_session._stat_of(target) != before

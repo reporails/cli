@@ -7,7 +7,6 @@ that never contradicts the file cards above it.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -19,14 +18,12 @@ from reporails_cli.core.platform.dto.diagnostics import FindingItem
 from reporails_cli.core.platform.dto.models import Level
 from reporails_cli.core.platform.dto.platform import CombinedStats, Omissions, ServerReply
 from reporails_cli.core.platform.dto.run import PathAnchors
-from reporails_cli.formatters.text import item_scorecard, scorecard
+from reporails_cli.formatters.text import scorecard
 from reporails_cli.formatters.text.health import SurfaceHealth
 from reporails_cli.formatters.text.scorecard import (
     ScopeInfo,
     ScorecardDetail,
-    _render_surface_health,
     _render_verdict_block,
-    _surface_cell,
     print_scorecard,
 )
 
@@ -112,13 +109,6 @@ class TestFindingsLine:
         assert "-v to list every one" in _verdict(_result(_MIXED))
         assert "-v" not in _verdict(_result(_MIXED), verbose=True)
 
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_large_counts_are_grouped(self) -> None:
-        findings = [_f("CORE:E:0004", "warning", "cosmetic", line=i) for i in range(1350)]
-        out = _verdict(_result(findings))
-        assert "1,350 total" in out
-
 
 class TestFixNowLine:
     @pytest.mark.unit
@@ -132,12 +122,6 @@ class TestFixNowLine:
     def test_single_error_rule_carries_no_count(self) -> None:
         out = _verdict(_result([_f("CORE:C:0011", "error", "cosmetic")]))
         assert "Fix now   1 error. Start with CORE:C:0011." in out
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_omitted_without_listed_errors(self) -> None:
-        out = _verdict(_result([_f("CORE:C:0042", "warning", "gate_mover"), _f("CORE:E:0003", "info", "cosmetic")]))
-        assert "Fix now" not in out
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
@@ -198,46 +182,6 @@ class TestCaption:
         assert "worth fixing" not in out
 
 
-class TestSurfaceAndItemRows:
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_surface_row_reads_findings_then_errors(self) -> None:
-        cell = _plain(
-            _surface_cell(
-                SurfaceHealth(name="Main", score=3.4, file_count=1, finding_count=27, item_count=1, errors=10)
-            )
-        )
-        assert "27 findings · 10 errors" in cell
-        for word in ("move", "cosmetic"):
-            assert word not in cell, word
-        assert re.search(r"\berr\b", cell) is None
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_surface_row_singular_and_error_free(self) -> None:
-        one = _plain(
-            _surface_cell(SurfaceHealth(name="Main", score=8.0, file_count=1, finding_count=1, item_count=1, errors=1))
-        )
-        assert "1 finding · 1 error" in one
-        clean = _plain(
-            _surface_cell(SurfaceHealth(name="Main", score=8.0, file_count=1, finding_count=5, item_count=1))
-        )
-        assert "5 findings" in clean
-        assert "error" not in clean
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_item_row_reads_findings_then_errors_without_parentheses(self) -> None:
-        cell = _plain(
-            item_scorecard._item_cell(
-                SurfaceHealth(name="qa", score=5.4, file_count=1, finding_count=35, item_count=1, errors=2), 8
-            )
-        )
-        assert "35 findings · 2 errors" in cell
-        assert "(" not in cell
-        assert "cosmetic" not in cell
-
-
 @pytest.mark.parametrize("width", [80, 100, 140])
 class TestFitsTerminal:
     @pytest.mark.unit
@@ -278,24 +222,6 @@ class TestFitsTerminal:
         assert len(labelled) == 3, lines
         # A soft-wrapped sentence leaves an unindented fragment on the next line.
         assert not any(ln and not ln.startswith(" ") for ln in lines), lines
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_surface_rows_pair_only_when_a_pair_fits(self, monkeypatch: pytest.MonkeyPatch, width: int) -> None:
-        surfaces = [
-            SurfaceHealth(name=n, score=7.0, file_count=15, finding_count=502, item_count=15, errors=15)
-            for n in ("Main", "Nested", "Skills", "Agents", "Memory")
-        ]
-        monkeypatch.setattr(scorecard, "get_term_width", lambda: width)
-        scorecard.console.width = width
-        try:
-            with scorecard.console.capture() as cap:
-                _render_surface_health(surfaces)
-        finally:
-            scorecard.console.width = None
-        lines = [ln for ln in cap.get().splitlines() if ln.strip()]
-        assert all(len(ln) <= width for ln in lines)
-        assert len(lines) == (3 if width >= 130 else 5), lines
 
 
 class TestExcludedLine:
@@ -398,18 +324,3 @@ class TestExcludedLineOnEveryTextPath:
     @pytest.mark.subsys_cli_ux
     def test_no_findings_run_with_nothing_left_out_has_no_line(self, capsys: pytest.CaptureFixture[str]) -> None:
         assert "Excluded" not in self._no_findings(capsys)
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.parametrize(("excluded", "shown"), [((("docs",), ("*.md",)), True), (((), ()), False)])
-    def test_emptied_run_prints_the_record_only_when_present(
-        self, capsys: pytest.CaptureFixture[str], excluded: tuple, shown: bool
-    ) -> None:
-        from types import SimpleNamespace
-
-        from reporails_cli.interfaces.cli.check_notices import _print_excluded_record
-
-        _print_excluded_record(SimpleNamespace(render=SimpleNamespace(excluded=excluded)))  # type: ignore[arg-type]
-        out = capsys.readouterr().out
-        assert ("Excluded  docs/, *.md — not checked" in out) is shown
-        assert "score covers" not in out

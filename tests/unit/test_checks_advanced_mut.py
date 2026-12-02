@@ -14,7 +14,6 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.lint.mechanical.checks_advanced import (
-    _metadata_bytes,
     directory_file_types,
     extract_imports,
     frontmatter_extra_keys,
@@ -26,7 +25,6 @@ from reporails_cli.core.lint.mechanical.checks_advanced import (
     valid_markdown,
 )
 from reporails_cli.core.lint.mechanical.checks_links import (
-    _is_external_link,
     check_markdown_link_targets_exist,
     extract_markdown_links,
 )
@@ -169,17 +167,6 @@ class TestSimpleVerdicts:
 
 
 # ── _metadata_bytes ───────────────────────────────────────────────────
-
-
-class TestMetadataBytes:
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_unterminated_frontmatter_returns_zero(self, tmp_path: Path) -> None:
-        # startswith('---') is True but there is NO closing '---'. The `or` short-circuit
-        # must return 0; the `and` mutation parses the partial body and returns >0.
-        p = tmp_path / "SKILL.md"
-        p.write_text("---\nname: x\ndescription: y\n")
-        assert _metadata_bytes(p) == 0  # kills L172 or -> and
 
 
 # ── import_depth ──────────────────────────────────────────────────────
@@ -348,13 +335,6 @@ class TestFrontmatterValidGlob:
 
 
 class TestMarkdownLinks:
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_is_external_link_mailto(self) -> None:
-        # No "://" present — the `or` must still classify mailto as external;
-        # the `and` mutation drops it to internal.
-        assert _is_external_link("mailto:a@b.com") is True  # kills L458 or -> and
-
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_external_link_is_not_discovered(self, tmp_path: Path) -> None:

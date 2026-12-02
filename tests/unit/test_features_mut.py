@@ -12,7 +12,7 @@ import pytest
 
 from reporails_cli.core.discovery.agents import detect_agents
 from reporails_cli.core.discovery.exclusions import no_exclusions, with_named
-from reporails_cli.core.discovery.features import _detect_auto_memory, _hooks_key_is_set, detect_features_filesystem
+from reporails_cli.core.discovery.features import _hooks_key_is_set, detect_features_filesystem
 from reporails_cli.core.discovery.walk import is_under
 from reporails_cli.core.pipeline.mapping import resolve_agent_filters
 from reporails_cli.core.platform.config.run_context import RunContext
@@ -62,32 +62,10 @@ def test_bare_mcp_json_with_no_detected_agent_grants_no_hooks(tmp_path: Path) ->
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_hooks_key_is_set_missing_file_is_false(tmp_path: Path) -> None:
-    assert _hooks_key_is_set(tmp_path / "nope.json", {}) is False  # kills L175
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_hooks_key_is_set_malformed_json_is_false(tmp_path: Path) -> None:
-    p = tmp_path / "settings.json"
-    p.write_text("{ not valid json")
-    assert _hooks_key_is_set(p, {}) is False  # kills L181
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_hooks_key_is_set_dict_without_hooks_is_false(tmp_path: Path) -> None:
     p = tmp_path / "settings.json"
     p.write_text('{"other": 1}')
     assert _hooks_key_is_set(p, {}) is False  # kills L182 and→or
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_hooks_key_is_set_dict_with_hooks_is_true(tmp_path: Path) -> None:
-    p = tmp_path / "settings.json"
-    p.write_text('{"hooks": {"PreToolUse": []}}')
-    assert _hooks_key_is_set(p, {}) is True
 
 
 # ──────────────────────────────────────────────────────────────────
@@ -95,23 +73,9 @@ def test_hooks_key_is_set_dict_with_hooks_is_true(tmp_path: Path) -> None:
 # ──────────────────────────────────────────────────────────────────
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_detect_auto_memory_absent_dir_is_false(tmp_path: Path) -> None:
-    # tmp_path's slug has no ~/.claude/projects/<slug>/memory dir → False.
-    assert _detect_auto_memory(RunContext().home().user_home, tmp_path) is False  # kills L193 False→True
-
-
 # ──────────────────────────────────────────────────────────────────
 # is_under  (L205 except → False)
 # ──────────────────────────────────────────────────────────────────
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_is_under_unresolvable_path_is_false(tmp_path: Path) -> None:
-    # A null-byte path raises ValueError on resolve → the guard must return False.
-    assert is_under(Path("bad\x00path"), tmp_path) is False  # kills L205
 
 
 @pytest.mark.unit

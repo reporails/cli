@@ -14,11 +14,9 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import (
     LocationFinding,
     RemediationWorkflow,
-    walk_findings,
 )
 from reporails_cli.core.platform.dto.platform import CombinedResult, CombinedStats, ServerReply
 from reporails_cli.formatters.json import format_combined_result
-from reporails_cli.interfaces.mcp import remedy_brief
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_diagnostic]
 
@@ -68,42 +66,6 @@ def _packed_workflow() -> RemediationWorkflow:
 
 def _shape(f: LocationFinding) -> Any:
     return (f.rule, f.pi, [_shape(m) for m in f.members]) if f.members else (f.rule, f.pi)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_parse_reads_members_two_levels_deep_in_order() -> None:
-    (owner,) = _packed_workflow().locations[0].findings
-    assert _shape(owner) == (
-        C58,
-        None,
-        [(E4, 1), (E4, 2), (C51, 3, [(C42, 3), (E4, 3)])],
-    )
-    assert [f.rule for f in walk_findings([owner])] == [C58, E4, E4, C51, C42, E4]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_parse_without_members_reads_as_before() -> None:
-    wf = deserialize_workflow({"workflow": {"locations": [_loc_wire([_wire(E4, 1)])]}})
-    assert wf is not None
-    assert wf.locations[0].findings[0].members == ()
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_parse_skips_a_malformed_member_and_a_malformed_members_value() -> None:
-    wf = deserialize_workflow(
-        {
-            "workflow": {
-                "locations": [_loc_wire([_wire(C58, None, ["bad", _wire(E4, 1)]), {**_wire(E4, 2), "members": 5}])]
-            }
-        }
-    )
-    assert wf is not None
-    owner, plain = wf.locations[0].findings
-    assert [m.rule for m in owner.members] == [E4]
-    assert plain.members == ()
 
 
 @pytest.mark.unit
@@ -231,43 +193,6 @@ def _atom(abs_file: Path) -> Any:
     )
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_the_brief_makes_an_op_of_every_nested_member(tmp_path: Path) -> None:
-    location = {**_loc_wire([_packed_wire()]), "importance": "gate_mover", "relations": []}
-
-    anchors = RunContext().home().anchors(tmp_path)
-    ops, names = remedy_brief._location_ops(location, anchors, [str((tmp_path / "CLAUDE.md").resolve())])
-
-    assert {(o.rule, o.pi) for o in ops} == {(C58, None), (E4, 1), (E4, 2), (C51, 3), (C42, 3), (E4, 3)}
-    assert {o.file for o in ops} == {str((tmp_path / "CLAUDE.md").resolve())}
-    assert names == {str((tmp_path / "CLAUDE.md").resolve()): "CLAUDE.md"}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_the_brief_drops_an_unknown_op_with_a_warning(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
-    wire = _wire(C42, 1, line=3)
-    wire["op"] = "frobnicate"
-    location = {**_loc_wire([wire]), "relations": []}
-
-    with caplog.at_level("WARNING", logger="reporails_cli.core.heal.keyed"):
-        anchors = RunContext().home().anchors(tmp_path)
-        ops, _ = remedy_brief._location_ops(location, anchors, [str((tmp_path / "CLAUDE.md").resolve())])
-
-    assert ops == []
-    assert any("frobnicate" in r.getMessage() and C42 in r.getMessage() for r in caplog.records)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_the_mcp_index_counts_owners_and_members_as_findings() -> None:
-    from reporails_cli.formatters.mcp import _workflow_index
-
-    index = _workflow_index({"locations": [_loc_wire([_packed_wire()])]})
-    assert index["locations"][0]["finding_count"] == 6
-
-
 def _tiered_rows() -> list[dict[str, Any]]:
     owner = _wire(C58, None, [_wire(C42, 1, tier="gate_mover", line=9)], tier="conditional", line=9)
     plain = _wire(C42, 2, tier="conditional", line=3)
@@ -281,20 +206,6 @@ def test_a_conditional_owner_holding_a_gate_mover_member_sorts_first_after_suppr
     wf = deserialize_workflow({"workflow": {"locations": [_loc_wire(rows)]}})
     out = _suppressed(tmp_path, E4, workflow=wf).locations[0].findings
     assert [(f.rule, f.line) for f in out] == [(C58, 9), (C42, 3)]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_findings_sort_a_conditional_owner_with_a_gate_mover_member_before_a_plain_conditional() -> None:
-    ordered = remedy_brief._sorted_findings(_tiered_rows())
-    assert [f["rule"] for f in ordered] == [C58, C42]
-
-
-def test_the_wire_workflow_carries_the_servers_preservation_contract() -> None:
-    wf = deserialize_workflow({"workflow": {"locations": [], "preservation_contract": "stand-in contract"}})
-    assert wf is not None and wf.preservation_contract == "stand-in contract"
-    bare = deserialize_workflow({"workflow": {"locations": []}})
-    assert bare is not None and bare.preservation_contract == ""
 
 
 def test_the_contract_rides_the_full_payload_but_not_the_bounded_view() -> None:

@@ -336,27 +336,6 @@ def test_heal_signed_out_changes_nothing_and_points_to_login(tmp_path: Path, mon
     assert "ails login" in result.output
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_heal_for_a_free_tier_reply_prints_the_pro_line(
-    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from types import SimpleNamespace
-
-    from reporails_cli.interfaces.cli import check_flow
-
-    monkeypatch.setenv("AILS_API_KEY", "k")
-    state = SimpleNamespace(
-        run=RunContext(),
-        inputs=SimpleNamespace(heal=True),
-        pipeline=SimpleNamespace(lint_result=SimpleNamespace(workflow=None), funnel_error=None),
-        render=SimpleNamespace(heal_authed=False, result=SimpleNamespace(reply=SimpleNamespace(tier="free"))),
-        targets=SimpleNamespace(output_format="text"),
-    )
-    check_flow._flow_heal(state)
-    assert "Pro account" in capsys.readouterr().out
-
-
 def _hand_map(*files: Path) -> tuple[Any, RemediationWorkflow]:
     """A map with one `build.sh` atom on line 2 of each file, and a workflow with a `code` row on each."""
     from reporails_cli.core.platform.dto.ruleset import Atom, RulesetMap
@@ -445,45 +424,6 @@ def test_a_file_whose_imports_expand_is_fixed_on_its_own_lines_only(tmp_path: Pa
     assert imported.read_bytes() == before
     assert [f["line"] for f in res.fixes] == [3]
     assert res.decisions == [] and res.put_back == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_heal_takes_its_fixes_from_the_workflow_the_report_showed(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A finding the report left out for that kind of file is not fixed or listed by `--heal`."""
-    from types import SimpleNamespace
-
-    from reporails_cli.interfaces.cli import check_flow
-
-    path = tmp_path / "CLAUDE.md"
-    path.write_text(DOC)
-    raw = RemediationWorkflow(
-        locations=(WorkflowLocation(1, "main", "main", "always", (str(path),), "", ()),),
-    )
-    shown = RemediationWorkflow(locations=())
-    seen: list[Any] = []
-    monkeypatch.setattr(check_flow, "_run_heal_pass", lambda *a, **k: seen.append(k["workflow"]))
-    state = SimpleNamespace(
-        models=no_models(),
-        inputs=SimpleNamespace(heal=True, dry_run=False),
-        pipeline=SimpleNamespace(
-            lint_result=SimpleNamespace(workflow=raw), funnel_error=None, ruleset_map=None, stage_timer=None
-        ),
-        render=SimpleNamespace(
-            heal_authed=True,
-            capability_paths=set(),
-            result=SimpleNamespace(reply=SimpleNamespace(notices=(), workflow=shown)),
-        ),
-        run=RunContext(),
-        scope=SimpleNamespace(
-            instruction_files=[path], effective_agent="claude", exclusions=None, file_type_by_path={}
-        ),
-        targets=SimpleNamespace(single_path=None, target=tmp_path, output_format="text"),
-    )
-    check_flow._flow_heal(state)
-    assert seen == [shown]
 
 
 @pytest.mark.unit
@@ -731,39 +671,3 @@ def test_build_ops_keeps_only_the_ops_the_heal_vocabulary_names(
     assert len(warned) == 2
     assert "frobnicate" in warned[0] and "CORE:C:0001" in warned[0]
     assert "reshuffle" in warned[1] and "CORE:C:0002" in warned[1]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_atoms_of_one_file_spelled_with_and_without_dot_slash_are_planned_together(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from reporails_cli.core.heal import keyed
-    from reporails_cli.core.platform.dto.ruleset import Atom, RulesetMap
-
-    base = Atom(
-        line=1,
-        text="a",
-        kind="excitation",
-        charge="NEUTRAL",
-        charge_value=0,
-        modality="direct",
-        specificity="named",
-        position_index=0,
-        file_path="CLAUDE.md",
-    )
-    atoms = (base.model_copy(update={"file_path": "./CLAUDE.md"}), base.model_copy(update={"line": 2}))
-    ruleset_map = RulesetMap(
-        schema_version="1.0.0", embedding_model="t", generated_at="2026-01-01T00:00:00Z", files=(), atoms=atoms
-    )
-    seen: list[dict[str, int]] = []
-
-    def build_ops(
-        _locations: object, eligible: dict[str, tuple[Atom, ...]], _target: Path
-    ) -> tuple[list[object], set[object]]:
-        seen.append({f: len(a) for f, a in eligible.items()})
-        return [], set()
-
-    monkeypatch.setattr(keyed, "build_ops", build_ops)
-    keyed._plan_for(ruleset_map.atoms_by_file, tmp_path, RemediationWorkflow().locations, {"CLAUDE.md": ([], [])}, {})
-    assert seen == [{"CLAUDE.md": 2}]

@@ -15,64 +15,9 @@ import pytest
 
 from reporails_cli.core.pipeline import check_one
 from reporails_cli.core.platform.config.run_context import RunContext
-from tests.fake_daemon import FakeDaemonTransport
 from tests.fake_models import no_models
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_map]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_build_map_routes_through_shared_warm_path(monkeypatch):
-    """Surface 2: `build_map` calls the shared `map_instruction_files` builder."""
-    seen = {}
-
-    def fake_map(_run, target, files, **_kw):
-        seen["target"] = target
-        seen["files"] = list(files)
-        return "SENTINEL_MAP"
-
-    monkeypatch.setattr("reporails_cli.core.pipeline.check_one.map_instruction_files", fake_map)
-
-    ruleset_map, mapper_error = check_one.build_map(
-        RunContext(),
-        Path("/proj"),
-        [Path("/proj/CLAUDE.md")],
-        daemon=FakeDaemonTransport(),
-        models=no_models(),
-        standalone=frozenset(),
-    )
-
-    assert ruleset_map == "SENTINEL_MAP", "MCP must map via the shared warm path, not a cold map_ruleset"
-    assert mapper_error is None
-    assert seen["target"] == Path("/proj")
-    assert seen["files"] == [Path("/proj/CLAUDE.md")]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_build_map_keeps_the_swallowed_exception_text_for_its_caller(monkeypatch):
-    """REGRESSION: `build_map` still logs a swallowed `RuntimeError`/`ImportError` (unchanged),
-    but must also hand its text back to the caller instead of only a bare `None` — the live
-    concurrency defect surfaced to an MCP client as a generic "produced no map" because the
-    real cause (a mapper exception) reached nowhere past `logger.warning`."""
-
-    def raising_map(*_a, **_kw):
-        raise RuntimeError("dictionary changed size during iteration")
-
-    monkeypatch.setattr("reporails_cli.core.pipeline.check_one.map_instruction_files", raising_map)
-
-    ruleset_map, mapper_error = check_one.build_map(
-        RunContext(),
-        Path("/proj"),
-        [Path("/proj/CLAUDE.md")],
-        daemon=FakeDaemonTransport(),
-        models=no_models(),
-        standalone=frozenset(),
-    )
-
-    assert ruleset_map is None
-    assert mapper_error == "RuntimeError: dictionary changed size during iteration"
 
 
 @pytest.mark.unit

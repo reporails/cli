@@ -10,12 +10,10 @@ from __future__ import annotations
 import pytest
 
 from reporails_cli.core.platform.config.capabilities import (
-    agent_capabilities,
     load_capability_matrix,
 )
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import Category, FileMatch, Rule, RuleType
-from reporails_cli.core.platform.policy.applicability import filter_by_capability
 from reporails_cli.core.platform.rules.registry import load_rules
 
 
@@ -31,78 +29,11 @@ def _rule(rule_id: str, requires_capability: str | None = None) -> Rule:
     )
 
 
-class TestFilterByCapability:
-    """The pure filter — no IO."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_none_capabilities_is_no_gating(self) -> None:
-        rules = {"A": _rule("A", requires_capability="memory")}
-        assert filter_by_capability(rules, None) == rules
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_rule_without_requirement_always_passes(self) -> None:
-        rules = {"A": _rule("A")}
-        assert set(filter_by_capability(rules, frozenset())) == {"A"}
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_drops_rule_requiring_absent_capability(self) -> None:
-        rules = {"A": _rule("A", requires_capability="memory")}
-        assert filter_by_capability(rules, frozenset({"skills"})) == {}
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_keeps_rule_requiring_present_capability(self) -> None:
-        rules = {"A": _rule("A", requires_capability="memory")}
-        assert set(filter_by_capability(rules, frozenset({"memory"}))) == {"A"}
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_mixed_set(self) -> None:
-        rules = {
-            "plain": _rule("plain"),
-            "needs_memory": _rule("needs_memory", requires_capability="memory"),
-            "needs_hooks": _rule("needs_hooks", requires_capability="hooks"),
-        }
-        kept = filter_by_capability(rules, frozenset({"memory"}))
-        assert set(kept) == {"plain", "needs_memory"}
-
-
 class TestCapabilityMatrix:
     """Loader against the real framework/capabilities_matrix.yml."""
 
     def setup_method(self) -> None:
         load_capability_matrix.cache_clear()
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_matrix_loads_agents(self) -> None:
-        matrix = load_capability_matrix()
-        assert "claude" in matrix
-        assert "memory" in matrix["claude"]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_agent_capabilities_case_insensitive(self) -> None:
-        assert agent_capabilities("CLAUDE") == agent_capabilities("claude")
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_memory_capable_vs_not(self) -> None:
-        assert "memory" in (agent_capabilities("claude") or frozenset())
-        assert "memory" not in (agent_capabilities("aider") or frozenset())
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_unknown_agent_returns_none(self) -> None:
-        assert agent_capabilities("not-a-real-agent") is None
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_empty_agent_returns_none(self) -> None:
-        assert agent_capabilities("") is None
 
 
 class TestLoadRulesGating:

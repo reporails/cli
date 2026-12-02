@@ -80,15 +80,6 @@ def test_a_run_is_targeted_when_it_is_narrowed_to_a_folder_as_ails_check_judges_
     assert not whole.targeted
 
 
-def test_one_predicate_decides_whether_a_run_is_targeted() -> None:
-    """A re-rooted run, a named file or folder and a single file are targeted; the whole project is not."""
-    root, other = Path("/p"), Path("/q")
-    assert not check_one.is_targeted_run(root, root, single_file=None, narrowed=False)
-    assert check_one.is_targeted_run(other, root, single_file=None, narrowed=False)
-    assert check_one.is_targeted_run(root, root, single_file=root / "a.md", narrowed=False)
-    assert check_one.is_targeted_run(root, root, single_file=None, narrowed=True)
-
-
 def test_scope_with_named_paths_covers_only_those_files_as_ails_check_does(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

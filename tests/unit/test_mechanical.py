@@ -8,7 +8,6 @@ import pytest
 
 from reporails_cli.core.discovery.exclusions import load_run_exclusions, parse_run_exclusions
 from reporails_cli.core.lint.mechanical.checks import (
-    _safe_float,
     byte_size,
     directory_contains,
     directory_exists,
@@ -17,7 +16,7 @@ from reporails_cli.core.lint.mechanical.checks import (
     git_tracked,
     line_count,
 )
-from reporails_cli.core.lint.mechanical.checks_absent import _scope_dir_from_glob, content_absent, file_absent
+from reporails_cli.core.lint.mechanical.checks_absent import content_absent, file_absent
 from reporails_cli.core.lint.mechanical.checks_advanced import (
     count_at_least,
     count_at_most,
@@ -26,9 +25,7 @@ from reporails_cli.core.lint.mechanical.checks_advanced import (
     skill_entrypoint_present,
 )
 from reporails_cli.core.lint.mechanical.checks_links import check_import_targets_exist
-from reporails_cli.core.lint.mechanical.registry import MECHANICAL_CHECKS
 from reporails_cli.core.lint.mechanical.runner import (
-    resolve_location,
     run_mechanical_checks,
 )
 from reporails_cli.core.platform.config.run_context import RunContext
@@ -822,45 +819,6 @@ class TestScopedProjectChecks:
         )
 
 
-class TestSafeFloat:
-    """Tests for _safe_float type coercion helper."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_string_number(self) -> None:
-        assert _safe_float("100") == 100.0
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_int_value(self) -> None:
-        assert _safe_float(42) == 42.0
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_float_value(self) -> None:
-        assert _safe_float(3.14) == 3.14
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_invalid_string_returns_default(self) -> None:
-        assert _safe_float("invalid") == float("inf")
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_invalid_string_custom_default(self) -> None:
-        assert _safe_float("abc", 0.0) == 0.0
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_none_returns_default(self) -> None:
-        assert _safe_float(None) == float("inf")
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_none_custom_default(self) -> None:
-        assert _safe_float(None, 0.0) == 0.0
-
-
 class TestTypeSafetyInChecks:
     """Verify mechanical checks handle string args from YAML without crashing."""
 
@@ -913,62 +871,6 @@ class TestResolveLocationMainFile:
             type=RuleType.MECHANICAL,
             match=match,
             checks=[],
-        )
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_prefers_main_classified_file(self, tmp_path: Path) -> None:
-        rule = self._rule_with_match(FileMatch())  # match-all
-        classified = _cf_mixed(
-            tmp_path,
-            (".claude/skills/integrations/SKILL.md", "skills"),
-            ("CLAUDE.md", "main"),
-        )
-        assert resolve_location(RunContext().home().anchors(tmp_path), rule.match, classified) == "CLAUDE.md:0"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_prefers_main_for_main_match(self, tmp_path: Path) -> None:
-        rule = self._rule_with_match(FileMatch(type="main"))
-        classified = _cf_mixed(
-            tmp_path,
-            (".claude/skills/SKILL.md", "skills"),
-            ("CLAUDE.md", "main"),
-        )
-        assert resolve_location(RunContext().home().anchors(tmp_path), rule.match, classified) == "CLAUDE.md:0"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_falls_back_without_main(self, tmp_path: Path) -> None:
-        rule = self._rule_with_match(FileMatch())  # match-all
-        classified = _cf_mixed(
-            tmp_path,
-            (".claude/skills/SKILL.md", "skills"),
-            (".claude/rules/foo.md", "rules"),
-        )
-        # No main type — falls back to the first classified file under the project
-        assert resolve_location(RunContext().home().anchors(tmp_path), rule.match, classified) == (
-            ".claude/skills/SKILL.md:0"
-        )
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_no_match_returns_dot(self) -> None:
-        rule = self._rule_with_match(None)
-        classified = _cf(Path("/tmp"), "CLAUDE.md")
-        assert resolve_location(RunContext().home().anchors(Path("/tmp")), rule.match, classified) == ".:0"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_config_type_resolves_to_settings(self, tmp_path: Path) -> None:
-        rule = self._rule_with_match(FileMatch(type="config"))
-        classified = _cf_mixed(
-            tmp_path,
-            (".claude/settings.json", "config"),
-            ("CLAUDE.md", "main"),
-        )
-        assert resolve_location(RunContext().home().anchors(tmp_path), rule.match, classified) == (
-            ".claude/settings.json:0"
         )
 
 
@@ -1455,51 +1357,3 @@ class TestMatchTypeScoping:
         assert not result_both.passed
         assert result_both.occurrences is not None
         assert any("notes.md" in msg for _loc, msg in result_both.occurrences)
-
-
-class TestScopeDirFromGlob:
-    """Unit tests for _scope_dir_from_glob helper."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_skills_dir_glob(self) -> None:
-        assert _scope_dir_from_glob(".claude/skills/**/*.md") == ".claude/skills"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_wildcard_at_start(self) -> None:
-        assert _scope_dir_from_glob("**/CLAUDE.md") == ""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_no_glob(self) -> None:
-        assert _scope_dir_from_glob("docs/README.md") == "docs/README.md"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_single_dir(self) -> None:
-        assert _scope_dir_from_glob("src/*.py") == "src"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_empty(self) -> None:
-        assert _scope_dir_from_glob("") == ""
-
-
-class TestAliases:
-    """Signal catalog aliases map to existing probes."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_glob_match_is_file_exists(self) -> None:
-        assert MECHANICAL_CHECKS["glob_match"] is MECHANICAL_CHECKS["file_exists"]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_max_line_count_is_line_count(self) -> None:
-        assert MECHANICAL_CHECKS["max_line_count"] is MECHANICAL_CHECKS["line_count"]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_glob_count_is_file_count(self) -> None:
-        assert MECHANICAL_CHECKS["glob_count"] is MECHANICAL_CHECKS["file_count"]

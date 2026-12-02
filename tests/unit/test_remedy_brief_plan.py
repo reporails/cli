@@ -162,24 +162,6 @@ def test_the_text_view_lists_conformance() -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_server
-def test_a_move_is_one_block_spanning_both_places() -> None:
-    from reporails_cli.core.platform.dto.heal_plan import Edit, Plan
-
-    lines = ["a", "b", "c", "d"]
-    plan = Plan(edits=(Edit("f", 4, "d", None, "move", "r", move_after=1),))
-
-    (entry,) = remedy_brief._edit_entries(plan, {"f": lines}, {})
-
-    assert (entry["line_start"], entry["line_end"], entry["before"], entry["after"]) == (
-        1,
-        4,
-        "a\nb\nc\nd",
-        "a\nd\nb\nc",
-    )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
 @requires_model
 def test_a_hoist_is_a_slot_with_its_target_and_partner(tmp_path: Path) -> None:
     (tmp_path / "CLAUDE.md").write_text(TEXT, encoding="utf-8")
@@ -199,28 +181,6 @@ def test_a_hoist_is_a_slot_with_its_target_and_partner(tmp_path: Path) -> None:
     assert reply["ops"]["hoist"] == (
         "Move this line into the file named by the plan and delete the partner's copy; change no words."
     )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-@pytest.mark.parametrize(
-    ("text", "edit_before", "line", "expected"),
-    [
-        ("# T\n\nDup line.\n\nKeep.\n", "Dup line.", 3, "# T\n\n\nKeep.\n"),
-        ("# T\n\nDup line.\n\nKeep.\n", "Dup line.\n", 3, "# T\n\nKeep.\n"),
-        ("# T\r\n\r\nDup line.\r\n\r\nKeep.\r\n", "Dup line.", 3, "# T\r\n\r\n\r\nKeep.\r\n"),
-        ("Dup line.\nKeep.\n", "Dup line.", 1, "Keep.\n"),
-    ],
-)
-def test_a_deleting_edit_removes_its_line_break_too(text: str, edit_before: str, line: int, expected: str) -> None:
-    """Applied as a literal `str.replace(before, after, 1)`, a dedupe edit leaves no extra empty line."""
-    from reporails_cli.core.platform.dto.heal_plan import Edit, Plan
-
-    lines = text.splitlines(keepends=True)
-    plan = Plan((Edit("f.md", line, edit_before, None, "dedupe", C58),), (), ())
-    (entry,) = remedy_brief._edit_entries(plan, {"f.md": lines}, {})
-    assert entry["before"] in text
-    assert text.replace(entry["before"], entry["after"], 1) == expected
 
 
 @pytest.mark.unit

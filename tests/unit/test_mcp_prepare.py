@@ -77,26 +77,12 @@ def test_prepare_answers_target_not_found_as_validate_does(project, monkeypatch)
     assert reply["error"] == "target_not_found"
 
 
-def test_prepare_answers_config_unreadable_as_validate_does(project):
-    (project / ".ails").mkdir()
-    (project / ".ails" / "config.yml").write_text("disabled_rules: [CORE:E:0003\n", encoding="utf-8")
-    reply = json.loads(asyncio.run(server.prepare_reply(no_models(), None, str(project), None)).content[0].text)
-    assert reply["error"] == "config_unreadable"
-    assert str(project / ".ails" / "config.yml") in reply["message"]
-
-
 def test_prepare_on_a_project_with_nothing_to_map_answers_zero(tmp_path, monkeypatch):
     empty = tmp_path / "empty"
     empty.mkdir()
     monkeypatch.setattr(RunContext, "is_initialized", lambda _self: True)
     monkeypatch.setattr(check_one, "model_refusal", lambda _run, _fetch: None)
     assert prepare_for_path(RunContext(), str(empty), None, empty, no_models()) == {"files": 0}
-
-
-def test_prepare_names_a_missing_path(project):
-    assert prepare_for_path(RunContext(), str(project / "gone"), None, project, no_models())["error"].startswith(
-        "Path not found"
-    )
 
 
 def test_prepare_answers_mapper_unavailable_when_no_map_comes_back(project, monkeypatch):

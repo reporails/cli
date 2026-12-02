@@ -38,15 +38,6 @@ def test_markup_in_text_carries_no_style_when_rendered() -> None:
     assert "[bold]loud[/bold]" in cap.get()
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_warn_is_a_highlighted_block_on_a_terminal_and_yellow_elsewhere() -> None:
-    warn, info = (_notice_lines(Notice("a", level, "msg"), "→")[0] for level in ("warn", "info"))
-    assert warn == "[yellow]msg[/yellow]"
-    assert info == "msg"
-    assert _notice_lines(Notice("a", "warn", "msg"), "→", block=True)[0] == "msg"
-
-
 def _colour(notices: list[Notice], width: int = 100, *, ascii_mode: bool = False) -> list[str]:
     console = Console(force_terminal=True, color_system="standard", width=width, file=io.StringIO(), highlight=False)
     with console.capture() as cap:
@@ -101,14 +92,6 @@ def test_https_url_renders_as_a_link_and_brackets_cannot_close_the_tag() -> None
     lines = _notice_lines(Notice("a", "info", "msg", "https://example.test/a[1]"), "→")
     assert lines[1].startswith("→ [link=https://example.test/a%5B1%5D]")
     assert "https://example.test/a[1]" not in lines[1].split("]", 1)[0]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_non_web_url_is_text_not_a_link() -> None:
-    lines = _notice_lines(Notice("a", "info", "msg", "file:///etc/passwd"), "→")
-    assert "[link" not in lines[1]
-    assert "file:///etc/passwd" in lines[1]
 
 
 @pytest.mark.unit

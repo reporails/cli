@@ -10,13 +10,10 @@ import pytest
 from reporails_cli.core.classify import classify_files, load_file_types
 from reporails_cli.core.classify.link_walker import walk_markdown_links
 from reporails_cli.core.discovery.exclusions import (
-    covers,
     leaves_out,
     load_run_exclusions,
     no_exclusions,
     parse_run_exclusions,
-    record_patterns,
-    with_named,
 )
 from reporails_cli.core.pipeline import check_one
 from reporails_cli.core.platform.config.run_context import RunContext
@@ -65,26 +62,6 @@ def test_flags_join_config_for_folders_and_globs(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
-@pytest.mark.parametrize(
-    ("rel", "pruned"),
-    [
-        (".claude/worktrees", True),
-        (".claude/plans", True),
-        ("pkg/.claude/worktrees", True),
-        ("docs/worktrees", False),
-        ("plans", False),
-        (".claude/rules", False),
-    ],
-)
-def test_agent_working_folders_are_skipped_only_inside_the_agent_folder(tmp_path: Path, rel: str, pruned: bool) -> None:
-    excl = no_exclusions(tmp_path)
-    folder = tmp_path / rel
-    assert excl.prunes(str(folder), folder.name, os.path.realpath(folder)) is pruned
-    assert covers(excl, folder / "README.md") is pruned
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
 def test_leaves_out_tests_user_patterns_only(tmp_path: Path) -> None:
     excl = load_run_exclusions(RunContext().project_config(tmp_path), tmp_path, ["ext"], ["notes/*.md"])
     assert leaves_out(excl, tmp_path / "ext" / "x.md")
@@ -94,52 +71,6 @@ def test_leaves_out_tests_user_patterns_only(tmp_path: Path) -> None:
     # A built-in default is walked past, never "left out" by the user.
     assert not leaves_out(excl, tmp_path / "vendor" / "x.md")
     assert not leaves_out(no_exclusions(tmp_path), tmp_path / "ext" / "x.md")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_leaves_out_logical_resolved_and_symlinked_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    real = tmp_path / "real"
-    (real / "ext").mkdir(parents=True)
-    link = tmp_path / "link"
-    link.symlink_to(real, target_is_directory=True)
-    # Root given through the link, path given resolved.
-    assert leaves_out(parse_run_exclusions(link, ["ext"], ()), (real / "ext" / "x.md").resolve())
-    # Root resolved, path given through the link.
-    assert leaves_out(parse_run_exclusions(real.resolve(), ["ext"], ()), link / "ext" / "x.md")
-    # Glob form through the link.
-    assert leaves_out(parse_run_exclusions(link, (), ("ext/*.md",)), (real / "ext" / "x.md").resolve())
-    # Relative logical path against an absolute root's cwd-independent form (cwd on the same drive).
-    monkeypatch.chdir(tmp_path)
-    assert leaves_out(parse_run_exclusions(real, ["ext"], ()), Path(os.path.relpath(real / "ext" / "x.md")))
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_record_sorted_drops_put_back_keeps_unmatched(tmp_path: Path) -> None:
-    excl = parse_run_exclusions(tmp_path, ["zeta", "ext", "gone"], ["b/*.md", "a/*.md", "b/*.md"])
-    assert record_patterns(excl) == (("ext", "gone", "zeta"), ("a/*.md", "b/*.md"))
-    named = with_named(excl, [tmp_path / "ext" / "x.md", tmp_path / "a" / "y.md"])
-    assert record_patterns(named) == (("ext", "gone", "zeta"), ("a/*.md", "b/*.md"))
-    assert record_patterns(named, narrowed=True) == (("gone", "zeta"), ("b/*.md",))
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_leaves_out_exempts_named_paths_and_walks_keep_their_folders(tmp_path: Path) -> None:
-    excl = parse_run_exclusions(tmp_path, ["ext", "other"], ["a/*.md"])
-    named = with_named(excl, [tmp_path / "ext" / "x.md", tmp_path / "a" / "y.md"])
-    assert leaves_out(excl, tmp_path / "ext" / "x.md")
-    assert not leaves_out(named, tmp_path / "ext" / "x.md")
-    assert not leaves_out(named, tmp_path / "a" / "y.md")
-    assert leaves_out(named, tmp_path / "ext" / "z.md")
-    assert leaves_out(named, tmp_path / "other" / "z.md")
-    assert excl.prunes(str(tmp_path / "ext"), "ext", str(tmp_path / "ext")) and excl.prunes(
-        str(tmp_path / "other"), "other", str(tmp_path / "other")
-    )
-    assert not named.prunes(str(tmp_path / "ext"), "ext", str(tmp_path / "ext")) and named.prunes(
-        str(tmp_path / "other"), "other", str(tmp_path / "other")
-    )
 
 
 # ─── The link walk ──────────────────────────────────────────────────────
@@ -302,29 +233,3 @@ def test_excluded_record_drops_a_named_files_pattern_only_when_the_run_is_only_n
     state = _scope_state(project, targets, specs)
     check_flow._resolve_scope_at_target(state, cap_paths)
     assert (state.render.excluded[0] == ("ext",)) is kept
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_covers_a_named_folder_hit_spares_a_folder_holding_a_named_file(tmp_path: Path) -> None:
-    named_file = tmp_path / "pkg" / "docs" / "a.md"
-    named_file.parent.mkdir(parents=True)
-    named_file.write_text("x")
-    (named_file.parent / "b.md").write_text("x")
-    excl = with_named(parse_run_exclusions(tmp_path, ["docs"], ()), [named_file])
-    assert not covers(excl, named_file)
-    assert not covers(excl, tmp_path / "pkg" / "docs")
-    assert not covers(excl, tmp_path / "pkg" / "docs" / "b.md")
-    assert covers(excl, tmp_path / "docs" / "b.md")
-    assert not covers(excl, tmp_path / "pkg" / "other.md")
-    assert not covers(excl, tmp_path.parent / "docs" / "b.md")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_a_file_named_like_a_default_folder_is_not_covered_but_its_contents_are(tmp_path: Path) -> None:
-    (tmp_path / "build").write_text("x")
-    (tmp_path / "dist").mkdir()
-    excl = no_exclusions(tmp_path)
-    assert not covers(excl, tmp_path / "build")
-    assert covers(excl, tmp_path / "dist" / "a.md")

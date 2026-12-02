@@ -9,7 +9,6 @@ import pytest
 
 from reporails_cli.core.platform.dto.events import EventRecord, TokenUsage
 from reporails_cli.core.platform.dto.xray import Graph
-from reporails_cli.core.xray.cost import input_rate, load_price_list
 from tests.unit.xray.test_xray_graph import _agent, _file, _graph, _node, launch, load, rec
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
@@ -61,21 +60,6 @@ def test_a_file_carried_across_three_replies_is_priced_at_each_replys_own_rate(t
     # reply 3 (100*2 + 9900*0.1)/10000 = 0.119e-6.
     sub = CLAUDE_MD_TOKENS * (2e-6 + 0.29e-6 + 0.119e-6)
     assert _cost(graph, "CLAUDE.md") == pytest.approx(main + sub)
-
-
-def test_a_cache_read_heavy_reply_has_a_lower_rate_than_an_input_heavy_one() -> None:
-    prices = load_price_list().models
-    heavy = input_rate(TokenUsage("a", 1_000, 0, 0, model=OPUS), prices)
-    cached = input_rate(TokenUsage("b", 100, 0, 9_900, model=OPUS), prices)
-    assert heavy is not None and cached is not None
-    assert heavy == pytest.approx(5e-6)
-    assert cached < heavy / 5
-
-
-def test_an_unpriced_reply_has_no_rate_and_an_empty_one_neither() -> None:
-    prices = load_price_list().models
-    assert input_rate(TokenUsage("a", 100, 0, 0, model="mystery-model"), prices) is None
-    assert input_rate(TokenUsage("b", 0, 0, 0, model=OPUS), prices) is None
 
 
 def test_an_unpriced_agents_replies_add_nothing_and_leave_the_source_to_the_priced_agent(tmp_path: Path) -> None:

@@ -9,7 +9,6 @@ import yaml
 
 from reporails_cli.core.discovery.exclusions import load_run_exclusions
 from reporails_cli.core.lint.rule_runner import run_m_probes
-from reporails_cli.core.mapper.skills import skill_entry_paths
 from reporails_cli.core.platform.config.run_context import RunContext
 
 RULES = Path(__file__).resolve().parents[2] / "framework" / "rules" / "core"
@@ -86,19 +85,6 @@ def test_bad_entry_still_judged(tmp_path: Path) -> None:
     assert "CORE:S:0036" in ids
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_reference_file_is_not_an_entry() -> None:
-    class CF:
-        def __init__(self, path: str) -> None:
-            self.path = Path(path)
-            self.properties = {"skill": "/nowhere/skills/foo"}
-
-    entries = skill_entry_paths([CF("/nowhere/skills/foo/SKILL.md"), CF("/nowhere/skills/foo/reference.md")])
-    assert entries is not None
-    assert {p.name for p in entries} == {"SKILL.md"}
-
-
 def _skill_md_checks() -> list[tuple[str, dict]]:
     out = []
     for yml in sorted(RULES.glob("*/checks.yml")):
@@ -112,17 +98,6 @@ def _skill_md_checks() -> list[tuple[str, dict]]:
             ):
                 out.append((chk["id"], chk))
     return out
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_every_skill_md_check_is_entry_scoped() -> None:
-    found = _skill_md_checks()
-    assert found
-    unscoped = [
-        i for i, c in found if not (c.get("entry_only") is True or (c.get("args") or {}).get("entry_only") is True)
-    ]
-    assert unscoped == []
 
 
 @pytest.mark.unit

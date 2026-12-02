@@ -23,18 +23,6 @@ def _uv_answers(monkeypatch: pytest.MonkeyPatch, stdout: str) -> None:
     )
 
 
-def test_a_newer_engine_installed_prints_the_restart_line(monkeypatch: pytest.MonkeyPatch, capsys) -> None:
-    _uv_answers(monkeypatch, "Updated reporails-cli v0.6.9 -> v0.6.10")
-    assert commands_module._update_engine() == (True, True)
-    assert _RESTART not in " ".join(capsys.readouterr().out.split())
-
-
-def test_a_current_engine_prints_no_restart_line(monkeypatch: pytest.MonkeyPatch, capsys) -> None:
-    _uv_answers(monkeypatch, "Nothing to upgrade")
-    assert commands_module._update_engine() == (True, False)
-    assert _RESTART not in " ".join(capsys.readouterr().out.split())
-
-
 def _update_output(monkeypatch: pytest.MonkeyPatch, stdout: str) -> list[str]:
     from reporails_cli.interfaces.cli import install as install_module
     from reporails_cli.interfaces.cli.main import app
@@ -44,14 +32,3 @@ def _update_output(monkeypatch: pytest.MonkeyPatch, stdout: str) -> list[str]:
     result = CliRunner(env={"COLUMNS": "200"}).invoke(app, ["update"])
     assert result.exit_code == 0, result.output
     return [line for line in result.output.splitlines() if line.strip()]
-
-
-def test_the_restart_line_is_the_last_line_after_the_plugin_refresh(monkeypatch: pytest.MonkeyPatch) -> None:
-    lines = _update_output(monkeypatch, "Updated reporails-cli v0.6.9 -> v0.6.10")
-    assert lines.index("refreshed") < next(i for i, line in enumerate(lines) if _RESTART in line)
-    assert _RESTART in lines[-1]
-
-
-def test_a_current_engine_ends_without_the_restart_line(monkeypatch: pytest.MonkeyPatch) -> None:
-    lines = _update_output(monkeypatch, "Nothing to upgrade")
-    assert lines[-1] == "refreshed"

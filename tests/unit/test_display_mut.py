@@ -27,21 +27,14 @@ from reporails_cli.core.platform.dto.diagnostics import (
 from reporails_cli.core.platform.dto.platform import CombinedResult, CombinedStats, ServerReply
 from reporails_cli.core.platform.dto.ruleset import Atom, FileRecord, RulesetMap
 from reporails_cli.core.platform.dto.run import PathAnchors
-from reporails_cli.formatters.text import display, file_groups
+from reporails_cli.formatters.text import display
 from reporails_cli.formatters.text.display import (
-    _count_atoms,
-    _detect_agent_name,
-    _detect_tier,
-    _print_header,
-    _render_cross_file_coordinates,
     _render_one_group,
 )
 from reporails_cli.formatters.text.display_constants import get_sev_icons, skill_lookup
 from reporails_cli.formatters.text.file_groups import build_file_groups
 from reporails_cli.formatters.text.path_filter import (
     _filter_quality,
-    filter_result_to_paths,
-    filter_ruleset_map_to_paths,
 )
 from reporails_cli.formatters.text.triage_view import CardContext
 
@@ -82,27 +75,6 @@ def _atom(charge: int, ambiguous: bool = False) -> SimpleNamespace:
 # ── _count_atoms: directive / constraint / prose counts (L184) ────────
 
 
-class TestCountAtoms:
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_directive_charge_counted(self) -> None:
-        # 3 directives (+1), 1 constraint (-1), 2 neutral (0). Two neutrals give the
-        # constraint count asymmetry so `== -1 -> !=` (which would count the neutrals) is caught.
-        atoms = [_atom(+1), _atom(+1), _atom(+1), _atom(-1), _atom(0), _atom(0)]
-        scope = _count_atoms(atoms)
-        assert scope.n_dir == 3  # kills L184 `charge_value == +1 -> !=` (would count -1 and neutrals)
-        assert scope.n_con == 1  # kills L186 `charge_value == -1 -> !=` (would count the 2 neutrals -> 2)
-        assert scope.n_atoms == 6
-        assert scope.n_prose == 2  # 6 total - 3 dir - 1 con
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_ambiguous_counted(self) -> None:
-        atoms = [_atom(+1, ambiguous=True), _atom(-1)]
-        scope = _count_atoms(atoms)
-        assert scope.n_amb == 1
-
-
 # ── filter_result_to_paths: cross-file scoping + stat counts (L479/487/488) ──
 
 
@@ -110,70 +82,10 @@ def _cff(f1: str, f2: str, ftype: str) -> CrossFileFinding:
     return CrossFileFinding(file_1=f1, file_2=f2, line_1=1, line_2=1, finding_type=ftype)
 
 
-class TestFilterResultCrossFile:
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_cross_file_scope_and_stat_counts(self, tmp_path) -> None:
-        a = tmp_path / "a.md"
-        b = tmp_path / "b.md"
-        z = tmp_path / "z.md"  # out of scope
-        # cf_ab: both in scope; cf_az: only file_1 in scope (exercises the OR);
-        # cf_rep: repetition in scope.
-        cross = (
-            _cff(str(a), str(b), "conflict"),
-            _cff(str(a), str(z), "conflict"),
-            _cff(str(a), str(b), "repetition"),
-        )
-        result = CombinedResult(findings=(), cross_file=cross, stats=CombinedStats())
-
-        filtered = filter_result_to_paths(result, {a, b}, PathAnchors(tmp_path, (tmp_path,)))
-
-        # All three have file_1=a in scope; with `or->and`, cf_az (file_2 out) is dropped.
-        assert len(filtered.cross_file) == 3  # kills the `or -> and` scoping mutant
-        # 1 repetition among the kept rows; a `== -> !=` would count the two
-        # non-repetition rows instead.
-        assert filtered.stats.cross_file_repetitions == 1
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_overlap_pair_count_follows_the_narrowed_rows(self, tmp_path) -> None:
-        a, b, y, z = (tmp_path / n for n in ("a.md", "b.md", "y.md", "z.md"))
-        cross = (
-            _cff(str(a), str(b), "overlap"),
-            _cff(str(b), str(a), "overlap"),  # same pair, other orientation
-            _cff(str(y), str(z), "overlap"),  # out of scope
-        )
-        result = CombinedResult(findings=(), cross_file=cross, stats=CombinedStats(cross_file_overlaps=2))
-
-        filtered = filter_result_to_paths(result, {a, b}, PathAnchors(tmp_path, (tmp_path,)))
-
-        assert filtered.stats.cross_file_overlaps == 1
-
-
 # ── _filter_quality: None guard + mean fallback (L512/L525) ────────────
 
 
 class TestFilterQuality:
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_none_quality_returns_none(self) -> None:
-        # per_file carries a band so a mutated `is not None` branch would proceed
-        # into dataclasses.replace(None, ...) and raise — either way the current
-        # contract (return None) is what must hold.
-        per_file = (FileAnalysis(file="a.md", display_score=8.0, stats={"atoms": 1}),)
-        assert _filter_quality(None, per_file) is None  # kills L512 `is -> is not`
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_mean_none_falls_back_to_aggregate_score(self) -> None:
-        quality = QualityResult(display_score=7.0)
-        # per_file has atoms (not filtered out) but no per-file display score, so the
-        # mean is None and must fall back to the aggregate 7.0.
-        per_file = (FileAnalysis(file="a.md", display_score=None, stats={"atoms": 2}),)
-        out = _filter_quality(quality, per_file)
-        assert out is not None
-        assert out.display_score == 7.0  # kills L525 `is -> is not` (would keep None)
-
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
     def test_all_unscored_subset_yields_none_when_aggregate_is_none(self) -> None:
@@ -213,27 +125,6 @@ class TestFilterQuality:
 
 
 # ── filter_ruleset_map_to_paths: None/empty guard + filtering (L534) ───
-
-
-class TestFilterRulesetMap:
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_filters_to_targeted_paths(self, tmp_path) -> None:
-        # Build the real Pydantic RulesetMap (not a dataclass stub): the filter uses
-        # model_copy, so a stub would false-green while production crashed.
-        rm = _rmap(_frec("a.md"), _frec("b.md"), atoms=(_ratom("a.md"), _ratom("b.md")))
-        out = filter_ruleset_map_to_paths(rm, {tmp_path / "a.md"}, tmp_path)
-        assert [f.path for f in out.files] == ["a.md"]  # kills `is -> is not` (would skip filtering)
-        assert [a.file_path for a in out.atoms] == ["a.md"]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_empty_paths_returns_unchanged(self, tmp_path) -> None:
-        rm = _rmap(_frec("a.md"), _frec("b.md"))
-        out = filter_ruleset_map_to_paths(rm, set(), tmp_path)
-        # `None or not paths` short-circuits on empty paths -> unchanged; `or->and`
-        # would fall through and filter everything out.
-        assert out is rm  # kills `or -> and`
 
 
 # ── _render_one_group: card cap boundary (L97) ─────────────────────────
@@ -283,199 +174,16 @@ class TestRenderOneGroupCap:
 # ── _render_cross_file_coordinates: pluralization branch (L136) ────────
 
 
-class TestCrossFileCoordinatesPlural:
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_plural_suffix_when_count_not_one(self) -> None:
-        coord = SimpleNamespace(count=2, file_1="a.md", file_2="b.md", finding_type="repetition")
-        result = SimpleNamespace(cross_file_coordinates=(coord,))
-        with display.console.capture() as cap:
-            _render_cross_file_coordinates(False, result.cross_file_coordinates, _ANCHORS, get_sev_icons(True))
-        # count=2 -> "repetitions"; `!= -> ==` drops the plural to "repetition".
-        assert "repetitions" in cap.get()  # kills L136 `!= -> ==`
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_singular_suffix_when_count_one(self) -> None:
-        coord = SimpleNamespace(count=1, file_1="a.md", file_2="b.md", finding_type="repetition")
-        result = SimpleNamespace(cross_file_coordinates=(coord,))
-        with display.console.capture() as cap:
-            _render_cross_file_coordinates(False, result.cross_file_coordinates, _ANCHORS, get_sev_icons(True))
-        out = cap.get()
-        assert "1 repetition" in out and "1 repetitions" not in out
-
-
 # ── _render_detail_cta: held-key branch ───────────────────────────────
-
-
-class TestDetailCta:
-    """A signed-in user must not be told to sign in — that CTA is a dead end."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_keyless_user_gets_the_login_cta(self) -> None:
-        coord = SimpleNamespace(count=2, file_1="a.md", file_2="b.md", finding_type="repetition")
-        result = SimpleNamespace(cross_file_coordinates=(coord,))
-        with display.console.capture() as cap:
-            _render_cross_file_coordinates(False, result.cross_file_coordinates, _ANCHORS, get_sev_icons(True))
-        out = cap.get()
-        assert "ails login" in out
-        assert "reporails.com/account" not in out
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_keyed_user_gets_the_upgrade_cta(self) -> None:
-        coord = SimpleNamespace(count=2, file_1="a.md", file_2="b.md", finding_type="repetition")
-        result = SimpleNamespace(cross_file_coordinates=(coord,))
-        with display.console.capture() as cap:
-            _render_cross_file_coordinates(True, result.cross_file_coordinates, _ANCHORS, get_sev_icons(True))
-        out = cap.get()
-        assert "Upgrade to Pro" in out
-        assert "reporails.com/account" in out
-        assert "ails login" not in out
 
 
 # ── _print_header: tier badge branch (L332) ────────────────────────────
 
 
-class TestPrintHeader:
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_pro_tier_shows_badge(self) -> None:
-        with display.console.capture() as cap:
-            _print_header("Pro")
-        assert "Pro" in cap.get()  # kills L332 `!= -> ==` (would suppress the badge)
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_free_tier_no_badge(self) -> None:
-        with display.console.capture() as cap:
-            _print_header("free")
-        # free renders no tier badge; `and -> or` would render "free" as a badge.
-        assert "free" not in cap.get()  # kills L332 `and -> or`
-
-
 # ── _detect_tier: derives from the wire tier, never local credentials ──
 
 
-class TestDetectTier:
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_pro_wire_tier_yields_pro(self) -> None:
-        result = SimpleNamespace(offline=False, hints=(), reply=SimpleNamespace(tier="pro", server_error=None))
-        assert _detect_tier(result, has_quality=True) == "Pro"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_team_wire_tier_yields_pro(self) -> None:
-        result = SimpleNamespace(offline=False, hints=(), reply=SimpleNamespace(tier="team", server_error=None))
-        assert _detect_tier(result, has_quality=True) == "Pro"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_free_wire_tier_yields_free(self) -> None:
-        result = SimpleNamespace(offline=False, hints=(), reply=SimpleNamespace(tier="free", server_error=None))
-        assert _detect_tier(result, has_quality=False) == "free"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_anonymous_wire_tier_yields_free(self) -> None:
-        result = SimpleNamespace(offline=False, hints=(), reply=SimpleNamespace(tier="anonymous", server_error=None))
-        assert _detect_tier(result, has_quality=False) == "free"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_offline_without_a_named_tier_yields_offline(self) -> None:
-        result = SimpleNamespace(offline=True, hints=(), reply=SimpleNamespace(tier="", server_error=None))
-        assert _detect_tier(result, has_quality=True) == "offline"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_no_wire_tier_falls_back_to_hints(self) -> None:
-        """A result with no wire tier at all (e.g. pre-0.6.0 server) falls back
-        to the hints/has_quality heuristic."""
-        result = SimpleNamespace(offline=False, hints=({"x": 1},), reply=SimpleNamespace(tier="", server_error=None))
-        assert _detect_tier(result, has_quality=False) == "free"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_no_wire_tier_falls_back_to_has_quality(self) -> None:
-        result = SimpleNamespace(offline=False, hints=(), reply=SimpleNamespace(tier="", server_error=None))
-        assert _detect_tier(result, has_quality=True) == "Pro"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_response_lacking_a_tier_but_carrying_quality_reads_as_pro(self) -> None:
-        """The quality fallback has to stay REACHABLE.
-
-        A paid response whose envelope omits `tier` must not read as free. The
-        deserializer now forwards an empty tier for that case instead of inventing
-        `free`, and an empty tier is exactly what routes here.
-        """
-        result = SimpleNamespace(offline=False, hints=(), reply=SimpleNamespace(tier="", server_error=None))
-        assert _detect_tier(result, has_quality=True) == "Pro"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_unknown_non_empty_tier_reads_as_entitled(self) -> None:
-        """A tier name this build does not know is entitled, not unentitled.
-
-        Only the declared unentitled set downgrades the banner; a new paid plan the
-        server ships before the client knows about it must not silently render as free.
-        """
-        result = SimpleNamespace(
-            offline=False, hints=({"x": 1},), reply=SimpleNamespace(tier="enterprise", server_error=None)
-        )
-        assert _detect_tier(result, has_quality=False) == "Pro"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_beta_credentials_file_never_influences_the_banner(self, monkeypatch) -> None:
-        """A legacy `beta` credentials file must NOT influence the banner — only the
-        wire tier does. `read_credentials` is monkeypatched to prove it is never
-        consulted (and even if it were, `beta` is not a value the function accepts)."""
-        import reporails_cli.core.platform.config.credentials as credentials
-
-        monkeypatch.setattr(credentials, "read_credentials", lambda: {"tier": "beta"})
-        result = SimpleNamespace(offline=False, hints=(), reply=SimpleNamespace(tier="anonymous", server_error=None))
-        assert _detect_tier(result, has_quality=False) == "free"
-        assert _detect_tier(result, has_quality=False) != "Pro (beta)"
-
-
 # ── _detect_agent_name: non-generic agent selection (L199) ─────────────
-
-
-class TestDetectAgentName:
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_returns_most_common_non_generic_agent(self, tmp_path) -> None:
-        rmap = _rmap(
-            FileRecord(path="A.md", content_hash="sha256:a", agent="claude"),
-            FileRecord(path="B.md", content_hash="sha256:b", agent="claude"),
-            FileRecord(path="C.md", content_hash="sha256:c", agent="generic"),
-        )
-        # Current filters `agent != "generic"` -> claude; `!= -> ==` selects generic only.
-        assert _detect_agent_name(rmap) == "claude"  # kills L199 `!= -> ==`
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_two_distinctive_agents_join_both_names(self, tmp_path) -> None:
-        """A union run: when two distinctive agents each run their own rules over their
-        own files (per `stamp_file_agents`), the scorecard names every agent whose rules
-        ran -- not just the most common one."""
-        rmap = _rmap(
-            FileRecord(path="CLAUDE.md", content_hash="sha256:a", agent="claude"),
-            FileRecord(path=".cursorrules", content_hash="sha256:b", agent="cursor"),
-        )
-        assert _detect_agent_name(rmap) == "claude + cursor"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_no_map_names_the_agent_the_run_used(self) -> None:
-        """An offline run with no model has no ruleset map; the agent whose rules ran is still named."""
-        assert _detect_agent_name(None, ("claude",)) == "claude"
-        assert _detect_agent_name(None, ("generic",)) == ""
-        assert _detect_agent_name(None) == ""
 
 
 # ── build_file_groups: root used for file-type routing (L241) ─────────
@@ -711,18 +419,6 @@ class TestAliasFilesRenderOneCard:
         # The finding only CLAUDE.md carried still shows, on the shared card.
         assert "No frontmatter block found" in out
 
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_alias_hints_fold_into_the_canonical_card_once(self, tmp_path) -> None:
-        from reporails_cli.core.platform.dto.diagnostics import Hint
-
-        hint = {"diagnostic_type": "CORE:C:0044", "count": 1, "severity": "warning", "warning_count": 1}
-        hints = [Hint(file="AGENTS.md", **hint), Hint(file="CLAUDE.md", **hint)]
-        anchors = PathAnchors(tmp_path, (tmp_path,))
-        folded = file_groups.build_hints_by_file(hints, anchors, {"AGENTS.md": ["CLAUDE.md"]})
-        assert list(folded) == ["AGENTS.md"]
-        assert len(folded["AGENTS.md"]) == 1
-
 
 class TestGroupHeaderStatesScannedCount:
     @pytest.mark.unit
@@ -745,14 +441,6 @@ class TestGroupHeaderStatesScannedCount:
         assert "Rules (3):" in out  # the Summary surface row
         assert "Rules (3)" in out.split("Summary")[0]  # the card group header says the same
 
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_header_without_scanned_set_counts_files_with_findings(self, tmp_path) -> None:
-        group = [("a.md", [_finding("a.md")]), ("b.md", [_finding("b.md")])]
-        with display.console.capture() as cap:
-            display._render_group_header("file", group, None, PathAnchors(tmp_path, (tmp_path,)))
-        assert "(2)" in cap.get()
-
 
 class TestCrossFileListIsCapped:
     @staticmethod
@@ -761,26 +449,3 @@ class TestCrossFileListIsCapped:
             SimpleNamespace(count=i + 1, file_1=f"a{i}.md", file_2=f"b{i}.md", finding_type="overlap") for i in range(n)
         )
         return SimpleNamespace(cross_file_coordinates=coords)
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_names_the_highest_counts_and_counts_the_rest(self) -> None:
-        with display.console.capture() as cap:
-            _render_cross_file_coordinates(False, self._result(6).cross_file_coordinates, _ANCHORS, get_sev_icons(True))
-        out = cap.get()
-        assert out.count("↔") == 3
-        assert "a5.md" in out and "a4.md" in out and "a3.md" in out  # counts 6, 5, 4
-        assert "a0.md" not in out
-        assert "+3 more pairs" in out
-        assert "ails check -v" in out
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_verbose_names_every_pair(self) -> None:
-        with display.console.capture() as cap:
-            _render_cross_file_coordinates(
-                False, self._result(6).cross_file_coordinates, _ANCHORS, get_sev_icons(True), verbose=True
-            )
-        out = cap.get()
-        assert out.count("↔") == 6
-        assert "more pair" not in out

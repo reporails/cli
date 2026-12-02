@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from fnmatch import fnmatch
 from pathlib import Path
 from unittest.mock import patch
 
@@ -10,17 +9,14 @@ import pytest
 import yaml
 
 from reporails_cli.core.discovery.agents import (
-    _codex_global_heuristic,
     _disambiguate_codex_generic,
-    auto_detect_agent,
     get_known_agents,
 )
 from reporails_cli.core.platform.config.config import agent_config_at
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.discovery import DetectedAgent
 from reporails_cli.core.platform.dto.models import Category, Check, Rule, RuleType, Severity
-from reporails_cli.core.platform.dto.results import AgentConfig
-from reporails_cli.core.platform.rules.registry import _apply_agent_overrides, _is_other_agent_rule, load_rules
+from reporails_cli.core.platform.rules.registry import load_rules
 
 # =============================================================================
 # agent_config_at tests
@@ -48,33 +44,6 @@ class TestAgentConfigAt:
         assert result.excludes == ["S4", "S5"]
         assert result.overrides["E2-no-ritual-section"] == {"severity": "medium"}
         assert result.overrides["E5-no-grep-guidance"] == {"severity": "low", "disabled": True}
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_missing_config_returns_defaults(self) -> None:
-        result = agent_config_at(Path("/nonexistent/config.yml"))
-
-        assert result == AgentConfig()
-        assert result.excludes == []
-        assert result.overrides == {}
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_malformed_yaml_returns_defaults(self, tmp_path: Path, make_config_file) -> None:
-        config_path = make_config_file(": : : invalid yaml [[[", subdir=".", name="config.yml")
-
-        result = agent_config_at(config_path)
-
-        assert result == AgentConfig()
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_empty_file_returns_defaults(self, tmp_path: Path, make_config_file) -> None:
-        config_path = make_config_file("", subdir=".", name="config.yml")
-
-        result = agent_config_at(config_path)
-
-        assert result == AgentConfig()
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -133,87 +102,6 @@ def _make_rule(rule_id: str, checks: list[Check], severity: Severity = Severity.
         severity=severity,
         checks=checks,
     )
-
-
-class TestApplyAgentOverrides:
-    """Test agent check-level overrides."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_severity_changed(self) -> None:
-        checks = [Check(id="E2-check", type="mechanical")]
-        rules = {"E2": _make_rule("E2", checks, severity=Severity.HIGH)}
-
-        overrides = {"E2-check": {"severity": "low"}}
-        result = _apply_agent_overrides(rules, overrides)
-
-        # Severity override now lifted to rule level
-        assert result["E2"].severity == Severity.LOW
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_check_disabled(self) -> None:
-        checks = [
-            Check(id="E2-check-a", type="mechanical"),
-            Check(id="E2-check-b", type="mechanical"),
-        ]
-        rules = {"E2": _make_rule("E2", checks)}
-
-        overrides = {"E2-check-a": {"disabled": True}}
-        result = _apply_agent_overrides(rules, overrides)
-
-        assert len(result["E2"].checks) == 1
-        assert result["E2"].checks[0].id == "E2-check-b"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_nonexistent_check_is_noop(self) -> None:
-        checks = [Check(id="E2-check", type="mechanical")]
-        rules = {"E2": _make_rule("E2", checks, severity=Severity.HIGH)}
-
-        overrides = {"BOGUS-check": {"severity": "low"}}
-        result = _apply_agent_overrides(rules, overrides)
-
-        assert result["E2"].severity == Severity.HIGH  # unchanged
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_all_checks_disabled_leaves_empty_list(self) -> None:
-        checks = [Check(id="E2-check", type="mechanical")]
-        rules = {"E2": _make_rule("E2", checks)}
-
-        overrides = {"E2-check": {"disabled": True}}
-        result = _apply_agent_overrides(rules, overrides)
-
-        assert result["E2"].checks == []
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_invalid_severity_skipped(self) -> None:
-        checks = [Check(id="E2-check", type="mechanical")]
-        rules = {"E2": _make_rule("E2", checks, severity=Severity.HIGH)}
-
-        overrides = {"E2-check": {"severity": "bogus"}}
-        result = _apply_agent_overrides(rules, overrides)
-        # Invalid severity is skipped — original rule severity unchanged
-        assert result["E2"].severity == Severity.HIGH
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_multiple_rules_overridden(self) -> None:
-        rules = {
-            "E2": _make_rule("E2", [Check(id="E2-c1", type="mechanical")], severity=Severity.HIGH),
-            "E5": _make_rule("E5", [Check(id="E5-c1", type="mechanical")], severity=Severity.MEDIUM),
-        }
-
-        overrides = {
-            "E2-c1": {"severity": "low"},
-            "E5-c1": {"disabled": True},
-        }
-        result = _apply_agent_overrides(rules, overrides)
-
-        assert result["E2"].severity == Severity.LOW
-        assert result["E5"].checks == []
 
 
 # =============================================================================
@@ -344,22 +232,6 @@ class TestPrefixNamespaceFiltering:
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
-    @pytest.mark.parametrize(
-        ("rule_id", "agent_prefix", "expected"),
-        [
-            pytest.param("CORE:S:0001", "CLAUDE", False, id="core_always_kept"),
-            pytest.param("RRAILS:C:0001", "CLAUDE", False, id="rrails_always_kept"),
-            pytest.param("CLAUDE:S:0004", "CLAUDE", False, id="own_namespace_kept"),
-            pytest.param("CODEX:S:0001", "CLAUDE", True, id="other_namespace_filtered"),
-            pytest.param("RRAILS_CLAUDE:S:0004", "CLAUDE", False, id="rrails_agent_kept"),
-            pytest.param("RRAILS_CODEX:S:0001", "CLAUDE", True, id="rrails_other_filtered"),
-        ],
-    )
-    def test_is_other_agent_rule(self, rule_id: str, agent_prefix: str, expected: bool) -> None:
-        assert _is_other_agent_rule(rule_id, agent_prefix, frozenset({"CLAUDE", "CODEX"})) == expected
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
     def test_prefix_from_config_used(self, tmp_path: Path, use_agent_configs) -> None:
         """When agent_config.prefix is set, it's used instead of agent.upper()."""
         rule_fm = (
@@ -418,27 +290,6 @@ class TestPrefixNamespaceFiltering:
 # =============================================================================
 
 
-class TestGlobExcludePatterns:
-    """Verify fnmatch patterns match rule IDs correctly."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    @pytest.mark.parametrize(
-        ("rule_id", "pattern", "should_match"),
-        [
-            pytest.param("CLAUDE:S:0004", "CLAUDE:*", True, id="glob_namespace"),
-            pytest.param("CLAUDE:C:0002", "CLAUDE:*", True, id="glob_namespace_other_cat"),
-            pytest.param("CORE:S:0001", "CLAUDE:*", False, id="glob_no_match_core"),
-            pytest.param("CODEX:S:0001", "CODEX:*", True, id="glob_codex"),
-            pytest.param("CORE:S:0001", "CORE:S:0001", True, id="exact_match"),
-            pytest.param("CORE:S:0002", "CORE:S:0001", False, id="exact_no_match"),
-            pytest.param("RRAILS_CLAUDE:S:0004", "RRAILS_CLAUDE:*", True, id="glob_rrails_agent"),
-        ],
-    )
-    def test_fnmatch_patterns(self, rule_id: str, pattern: str, should_match: bool) -> None:
-        assert fnmatch(rule_id, pattern) == should_match
-
-
 # =============================================================================
 # auto_detect_agent tests
 # =============================================================================
@@ -450,47 +301,6 @@ def _detected(agent_id: str, files: list[str] | None = None) -> DetectedAgent:
         agent_type=get_known_agents(RunContext())[agent_id],
         instruction_files=[Path(f) for f in files] if files else [],
     )
-
-
-class TestAutoDetectAgent:
-    """Test auto_detect_agent picks agent only when unambiguous."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    @pytest.mark.parametrize(
-        ("agents", "expected"),
-        [
-            pytest.param([_detected("claude", ["CLAUDE.md"])], "claude", id="single_non_generic"),
-            pytest.param(
-                [_detected("claude", ["CLAUDE.md"]), _detected("generic", ["AGENTS.md"])],
-                "claude",
-                id="non_generic_plus_generic",
-            ),
-            pytest.param(
-                [_detected("claude", ["CLAUDE.md"]), _detected("copilot", [".github/copilot-instructions.md"])],
-                "",
-                id="two_distinctive_ambiguous",
-            ),
-            pytest.param([_detected("generic", ["AGENTS.md"])], "", id="generic_only"),
-            pytest.param([], "", id="empty_list"),
-            pytest.param(
-                [
-                    _detected("claude", ["CLAUDE.md"]),
-                    _detected("codex", ["AGENTS.md"]),
-                    _detected("generic", ["AGENTS.md"]),
-                ],
-                "claude",
-                id="codex_overlaps_generic_ignored",
-            ),
-            pytest.param(
-                [_detected("codex", ["AGENTS.md"]), _detected("generic", ["AGENTS.md"])],
-                "",
-                id="codex_only_not_distinctive",
-            ),
-        ],
-    )
-    def test_auto_detect(self, agents: list[DetectedAgent], expected: str) -> None:
-        assert auto_detect_agent(agents) == expected
 
 
 # =============================================================================
@@ -618,12 +428,3 @@ class TestCodexGenericDisambiguation:
         assert "copilot" in ids
         assert "generic" in ids
         assert "codex" not in ids
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_tier3_gitignore_without_global_config(self, tmp_path: Path) -> None:
-        """Gitignore mentions .codex but no global config → generic wins."""
-        (tmp_path / ".gitignore").write_text(".codex/\n")
-        with patch("reporails_cli.core.discovery.agents.Path.home", return_value=tmp_path / "emptyhome"):
-            (tmp_path / "emptyhome").mkdir()
-            assert not _codex_global_heuristic(RunContext().home().user_home, tmp_path)

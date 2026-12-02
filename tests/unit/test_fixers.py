@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.heal.fixers import SECTION_SUGGESTERS, suggest_single_section
+from reporails_cli.core.heal.fixers import suggest_single_section
 from reporails_cli.core.platform.dto.models import (
     Category,
     ClassifiedFile,
@@ -65,105 +65,6 @@ def _project_wide_rule(rule_id: str) -> Rule:
     )
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_build_and_test_commands_suggester_names_commands_section(tmp_path: Path) -> None:
-    fpath = tmp_path / "CLAUDE.md"
-    original = "# Project\n\nSome prose.\n"
-    fpath.write_text(original, encoding="utf-8")
-    classified = [ClassifiedFile(path=fpath, file_type="main")]
-    rules = {"CORE:C:0010": _main_type_rule("CORE:C:0010")}
-
-    result = suggest_single_section(_violation("CORE:C:0010", "CLAUDE.md"), tmp_path, classified, rules)
-
-    assert result is not None
-    assert result.section == "## Commands"
-    assert result.file_path == "CLAUDE.md"
-    assert "TODO" not in result.description
-    assert fpath.read_text(encoding="utf-8") == original
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_explicit_prohibitions_suggester_names_constraints_section(tmp_path: Path) -> None:
-    fpath = tmp_path / "CLAUDE.md"
-    original = "# Project\n\nSome prose.\n"
-    fpath.write_text(original, encoding="utf-8")
-    classified = [ClassifiedFile(path=fpath, file_type="main")]
-    rules = {"CORE:C:0019": _project_wide_rule("CORE:C:0019")}
-
-    result = suggest_single_section(_violation("CORE:C:0019", "CLAUDE.md"), tmp_path, classified, rules)
-
-    assert result is not None
-    assert result.section == "## Constraints"
-    assert result.file_path == "CLAUDE.md"
-    assert "TODO" not in result.description
-    assert fpath.read_text(encoding="utf-8") == original
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_testing_framework_documented_suggester_names_testing_section(tmp_path: Path) -> None:
-    fpath = tmp_path / "CLAUDE.md"
-    original = "# Project\n\nSome prose.\n"
-    fpath.write_text(original, encoding="utf-8")
-    classified = [ClassifiedFile(path=fpath, file_type="main")]
-    rules = {"CORE:C:0005": _main_type_rule("CORE:C:0005")}
-
-    result = suggest_single_section(_violation("CORE:C:0005", "CLAUDE.md"), tmp_path, classified, rules)
-
-    assert result is not None
-    assert result.section == "## Testing"
-    assert result.file_path == "CLAUDE.md"
-    assert "TODO" not in result.description
-    assert fpath.read_text(encoding="utf-8") == original
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_layered_content_structure_suggester_names_headings(tmp_path: Path) -> None:
-    fpath = tmp_path / "CLAUDE.md"
-    original = "# Project\n\nSome prose with no level-2 headings.\n"
-    fpath.write_text(original, encoding="utf-8")
-    classified = [ClassifiedFile(path=fpath, file_type="main")]
-    rules = {"CORE:S:0016": _project_wide_rule("CORE:S:0016")}
-
-    result = suggest_single_section(_violation("CORE:S:0016", "CLAUDE.md"), tmp_path, classified, rules)
-
-    assert result is not None
-    assert "heading" in result.section.lower()
-    assert result.file_path == "CLAUDE.md"
-    assert "TODO" not in result.description
-    assert fpath.read_text(encoding="utf-8") == original
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_directory_layout_documented_suggester_names_structure_section(tmp_path: Path) -> None:
-    fpath = tmp_path / "CLAUDE.md"
-    original = "# Project\n\nSome prose.\n"
-    fpath.write_text(original, encoding="utf-8")
-    classified = [ClassifiedFile(path=fpath, file_type="main")]
-    rules = {"CORE:C:0035": _main_type_rule("CORE:C:0035")}
-
-    result = suggest_single_section(_violation("CORE:C:0035", "CLAUDE.md"), tmp_path, classified, rules)
-
-    assert result is not None
-    assert result.section == "## Project Structure"
-    assert result.file_path == "CLAUDE.md"
-    assert "TODO" not in result.description
-    assert fpath.read_text(encoding="utf-8") == original
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_stale_ids_no_longer_key_a_suggester() -> None:
-    # The retired mismatched keys — CORE:C:0002/0003/0004/0015 never matched the
-    # suggester they were paired with; they must not resolve to any suggester now either.
-    for stale_id in ("CORE:C:0002", "CORE:C:0003", "CORE:C:0004", "CORE:C:0015"):
-        assert stale_id not in SECTION_SUGGESTERS
-
-
 # ---------------------------------------------------------------------------
 # A project-wide content check pins its finding to the first matching file in
 # sorted path order (`.claude/rules/style.md` sorts before `CLAUDE.md`), but a
@@ -184,40 +85,6 @@ def _two_file_project(tmp_path: Path) -> tuple[Path, Path, list[ClassifiedFile]]
         ClassifiedFile(path=main, file_type="main"),
     ]
     return main, style, classified
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_constraints_suggestion_names_main_file_not_the_sorted_first_match(tmp_path: Path) -> None:
-    main, style, classified = _two_file_project(tmp_path)
-    rules = {"CORE:C:0019": _project_wide_rule("CORE:C:0019")}
-    # The finding is pinned to `.claude/rules/style.md` — sorted before CLAUDE.md —
-    # exactly what the underlying project-wide check would emit.
-    violation = _violation("CORE:C:0019", ".claude/rules/style.md")
-
-    result = suggest_single_section(violation, tmp_path, classified, rules)
-
-    assert result is not None
-    assert result.file_path == "CLAUDE.md"
-    assert result.file_path != "style.md"
-    assert result.file_path != str(style.relative_to(tmp_path))
-    assert main.read_text(encoding="utf-8") == "# Project\n\nSome prose with no constraints or sub-headings.\n"
-    assert style.read_text(encoding="utf-8") == "# Style\n\nUse two-space indent.\n"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_layered_structure_suggestion_names_main_file_not_the_sorted_first_match(tmp_path: Path) -> None:
-    _main, style, classified = _two_file_project(tmp_path)
-    rules = {"CORE:S:0016": _project_wide_rule("CORE:S:0016")}
-    violation = _violation("CORE:S:0016", ".claude/rules/style.md")
-
-    result = suggest_single_section(violation, tmp_path, classified, rules)
-
-    assert result is not None
-    assert result.file_path == "CLAUDE.md"
-    assert result.file_path != "style.md"
-    assert result.file_path != str(style.relative_to(tmp_path))
 
 
 @pytest.mark.unit

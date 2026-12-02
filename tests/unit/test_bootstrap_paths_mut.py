@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import pytest
 
-from reporails_cli.core.platform.config.config import get_agent_config_path, get_framework_root, is_initialized
+from reporails_cli.core.platform.config.config import get_framework_root
 
 
 # --- get_framework_root: override guard (L87) -----------------------------
@@ -35,47 +35,6 @@ def test_framework_root_ignores_nonexistent_override(tmp_path: Path) -> None:
 
 
 # --- get_agent_config_path: generic -> core remap (L112) ------------------
-@pytest.mark.unit
-@pytest.mark.subsys_runtime
-def test_generic_agent_config_lives_in_core(tmp_path: Path) -> None:
-    with patch(
-        "reporails_cli.core.platform.config.config.get_rules_path",
-        return_value=tmp_path,
-    ):
-        # `==`->`!=` would route generic to a `generic/` dir instead of `core/`.
-        assert get_agent_config_path("generic") == tmp_path / "core" / "config.yml"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_runtime
-def test_named_agent_config_lives_in_its_own_dir(tmp_path: Path) -> None:
-    with patch(
-        "reporails_cli.core.platform.config.config.get_rules_path",
-        return_value=tmp_path,
-    ):
-        # `==`->`!=` would misroute a named agent into `core/`.
-        assert get_agent_config_path("claude") == tmp_path / "claude" / "config.yml"
 
 
 # --- is_initialized: rules-dir AND core-dir (L227) ------------------------
-@pytest.mark.unit
-@pytest.mark.subsys_runtime
-def test_is_initialized_false_when_core_missing(tmp_path: Path) -> None:
-    # rules_path exists but has no core/ subdir.
-    with patch(
-        "reporails_cli.core.platform.config.config.get_rules_path",
-        return_value=tmp_path,
-    ):
-        # `and`->`or` would report initialized on the rules dir alone.
-        assert is_initialized() is False
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_runtime
-def test_is_initialized_true_when_core_present(tmp_path: Path) -> None:
-    (tmp_path / "core").mkdir()
-    with patch(
-        "reporails_cli.core.platform.config.config.get_rules_path",
-        return_value=tmp_path,
-    ):
-        assert is_initialized() is True

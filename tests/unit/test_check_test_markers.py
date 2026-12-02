@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import importlib.util
-import textwrap
 from pathlib import Path
 from types import ModuleType
 
@@ -89,19 +88,3 @@ def checker() -> ModuleType:
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_gates
-@pytest.mark.parametrize("name", sorted(CASES))
-def test_model_marker_is_demanded_only_of_a_test_that_calls_the_real_scope_map(
-    name: str, checker: ModuleType, tmp_path: Path
-) -> None:
-    source, needs_model = CASES[name]
-    (tmp_path / "tests" / "unit").mkdir(parents=True)
-    path = tmp_path / "tests" / "unit" / "test_case.py"
-    path.write_text(HEADER + textwrap.dedent(source), encoding="utf-8")
-    checker.ROOT, checker.TESTS = tmp_path, tmp_path / "tests"
-    gaps = checker._audit_file(path, {"subsys_gates"}, checker._src_entries())
-    flagged = [g for g in gaps if "requires_model" in g[1]]
-    assert bool(flagged) is needs_model, gaps

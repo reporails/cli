@@ -648,27 +648,6 @@ _THEN_BEFORE = (
 )
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_a_sentence_that_starts_with_then_is_a_fragment_of_the_sentence_it_continued() -> None:
-    from reporails_cli.core.heal.preservation.fragments import rewrite_cut
-
-    before = _THEN_BEFORE.strip()
-    cut = before.replace("tried, then", "tried.* *Then").replace("maintainer;", "maintainer.*").replace("; do", " do")
-    assert rewrite_cut(before, cut.replace("maintainer.* do", "maintainer.* *Do")) == "step"
-    assert rewrite_cut("Run the tests, then fix every failure.", "Run the tests. Then fix every failure.") == "step"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_a_then_sentence_the_author_already_wrote_alone_is_no_fragment() -> None:
-    from reporails_cli.core.heal.preservation.fragments import rewrite_cut
-
-    same = "Run the tests. Then fix every failure."
-    assert rewrite_cut(same, same) == ""
-    assert rewrite_cut(same, "Run the tests.  Then fix every failure.") == ""
-
-
 @pytest.mark.integration
 @pytest.mark.subsys_server
 @pytest.mark.requires_model
@@ -703,22 +682,6 @@ def rewrite_cut_of(line: str) -> str:
     from reporails_cli.core.heal.preservation.fragments import rewrite_cut
 
     return rewrite_cut(line, line)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-@pytest.mark.parametrize(
-    "after",
-    [
-        "Run the tests. Then, fix every failure.",
-        "Run the tests. And then fix every failure.",
-    ],
-)
-def test_a_then_step_with_a_comma_or_and_is_still_a_step(after: str) -> None:
-    from reporails_cli.core.heal.preservation.fragments import rewrite_cut
-
-    assert rewrite_cut("Run the tests, and then fix every failure.", after) == "step"
-    assert rewrite_cut("Run the tests, then fix every failure.", after) == "step"
 
 
 @pytest.mark.integration

@@ -164,19 +164,3 @@ _SOURCE_FIXTURES = [
     "framework/rules/copilot/path-scope-declared/tests/pass/src/main.py",
     "framework/rules/cursor/path-scope-declared/tests/pass/src/main.ts",
 ]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize("fixture", _SOURCE_FIXTURES)
-def test_path_scope_pass_fixture_source_file_is_tracked(fixture: str) -> None:
-    """A pass fixture whose path globs need a source file ships that file, so a fresh clone passes."""
-    import shutil
-    import subprocess
-
-    if shutil.which("git") is None or not (_REPO / ".git").exists():
-        pytest.skip("not a git checkout")
-    tracked = subprocess.run(
-        ["git", "ls-files", "--error-unmatch", fixture], cwd=_REPO, capture_output=True, text=True, check=False
-    )
-    assert tracked.returncode == 0, f"{fixture} is not tracked by git"

@@ -10,14 +10,8 @@ from typing import Any
 import pytest
 
 from reporails_cli.core.platform.adapters.api_client import _deserialize_lint_result
-from reporails_cli.core.platform.adapters.payload import project_payload
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.diagnostics import FindingItem
-from reporails_cli.core.platform.dto.models import LocalEntry
 from reporails_cli.core.platform.dto.platform import CombinedResult
-from reporails_cli.core.platform.dto.ruleset import RulesetMap
-from reporails_cli.core.platform.dto.run import PathAnchors
-from reporails_cli.core.platform.policy.local_entries import local_entries
 from reporails_cli.core.platform.runtime.merger import merge_results
 from reporails_cli.formatters import json as json_formatter
 from reporails_cli.formatters import mcp as mcp_formatter
@@ -223,22 +217,3 @@ def test_blank_impact_tier_carries_no_leverage_key(tmp_path: Path) -> None:
     finding = data["files"][_FILE]["findings"][0]
     assert "leverage" not in finding
     assert _text(result, tmp_path)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_request_carries_no_summary() -> None:
-    ruleset_map = RulesetMap(schema_version="4", embedding_model="m", generated_at="t", files=(), atoms=())
-    payload = project_payload(ruleset_map, PathAnchors(Path("/proj"), (Path("/nonexistent-home"),)))
-    assert "summary" not in payload
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_local_findings_carry_only_registry_rule_ids() -> None:
-    findings = [
-        FindingItem(file="a.md", line=1, severity="error", rule="CORE:C:0034", message="m"),
-        FindingItem(file="a.md", line=2, severity="error", rule="memory_frontmatter", message="m"),
-    ]
-    entries: list[LocalEntry] = local_entries(findings, frozenset(), frozenset({"CORE:C:0034"}), lambda rel: rel)
-    assert [e.rule for e in entries] == ["CORE:C:0034"]

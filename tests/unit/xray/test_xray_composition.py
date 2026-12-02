@@ -22,8 +22,6 @@ from reporails_cli.core.platform.dto.events import (
 )
 from reporails_cli.core.platform.dto.xray_composition import COMPOSITION_KEYS, REMAINDER_KEY
 from reporails_cli.core.platform.dto.xray_sources import ArtifactFile
-from reporails_cli.core.xray.derive import build_harness, first_reply, replies_of
-from reporails_cli.core.xray.vocabulary import vocabulary_for
 from tests.unit.xray.test_xray_graph import _agent, _file, _graph, _node, launch, load, rec, reply, result
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
@@ -237,12 +235,6 @@ def test_the_skills_listing_sums_its_delta_rows_and_an_agent_without_a_reply_has
     assert not _rows(tmp_path, [_skills(0.1, 1600)])
 
 
-def test_the_vocabulary_names_every_category_and_the_remainder() -> None:
-    vocabulary = vocabulary_for("claude", [])
-    assert [item.key for item in vocabulary.composition.labels] == list(COMPOSITION_KEYS)
-    assert vocabulary.composition.remainder == REMAINDER_KEY
-
-
 def _hook_row(root: Path, records: Sequence[EventRecord]) -> tuple[str, int, float | None]:
     """The reason, tokens and time of the main agent's hook row at its peak reply."""
     shown = _agent(_node(_graph(root, records, _files(root)), "main")).in_context
@@ -287,11 +279,6 @@ def test_a_built_in_note_words_a_count_of_one_in_the_singular(tmp_path: Path) ->
 
     assert notes(1) == ["1 agent description", "1 skill description", "1 tool loaded on demand"]
     assert notes(2) == ["2 agent descriptions", "2 skill descriptions", "2 tools loaded on demand"]
-
-
-def test_only_the_shell_category_carries_a_command_to_fetch() -> None:
-    categories = vocabulary_for("claude", []).categories
-    assert [item.key for item in categories if item.command] == ["run"]
 
 
 def test_two_compactions_with_one_timestamp_build_the_view(tmp_path: Path) -> None:
@@ -462,11 +449,3 @@ def test_a_recall_after_the_first_compaction_carries_the_note_to_the_second(tmp_
     first, second = next(item for item in graph.stations if item.node == "main").compactions
     assert [(item.source, item.state) for item in first.files] == [("MEMORY.md", "restored")]
     assert [(item.source, item.state) for item in second.files] == [("MEMORY.md", "summarized")]
-
-
-def test_build_harness_ignores_an_unsized_record() -> None:
-    records = [rec("harness", 0.1, item=HarnessEntry("unsized", "environment", None, 0))]
-    assert build_harness(records, first_reply(replies_of(records).points)) is None
-    records.append(rec("harness", 0.2, item=HarnessEntry("skill_list", "skills", 3, 400)))
-    items = build_harness(records, first_reply(replies_of(records).points)) or ()
-    assert [item.kind for item in items] == ["skill_list"]

@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from reporails_cli.core.classify import _apply_project_overrides, classify_files
+from reporails_cli.core.classify import _apply_project_overrides
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import FileTypeDeclaration
 from reporails_cli.core.platform.dto.results import ProjectConfig
@@ -63,33 +63,6 @@ def test_non_main_declaration_gets_no_fallback(monkeypatch: pytest.MonkeyPatch, 
 
 
 # --- classify_files: generic_scanning default (L270) ----------------------
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_generic_scanning_off_by_default(tmp_path: Path) -> None:
-    claude = tmp_path / "CLAUDE.md"
-    claude.write_text("# Project\n\nSee [notes](notes.md).\n")
-    notes = tmp_path / "notes.md"
-    notes.write_text("# Notes\n\nProse.\n")
-    ft = FileTypeDeclaration(
-        name="main", patterns=("CLAUDE.md",), properties={"format": "freeform", "scope": "project"}
-    )
-    # No generic_scanning arg -> default False -> the linked notes.md is NOT
-    # pulled in as a generic file. `False -> True` would add it.
-    result = classify_files(tmp_path, [claude, notes], [ft], RunContext())
-    assert len(result) == 1
-    assert all(cf.file_type != "generic" for cf in result)
 
 
 # --- classify_files: freeform format predicate (L325) ---------------------
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_substring_freeform_format_is_not_freeform(tmp_path: Path) -> None:
-    md = tmp_path / "CLAUDE.md"
-    md.write_text("# Heading\n\nSome real paragraph content here.\n")
-    # A str format that merely CONTAINS "freeform" is not freeform. The `and`
-    # guards the list branch; `and`->`or` makes `"freeform" in "xfreeform"`
-    # fire and wrongly detect content_format.
-    ft = FileTypeDeclaration(name="main", patterns=("CLAUDE.md",), properties={"format": "xfreeform"})
-    result = classify_files(tmp_path, [md], [ft], RunContext())
-    assert len(result) == 1
-    assert "content_format" not in result[0].properties

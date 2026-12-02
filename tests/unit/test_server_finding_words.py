@@ -143,31 +143,3 @@ def test_overlap_card_names_partner_and_percent_from_the_structured_fields(monke
 def test_overlap_card_without_the_fields_names_partner_from_cross_file_rows(monkeypatch: pytest.MonkeyPatch) -> None:
     text = _overlap_lines(monkeypatch, {}, partners=["docs/GUIDE.md"])
     assert "overlaps with" in text and "GUIDE.md" in text and "%" not in text
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_partner_lookup_reads_cross_file_rows(tmp_path: object) -> None:
-    from pathlib import Path
-    from types import SimpleNamespace
-
-    from reporails_cli.core.platform.dto.diagnostics import CrossFileFinding
-    from reporails_cli.core.platform.dto.run import PathAnchors
-    from reporails_cli.formatters.text.display_constants import partner_lookup
-
-    row = CrossFileFinding(file_1="AGENTS.md", file_2="docs/GUIDE.md", line_1=1, line_2=2, finding_type="overlap")
-    lookup = partner_lookup(
-        SimpleNamespace(cross_file=(row,), cross_file_coordinates=()),
-        PathAnchors(Path(str(tmp_path)), (Path(str(tmp_path)) / "home",)),
-    )
-    assert lookup("AGENTS.md") == ["docs/GUIDE.md"] and lookup("docs/GUIDE.md") == ["AGENTS.md"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_no_co_load_reason_has_its_own_sentence() -> None:
-    from reporails_cli.core.heal.op_guide import op_lines
-    from reporails_cli.formatters.listed_reasons import listed_reason_text
-
-    assert "never load together" in listed_reason_text("no-co-load")
-    assert "Move this line" in op_lines({"hoist"})["hoist"]

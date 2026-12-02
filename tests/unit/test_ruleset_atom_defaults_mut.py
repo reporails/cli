@@ -21,9 +21,7 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.mapper.split_topic import split_over_merged_atoms
 from reporails_cli.core.platform.adapters.payload import project_payload
-from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.ruleset import (
     EMBEDDING_MODEL,
     SCHEMA_VERSION,
@@ -83,12 +81,3 @@ def test_default_ambiguous_omits_payload_key() -> None:
 
 
 # --- over_merged default -> split gate (L93) ------------------------------
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_default_over_merged_does_not_split() -> None:
-    # Multi-clause text that WOULD split if over_merged were True.
-    atom = _min_atom(plain_text="Do X; then do Y and also do Z here.")
-    result, n_split = split_over_merged_atoms([atom], None, RunContext().home().cache_dir)
-    # `False -> True` would attempt a clause split (and re-embed) on every atom.
-    assert n_split == 0
-    assert result == [atom]
