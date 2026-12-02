@@ -8,9 +8,15 @@ detection, and scan/project disabled-rule merging.
 
 from __future__ import annotations
 
+import os
+import sys
 from pathlib import Path
 
-from reporails_cli.core.platform.dto.models import Category, Rule, RuleType
+import pytest
+
+from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.dto.models import Category, Execution, Rule, RuleType
+from reporails_cli.core.platform.rules import registry as reg
 
 
 def _rule(rid: str, **over) -> Rule:
@@ -49,22 +55,197 @@ def _write_rule_md(root: Path, subdir: str, rid: str, *, extra_frontmatter: str 
 # --- L76: structural_rule_ids filter (MECHANICAL and LOCAL) [and -> or] ---
 
 
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_structural_rule_ids_requires_both_mechanical_and_local(monkeypatch):
+    """Only rules that are BOTH mechanical AND local execution qualify.
+
+    With `and` flipped to `or`, a mechanical-server or deterministic-local
+    rule would leak in; asserting the exact set reddens the mutant.
+    """
+    crafted = {
+        "M_LOCAL": _rule("M_LOCAL", type=RuleType.MECHANICAL, execution=Execution.LOCAL),
+        "M_SERVER": _rule("M_SERVER", type=RuleType.MECHANICAL, execution=Execution.SERVER),
+        "D_LOCAL": _rule("D_LOCAL", type=RuleType.DETERMINISTIC, execution=Execution.LOCAL),
+    }
+    monkeypatch.setattr(reg, "load_rules", lambda _run, agent="": crafted)
+    result = reg.structural_rule_ids(RunContext(), "mutprobe-agent")
+    assert result == frozenset({"M_LOCAL"})
+
+
 # --- L246: _apply_supersession guard [or -> and] ---
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_supersession_skips_rule_pointing_at_missing_parent():
+    """A rule that supersedes a non-loaded id must be skipped, not crash.
+
+    Normal guard `not supersedes or supersedes not in rules` -> continue.
+    The `or -> and` mutant proceeds to `rules[missing]` -> KeyError.
+    """
+    rules = {"CHILD": _rule("CHILD", supersedes="GHOST")}
+    result = reg._apply_supersession(rules)
+    assert result == {}
+    assert "CHILD" in rules
 
 
 # --- L284: _validate_depends_on redirects default [or -> and] ---
 
 
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_validate_depends_on_none_superseded_by_does_not_crash(caplog):
+    """With superseded_by=None, redirects must default to {} (not None).
+
+    `None or {}` -> {}; the `or -> and` mutant yields None, so the later
+    `dep_id in redirects` raises TypeError on a missing dependency.
+    """
+    rules = {"A": _rule("A", depends_on=["GHOST"])}
+    with caplog.at_level("WARNING"):
+        reg._validate_depends_on(rules)  # must not raise
+    assert "GHOST" in caplog.text
+
+
 # --- L289: redirects membership guard [and -> or] ---
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_validate_depends_on_missing_dep_not_in_redirects_does_not_crash():
+    """A missing dependency absent from the redirects map must warn, not crash.
+
+    Normal `dep in redirects and redirects[dep] in rules` short-circuits on
+    the absent key. The `and -> or` mutant evaluates `redirects[dep]` -> KeyError.
+    """
+    rules = {"A": _rule("A", depends_on=["GHOST"])}
+    reg._validate_depends_on(rules, superseded_by={"OTHER": "X"})  # must not raise
 
 
 # --- L306/L312/L315/L318: _detect_dependency_cycles (acyclic must stay silent) ---
 
 
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_linear_acyclic_chain_logs_no_cycle(caplog):
+    """A -> B (acyclic) must not report a circular chain.
+
+    Kills the `and -> or` short-circuits (L312, L318) and the final
+    `return False -> True` (L315) that would spuriously flag a cycle.
+    """
+    rules = {
+        "A": _rule("A", depends_on=["B"]),
+        "B": _rule("B"),
+    }
+    with caplog.at_level("WARNING"):
+        reg._detect_dependency_cycles(rules)
+    assert "Circular" not in caplog.text
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_diamond_acyclic_graph_logs_no_cycle(caplog):
+    """A diamond (A->B, A->C, B->D, C->D) revisits D without a cycle.
+
+    Kills the `if rid in visited: return False -> True` mutant (L306): the
+    second visit to D must return False, not spuriously report a cycle.
+    """
+    rules = {
+        "A": _rule("A", depends_on=["B", "C"]),
+        "B": _rule("B", depends_on=["D"]),
+        "C": _rule("C", depends_on=["D"]),
+        "D": _rule("D"),
+    }
+    with caplog.at_level("WARNING"):
+        reg._detect_dependency_cycles(rules)
+    assert "Circular" not in caplog.text
+
+
 # --- L103: load_rules_from_path skips _deferred rules [or -> and] ---
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_deferred_rule_is_not_loaded(tmp_path):
+    """A rule under a `_deferred/` directory must be skipped.
+
+    Normal `"tests" in parts or "_deferred" in parts` -> skip. The `or -> and`
+    mutant only skips when BOTH appear, so the deferred rule would load.
+    """
+    _write_rule_md(tmp_path, "_deferred/myrule", "CORE:S:0099")
+    result = reg.load_rules_from_path(RunContext().rules_root(), tmp_path)
+    assert "CORE:S:0099" not in result
+    assert result == {}
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_normal_rule_is_loaded(tmp_path):
+    _write_rule_md(tmp_path, "active/myrule", "CORE:S:0098")
+    result = reg.load_rules_from_path(RunContext().rules_root(), tmp_path)
+    assert "CORE:S:0098" in result
 
 
 # --- unreadable rule.md is logged and skipped, not raised ---
 
 
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+@pytest.mark.skipif(
+    sys.platform == "win32" or os.geteuid() == 0,
+    reason="chmod 000 unreadable file requires POSIX non-root",
+)
+def test_unreadable_rule_md_is_skipped_with_warning(tmp_path, caplog):
+    """`ails explain` / `ails rules list` / `ails check` all load rules through `load_rules` ->
+    `load_rules_from_path`, which used to read every `rule.md` unguarded — an unreadable file (e.g.
+    permission-denied) raised `PermissionError` straight through `load_rules`, crashing every
+    command that loads the pack it lives in with a Rich traceback and exit 1, even though the
+    CLI's own post-load `explain` guard (`interfaces/cli/main.py`) suggested this case was
+    handled. The good sibling rule must still load; only the unreadable one is skipped, and a
+    warning names the file (matching the `checks.yml` parse-failure handling)."""
+    _write_rule_md(tmp_path, "active/goodrule", "CORE:S:0094")
+    bad_dir = _write_rule_md(tmp_path, "active/badrule", "CORE:S:0093")
+    bad_md = bad_dir / "rule.md"
+    os.chmod(bad_md, 0o000)
+    try:
+        with caplog.at_level("WARNING"):
+            result = reg.load_rules_from_path(RunContext().rules_root(), tmp_path)
+    finally:
+        os.chmod(bad_md, 0o644)
+
+    assert "CORE:S:0094" in result
+    assert "CORE:S:0093" not in result
+    assert str(bad_md) in caplog.text
+
+
 # --- L118: checks.yml pre-parse guard [and -> or] ---
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_inline_checks_win_over_checks_yml(tmp_path):
+    """When frontmatter already carries checks, checks.yml must NOT override.
+
+    Normal `yml_path is not None and not frontmatter.get("checks")` -> skip
+    pre-parse (keep inline). The `and -> or` mutant overwrites the inline
+    checks with the checks.yml contents.
+    """
+    d = _write_rule_md(
+        tmp_path,
+        "active/myrule",
+        "CORE:S:0097",
+        extra_frontmatter='checks:\n  - id: "CORE.S.0097.inline"\n    type: deterministic\n    pattern-regex: x\n',
+    )
+    (d / "checks.yml").write_text(
+        "checks:\n"
+        '  - id: "CORE.S.0097.fromyml"\n'
+        "    type: deterministic\n"
+        "    pattern-regex: y\n"
+        '  - id: "CORE.S.0097.fromyml2"\n'
+        "    type: deterministic\n"
+        "    pattern-regex: z\n",
+        encoding="utf-8",
+    )
+    result = reg.load_rules_from_path(RunContext().rules_root(), tmp_path)
+    rule = result["CORE:S:0097"]
+    assert [c.id for c in rule.checks] == ["CORE.S.0097.inline"]

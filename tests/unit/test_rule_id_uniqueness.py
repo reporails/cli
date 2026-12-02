@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -26,3 +27,17 @@ def _iter_rule_ids() -> list[tuple[str, Path]]:
         if rule_id:
             ids.append((rule_id, rule_md))
     return ids
+
+
+class TestRuleIdUniqueness:
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    def test_no_duplicate_rule_ids(self) -> None:
+        """Every bundled rule.md declares a globally unique id (loader is last-writer-wins)."""
+        ids = _iter_rule_ids()
+        assert ids, "no rule.md files found under framework/rules"
+        counts = Counter(rule_id for rule_id, _ in ids)
+        duplicates = {
+            rule_id: [str(p.parent.name) for i, p in ids if i == rule_id] for rule_id, n in counts.items() if n > 1
+        }
+        assert not duplicates, f"duplicate rule IDs (silently dropped at load): {duplicates}"

@@ -8,7 +8,9 @@ stub encoder keeps these model-free.
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
+from reporails_cli.core.mapper.granularity import audit_over_merged
 from reporails_cli.core.platform.dto.ruleset import Atom
 
 
@@ -36,3 +38,25 @@ class _StubEncoder:
             v = np.asarray(self._vectors[t], dtype=np.float32)
             rows.append(v / (float(np.linalg.norm(v)) or 1.0))
         return np.vstack(rows)
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_map
+def test_empty_plain_text_falls_back_to_raw_text() -> None:
+    """When `plain_text` is empty the audit must fall back to `text`.
+
+    Kills both `plain_text or text -> plain_text and text` mutants: with `and`
+    an empty `plain_text` collapses the source to "", so the atom is neither
+    eligible nor splittable and nothing is flagged.
+    """
+    atom = _atom_text_only("Use the real service; formatting lives in the style guide")
+    enc = _StubEncoder(
+        {
+            "Use the real service": [1.0, 0.0, 0.0, 0.0],
+            "formatting lives in the style guide": [0.0, 1.0, 0.0, 0.0],
+        }
+    )
+    flagged = audit_over_merged([atom], enc)
+    assert flagged == 1
+    assert atom.over_merged is True
+    assert atom.min_clause_cosine is not None and atom.min_clause_cosine < 0.5

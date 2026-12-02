@@ -10,8 +10,14 @@ from typing import Any
 import pytest
 
 from reporails_cli.core.platform.adapters.api_client import _deserialize_lint_result
+from reporails_cli.core.platform.adapters.payload import project_payload
 from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.dto.diagnostics import FindingItem
+from reporails_cli.core.platform.dto.models import LocalEntry
 from reporails_cli.core.platform.dto.platform import CombinedResult
+from reporails_cli.core.platform.dto.ruleset import RulesetMap
+from reporails_cli.core.platform.dto.run import PathAnchors
+from reporails_cli.core.platform.policy.local_entries import local_entries
 from reporails_cli.core.platform.runtime.merger import merge_results
 from reporails_cli.formatters import json as json_formatter
 from reporails_cli.formatters import mcp as mcp_formatter
@@ -158,6 +164,18 @@ def _mcp(result: CombinedResult, root: Path) -> str:
 
 @pytest.mark.unit
 @pytest.mark.subsys_api
+@pytest.mark.parametrize("tier", ["pro", "anonymous"])
+def test_dropped_reply_fields_change_no_output(tier: str, tmp_path: Path) -> None:
+    full = _reply(tier=tier)
+    lean = _stripped(full)
+    a, b = _combined(full), _combined(lean)
+    assert _text(a, tmp_path) == _text(b, tmp_path)
+    assert _json(a, tmp_path) == _json(b, tmp_path)
+    assert _mcp(a, tmp_path) == _mcp(b, tmp_path)
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_api
 def test_hints_and_cross_file_rows_survive_without_the_dropped_fields() -> None:
     result = _deserialize_lint_result(_stripped(_reply()))
     assert [h.diagnostic_type for h in result.hints] == ["CORE:C:0044"]
@@ -168,3 +186,59 @@ def test_hints_and_cross_file_rows_survive_without_the_dropped_fields() -> None:
 
 def _banner(result: CombinedResult, root: Path) -> str:
     return "\n".join(line for line in _text(result, root).splitlines() if "tier" in line.lower() or "Pro" in line)
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_cli_ux
+def test_quality_presence_reads_the_same_in_every_state(tmp_path: Path) -> None:
+    def reply(quality: Any) -> dict[str, Any]:
+        r = _stripped(_reply(tier=""))
+        r["hints"] = []
+        if quality is None:
+            del r["report"]["quality"]
+        else:
+            r["report"]["quality"] = quality
+        return r
+
+    normal = _combined(reply({"display_score": 6.4}))
+    unscorable = _combined(reply({"display_score": None}))
+    offline = merge_results(RunContext(), [], [], None, project_root=Path("/proj"))
+
+    # With no tier named, a present quality block reads as an entitled run and an absent one does not.
+    assert normal.quality is not None and unscorable.quality is not None
+    assert offline.quality is None
+    assert "Pro" in _banner(normal, tmp_path)
+    assert "Pro" in _banner(unscorable, tmp_path)
+    assert offline.offline and "offline" in _text(offline, tmp_path).lower()
+    # A 2xx body with no `report` object is a malformed reply, never an empty report.
+    with pytest.raises(ValueError):
+        _deserialize_lint_result({"tier": ""})
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_cli_ux
+def test_blank_impact_tier_carries_no_leverage_key(tmp_path: Path) -> None:
+    result = _combined(_stripped(_reply(tier="anonymous", impact_tier="")))
+    data = json_formatter.format_combined_result(RunContext(), result, tmp_path)
+    finding = data["files"][_FILE]["findings"][0]
+    assert "leverage" not in finding
+    assert _text(result, tmp_path)
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_api
+def test_request_carries_no_summary() -> None:
+    ruleset_map = RulesetMap(schema_version="4", embedding_model="m", generated_at="t", files=(), atoms=())
+    payload = project_payload(ruleset_map, PathAnchors(Path("/proj"), (Path("/nonexistent-home"),)))
+    assert "summary" not in payload
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_api
+def test_local_findings_carry_only_registry_rule_ids() -> None:
+    findings = [
+        FindingItem(file="a.md", line=1, severity="error", rule="CORE:C:0034", message="m"),
+        FindingItem(file="a.md", line=2, severity="error", rule="memory_frontmatter", message="m"),
+    ]
+    entries: list[LocalEntry] = local_entries(findings, frozenset(), frozenset({"CORE:C:0034"}), lambda rel: rel)
+    assert [e.rule for e in entries] == ["CORE:C:0034"]

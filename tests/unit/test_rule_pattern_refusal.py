@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 import pytest
 
+from reporails_cli.core.lint.harness_discovery import discover_rules
+from reporails_cli.core.lint.harness_quality import lint_rules
+from reporails_cli.core.lint.regex.compiler import compile_rules
+from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.rules import registry
 from reporails_cli.core.platform.rules.registry import RuleReadError, read_rule
+from tests.conftest import rules_from_checks
 
 _FRONTMATTER = (
     "---\nid: {rid}\ntitle: T\ncategory: structure\ntype: deterministic\nslug: {slug}\nseverity: medium\n---\n\nbody\n"
@@ -213,6 +220,32 @@ def _write_rule(root: Path, slug: str, rid: str, check_body: str) -> Path:
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
+@pytest.mark.parametrize(("body", "field", "problem"), _FAULTS)
+def test_an_invalid_pattern_operator_refuses_the_rule(tmp_path: Path, body: str, field: str, problem: str) -> None:
+    md = _write_rule(tmp_path, "r", "CORE:S:0001", body)
+
+    with pytest.raises(RuleReadError) as raised:
+        read_rule(md)
+
+    assert raised.value.path == md.parent / "checks.yml"
+    message = str(raised.value)
+    assert "check 1 (CORE.S.0001.check)" in message
+    assert problem in message
+    if field:
+        assert f": {field}: " in message
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_a_check_without_an_id_is_refused_by_the_loader() -> None:
+    from reporails_cli.core.platform.rules.rule_builder import load_checks
+
+    with pytest.raises(ValueError, match=r"check 1: id: Field required"):
+        load_checks({"checks": [{"pattern-regex": "x"}]})
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
 @pytest.mark.parametrize(("body", "field", "problem"), _EXACT_FAULTS)
 def test_a_refused_check_reports_exactly_its_problem(tmp_path: Path, body: str, field: str, problem: str) -> None:
     md = _write_rule(tmp_path, "r", "CORE:S:0001", body)
@@ -222,3 +255,138 @@ def test_a_refused_check_reports_exactly_its_problem(tmp_path: Path, body: str, 
 
     located = f"{field}: {problem}" if field else problem
     assert str(raised.value) == f"{md.parent / 'checks.yml'}: check 1 (CORE.S.0001.check): {located}"
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_a_refused_rule_is_skipped_with_a_warning_and_its_sibling_loads(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    _write_rule(tmp_path, "bad", "CORE:S:0001", "pattern-regex: '(unclosed'")
+    _write_rule(tmp_path, "good", "CORE:S:0002", "pattern-regex: fine")
+
+    with caplog.at_level(logging.WARNING):
+        rules = registry._scan_rules(tmp_path)
+
+    assert list(rules) == ["CORE:S:0002"]
+    assert "Skipping rule" in caplog.text
+    assert "check 1 (CORE.S.0001.check): pattern-regex: does not compile" in caplog.text
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_the_ails_test_lint_reports_the_refused_rule(tmp_path: Path) -> None:
+    _write_rule(tmp_path, "bad", "CORE:S:0001", "pattern-regex: '(unclosed'")
+
+    folders = [folder for folder, _ in RunContext().rules().configs_under(tmp_path)]
+    messages = [e.message for e in lint_rules(discover_rules({tmp_path: folders}))]
+
+    assert any("check 1 (CORE.S.0001.check): pattern-regex: does not compile" in m for m in messages)
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_a_valid_checks_file_compiles_every_check_field(tmp_path: Path) -> None:
+    yml = tmp_path / "checks.yml"
+    yml.write_text(
+        "checks:\n"
+        "- id: A\n  message: m\n  severity: high\n  expect: absent\n  min_lines: 3\n  follow_imports: true\n"
+        "  entry_only: true\n  paths:\n    include: ['**/*.md']\n  pattern-regex: foo\n"
+        "- id: B\n  pattern-either:\n  - pattern-regex: x\n  - pattern-regex: y\n"
+        "- id: C\n  patterns:\n  - pattern-regex: p\n  - pattern-not-regex: q\n"
+        "- id: D\n  type: mechanical\n  check: file_exists\n"
+    )
+
+    a, b, c = compile_rules(rules_from_checks([yml])).checks
+
+    assert (a.id, a.message, a.severity, a.every_match, a.min_lines, a.follow_imports, a.entry_only) == (
+        "A",
+        "m",
+        "error",
+        True,
+        3,
+        True,
+        True,
+    )
+    assert a.path_includes == ("**/*.md",)
+    assert [p.pattern for p in a.patterns] == ["foo"]
+    assert (b.patterns, [p.pattern for p in b.either_patterns]) == ((), ["x", "y"])
+    assert ([p.pattern for p in c.patterns], [p.pattern for p in c.negative_patterns]) == (["p"], ["q"])
+    assert (b.severity, b.min_lines, b.every_match, b.path_includes) == ("warning", 0, False, ())
+    assert a.patterns[0].flags & 8 and a.patterns[0].flags & 16  # MULTILINE | DOTALL
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+@pytest.mark.parametrize("pattern", ["(?m)^(?!---)", "^$", "foo|", ".*", "(?:)", "x*", "(?<!\\n)\\Z"])
+def test_a_pattern_that_can_match_empty_text_loads(tmp_path: Path, pattern: str) -> None:
+    yml = tmp_path / "checks.yml"
+    yml.write_text(f"checks:\n- id: A\n  pattern-regex: '{pattern}'\n")
+
+    (check,) = compile_rules(rules_from_checks([yml])).checks
+
+    assert [p.pattern for p in check.patterns] == [pattern]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_ails_test_reports_the_problem_that_refused_the_checks(tmp_path: Path) -> None:
+    from reporails_cli.core.lint.harness import _build_platform_rule
+    from reporails_cli.core.platform.dto.lint import RuleInfo
+
+    md = _write_rule(tmp_path, "r", "CORE:S:0001", "pattern-regex: x\n  pattern-inside: b")
+    info = RuleInfo(rule_id="CORE:S:0001", slug="r", title="T", category="structure", checks=[], rule_dir=md.parent)
+
+    message = _build_platform_rule(info)
+
+    assert isinstance(message, str)
+    assert "check 1 (CORE.S.0001.check): pattern-inside: is not a known key" in message
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_rules_load_when_the_scanned_root_sits_inside_a_folder_named_tests(tmp_path: Path) -> None:
+    root = tmp_path / "tests" / "_deferred" / "install"
+    _write_rule(root, "r", "CORE:S:0001", "pattern-regex: x")
+
+    assert list(registry._scan_rules(root)) == ["CORE:S:0001"]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_a_tests_or_deferred_folder_below_the_root_is_still_skipped(tmp_path: Path) -> None:
+    _write_rule(tmp_path, "r", "CORE:S:0001", "pattern-regex: x")
+    _write_rule(tmp_path / "r" / "tests", "fixture", "CORE:S:0002", "pattern-regex: x")
+    _write_rule(tmp_path / "_deferred", "later", "CORE:S:0003", "pattern-regex: x")
+
+    assert list(registry._scan_rules(tmp_path)) == ["CORE:S:0001"]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_ails_test_reports_a_rule_that_does_not_load_as_a_load_failure_not_a_regex_error(tmp_path: Path) -> None:
+    from reporails_cli.core.lint.harness import fixture_mapper, run_rule
+    from reporails_cli.core.platform.dto.lint import RuleInfo
+    from reporails_cli.core.platform.dto.models import Check
+    from tests.fake_models import no_models
+
+    md = _write_rule(tmp_path, "r", "CORE:S:0001", "pattern-regex: x")
+    md.write_text(md.read_text().replace("severity: medium\n", "severity: medium\nmatch:\n  type:\n    nested: x\n"))
+    (md.parent / "tests" / "pass").mkdir(parents=True)
+    (md.parent / "tests" / "pass" / "CLAUDE.md").write_text("hello\n")
+    check = Check.model_validate({"id": "CORE.S.0001.check", "pattern-regex": "x"})
+    info = RuleInfo(
+        rule_id="CORE:S:0001",
+        slug="r",
+        title="R",
+        category="structure",
+        checks=[check],
+        rule_dir=md.parent,
+    )
+
+    result = run_rule(RunContext(), info, [], fixture_mapper(RunContext(), no_models()), frozenset())
+
+    (run,) = result.check_runs
+    assert run.message.startswith("could not load rule CORE:S:0001: ")
+    assert "match" in run.message
+    assert "Regex engine error" not in run.message

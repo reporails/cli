@@ -12,9 +12,12 @@ from pathlib import Path
 
 import pytest
 
+from reporails_cli.core.platform.adapters.workflow_wire import deserialize_workflow
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import (
+    ListedFinding,
     LocationFinding,
+    LocationRelation,
     RemediationWorkflow,
     WorkflowLocation,
 )
@@ -37,6 +40,388 @@ def _result(**overrides: object) -> CombinedResult:
     }
     defaults.update(overrides)
     return CombinedResult(**defaults)  # type: ignore[arg-type]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_diagnostic
+def test_deserialize_absent_key_is_none() -> None:
+    assert deserialize_workflow({"tier": "pro"}) is None
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_diagnostic
+def test_deserialize_non_dict_workflow_is_none() -> None:
+    assert deserialize_workflow({"workflow": "nope"}) is None
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_diagnostic
+def test_deserialize_present_workflow_round_trips() -> None:
+    wf = deserialize_workflow(
+        {
+            "workflow": {
+                "summary": "s",
+                "locations": [
+                    {
+                        "order": 1,
+                        "element": "the `orient` skill",
+                        "kind": "skills",
+                        "loading": "on_invocation",
+                        "files": ["SKILL.md"],
+                        "importance": "gate_mover",
+                        "findings": [
+                            {
+                                "rule": "CORE:C:0042",
+                                "file": "SKILL.md",
+                                "line": 12,
+                                "pi": 4,
+                                "op": "move",
+                                "expect": {"after": ["SKILL.md", 3, 1]},
+                            }
+                        ],
+                    }
+                ],
+            }
+        }
+    )
+    assert isinstance(wf, RemediationWorkflow)
+    assert wf.summary == "s"
+    assert len(wf.locations) == 1
+    loc = wf.locations[0]
+    assert loc.order == 1 and loc.importance == "gate_mover"
+    assert loc.element == "the `orient` skill" and loc.kind == "skills" and loc.loading == "on_invocation"
+    assert loc.files == ("SKILL.md",)
+    assert len(loc.findings) == 1
+    f = loc.findings[0]
+    assert (f.rule, f.file, f.line, f.pi, f.op) == ("CORE:C:0042", "SKILL.md", 12, 4, "move")
+    assert f.expect == {"after": ["SKILL.md", 3, 1]}
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_diagnostic
+def test_deserialize_malformed_location_is_skipped() -> None:
+    wf = deserialize_workflow({"workflow": {"locations": ["bad", {"order": 2, "kind": "main"}]}})
+    assert wf is not None
+    assert len(wf.locations) == 1 and wf.locations[0].order == 2 and wf.locations[0].kind == "main"
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_diagnostic
+def test_deserialize_null_locations_degrades_not_crashes() -> None:
+    # A present-but-null `locations` (malformed/older server) must degrade, not TypeError.
+    wf = deserialize_workflow({"workflow": {"locations": None, "summary": "s"}})
+    assert wf is not None and wf.locations == ()
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_diagnostic
+def test_deserialize_null_scalar_fields_tolerated() -> None:
+    # Null `order` / `pi` must fall back to their defaults, not crash on int(None).
+    wf = deserialize_workflow(
+        {"workflow": {"locations": [{"order": None, "kind": None, "findings": [{"line": None, "pi": None}]}]}}
+    )
+    assert wf is not None and len(wf.locations) == 1
+    loc = wf.locations[0]
+    assert loc.order == 1 and loc.kind == ""
+    assert loc.findings[0].line == 0 and loc.findings[0].pi is None
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_diagnostic
+def test_deserialize_malformed_finding_and_relation_rows_are_skipped() -> None:
+    wf = deserialize_workflow(
+        {
+            "workflow": {
+                "locations": [
+                    {"order": 1, "kind": "main", "findings": ["bad", {"rule": "CORE:C:0042"}], "relations": ["bad"]}
+                ]
+            }
+        }
+    )
+    assert wf is not None
+    (loc,) = wf.locations
+    assert len(loc.findings) == 1 and loc.findings[0].rule == "CORE:C:0042"
+    assert loc.relations == ()
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_diagnostic
+def test_deserialize_reads_relations_and_listed() -> None:
+    wf = deserialize_workflow(
+        {
+            "workflow": {
+                "locations": [
+                    {
+                        "order": 1,
+                        "kind": "skills",
+                        "relations": [
+                            {
+                                "rule": "CORE:C:0044",
+                                "file": "SKILL.md",
+                                "line": 22,
+                                "partner_file": "CLAUDE.md",
+                                "partner_line": 30,
+                                "op": "dedupe",
+                                "expect": {"keep": ["CLAUDE.md", 30]},
+                            }
+                        ],
+                    }
+                ],
+                "listed": [{"rule": "CORE:S:0039", "reason": "cosmetic", "count": 4}],
+            }
+        }
+    )
+    assert wf is not None
+    rel = wf.locations[0].relations[0]
+    assert (rel.rule, rel.file, rel.line, rel.partner_file, rel.partner_line) == (
+        "CORE:C:0044",
+        "SKILL.md",
+        22,
+        "CLAUDE.md",
+        30,
+    )
+    assert wf.listed == (ListedFinding(rule="CORE:S:0039", reason="cosmetic", count=4),)
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_diagnostic
+def test_deserialize_reads_finding_impact_tier() -> None:
+    wf = deserialize_workflow(
+        {
+            "workflow": {
+                "locations": [
+                    {
+                        "order": 1,
+                        "kind": "main",
+                        "findings": [
+                            {"rule": "CORE:C:0042", "file": "CLAUDE.md", "line": 3, "impact_tier": "gate_mover"}
+                        ],
+                    }
+                ]
+            }
+        }
+    )
+    assert wf is not None
+    assert wf.locations[0].findings[0].impact_tier == "gate_mover"
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_diagnostic
+def test_deserialize_defaults_finding_impact_tier_to_empty_when_absent() -> None:
+    wf = deserialize_workflow(
+        {"workflow": {"locations": [{"order": 1, "kind": "main", "findings": [{"rule": "CORE:C:0042"}]}]}}
+    )
+    assert wf is not None
+    assert wf.locations[0].findings[0].impact_tier == ""
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_diagnostic
+def test_deserialize_reads_listed_reason_code_only() -> None:
+    wf = deserialize_workflow(
+        {"workflow": {"listed": [{"rule": "CORE:S:0039", "reason": "no-gain", "count": 4, "why": "ignored prose"}]}}
+    )
+    assert wf is not None
+    assert (wf.listed[0].rule, wf.listed[0].reason, wf.listed[0].count) == ("CORE:S:0039", "no-gain", 4)
+    assert not hasattr(wf.listed[0], "why")
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_diagnostic
+def test_deserialize_tolerates_absent_op_and_expect() -> None:
+    wf = deserialize_workflow(
+        {"workflow": {"locations": [{"order": 1, "findings": [{"rule": "R", "file": "a.md", "line": 1}]}]}}
+    )
+    assert wf is not None
+    f = wf.locations[0].findings[0]
+    assert (f.op, f.expect) == ("", {})
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_diagnostic
+def test_render_workflow_present_in_json() -> None:
+    wf = RemediationWorkflow(
+        locations=(
+            WorkflowLocation(
+                order=1,
+                element="CLAUDE.md",
+                kind="main",
+                loading="session_start",
+                files=("CLAUDE.md",),
+                importance="gate_mover",
+                findings=(LocationFinding(rule="CORE:C:0042", file="CLAUDE.md", line=5, pi=1, op="direct"),),
+            ),
+        ),
+        summary="sum",
+    )
+    data = format_combined_result(RunContext(), _result(reply=ServerReply(workflow=wf)), _ROOT)
+    loc = data["workflow"]["locations"][0]
+    assert data["workflow"]["summary"] == "sum"
+    assert loc["order"] == 1 and "tier" not in loc and loc["kind"] == "main"
+    assert loc["files"] == ["CLAUDE.md"]
+    assert loc["findings"] == [
+        {
+            "rule": "CORE:C:0042",
+            "file": "CLAUDE.md",
+            "line": 5,
+            "pi": 1,
+            "op": "direct",
+            "expect": {},
+            "impact_tier": "",
+            "members": [],
+        }
+    ]
+    assert loc["relations"] == []
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_diagnostic
+def test_render_normalizes_absolute_location_paths() -> None:
+    # The server builds paths in the map's absolute coordinates; the JSON must show them
+    # project-relative, consistent with the per-finding locations (and no home leak).
+    wf = RemediationWorkflow(
+        locations=(
+            WorkflowLocation(
+                order=1,
+                element="/home/u/proj/.claude/rules/style.md",
+                kind="rule",
+                loading="on_demand",
+                files=("/home/u/proj/.claude/rules/style.md",),
+                findings=(
+                    LocationFinding(
+                        rule="CORE:D:0002",
+                        file="/home/u/proj/.claude/rules/style.md",
+                        line=5,
+                        pi=None,
+                    ),
+                ),
+            ),
+        ),
+        summary="s",
+    )
+    loc = format_combined_result(RunContext(), _result(reply=ServerReply(workflow=wf)), Path("/home/u/proj"))[
+        "workflow"
+    ]["locations"][0]
+    assert loc["element"] == ".claude/rules/style.md"
+    assert loc["files"] == [".claude/rules/style.md"]
+    assert loc["findings"][0]["file"] == ".claude/rules/style.md"
+    assert loc["findings"][0]["pi"] is None
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_diagnostic
+def test_render_carries_finding_impact_tier() -> None:
+    wf = RemediationWorkflow(
+        locations=(
+            WorkflowLocation(
+                order=1,
+                element="CLAUDE.md",
+                kind="main",
+                loading="session_start",
+                files=("CLAUDE.md",),
+                findings=(
+                    LocationFinding(
+                        rule="CORE:C:0042",
+                        file="CLAUDE.md",
+                        line=5,
+                        pi=1,
+                        op="direct",
+                        impact_tier="gate_mover",
+                    ),
+                ),
+            ),
+        ),
+        summary="s",
+    )
+    data = format_combined_result(RunContext(), _result(reply=ServerReply(workflow=wf)), _ROOT)
+    assert data["workflow"]["locations"][0]["findings"][0]["impact_tier"] == "gate_mover"
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_diagnostic
+def test_render_carries_listed_reason_code() -> None:
+    wf = RemediationWorkflow(
+        listed=(ListedFinding(rule="CORE:S:0039", reason="cosmetic", count=2),),
+        summary="s",
+    )
+    data = format_combined_result(RunContext(), _result(reply=ServerReply(workflow=wf)), _ROOT)
+    assert data["workflow"]["listed"] == [{"rule": "CORE:S:0039", "reason": "cosmetic", "count": 2}]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_diagnostic
+def test_render_workflow_omitted_when_absent() -> None:
+    data = format_combined_result(RunContext(), _result(reply=ServerReply(workflow=None)), _ROOT)
+    assert "workflow" not in data
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_diagnostic
+def test_render_empty_workflow_still_renders() -> None:
+    """A clean paid project (no locations, nothing listed) is a real workflow result —
+    "nothing to rewrite" — not the absence of the paid feature. Before the fix this read
+    exactly like the anon/offline case (no `workflow` key at all), so a paid clean project's
+    own client read "no workflow" and told the user heal needs a paid account."""
+    data = format_combined_result(
+        RunContext(),
+        _result(reply=ServerReply(workflow=RemediationWorkflow(locations=(), listed=(), summary="none"))),
+        _ROOT,
+    )
+    assert data["workflow"]["locations"] == []
+    assert data["workflow"]["summary"] == "none"
+    assert "listed" not in data["workflow"]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_diagnostic
+def test_render_workflow_present_via_listed_alone() -> None:
+    # No locations but a non-empty `listed` still counts as a workflow to render.
+    wf = RemediationWorkflow(listed=(ListedFinding(rule="CORE:S:0039", reason="cosmetic", count=2),), summary="s")
+    data = format_combined_result(RunContext(), _result(reply=ServerReply(workflow=wf)), _ROOT)
+    assert data["workflow"]["locations"] == []
+    assert data["workflow"]["listed"] == [{"rule": "CORE:S:0039", "reason": "cosmetic", "count": 2}]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_diagnostic
+def test_render_carries_relations_with_relative_paths() -> None:
+    wf = RemediationWorkflow(
+        locations=(
+            WorkflowLocation(
+                order=2,
+                element="the `deploy` skill",
+                kind="skills",
+                loading="on_invocation",
+                files=("/proj/.claude/skills/deploy/SKILL.md",),
+                relations=(
+                    LocationRelation(
+                        rule="CORE:C:0044",
+                        file="/proj/.claude/skills/deploy/SKILL.md",
+                        line=22,
+                        partner_file="/proj/CLAUDE.md",
+                        partner_line=30,
+                        op="dedupe",
+                        expect={"keep": ["/proj/CLAUDE.md", 30]},
+                    ),
+                ),
+            ),
+        ),
+        summary="s",
+    )
+    loc = format_combined_result(RunContext(), _result(reply=ServerReply(workflow=wf)), Path("/proj"))["workflow"][
+        "locations"
+    ][0]
+    assert loc["relations"] == [
+        {
+            "rule": "CORE:C:0044",
+            "file": ".claude/skills/deploy/SKILL.md",
+            "line": 22,
+            "partner_file": "CLAUDE.md",
+            "partner_line": 30,
+            "op": "dedupe",
+            "expect": {"keep": ["CLAUDE.md", 30]},
+        }
+    ]
 
 
 @pytest.mark.unit

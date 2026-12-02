@@ -10,15 +10,26 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+from reporails_cli.core.discovery.exclusions import load_run_exclusions, no_exclusions
+from reporails_cli.core.lint.regex.compiler import display_severity
 from reporails_cli.core.lint.rule_runner import (
+    _collect_deterministic_findings,
+    _collect_mechanical_findings,
     _extend_with_generic,
+    _has_deterministic_checks,
+    run_content_quality_checks,
+    run_m_probes,
 )
+from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.contract.errors import ConfigUnreadableError
 from reporails_cli.core.platform.dto.models import (
     Category,
     Check,
+    Execution,
     FileMatch,
     Rule,
     RuleType,
@@ -45,7 +56,54 @@ def _rule(**kw: object) -> Rule:
 # --- display_severity (L34, L36) ----------------------------------------
 
 
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("critical", "error"),
+        ("high", "error"),
+        ("low", "info"),
+        ("info", "info"),
+        ("medium", "warning"),
+        ("unknown", "warning"),
+    ],
+)
+def test_display_severity(raw: str, expected: str) -> None:
+    """Each SARIF-adjacent severity maps to the display vocabulary.
+
+    Kills: L34 `raw in ("error","critical","high") -> not in`; L36
+    `raw in ("low","info") -> not in`.
+    """
+    assert display_severity(raw) == expected
+
+
 # --- _has_deterministic_checks (L78) ----------------------------------------
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_has_deterministic_true() -> None:
+    """A rule carrying a deterministic check is detected.
+
+    Kills: L78 `c.type == "deterministic" -> !=`.
+    """
+    assert (
+        _has_deterministic_checks(
+            _rule(checks=[Check.model_validate({"id": "CORE.X.0001.c", "type": "deterministic", "pattern-regex": "x"})])
+        )
+        is True
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_has_deterministic_false() -> None:
+    """A rule with only a mechanical check has no deterministic check.
+
+    Kills: L78 `== -> !=`.
+    """
+    assert _has_deterministic_checks(_rule(checks=[Check(id="c", type="mechanical", check="x", args={})])) is False
 
 
 # --- _extend_with_generic (L144-151) ----------------------------------------
@@ -69,13 +127,184 @@ def test_extend_appends_generic_when_scanning() -> None:
     assert _extend_with_generic(instr, classified, generic_scanning=True) == [Path("a.md"), Path("g.md")]
 
 
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_extend_noop_when_scanning_off() -> None:
+    """With generic scanning off, nothing is appended.
+
+    Kills: `if not generic_scanning: return`.
+    """
+    instr = [Path("a.md")]
+    classified = [_CF(Path("g.md"), "generic")]
+    assert _extend_with_generic(instr, classified, generic_scanning=False) == [Path("a.md")]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_extend_does_not_duplicate_known_generic() -> None:
+    """A generic file already in the instruction set is not re-added.
+
+    Kills: `not in known and file_type == "generic"` with `and -> or`.
+    """
+    instr = [Path("a.md")]
+    classified = [_CF(Path("a.md"), "generic")]
+    assert _extend_with_generic(instr, classified, generic_scanning=True) == [Path("a.md")]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_extend_skips_non_generic() -> None:
+    """A non-generic link-walked file is not appended.
+
+    Kills: `cf.file_type == "generic" -> !=`.
+    """
+    instr = [Path("a.md")]
+    classified = [_CF(Path("b.md"), "main")]
+    assert _extend_with_generic(instr, classified, generic_scanning=True) == [Path("a.md")]
+
+
 # --- _collect_mechanical_findings (L52, L70) --------------------------------
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_mechanical_check_runs_in_a_local_rule_of_any_type(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A mechanical check is run whether its rule is deterministic or mechanical, unless the rule runs on the server.
+
+    A three-line main file is checked by three rules that each hold the same
+    one-line limit: the two locally-run rules report it, the server-run rule does not.
+    """
+    main = tmp_path / "CLAUDE.md"
+    main.write_text("one\ntwo\nthree\n", encoding="utf-8")
+    rules = {
+        rule_id: _rule(
+            id=rule_id,
+            type=rule_type,
+            execution=execution,
+            match=FileMatch(type="main"),
+            checks=[
+                Check(
+                    id=f"{rule_id.replace(':', '.')}.one_line", type="mechanical", check="line_count", args={"max": 1}
+                )
+            ],
+        )
+        for rule_id, rule_type, execution in (
+            ("CORE:X:0001", RuleType.DETERMINISTIC, Execution.LOCAL),
+            ("CORE:X:0002", RuleType.MECHANICAL, Execution.LOCAL),
+            ("CORE:X:0003", RuleType.MECHANICAL, Execution.SERVER),
+        )
+    }
+    monkeypatch.setattr(f"{_RR}.load_rules", lambda _run, **k: rules)
+
+    findings = run_m_probes(
+        RunContext(),
+        tmp_path,
+        [main],
+        agent="claude",
+        exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
+    )
+
+    assert sorted((f.rule, f.file) for f in findings) == [("CORE:X:0001", "CLAUDE.md"), ("CORE:X:0002", "CLAUDE.md")]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_collect_mechanical_preserves_check_id(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A violation's check_id is carried onto the LocalFinding.
+
+    Kills: L70 `check_id=v.check_id or "" -> and` (which would blank a real id).
+    """
+    viol = SimpleNamespace(
+        location="a.md:5",
+        severity=SimpleNamespace(value="high"),
+        rule_id="R",
+        message="m",
+        fix=None,
+        check_id="CHK1",
+    )
+    monkeypatch.setattr(f"{_RR}.run_mechanical_checks", lambda *a, **k: [viol])
+
+    findings = _collect_mechanical_findings(RunContext(), {}, tmp_path, [], exclusions=no_exclusions(tmp_path))
+    assert len(findings) == 1
+    assert findings[0].check_id == "CHK1"
+    assert findings[0].file == "a.md"
+    assert findings[0].line == 5
 
 
 # --- _collect_deterministic_findings (L110) ---------------------------
 
 
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_deterministic_type_rule_with_mechanical_checks_still_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A DETERMINISTIC-typed rule runs even when its checks are not deterministic.
+
+    Kills: L110 `type != DETERMINISTIC and not _has_deterministic_checks` with
+    `!= -> ==` and with `and -> or` (either would wrongly skip the rule).
+    """
+    sentinel = object()
+    monkeypatch.setattr(f"{_RR}.run_checks", lambda *a, **k: [sentinel])
+
+    rule = _rule(id="R", type=RuleType.DETERMINISTIC, match=None)
+
+    out = _collect_deterministic_findings(
+        {"R": rule},
+        tmp_path,
+        [tmp_path / "a.md"],
+        [],
+        thresholds={},
+        git_ignored=None,
+        expand_user=RunContext().expand_user,
+    )
+    assert sentinel in out
+
+
 # --- run_m_probes (L181 scoped default, L201 config-error fallback) ---------
+
+
+class TestRunMProbesScopedDefault:
+    @pytest.mark.unit
+    @pytest.mark.subsys_lint
+    def test_default_scoped_false_fires_project_shape_rule(self, dev_rules_dir: Path, level1_project: Path) -> None:
+        """Called without `scoped`, the whole-project rule CORE:S:0010 still fires.
+
+        Kills: L181 `scoped: bool = False -> True` (a True default would narrow
+        every unscoped call and drop the project-aggregate rule).
+        """
+        from reporails_cli.core.discovery.agents import get_all_instruction_files
+
+        files = get_all_instruction_files(RunContext(), level1_project)
+        if not files:
+            pytest.skip("No instruction files in fixture")
+        rules_hit = {
+            f.rule
+            for f in run_m_probes(
+                RunContext(),
+                level1_project,
+                files,
+                exclusions=load_run_exclusions(RunContext().project_config(level1_project), level1_project),
+            )
+        }
+        assert "CORE:S:0010" in rules_hit
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_run_m_probes_stops_on_an_unreadable_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An unreadable project config stops the probe run; it never falls back to generic scanning off."""
+
+    (tmp_path / ".ails").mkdir()
+    (tmp_path / ".ails" / "config.yml").write_text("- not a mapping\n")
+
+    monkeypatch.setattr(f"{_RR}.load_rules", lambda _run, **k: {})
+    monkeypatch.setattr(f"{_RR}.load_file_types", lambda _a, **_kw: {})
+
+    with pytest.raises(ConfigUnreadableError, match="config"):
+        run_m_probes(
+            RunContext(), tmp_path, [], exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
+        )
 
 
 # --- run_content_quality_checks (L241 agent default, L247 config fallback) --
@@ -85,3 +314,39 @@ def _ruleset_map():
     from reporails_cli.core.platform.dto.ruleset import RulesetMap
 
     return RulesetMap(schema_version="1", embedding_model="none", generated_at="t", files=[], atoms=[])
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_content_quality_agent_defaults_to_generic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An empty agent id resolves to the `generic` file-type set.
+
+    Kills: L241 `load_file_types(agent or "generic") -> and` (which would pass
+    the empty string through instead of the generic default).
+    """
+    captured: dict[str, object] = {}
+    monkeypatch.setattr(f"{_RR}.load_rules", lambda _run, **k: {})
+    monkeypatch.setattr(f"{_RR}.run_content_checks", lambda *a, **k: [])
+    monkeypatch.setattr(f"{_RR}.load_file_types", lambda _documents, a, **_kw: captured.__setitem__("agent", a) or {})
+    monkeypatch.setattr(f"{_RR}.classify_files", lambda *a, **k: [])
+
+    run_content_quality_checks(RunContext(), _ruleset_map(), tmp_path, instruction_files=[tmp_path / "a.md"], agent="")
+    assert captured["agent"] == "generic"
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_content_quality_stops_on_an_unreadable_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An unreadable project config stops the content-quality run; it never falls back to generic scanning off."""
+
+    (tmp_path / ".ails").mkdir()
+    (tmp_path / ".ails" / "config.yml").write_text("- not a mapping\n")
+
+    monkeypatch.setattr(f"{_RR}.load_rules", lambda _run, **k: {})
+    monkeypatch.setattr(f"{_RR}.run_content_checks", lambda *a, **k: [])
+    monkeypatch.setattr(f"{_RR}.load_file_types", lambda _a, **_kw: {})
+
+    with pytest.raises(ConfigUnreadableError, match="config"):
+        run_content_quality_checks(
+            RunContext(), _ruleset_map(), tmp_path, instruction_files=[tmp_path / "a.md"], agent="claude"
+        )

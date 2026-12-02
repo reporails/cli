@@ -46,3 +46,37 @@ def _after(file: Path, tmp_path: Path, *rules: str) -> dict[str, Any]:
     stand_in = fake_map()
     anchors = PathAnchors(tmp_path, (tmp_path,))
     return with_preservation(_payload(*rules), file, stand_in, 5.0, anchors=anchors)["preservation"]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_server
+def test_introduced_sums_each_rule_s_growth_since_the_brief(monkeypatch, tmp_path: Path) -> None:
+    file = _brief(monkeypatch, tmp_path, "CORE:C:0042", "CORE:C:0042", "CORE:C:0049")
+
+    # 0042: 2 -> 3 (+1); 0049: 1 -> 0 (never subtracts); 0058: 0 -> 2 (+2).
+    block = _after(file, tmp_path, "CORE:C:0042", "CORE:C:0042", "CORE:C:0042", "CORE:C:0058", "CORE:C:0058")
+
+    assert block["introduced"] == 3
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_server
+def test_introduced_is_zero_when_the_rewrite_adds_nothing(monkeypatch, tmp_path: Path) -> None:
+    file = _brief(monkeypatch, tmp_path, "CORE:C:0042", "CORE:C:0049")
+
+    assert _after(file, tmp_path, "CORE:C:0042")["introduced"] == 0
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_server
+def test_the_file_reply_carries_accepted_and_a_lower_score_refuses_it(monkeypatch, tmp_path: Path) -> None:
+    file = _brief(monkeypatch, tmp_path)
+    stand_in = fake_map()
+
+    anchors = PathAnchors(tmp_path, (tmp_path,))
+    kept = with_preservation(_payload(), file, stand_in, 5.0, anchors=anchors)
+    lowered = with_preservation(_payload(), file, stand_in, 1.0, anchors=anchors)
+
+    assert kept["preservation"]["ok"] is True
+    assert kept["accepted"] is True
+    assert lowered["accepted"] is False

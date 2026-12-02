@@ -79,9 +79,72 @@ def _brief(root: Path) -> None:
     )
 
 
+def test_a_rewrite_failing_the_check_is_not_accepted_after_a_project_validate(project: tuple[Path, Path]) -> None:
+    root, file = project
+    _brief(root)
+    file.write_text(DROPPED, encoding="utf-8")
+    assert _validate(file, root).get("accepted") is not True
+    _validate(root, root)
+    _brief(root)
+
+    reply = _validate(file, root)
+
+    assert reply.get("accepted") is not True
+    snap = snapshots.get_snapshot(file)
+    assert snap is not None
+    assert snap.text == ORIGINAL
+
+
+def test_an_accepted_rewrite_becomes_the_baseline_after_a_project_validate(
+    project: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, file = project
+    monkeypatch.setattr(snapshots, "check_conformance", lambda *_a, **_k: {"ok": True, "deviations": []})
+    _brief(root)
+    file.write_text(KEPT, encoding="utf-8")
+    assert _validate(file, root)["accepted"] is True
+    _validate(root, root)
+    _brief(root)
+
+    snap = snapshots.get_snapshot(file)
+    assert snap is not None
+    assert snap.text == KEPT
+
+
 def _heal_record(root: Path) -> dict[str, Any]:
     path = root / ".ails" / "reports" / "heal-latest.json"
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def test_a_project_validate_records_each_kept_file_with_its_score_and_finding_counts(
+    project: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, file = project
+    monkeypatch.setattr(snapshots, "check_conformance", lambda *_a, **_k: {"ok": True, "deviations": []})
+    found = [{"rule": "CORE:C:0058"}, {"rule": "CORE:C:0058"}, {"rule": "CORE:S:0001"}]
+    PAYLOAD["files"] = {"CLAUDE.md": {"findings": found}}
+    PAYLOAD["file_scores"] = {"CLAUDE.md": 8.4}
+    _brief(root)
+    file.write_text(KEPT, encoding="utf-8")
+    assert _validate(file, root)["accepted"] is True
+    assert _heal_record(root) == {}  # a single-file validate records nothing
+
+    _validate(root, root)
+
+    entry = _heal_record(root)["files"]["CLAUDE.md"]
+    assert (entry["score"], entry["rules"]) == (8.4, {"CORE:C:0058": 2, "CORE:S:0001": 1})
+    assert entry["healed_at"]
+
+
+def test_a_file_never_accepted_is_not_recorded(project: tuple[Path, Path]) -> None:
+    root, file = project
+    _brief(root)
+    file.write_text(DROPPED, encoding="utf-8")
+    assert _validate(file, root).get("accepted") is not True
+
+    _validate(root, root)
+
+    assert _heal_record(root) == {}
 
 
 def test_a_hand_edit_between_two_runs_becomes_the_next_baseline(project: tuple[Path, Path]) -> None:
