@@ -1,0 +1,12 @@
+{
+ "module": "core/mapper/classify_phases.py",
+ "deleted": [
+  "tests/unit/test_hedge_phrases_and_noun_subject.py::test_a_pronoun_or_wh_word_after_the_opening_verb_ends_the_subject[Fix flaky tests you can reproduce]",
+  "tests/unit/test_hedge_phrases_and_noun_subject.py::test_a_pronoun_or_wh_word_after_the_opening_verb_ends_the_subject[Fix how it works]",
+  "tests/unit/test_hedge_phrases_and_noun_subject.py::test_a_pronoun_or_wh_word_after_the_opening_verb_ends_the_subject[Remove whatever is unused]",
+  "tests/unit/test_hedge_phrases_and_noun_subject.py::test_a_pronoun_or_wh_word_after_the_opening_verb_ends_the_subject[Test changes you can reproduce locally]",
+  "tests/unit/test_hedge_phrases_and_noun_subject.py::test_a_pronoun_or_wh_word_after_the_opening_verb_ends_the_subject[Test what you changed]"
+ ],
+ "kept": [],
+ "killed_before": []
+}
