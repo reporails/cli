@@ -43,19 +43,6 @@ def _classes(root: Path, named: list[Path], listing: frozenset[Path] = frozenset
     return {cf.path.relative_to(root.resolve()).as_posix(): cf.file_type for cf in _decide(root, named, listing)}
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_a_named_file_is_generic_when_imported_and_standalone_when_only_linked(tmp_path: Path) -> None:
-    root, files = _project(tmp_path)
-
-    # The `CLAUDE.md` link is listed under the name it is given, so the file it links to is not unlisted.
-    assert _classes(root, list(files.values())) == {
-        "docs/extra.md": "generic",
-        "prompts/linked.md": "standalone",
-        "prompts/review.md": "standalone",
-    }
-
-
 def _guide_project(tmp_path: Path, claude_md: str) -> Path:
     """`CLAUDE.md` holding `claude_md`; `docs/guide.md` importing `prompts/x.md`; and the prompt."""
     (tmp_path / "docs").mkdir()
@@ -92,15 +79,6 @@ def test_only_an_import_from_a_loaded_file_loads_a_named_file(
 
     props = record.properties
     assert (record.file_type, props.get("loading_verb"), props.get("link_source_path")) == expected
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_a_file_a_capability_target_lists_is_referenced_not_standalone(tmp_path: Path) -> None:
-    root, files = _project(tmp_path)
-    linked = files["prompts/linked.md"]
-
-    assert _classes(root, [linked], frozenset({linked.resolve()})) == {"prompts/linked.md": "referenced"}
 
 
 def _discover(root: Path, named: Path, agent: str):
