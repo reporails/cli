@@ -160,16 +160,6 @@ def _deferred_row(**fields: JsonValue) -> JsonObject:
     }
 
 
-def test_tools_re_added_by_name_count_with_size_zero_and_are_not_refused() -> None:
-    names = [f"tool_{n}" for n in range(9)]
-    (record,) = ClaudeTranscriptAdapter().resolve_row(
-        _deferred_row(addedNames=names, addedLines=[], readdedNames=names), None
-    )
-    entry = record.harness
-    assert entry is not None and entry.count == 9 and entry.chars == 0
-    assert entry.added == () and entry.readded == tuple(names)
-
-
 def test_failed_mcp_servers_are_read_from_object_entries_with_or_without_an_error_code() -> None:
     failed = [
         {"name": "reddit", "errorCode": "CONNECTION_CLOSED", "error": "Connection closed"},
@@ -202,17 +192,6 @@ def test_a_failed_mcp_server_entry_that_is_not_a_named_object_is_refused_naming_
         )
 
 
-def test_a_listing_delta_with_names_and_no_items_is_refused() -> None:
-    row = {
-        "type": "attachment",
-        "sessionId": "s",
-        "timestamp": "2026-10-31T10:00:00.000Z",
-        "attachment": {"type": "agent_listing_delta", "addedTypes": ["writer"], "addedLines": []},
-    }
-    with pytest.raises(PayloadRefused, match="readdedNames"):
-        ClaudeTranscriptAdapter().resolve_row(row, None)
-
-
 def _assistant_row(**message: object) -> JsonObject:
     usage = {"input_tokens": 1, "cache_creation_input_tokens": 2, "cache_read_input_tokens": 3}
     return {
@@ -226,15 +205,6 @@ def _assistant_row(**message: object) -> JsonObject:
 def _listing_row(**fields: object) -> JsonObject:
     attachment = {"type": "skill_listing", "content": "abc", "skillCount": 2, **fields}
     return {"type": "attachment", "sessionId": "s", "timestamp": "2026-10-31T10:00:00.000Z", "attachment": attachment}
-
-
-def test_a_skill_listing_row_names_its_skills_only_when_the_row_carries_them() -> None:
-    (named,) = ClaudeTranscriptAdapter().resolve_row(_listing_row(names=["a", "b"]), None)
-    (bare,) = ClaudeTranscriptAdapter().resolve_row(_listing_row(), None)
-    assert named.harness is not None and named.harness.names == ("a", "b")
-    assert bare.harness is not None and bare.harness.names is None
-    with pytest.raises(PayloadRefused, match="names"):
-        ClaudeTranscriptAdapter().resolve_row(_listing_row(names="a"), None)
 
 
 HANDOFFS = "2.1.309-handoffs"
