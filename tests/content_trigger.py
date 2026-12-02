@@ -1,8 +1,7 @@
-"""The one deliberate content-stage trigger the named-file tests share, owned in one place for pytest and behave.
+"""The prompts the named-file tests share, each with exactly one finding, owned in one place for pytest and behave.
 
-A named prompt with exactly one trigger: a sentence holding two instructions, which only the content stage (the
-rules that read the mapped sentences of a file) reports as `CONTENT_RULE`. It carries no link, no hedge and no
-instruction in its heading, so no other producer reports on the file.
+`TRIGGER_PROMPT` is a prompt whose one finding is `CONTENT_RULE`: a sentence holding two instructions. It carries
+no link, no hedge and no instruction in its heading, so nothing else is reported on the file.
 """
 
 from __future__ import annotations

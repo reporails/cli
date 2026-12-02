@@ -449,8 +449,8 @@ def step_json_not_evaluated_empty(context):
     assert document(context.result)["not_evaluated"] == [], document(context.result)["not_evaluated"]
 
 
-# One hedge, the trigger of the server-stage `CORE:C:0043`, and one dead link, which `CORE:S:0056` would report if the
-# link check ran on a file no agent loads: the scenario asserts the first present and the second absent.
+# A prompt with one hedge word, reported as `CORE:C:0043`, and one dead link, which `CORE:S:0056` would report if links
+# were checked in a file no agent loads: the scenario asserts the first finding present and the second absent.
 _NAMED_PROMPT = "# {name} prompt\n\nYou should probably try to check the code carefully.\nSee [notes](missing.md).\n"
 _NAMED_CLAUDE = "# Project\n\nRun `uv run pytest` before every commit.\n\nNEVER edit files under `dist/`.\n"
 

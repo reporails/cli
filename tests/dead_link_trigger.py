@@ -1,4 +1,4 @@
-"""The named content-stage prompt plus one link to a missing file, for tests that assert the link finding.
+"""The one-finding named prompt plus one link to a missing file, for tests that assert the link finding.
 
 Kept in its own link-named module: the prompt carries a deliberate dead link, which the test-quality floor
 exempts only in a file whose path says it is about links.

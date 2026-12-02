@@ -37,9 +37,10 @@ from tests.suite_env import GIT_LOCATION_VARS
 for _name in GIT_LOCATION_VARS:
     os.environ.pop(_name, None)
 
-# Whether this process holds the local api (answering, or started by the suite). Module state: a `context`
-# attribute set inside a scenario hook goes out of scope with that scenario.
-_API = {"held": False}
+# Whether this process asked for the local api (once per run, so a start that failed is never tried again) and
+# whether it holds it (answering, or started by the suite). Module state: a `context` attribute set inside a scenario
+# hook goes out of scope with that scenario.
+_API = {"asked": False, "held": False}
 
 
 def before_all(context) -> None:
@@ -62,13 +63,18 @@ def before_all(context) -> None:
 
 
 def before_scenario(context, scenario) -> None:
-    if "api" in scenario.tags and not _API["held"]:
+    if "api" in scenario.tags and not _API["asked"]:
         # The first api-backed scenario asks for the api: an answering one is used, a silent one is started
-        # from the api repository when there is one. A run selecting no `@api` scenario never starts it.
+        # from the api repository when there is one. A run selecting no `@api` scenario never starts it, and a
+        # start that did not answer is not tried again: every later api-backed scenario is skipped.
+        _API["asked"] = True
         _API["held"] = acquire_local_api()
     if "api" in scenario.tags and not _API["held"]:
         context.api_skipped.append(scenario.name)
-        scenario.skip(f"local api not answering at {LOCAL_API_URL} and not startable — api-backed scenario NOT run")
+        scenario.skip(
+            f"local api not answering at {LOCAL_API_URL} and not started by this run (not retried) — "
+            "api-backed scenario NOT run"
+        )
         return  # nothing is built for a skipped scenario, so nothing is left to tear down
     if "requires_model" in scenario.tags and not context.model_present:
         context.model_skipped.append(scenario.name)
@@ -90,8 +96,9 @@ def before_scenario(context, scenario) -> None:
 
 
 def after_all(context) -> None:
-    if _API["held"]:
-        release_local_api()  # stops the api only when the suite started it and no other process still uses it
+    if _API["asked"]:
+        # Stops only the api process the suite launched (also one whose start timed out), after its last user.
+        release_local_api()
     if context.chrome is not None:
         process, profile, _ = context.chrome
         process.terminate()

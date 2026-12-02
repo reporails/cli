@@ -15,5 +15,5 @@
 - The test instructions (`tests/CLAUDE.md`) require a fixture to carry only its own trigger, an assertion to check the guarantee's own evidence, and a guard to be shown failing when only its own step is broken.
 - The tests for checking a named file now fail when the file's own findings are missing, instead of passing on any finding for that file.
 - Every test run now checks, in text, JSON, `github` and MCP, that each expected file is actually checked and that the service's findings reach every format, including for a named file, a folder, a file no agent loads and a file outside the project.
-- The test run no longer stops a local service it did not start.
+- The test run no longer stops a local service it did not start, and does not retry a local service start that already failed.
 - New maintainer tooling labels each test by whether it catches deliberately planted bugs, and trims unit tests that catch nothing the rest of the suite does not already catch; a bug that only a timeout catches keeps the tests that ran on it.
