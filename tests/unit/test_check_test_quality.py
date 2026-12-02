@@ -495,3 +495,68 @@ def test_violation_line_names_path_line_rule(tmp_path, capsys):
     root = _tree(tmp_path, "test_a.py", "def test_a(x):\n    if x:\n        assert x\n")
     assert module.main(["--root", str(root)]) == 1
     assert capsys.readouterr().out.splitlines()[0].startswith("tests/test_a.py:3 if-guarded-assert ")
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+@pytest.mark.parametrize(
+    "source",
+    [
+        "P = object()\n_PROMPT = 'See [n](n.md) {0.name}'.format(P)\n",
+        "ROW = 1\n_PROMPT = 'See [n](n.md) {0[a]}'.format(ROW)\n",
+    ],
+    ids=["attribute-lookup", "item-lookup"],
+)
+def test_unresolvable_format_call_does_not_crash_and_is_still_evaluated(tmp_path, source):
+    assert _rules(tmp_path, "test_a.py", source) == ["contaminated-fixture"]
+
+
+GUARDED = "def test_a(x):\n    if x:\n        assert x\n"
+CLEAN = "def test_a(x):\n    assert x\n"
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_default_run_fails_when_a_baseline_key_is_above_the_current_count(tmp_path, capsys):
+    module = _load()
+    root = _tree(tmp_path, "test_a.py", GUARDED)
+    assert module.main(["--root", str(root), "--seed"]) == 0
+    _tree(tmp_path, "test_a.py", CLEAN)
+    capsys.readouterr()
+    assert module.main(["--root", str(root)]) == 1
+    out = capsys.readouterr().out
+    assert "tests/test_a.py::if-guarded-assert" in out
+    assert "--update-baseline" in out
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_default_run_fails_for_a_baseline_key_of_a_deleted_file(tmp_path, capsys):
+    module = _load()
+    root = _tree(tmp_path, "test_a.py", GUARDED)
+    assert module.main(["--root", str(root), "--seed"]) == 0
+    (root / "tests" / "test_a.py").unlink()
+    _tree(tmp_path, "test_b.py", CLEAN)
+    capsys.readouterr()
+    assert module.main(["--root", str(root)]) == 1
+    assert "tests/test_a.py::if-guarded-assert" in capsys.readouterr().out
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_update_baseline_lowers_counts_prunes_dead_keys_and_refuses_growth(tmp_path):
+    module = _load()
+    two = GUARDED + GUARDED.replace("test_a", "test_c")
+    root = _tree(tmp_path, "test_a.py", two)
+    _tree(tmp_path, "test_d.py", GUARDED)
+    assert module.main(["--root", str(root), "--seed"]) == 0
+    _tree(tmp_path, "test_a.py", GUARDED)
+    (root / "tests" / "test_d.py").unlink()
+    baseline = root / "tests" / "test_quality_baseline.json"
+    assert module.main(["--root", str(root), "--update-baseline"]) == 0
+    assert json.loads(baseline.read_text(encoding="utf-8")) == {"tests/test_a.py::if-guarded-assert": 1}
+    assert module.main(["--root", str(root)]) == 0
+    _tree(tmp_path, "test_a.py", two)
+    before = baseline.read_text(encoding="utf-8")
+    assert module.main(["--root", str(root), "--update-baseline"]) == 1
+    assert baseline.read_text(encoding="utf-8") == before

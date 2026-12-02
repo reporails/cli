@@ -345,7 +345,7 @@ def _eval_call(node: ast.Call, env: dict[str, str]) -> str | None:
         kwargs = {k.arg: _part(k.value, env) for k in node.keywords if k.arg}
         try:
             return base.format(*args, **kwargs)
-        except (IndexError, KeyError, ValueError):
+        except Exception:  # any unresolvable format call falls back to the template
             return base
     return None
 
@@ -516,9 +516,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         _write(baseline, counts)
         print(f"check_test_quality: baseline rewritten ({len(counts)} key(s))")
         return 0
-    if counts != base:
-        print("check_test_quality: counts dropped below the baseline; run --update-baseline to lock it in")
-        return 0
+    stale = sorted(k for k, n in base.items() if counts.get(k, 0) < n)
+    if stale:
+        for key in stale:
+            print(f"{key}: baseline {base[key]}, current {counts.get(key, 0)}")
+        print(f"check_test_quality: {len(stale)} baseline key(s) above the current count; run --update-baseline")
+        return 1
     print(f"check_test_quality: {len(violations)} baselined violation(s), none new")
     return 0
 
