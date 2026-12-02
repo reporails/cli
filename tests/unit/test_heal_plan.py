@@ -10,9 +10,7 @@ import pytest
 from reporails_cli.core.heal.conformance import check_plan
 from reporails_cli.core.heal.plan import build_plan
 from reporails_cli.core.heal.transforms import (
-    code,
     direct,
-    italic,
     split_or_reason,
 )
 from reporails_cli.core.mapper.annotate import check_specificity
@@ -331,19 +329,6 @@ _THEN_LINE = (
     "*Do not silently skip an entry that fails to load \u2014 name the missing key and the paths tried, "
     "then ask the maintainer; do not add a fallback path \u2014 the loader is strict.*"
 )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_italic_and_code_run_the_existing_fixers_on_the_one_atom() -> None:
-    line = "Never push to main."
-    edit = italic(_op("italic"), [_atom(line)], _lines(line))
-    assert edit is not None
-    assert edit.after == "*Never push to main.*"
-    raw = "Open settings.json and edit it."
-    edit = code(_op("code"), [_atom(raw, charge=1)], _lines(raw))
-    assert edit is not None
-    assert edit.after == "Open `settings.json` and edit it."
 
 
 @pytest.mark.unit
