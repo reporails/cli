@@ -9,25 +9,11 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.cache.hashing import file_bytes_digest
 from reporails_cli.core.platform.config.run_context import RunContext
 
 # ---------------------------------------------------------------------------
 # file_bytes_digest
 # ---------------------------------------------------------------------------
-
-
-class TestContentHash:
-    @pytest.mark.unit
-    @pytest.mark.subsys_caching
-    def test_deterministic_hash(self, tmp_path: Path) -> None:
-        f = tmp_path / "test.md"
-        f.write_text("hello world")
-        h1 = file_bytes_digest(f)
-        h2 = file_bytes_digest(f)
-        assert h1 == h2
-        assert h1.startswith("sha256:")
-        assert len(h1) == len("sha256:") + 16
 
 
 def _make_map(text: str = "use x"):

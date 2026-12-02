@@ -1,0 +1,8 @@
+{
+ "module": "core/cache/hashing.py",
+ "deleted": [
+  "tests/unit/test_cache.py::TestContentHash::test_deterministic_hash"
+ ],
+ "kept": [],
+ "killed_before": []
+}
