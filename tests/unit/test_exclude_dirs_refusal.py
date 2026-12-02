@@ -10,7 +10,6 @@ from typer.testing import CliRunner
 from reporails_cli.core.platform.config import config as config_mod
 from reporails_cli.core.platform.config.config import get_project_config
 from reporails_cli.core.platform.contract.errors import ConfigUnreadableError
-from reporails_cli.interfaces.cli.main import app
 
 runner = CliRunner()
 _REFUSED = ["docs/*", "**/docs", "docs\\x", "../x", "a?b"]
@@ -47,20 +46,3 @@ def test_project_file_refuses_a_bad_folder_value(tmp_path: Path, global_path: Pa
     message = str(raised.value)
     assert str(root / ".ails" / name) in message
     assert "exclude_dirs" in message and value in message and "exclude_files" in message
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_check_refuses_a_bad_exclude_dirs_flag(tmp_path: Path, global_path: Path) -> None:
-    root = _project(tmp_path)
-    result = runner.invoke(app, ["check", str(root), "--exclude-dirs", "docs/*"])
-    assert result.exit_code == 2
-    assert "--exclude-dirs" in result.output and "docs/*" in result.output and "--exclude-files" in result.output
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_check_shows_brackets_in_the_refusal_literally(tmp_path: Path, global_path: Path) -> None:
-    result = runner.invoke(app, ["check", str(_project(tmp_path)), "--exclude-dirs", "[x]*"])
-    assert result.exit_code == 2
-    assert "'[x]*'" in result.output

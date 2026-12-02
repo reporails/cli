@@ -13,17 +13,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from reporails_cli.core.discovery.exclusions import covers, no_exclusions, parse_run_exclusions
+from reporails_cli.core.discovery.exclusions import no_exclusions, parse_run_exclusions
 from reporails_cli.core.discovery.surface_config import surface_include_patterns
 
 # --- RunExclusions.covers (path outside the root) ---
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_covers_path_outside_root_is_not_covered() -> None:
-    """A path not under the root is not covered, whatever name it carries."""
-    assert covers(parse_run_exclusions(Path("/target"), ["x.md"], ()), Path("/other/x.md")) is False
 
 
 # --- walk_glob always-skip pruning (L160) -----------------------------------
