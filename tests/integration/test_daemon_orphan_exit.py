@@ -22,8 +22,6 @@ from tests.suite_env import SUITE_DEFAULTS
 
 # Seconds past the idle bound the daemon is given to notice it and exit (its accept loop polls each second).
 _GRACE_S = 20.0
-# The idle bound the suite env must set when SUITE_DEFAULTS carries none: the product default (30 min).
-_PRODUCT_DEFAULT_S = 1800
 # Longest this test waits for the exit, so a suite env without a short bound fails in minutes, not half an hour.
 _MAX_WAIT_S = 90
 
@@ -35,7 +33,11 @@ _MAX_WAIT_S = 90
 @pytest.mark.subsys_map
 def test_unstopped_daemon_exits_within_the_suite_idle_bound() -> None:
     """A daemon started the way a test starts one, left running, is gone once the suite idle bound passes."""
-    bound = min(int(SUITE_DEFAULTS.get("AILS_DAEMON_IDLE_S", _PRODUCT_DEFAULT_S)), _MAX_WAIT_S)
+    assert "AILS_DAEMON_IDLE_S" in SUITE_DEFAULTS, (
+        "tests/suite_env.py SUITE_DEFAULTS sets no AILS_DAEMON_IDLE_S: a daemon a test leaves running keeps the "
+        "product idle bound and outlives a killed run"
+    )
+    bound = min(int(SUITE_DEFAULTS["AILS_DAEMON_IDLE_S"]), _MAX_WAIT_S)
     ails = Path(sys.executable).parent / "ails"
     started = subprocess.run(
         [str(ails), "daemon", "start"], env=os.environ.copy(), capture_output=True, text=True, timeout=120, check=False
