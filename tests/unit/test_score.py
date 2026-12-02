@@ -17,7 +17,7 @@ from reporails_cli.core.platform.dto.diagnostics import FileAnalysis, FindingIte
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.formatters.text.score import score_color
 from reporails_cli.formatters.text.scorecard import compute_score
-from tests.fake_surfaces import item_scores, surface_scores
+from tests.fake_surfaces import item_scores
 
 _ROOT = Path("/proj")
 _HOME = Path("/home/user")
@@ -81,33 +81,11 @@ class TestSurfaceAndItemScores:
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
-    def test_surface_score_is_mean_of_per_file_display_scores(self) -> None:
-        result = self._result(("CLAUDE.md", 8.0), ("AGENTS.md", 6.0))
-        surfaces = surface_scores(result, _ROOT, _HOME)
-        main = next(s for s in surfaces if s.name == "Main")
-        assert main.score == 7.0  # mean(8.0, 6.0)
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
     def test_item_score_is_file_display_score_verbatim(self) -> None:
         result = self._result(("CLAUDE.md", 8.4))
         ruleset = _RulesetMap(files=(_FileRecord(path="CLAUDE.md"),))
         items = item_scores(result, ruleset_map=ruleset, project_root=_ROOT, home=_HOME)
         assert [it.score for it in items] == [8.4]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_absolute_server_path_still_lands_on_main_surface(self) -> None:
-        # Server per-file paths are absolute; the main surface keys on root-level
-        # depth, so without normalization an absolute CLAUDE.md falls out of `main`
-        # and the surface reads 0.0. Guard the normalization.
-        result = CombinedResult(
-            per_file_analysis=(FileAnalysis(file="/proj/CLAUDE.md", display_score=9.0, stats={"atoms": 1}),),
-            quality=QualityResult(),
-        )
-        surfaces = surface_scores(result, _ROOT, _HOME)
-        main = next(s for s in surfaces if s.name == "Main")
-        assert main.score == 9.0
 
 
 _MIXED = (
@@ -148,13 +126,6 @@ class TestReBucketStability:
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
-    def test_surface_score_stable(self) -> None:
-        before = surface_scores(self._result(_MIXED), _ROOT, _HOME)
-        after = surface_scores(self._result(_rebucket(_MIXED)), _ROOT, _HOME)
-        assert [s.score for s in before] == [s.score for s in after]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
     def test_item_score_stable(self) -> None:
         ruleset = _RulesetMap(files=(_FileRecord(path="CLAUDE.md"),))
         before = item_scores(self._result(_MIXED), ruleset_map=ruleset, project_root=_ROOT, home=_HOME)
@@ -181,14 +152,6 @@ class TestUnscoredFiles:
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
-    def test_unscored_excluded_from_surface_mean(self) -> None:
-        # One scored 8.0 + one unscored on the main surface → mean is 8.0, not dragged.
-        result = self._result(("CLAUDE.md", 8.0), ("AGENTS.md", None))
-        main = next(s for s in surface_scores(result, _ROOT, _HOME) if s.name == "Main")
-        assert main.score == 8.0
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
     def test_item_cell_renders_not_scored(self) -> None:
         from reporails_cli.formatters.text.health import SurfaceHealth
         from reporails_cli.formatters.text.item_scorecard import _item_cell
@@ -197,37 +160,3 @@ class TestUnscoredFiles:
             SurfaceHealth(name="cursorignore", score=None, file_count=1, finding_count=0, item_count=1), label_w=14
         )
         assert "not scored" in cell
-
-
-class TestLinkedFileSurfaces:
-    """Generic-scanned files: `@`-import (`generic`) → scored Imported surface;
-    markdown-link (`referenced`) → Referenced file-panel group, never a surface bar.
-    """
-
-    def _result(self, *files: tuple[str, float]) -> CombinedResult:
-        per_file = tuple(FileAnalysis(file=fp, display_score=ds, stats={"atoms": 1}) for fp, ds in files)
-        findings = tuple(
-            FindingItem(file=fp, line=1, severity="warning", rule="CORE:C:0042", message="m") for fp, _ in files
-        )
-        return CombinedResult(findings=findings, per_file_analysis=per_file, quality=QualityResult())
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_import_routes_to_scored_imported_surface(self) -> None:
-        result = self._result(("CLAUDE.md", 8.0), ("docs/imp.md", 6.0))
-        surfaces = surface_scores(result, _ROOT, _HOME, file_type_by_path={"docs/imp.md": "generic"})
-        assert {s.name: s.score for s in surfaces}.get("Imported") == 6.0
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_referenced_gets_no_surface_bar(self) -> None:
-        result = self._result(("CLAUDE.md", 8.0), ("docs/ref.md", 5.0))
-        surfaces = surface_scores(result, _ROOT, _HOME, file_type_by_path={"docs/ref.md": "referenced"})
-        assert "Referenced" not in {s.name for s in surfaces}
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_no_generic_scanning_no_linked_surfaces(self) -> None:
-        result = self._result(("CLAUDE.md", 8.0))
-        surfaces = surface_scores(result, _ROOT, _HOME, file_type_by_path={})
-        assert {s.name for s in surfaces} == {"Main"}

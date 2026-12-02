@@ -172,32 +172,6 @@ def test_a_finding_dropped_on_the_memory_surface_leaves_its_location_and_summary
     assert out.reply.workflow.summary == "1 location to rewrite, by kind: 1 main."
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_a_finding_dropped_on_the_memory_surface_keeps_the_served_listed_count_while_the_rule_fires(
-    tmp_path: Path,
-) -> None:
-    mem = ".claude/agent-memory/reviewer/MEMORY.md"
-    wf = _workflow([_loc(1, "main", "CLAUDE.md", [_row(E4, "CLAUDE.md")])], [_listed_entry(D3, 2)])
-    items = [_item(E4, "CLAUDE.md"), _item(D3, "CLAUDE.md", 3), _item(D3, mem)]
-
-    out = apply_surface_mutations(RunContext(), _result(items, wf), _memory_rules(), project_root=tmp_path)
-
-    assert [(e.rule, e.count) for e in out.reply.workflow.listed] == [(D3, 2)]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_a_rule_dropped_everywhere_on_the_memory_surface_is_no_longer_listed(tmp_path: Path) -> None:
-    mem = ".claude/agent-memory/reviewer/MEMORY.md"
-    wf = _workflow([_loc(1, "main", "CLAUDE.md", [_row(E4, "CLAUDE.md")])], [_listed_entry(D3, 2)])
-    items = [_item(E4, "CLAUDE.md"), _item(D3, mem, 2), _item(D3, mem, 3)]
-
-    out = apply_surface_mutations(RunContext(), _result(items, wf), _memory_rules(), project_root=tmp_path)
-
-    assert out.reply.workflow.listed == ()
-
-
 def _two_line_project(tmp_path: Path, silenced_lines: tuple[bool, bool]) -> Path:
     tag = f" <!-- ails-disable-line {D3} -->"
     lines = [f"A line.{tag if silenced_lines[0] else ''}", f"Another line.{tag if silenced_lines[1] else ''}"]

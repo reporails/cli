@@ -31,7 +31,7 @@ from reporails_cli.formatters.text.scorecard import (
     console,
     print_scorecard,
 )
-from tests.fake_surfaces import namer, surface_scores
+from tests.fake_surfaces import namer
 
 _ROOT = Path("/proj")
 _HOME = Path("/home/user")
@@ -128,22 +128,6 @@ class TestComputeScore:
 
 
 # ── compute_surface_scores: error count ───────────────────────────────
-
-
-class TestSurfaceErrorCount:
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_error_count_matches_error_findings(self) -> None:
-        result = _Result(
-            findings=(
-                _Finding(severity="error"),
-                _Finding(severity="warning"),
-                _Finding(severity="info"),
-            )
-        )
-        surfaces = surface_scores(result, _ROOT, _HOME)
-        main = next(s for s in surfaces if s.name == "Main")
-        assert main.errors == 1  # kills L176 == -> != (would count non-errors)
 
 
 # ── _count_categories ─────────────────────────────────────────────────

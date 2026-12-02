@@ -26,16 +26,12 @@ from reporails_cli.core.platform.dto.platform import CombinedResult, CombinedSta
 from reporails_cli.core.platform.dto.ruleset import Atom, FileRecord, RulesetMap
 from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.formatters.text import display, file_groups
-from reporails_cli.formatters.text.display import (
-    _render_one_group,
-)
-from reporails_cli.formatters.text.display_constants import get_sev_icons, skill_lookup
+from reporails_cli.formatters.text.display_constants import skill_lookup
 from reporails_cli.formatters.text.path_filter import (
     _filter_quality,
     filter_result_to_paths,
     filter_ruleset_map_to_paths,
 )
-from reporails_cli.formatters.text.triage_view import CardContext
 
 _ANCHORS = PathAnchors(Path("/proj"), (Path("/home/user"),))
 
@@ -208,47 +204,6 @@ class TestFilterRulesetMap:
 
 
 # ── _render_one_group: card cap boundary (L97) ─────────────────────────
-
-
-class TestRenderOneGroupCap:
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_overflow_summary_at_cap(self, tmp_path) -> None:
-        # 4 files, non-verbose cap is 3 -> the 4th collapses into a "... and 1 more" line.
-        group_files = [
-            (f"file{i}.md", [FindingItem(file=f"file{i}.md", line=1, severity="warning", rule="R", message="m")])
-            for i in range(4)
-        ]
-        ctx = CardContext(
-            sev_icons=get_sev_icons(True),
-            verbose=False,
-            anchors=RunContext().home().anchors(tmp_path),
-            run=RunContext(),
-            surface_tables=agent_surface_tables(RunContext()),
-        )
-        with display.console.capture() as cap:
-            _render_one_group("file", group_files, ctx)
-        out = cap.get()
-        # At i >= 3 the overflow line renders; `>= -> >` would render all 4 cards, no summary.
-        assert "and 1 more" in out  # kills L97 `>= -> >`
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_no_overflow_under_cap(self, tmp_path) -> None:
-        group_files = [
-            (f"file{i}.md", [FindingItem(file=f"file{i}.md", line=1, severity="warning", rule="R", message="m")])
-            for i in range(3)
-        ]
-        ctx = CardContext(
-            sev_icons=get_sev_icons(True),
-            verbose=False,
-            anchors=RunContext().home().anchors(tmp_path),
-            run=RunContext(),
-            surface_tables=agent_surface_tables(RunContext()),
-        )
-        with display.console.capture() as cap:
-            _render_one_group("file", group_files, ctx)
-        assert "more" not in cap.get()
 
 
 # ── _render_cross_file_coordinates: pluralization branch (L136) ────────

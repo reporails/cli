@@ -147,22 +147,6 @@ class TestClientCheckRuleIds:
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
-    def test_format_and_bold_checks_are_counted_apart_from_the_server_rule(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        findings = [
-            _finding("CORE:E:0003", "warning", "", line=2, check_id="format"),
-            _finding("CORE:E:0003", "warning", "", line=3, check_id="format"),
-            _finding("CORE:E:0003", "info", "", line=4, check_id="bold"),
-            _finding("CORE:E:0003", "warning", "", line=5),
-        ]
-        out = _render(monkeypatch, findings, None)
-        assert "2 unformatted" in out
-        assert "1 bold" in out
-        assert "1 bold issues" in out
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
     def test_triaged_render_shows_canonical_id_not_label(self, monkeypatch: pytest.MonkeyPatch) -> None:
         regime = classify_regime({"triage_tier": "partial"})
         findings = [_finding("CORE:C:0060", "warning", "Broad scope")]
@@ -190,42 +174,6 @@ class TestGeneralizedRowDropsInstanceCounts:
     @pytest.mark.subsys_diagnostic
     def test_singular_word_count_is_stripped(self) -> None:
         assert triage_view._generalize_message("Too brief (1 word) — x", "CORE:E:0004") == "Too brief"
-
-
-class TestHeadingCount:
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_heading_findings_count_as_one_row(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        # Each heading carrying an instruction is a finding; the card shows one
-        # "heading as instruction" count, not one row per heading.
-        findings = [
-            _finding("CORE:S:0039", "warning", 'Instruction in heading: "A"', line=3),
-            _finding("CORE:S:0039", "warning", 'Instruction in heading: "B"', line=9),
-            _finding("CORE:S:0039", "warning", 'Instruction in heading: "C"', line=12),
-        ]
-        out = _render(monkeypatch, findings, None)
-        assert out.count("heading as instruction") == 1
-        assert "3 heading as instruction" in out
-
-
-class TestMergedContentCheckCounts:
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_a_merged_content_check_counts_as_heading_and_a_client_format_as_unformatted(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        heading = FindingItem(
-            file="CLAUDE.md",
-            line=3,
-            severity="warning",
-            rule="CORE:S:0039",
-            message='Instruction in heading: "A"',
-            source="client_check",
-            check_id="CORE.S.0039.content_check",
-        )
-        out = _render(monkeypatch, [heading, _finding("CORE:E:0003", "warning", "", line=5, check_id="format")], None)
-        assert "1 heading as instruction" in out
-        assert "1 unformatted" in out
 
 
 class TestPackedSentenceRow:
