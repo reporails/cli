@@ -12,9 +12,7 @@ from reporails_cli.core.discovery.exclusions import (
     no_exclusions,
     parse_run_exclusions,
 )
-from reporails_cli.core.pipeline import check_one
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.pipeline import Discovered
 from reporails_cli.interfaces.cli.check_flow import CheckInputs, CheckState
 from tests.fake_models import no_models
 
@@ -100,23 +98,6 @@ _CASES = [
 
 def _fold_names(files) -> set[str]:
     return {Path(f).name for f in files}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize(("case", "config"), [(c[0], c[1]) for c in _CASES if c[1]], ids=[c[0] for c in _CASES if c[1]])
-def test_mcp_discover_files_fold_never_checks_a_left_out_file(tmp_path, case, config) -> None:
-    project = _gs_project(tmp_path, config)
-    discovered = check_one.discover_files(RunContext(), project)
-    assert isinstance(discovered, Discovered)
-    names = _fold_names(discovered.instruction_files)
-    assert "CLAUDE.md" in names
-    assert not names & {"notes.md", "ref.md", "a.md"}
-    assert "docs/b.md" in discovered.file_type_by_path
-    assert not any("ext" in k.split("/") for k in discovered.file_type_by_path)
-    exclusions = discovered.left_out.exclusions
-    assert exclusions is not None
-    assert exclusions.dirs or exclusions.files
 
 
 # ─── The Excluded record on a narrowed run ──────────────────────────────

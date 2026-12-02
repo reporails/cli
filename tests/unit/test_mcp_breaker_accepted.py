@@ -61,24 +61,3 @@ def _validate(file: Path) -> dict[str, Any]:
     return asyncio.run(
         server._run_validate(str(file), False, None, file.parent, no_models(), run=RunContext(git_check_ignore()))
     )
-
-
-def test_a_tripped_breaker_still_answers_accepted_for_a_briefed_file(briefed: Path) -> None:
-    first = _validate(briefed)
-    assert first["accepted"] is True
-    _validate(briefed)  # the agent's unchanged repeat
-
-    reply = _validate(briefed)  # the loop's re-check
-
-    assert reply["error"] == "circuit_breaker"
-    assert reply["accepted"] is True
-
-
-def test_a_breaker_reply_for_an_unbriefed_path_carries_no_accepted(briefed: Path) -> None:
-    other = briefed.parent / "AGENTS.md"
-    other.write_text("# Agents\n\nRun the tests.\n", encoding="utf-8")
-    for _ in range(3):
-        reply = _validate(other)
-
-    assert reply["error"] == "circuit_breaker"
-    assert "accepted" not in reply

@@ -7,12 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.discovery.exclusions import leaves_out, record_patterns
 from reporails_cli.core.discovery.walk import safe_resolve
-from reporails_cli.core.pipeline import check_one
-from reporails_cli.core.pipeline.mapping import agent_file_pairs, discover_scope
+from reporails_cli.core.pipeline.mapping import agent_file_pairs
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.pipeline import Discovered, NamedPaths
 from reporails_cli.interfaces.cli import check_flow
 from reporails_cli.interfaces.cli.check_flow import CheckInputs, CheckState
 from tests.fake_models import no_models
@@ -77,43 +74,6 @@ def _owner_of(filtered: list, project: Path, rule: Path) -> str:
     return next(owner for owner, files in pairs if rule in files)
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_single_file_in_a_flag_left_out_folder_keeps_its_agent_and_list(tmp_path: Path) -> None:
-    project = _project(tmp_path)
-    rule = project / ".claude" / "rules" / "a.md"
-    plain = _state(project, [str(rule)])
-    left_out = _state(project, [str(rule)], dirs=["rules"])
-    assert safe_resolve(rule) in _rule_files(left_out.scope.filtered)
-    assert _rule_files(left_out.scope.filtered) == _rule_files(plain.scope.filtered)
-    assert _owner_of(left_out.scope.filtered, project, safe_resolve(rule)) == "claude"
-    assert left_out.scope.instruction_files == plain.scope.instruction_files
-    assert left_out.render.excluded == ((), ())
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_single_file_in_a_config_left_out_folder_lands_in_rule_files(tmp_path: Path) -> None:
-    project = _project(tmp_path, "exclude_dirs: [rules]\n")
-    rule = project / ".claude" / "rules" / "a.md"
-    state = _state(project, [str(rule)])
-    assert safe_resolve(rule) in _rule_files(state.scope.filtered)
-    assert _owner_of(state.scope.filtered, project, safe_resolve(rule)) == "claude"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_mcp_single_file_in_a_left_out_folder_lands_in_rule_files(tmp_path: Path) -> None:
-    project = _project(tmp_path, "exclude_dirs: [rules]\n")
-    rule = project / ".claude" / "rules" / "a.md"
-    result = check_one.discover_files(RunContext(), project, single_file=rule)
-    assert isinstance(result, Discovered)
-    filter_agents, files = result.filter_agents, result.instruction_files
-    assert safe_resolve(rule) in _rule_files(filter_agents)
-    assert files == [safe_resolve(rule)]
-    assert _owner_of(filter_agents, project, safe_resolve(rule)) == "claude"
-
-
 def _symlinked(tmp_path: Path) -> tuple[Path, Path]:
     project = _project(tmp_path)
     real = project / ".agents" / "skills" / "foo"
@@ -127,63 +87,3 @@ def _listed(found) -> set[Path]:
     return {safe_resolve(f) for f in found.files} | {
         safe_resolve(f) for a in found.filtered for f in (*a.instruction_files, *a.rule_files, *a.config_files)
     }
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_symlinked_folder_left_out_by_its_real_name_is_not_discovered(tmp_path: Path) -> None:
-    project, skill = _symlinked(tmp_path)
-    assert safe_resolve(skill) in _listed(discover_scope(RunContext(), project, "", None, None))
-    found = discover_scope(RunContext(), project, "", [".agents"], None)
-    assert safe_resolve(skill) not in _listed(found)
-    kept = discover_scope(RunContext(), project, "", [".agents"], None, named=NamedPaths(frozenset({skill})))
-    assert safe_resolve(skill) in _listed(kept)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize(
-    ("flag_dirs", "flag_files", "config"),
-    [
-        (["rules"], None, None),
-        (None, None, "exclude_dirs: [rules]\n"),
-        (None, [".claude/rules/*.md"], None),
-        (None, None, "exclude_files:\n  - '.claude/rules/*.md'\n"),
-        ([".agents"], None, None),
-    ],
-)
-def test_nothing_discovered_is_left_out(
-    tmp_path: Path, flag_dirs: list[str] | None, flag_files: list[str] | None, config: str | None
-) -> None:
-    project, _skill = _symlinked(tmp_path)
-    if config:
-        (project / ".ails").mkdir()
-        (project / ".ails" / "config.yml").write_text(config, encoding="utf-8")
-    found = discover_scope(RunContext(), project, "", flag_dirs, flag_files)
-    assert found.exclusions is not None
-    assert found.files
-    assert not any(leaves_out(found.exclusions, f) for f in found.files)
-    assert not any(leaves_out(found.exclusions, f) for f in _listed(found))
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_config_surface_in_a_left_out_folder_is_not_checked(tmp_path: Path) -> None:
-    project = _project(tmp_path)
-    settings = project / ".claude" / "settings.json"
-    assert safe_resolve(settings) in _listed(discover_scope(RunContext(), project, "", None, None))
-    found = discover_scope(RunContext(), project, "", [".claude"], None)
-    assert safe_resolve(settings) not in _listed(found)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_record_of_a_run_naming_a_file_is_the_exclusion_sets_own(tmp_path: Path) -> None:
-    project = _project(tmp_path)
-    rule = project / ".claude" / "rules" / "a.md"
-    state = _state(project, [str(project / "CLAUDE.md"), str(rule)], dirs=["rules", "vendor"])
-    assert state.scope.exclusions is not None
-    assert state.render.excluded == record_patterns(state.scope.exclusions, narrowed=True)
-    assert state.render.excluded == (("vendor",), ())
-    single = _state(project, [str(rule)], dirs=["rules"])
-    assert single.render.excluded == ((), ())

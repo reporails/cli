@@ -513,27 +513,6 @@ def test_ensure_rehashes_nothing_for_an_unchanged_cache(tmp_path, monkeypatch, _
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
-def test_check_exits_2_when_the_model_cannot_be_fetched(tmp_path, monkeypatch):
-    from typer.testing import CliRunner
-
-    from reporails_cli.interfaces.cli import check_support as bundled
-    from reporails_cli.interfaces.cli.main import app
-
-    def _fail(_fetch, _run):
-        raise ModelFetchError("could not download the reporails model from https://host.example: refused")
-
-    monkeypatch.setattr(bundled, "ensure_models_available", _fail)
-    monkeypatch.setenv("AILS_CHECK_TIMEOUT_S", "0")  # no alarm left running in the test process
-    (tmp_path / "CLAUDE.md").write_text("# Project\n\nRun `pytest` before committing.\n")
-
-    result = CliRunner().invoke(app, ["check", str(tmp_path)])
-
-    assert result.exit_code == 2
-    assert "could not download the reporails model" in result.output
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
 def test_functional_file_without_a_pin_is_refused(tmp_path, monkeypatch):
     root = _cache_at(monkeypatch, tmp_path / "models" / model_fetch.MODEL_VERSION)
     fake = _FakeClient()

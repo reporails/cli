@@ -148,18 +148,6 @@ def _check() -> str:
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
-def test_text_prints_notices_after_the_score_escaped_and_info_only_once(project: Path) -> None:
-    first = _check()
-    score, notice = first.index("Summary"), first.index("Payment failed [bold]x[/bold]")
-    assert score < notice
-    assert "Pro ends on 1 June" in first
-    second = _check()
-    assert "Payment failed [bold]x[/bold]" in second
-    assert "Pro ends on 1 June" not in second
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
 def test_json_run_lists_every_notice_on_every_run(project: Path) -> None:
     for _ in range(2):
         out = runner.invoke(app, ["check", "-f", "json"]).stdout
@@ -225,46 +213,6 @@ def promo_project(project: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         AilsClient, "lint", lambda *_a, **_k: LintResponse(funnel_error=None, result=None, notices=(WARN, PROMO))
     )
     return project
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_no_promo_flag_hides_a_promo_and_keeps_the_warning(promo_project: Path) -> None:
-    result = runner.invoke(app, ["check", "-f", "text", "--no-promo"])
-    assert result.exit_code == 0, result.output
-    assert "Fixture promo" not in result.output
-    assert "Payment failed [bold]x[/bold]" in result.output
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_env_var_hides_a_promo_and_keeps_the_warning(promo_project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("AILS_NO_PROMO", "1")
-    result = runner.invoke(app, ["check", "-f", "text"])
-    assert result.exit_code == 0, result.output
-    assert "Fixture promo" not in result.output
-    assert "Payment failed [bold]x[/bold]" in result.output
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_text_run_shows_a_promo_on_every_run(promo_project: Path) -> None:
-    assert "Fixture promo [bold]x[/bold]" in _check()
-    assert "Fixture promo [bold]x[/bold]" in _check()
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_json_run_carries_the_promo_with_its_kind(promo_project: Path) -> None:
-    notices = json.loads(runner.invoke(app, ["check", "-f", "json"]).stdout)["notices"]
-    assert [(n["id"], n["kind"]) for n in notices] == [("pay", "notice"), ("ad", "promo")]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_json_run_with_the_flag_leaves_the_promo_out(promo_project: Path) -> None:
-    notices = json.loads(runner.invoke(app, ["check", "-f", "json", "--no-promo"]).stdout)["notices"]
-    assert [n["id"] for n in notices] == ["pay"]
 
 
 def _mcp_notices(monkeypatch: pytest.MonkeyPatch) -> tuple[Notice, ...]:

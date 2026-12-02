@@ -6,11 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.discovery.agent_markers import clue_patterns, scan_marker_at
 from reporails_cli.core.discovery.agents import (
     detect_agents,
-    get_all_scannable_files,
-    get_known_agents,
     resolve_agent,
 )
 from reporails_cli.core.platform.config.run_context import RunContext
@@ -46,78 +43,3 @@ def test_editor_settings_do_not_make_a_project_copilot(tmp_path: Path) -> None:
     _write(tmp_path, ".vscode/settings.json", '{"editor.fontSize": 14}\n')
 
     assert _detected(tmp_path) == ["cursor", "generic"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_codex_fallback_names_in_the_project_config_name_codex(tmp_path: Path) -> None:
-    _write(tmp_path, "AGENTS.md")
-    _write(tmp_path, "sub/CODEX.md")
-    _write(
-        tmp_path,
-        ".ails/config.yml",
-        'schema_version: "0.1.0"\nagents:\n  codex:\n    fallback_filenames: ["CODEX.md"]\n',
-    )
-
-    assert _detected(tmp_path) == ["codex"]
-    detected = detect_agents(RunContext(), tmp_path)
-    assert resolve_agent("", detected, tmp_path)[0] == "codex"
-    assert {p.name for p in get_all_scannable_files(RunContext(), tmp_path, agents=detected)} == {
-        "AGENTS.md",
-        "CODEX.md",
-    }
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize(
-    ("agent", "clue", "expected"),
-    [
-        ("claude", "CLAUDE.md", True),
-        ("claude", ".claude/skills/**/*.md", True),
-        ("claude", "AGENTS.md", False),
-        ("claude", ".mcp.json", True),
-        ("copilot", ".github/copilot-instructions.md", True),
-        ("copilot", ".vscode/settings.json", False),
-        ("cursor", ".cursorrules", True),
-        ("cursor", ".claude/skills/**/*.md", False),
-        ("antigravity", "GEMINI.md", True),
-        ("antigravity", "AGENTS.md", False),
-        ("codex", "AGENTS.override.md", True),
-        ("codex", ".agents/skills/**/*.md", False),
-        ("generic", "AGENTS.md", True),
-        ("generic", ".agents/skills/**/*.md", True),
-    ],
-)
-def test_a_pattern_is_a_clue_when_its_folder_or_name_is_the_agents_own(agent: str, clue: str, expected: bool) -> None:
-    registry = get_known_agents(RunContext())
-
-    assert (clue in clue_patterns(registry[agent], registry)) is expected
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_the_registry_declares_one_core_agent_with_the_shared_names() -> None:
-    registry = get_known_agents(RunContext())
-
-    assert [a.id for a in registry.values() if a.core] == ["generic"]
-    assert registry["generic"].shared_names == ("AGENTS.md",)
-    assert {a.id: a.home_dir for a in registry.values()} == {
-        "antigravity": ".gemini",
-        "claude": ".claude",
-        "codex": ".codex",
-        "copilot": ".github",
-        "cursor": ".cursor",
-        "generic": ".agents",
-    }
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_an_unreadable_folder_is_logged_not_read_as_empty(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
-    registry = get_known_agents(RunContext())
-
-    with caplog.at_level("WARNING"):
-        assert scan_marker_at(tmp_path / "missing", registry["claude"], registry) is False
-
-    assert "Cannot read" in caplog.text

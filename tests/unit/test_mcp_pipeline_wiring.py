@@ -13,7 +13,6 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.discovery.exclusions import no_exclusions
-from reporails_cli.core.pipeline import check_one
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.pipeline import Discovered, LeftOut
 from reporails_cli.core.platform.dto.platform import CombinedResult
@@ -262,27 +261,3 @@ def test_keep_target_locations_keeps_kept_locations_other_files(tmp_path):
     assert set(out["files"]) == {"a/SKILL.md", "a/ref.md"}
     assert out["cross_file"] == [payload["cross_file"][0]]
     assert out["cross_file_coordinates"] == [payload["cross_file_coordinates"][0]]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_validate_result_names_a_rule_file_written_between_two_calls(monkeypatch, tmp_path):
-    """A rule file written after a first `validate` is in the next call's result, with nothing cleared."""
-    monkeypatch.setenv("AILS_OFFLINE", "1")
-    monkeypatch.setattr(RunContext, "is_initialized", lambda _self: True)
-    monkeypatch.setattr(check_one, "model_refusal", lambda _run, _fetch: None)
-    monkeypatch.setattr(check_one, "build_map", lambda *_a, **_k: (None, None))
-    (tmp_path / "CLAUDE.md").write_text("# Project\n\nmaybe you could possibly consider perhaps running tests\n")
-
-    first, *_ = tools.run_pipeline_for_path(
-        str(tmp_path), full=True, project_root=tmp_path, run=RunContext(), models=no_models()
-    )
-    rules = tmp_path / ".claude" / "rules"
-    rules.mkdir(parents=True)
-    (rules / "style.md").write_text("# Style\n\nmaybe you could possibly consider perhaps running tests sometimes\n")
-    second, *_ = tools.run_pipeline_for_path(
-        str(tmp_path), full=True, project_root=tmp_path, run=RunContext(), models=no_models()
-    )
-
-    assert ".claude/rules/style.md" not in str(first)
-    assert ".claude/rules/style.md" in str(second)

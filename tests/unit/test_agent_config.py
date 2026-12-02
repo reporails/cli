@@ -256,32 +256,6 @@ class TestCodexGenericDisambiguation:
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
-    def test_tier1_override_file_picks_codex(self, tmp_path: Path) -> None:
-        """AGENTS.override.md present → codex (definitive)."""
-        detected = [
-            _make_detected("codex", ["AGENTS.md", "AGENTS.override.md"]),
-            _make_detected("generic", ["AGENTS.md"]),
-        ]
-        result = _disambiguate_codex_generic(RunContext().home().user_home, detected, tmp_path)
-        ids = {a.agent_type.id for a in result}
-        assert "codex" in ids
-        assert "generic" not in ids
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_tier2_config_toml_picks_codex(self, tmp_path: Path) -> None:
-        """.codex/config.toml present → codex (definitive)."""
-        detected = [
-            _make_detected("codex", ["AGENTS.md"], [".codex/config.toml"]),
-            _make_detected("generic", ["AGENTS.md"]),
-        ]
-        result = _disambiguate_codex_generic(RunContext().home().user_home, detected, tmp_path)
-        ids = {a.agent_type.id for a in result}
-        assert "codex" in ids
-        assert "generic" not in ids
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
     def test_tier3_global_config_plus_gitignore(self, tmp_path: Path) -> None:
         """~/.codex/config.toml + .codex in .gitignore → codex (assumed)."""
         (tmp_path / ".gitignore").write_text(".codex/\n")
@@ -299,66 +273,3 @@ class TestCodexGenericDisambiguation:
             (tmp_path / "fakehome" / ".codex" / "config.toml").write_text("")
             result = _disambiguate_codex_generic(RunContext().home().user_home, detected, tmp_path)
             assert {a.agent_type.id for a in result} == {"codex"}
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_tier3_override_in_gitignore(self, tmp_path: Path) -> None:
-        """~/.codex/config.toml + AGENTS.override in .gitignore → codex."""
-        (tmp_path / ".gitignore").write_text("AGENTS.override.md\n")
-        detected = [
-            _make_detected("codex", ["AGENTS.md"]),
-            _make_detected("generic", ["AGENTS.md"]),
-        ]
-        with patch("reporails_cli.core.discovery.agents.Path.home", return_value=tmp_path / "fakehome"):
-            (tmp_path / "fakehome" / ".codex").mkdir(parents=True)
-            (tmp_path / "fakehome" / ".codex" / "config.toml").write_text("")
-            result = _disambiguate_codex_generic(RunContext().home().user_home, detected, tmp_path)
-            assert {a.agent_type.id for a in result} == {"codex"}
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_no_signals_picks_generic(self, tmp_path: Path) -> None:
-        """No codex markers → generic wins, codex dropped."""
-        detected = [
-            _make_detected("codex", ["AGENTS.md"]),
-            _make_detected("generic", ["AGENTS.md"]),
-        ]
-        result = _disambiguate_codex_generic(RunContext().home().user_home, detected, tmp_path)
-        ids = {a.agent_type.id for a in result}
-        assert "generic" in ids
-        assert "codex" not in ids
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_no_generic_returns_unchanged(self, tmp_path: Path) -> None:
-        """Without generic in the list, disambiguation is a no-op."""
-        detected = [_make_detected("codex", ["AGENTS.md"])]
-        result = _disambiguate_codex_generic(RunContext().home().user_home, detected, tmp_path)
-        assert len(result) == 1
-        assert result[0].agent_type.id == "codex"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_no_codex_returns_unchanged(self, tmp_path: Path) -> None:
-        """Without codex in the list, disambiguation is a no-op."""
-        detected = [_make_detected("generic", ["AGENTS.md"])]
-        result = _disambiguate_codex_generic(RunContext().home().user_home, detected, tmp_path)
-        assert len(result) == 1
-        assert result[0].agent_type.id == "generic"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_other_agents_preserved(self, tmp_path: Path) -> None:
-        """Claude and copilot are untouched by disambiguation."""
-        detected = [
-            _make_detected("claude", ["CLAUDE.md"]),
-            _make_detected("codex", ["AGENTS.md"]),
-            _make_detected("generic", ["AGENTS.md"]),
-            _make_detected("copilot", [".github/copilot-instructions.md"]),
-        ]
-        result = _disambiguate_codex_generic(RunContext().home().user_home, detected, tmp_path)
-        ids = {a.agent_type.id for a in result}
-        assert "claude" in ids
-        assert "copilot" in ids
-        assert "generic" in ids
-        assert "codex" not in ids

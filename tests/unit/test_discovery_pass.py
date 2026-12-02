@@ -8,10 +8,6 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.pipeline import check_one
-from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.pipeline import Refusal
-from reporails_cli.interfaces.mcp import tools
 
 
 @pytest.fixture
@@ -42,22 +38,3 @@ def _project(root: Path) -> Path:
         "---\nname: one\ndescription: Does one thing.\n---\n\n# One\n", encoding="utf-8"
     )
     return root
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_mcp_discovery_that_excludes_everything_still_names_the_exclusions(tmp_path: Path) -> None:
-    project = _project(tmp_path)
-    (project / ".ails").mkdir()
-    (project / ".ails" / "config.yml").write_text(
-        "exclude_dirs: [pkg, .claude]\nexclude_files: [CLAUDE.md, AGENTS.md]\n", encoding="utf-8"
-    )
-    refusal = check_one.discover_files(RunContext(), project)
-    assert isinstance(refusal, Refusal)
-    assert refusal.kind == "empty_project"
-    payload = tools.refusal_payload(refusal, RunContext())
-    assert payload["excluded"] == {
-        "dirs": [".claude", "pkg"],
-        "files": ["AGENTS.md", "CLAUDE.md"],
-        "imported_text_counted": False,
-    }

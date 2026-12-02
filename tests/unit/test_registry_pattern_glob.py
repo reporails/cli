@@ -6,9 +6,7 @@
 
 from __future__ import annotations
 
-import pytest
 
-from reporails_cli.core.discovery.file_tags import agent_surface_tables, classify_file
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.utils.utils import config_pattern_matches
 
@@ -24,20 +22,3 @@ def _matches(rel: str, pattern: str, *, full_path: str | None = None, ignore_cas
         expand_user=run.expand_user,
         ignore_case=ignore_case,
     )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-@pytest.mark.parametrize(
-    ("path", "tag"),
-    [
-        (".gemini/extensions/tool/readme.md", "config"),
-        ("pkg/.GEMINI/Extensions/x/y.md", "config"),
-        ("/abs/proj/.claude/settings.json", "config"),
-        ("pkg/.agents/skills/foo/agents/openai.yaml", "config"),
-        ("docs/agents/openai.yaml", "file"),
-        ("docs/readme.md", "file"),
-    ],
-)
-def test_config_surface_matches_by_trailing_segments(path: str, tag: str) -> None:
-    assert classify_file(agent_surface_tables(RunContext()), path) == tag

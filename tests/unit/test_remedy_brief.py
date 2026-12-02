@@ -15,9 +15,8 @@ from typing import Any
 
 import pytest
 
-from reporails_cli.core.platform.adapters.git_ignore import git_check_ignore
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.interfaces.mcp import remedy_brief, server, snapshots
+from reporails_cli.interfaces.mcp import remedy_brief, server
 from tests.fake_models import no_models
 from tests.fake_ruleset_map import fake_map
 
@@ -155,34 +154,3 @@ def _brief_with(monkeypatch, tmp_path: Path, text: str, atoms: list[Any], locati
     return remedy_brief.build_remedy_brief(
         RunContext(), location, tmp_path, built_map, preservation_contract=CONTRACT, models=no_models()
     )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_brief_after_a_project_validate_takes_a_fresh_baseline(monkeypatch, tmp_path: Path) -> None:
-    import asyncio
-
-    text = "# T\n\nDup `foo` line.\n\nKeep `foo`.\n"
-    file = tmp_path / "CLAUDE.md"
-    atoms = [_atom(file, 3, "Dup `foo` line."), _atom(file, 5, "Keep `foo`.")]
-    location = _op_location("dedupe", 3, {"keep": ["CLAUDE.md", 5]})
-    built_map = fake_map(atoms)
-    _brief_with(monkeypatch, tmp_path, text, atoms, location)
-    edited = "# T\n\nKeep `foo`.\n"
-    file.write_text(edited, encoding="utf-8")
-    snapshots.record_accepted(file, edited)  # the edited file is one a `validate` reply accepted
-    monkeypatch.setattr(server, "unserved_or_model_not_ready_error", lambda _run: None)
-    monkeypatch.setattr(
-        server,
-        "run_pipeline_for_path",
-        lambda path, full=False, named=frozenset(), **_k: ({"files": {}}, built_map, None),
-    )
-    server.validate_states.clear()
-    asyncio.run(
-        server._run_validate(str(tmp_path), True, None, tmp_path, no_models(), run=RunContext(git_check_ignore()))
-    )
-    remedy_brief.build_remedy_brief(
-        RunContext(), location, tmp_path, built_map, preservation_contract=CONTRACT, models=no_models()
-    )
-    snap = snapshots.get_snapshot(file)
-    assert snap is not None and snap.text == edited

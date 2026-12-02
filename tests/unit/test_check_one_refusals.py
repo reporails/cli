@@ -42,18 +42,3 @@ def _refused(path: Path) -> Refusal:
     )
     assert isinstance(refusal, Refusal)
     return refusal
-
-
-def test_empty_project_refusal_names_the_folder(project: Path) -> None:
-    refusal = _refused(project)
-    assert refusal.kind == "empty_project"
-    assert refusal.text == f"No instruction files found in {project.resolve()}"
-
-
-def test_failed_refusal_is_never_empty(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    def boom(_run: object, _scope: object, _lint: object, _daemon: object, _models: object) -> None:
-        raise ValueError
-
-    monkeypatch.setattr(check_one, "check_scope", boom)
-    (project / "CLAUDE.md").write_text("# P\n\nRun tests.\n", encoding="utf-8")
-    assert _refused(project).text

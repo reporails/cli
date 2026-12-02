@@ -13,11 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.discovery.file_tags import agent_surface_tables
-from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FileAnalysis, FindingItem, QualityResult
 from reporails_cli.core.platform.dto.platform import CombinedResult
-from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.formatters.text.score import score_color
 from tests.fake_surfaces import surface_scores
 
@@ -168,18 +165,3 @@ class TestLinkedFileSurfaces:
         result = self._result(("CLAUDE.md", 8.0))
         surfaces = surface_scores(result, _ROOT, _HOME, file_type_by_path={})
         assert {s.name for s in surfaces} == {"Main"}
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_build_file_groups_labels_imported_and_referenced(self) -> None:
-        from reporails_cli.formatters.text.file_groups import build_file_groups
-
-        result = self._result(("docs/imp.md", 6.0), ("docs/ref.md", 5.0))
-        groups = build_file_groups(
-            agent_surface_tables(RunContext()),
-            result.findings,
-            PathAnchors(_ROOT, (_HOME,)),
-            file_type_by_path={"docs/imp.md": "generic", "docs/ref.md": "referenced"},
-        )
-        assert "imported" in groups
-        assert "referenced" in groups

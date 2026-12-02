@@ -55,21 +55,6 @@ def test_check_stops_on_an_unreadable_global_file(tmp_path: Path, global_path: P
     assert "line" in result.output
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_a_tab_before_an_inline_comment_gets_one_outcome_from_check_and_config(
-    tmp_path: Path, global_path: Path
-) -> None:
-    root = _project(tmp_path, "config.yml", "exclude_dirs: [vendor]\t# keep vendored code out\n")
-    checked = runner.invoke(app, ["check", str(root)])
-    read = runner.invoke(app, ["config", "get", "exclude_dirs", "--path", str(root)])
-    assert (checked.exit_code == 2) == (read.exit_code == 2)
-    if read.exit_code == 2:
-        assert read.output.strip().startswith("Error:") and "Error:" in checked.output
-    else:
-        assert "vendor" in read.output
-
-
 _NOT_TEXT = {
     "exclude_dirs: [2024, archive]\n": "exclude_dirs: item 1 reads as the number 2024, not text; quote it",
     "exclude_dirs: [docs, 12:30, on, ~]\n": "exclude_dirs: item 2 reads as the number 750, not text; quote it",

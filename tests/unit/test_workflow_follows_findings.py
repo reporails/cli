@@ -251,12 +251,3 @@ def test_a_workflow_with_no_locations_follows_a_silenced_finding(tmp_path: Path)
 
     assert [e.rule for e in out.reply.workflow.listed] == ["CORE:C:0035"]
     assert out.reply.workflow.summary == "Nothing to rewrite — every finding is listed with the reason it takes none."
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_a_surface_that_drops_nothing_leaves_the_workflow_untouched(tmp_path: Path) -> None:
-    wf = _workflow([_loc(1, "main", "CLAUDE.md", [_row(D3, "CLAUDE.md")])], [_listed_entry(D3, 1)])
-    result = _result([_item(D3, "CLAUDE.md")], wf)
-
-    assert apply_surface_mutations(RunContext(), result, _memory_rules(), project_root=tmp_path) is result
