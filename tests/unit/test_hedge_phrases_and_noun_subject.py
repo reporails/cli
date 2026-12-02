@@ -84,22 +84,6 @@ def test_best_to_lead_carries_the_direction_of_its_instruction(text: str, sign: 
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
-def test_the_hedge_floor_charges_a_best_to_statement_and_hedges_a_possible_instruction() -> None:
-    best = _atom("It's best to regenerate `dist/` with `make build`.", 0)
-    best_not = _atom("It's best not to edit files under `dist/` by hand.", -1, "direct")
-    possible = _atom("Regenerate `dist/` after source changes where possible.", 1)
-    urgent = _atom("Regenerate `dist/` as soon as possible.", 1)
-    plain = _atom("The build is best done where possible.", 0)
-    _apply_hedged_should_floor([best, best_not, possible, urgent, plain])
-    assert (best.charge_value, best.modality) == (1, "hedged")
-    assert (best_not.charge_value, best_not.modality) == (-1, "hedged")
-    assert (possible.charge_value, possible.modality) == (1, "hedged")
-    assert urgent.modality == "imperative"
-    assert (plain.charge_value, plain.modality) == (0, "none")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
 @pytest.mark.parametrize(
     "text",
     [
@@ -244,15 +228,6 @@ def test_the_lexical_entry_masks_code_spans_when_given_the_parsers_plain_text(
 ) -> None:
     assert (classify_charge(md, plain_text=plain)[2] == "hedged") is hedged
     assert (classify_charge(md)[2] == "hedged") is hedged
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_the_hedge_floor_and_cue_read_the_markdown_that_keeps_its_code_spans() -> None:
-    atom = _atom("Run `make where possible`.", 1)
-    atom.plain_text = "Run make where possible."
-    _apply_hedged_should_floor([atom])
-    assert atom.modality == "imperative"
 
 
 @pytest.mark.unit

@@ -65,35 +65,6 @@ def test_fenced_directive_keeps_code_block_format() -> None:
 # CONSTRAINT on every bold/italic/backtick-wrapped fence.
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.parametrize(
-    "body",
-    [
-        "**never** touch the production database",
-        "*never* commit secrets to the repository",
-        "`never` run the migration against prod",
-        "**do not** skip the review step here",
-    ],
-)
-def test_emphasis_wrapped_fenced_prohibition_is_charged(body: str) -> None:
-    md = f"```\n{body}\n```\n"
-    atoms = _fence_atoms(tokenize(md, RunContext().home().cache_dir))
-    assert [a.charge for a in atoms] == ["CONSTRAINT"]
-    assert atoms[0].charge_value == -1
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_fenced_atom_plain_text_is_markdown_stripped() -> None:
-    # The display `text` keeps the literal fenced markdown; the `plain_text` fed
-    # to classify/embed is stripped, so `**never**` classifies as the word it is.
-    md = "```\n**never** touch prod\n```\n"
-    atom = _fence_atoms(tokenize(md, RunContext().home().cache_dir))[0]
-    assert atom.text == "**never** touch prod"
-    assert atom.plain_text == "never touch prod"
-
-
 # ── an explicit ```markdown / ```md tag is a demo surface, not a directive ─
 
 

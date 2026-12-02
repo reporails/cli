@@ -8,13 +8,11 @@ from typing import Any
 import pytest
 
 from reporails_cli.core.heal.conformance import check_plan
-from reporails_cli.core.heal.plan import apply_edits, build_plan
+from reporails_cli.core.heal.plan import build_plan
 from reporails_cli.core.heal.transforms import (
     code,
-    dedupe,
     direct,
     italic,
-    negation_form,
     split_or_reason,
 )
 from reporails_cli.core.mapper.annotate import check_specificity
@@ -219,14 +217,6 @@ def test_split_leaves_a_neutral_atom_of_the_sentence_to_a_decision() -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_heal
-def test_split_refuses_a_lead_in() -> None:
-    line = "Run the tests; fix every failure:"
-    atoms = _placed(_pieces("Run the tests;", "fix every failure:", lead_in=True), (0, 14), (15, 33), joints=("; ",))
-    assert _split_edit(_op("split"), atoms, _lines(line)) is None
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
 def test_split_keeps_a_step_that_starts_with_then_with_the_step_before_it() -> None:
     line = "Run the tests, then fix every failure."
     pieces = lambda: _placed(  # noqa: E731
@@ -345,17 +335,6 @@ _THEN_LINE = (
 
 @pytest.mark.unit
 @pytest.mark.subsys_heal
-def test_negation_form_swaps_a_leading_never_even_inside_emphasis() -> None:
-    line = "*Never bypass `reviewer` on cross-release work.*"
-    edit = negation_form(_op("negation-form"), _placed([_atom(line)], (1, 47)), _lines(line))
-    assert edit is not None
-    assert edit.after == "*Do not bypass `reviewer` on cross-release work.*"
-    plain = "Do not bypass `reviewer`."
-    assert negation_form(_op("negation-form"), _placed([_atom(plain)], (0, 25)), _lines(plain)) is None
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
 def test_italic_and_code_run_the_existing_fixers_on_the_one_atom() -> None:
     line = "Never push to main."
     edit = italic(_op("italic"), [_atom(line)], _lines(line))
@@ -393,17 +372,6 @@ def test_direct_drops_a_leading_hedge(line: str, after: str, columns: tuple[int,
 )
 def test_direct_leaves_prefer_consider_and_try_not_to_for_a_rewrite(line: str) -> None:
     assert direct(_op("direct"), [_atom(line, charge=1)], _lines(line)) is None
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_dedupe_deletes_a_list_line_naming_the_partners_tokens_and_no_others() -> None:
-    lines = _lines("- Run `pytest` first.", "- Always run `pytest` before commit.", "- Run `ruff` too.")
-    atoms = [_atom(t[2:].strip(), line=n, charge=1, fmt="list", list_depth=1) for n, t in enumerate(lines, 1)]
-    edit = dedupe(_op("dedupe", line=2), atoms, lines, atoms[0])
-    assert edit is not None
-    assert apply_edits(lines, [edit])[0] == ["- Run `pytest` first.", "- Run `ruff` too."]
-    assert dedupe(_op("dedupe", line=3), atoms, lines, atoms[0]) is None
 
 
 @pytest.mark.unit

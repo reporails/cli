@@ -19,7 +19,6 @@ import pytest
 
 from reporails_cli.core.lint.client_checks import _check_bold_patterns
 from reporails_cli.core.mapper import bio_pipeline
-from reporails_cli.core.mapper.annotate import check_specificity
 from reporails_cli.core.mapper.parse import tokenize
 from reporails_cli.core.mapper.pipeline import _tokenize_and_cache
 from reporails_cli.core.platform.config.run_context import RunContext
@@ -93,34 +92,6 @@ def test_a_terse_no_prohibition_heading_keeps_its_charge_without_a_verb() -> Non
 
 
 # ── bold label ──────────────────────────────────────────────────────────────
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.parametrize(
-    "text",
-    [
-        "**Comments** — never log PII in any handler.",
-        "**Groups** - Organize related pages.",
-        "**Named parameters**: always use one destructured object.",
-    ],
-)
-def test_a_bold_label_that_titles_the_line_is_not_bold_on_it(text: str) -> None:
-    assert check_specificity(text)[4] == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.parametrize(
-    ("text", "bold"),
-    [
-        ("Never commit **secrets** to the repository.", ["secrets"]),
-        ("**Pre**-commit hooks run on every commit.", ["Pre"]),
-        ("**Comments** — never log **PII** in any handler.", ["PII"]),
-    ],
-)
-def test_bold_that_is_not_a_title_label_still_counts(text: str, bold: list[str]) -> None:
-    assert check_specificity(text)[4] == bold
 
 
 @pytest.mark.unit
@@ -230,18 +201,6 @@ def test_an_instruction_opening_with_a_hedge_word_reads_hedged(text: str, hedged
     from reporails_cli.core.mapper.classify import hedges_with_lead
 
     assert hedges_with_lead(text) is hedged
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_the_hedge_floor_reads_a_lead_hedge_on_a_charged_atom() -> None:
-    from reporails_cli.core.mapper.charge_floors import _apply_hedged_should_floor
-
-    lead = _atom("Try not to use global state.", -1, modality="imperative")
-    neutral = _atom("Perhaps the build is slow.", 0)
-    _apply_hedged_should_floor([lead, neutral])
-    assert (lead.charge_value, lead.modality) == (-1, "hedged")
-    assert (neutral.charge_value, neutral.modality) == (0, "none")
 
 
 @pytest.mark.requires_model

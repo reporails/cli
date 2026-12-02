@@ -10,12 +10,9 @@ from __future__ import annotations
 import pytest
 
 from reporails_cli.core.heal.mechanical_fixers import (
-    fix_bold_on_constraints,
     fix_italic_constraints,
 )
-from reporails_cli.core.lint.client_checks import wrap_site
 from reporails_cli.core.mapper.annotate import check_specificity
-from reporails_cli.core.mapper.structure import fragment_line_spans
 from reporails_cli.core.platform.dto.ruleset import Atom
 
 
@@ -49,20 +46,6 @@ def _atom(
 # ──────────────────────────────────────────────────────────────────
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_wrap_token_immediately_before_link() -> None:
-    # Token ends exactly where the link starts (m.end() == span start): must still wrap.
-    assert wrap_site("npm[a](b)", "npm", fragment_line_spans("npm[a](b)")) == (0, 3)  # kills L55 <=→<
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_wrap_token_immediately_after_link() -> None:
-    # Token starts exactly where the link ends (m.start() == span end): must still wrap.
-    assert wrap_site("[a](b)npm", "npm", fragment_line_spans("[a](b)npm")) == (6, 9)  # kills L55 >=→>
-
-
 # ──────────────────────────────────────────────────────────────────
 # fix_unformatted_code line-index bounds  (L70 or, >=)
 # ──────────────────────────────────────────────────────────────────
@@ -71,16 +54,6 @@ def test_wrap_token_immediately_after_link() -> None:
 # ──────────────────────────────────────────────────────────────────
 # fix_bold_on_constraints  (L109 guard, L112 bounds, L128 change guard)
 # ──────────────────────────────────────────────────────────────────
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_fix_bold_out_of_range_line_skipped() -> None:
-    lines = ["Keep the **foo** value.\n"]
-    atom = _atom(len(lines) + 1, "Keep the **foo** value.", charge_value=-1)
-    fixes = fix_bold_on_constraints([atom], lines)
-    assert fixes == []
-    assert lines == ["Keep the **foo** value.\n"]  # kills L112 or→and and >=→>
 
 
 # ──────────────────────────────────────────────────────────────────

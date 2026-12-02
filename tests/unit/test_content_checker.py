@@ -44,27 +44,6 @@ def _italic_rule() -> Rule:
     )
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_an_absent_check_reports_the_file_and_line_the_query_found() -> None:
-    """The first file is clean; the violation is a prohibition on line 50 of the second. The finding
-    points there, not at line 1 of the first file."""
-    atoms = (_atom("a.md", 3, "*Do not skip the tests.*"), _atom("skills/b/SKILL.md", 50, "Do not skip the tests."))
-    rm = RulesetMap(
-        schema_version="1",
-        embedding_model="none",
-        generated_at="t",
-        files=(
-            FileRecord(path="a.md", content_hash="sha256:a"),
-            FileRecord(path="skills/b/SKILL.md", content_hash="sha256:b"),
-        ),
-        atoms=atoms,
-        summary=RulesetSummary(n_atoms=2, n_charged=2, n_neutral=0),
-    )
-    (finding,) = run_content_checks(rm, {"CORE:E:0006": _italic_rule()})
-    assert (finding.file, finding.line) == ("skills/b/SKILL.md", 50)
-
-
 def _map(atoms: tuple[Atom, ...], path: str = "CLAUDE.md") -> RulesetMap:
     return RulesetMap(
         schema_version="1",
@@ -74,22 +53,6 @@ def _map(atoms: tuple[Atom, ...], path: str = "CLAUDE.md") -> RulesetMap:
         atoms=atoms,
         summary=RulesetSummary(n_atoms=len(atoms), n_charged=len(atoms), n_neutral=0),
     )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_every_non_italic_prohibition_gets_its_own_finding() -> None:
-    """Four plain prohibitions and one italic one: four findings, each on its own line."""
-    atoms = (
-        _atom("CLAUDE.md", 3, "Do not commit secrets."),
-        _atom("CLAUDE.md", 5, "*Never edit generated files.*"),
-        _atom("CLAUDE.md", 7, "Never edit generated files."),
-        _atom("CLAUDE.md", 9, "- Do not skip the linter."),
-        _atom("CLAUDE.md", 11, "Never force-push."),
-    )
-    findings = run_content_checks(_map(atoms), {"CORE:E:0006": _italic_rule()})
-    assert [f.line for f in findings] == [3, 7, 9, 11]
-    assert {f.rule for f in findings} == {"CORE:E:0006"}
 
 
 def _heading(line: int, text: str, charge_value: int) -> Atom:

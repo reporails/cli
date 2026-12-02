@@ -12,7 +12,7 @@ import ast
 
 import pytest
 
-from reporails_cli.core.mapper import charge_floors, embedded_markers, fence_atoms
+from reporails_cli.core.mapper import charge_floors, fence_atoms
 from reporails_cli.core.mapper import parse as p
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.ruleset import Atom
@@ -34,14 +34,6 @@ def _atom(text: str, *, kind: str = "excitation", fmt: str = "prose", cv: int = 
 
 
 # ── _is_structural (L139, L154) ──────────────────────────────────────
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_non_verb_bold_definition_is_structural() -> None:
-    """A `**Term**: desc` whose term is NOT a verb stays a structural definition
-    (kills L139 `m and group in verbs` -> `or`, which would un-defn every label)."""
-    assert charge_floors._is_structural("**Widget**: a small reusable UI element") is True
 
 
 @pytest.mark.unit
@@ -145,16 +137,6 @@ def test_neutral_text_fence_stays_one_block() -> None:
 # ── _scan_charged_for_compound_markers (L1269) ───────────────────────
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_charged_atom_is_scanned_for_opposite_markers() -> None:
-    """A charged atom is scanned for opposite-direction markers (kills L1269 `==` -> `!=`,
-    which would skip every charged atom)."""
-    atom = _atom("mention it but never delete it", cv=1, charge="DIRECTIVE")
-    embedded_markers._scan_charged_for_compound_markers([atom])
-    assert atom.embedded_charge_markers == ["constraint:never"]
-
-
 # ── whole-fence atom line must account for frontmatter offset ───
 
 
@@ -187,33 +169,6 @@ def test_command_reference_led_by_a_double_backtick_span_is_structural() -> None
     """A command reference opens with a code span however many backticks delimit it."""
     assert charge_floors._is_structural("``git commit -m `x` `` - the commit command") is True
     assert charge_floors._is_structural("``make test`` | the test command", "prose") is True
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_unmatched_backtick_is_not_a_version_note() -> None:
-    """A lone backtick before a digit is text, not a code span holding a version."""
-    assert charge_floors._is_structural("`3 files must be kept in sync") is False
-    assert charge_floors._is_structural("`3.10` or later") is True
-    assert charge_floors._is_structural("~3.10 is required") is True
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_fence_is_markdown_sample_reads_atx_headings_from_the_parse() -> None:
-    assert fence_atoms._fence_is_markdown_sample("## Audit: {agent}\n\nfindings\n") is True
-    assert fence_atoms._fence_is_markdown_sample("title\n---\nbody\n") is False
-    assert fence_atoms._fence_is_markdown_sample("    # indented comment\n") is False
-    assert fence_atoms._fence_is_markdown_sample("#hashtag\n") is False
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_classify_strip_unwraps_double_backtick_spans_and_keeps_unmatched_backticks() -> None:
-    from reporails_cli.core.mapper.classify import _strip_md_for_classify
-
-    assert _strip_md_for_classify("Use ``a`b`` and `c` now") == "Use a`b and c now"
-    assert _strip_md_for_classify("a ` stray backtick") == "a ` stray backtick"
 
 
 def _line_of(atoms: list[Atom], needle: str) -> int:

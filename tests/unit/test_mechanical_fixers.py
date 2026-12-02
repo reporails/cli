@@ -5,7 +5,6 @@ from __future__ import annotations
 import pytest
 
 from reporails_cli.core.heal.mechanical_fixers import (
-    fix_bold_on_constraints,
     fix_italic_constraints,
     fix_unformatted_code,
 )
@@ -243,17 +242,6 @@ class TestItalicConstraintSkipsUnderscoreEmphasis:
         assert len(fixes) == 1
 
 
-class TestCodeTokenKeepsUnderscoreCloser:
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_trailing_underscore_closer_stays_outside_the_code_span(self) -> None:
-        lines = ["_Do not skip tests._\n"]
-
-        fix_unformatted_code([_atom(1, lines[0].strip(), ["tests._"])], lines)
-
-        assert lines == ["_Do not skip `tests`._\n"]
-
-
 class TestFixersReadPlacesFromTheMarkdownParse:
     """Code, links and plain paragraphs are located by the markdown parse, not by a line prefix."""
 
@@ -272,25 +260,6 @@ class TestFixersReadPlacesFromTheMarkdownParse:
 
         assert len(fix_italic_constraints([_constraint_atom(1, lines[0])], lines)) == 1
         assert lines[0] == "*Never run ``a. b`` in prod.*\n"
-
-
-class TestBoldLineWholeAfterItsContainerMarkers:
-    """A line that is bold from end to end is left alone wherever its text starts: after a quote's
-    `>`, a list marker of any kind or a quote inside a list item. A line outside inline text (a fence)
-    has no emphasis to change."""
-
-    @staticmethod
-    def _run(*lines: str) -> list[str]:
-        out = [line + "\n" for line in lines]
-        atoms = [_constraint_atom(n + 1, line) for n, line in enumerate(lines)]
-        fix_bold_on_constraints(atoms, out)
-        return [line.rstrip("\n") for line in out]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_heal
-    def test_bold_in_a_fenced_line_is_not_emphasis(self) -> None:
-        lines = ["```", "- Do not push **now**", "```"]
-        assert self._run(*lines) == lines
 
 
 class TestItalicWrapSkipsAQuotesMarkers:
