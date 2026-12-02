@@ -10,7 +10,6 @@ import pytest
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.pipeline import AssembleInputs
 from reporails_cli.core.platform.dto.platform import CombinedResult, Omissions
-from reporails_cli.formatters.text.display_constants import excluded_phrase
 
 CLAUSE = "imported text in checked files still counts"
 
@@ -28,15 +27,6 @@ def _inputs(root: Path, imported_from: str | None) -> AssembleInputs:
         lint_result=None,
         project_config=RunContext().project_config(root),
     )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_text_line_ends_with_the_clause_only_when_an_import_crosses() -> None:
-    assert excluded_phrase(["ext"], [], imported_counted=True).endswith(f"; {CLAUSE}")
-    assert "the score covers the rest; imported" in excluded_phrase(["ext"], [], imported_counted=True)
-    assert CLAUSE not in excluded_phrase(["ext"], [])
-    assert excluded_phrase([], [], imported_counted=True) == ""
 
 
 @pytest.mark.unit

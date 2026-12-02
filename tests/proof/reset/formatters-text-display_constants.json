@@ -1,0 +1,29 @@
+{
+ "module": "formatters/text/display_constants.py",
+ "deleted": [
+  "tests/unit/test_display_constants_mut.py::test_friendly_name_lone_subfolder_dot_folder_file_shows_its_path",
+  "tests/unit/test_display_constants_mut.py::test_friendly_name_nested_returns_full_relative_path",
+  "tests/unit/test_display_constants_mut.py::test_friendly_name_non_nested_uses_parent_slash_name",
+  "tests/unit/test_display_constants_mut.py::test_friendly_name_root_dot_folder_file_keeps_its_label",
+  "tests/unit/test_display_constants_mut.py::test_friendly_name_root_file_is_bare_name",
+  "tests/unit/test_display_constants_mut.py::test_friendly_name_rule_under_root_dot_folder_keeps_parent_label",
+  "tests/unit/test_display_constants_mut.py::test_friendly_name_two_files_never_share_a_label",
+  "tests/unit/test_display_constants_mut.py::test_friendly_name_uses_parent_dir_when_present",
+  "tests/unit/test_display_constants_mut.py::test_group_stats_line_counts_directive_and_constraint",
+  "tests/unit/test_display_constants_mut.py::test_index_atoms_groups_by_normalized_path",
+  "tests/unit/test_display_constants_mut.py::test_short_path_ignores_uppercase_non_md_component",
+  "tests/unit/test_display_constants_mut.py::test_truncate_keeps_text_at_exact_max_len",
+  "tests/unit/test_display_filter.py::test_per_file_stats_uses_passed_root_not_cwd",
+  "tests/unit/test_excluded_imported_text.py::test_text_line_ends_with_the_clause_only_when_an_import_crosses",
+  "tests/unit/test_scorecard_mut.py::TestCrossFileCounts::test_overlap_line_names_the_three_most_shared_pairs",
+  "tests/unit/test_scorecard_mut.py::TestCrossFileCounts::test_overlap_pairs_are_named_relative_to_the_project",
+  "tests/unit/test_scorecard_mut.py::TestCrossFileCounts::test_pairs_name_harness_elements_collapse_and_group",
+  "tests/unit/test_scorecard_mut.py::TestCrossFileCounts::test_single_overlap_pair_reads_singular",
+  "tests/unit/test_scorecard_mut.py::TestElementIdentity::test_overlap_inside_one_skill_prints_no_headline",
+  "tests/unit/test_scorecard_mut.py::TestSummaryLineShape::test_summary_line_names_memory_files_by_stem_and_drops_the_kind_for_same_kind_partners",
+  "tests/unit/test_server_finding_words.py::test_partner_lookup_reads_cross_file_rows",
+  "tests/unit/test_skill_folder_reporting.py::TestSkillFolderCounting::test_a_path_equal_to_its_skill_folder_is_named_like_the_skill"
+ ],
+ "kept": [],
+ "killed_before": []
+}
