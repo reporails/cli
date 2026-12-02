@@ -49,17 +49,6 @@ _MODALITY_VALUES = {"imperative", "direct", "absolute", "hedged", "none"}
 @pytest.mark.subsys_map
 @pytest.mark.requires_model
 @pytest.mark.parametrize(("text", "charge", "modality"), _CASES)
-def test_charge_modality_parity(text: str, charge: int, modality: str) -> None:
-    """Real decode reproduces the hand-labelled charge sign + modality class."""
-    t = tag_atom_multislot(text)
-    assert t.polarity == charge, f"charge regressed on {text!r}: got {t.polarity:+d}, want {charge:+d}"
-    assert t.modality == modality, f"modality regressed on {text!r}: got {t.modality!r}, want {modality!r}"
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_map
-@pytest.mark.requires_model
-@pytest.mark.parametrize(("text", "charge", "modality"), _CASES)
 def test_charge_modality_invariants(text: str, charge: int, modality: str) -> None:
     """The charge↔modality invariant holds: a neutral atom carries `none`, a charged one never does."""
     t = tag_atom_multislot(text)

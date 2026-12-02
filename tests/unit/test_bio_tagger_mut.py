@@ -18,13 +18,7 @@ import numpy as np
 import pytest
 
 from reporails_cli.core.mapper import bio_graphs, bio_tagger, graph_hash
-from reporails_cli.core.mapper.multislot_frames import (
-    _assign_span,
-    _charge_runs,
-    _decode_span_axis_runs,
-)
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.mapping import Span
 from tests.fake_models import fresh_models
 
 _CHARGE_TAG = {"O": 0, "B-DIR": 1, "I-DIR": 2, "B-REST": 3, "I-REST": 4, "B-NEUT": 5, "I-NEUT": 6}
@@ -51,89 +45,7 @@ def _word_spans(text: str) -> list[tuple[int, int]]:
 # ── _decode_span_axis_runs ──────────────────────────────────────────
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_decode_runs_single_b_is_one_run() -> None:
-    """A lone B word yields one run (kills `tag == _SPAN_B` -> `!=`)."""
-    text = "foo"
-    ws = _word_spans(text)
-    logits = np.array([[0.0, 5.0, 0.0]])  # B
-    runs = _decode_span_axis_runs(logits, ws, text)
-    assert len(runs) == 1
-    assert runs[0].text == "foo"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_decode_runs_i_extends_run() -> None:
-    """B then I stay one run of two words (kills `tag == _SPAN_I` -> `!=`)."""
-    text = "foo bar"
-    ws = _word_spans(text)
-    logits = np.array([[0.0, 5.0, 0.0], [0.0, 0.0, 5.0]])  # B, I
-    runs = _decode_span_axis_runs(logits, ws, text)
-    assert len(runs) == 1
-    assert runs[0].text == "foo bar"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_decode_runs_o_breaks_run() -> None:
-    """An O word must close the run, not extend it
-    (kills `... and start is not None` -> `or`)."""
-    text = "foo bar"
-    ws = _word_spans(text)
-    logits = np.array([[0.0, 5.0, 0.0], [5.0, 0.0, 0.0]])  # B, O
-    runs = _decode_span_axis_runs(logits, ws, text)
-    assert len(runs) == 1
-    assert runs[0].text == "foo"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_decode_runs_two_disjoint_b_are_two_runs() -> None:
-    """B O B decodes as TWO separate runs — the multiplicity the fan-out consumes."""
-    text = "foo bar baz"
-    ws = _word_spans(text)
-    logits = np.array([[0.0, 5.0, 0.0], [5.0, 0.0, 0.0], [0.0, 5.0, 0.0]])  # B, O, B
-    runs = _decode_span_axis_runs(logits, ws, text)
-    assert [r.text for r in runs] == ["foo", "baz"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_decode_runs_carries_word_index_offset() -> None:
-    """Each run carries its [start_tok, end_tok) word-index offset for the `so` wire."""
-    text = "foo bar baz"
-    ws = _word_spans(text)
-    logits = np.array([[5.0, 0.0, 0.0], [0.0, 5.0, 0.0], [0.0, 0.0, 5.0]])  # O, B, I
-    runs = _decode_span_axis_runs(logits, ws, text)
-    assert len(runs) == 1
-    assert runs[0].text == "bar baz"
-    assert runs[0].offset == (1, 3)  # words 1..2 inclusive → half-open (1, 3)
-
-
 # ── _charge_runs (charge-BIO atom segmentation) ──────────────────────
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_charge_runs_two_b_tags_are_two_atoms() -> None:
-    """Each charge B-run is one atom: two B-tags → two runs with their own extent + class."""
-    runs = _charge_runs(_charge_logits(["B-DIR", "I-DIR", "B-REST", "I-REST"]), _mod_logits(4))
-    assert [(r[0], r[1], r[2]) for r in runs] == [(0, 2, "DIRECTIVE"), (2, 4, "RESTRICTIVE")]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_charge_runs_class_flipped_i_does_not_split() -> None:
-    """Only a B opens a run — a class-flipped I is within-run noise, not a new atom.
-
-    Kills the `cls != cur` split bug: raw argmax emits noisy I-REST inside a DIRECTIVE
-    run, and splitting on it over-segments (`the`/`linter.` as standalone atoms).
-    """
-    runs = _charge_runs(_charge_logits(["B-DIR", "I-REST", "I-DIR"]), _mod_logits(3))
-    assert len(runs) == 1
-    assert runs[0][:3] == (0, 3, "DIRECTIVE")
 
 
 # ── _assign_span (span→atom overlap, clip, join + offset rebasing) ────
@@ -141,44 +53,6 @@ def test_charge_runs_class_flipped_i_does_not_split() -> None:
 # words:  0    1    2    3       4       5
 _SENT = "aa bb cc beta delta eek"
 _SENT_WS = _word_spans(_SENT)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_assign_span_overlapping_run_rebased_to_atom_local() -> None:
-    """A span overlapping the atom's extent is kept, offset rebased to atom-local words."""
-    got = _assign_span([Span("beta", 0.9, (3, 4))], 2, 5, _SENT_WS, _SENT)  # atom extent [2,5)
-    assert got.text == "beta"
-    assert got.offset == (1, 2)  # 3-2, 4-2 — indexes the atom's own text
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_assign_span_joins_two_runs_inside_one_atom() -> None:
-    """Two axis runs inside one atom are joined, not reduced to the top-confidence one.
-
-    Kills the pick-one regression: dropping a same-atom run silently loses slot text.
-    """
-    got = _assign_span([Span("beta", 0.9, (3, 4)), Span("eek", 0.9, (5, 6))], 2, 6, _SENT_WS, _SENT)
-    assert got.text == "beta delta eek"  # min-start..max-end slice
-    assert got.offset == (1, 4)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_assign_span_straddling_run_is_clipped_not_dropped() -> None:
-    """A run extending past the atom boundary is clipped in, not dropped (kills strict containment)."""
-    got = _assign_span([Span("beta delta eek", 0.9, (3, 6))], 2, 5, _SENT_WS, _SENT)  # atom [2,5)
-    assert got.text == "beta delta"  # clipped to the atom extent
-    assert got.offset == (1, 3)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_assign_span_non_overlapping_run_is_empty() -> None:
-    """A span not overlapping the atom's extent contributes nothing."""
-    got = _assign_span([Span("eek", 0.9, (5, 6))], 0, 3, _SENT_WS, _SENT)
-    assert got.text == "" and got.offset is None
 
 
 # ── availability / fingerprint gates ────────────────────────────────

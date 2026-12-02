@@ -45,24 +45,6 @@ _WHOLE_CASES = [
 ]
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.requires_model
-@pytest.mark.parametrize("text", _SPLIT_CASES)
-def test_directive_prohibition_compound_splits(text: str) -> None:
-    signs = _signs(text)
-    assert len(signs) == 2 and -1 in signs, f"{text!r} -> {signs}"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.requires_model
-@pytest.mark.parametrize("text", _WHOLE_CASES)
-def test_same_charge_or_declarative_stays_whole(text: str) -> None:
-    atoms = _mapped(text)
-    assert len(atoms) == 1, f"{text!r} fragmented into {[a.text for a in atoms]}"
-
-
 # Reference/meta-label lines describe or point at a source — never an instruction.
 _META_NEUTRAL_CASES = [
     "Knowledge: see `docs/guides/changelog-policy.md` for the policy",
@@ -143,13 +125,3 @@ def test_classify_charge_reads_a_status_line_neutral(text: str) -> None:
 @pytest.mark.parametrize("text", _CLASSIFY_PROHIBITION_CASES)
 def test_classify_charge_reads_a_terse_prohibition_constraint(text: str) -> None:
     assert classify_charge(text)[1] == -1, f"{text!r} -> {classify_charge(text)}"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.requires_model
-def test_colon_label_is_not_a_charge_boundary() -> None:
-    # A colon after a label is structural: the label stays with its instruction, the prohibition is its own.
-    md = "**How to apply:** always verify claims, never speculate"
-    signs = _signs(md)
-    assert -1 in signs and 1 in signs

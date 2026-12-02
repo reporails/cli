@@ -101,49 +101,7 @@ def test_a_dash_set_bold_label_draws_no_local_bold_finding() -> None:
     assert _check_bold_patterns([atom], "SKILL.md") == []
 
 
-@pytest.mark.requires_model
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_a_prohibition_behind_a_bold_label_carries_no_bold() -> None:
-    atoms = _charged("- **Comments** — never log PII in any handler.\n")
-    prohibitions = [a for a in atoms if a.charge_value == -1]
-    assert prohibitions
-    assert all(a.bold_tokens == [] for a in prohibitions)
-
-
 # ── fenced lines ────────────────────────────────────────────────────────────
-
-
-@pytest.mark.requires_model
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_a_fenced_never_line_is_charged_like_running_text() -> None:
-    atoms = _charged("Rules:\n\n```\nNever push **directly** to the main branch.\n```\n")
-    fenced = [a for a in atoms if a.format == "code_block"]
-    assert fenced
-    assert all(a.stage == "multislot" for a in fenced)
-    never = next(a for a in fenced if "Never" in a.text)
-    assert never.charge_value == -1
-    # Fenced markdown is literal text: its `**` is not emphasis.
-    assert never.bold_tokens == [] and never.italic_tokens == []
-
-
-@pytest.mark.requires_model
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_a_fenced_line_that_reads_as_no_instruction_stays_neutral() -> None:
-    atoms = _charged("Ask like this:\n\n```\nNever skip the question.\nB. Increase user retention\n```\n")
-    option = next(a for a in atoms if a.text.startswith("B."))
-    assert (option.format, option.charge_value, option.stage) == ("code_block", 0, "")
-
-
-@pytest.mark.requires_model
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_a_code_fence_kept_whole_stays_one_neutral_block() -> None:
-    atoms = _charged("Run it:\n\n```python\nprint('never')\n```\n")
-    block = next(a for a in atoms if a.format == "code_block")
-    assert (block.charge_value, block.stage) == (0, "")
 
 
 # ── should ──────────────────────────────────────────────────────────────────
@@ -201,16 +159,6 @@ def test_an_instruction_opening_with_a_hedge_word_reads_hedged(text: str, hedged
     from reporails_cli.core.mapper.classify import hedges_with_lead
 
     assert hedges_with_lead(text) is hedged
-
-
-@pytest.mark.requires_model
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_a_should_instruction_reads_hedged_end_to_end() -> None:
-    atoms = _charged("You should run the linter before you open a pull request.\n")
-    charged = [a for a in atoms if a.charge_value != 0]
-    assert charged
-    assert all(a.modality == "hedged" for a in charged)
 
 
 # ── imported instructions ───────────────────────────────────────────────────

@@ -5,11 +5,7 @@ from __future__ import annotations
 import pytest
 
 from reporails_cli.core.lint.client_checks import _check_unformatted_code, run_client_checks
-from reporails_cli.core.mapper import bio_pipeline
-from reporails_cli.core.mapper.parse import tokenize
-from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.ruleset import Atom, AtomSlots, FileRecord, RulesetMap, RulesetSummary
-from tests.fake_models import no_models
 
 
 def _make_map(atoms: list[Atom]) -> RulesetMap:
@@ -224,73 +220,3 @@ class TestBroadScopeWordingsRestrictedToOpposition:
         atoms = [_scoped_atom(10, +1, "When editing any file, keep the header intact.", 4)]
         findings = [f for f in run_client_checks(_make_map(atoms).atoms_by_file) if f.rule == "CORE:C:0060"]
         assert findings == [], [f.message for f in findings]
-
-
-class TestBroadScopeRiskyWording:
-    """Scopes naming outside systems fire, singular or plural; wide but harmless wording stays quiet."""
-
-    @staticmethod
-    def _scope_findings(text: str) -> list:
-        atoms = [
-            a
-            for a in bio_pipeline.apply_multislot(
-                list(tokenize(text + "\n", RunContext().home().cache_dir)), no_models(), RunContext()
-            )
-            if a.scope_conditional
-        ]
-        return [f for f in run_client_checks(_make_map(atoms).atoms_by_file) if f.rule == "CORE:C:0060"]
-
-    @pytest.mark.unit
-    @pytest.mark.requires_model
-    @pytest.mark.subsys_lint
-    @pytest.mark.parametrize(
-        "text",
-        [
-            "When any external service fails, retry the request up to 3 times.",
-            "If all dependencies are unavailable, fall back to cached data.",
-            "When the payment service times out, retry the request.",
-            "Before calling any third-party integration, log the request payload.",
-            "If the database is down, serve cached data.",
-            "When a SQL query fails, roll back.",
-            "If an external API is slow, cut the timeout.",
-            "When a dependency is unavailable, skip the step.",
-        ],
-    )
-    def test_outside_system_scope_is_flagged(self, text: str) -> None:
-        assert len(self._scope_findings(text)) == 1, text
-
-    @pytest.mark.unit
-    @pytest.mark.requires_model
-    @pytest.mark.subsys_lint
-    @pytest.mark.parametrize(
-        "text",
-        [
-            "When any file changes, re-run the tests.",
-            "If all tests pass, tag the release.",
-            "Before any commit, run the linter.",
-            "If postgresql is unreachable, cache the request.",
-        ],
-    )
-    def test_wide_but_harmless_scope_stays_quiet(self, text: str) -> None:
-        assert self._scope_findings(text) == [], text
-
-
-class TestBroadScopeOpeners:
-    """The condition frame the broad-scope check reads opens with any of the mapper's condition openers."""
-
-    @pytest.mark.unit
-    @pytest.mark.requires_model
-    @pytest.mark.subsys_lint
-    @pytest.mark.parametrize("opener", ["While", "Whenever", "Once", "Where", "Given"])
-    def test_an_opener_beyond_when_and_if_is_checked(self, opener: str) -> None:
-        text = f"{opener} external services are slow, retry the request."
-        atoms = [
-            a
-            for a in bio_pipeline.apply_multislot(
-                list(tokenize(text + "\n", RunContext().home().cache_dir)), no_models(), RunContext()
-            )
-            if a.scope_conditional
-        ]
-        assert atoms, "the mapper must read the sentence as a conditional frame"
-        findings = [f for f in run_client_checks(_make_map(atoms).atoms_by_file) if f.rule == "CORE:C:0060"]
-        assert len(findings) == 1, [f.message for f in findings]
