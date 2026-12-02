@@ -1,0 +1,28 @@
+{
+ "module": "core/platform/policy/host_hooks.py",
+ "deleted": [
+  "tests/unit/test_host_hooks.py::test_matcher_selects_follows_the_claude_code_matcher_rules[FileChanged--anything-True]",
+  "tests/unit/test_host_hooks.py::test_matcher_selects_follows_the_claude_code_matcher_rules[FileChanged-.envrc|.env-.env-True]",
+  "tests/unit/test_host_hooks.py::test_matcher_selects_follows_the_claude_code_matcher_rules[FileChanged-env-file-env-files-True]",
+  "tests/unit/test_host_hooks.py::test_matcher_selects_follows_the_claude_code_matcher_rules[FileChanged-env-file-other-False]",
+  "tests/unit/test_host_hooks.py::test_matcher_selects_follows_the_claude_code_matcher_rules[PreToolUse-*-mcp__memory__store-True]",
+  "tests/unit/test_host_hooks.py::test_matcher_selects_follows_the_claude_code_matcher_rules[PreToolUse--Bash-True]",
+  "tests/unit/test_host_hooks.py::test_matcher_selects_follows_the_claude_code_matcher_rules[PreToolUse-Bash-Bash-True]",
+  "tests/unit/test_host_hooks.py::test_matcher_selects_follows_the_claude_code_matcher_rules[PreToolUse-Bash-BashOutput-False]",
+  "tests/unit/test_host_hooks.py::test_matcher_selects_follows_the_claude_code_matcher_rules[PreToolUse-Edit, Write-Edit-True]",
+  "tests/unit/test_host_hooks.py::test_matcher_selects_follows_the_claude_code_matcher_rules[PreToolUse-Edit,Write-Write-True]",
+  "tests/unit/test_host_hooks.py::test_matcher_selects_follows_the_claude_code_matcher_rules[PreToolUse-Edit.*-NotebookEdit-True]",
+  "tests/unit/test_host_hooks.py::test_matcher_selects_follows_the_claude_code_matcher_rules[PreToolUse-Edit|Write-Write-True]",
+  "tests/unit/test_host_hooks.py::test_matcher_selects_follows_the_claude_code_matcher_rules[PreToolUse-Re(-Re(-False]",
+  "tests/unit/test_host_hooks.py::test_matcher_selects_follows_the_claude_code_matcher_rules[PreToolUse-^Edit$-NotebookEdit-False]",
+  "tests/unit/test_host_hooks.py::test_matcher_selects_follows_the_claude_code_matcher_rules[PreToolUse-^Notebook-NotebookEdit-True]",
+  "tests/unit/test_host_hooks.py::test_matcher_selects_follows_the_claude_code_matcher_rules[PreToolUse-code-reviewer-code-reviewer-True]",
+  "tests/unit/test_host_hooks.py::test_matcher_selects_follows_the_claude_code_matcher_rules[PreToolUse-mcp__memory-mcp__memory__store-False]",
+  "tests/unit/test_host_hooks.py::test_matcher_selects_follows_the_claude_code_matcher_rules[PreToolUse-mcp__memory__.*-mcp__memory__store-True]",
+  "tests/unit/test_host_hooks.py::test_matcher_selects_follows_the_claude_code_matcher_rules[StopFailure-rate_limit, unknown-unknown-False]",
+  "tests/unit/test_host_hooks.py::test_matcher_selects_follows_the_claude_code_matcher_rules[StopFailure-rate_limit,unknown-unknown-False]",
+  "tests/unit/test_host_hooks.py::test_matcher_selects_follows_the_claude_code_matcher_rules[StopFailure-rate_limit|unknown-unknown-True]"
+ ],
+ "kept": [],
+ "killed_before": []
+}

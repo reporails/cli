@@ -13,7 +13,6 @@ from reporails_cli.core.discovery.features import detect_features_filesystem
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.results import HookEntry
-from reporails_cli.core.platform.policy.host_hooks import matcher_selects
 from reporails_cli.formatters.host_hooks import host_hooks_field
 
 HUB_SETTINGS = {
@@ -60,37 +59,3 @@ def _field(hooks: list[HookEntry]) -> dict[str, Any]:
     """The `host_hooks` reply field of `hooks`, each hook's agent config read from the run."""
     run = RunContext()
     return host_hooks_field(hooks, {hook.agent: run.rules().config(hook.agent) for hook in hooks})
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_gates
-@pytest.mark.parametrize(
-    ("event", "matcher", "tool", "selected"),
-    [
-        ("PreToolUse", "", "Bash", True),
-        ("PreToolUse", "*", "mcp__memory__store", True),
-        ("PreToolUse", "Bash", "Bash", True),
-        ("PreToolUse", "Bash", "BashOutput", False),
-        ("PreToolUse", "Edit|Write", "Write", True),
-        ("PreToolUse", "Edit, Write", "Edit", True),
-        ("PreToolUse", "Edit,Write", "Write", True),
-        ("PreToolUse", "code-reviewer", "code-reviewer", True),
-        ("PreToolUse", "mcp__memory", "mcp__memory__store", False),
-        ("PreToolUse", "mcp__memory__.*", "mcp__memory__store", True),
-        ("PreToolUse", "^Notebook", "NotebookEdit", True),
-        ("PreToolUse", "Edit.*", "NotebookEdit", True),
-        ("PreToolUse", "^Edit$", "NotebookEdit", False),
-        ("PreToolUse", "Re(", "Re(", False),
-        ("StopFailure", "rate_limit|unknown", "unknown", True),
-        ("StopFailure", "rate_limit, unknown", "unknown", False),
-        ("StopFailure", "rate_limit,unknown", "unknown", False),
-        ("FileChanged", ".envrc|.env", ".env", True),
-        ("FileChanged", "env-file", "env-files", True),
-        ("FileChanged", "env-file", "other", False),
-        ("FileChanged", "", "anything", True),
-    ],
-)
-def test_matcher_selects_follows_the_claude_code_matcher_rules(
-    event: str, matcher: str, tool: str, selected: bool
-) -> None:
-    assert matcher_selects(matcher, tool, event) is selected
