@@ -1,0 +1,12 @@
+{
+ "module": "interfaces/cli/commands.py",
+ "deleted": [
+  "tests/unit/test_npm_install_method.py::test_update_stops_when_uv_cannot_run",
+  "tests/unit/test_update_restart_line.py::test_a_current_engine_ends_without_the_restart_line",
+  "tests/unit/test_update_restart_line.py::test_a_current_engine_prints_no_restart_line",
+  "tests/unit/test_update_restart_line.py::test_a_newer_engine_installed_prints_the_restart_line",
+  "tests/unit/test_update_restart_line.py::test_the_restart_line_is_the_last_line_after_the_plugin_refresh"
+ ],
+ "kept": [],
+ "killed_before": []
+}
