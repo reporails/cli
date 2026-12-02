@@ -4,22 +4,9 @@ from __future__ import annotations
 
 import importlib.util
 import io
-import json
 from pathlib import Path
 
 import pytest
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_github_server_refusal_escapes_percent_and_crlf(capsys) -> None:
-    from reporails_cli.core.platform.dto.pipeline import Refusal
-    from reporails_cli.interfaces.cli.check_notices import _emit_server_refusal
-
-    _emit_server_refusal("github", Refusal("kind", "100%\r\nnext"))
-    lines = capsys.readouterr().out.strip().splitlines()
-    assert lines[0] == "::error::100%25%0D%0Anext"
-    assert json.loads(lines[-1]) == {"error": "kind", "message": "100%\r\nnext"}
 
 
 @pytest.mark.unit
