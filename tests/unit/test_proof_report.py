@@ -15,8 +15,11 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
+import signal
 import subprocess
 import sys
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -678,3 +681,99 @@ def test_resume_reruns_a_skipped_module_and_keeps_a_probed_one(tmp_path: Path, m
     argv = ["run", "--modules", "calc.py,mixed.py", "--tiers", "unit", "--test-map", "map.json", "--out", "r.json"]
     assert proof_report.main([*argv, "--resume"]) == 0
     assert probed == ["mixed.py"]
+
+
+# --- the test processes a proof run starts do not outlive it ------------------------------------
+
+_LINUX = sys.platform.startswith("linux")
+# the command (`sh`) starts a grandchild `sleep 60`, writes both pids, then becomes a `sleep 60` itself
+_TREE = 'sleep 60 & echo "$$ $!" > "$PIDS"; exec sleep 60'
+
+
+def _running(pid: int) -> bool:
+    """True while `pid` exists and is not a zombie (a killed orphan waits a moment for its reaper)."""
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text()
+    except (FileNotFoundError, ProcessLookupError):
+        return False
+    return stat.rsplit(")", 1)[1].split()[0] != "Z"
+
+
+def _pids(path: Path, within: float) -> list[int]:
+    deadline = time.monotonic() + within
+    while time.monotonic() < deadline:
+        text = path.read_text() if path.exists() else ""
+        if len(text.split()) == 2:
+            return [int(p) for p in text.split()]
+        time.sleep(0.05)
+    raise AssertionError(f"the command never wrote its pids to {path}")
+
+
+def _still_running_after(pids: list[int], seconds: float) -> list[int]:
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline and any(_running(p) for p in pids):
+        time.sleep(0.05)
+    return [p for p in pids if _running(p)]
+
+
+def _reap(pids: list[int]) -> None:
+    """Stop the processes this test started, should the code under test have left them running."""
+    for pid in pids:
+        if _running(pid):
+            os.kill(pid, signal.SIGKILL)
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+@pytest.mark.skipif(not _LINUX, reason="reads process state from /proc")
+def test_a_hung_test_run_is_a_hang_and_its_whole_process_tree_is_stopped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pids_file = tmp_path / "pids"
+    monkeypatch.setenv("PIDS", str(pids_file))
+    monkeypatch.setattr(proof_report.probe, "_pytest_cmd", lambda: ["sh", "-c", _TREE, "sh"])
+    pids: list[int] = []
+    try:
+        result = proof_report.run_pytest(["tests/unit/test_x.py::test_y"], timeout=1, test_timeout=0)
+        pids = _pids(pids_file, within=1)
+        assert result["verdict"] == "hang"
+        assert _still_running_after(pids, 3) == []
+    finally:
+        _reap(pids)
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+@pytest.mark.skipif(not _LINUX, reason="reads process state from /proc")
+def test_a_stopped_proof_run_stops_the_test_process_tree_it_started(tmp_path: Path) -> None:
+    pids_file = tmp_path / "pids"
+    runner = (
+        "import importlib.util, sys\n"
+        f"spec = importlib.util.spec_from_file_location('proof_report', {str(_SCRIPTS / 'proof_report.py')!r})\n"
+        "pr = importlib.util.module_from_spec(spec)\n"
+        "sys.modules['proof_report'] = pr\n"
+        "spec.loader.exec_module(pr)\n"
+        f"pr.probe._pytest_cmd = lambda: ['sh', '-c', {_TREE!r}, 'sh']\n"
+        "pr.run_pytest(['t.py::t'], timeout=60, test_timeout=0)\n"
+    )
+    proof = subprocess.Popen([sys.executable, "-c", runner], env={**os.environ, "PIDS": str(pids_file)})
+    pids: list[int] = []
+    try:
+        pids = _pids(pids_file, within=30)
+        proof.send_signal(signal.SIGTERM)
+        proof.wait(timeout=10)
+        assert _still_running_after(pids, 3) == []
+    finally:
+        if proof.poll() is None:
+            proof.kill()
+            proof.wait()
+        _reap(pids)
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+@pytest.mark.skipif(not _LINUX, reason="runs a POSIX shell")
+def test_a_finished_command_returns_its_output_and_exit_code_unchanged() -> None:
+    done = proof_report.run_test_command(["sh", "-c", "printf 'a\\n b'; printf err >&2; exit 3"], 30, dict(os.environ))
+    assert done is not None
+    assert (done.returncode, done.stdout, done.stderr) == (3, "a\n b", "err")

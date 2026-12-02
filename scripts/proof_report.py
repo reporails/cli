@@ -56,13 +56,16 @@ tool refuses to run in the main working tree: run it from a dedicated worktree.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import importlib.util
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -76,6 +79,7 @@ _DEFAULT_GUARANTEES = Path("tests/proof/guarantees.yml")
 _MUTANT_TIMEOUT_S = 300
 _BASELINE_TIMEOUT_S = 1800
 _TEST_TIMEOUT_S = 60
+_STOP_GRACE_S = 5
 _KILLED = ("caught", "hang")
 _PYTEST_INVOCATION_BROKEN = (3, 4, 5)
 _FAIL_LINE = re.compile(r"^(?:FAILED|ERROR) (.+)$", re.MULTILINE)
@@ -275,18 +279,64 @@ def _result(verdict: str, failed: list[str], started: float) -> dict[str, Any]:
     return {"verdict": verdict, "failed": failed, "seconds": round(time.monotonic() - started, 2)}
 
 
+def _stop_group(proc: subprocess.Popen[str]) -> None:
+    """Stop the command and everything it started: SIGTERM its process group, SIGKILL what is left."""
+    if not hasattr(os, "killpg"):  # no process groups (Windows): stop the command alone
+        proc.kill()
+        proc.communicate()
+        return
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(proc.pid, sig)
+        except ProcessLookupError:
+            break
+        if sig == signal.SIGTERM:
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                proc.wait(timeout=_STOP_GRACE_S)
+    proc.communicate()
+
+
+def _exit_on_sigterm(signum: int, _frame: object) -> None:
+    raise SystemExit(128 + signum)  # unwinds through `run_test_command`, which stops the command first
+
+
+def run_test_command(cmd: list[str], timeout: int, env: dict[str, str]) -> subprocess.CompletedProcess[str] | None:
+    """Run `cmd` in its own process group; its result, or None when it ran past `timeout` seconds.
+
+    The command never outlives the call: on a timeout, an exception or a stop of this process (SIGTERM,
+    SIGINT) its whole process group is stopped, children and grandchildren included.
+    """
+    proc = subprocess.Popen(
+        cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env, start_new_session=True
+    )  # fmt: skip
+    # a default SIGTERM would end this process without unwinding; a handler already installed is kept
+    swap = threading.current_thread() is threading.main_thread() and (
+        signal.getsignal(signal.SIGTERM) == signal.SIG_DFL
+    )
+    if swap:
+        signal.signal(signal.SIGTERM, _exit_on_sigterm)
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _stop_group(proc)
+        return None
+    except BaseException:
+        _stop_group(proc)
+        raise
+    finally:
+        if swap:
+            signal.signal(signal.SIGTERM, signal.SIG_DFL)
+    return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
+
+
 def run_pytest(ids: list[str], timeout: int, test_timeout: int) -> dict[str, Any]:
     """Run `ids` once; `caught` (with the failing ids), `survived`, `hang` or `error`."""
     started = time.monotonic()
     cmd = [*probe._pytest_cmd(), *ids, "-q", "-rfE", "--no-header", "-p", "no:cacheprovider", "-p", "no:randomly"]
     if test_timeout > 0:
         cmd.append(f"--timeout={test_timeout}")
-    try:
-        proc = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=timeout, check=False,
-            env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
-        )  # fmt: skip
-    except subprocess.TimeoutExpired:
+    proc = run_test_command(cmd, timeout, {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+    if proc is None:
         return _result("hang", [], started)
     if proc.returncode == 0:
         return _result("survived", [], started)
@@ -306,12 +356,9 @@ def run_behave(ids: list[str], timeout: int, tags: str | None = None) -> dict[st
         "PYTHONDONTWRITEBYTECODE": "1",
     }
     env.pop("VIRTUAL_ENV", None)
-    try:
-        proc = subprocess.run(
-            [str(bin_dir / "behave"), "--format", "plain", "--no-color", *([f"--tags={tags}"] if tags else []), *ids],
-            capture_output=True, text=True, timeout=timeout, check=False, env=env,
-        )  # fmt: skip
-    except subprocess.TimeoutExpired:
+    cmd = [str(bin_dir / "behave"), "--format", "plain", "--no-color", *([f"--tags={tags}"] if tags else []), *ids]
+    proc = run_test_command(cmd, timeout, env)
+    if proc is None:
         return _result("hang", [], started)
     if proc.returncode == 0:
         return _result("survived", [], started)
