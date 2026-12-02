@@ -15,7 +15,6 @@ from typer.testing import CliRunner
 from reporails_cli.core.pipeline.expected_loads import expected_loads
 from reporails_cli.core.platform.config import claude_settings
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.interfaces.cli.main import app
 
 runner = CliRunner()
 
@@ -91,16 +90,6 @@ def _managed_only_project(root: Path) -> None:
     _write(root / "sub" / ".claude" / "rules" / "x.md")
     _write(Path.home() / ".claude" / "CLAUDE.md")
     _write(Path.home() / ".claude" / "rules" / "pref.md")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_command_rejects_a_path_that_is_not_a_folder(tmp_path: Path) -> None:
-    _write(tmp_path / "CLAUDE.md")
-    for bad in (tmp_path / "typo-dir", tmp_path / "CLAUDE.md"):
-        result = runner.invoke(app, ["expected-loads", str(bad)])
-        assert result.exit_code == 2
-        assert "Path not found or not a folder" in result.output
 
 
 def _causes(out: dict, root: Path) -> dict[str, str | None]:

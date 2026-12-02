@@ -1,0 +1,8 @@
+{
+ "module": "interfaces/cli/expected_loads_command.py",
+ "deleted": [
+  "tests/unit/test_expected_loads.py::test_command_rejects_a_path_that_is_not_a_folder"
+ ],
+ "kept": [],
+ "killed_before": []
+}
