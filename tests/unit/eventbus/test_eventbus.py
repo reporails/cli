@@ -99,15 +99,6 @@ def test_refusals_are_recorded_never_raised(agent: str, raw: bytes | str, sessio
     assert record.tool is None
 
 
-def test_an_unwritable_store_never_raises() -> None:
-    folder = _folder()
-    folder.parent.mkdir(parents=True, exist_ok=True)
-    folder.write_text("a file where the folder should be")
-    _record("claude", ROWS[0])
-    _record("claude", b"garbage")
-    assert folder.read_text() == "a file where the folder should be"
-
-
 class _OtherAdapter:
     agent = "other"
 

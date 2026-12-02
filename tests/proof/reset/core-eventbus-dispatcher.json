@@ -1,0 +1,51 @@
+{
+ "module": "core/eventbus/dispatcher.py",
+ "deleted": [
+  "tests/unit/eventbus/test_eventbus.py::test_an_unwritable_store_never_raises"
+ ],
+ "kept": [],
+ "killed_before": [
+  {
+   "col": 11,
+   "line": 64,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 11,
+   "line": 80,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 19,
+   "line": 64,
+   "operator": "swap",
+   "replacement": "is not"
+  },
+  {
+   "col": 4,
+   "line": 33,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 40,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 58,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 8,
+   "line": 41,
+   "operator": "delete-call",
+   "replacement": "pass"
+  }
+ ]
+}
