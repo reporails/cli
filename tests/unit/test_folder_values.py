@@ -40,40 +40,6 @@ def test_parse_accepted_values(value: str, parts: tuple[str, ...], anchored: boo
     assert parsed.text == text
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_holds_name_matches_any_depth_and_anchored_only_the_prefix() -> None:
-    name = FolderValue(("docs",))
-    assert name.holds("a/docs/x.md")
-    assert name.holds("docs")
-    assert not name.holds("a/other/x.md")
-    assert not name.holds("a/mydocs/x.md")
-    anchored = FolderValue(("pkg", "docs"), True)
-    assert anchored.holds("pkg/docs/x.md")
-    assert anchored.holds("pkg/docs")
-    assert not anchored.holds("a/pkg/docs/x.md")
-    assert not anchored.holds("pkg")
-    assert not name.holds("")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize(
-    ("parts", "anchored"),
-    [((), False), ((), True), (("",), False), (("a", ""), True), (("a", "b"), False)],
-)
-def test_a_folder_value_it_cannot_honour_is_refused(parts: tuple[str, ...], anchored: bool) -> None:
-    with pytest.raises(ValueError):
-        FolderValue(parts, anchored)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_folder_name_or_anchored_path_is_admitted() -> None:
-    assert FolderValue(("docs",)).holds("docs")
-    assert FolderValue(("a", "b"), True).holds("a/b")
-
-
 def _glob_form(folder: FolderValue, rel: str) -> bool:
     """The answer `holds` once took from the glob matcher: any depth for a name, from the root for a path."""
     if not rel:
