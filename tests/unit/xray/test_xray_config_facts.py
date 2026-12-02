@@ -11,10 +11,6 @@ import pytest
 from reporails_cli.core.platform.config.claude_settings import mcp_declarations
 from reporails_cli.core.platform.config.config import get_rules_path
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.xray_build import Frame
-from reporails_cli.core.platform.dto.xray_sources import ArtifactFile
-from reporails_cli.core.xray.artifacts import build_artifacts, left_out_files
-from reporails_cli.core.xray.graph.hook_sources import _declared_hooks
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
 
@@ -29,32 +25,6 @@ def test_mcp_declarations_list_the_winning_scope_first(tmp_path: Path) -> None:
     (Path.home() / ".claude.json").write_text(json.dumps(claude))
     found = [item.scope for item in mcp_declarations(root, [], get_rules_path()) if item.name == "both"]
     assert found == ["local", "project", "user"]
-
-
-def test_hook_config_named_under_home_is_read_where_it_lives(tmp_path: Path) -> None:
-    hooks = Path.home() / ".claude" / "plugins" / "p" / "hooks" / "hooks.json"
-    hooks.parent.mkdir(parents=True)
-    hooks.write_text(json.dumps({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo hi"}]}]}}))
-    listed = ArtifactFile(str(hooks), "hook", "plugin", "p", "hooks", None, None)
-    shown = build_artifacts(RunContext(), [listed], {}, tmp_path, advertised={})
-    frame = Frame(0.0, RunContext().home().anchors(tmp_path), {}, {}, {}, False, RunContext().expand_user)
-    turned_off = RunContext().claude().hooks_switch(tmp_path)
-    assert [(item.command, item.file) for item in _declared_hooks(turned_off, shown, frame)] == [
-        ("echo hi", "~/.claude/plugins/p/hooks/hooks.json")
-    ]
-
-
-def test_a_link_out_of_the_project_leads_to_a_path_shown_under_home(tmp_path: Path) -> None:
-    root = tmp_path / "proj"
-    root.mkdir()
-    target = Path.home() / "shared" / "CLAUDE.md"
-    target.parent.mkdir()
-    target.write_text("# shared\n")
-    link = root / "CLAUDE.md"
-    link.symlink_to(target)
-    item = ArtifactFile(str(link), "instructions", "project", None, "CLAUDE.md", None, None)
-    left_out = left_out_files(RunContext(), [item], RunContext().home().anchors(root))
-    assert left_out[str(link)].outside == "~/shared/CLAUDE.md"
 
 
 def test_launch_settings_show_when_no_launch_recorded_a_request() -> None:

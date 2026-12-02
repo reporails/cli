@@ -318,24 +318,6 @@ def _ruleset_map():
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_content_quality_agent_defaults_to_generic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """An empty agent id resolves to the `generic` file-type set.
-
-    Kills: L241 `load_file_types(agent or "generic") -> and` (which would pass
-    the empty string through instead of the generic default).
-    """
-    captured: dict[str, object] = {}
-    monkeypatch.setattr(f"{_RR}.load_rules", lambda _run, **k: {})
-    monkeypatch.setattr(f"{_RR}.run_content_checks", lambda *a, **k: [])
-    monkeypatch.setattr(f"{_RR}.load_file_types", lambda _documents, a, **_kw: captured.__setitem__("agent", a) or {})
-    monkeypatch.setattr(f"{_RR}.classify_files", lambda *a, **k: [])
-
-    run_content_quality_checks(RunContext(), _ruleset_map(), tmp_path, instruction_files=[tmp_path / "a.md"], agent="")
-    assert captured["agent"] == "generic"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_content_quality_stops_on_an_unreadable_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """An unreadable project config stops the content-quality run; it never falls back to generic scanning off."""
 

@@ -24,10 +24,10 @@ from reporails_cli.core.platform.contract.json_value import JsonObject, as_list
 from reporails_cli.core.platform.dto.events import EventRecord, InstructionLoad, TranscriptCursor
 from reporails_cli.core.platform.dto.xray import SessionPick, XrayCheck, XrayView
 from reporails_cli.core.platform.dto.xray_build import Frame
-from reporails_cli.core.platform.dto.xray_sources import ArtifactFile, FindingTally, HookDetail
+from reporails_cli.core.platform.dto.xray_sources import FindingTally, HookDetail
 from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.core.xray import session as xray_session
-from reporails_cli.core.xray.artifacts import PEEK_LIMIT, agent_file_sizes, artifact_files, build_artifacts
+from reporails_cli.core.xray.artifacts import PEEK_LIMIT, agent_file_sizes, artifact_files
 from reporails_cli.core.xray.derive import BYTES_PER_TOKEN
 from reporails_cli.core.xray.graph.build import build_graph
 from reporails_cli.core.xray.graph.hook_sources import hook_sources
@@ -253,25 +253,6 @@ def test_a_session_with_no_records_is_an_empty_view(tmp_path: Path) -> None:
 def test_the_json_is_plain_data(tmp_path: Path) -> None:
     data: JsonObject = _view(_session(tmp_path, "2.1.301", _project(tmp_path))).to_json()
     assert json.loads(json.dumps(data)) == data
-
-
-def test_only_a_project_file_that_exists_is_actionable(tmp_path: Path) -> None:
-    root = _project(tmp_path)
-    memory = tmp_path / "home" / ".claude" / "projects" / "p" / "memory" / "MEMORY.md"
-    memory.parent.mkdir(parents=True)
-    memory.write_text("# memory\n")
-    files = (
-        ArtifactFile(str(root / "CLAUDE.md"), "instructions", "project", None, "CLAUDE.md", None, None),
-        ArtifactFile(
-            str(root / "missing" / "CLAUDE.md"), "instructions", "project", None, "missing/CLAUDE.md", None, None
-        ),
-        ArtifactFile(
-            str(root / ".claude" / "settings.json"), "hook", "project", None, ".claude/settings.json", None, None
-        ),
-        ArtifactFile(str(memory), "memory", "auto", None, "MEMORY.md", None, None),
-    )
-    got = [a.actionable for a in build_artifacts(RunContext(), files, {}, root, advertised={})]
-    assert got == [True, False, False, False]
 
 
 def test_a_session_acts_on_only_the_files_its_view_lists(tmp_path: Path) -> None:

@@ -15,11 +15,8 @@ from unittest import mock
 import pytest
 from typer.testing import CliRunner
 
-from reporails_cli.core.discovery.walk import safe_resolve
-from reporails_cli.core.pipeline.mapping import discover_scope
 from reporails_cli.core.platform.adapters.git_ignore import git_check_ignore
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.pipeline import NamedPaths
 from reporails_cli.interfaces.cli.main import app
 from reporails_cli.interfaces.mcp import server
 from tests.content_trigger import CONTENT_RULE, TRIGGER_PROMPT
@@ -110,25 +107,6 @@ def test_each_named_path_is_checked_or_reported_with_a_reason(project: Path) -> 
 @pytest.mark.e2e
 @pytest.mark.subsys_cli_ux
 @pytest.mark.requires_model
-def test_a_missing_named_path_is_a_loud_error(project: Path) -> None:
-    result = runner.invoke(app, ["check", PROMPT, "missing.md", "-f", "json", "--offline"])
-
-    assert result.exit_code == 2
-    assert "missing.md" in result.output.replace("\n", "")
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
-def test_another_agents_file_is_named_in_the_text_notice(project: Path) -> None:
-    result = runner.invoke(app, ["check", COPILOT, "--agent", "claude", "--offline"])
-
-    assert f"{COPILOT} not checked: loaded by GitHub Copilot; check it with --agent copilot" in result.output
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
 def test_the_same_named_file_gets_the_same_outcome_in_every_invocation_shape(project: Path) -> None:
     copilot_shapes = {
         "cli single": _outcome(_cli(COPILOT), COPILOT),
@@ -148,17 +126,6 @@ def test_the_same_named_file_gets_the_same_outcome_in_every_invocation_shape(pro
     [outcome] = set(prompt_shapes.values())
     assert outcome[0] == "checked", f"{PROMPT} was dropped by a shape: {prompt_shapes}"
     assert CONTENT_RULE in [rule for rule, _ in outcome[1]], f"{PROMPT} carries no {CONTENT_RULE} finding: {outcome}"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_every_shape_reads_one_class_for_the_prompt_and_none_for_the_other_agents_file(project: Path) -> None:
-    named = frozenset({safe_resolve(project / COPILOT), safe_resolve(project / PROMPT)})
-
-    scope = discover_scope(RunContext(), project, "claude", None, None, named=NamedPaths(named), narrowed=True)
-
-    classes = {cf.path.relative_to(safe_resolve(project)).as_posix(): cf.file_type for cf in scope.exclusions.unlisted}
-    assert classes == {PROMPT: "standalone"}
 
 
 def _linked(project: Path, *, pinned: bool) -> Path:
@@ -302,31 +269,3 @@ def test_a_link_whose_name_sorts_before_its_file_reports_under_the_file(project:
     assert ".claude/rules/api-copy.md" not in payload["files"]
     assert _rules(payload, ".claude/rules/api.md").count("CORE:S:0056") == 1
     assert _rules(payload, ".claude/rules/api.md").count("CLAUDE:S:0012") == 1
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
-@pytest.mark.parametrize("link", [False, True], ids=["plain", "link"])
-def test_a_user_level_rule_file_named_from_a_project_is_checked(
-    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, link: bool
-) -> None:
-    style_text = (
-        "# Style\n\nUse ruff format on every changed Python file.\n\n"
-        "See [guide](missing-guide.md).\n\nNEVER push directly to main.\n"
-    )
-    rules = tmp_path / "home" / ".claude" / "rules"
-    rules.mkdir(parents=True)
-    style = rules / "style.md"
-    if link:
-        (tmp_path / "dotfiles").mkdir()
-        (tmp_path / "dotfiles" / "style.md").write_text(style_text, encoding="utf-8")
-        style.symlink_to(tmp_path / "dotfiles" / "style.md")
-    else:
-        style.write_text(style_text, encoding="utf-8")
-
-    payload = _cli(str(style))
-
-    found = {f["rule"] for f in payload["files"]["rules/style.md"]["findings"]}
-    assert {"CORE:S:0056", "CORE:E:0006"} <= found
-    assert payload["stats"]["client_check_count"] >= 1

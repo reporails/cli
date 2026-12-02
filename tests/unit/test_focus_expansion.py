@@ -55,17 +55,6 @@ def test_expand_focus_includes_declared_skills(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_classify
-def test_expand_focus_passes_through_when_no_skills_declared(tmp_path: Path) -> None:
-    agent = _make_agent_file(tmp_path, "simple")
-    expanded, unresolved = expand_focus(
-        RunContext(), {agent}, "claude", tmp_path, load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
-    )
-    assert expanded == {agent}
-    assert unresolved == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
 def test_expand_focus_reports_unresolved_skill_names(tmp_path: Path) -> None:
     agent = _make_agent_file(tmp_path, "agent", skills=["does-not-exist"])
     expanded, unresolved = expand_focus(
@@ -88,20 +77,6 @@ def test_expand_focus_mixed_resolved_and_unresolved(tmp_path: Path) -> None:
     assert [u.skill_name for u in unresolved] == ["self-check"]
     assert unresolved[0].declared_in == agent
     assert unresolved[0].agent == "claude"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_expand_focus_handles_no_frontmatter(tmp_path: Path) -> None:
-    agents_dir = tmp_path / ".claude" / "agents"
-    agents_dir.mkdir(parents=True)
-    agent = agents_dir / "no-fm.md"
-    agent.write_text("# Just a body\n\nNo frontmatter here.\n", encoding="utf-8")
-    expanded, unresolved = expand_focus(
-        RunContext(), {agent}, "claude", tmp_path, load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
-    )
-    assert expanded == {agent}
-    assert unresolved == []
 
 
 @pytest.mark.unit

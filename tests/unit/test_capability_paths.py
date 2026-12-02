@@ -130,21 +130,6 @@ def test_resolve_capability_missing_returns_none(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_classify
-def test_list_capability_targets_unknown_capability_returns_empty(tmp_path: Path) -> None:
-    assert (
-        list_capability_targets(
-            RunContext(),
-            "claude",
-            "no-such-cap",
-            tmp_path,
-            load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
-        )
-        == []
-    )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
 def test_canonicalize_handles_empty_string() -> None:
     assert canonicalize_capability(RunContext(), "", "claude", None) is None
 

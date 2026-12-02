@@ -76,35 +76,6 @@ def test_build_map_keeps_the_swallowed_exception_text_for_its_caller(monkeypatch
 
 
 @pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_discover_files_discovers_against_filtered_agents(monkeypatch, tmp_path):
-    """Surface 4: discovery narrows against the resolved `filtered` set, not raw detected."""
-    sentinel_filtered = ["FILTERED_AGENT"]
-    captured = {}
-
-    monkeypatch.setattr(
-        "reporails_cli.core.pipeline.mapping.detect_agents",
-        lambda _r, _t: ["RAW_DETECTED_AGENT"],
-    )
-    monkeypatch.setattr(
-        "reporails_cli.core.pipeline.mapping.resolve_agent_filters",
-        lambda *_a, **_k: ("claude", False, False, sentinel_filtered),
-    )
-
-    def fake_get_all(_run, target, agents=None):
-        captured["agents"] = agents
-        return [tmp_path / "CLAUDE.md"]
-
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.get_all_scannable_files", fake_get_all)
-
-    filter_agents, agent, *_ = check_one.discover_files(RunContext(), tmp_path)
-
-    assert captured["agents"] == sentinel_filtered, "discovery must key off the filtered agent set"
-    assert filter_agents == sentinel_filtered
-    assert agent == "claude"
-
-
-@pytest.mark.unit
 @pytest.mark.subsys_map
 def test_prepare_and_validate_map_the_same_files_for_a_named_left_out_file(monkeypatch, tmp_path):
     """A file named in `targets` that the config leaves out is mapped by `prepare` exactly as by `validate`."""

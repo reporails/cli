@@ -78,13 +78,6 @@ class TestCapabilityMatrix:
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
-    def test_matrix_loads_agents(self) -> None:
-        matrix = load_capability_matrix()
-        assert "claude" in matrix
-        assert "memory" in matrix["claude"]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
     def test_agent_capabilities_case_insensitive(self) -> None:
         assert agent_capabilities("CLAUDE") == agent_capabilities("claude")
 

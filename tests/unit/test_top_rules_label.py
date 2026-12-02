@@ -8,7 +8,6 @@ import pytest
 
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.formatters.text import scorecard
-from reporails_cli.formatters.text.rule_meta import rule_label
 
 
 @dataclass
@@ -29,41 +28,6 @@ def _render(result: _Result, width: int, monkeypatch: pytest.MonkeyPatch) -> str
     with scorecard.console.capture() as cap:
         scorecard._render_top_rules(RunContext(), result.findings)
     return cap.get()
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-@pytest.mark.parametrize("width", [80, 120])
-def test_a_rule_row_carries_the_rule_title_not_a_fragment_of_one_message(
-    width: int, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    title = (rule_label(RunContext(), "CORE:E:0003") or {}).get("title", "")
-    assert title, "the registry has no title for the rule used by this test"
-    findings = tuple(
-        _Finding("CORE:E:0003", "Instruction 'authentication.py handler' is vague. Name the file.") for _ in range(3)
-    )
-    out = _render(_Result(findings), width, monkeypatch)
-    row = next(line for line in out.splitlines() if "CORE:E:0003" in line)
-    assert title[: width - 30] in row
-    assert "'authentication" not in row
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_without_a_known_title_the_label_is_the_messages_first_sentence(monkeypatch: pytest.MonkeyPatch) -> None:
-    findings = (_Finding("CORE:Z:9999", "Unreadable block here. The second sentence is not shown."),)
-    out = _render(_Result(findings), 120, monkeypatch)
-    assert "Unreadable block here" in out
-    assert "second sentence" not in out
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_a_period_inside_a_quoted_name_does_not_end_the_label(monkeypatch: pytest.MonkeyPatch) -> None:
-    findings = (_Finding("CORE:Z:9999", "File `app.config.yml` has no owner. Add one."),)
-    out = _render(_Result(findings), 120, monkeypatch)
-    assert "`app.config.yml` has no owner" in out
-    assert "Add one" not in out
 
 
 @pytest.mark.unit

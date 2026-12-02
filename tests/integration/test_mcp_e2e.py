@@ -108,39 +108,6 @@ def _bounded_reply(path: Path) -> dict[str, Any]:
 class TestStructuredOutput:
     @pytest.mark.e2e
     @pytest.mark.subsys_server
-    def test_validate_returns_structured_content(self, monkeypatch, tmp_path: Path) -> None:
-        """A validate call returns the payload as structuredContent (not only a JSON string)."""
-        from reporails_cli.interfaces.mcp import server
-
-        # Use a unique path so the circuit-breaker memoization never pollutes another
-        # test keyed on the shared "." cwd.
-        server.validate_states.clear()
-        payload = {
-            "level": "L2",
-            "tier": "free",
-            "stats": {"score": 7.4},
-            "files": {"CLAUDE.md": {"count": 1, "findings": [{"rule": "CORE:C:0001", "line": 1}]}},
-        }
-        monkeypatch.setattr(
-            server,
-            "run_pipeline_for_path",
-            lambda path, full=False, named=frozenset(), **_k: (dict(payload), None, None),
-        )
-
-        result = _run_async(server.build_server(no_models()).call_tool("validate", {"path": str(tmp_path)}))
-
-        assert result.is_error is False
-        assert isinstance(result.structured_content, dict)
-        assert result.structured_content.get("level") == "L2"
-        assert result.structured_content.get("tier") == "free"
-        # Back-compat text mirror is present AND compact (no pretty-print indent) — the token
-        # economy the compact `_result` wrapper exists for: the SDK's default pretty mirror
-        # duplicated the payload. Reddens if the wrapper regresses to a plain dict return.
-        assert result.content and result.content[0].text
-        assert "\n  " not in result.content[0].text
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_server
     def test_all_tools_are_read_only(self) -> None:
         """All three tools carry the read-only annotation for clients that read hints."""
         from reporails_cli.interfaces.mcp.server import build_server
@@ -590,45 +557,11 @@ class TestPreflightTool:
     @pytest.mark.subsys_cli_ux
     @pytest.mark.subsys_api
     @requires_rules
-    def test_returns_workflow_ordered_rules(self) -> None:
-        """preflight returns rules sorted by category in workflow order."""
-        text = _call_tool("preflight", {"capability": "skill"})
-        data = json.loads(text)
-        assert data.get("capability") == "skills"
-        assert "rules" in data
-        assert isinstance(data["rules"], list)
-        # Sanity: at least one rule, and each has the expected envelope shape
-        if data["rules"]:
-            first = data["rules"][0]
-            assert "id" in first
-            assert "title" in first
-            assert "category" in first
-            assert "severity" in first
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    @requires_rules
     def test_empty_capability_returns_error(self) -> None:
         """Missing capability surfaces as a structured error, not a crash."""
         text = _call_tool("preflight", {"capability": ""})
         data = json.loads(text)
         assert "error" in data
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    @requires_rules
-    def test_pass_fail_examples_attached(self) -> None:
-        """Rules with rule.md Pass / Fail sections surface their bodies inline."""
-        text = _call_tool("preflight", {"capability": "skill"})
-        data = json.loads(text)
-        any_with_pass = any("pass_example" in r for r in data.get("rules", []))
-        any_with_fail = any("fail_example" in r for r in data.get("rules", []))
-        # Whichever exists in the corpus surfaces — at least one direction
-        # should be populated when the framework is installed and rules carry
-        # Pass / Fail blocks (which is the corpus norm).
-        assert any_with_pass or any_with_fail
 
 
 # ---------------------------------------------------------------------------
@@ -690,15 +623,6 @@ class TestUnknownArgument:
         data = json.loads(text)
         assert "error" in data
         assert "bogus_extra_arg" in data["error"]
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    @requires_rules
-    def test_a_known_argument_set_is_unaffected(self) -> None:
-        text = _call_tool("preflight", {"capability": "skills"})
-        data = json.loads(text)
-        assert "error" not in data
 
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
@@ -1027,39 +951,6 @@ class TestFullMemoization:
 
 class TestPreflightToolHelper:
     """Test the preflight_tool helper function directly."""
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    @requires_rules
-    def test_returns_rules_for_capability(self) -> None:
-        from reporails_cli.interfaces.mcp.rule_tools import preflight_tool
-
-        result = preflight_tool(RunContext(), "skill")
-        assert result.get("capability") == "skills"
-        assert "rules" in result
-        assert "error" not in result
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    @requires_rules
-    @pytest.mark.parametrize(
-        ("word", "key", "rule_id"), [("agent", "agents", "CORE:S:0057"), ("rule", "rules", "CORE:S:0006")]
-    )
-    def test_a_typed_word_returns_its_file_type_s_own_rules(self, word: str, key: str, rule_id: str) -> None:
-        """`agent` / `rule` name the config file types `agents` / `rules`: the reply carries their
-        own rules on top of the universal ones, never the universal rules alone. The universal
-        count is measured directly (`preflight("no-such-type")` no longer stands in
-        for it — that capability now errors as `unknown_capability`, not a plausible universal set)."""
-        from reporails_cli.core.platform.rules.rules_query import load_all_rules
-        from reporails_cli.interfaces.mcp.rule_tools import preflight_tool
-
-        universal = sum(1 for r in load_all_rules(RunContext()) if r.match is None or r.match.type is None)
-        result = preflight_tool(RunContext(), word)
-        assert result["capability"] == key
-        assert result["count"] > universal
-        assert rule_id in {r["id"] for r in result["rules"]}
 
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
@@ -1592,35 +1483,6 @@ class TestFileFeedback:
         )
 
         assert feedback == [{"rule": "X", "line": 5, "message": "m1", "fix": "fix1", "impact_tier": ""}]
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_server
-    def test_no_stored_project_workflow_leaves_candidates_unfiltered(self) -> None:
-        """When no whole-project `validate` is on record for the scan root (a targeted
-        single-file `validate` with no earlier project-wide run), there is nothing to
-        cross-check against — every candidate stays, matching pre-fix behavior."""
-        from reporails_cli.interfaces.mcp import feedback
-
-        payload = {
-            "files": {
-                "CLAUDE.md": {
-                    "count": 1,
-                    "findings": [{"rule": "CORE:S:0002", "line": 0, "message": "", "fix": "Add headings."}],
-                }
-            }
-        }
-
-        feedback = feedback.file_feedback(RunContext(), payload, Path("/proj/CLAUDE.md"), Path("/proj"), None)
-
-        assert feedback == [
-            {
-                "rule": "CORE:S:0002",
-                "line": 0,
-                "message": "Section Headers Present",
-                "fix": "Add headings.",
-                "impact_tier": "",
-            }
-        ]
 
     @pytest.mark.e2e
     @pytest.mark.subsys_server

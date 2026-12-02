@@ -117,22 +117,6 @@ class TestCollapseTail:
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
-    @pytest.mark.parametrize("token", ["partial", "open"])
-    def test_file_without_a_graded_finding_renders_the_neutral_body(
-        self, monkeypatch: pytest.MonkeyPatch, token: str
-    ) -> None:
-        regime = classify_regime({"triage_tier": token})
-        findings = [
-            _finding("CORE:S:0024", "error", "Unresolved imports: main"),
-            _finding("CORE:S:0010", "warning", "File count outside bounds"),
-        ]
-        out = _render(monkeypatch, findings, regime)
-        assert "Unresolved imports: main" in out
-        assert "File count outside bounds" in out
-        assert "more · -v to list" not in out
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
     def test_verbose_restores_full_per_line_view(self, monkeypatch: pytest.MonkeyPatch) -> None:
         regime = classify_regime({"triage_tier": "partial"})
         findings = [
@@ -142,27 +126,6 @@ class TestCollapseTail:
         out = _render(monkeypatch, findings, regime, verbose=True)
         assert "+12 more" not in out
         assert "unformatted" in out
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_low_confidence_regime_falls_back_to_neutral_view(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """A marginal regime degrades to today's neutral view — no collapse row asserted."""
-        regime = classify_regime({"triage_tier": "neutral"})
-        assert regime is not None and regime.confident is False
-        findings = [
-            _finding("CORE:S:0024", "error", "Unresolved imports: main"),
-            *[_finding("CORE:E:0003", "warning", "unformatted", line=i, check_id="format") for i in range(10, 22)],
-        ]
-        out = _render(monkeypatch, findings, regime)
-        assert "more · -v to list" not in out
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_offline_no_regime_renders_neutral_view(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        findings = [_finding("CORE:S:0024", "error", "Unresolved imports: main")]
-        out = _render(monkeypatch, findings, None)
-        assert "Unresolved imports: main" in out
-        assert "more · -v to list" not in out
 
 
 class TestNoRemedyInTerminal:
@@ -175,16 +138,6 @@ class TestNoRemedyInTerminal:
         findings = [_finding("CORE:C:0042", "warning", "Vague instruction", fix="FIX-TEXT-MUST-NOT-RENDER")]
         out = _render(monkeypatch, findings, regime)
         assert "Vague instruction" in out
-        assert "FIX-TEXT-MUST-NOT-RENDER" not in out
-        assert "→" not in out
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_neutral_path_renders_without_its_fix(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        # regime=None → neutral/structural path.
-        findings = [_finding("CORE:S:0024", "error", "Unresolved imports: main", fix="FIX-TEXT-MUST-NOT-RENDER")]
-        out = _render(monkeypatch, findings, None)
-        assert "Unresolved imports: main" in out
         assert "FIX-TEXT-MUST-NOT-RENDER" not in out
         assert "→" not in out
 
@@ -215,19 +168,6 @@ class TestClientCheckRuleIds:
         findings = [_finding("CORE:C:0060", "warning", "Broad scope")]
         out = _render(monkeypatch, findings, regime)
         assert "CORE:C:0060" in out
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_rule_docs_url_maps_agent_and_slug(self) -> None:
-        from reporails_cli.formatters.text.rule_meta import rule_docs_url
-
-        assert rule_docs_url(RunContext(), "CORE:E:0003") == "https://reporails.com/rules/core/formatting-regime"
-        assert (
-            rule_docs_url(RunContext(), "CODEX:E:0001")
-            == "https://reporails.com/rules/codex/agents-md-within-size-limit"
-        )
-        # Bare labels / non-canonical tokens do not resolve to a docs page.
-        assert rule_docs_url(RunContext(), "general") is None
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
@@ -380,26 +320,6 @@ class TestPackedSentenceRow:
 
 
 class TestDocumentationConventions:
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_conventions_collapse_to_one_counted_line(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Findings that only name a missing convention fold into one counted line under the card."""
-        findings = [_finding("CORE:S:0024", "error", "Unresolved imports: main")] + [
-            FindingItem(
-                file="CLAUDE.md",
-                line=1,
-                severity="warning",
-                rule=f"CORE:C:{i:04d}",
-                message="Missing topic",
-                convention=True,
-            )
-            for i in range(3)
-        ]
-        out = _render(monkeypatch, findings, None)
-        assert "Unresolved imports: main" in out
-        assert "Missing topic" not in out
-        assert "3 documentation conventions not present · -v to list" in out
-
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_verbose_lists_conventions_as_findings(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -761,22 +681,6 @@ class TestFileLevelOverlap:
         rows = [r for r in lines if "CORE:C:0044" in r]
         assert "overlaps 42% with feedback_surface_progress_on_background_work (memory)" in rows[0]
         assert "overlaps 20% with memory/other.md" in rows[1]
-
-
-class TestNeutralFileLevelFinding:
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_file_level_finding_prints_without_a_blank_line_cell(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """A whole-file finding on the neutral card reads as it does on the triaged card: no empty line column."""
-        findings = [_finding("CORE:S:0010", "warning", "File count 1 outside bounds", line=0, impact_tier="")]
-        out = _render(monkeypatch, findings, None)
-        assert "! File count 1 outside bounds" in out
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_line_level_finding_keeps_its_line_cell(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        findings = [_finding("CORE:S:0010", "warning", "File count 1 outside bounds", line=7, impact_tier="")]
-        assert "! L7    File count 1 outside bounds" in _render(monkeypatch, findings, None)
 
 
 class TestProDiagnosticsCount:

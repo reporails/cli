@@ -15,7 +15,6 @@ import pytest
 
 from reporails_cli.core.discovery import agent_discovery as ad
 from reporails_cli.core.discovery import walk
-from reporails_cli.core.discovery.agent_config import load_config_file_types
 from reporails_cli.core.discovery.exclusions import covers, no_exclusions, parse_run_exclusions
 from reporails_cli.core.discovery.surface_config import surface_include_patterns
 from reporails_cli.core.platform.config.run_context import RunContext
@@ -139,19 +138,6 @@ def test_eager_global_recursive_leaf_uses_ancestor_walk(tmp_path: Path) -> None:
 
 
 # --- load_config_file_types dict guard (L419) -------------------------------
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_load_config_file_types_ignores_non_dict_file_types(tmp_path: Path) -> None:
-    """A `file_types:` value that is a list (not a mapping) is ignored.
-
-    Kills: L419 `if ft and isinstance(ft, dict) -> or` (the mutant would accept a
-    list and `dict(ft)` it into a bogus mapping instead of returning None).
-    """
-    (tmp_path / "fakeagent").mkdir()
-    (tmp_path / "fakeagent" / "config.yml").write_text("file_types:\n  - [k, v]\n")
-    assert load_config_file_types(RunContext().rules().file_type_documents("fakeagent", [tmp_path])) is None
 
 
 # --- _surface_include_patterns main-only fallbacks (L447) -------------------

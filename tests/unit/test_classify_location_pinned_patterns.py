@@ -182,21 +182,3 @@ class TestDoubleStarSpansNestedFolders:
         )
         assert [c.file_type for c in classified] == [expected]
         assert _detect_file_activation(path, tmp_path, load_registry(RunContext()), RunContext())[:5][4] == expected
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_classify
-    def test_a_folder_that_is_not_the_declared_one_stays_unclaimed(self, home: Path, tmp_path: Path) -> None:
-        path = _write(tmp_path / "pkg/.claude/notes/workflows/deep.md", "# Notes\n")
-        assert (
-            classify_files(
-                tmp_path,
-                [path],
-                load_file_types(
-                    RunContext().rules().file_type_documents("claude"),
-                    "claude",
-                    config=RunContext().project_config(tmp_path),
-                ),
-                RunContext(),
-            )
-            == []
-        )

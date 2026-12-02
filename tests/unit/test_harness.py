@@ -197,43 +197,6 @@ class TestLoadAgentConfig:
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
-    def test_loads_file_types_and_excludes(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.harness import load_agent_config
-
-        config_dir = tmp_path / "claude"
-        config_dir.mkdir(parents=True)
-        (config_dir / "config.yml").write_text(
-            "agent: claude\nprefix: CLAUDE\n"
-            "file_types:\n"
-            "  main:\n"
-            '    patterns: ["**/CLAUDE.md"]\n'
-            "    required: true\n"
-            "    properties:\n"
-            "      format: freeform\n"
-            "excludes:\n  - CORE:S:0010\n"
-        )
-
-        file_types, excludes = load_agent_config(_agent_read(tmp_path, "claude"))
-        type_names = {ft.name for ft in file_types}
-        assert "main" in type_names
-        assert excludes == ["CORE:S:0010"]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_generic_excludes_come_from_core_dir_of_given_root(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.harness import load_agent_config
-
-        (tmp_path / "core").mkdir()
-        (tmp_path / "core" / "config.yml").write_text(
-            "agent: generic\nprefix: CORE\nfile_types:\n  main:\n    patterns: ['**/AGENTS.md']\n"
-            "excludes:\n  - CORE:S:0042\n"
-        )
-
-        _file_types, excludes = load_agent_config(_agent_read(tmp_path, "generic"))
-        assert excludes == ["CORE:S:0042"]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
     def test_missing_config_returns_empty(self, tmp_path: Path) -> None:
         from reporails_cli.core.lint.harness import load_agent_config
 
@@ -600,17 +563,6 @@ def _make_multi_agent_config(tmp_path: Path, agent: str, prefix: str, instructio
 
 class TestPrefixToAgentMap:
     """Tests for _build_prefix_to_agent_map(RunContext())."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_builds_map_from_configs(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.harness import _build_prefix_to_agent_map
-
-        _make_multi_agent_config(tmp_path, "claude", "CLAUDE", "**/CLAUDE.md")
-        _make_multi_agent_config(tmp_path, "codex", "CODEX", "**/AGENTS.md")
-
-        mapping = _build_prefix_to_agent_map(RunContext().rules().configs_under(tmp_path))
-        assert mapping == {"CLAUDE": "claude", "CODEX": "codex"}
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint

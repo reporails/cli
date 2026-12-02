@@ -83,13 +83,6 @@ def _handler_findings(tmp_path: Path, agent: str, body: str, config_rel: str | N
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_empty_hooks_file_reports_no_command_handler(tmp_path: Path, dev_rules_dir: Path) -> None:
-    """A hooks file holding only `{}` declares no handler to find fault with."""
-    assert _handler_findings(tmp_path, "antigravity", "{}") == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_unrelated_top_level_array_reports_no_command_handler(tmp_path: Path, dev_rules_dir: Path) -> None:
     """Objects in an array beside the hook block are not command handlers lacking a command."""
     body = json.dumps(

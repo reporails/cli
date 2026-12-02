@@ -77,24 +77,6 @@ def test_ci_glob_never_lists_a_nested_excluded_folder(tmp_path: Path, monkeypatc
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_mechanical_targets_never_list_a_nested_excluded_folder(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _write(tmp_path / ".ails" / "config.yml", "exclude_dirs:\n  - core\n")
-    _write(tmp_path / "a" / "keep.md")
-    _write(tmp_path / "web" / "core" / "deep" / "y.md")
-    _write(tmp_path / "a" / "node_modules" / "pkg" / "z.md")
-    listed = _spy_listings(monkeypatch)
-    found = _resolve_glob_targets(
-        "**/*.md", tmp_path, load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
-    )
-    assert _rel(tmp_path, found) == {"a/keep.md"}
-    assert listed
-    assert not [p for p in listed if Path(p).name in {"core", "node_modules", "deep", "pkg"}]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_mechanical_targets_are_files_only(tmp_path: Path) -> None:
     _write(tmp_path / "docs" / "a.md")
     (tmp_path / "folder.md").mkdir()

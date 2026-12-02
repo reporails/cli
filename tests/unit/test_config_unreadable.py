@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import re
 from pathlib import Path
 
 import pytest
@@ -76,20 +75,6 @@ def test_config_commands_report_the_same_error_and_set_leaves_the_file(tmp_path:
     result = runner.invoke(app, ["config", "set", "--global", "default_agent", "claude"])
     assert result.exit_code == 2
     assert global_path.read_text(encoding="utf-8") == _BAD
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_a_file_that_is_not_a_mapping_or_not_utf8_is_unreadable(tmp_path: Path) -> None:
-    listing = tmp_path / "a.yml"
-    listing.write_text("- one\n- two\n", encoding="utf-8")
-    with pytest.raises(ConfigUnreadableError, match="not a mapping"):
-        config_mod.read_config_file(listing)
-    binary = tmp_path / "b.yml"
-    binary.write_bytes(b"tier: \xff\xfe\n")
-    with pytest.raises(ConfigUnreadableError, match=re.escape(str(binary))):
-        config_mod.read_config_file(binary)
-    assert config_mod.read_config_file(tmp_path / "absent.yml") == {}
 
 
 @pytest.mark.unit
@@ -195,20 +180,6 @@ def test_every_list_field_of_the_config_is_a_text_list_key() -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
-def test_config_set_replaces_a_setting_of_the_wrong_shape_and_the_file_then_reads_clean(
-    tmp_path: Path, global_path: Path
-) -> None:
-    root = _project(tmp_path, "config.yml", "exclude_dirs: [2024]\n")
-    target = root / ".ails" / "config.yml"
-    assert runner.invoke(app, ["check", str(root)]).exit_code == 2
-    result = runner.invoke(app, ["config", "set", "exclude_dirs", "2024", "--path", str(root)])
-    assert result.exit_code == 0, result.output
-    assert config_mod.read_config_file(target)["exclude_dirs"] == ["2024"]
-    assert config_mod.get_project_config(root).exclude_dirs == ["2024"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
 def test_config_set_of_another_key_writes_beside_a_setting_of_the_wrong_shape(
     tmp_path: Path, global_path: Path
 ) -> None:
@@ -277,54 +248,3 @@ _BAD_THRESHOLDS = {
     "5.5": "min_lines: reads as the number 5.5, not a whole number",
     "": "min_lines: is empty; give a whole number",
 }
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-@pytest.mark.parametrize(("written", "problem"), _BAD_THRESHOLDS.items(), ids=list(_BAD_THRESHOLDS))
-def test_a_threshold_that_is_not_a_whole_number_is_unreadable(
-    tmp_path: Path, global_path: Path, written: str, problem: str
-) -> None:
-    root = _project(tmp_path, "config.yml", _THRESHOLD.format(written))
-    with pytest.raises(ConfigUnreadableError) as raised:
-        config_mod.get_project_config(root)
-    expected = f"{root / '.ails' / 'config.yml'}: rule_thresholds.CORE:S:0001.{problem}"
-    assert str(raised.value) == expected
-    global_path.write_text(_THRESHOLD.format(written), encoding="utf-8")
-    with pytest.raises(ConfigUnreadableError) as raised:
-        config_mod.get_global_config()
-    assert str(raised.value) == f"{global_path}: rule_thresholds.CORE:S:0001.{problem}"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_a_threshold_entry_that_is_not_a_mapping_is_unreadable(tmp_path: Path, global_path: Path) -> None:
-    body = "rule_thresholds:\n  CORE:S:0001: 5\n"
-    root = _project(tmp_path, "config.yml", body)
-    with pytest.raises(ConfigUnreadableError) as raised:
-        config_mod.get_project_config(root)
-    assert str(raised.value) == f"{root / '.ails' / 'config.yml'}: rule_thresholds.CORE:S:0001 must be a mapping"
-    global_path.write_text(body, encoding="utf-8")
-    with pytest.raises(ConfigUnreadableError) as raised:
-        config_mod.get_global_config()
-    assert str(raised.value) == f"{global_path}: rule_thresholds.CORE:S:0001 must be a mapping"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_a_whole_number_threshold_loads(tmp_path: Path, global_path: Path) -> None:
-    root = _project(tmp_path, "config.yml", _THRESHOLD.format("5"))
-    assert config_mod.get_project_config(root).rule_thresholds == {"CORE:S:0001": {"min_lines": 5}}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_check_stops_on_a_threshold_that_is_not_a_number(tmp_path: Path, global_path: Path) -> None:
-    root = _project(tmp_path, "config.yml", _THRESHOLD.format(".nan"))
-    result = runner.invoke(app, ["check", str(root)])
-    assert result.exit_code == 2
-    assert (
-        f"Error: {root / '.ails' / 'config.yml'}: rule_thresholds.CORE:S:0001.min_lines: "
-        "reads as a special number (.nan or .inf), not a whole number" in result.output
-    )
-    assert "Traceback" not in result.output

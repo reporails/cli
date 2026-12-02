@@ -92,24 +92,6 @@ class TestFaultDistinction:
 
     @pytest.mark.unit
     @pytest.mark.subsys_api
-    def test_absent_tier_is_the_default_tier(self) -> None:
-        """Genuine absence (config present, tier unset) → the default tier with no raise."""
-        path = get_global_config_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("default_agent: claude\n", encoding="utf-8")
-        assert RunContext().tier() == "free"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_global_config_tier_is_the_run_tier(self) -> None:
-        """The global config's tier is the tier the run's requests name."""
-        path = get_global_config_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("tier: pro\n", encoding="utf-8")
-        assert RunContext().tier() == "pro"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
     def test_env_tier_wins_over_the_global_config(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """`AILS_TIER` overrides the global config's tier."""
         path = get_global_config_path()

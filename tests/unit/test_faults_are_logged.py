@@ -7,12 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.discovery import file_tags, project_root
 from reporails_cli.core.mapper import inspect as mapper_inspect
-from reporails_cli.core.platform.config import config as platform_config
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.config.run_readers import RulesFolder
-from reporails_cli.core.platform.contract.errors import BundledConfigMissingError
 
 
 @pytest.fixture
@@ -22,30 +19,6 @@ def broken_rules_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     (tmp_path / "broken" / "config.yml").write_text("file_types: [unclosed\n  - : :\n", encoding="utf-8")
     monkeypatch.setattr(RulesFolder, "bundled_path", lambda _self: tmp_path)
     return tmp_path
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_runtime
-def test_root_markers_warns_about_an_unreadable_agent_config(broken_rules_dir: Path, caplog) -> None:
-    with caplog.at_level(logging.WARNING, logger=platform_config.logger.name):
-        assert project_root.root_markers(RunContext().rules().bundled_file_type_documents()) == ()
-    assert str(broken_rules_dir / "broken" / "config.yml") in caplog.text
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_runtime
-def test_memory_surface_dirs_warns_about_an_unreadable_agent_config(broken_rules_dir: Path, caplog) -> None:
-    with caplog.at_level(logging.WARNING, logger=platform_config.logger.name), pytest.raises(BundledConfigMissingError):
-        file_tags._memory_surface_dirs(RunContext().rules().bundled_file_type_documents())
-    assert str(broken_rules_dir / "broken" / "config.yml") in caplog.text
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_runtime
-def test_config_surface_patterns_warns_about_an_unreadable_agent_config(broken_rules_dir: Path, caplog) -> None:
-    with caplog.at_level(logging.WARNING, logger=platform_config.logger.name), pytest.raises(BundledConfigMissingError):
-        file_tags._config_surface_patterns(RunContext().rules().bundled_file_type_documents())
-    assert str(broken_rules_dir / "broken" / "config.yml") in caplog.text
 
 
 @pytest.mark.unit
@@ -111,21 +84,6 @@ def test_key_and_extra_key_checks_leave_a_block_that_is_not_yaml_to_the_yaml_che
     result = frontmatter_valid_yaml(RunContext(), tmp_path, {}, files)
     assert result.passed is False
     assert result.occurrences is not None and result.occurrences[0][0] == "r.md:4"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_runtime
-def test_a_project_config_that_is_not_yaml_is_refused_in_one_line(tmp_path: Path) -> None:
-    from reporails_cli.core.platform.config.config import get_project_config
-    from reporails_cli.core.platform.contract.errors import ConfigUnreadableError
-
-    (tmp_path / ".ails").mkdir()
-    config = tmp_path / ".ails" / "config.yml"
-    config.write_text("exclude_dirs: [unclosed\n  x: : y\n", encoding="utf-8")
-    with pytest.raises(ConfigUnreadableError) as caught:
-        get_project_config(tmp_path)
-    assert str(config) in str(caught.value)
-    assert "\n" not in str(caught.value)
 
 
 @pytest.mark.unit

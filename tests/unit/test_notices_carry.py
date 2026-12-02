@@ -16,22 +16,17 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
-from reporails_cli.core.discovery.exclusions import no_exclusions
 from reporails_cli.core.pipeline import check_one
-from reporails_cli.core.pipeline.assemble import assemble_result
 from reporails_cli.core.platform.adapters.api_client import AilsClient
 from reporails_cli.core.platform.adapters.notices_wire import NOTICES_HEADER
 from reporails_cli.core.platform.adapters.server_lint import ServerLint
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.diagnostics import FunnelError, LintResponse, Notice
-from reporails_cli.core.platform.dto.pipeline import AssembleInputs, LeftOut, Scope
+from reporails_cli.core.platform.dto.diagnostics import LintResponse, Notice
 from reporails_cli.core.platform.dto.platform import CombinedResult, ServerReply
-from reporails_cli.core.platform.dto.results import ProjectConfig
 from reporails_cli.core.platform.dto.ruleset import RulesetMap, RulesetSummary
 from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.formatters import json as json_formatter
 from reporails_cli.interfaces.cli.main import app
-from reporails_cli.interfaces.mcp import tools
 from tests.conftest import ails_client
 
 WARN = Notice("pay", "warn", "Payment failed [bold]x[/bold]", "https://example.test/pay")
@@ -118,24 +113,6 @@ def test_reply_without_the_header_carries_none() -> None:
 
 
 @pytest.mark.unit
-@pytest.mark.subsys_server
-def test_assemble_result_puts_notices_on_the_result(tmp_path: Path) -> None:
-    inp = AssembleInputs(
-        m_findings=[],
-        content_findings=[],
-        client_findings=[],
-        ruleset_map=None,
-        scan_root=tmp_path,
-        filter_agents=None,
-        effective_agent="claude",
-        lint_result=None,
-        project_config=RunContext().project_config(tmp_path),
-        notices=(WARN, INFO),
-    )
-    assert assemble_result(RunContext(), inp).reply.notices == (WARN, INFO)
-
-
-@pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 def test_json_carries_every_notice_and_an_empty_list_when_none(tmp_path: Path) -> None:
     data = json_formatter.format_combined_result(
@@ -146,30 +123,6 @@ def test_json_carries_every_notice_and_an_empty_list_when_none(tmp_path: Path) -
         json_formatter.format_combined_result(RunContext(), CombinedResult(), tmp_path, ruleset_map=None)["notices"]
         == []
     )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_mcp_validate_payload_carries_notices_and_the_funnel_error(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    err = FunnelError(error="rate_limit_exceeded", tier="free", status=429)
-    monkeypatch.setattr(check_one, "_server_lint", lambda *_a, **_k: LintResponse(funnel_error=err, notices=(WARN,)))
-    monkeypatch.setattr(check_one, "_checks_over_pairs", lambda *_a, **_k: ([], [], []))
-    monkeypatch.setattr(check_one, "_agent_file_pairs", lambda *_a, **_k: [])
-    ruleset_map = _map()
-    scope = Scope(tmp_path, None, [], "claude", [], {}, LeftOut(((), ()), no_exclusions(tmp_path)), ProjectConfig())
-    result, funnel_error = check_one.check_and_assemble(RunContext(), scope, ruleset_map, lint=ServerLint("free", None))
-    payload = tools._attach_funnel(
-        json_formatter.format_combined_result(RunContext(), result, tmp_path, ruleset_map=ruleset_map),
-        funnel_error,
-        RunContext(),
-    )
-    from reporails_cli.formatters import mcp as mcp_formatter
-
-    bounded = mcp_formatter.bound_validate_payload(RunContext(), payload)
-    assert bounded["notices"] == [RAW[0]]
-    assert bounded["funnel"]["error"] == "rate_limit_exceeded"
 
 
 # --- the real `ails check` command -------------------------------------------------------

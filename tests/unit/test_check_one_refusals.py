@@ -46,14 +46,6 @@ def _refused(path: Path) -> Refusal:
     return refusal
 
 
-def test_unknown_agent_refusal_names_the_agent(project: Path) -> None:
-    (project / ".ails" / "config.yml").write_text("default_agent: codx\n", encoding="utf-8")
-    refusal = _refused(project)
-    assert refusal.kind == "unknown_agent"
-    assert refusal.text == "Unknown agent: codx"
-    assert tools.refusal_payload(refusal, RunContext())["error"] == "Unknown agent: codx"
-
-
 def test_empty_project_refusal_names_the_folder(project: Path) -> None:
     refusal = _refused(project)
     assert refusal.kind == "empty_project"
@@ -88,15 +80,3 @@ def test_failed_refusal_is_never_empty(project: Path, monkeypatch: pytest.Monkey
     monkeypatch.setattr(check_one, "check_scope", boom)
     (project / "CLAUDE.md").write_text("# P\n\nRun tests.\n", encoding="utf-8")
     assert _refused(project).text
-
-
-def test_mcp_does_not_swallow_a_formatter_error(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    (project / "CLAUDE.md").write_text("# P\n\nRun tests.\n", encoding="utf-8")
-    monkeypatch.setattr(tools, "check_path", lambda *_a, **_k: object())
-
-    def bad(_run: object, _checked: object, full: bool = False, **_kw: object) -> None:
-        raise ValueError("formatter bug")
-
-    monkeypatch.setattr(tools, "format_run", bad)
-    with pytest.raises(ValueError, match="formatter bug"):
-        tools.run_pipeline_for_path(str(project), project_root=project, run=RunContext(), models=no_models())

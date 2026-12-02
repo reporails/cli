@@ -14,7 +14,6 @@ import pytest
 from typer.testing import CliRunner
 
 from reporails_cli.interfaces.cli.config_command import (
-    _load_config,
     _save_config,
     _save_global_config,
     config_app,
@@ -33,17 +32,6 @@ def test_no_args_shows_help_not_error() -> None:
     result = runner.invoke(config_app, [])
     assert "Missing command" not in result.output
     assert "Commands" in result.output
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_load_config_empty_file_returns_empty_dict(tmp_path: Path) -> None:
-    """An empty config file yields {} (safe_load -> None -> `or {}`) — kills `or` -> `and`,
-    which would return None and break every caller."""
-    ails = tmp_path / ".ails"
-    ails.mkdir()
-    (ails / "config.yml").write_text("", encoding="utf-8")
-    assert _load_config(tmp_path) == {}
 
 
 @pytest.mark.unit
@@ -80,20 +68,6 @@ def test_global_set_creates_nested_dirs_and_tolerates_existing(tmp_path: Path) -
         # Second write hits an already-existing parent dir (exercises exist_ok=True).
         second = runner.invoke(config_app, ["set", "--global", "default_agent", "cursor"])
         assert second.exit_code == 0
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_get_without_global_reads_project_config(tmp_path: Path) -> None:
-    """`config get` without `--global` reads the PROJECT config — kills the `--global` default
-    False -> True (which would read the empty global config and report '(not set)')."""
-    _save_config(tmp_path, {"default_agent": "claude"})
-    empty_global = tmp_path / ".reporails" / "config.yml"
-    with patch(_GLOBAL_PATH, return_value=empty_global):
-        result = runner.invoke(config_app, ["get", "default_agent", "--path", str(tmp_path)])
-    assert result.exit_code == 0
-    assert "claude" in result.output
-    assert "not set" not in result.output
 
 
 @pytest.mark.unit

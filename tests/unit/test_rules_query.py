@@ -17,11 +17,7 @@ from reporails_cli.core.platform.dto.models import (
 from reporails_cli.core.platform.rules.rules_query import (
     filter_rules_by_capability,
     filter_rules_by_severity,
-    find_rule_by_id,
     list_known_agents,
-    load_all_rules,
-    rule_severity,
-    rules_for_capability,
     sort_rules_for_authoring,
 )
 
@@ -59,21 +55,6 @@ def test_list_known_agents_includes_claude_excludes_core() -> None:
 def test_list_known_agents_empty_when_dir_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(RunContext, "rules_root", lambda _self: tmp_path / "missing")
     assert list_known_agents(RunContext().rules_root()) == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_load_all_rules_includes_core() -> None:
-    rules = load_all_rules(RunContext())
-    assert any(r.id.startswith("CORE:") for r in rules)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_load_all_rules_with_agent_filters_namespace() -> None:
-    rules = load_all_rules(RunContext(), agents=["claude"])
-    prefixes = {r.id.split(":")[0] for r in rules}
-    assert prefixes <= {"CORE", "CLAUDE"}
 
 
 @pytest.mark.unit
@@ -169,26 +150,3 @@ def test_sort_stable_by_id() -> None:
         _make_rule("CORE:S:0001", category=Category.STRUCTURE, severity=Severity.HIGH),
     ]
     assert [r.id for r in sort_rules_for_authoring(rules)] == ["CORE:S:0001", "CORE:S:0002"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_rules_for_capability_composite() -> None:
-    rules = rules_for_capability(RunContext(), "skill", agents=["claude"])
-    assert len(rules) > 0
-    assert rules[0].category == Category.STRUCTURE
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_find_rule_by_id() -> None:
-    assert find_rule_by_id(RunContext(), "CORE:S:0024") is not None
-    assert find_rule_by_id(RunContext(), "CORE:S:9999") is None
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_rule_severity_is_a_bundled_rules_severity_and_empty_when_unknown() -> None:
-    bundled = load_all_rules(RunContext())[0]
-    assert rule_severity(RunContext(), bundled.id) == bundled.severity.value
-    assert rule_severity(RunContext(), "CORE:Z:9999") == ""

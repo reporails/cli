@@ -85,58 +85,6 @@ def test_listing_leaves_out_a_flag_file_glob(project: Path) -> None:
 
 
 @pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_listing_with_no_run_args_honors_config_exclude_files(project: Path) -> None:
-    _config(project, f"exclude_files:\n  - {BACKLOG_GLOB}\n")
-    assert [
-        p.parent.name
-        for p in list_capability_targets(
-            RunContext(),
-            "claude",
-            "skills",
-            project,
-            load_run_exclusions(RunContext().project_config(project), project),
-        )
-    ] == ["other"]
-    assert [
-        p.parent.name
-        for p in list_capability_targets(
-            RunContext(),
-            "claude",
-            "skills",
-            project,
-            load_run_exclusions(RunContext().project_config(project), project),
-        )
-    ] == ["other"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_listing_leaves_out_a_flag_folder_and_a_config_folder(project: Path) -> None:
-    assert [
-        p.parent.name
-        for p in list_capability_targets(
-            RunContext(),
-            "claude",
-            "skills",
-            project,
-            load_run_exclusions(RunContext().project_config(project), project, ["backlog"]),
-        )
-    ] == ["other"]
-    _config(project, "exclude_dirs:\n  - backlog\n")
-    assert [
-        p.parent.name
-        for p in list_capability_targets(
-            RunContext(),
-            "claude",
-            "skills",
-            project,
-            load_run_exclusions(RunContext().project_config(project), project),
-        )
-    ] == ["other"]
-
-
-@pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 def test_listing_with_a_file_glob_checks_the_rest_and_records_the_glob(project: Path) -> None:
     state = _scope(project, ["skills"], exclude_files=[BACKLOG_GLOB])

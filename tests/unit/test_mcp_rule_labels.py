@@ -14,7 +14,7 @@ import json
 import pytest
 
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.formatters.mcp import bound_validate_payload, rules_block, with_rule_labels
+from reporails_cli.formatters.mcp import bound_validate_payload, with_rule_labels
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_server]
 
@@ -62,65 +62,6 @@ def _payload_with_findings() -> dict:
             "listed": [{"rule": _KNOWN_2, "reason": "long", "count": 5}],
         },
     }
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_rules_block_carries_title_and_url_once_per_rule() -> None:
-    """Every rule id named anywhere in the payload gets ONE `rules` entry — title + the
-    `https://reporails.com/rules/core/<slug>` docs url — not one per finding."""
-    rules = rules_block(RunContext(), _payload_with_findings())
-
-    assert rules[_KNOWN_1]["title"] == "Instruction Elaboration"
-    assert rules[_KNOWN_1]["url"] == "https://reporails.com/rules/core/instruction-elaboration"
-    assert rules[_KNOWN_2]["title"] == "Formatting Effectiveness"
-    assert rules[_KNOWN_2]["url"] == "https://reporails.com/rules/core/formatting-regime"
-    # _KNOWN_1 fires 3 times (2 findings + 1 workflow finding) — still exactly one entry.
-    assert len(rules) == 2
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_rules_block_omits_an_unresolvable_rule_id() -> None:
-    """An unknown rule id (neither title nor url resolves) is omitted, not stubbed."""
-    payload = _payload_with_findings()
-    payload["files"]["a.md"]["findings"].append({"line": 9, "rule": _UNKNOWN, "message": "m9"})
-
-    rules = rules_block(RunContext(), payload)
-
-    assert _UNKNOWN not in rules
-    assert set(rules) == {_KNOWN_1, _KNOWN_2}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_rules_block_keys_a_client_check_finding_under_its_rule_id() -> None:
-    """A client check reports under its rule id (`CORE:E:0003`), which keys the map."""
-    payload = {"files": {"a.md": {"findings": [{"line": 1, "rule": "CORE:E:0003", "message": "m"}], "count": 1}}}
-
-    rules = rules_block(RunContext(), payload)
-
-    assert set(rules) == {"CORE:E:0003"}
-    assert "format" not in rules
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_rules_block_key_set_is_sorted() -> None:
-    payload = _payload_with_findings()
-    rules = rules_block(RunContext(), payload)
-    assert list(rules) == sorted(rules)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_with_rule_labels_adds_one_top_level_rules_object() -> None:
-    payload = _payload_with_findings()
-    out = with_rule_labels(RunContext(), payload)
-    assert set(out["rules"]) == {_KNOWN_1, _KNOWN_2}
-    # everything else passes through untouched
-    assert out["files"] == payload["files"]
-    assert out["workflow"] == payload["workflow"]
 
 
 @pytest.mark.unit

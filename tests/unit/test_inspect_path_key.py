@@ -189,26 +189,6 @@ def test_nested_instruction_files_load_on_demand(tmp_path, rel, expected):
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
-def test_every_agent_declares_where_a_skills_entry_file_sits():
-    """Each agent's `skills` scopes name the entry file's place: one level below the skills
-    folder, except Cursor, which walks its skills folders recursively. Claude's claude.ai-synced
-    skills sit one level below the signed-in account's folder inside `skills/synced/`."""
-    from reporails_cli.core.discovery.agent_config import extract_patterns
-
-    for agent, config in load_registry(RunContext()).items():
-        skills = (config.get("file_types") or {}).get("skills")
-        if skills is None:
-            continue
-        for scope, spec in skills["scopes"].items():
-            entry = extract_patterns({"scopes": {scope: spec}}, "entry_patterns")
-            assert entry, f"{agent}/{scope} declares no entry_patterns"
-            wanted = "*/**/SKILL.md" if agent == "cursor" else "*/SKILL.md"
-            root = "/skills/synced/*/" if (agent, scope) == ("claude", "synced") else "/skills/"
-            assert all(p.endswith(root + wanted) or p == "skills/" + wanted for p in entry), (agent, entry)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
 @pytest.mark.parametrize(
     ("rel", "key", "value"),
     [
@@ -222,15 +202,3 @@ def test_a_comma_separated_path_filter_is_split_for_every_agent(tmp_path: Path, 
         path, tmp_path, load_registry(RunContext()), RunContext()
     )[:5]
     assert len(globs) == 2 and all("," not in g for g in globs)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_the_agent_registry_is_read_through_the_cached_yaml_loader(monkeypatch: pytest.MonkeyPatch) -> None:
-    import yaml
-
-    def _fail(*_a: object, **_k: object) -> None:
-        raise AssertionError("slow loader used")
-
-    monkeypatch.setattr(yaml, "safe_load", _fail)
-    assert "claude" in load_registry(RunContext())

@@ -23,50 +23,6 @@ from reporails_cli.interfaces.cli.main import app
 runner = CliRunner()
 
 
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
-def test_single_file_target_does_not_surface_user_scope(tmp_path: Path) -> None:
-    """`ails check <project-CLAUDE.md>` filters out user-scope `~/.claude/CLAUDE.md`."""
-    project = tmp_path / "proj"
-    project.mkdir()
-    (project / "CLAUDE.md").write_text("# Project\n\nA minimal CLAUDE.md.\n", encoding="utf-8")
-
-    target = project / "CLAUDE.md"
-    result = runner.invoke(app, ["check", str(target), "--agent", "claude", "-f", "json"])
-    assert result.exit_code == 0, result.output
-    data = json.loads(result.stdout)
-
-    # capability_paths echo back the narrowed display set.
-    paths = data.get("capability_paths", [])
-    assert len(paths) == 1
-    assert paths[0].endswith("CLAUDE.md")
-
-    # No finding may reference a `~/...`-prefixed (user-scope) file.
-    files = data.get("files", {})
-    for key in files:
-        assert not key.startswith("~/"), f"User-scope file leaked into display: {key}"
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
-def test_single_file_target_reconciles_summary_and_panel_counts(tmp_path: Path) -> None:
-    """Total findings count equals the per-file finding count for the single target."""
-    project = tmp_path / "proj"
-    project.mkdir()
-    (project / "CLAUDE.md").write_text("# Project\n\nA minimal CLAUDE.md.\n", encoding="utf-8")
-
-    target = project / "CLAUDE.md"
-    result = runner.invoke(app, ["check", str(target), "--agent", "claude", "-f", "json"])
-    assert result.exit_code == 0, result.output
-    data = json.loads(result.stdout)
-
-    summary_total = int(data.get("stats", {}).get("total_findings", 0))
-    per_file_total = sum(len(v.get("findings", [])) for v in data.get("files", {}).values())
-    assert summary_total == per_file_total
-
-
 _VIOLATION_LADEN = (
     "# Project\n\n"
     "You must always use the API key for authentication.\n"

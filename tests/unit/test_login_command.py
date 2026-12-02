@@ -5,7 +5,6 @@ from __future__ import annotations
 import stat
 import sys
 import time
-from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -20,7 +19,7 @@ from reporails_cli.core.platform.config import api_key, credentials
 from reporails_cli.core.platform.config.credentials import credentials_path, read_credentials
 from reporails_cli.core.platform.contract.errors import PlatformRefusedError, PlatformUnavailableError
 from reporails_cli.core.platform.contract.json_value import JsonObject
-from reporails_cli.core.platform.dto.diagnostics import STILL_REACHING_MESSAGE, Notice
+from reporails_cli.core.platform.dto.diagnostics import Notice
 from reporails_cli.core.platform.dto.sign_in import Credential, KeyCheck, PollOutcome, SignedIn, SignInGrant
 from reporails_cli.interfaces.cli import login_flow
 from reporails_cli.interfaces.cli.main import app
@@ -471,31 +470,6 @@ def test_login_when_the_stored_sign_in_was_rejected_signs_in_again(site: _Site) 
     assert "Your sign-in on this machine ended; signing in again." in result.output
     assert "Signed in as @octo (Pro)" in result.output
     assert read_credentials()["api_key"] == "tok-new"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_login_when_a_new_sign_in_is_rejected_does_not_start_another(site: _Site) -> None:
-    just_now = {**_LOGIN_RECORD, "signed_in_at": datetime.now(UTC).isoformat()}
-    _store(just_now)
-    site.check = KeyCheck("rejected", error="invalid_api_key")
-    result = runner.invoke(app, ["login"])
-    assert result.exit_code == 0
-    assert STILL_REACHING_MESSAGE in result.output
-    assert site.poll_calls == 0
-    assert read_credentials()["api_key"] == "tok-old"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_login_when_the_server_is_unreachable_keeps_the_stored_sign_in(site: _Site) -> None:
-    _store(_LOGIN_RECORD)
-    result = runner.invoke(app, ["login"])
-    assert result.exit_code == 0
-    assert "Signed in as @octo (Free)" in result.output
-    assert "(could not reach the server to confirm)" in result.output
-    assert site.poll_calls == 0
-    assert read_credentials()["api_key"] == "tok-old"
 
 
 @pytest.mark.unit

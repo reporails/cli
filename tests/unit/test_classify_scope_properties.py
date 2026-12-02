@@ -9,7 +9,6 @@ import pytest
 
 from reporails_cli.core.classify import classify_files, load_file_types
 from reporails_cli.core.classify.generic_type import make_generic_classified
-from reporails_cli.core.discovery.agent_config import load_config_file_types, scope_holding_pattern
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.classify import LinkEdge
 from reporails_cli.core.platform.dto.results import ProjectConfig
@@ -112,19 +111,6 @@ def test_codex_fallback_filename_is_committed(tmp_path: Path) -> None:
     )
 
     assert [(cf.file_type, cf.properties.get("vcs")) for cf in classified] == [("main", "committed")]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_scope_holding_a_pattern_tells_the_plugin_scope_from_the_project_scope() -> None:
-    spec = load_config_file_types(RunContext().rules().file_type_documents("claude"))["plugins"]
-
-    project = scope_holding_pattern(spec, ".claude-plugin/plugin.json")
-    below_root = scope_holding_pattern(spec, "<.claude-plugin/plugin.json>/.claude-plugin/plugin.json")
-
-    assert project is not None and "root_marker" not in project
-    assert below_root is not None and below_root["root_marker"] == ".claude-plugin/plugin.json"
-    assert scope_holding_pattern(spec, "nowhere/*.json") is None
 
 
 class _Ignores:

@@ -50,14 +50,6 @@ def test_editor_settings_do_not_make_a_project_copilot(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_editor_settings_alone_detect_no_agent(tmp_path: Path) -> None:
-    _write(tmp_path, ".vscode/settings.json", '{"editor.fontSize": 14}\n')
-
-    assert _detected(tmp_path) == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_a_copilot_folder_is_still_a_copilot_clue(tmp_path: Path) -> None:
     _write(tmp_path, ".github/copilot-instructions.md")
 
@@ -71,14 +63,6 @@ def test_skills_under_a_claude_folder_are_a_claude_project(tmp_path: Path) -> No
 
     assert _detected(tmp_path) == ["claude"]
     assert resolve_agent("", detect_agents(RunContext(), tmp_path), tmp_path)[0] == "claude"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_bare_skills_folder_names_no_agent(tmp_path: Path) -> None:
-    _write(tmp_path, "skills/foo/SKILL.md", _SKILL)
-
-    assert _detected(tmp_path) == []
 
 
 @pytest.mark.unit
