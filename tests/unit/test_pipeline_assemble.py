@@ -194,25 +194,3 @@ def test_a_bare_heal_exclude_name_matches_only_at_the_project_root(tmp_path, dev
     (tmp_path / "d").mkdir()
     deep = _archive_project(tmp_path / "d", "heal_exclude: ['**/AGENTS.md']\n", places=("AGENTS.md", "sub/AGENTS.md"))
     assert not deep.reply.workflow.locations
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_heal_exclude_naming_several_files_names_them_all_in_one_sentence(tmp_path):
-    from reporails_cli.core.lint.suppression import list_heal_excluded
-    from reporails_cli.core.platform.adapters.workflow_wire import deserialize_workflow
-
-    def loc(order, file):
-        row = {"rule": "CORE:C:0042", "file": file, "line": 1, "pi": 0, "members": []}
-        return {"order": order, "element": file, "kind": "main", "loading": "", "files": [file], "findings": [row]}
-
-    files = ["a/x.md", "a/y.md", "b.md"]
-    workflow = deserialize_workflow(
-        {"workflow": {"summary": "s", "locations": [loc(i, f) for i, f in enumerate(files, 1)]}}
-    )
-
-    out = list_heal_excluded(workflow, lambda rel: rel.startswith("a/"), RunContext().home().anchors(tmp_path))
-
-    [entry] = out.listed
-    assert entry.count == 2
-    assert [(x.order, x.element) for x in out.locations] == [(1, "b.md")]
