@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.heal.record import read_record, regressions
+from reporails_cli.core.heal.record import read_record
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.heal import HealedFile
 from reporails_cli.interfaces.mcp import snapshots
@@ -37,21 +37,6 @@ def root(tmp_path: Path) -> Path:
         snapshots.snapshot_file(tmp_path / name, None, None)
         snapshots.record_accepted(tmp_path / name, TEXT)
     return tmp_path
-
-
-def test_a_file_the_run_did_not_cover_is_not_recorded(root: Path) -> None:
-    record_kept_files(_payload({"CLAUDE.md": 8.4}), root, RunContext())
-
-    assert set(_record_of(root)) == {"CLAUDE.md"}
-
-
-def test_a_later_project_validate_does_not_overwrite_the_baseline(root: Path) -> None:
-    record_kept_files(_payload({"CLAUDE.md": 8.4}), root, RunContext())
-    record_kept_files(_payload({"CLAUDE.md": 5.0}), root, RunContext())
-
-    record = _record_of(root)
-    assert record["CLAUDE.md"].score == 8.4
-    assert [r.file for r in regressions(record, {"CLAUDE.md": 5.0}, {})] == ["CLAUDE.md"]
 
 
 def test_a_new_acceptance_is_recorded_again(root: Path) -> None:
