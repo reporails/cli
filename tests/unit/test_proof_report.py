@@ -850,14 +850,201 @@ def test_a_report_without_the_model_marks_its_rates_as_a_lower_bound(tiny: _Run)
     assert "`*` marks a rate measured without the bundled model" in summary
 
 
+# --- lane outputs: the shape the probe writes, trimmed to the fields the merge reads -----------------
+
+_LANE_MODULE = "core/thing.py"
+
+
+def _killer(tier: str, line: int) -> str:
+    return {
+        "unit": f"tests/unit/test_thing.py::test_l{line}",
+        "integration": f"tests/integration/test_thing.py::test_l{line}",
+        "behave": f"tests/behave/thing.feature:{line}",
+    }[tier]
+
+
+def _mutant(line: int, outcomes: dict[str, str]) -> dict[str, Any]:
+    """A mutant record as `probe_mutant` writes it: one covering test per tier, killing when `caught`."""
+    caught = {t: v == "caught" for t, v in outcomes.items()}
+    return {
+        "module": _LANE_MODULE,
+        "line": line,
+        "col": 4,
+        "operator": "swap",
+        "original": ">=",
+        "replacement": ">",
+        "key": {"col": 4, "line": line, "operator": "swap", "replacement": ">"},
+        "killed_by": {t: [_killer(t, line)] if c else [] for t, c in caught.items()},
+        "flaky_by": {t: [] for t in outcomes},
+        "covering": {t: [_killer(t, line)] for t in outcomes},
+        "capped_out": {t: [] for t in outcomes},
+        "tiers": {
+            t: {"verdict": v, "covering": 1, "ran": 1, "capped": False, "seconds": 1.0} for t, v in outcomes.items()
+        },
+        "verdict": "caught" if any(caught.values()) else "survived",
+        "capped": False,
+        "uncovered": False,
+    }
+
+
+def _write_lane(path: Path, mutants: list[dict[str, Any]], tiers: tuple[str, ...], model: bool = True) -> Path:
+    """One probe lane's output: the module record and the per-test entries the probe derives from `mutants`."""
+    tests: dict[str, Any] = {}
+    for record in mutants:
+        proof_report._credit(tests, record)
+    kept = [{k: v for k, v in m.items() if k not in ("covering", "capped_out")} for m in mutants]
+    module = {
+        "status": "probed",
+        "sites": 35,
+        "sampled": len(mutants),
+        "invalid": 0,
+        "baseline_red": {},
+        "kill_rate": proof_report.kill_rates(mutants, tiers),
+        "per_operator": proof_report.probe._summary(mutants),
+        "survivors": [proof_report._survivor(m) for m in mutants if m["verdict"] == "survived"],
+        "survivors_by_tier": proof_report.survivors_by_tier(mutants, tiers),
+        "mutants": kept,
+        "seconds": 3.0,
+        "model": model,
+    }
+    report = {
+        "generated": "2026-12-02 00:00:00",
+        "tiers": list(tiers),
+        "max_mutants": 10,
+        "modules": {_LANE_MODULE: module},
+        "tests": proof_report.label_tests(tests, {}),
+    }
+    path.write_text(json.dumps(report), encoding="utf-8")
+    return path
+
+
+def _merge(tmp_path: Path, *inputs: Path, extra: tuple[str, ...] = ()) -> dict[str, Any]:
+    out = tmp_path / "merged.json"
+    assert proof_report.main(["report", "--in", *map(str, inputs), "--out", str(out), *extra]) == 0
+    result: dict[str, Any] = json.loads(out.read_text(encoding="utf-8"))
+    return result
+
+
 @pytest.mark.unit
 @pytest.mark.subsys_gates
-def test_the_same_module_probed_by_two_inputs_is_refused(
-    tiny: _Run, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize(
+    ("ui_model", "bh_model", "merged_model"), [(True, True, True), (True, False, False), (False, True, False)]
+)
+def test_a_module_measured_on_disjoint_tiers_by_two_lanes_is_combined_into_one_record(
+    tmp_path: Path, ui_model: bool, bh_model: bool, merged_model: bool
 ) -> None:
-    lane = str(tiny.root / "report.json")
-    assert proof_report.main(["report", "--in", lane, lane, "--out", str(tmp_path / "r.json")]) != 0
-    assert "more than one input" in capsys.readouterr().err
+    ui = _write_lane(
+        tmp_path / "ui.json",
+        [
+            _mutant(1, {"unit": "caught", "integration": "survived"}),
+            _mutant(2, {"unit": "survived", "integration": "survived"}),
+            _mutant(3, {"unit": "survived", "integration": "caught"}),
+        ],
+        ("unit", "integration"),
+        model=ui_model,
+    )
+    bh = _write_lane(
+        tmp_path / "bh.json",
+        [_mutant(2, {"behave": "caught"}), _mutant(3, {"behave": "survived"})],
+        ("behave",),
+        bh_model,
+    )
+    merged = _merge(tmp_path, ui, bh)
+    module = merged["modules"][_LANE_MODULE]
+    assert module["kill_rate"] == {
+        "unit": {"killed": 1, "planted": 3},
+        "integration": {"killed": 1, "planted": 3},
+        "behave": {"killed": 1, "planted": 2},
+        "any": {"killed": 3, "planted": 3, "survived_capped": 0},
+    }
+    assert (module["sampled"], module["survivors"], module["model"]) == (3, [], merged_model)
+    assert sorted(merged["tiers"]) == ["behave", "integration", "unit"]
+    assert merged["tests"][_killer("behave", 2)]["label"] == "proven"
+    assert merged["tests"][_killer("behave", 3)]["label"] == "unproven"
+    assert merged["tests"][_killer("unit", 1)]["label"] == "proven"
+    summary = (tmp_path / "summary.md").read_text(encoding="utf-8")
+    assert ("`*` marks a rate" in summary) is (not merged_model)
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+@pytest.mark.parametrize(
+    ("later", "unit_killed", "unit_test_label"), [("rerun", 0, "unproven"), ("first", 1, "proven")]
+)
+def test_a_tier_measured_by_two_lanes_takes_the_later_input_and_says_so(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], later: str, unit_killed: int, unit_test_label: str
+) -> None:
+    first = _write_lane(
+        tmp_path / "first.json",
+        [_mutant(1, {"unit": "caught"}), _mutant(2, {"unit": "survived"})],
+        ("unit",),
+    )
+    rerun = _write_lane(
+        tmp_path / "rerun.json",
+        [_mutant(1, {"unit": "survived"}), _mutant(2, {"unit": "survived"})],
+        ("unit",),
+    )
+    inputs = (first, rerun) if later == "rerun" else (rerun, first)
+    merged = _merge(tmp_path, *inputs)
+    module = merged["modules"][_LANE_MODULE]
+    assert module["kill_rate"]["unit"] == {"killed": unit_killed, "planted": 2}
+    assert module["kill_rate"]["any"] == {"killed": unit_killed, "planted": 2, "survived_capped": 0}
+    assert merged["tests"][_killer("unit", 1)]["label"] == unit_test_label
+    winner = f"{later}.json"
+    notes = [line for line in capsys.readouterr().err.splitlines() if _LANE_MODULE in line]
+    assert len(notes) == 1
+    assert "unit" in notes[0]
+    assert winner in notes[0]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_live_ids_restrict_the_report_to_the_collected_tests_and_label_the_unseen_ones(tmp_path: Path) -> None:
+    ui = _write_lane(
+        tmp_path / "ui.json",
+        [
+            _mutant(1, {"unit": "caught", "integration": "survived"}),
+            _mutant(2, {"unit": "survived", "integration": "survived"}),
+        ],
+        ("unit", "integration"),
+    )
+    bh = _write_lane(tmp_path / "bh.json", [_mutant(1, {"behave": "caught"})], ("behave",))
+    live = tmp_path / "live.txt"
+    new_unit = "tests/unit/test_new.py::test_fresh"
+    new_integration = "tests/integration/test_new.py::test_fresh_flow"
+    live.write_text(
+        "\n".join(
+            [
+                _killer("unit", 1),
+                _killer("integration", 1),
+                new_unit,
+                new_integration,
+                "",
+                "4 tests collected in 0.10s",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    merged = _merge(tmp_path, ui, bh, extra=("--live", str(live)))
+    labels = {test_id: (e["tier"], e["label"]) for test_id, e in merged["tests"].items()}
+    assert labels == {
+        _killer("unit", 1): ("unit", "proven"),
+        _killer("integration", 1): ("integration", "unproven"),
+        _killer("behave", 1): ("behave", "proven"),
+        new_unit: ("unit", "unproven: not reached"),
+        new_integration: ("integration", "unproven: not reached"),
+    }
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_a_live_file_naming_no_test_id_is_refused(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    lane = _write_lane(tmp_path / "lane.json", [_mutant(1, {"unit": "caught"})], ("unit",))
+    live = tmp_path / "live.txt"
+    live.write_text("no tests ran in 0.01s\n", encoding="utf-8")
+    argv = ["report", "--in", str(lane), "--out", str(tmp_path / "r.json"), "--live", str(live)]
+    assert proof_report.main(argv) != 0
+    assert str(live) in capsys.readouterr().err
     assert not (tmp_path / "r.json").exists()
 
 
