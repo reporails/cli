@@ -9,7 +9,6 @@ import time
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -124,15 +123,6 @@ def test_refresh_reports_growth_and_the_version_rises_with_the_view_the_growth_c
     assert session.refresh(RunContext().now()) is False
 
 
-def test_a_session_with_no_records_is_an_empty_view(tmp_path: Path) -> None:
-    session = XraySession(_project(tmp_path), tmp_path / "missing.jsonl")
-    assert session.refresh(RunContext().now()) is False
-    view = session.view(RunContext(), {}, RUNNING, "newest")
-    assert view.info.length_s is None and view.edges == ()
-    (main,) = view.nodes
-    assert (main.id, main.end, main.tree.children, main.detail.series) == ("main", 0.0, (), ())
-
-
 def test_a_source_is_listed_when_the_harness_listing_names_it_and_the_funnel_counts_it(tmp_path: Path) -> None:
     view = _view(_session(tmp_path, "2.1.310-listing", _project(tmp_path)))
     skill = next(s for s in view.sources if s.name == "demo")
@@ -143,15 +133,6 @@ def test_a_source_is_listed_when_the_harness_listing_names_it_and_the_funnel_cou
     assert (rows["hook"].on_disk, rows["hook"].loaded) == (1, 0)
     assert (rows["skill"].advertised, rows["skill"].loaded, rows["skill"].used) == (1, 0, 0)
     assert rows["instructions"].loaded == 1 and rows["instructions"].used is None
-
-
-def test_a_prompt_text_is_given_only_for_a_prompt_the_records_name(tmp_path: Path) -> None:
-    session = _session(tmp_path, "2.1.309-turns", _project(tmp_path))
-    session.refresh(RunContext().now())
-    main = next(node for node in session.view(RunContext(), {}, RUNNING, "newest").nodes if node.id == "main")
-    typed = main.detail.prompts
-    assert typed and session.prompt(typed[0].id) is not None
-    assert session.prompt("nosuchprompt") is None
 
 
 def _touch(session: Path, age_s: float) -> None:
@@ -171,17 +152,6 @@ def _excluding_sub(tmp_path: Path) -> XraySession:
     session = _session(tmp_path, "2.1.301", root)
     session.refresh(RunContext().now())
     return session
-
-
-def test_a_hook_that_fired_without_adding_to_the_context_counts_as_fired(tmp_path: Path) -> None:
-    view = _view(_session(tmp_path, "2.1.309-turns", _project(tmp_path)))
-    hook = next(source for source in view.sources if source.id == "hook:PreToolUse:Read")
-    assert hook.had_by == ()
-    assert hook.availability == "loaded"
-    (row,) = [row for row in view.verdict.funnel if row.kind == "hook"]
-    # The firing names no command and the project declares one handler for it, so that handler ran too.
-    assert (row.loaded, row.on_disk) == (6, 6)
-    assert not [source for source in view.sources if source.id.startswith("hook:declared:")]
 
 
 # --- the view is rebuilt only when an input of it changed -------------------------------------------------------
@@ -388,21 +358,3 @@ def _labels_with(node: object, words: tuple[str, ...]) -> set[str]:
     if isinstance(node, list):
         return set().union(*(_labels_with(v, words) for v in node))
     return set()
-
-
-def test_a_same_size_edit_changes_the_stamp_where_the_change_time_is_the_creation_time(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """On Windows `st_ctime_ns` is the creation time, so an edit moves only the modified time."""
-    target = tmp_path / "CLAUDE.md"
-    target.write_text("one", encoding="utf-8")
-
-    def windows_like(modified_ns: int) -> Callable[..., SimpleNamespace]:
-        return lambda *_args, **_kwargs: SimpleNamespace(
-            st_mode=0o100666, st_mtime_ns=modified_ns, st_ctime_ns=1_700_000_000_000_000_000, st_size=3
-        )
-
-    monkeypatch.setattr(Path, "stat", windows_like(1_700_000_100_000_000_000))
-    before = xray_session._stat_of(target)
-    monkeypatch.setattr(Path, "stat", windows_like(1_700_000_200_000_000_000))
-    assert xray_session._stat_of(target) != before

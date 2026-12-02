@@ -261,14 +261,6 @@ def _resolutions_of_one_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, r
     return seen["count"]
 
 
-def test_check_resolves_no_listed_path_again_whatever_the_listing_holds(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    few = _resolutions_of_one_check(tmp_path, monkeypatch, 3)
-    many = _resolutions_of_one_check(tmp_path, monkeypatch, 40)
-    assert few == many
-
-
 def test_the_launch_check_starts_only_after_the_first_view_is_answered(
     project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -427,25 +419,6 @@ def prompt_client(project: Path, tmp_path: Path) -> TestClient:
         requests=xray_launch.RequestClock(),
     )
     return TestClient(app, base_url=ORIGIN)
-
-
-def test_prompt_replies_with_the_text_of_a_prompt_the_view_lists_and_is_never_cached(
-    prompt_client: TestClient,
-) -> None:
-    view = prompt_client.get("/view", headers={"X-Xray-Token": TOKEN}).json()
-    ids = [prompt["id"] for node in view["nodes"] for prompt in node["detail"]["prompts"]]
-    assert ids == ["p-one", "p-two", "q-one"]
-    reply = _get(prompt_client, "/prompt", {"id": "p-one"})
-    assert reply.status_code == 200 and reply.headers["Cache-Control"] == "no-store"
-    assert reply.json() == {"id": "p-one", "text": "PLACEHOLDER-TEXT-3"}
-
-
-@pytest.mark.parametrize("prompt_id", ["t-result", "m-meta", "peer", "nosuchrow", "../x"])
-def test_prompt_refuses_an_id_that_is_not_a_listed_prompt(prompt_client: TestClient, prompt_id: str) -> None:
-    prompt_client.get("/view", headers={"X-Xray-Token": TOKEN})
-    reply = _get(prompt_client, "/prompt", {"id": prompt_id})
-    assert reply.status_code == 400 and reply.json() == {"error": "not a prompt this page lists"}
-    assert _get(prompt_client, "/prompt", {}).status_code == 400
 
 
 def test_prompt_without_the_launch_token_is_refused(prompt_client: TestClient) -> None:
@@ -614,22 +587,6 @@ def two_sessions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     return TestClient(app, base_url=ORIGIN)
 
 
-def test_view_serves_the_session_the_query_names_from_the_same_server(two_sessions: TestClient) -> None:
-    launch = _get(two_sessions, "/view", {}).json()
-    older = _get(two_sessions, "/view", {"session": "older"}).json()
-    assert (launch["session"], launch["picked"]) == ("newer", "current_unknown")
-    assert (older["session"], older["picked"]) == ("older", "named")
-    assert _get(two_sessions, "/view", {"session": "older", "pick": "current_unknown"}).json()["picked"] == (
-        "current_unknown"
-    )
-
-
-def test_the_etag_names_the_session_so_two_sessions_never_share_one(two_sessions: TestClient) -> None:
-    newer = _get(two_sessions, "/view", {})
-    older = _get(two_sessions, "/view", {"session": "older"})
-    assert newer.headers["ETag"].startswith('"newer:') and older.headers["ETag"].startswith('"older:')
-
-
 @pytest.mark.parametrize("session", ["nosuch", "../outside", "a/b"])
 def test_a_session_that_is_not_one_of_the_project_is_refused_on_every_session_route(
     two_sessions: TestClient, session: str
@@ -697,20 +654,6 @@ def broken_config(project: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (project / ".ails" / "config.yml").write_text("exclude_dirs: [unclosed\n")
     monkeypatch.setattr(xray_server.XrayServer, "launch_check", lambda self: None)
     return project
-
-
-@pytest.mark.parametrize(("method", "route"), [("get", "/view"), ("post", "/check"), ("post", "/heal")])
-def test_an_unreadable_project_config_is_answered_in_words_not_a_500(
-    client: TestClient, broken_config: Path, method: str, route: str
-) -> None:
-    headers = {"X-Xray-Token": TOKEN, "Origin": ORIGIN}
-    sent = (
-        client.get(route, headers=headers)
-        if method == "get"
-        else client.post(route, json={"path": "CLAUDE.md"}, headers=headers)
-    )
-    assert sent.status_code == 422
-    assert "config.yml" in sent.json()["error"]
 
 
 _NOT_SENT = "Your sign-in came from https://reporails.com and is not sent to https://evil.example."

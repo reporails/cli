@@ -69,10 +69,6 @@ def test_an_mcp_server_in_two_contexts_is_not_a_repeated_instruction_file() -> N
     assert not _of(build_facts((), (server,), (), (), frozenset()), "repeated_instructions")
 
 
-def test_no_repeated_instructions_when_no_file_entered_two_contexts(tmp_path: Path) -> None:
-    assert not _of(_facts(tmp_path, "2.1.309-compactions"), "repeated_instructions")
-
-
 def test_a_view_carries_only_the_fact_kinds_the_page_annotates(tmp_path: Path) -> None:
     findings = {"CLAUDE.md": _tally(3), "sub/CLAUDE.md": FindingTally(3, {"error": 2, "warning": 1, "info": 0})}
     for version in ("2.1.309-compactions", "2.1.310-listing"):

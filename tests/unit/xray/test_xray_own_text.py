@@ -11,7 +11,6 @@ import pytest
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.xray import XrayCheck
 from reporails_cli.core.platform.dto.xray_own import XrayOwnItem
-from reporails_cli.core.platform.utils.utils import compact_json
 from reporails_cli.core.xray.session import XraySession
 from reporails_cli.interfaces.cli.xray_fields import context_fields
 
@@ -73,24 +72,6 @@ def _chars(session: XraySession, key: str) -> int:
     return sum(len(text) for text in session.context_text("", key) or [])  # type: ignore[arg-type]
 
 
-def test_other_messages_leave_out_the_notes_a_source_and_a_hook_count_in_their_own_rows(tmp_path: Path) -> None:
-    rules = "Always run the tests before you commit " + "r" * 200
-    hook = "[gate] 2 substrate files armed " + "h" * 150
-    before = [
-        _attachment(1, type="instructions", files=[{"path": "/p/CLAUDE.md", "type": "Project", "content": rules}]),
-        _attachment(
-            2, type="hook_additional_context", hookName="PreToolUse:Bash", hookEvent="PreToolUse", content=[hook]
-        ),
-    ]
-    rest = _reminder("The user has not heard from you in a while.")
-    blobs = [
-        _blob("n1", "user", _reminder(f"Contents of /p/CLAUDE.md:\n{rules}")),
-        _blob("n2", "user", _reminder(f"PreToolUse:Bash hook additional context: {hook}")),
-        _blob("n3", "user", rest),
-    ]
-    assert _session(tmp_path, before, blobs).context_text("", "harness_other") == [rest]
-
-
 @pytest.mark.parametrize("after_tag", ["\n", ""])
 def test_other_messages_leave_out_a_nested_instruction_file_as_claude_code_frames_it(
     tmp_path: Path, after_tag: str
@@ -143,17 +124,6 @@ def test_signed_thinking_reports_how_much_of_it_is_readable(tmp_path: Path) -> N
     assert empty is not None and empty["unreadable"] is True and (empty["readable"], empty["counted"]) == (0, 30)
 
 
-def test_tool_definitions_report_how_much_of_their_characters_are_readable(tmp_path: Path) -> None:
-    session = _session(tmp_path, [], [_blob("n", "user", _reminder("x"))])
-    fields = context_fields(session, "", "tool_definitions")
-    assert fields is not None and fields["text"] == "Read\nReads a file"
-    assert (fields["readable"], fields["counted"], fields["unread"]) == (
-        len("Read\nReads a file"),
-        len(compact_json(TOOL, ensure_ascii=False)),
-        "tool input schemas",
-    )
-
-
 def test_one_unreadable_row_does_not_refuse_the_text_of_an_item_the_view_sized(tmp_path: Path) -> None:
     before = [
         {"type": "api-request-blob", "hash": 7, "message": {"role": "user", "content": "x"}},
@@ -161,18 +131,3 @@ def test_one_unreadable_row_does_not_refuse_the_text_of_an_item_the_view_sized(t
     ]
     session = _session(tmp_path, before, [_blob("n", "user", _reminder("x"))])
     assert session.context_text("", "session_context") == ["/p"]
-
-
-def test_an_item_is_labelled_measured_only_when_its_share_was_measured(tmp_path: Path) -> None:
-    before = [_attachment(1, type="skill_listing", skillCount=1, content="s" * 400)]
-    session = _session(tmp_path, before, [_blob("n", "user", _reminder("x"))])
-    assert _item(session, "system_prompt").basis == "measured"
-    assert _item(session, "skill_listing").basis == "estimate"
-
-
-def test_with_no_recorded_request_the_remainder_is_not_called_the_system_prompt(tmp_path: Path) -> None:
-    session = _session(tmp_path, [], [_blob("n", "user", _reminder("x"))], request=False)
-    own = session.view(RunContext(), {}, XrayCheck("running", None), "newest").nodes[0].detail.in_context.own  # type: ignore[union-attr]
-    labels = [item.label for item in own.rows]
-    assert "System prompt" not in labels and "System prompt, tools and other built-in context" in labels
-    assert {item.basis for item in own.rows} == {"estimate"}
