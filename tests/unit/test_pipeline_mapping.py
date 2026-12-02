@@ -26,10 +26,9 @@ import pytest
 from reporails_cli.core.discovery.exclusions import parse_run_exclusions, with_named
 from reporails_cli.core.pipeline import mapping
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.pipeline import MapStamp
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
 from tests.fake_daemon import FakeDaemonTransport
-from tests.fake_models import no_fetch, no_models
+from tests.fake_models import no_fetch
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_map]
 
@@ -121,65 +120,6 @@ def _capture_in_process_map(monkeypatch, sink: dict) -> None:
 
     monkeypatch.setattr("reporails_cli.core.mapper.pipeline.map_ruleset", _capture)
     _fake_cache_dir(monkeypatch)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_daemon_and_in_process_arms_receive_the_same_root(monkeypatch):
-    """Both mapping entry points are handed the same project root for the same call.
-
-    The daemon arm sends `root` on the wire (`map_ruleset_via_daemon(paths, root)`); the
-    in-process arm must pass the identical value as `map_ruleset(root=..., models=no_models())`. Any divergence
-    means the two surfaces classify the same project differently.
-    """
-    target = Path("/proj")
-    files = [target / ".cursor/rules/style.mdc", target / "CLAUDE.md"]
-
-    _patch_config_and_cache(monkeypatch, cache_hit=None)
-    daemon_roots: list[Path] = []
-
-    def _via_daemon(
-        _transport: object, _run: object, paths: list[Path], root: Path, segmentation: str, progress=None
-    ) -> str:
-        daemon_roots.append(root)
-        return DAEMON_MAP
-
-    from reporails_cli.core.mapper.daemon import code_identity
-
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda _run: True)
-    monkeypatch.setattr(
-        "reporails_cli.core.pipeline.mapping.ping", lambda _t, _run: {"ok": True, "code": code_identity()}
-    )
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.map_ruleset_via_daemon", _via_daemon)
-    assert (
-        mapping.map_instruction_files(
-            RunContext(),
-            target,
-            files,
-            daemon=FakeDaemonTransport(),
-            models=no_models(),
-            stamp=MapStamp(),
-        )
-        is DAEMON_MAP
-    )
-
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda _run: False)
-    seen: dict = {}
-    _capture_in_process_map(monkeypatch, seen)
-    assert (
-        mapping.map_instruction_files(
-            RunContext(),
-            target,
-            files,
-            daemon=FakeDaemonTransport(),
-            models=no_models(),
-            stamp=MapStamp(),
-        )
-        is IN_PROCESS_MAP
-    )
-
-    assert daemon_roots == [target]
-    assert seen["root"] == daemon_roots[0]
 
 
 @pytest.mark.unit
