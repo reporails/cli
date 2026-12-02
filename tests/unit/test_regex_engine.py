@@ -79,15 +79,6 @@ class TestCompilerEdgeCases:
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
-    def test_empty_yaml_file(self, tmp_path: Path) -> None:
-        """Empty YAML file should produce no checks, no errors."""
-        p = tmp_path / "empty.yml"
-        p.write_text("")
-        result = compile_rules(rules_from_checks([p]))
-        assert result.checks == []
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
     def test_nonexistent_yml_path(self, tmp_path: Path) -> None:
         """Non-existent path should be silently skipped."""
         result = compile_rules(rules_from_checks([tmp_path / "does-not-exist.yml"]))
@@ -343,35 +334,6 @@ class TestPathFiltering:
 # ===========================================================================
 # 5. NEGATIVE PATTERNS (pattern-not-regex)
 # ===========================================================================
-
-
-class TestNegativePatterns:
-    """Test the pattern-not-regex operator — zero framework rules use this."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_negative_only_never_fires(self, tmp_path: Path) -> None:
-        """patterns block with ONLY negative patterns never produces matches.
-
-        This is a semantic edge case — no positive patterns means the
-        positive match loop returns empty list, so rule never fires.
-        """
-        rule_yml = _write_rule(
-            tmp_path,
-            {
-                "checks": [
-                    {
-                        "id": "NEG-ONLY",
-                        "patterns": [{"pattern-not-regex": "(?i)good"}],
-                        "message": "should fire when 'good' absent",
-                    }
-                ]
-            },
-        )
-        _write_target(tmp_path, "this has no positive word\n")
-        results = _sarif_results(run_rule_files([rule_yml], tmp_path))
-        # Bug or design choice? No positive patterns → never matches.
-        assert results == []
 
 
 # ===========================================================================

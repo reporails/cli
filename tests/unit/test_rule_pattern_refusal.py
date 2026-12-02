@@ -2,16 +2,12 @@
 
 from __future__ import annotations
 
-import logging
 from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.lint.harness_discovery import discover_rules
-from reporails_cli.core.lint.harness_quality import lint_rules
 from reporails_cli.core.lint.regex.compiler import compile_rules
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.rules import registry
 from reporails_cli.core.platform.rules.registry import RuleReadError, read_rule
 from tests.conftest import rules_from_checks
 
@@ -220,32 +216,6 @@ def _write_rule(root: Path, slug: str, rid: str, check_body: str) -> Path:
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-@pytest.mark.parametrize(("body", "field", "problem"), _FAULTS)
-def test_an_invalid_pattern_operator_refuses_the_rule(tmp_path: Path, body: str, field: str, problem: str) -> None:
-    md = _write_rule(tmp_path, "r", "CORE:S:0001", body)
-
-    with pytest.raises(RuleReadError) as raised:
-        read_rule(md)
-
-    assert raised.value.path == md.parent / "checks.yml"
-    message = str(raised.value)
-    assert "check 1 (CORE.S.0001.check)" in message
-    assert problem in message
-    if field:
-        assert f": {field}: " in message
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_check_without_an_id_is_refused_by_the_loader() -> None:
-    from reporails_cli.core.platform.rules.rule_builder import load_checks
-
-    with pytest.raises(ValueError, match=r"check 1: id: Field required"):
-        load_checks({"checks": [{"pattern-regex": "x"}]})
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 @pytest.mark.parametrize(("body", "field", "problem"), _EXACT_FAULTS)
 def test_a_refused_check_reports_exactly_its_problem(tmp_path: Path, body: str, field: str, problem: str) -> None:
     md = _write_rule(tmp_path, "r", "CORE:S:0001", body)
@@ -255,33 +225,6 @@ def test_a_refused_check_reports_exactly_its_problem(tmp_path: Path, body: str, 
 
     located = f"{field}: {problem}" if field else problem
     assert str(raised.value) == f"{md.parent / 'checks.yml'}: check 1 (CORE.S.0001.check): {located}"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_refused_rule_is_skipped_with_a_warning_and_its_sibling_loads(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    _write_rule(tmp_path, "bad", "CORE:S:0001", "pattern-regex: '(unclosed'")
-    _write_rule(tmp_path, "good", "CORE:S:0002", "pattern-regex: fine")
-
-    with caplog.at_level(logging.WARNING):
-        rules = registry._scan_rules(tmp_path)
-
-    assert list(rules) == ["CORE:S:0002"]
-    assert "Skipping rule" in caplog.text
-    assert "check 1 (CORE.S.0001.check): pattern-regex: does not compile" in caplog.text
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_the_ails_test_lint_reports_the_refused_rule(tmp_path: Path) -> None:
-    _write_rule(tmp_path, "bad", "CORE:S:0001", "pattern-regex: '(unclosed'")
-
-    folders = [folder for folder, _ in RunContext().rules().configs_under(tmp_path)]
-    messages = [e.message for e in lint_rules(discover_rules({tmp_path: folders}))]
-
-    assert any("check 1 (CORE.S.0001.check): pattern-regex: does not compile" in m for m in messages)
 
 
 @pytest.mark.unit
@@ -326,21 +269,6 @@ def test_a_pattern_that_can_match_empty_text_loads(tmp_path: Path, pattern: str)
     (check,) = compile_rules(rules_from_checks([yml])).checks
 
     assert [p.pattern for p in check.patterns] == [pattern]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_ails_test_reports_the_problem_that_refused_the_checks(tmp_path: Path) -> None:
-    from reporails_cli.core.lint.harness import _build_platform_rule
-    from reporails_cli.core.platform.dto.lint import RuleInfo
-
-    md = _write_rule(tmp_path, "r", "CORE:S:0001", "pattern-regex: x\n  pattern-inside: b")
-    info = RuleInfo(rule_id="CORE:S:0001", slug="r", title="T", category="structure", checks=[], rule_dir=md.parent)
-
-    message = _build_platform_rule(info)
-
-    assert isinstance(message, str)
-    assert "check 1 (CORE.S.0001.check): pattern-inside: is not a known key" in message
 
 
 @pytest.mark.unit

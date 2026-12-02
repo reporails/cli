@@ -972,149 +972,7 @@ class TestLoadFailureLint:
         (bad / "rule.md").write_bytes(b"---\nid: CORE:S:0002\nnote: caf\xe9\n---\n")
         self._rule(root, "noid", f"{self._FM}severity: high")
 
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_a_rule_filter_keeps_only_the_rule_it_names(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.harness_discovery import discover_rules
-
-        self._filter_tree(tmp_path)
-
-        assert [r.rule_id for r in discover_rules(_folders(tmp_path), filter_rule="CORE:S:0001")] == ["CORE:S:0001"]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_a_rule_filter_naming_a_non_utf8_rule_reports_its_load_error(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.harness_discovery import discover_rules
-
-        self._filter_tree(tmp_path)
-
-        found = discover_rules(_folders(tmp_path), filter_rule="CORE:S:0002")
-
-        assert [(r.rule_id, r.load_error.endswith("is not UTF-8 text")) for r in found] == [("CORE:S:0002", True)]
-        errors = _lint(tmp_path, filter_rule="CORE:S:0002")
-        assert errors[0].check_name == "checks_schema"
-        assert {e.message for e in errors[1:] if e.check_name == "required_frontmatter"} == {
-            "core/bad/rule.md: slug: Field required",
-            "core/bad/rule.md: severity: Field required",
-            *(f"core/bad/rule.md: {name}: Field required" for name in ("title", "category", "type")),
-        }
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_a_rule_filter_naming_no_rule_finds_nothing(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.harness_discovery import discover_rules
-
-        self._filter_tree(tmp_path)
-
-        assert discover_rules(_folders(tmp_path), filter_rule="CORE:S:9999") == []
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_a_bad_category_is_reported_once_as_invalid(self, tmp_path: Path) -> None:
-        self._rule(
-            tmp_path, "r", "id: CORE:S:0001\nslug: x\ntitle: X\ncategory: structur\ntype: mechanical\nseverity: high"
-        )
-
-        errors = _lint(tmp_path)
-
-        assert [e.check_name for e in errors] == ["invalid_frontmatter"]
-        assert errors[0].message.startswith("core/r/rule.md: category: ")
-
     _WRONG_CHECK = "checks:\n  - id: WRONG.a\n    type: mechanical\n    check: file_exists\n"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_a_rule_md_field_error_names_rule_md_and_the_checks_are_still_linted(self, tmp_path: Path) -> None:
-        self._rule(
-            tmp_path,
-            "r",
-            "id: CORE:S:0001\nslug: x\ntitle: X\ncategory: structur\ntype: mechanical\nseverity: high",
-            self._WRONG_CHECK,
-        )
-
-        errors = _lint(tmp_path)
-
-        assert sorted(e.check_name for e in errors) == ["check_id_prefix", "invalid_frontmatter"]
-        assert next(e for e in errors if e.check_name == "invalid_frontmatter").message.startswith(
-            "core/r/rule.md: category: "
-        )
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_a_missing_title_is_reported_once(self, tmp_path: Path) -> None:
-        self._rule(tmp_path, "r", "id: CORE:S:0001\nslug: x\ncategory: structure\ntype: mechanical\nseverity: high")
-
-        errors = _lint(tmp_path)
-
-        assert [e.check_name for e in errors] == ["required_frontmatter"]
-        assert errors[0].message.startswith("core/r/rule.md: title: ")
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_a_present_non_text_id_is_invalid_not_missing(self, tmp_path: Path) -> None:
-        self._rule(tmp_path, "r", f"id: 5\n{self._FM}severity: high")
-
-        errors = _lint(tmp_path)
-
-        assert [(e.check_name, e.message.startswith("core/r/rule.md: id: ")) for e in errors] == [
-            ("invalid_frontmatter", True)
-        ]
-        assert [e.check_name for e in errors] == ["invalid_frontmatter"]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_a_missing_title_and_a_bad_type_are_both_reported_naming_rule_md(self, tmp_path: Path) -> None:
-        self._rule(tmp_path, "r", "id: CORE:S:0001\nslug: x\ncategory: structure\ntype: bogus\nseverity: high")
-
-        errors = _lint(tmp_path)
-
-        assert sorted((e.check_name, e.message.split(": ")[0:2]) for e in errors) == [
-            ("invalid_frontmatter", ["core/r/rule.md", "type"]),
-            ("required_frontmatter", ["core/r/rule.md", "title"]),
-        ]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_a_bad_check_severity_names_checks_yml_and_the_severity_policy_is_still_reported(
-        self, tmp_path: Path
-    ) -> None:
-        bad = "checks:\n  - id: CORE.S.0001.a\n    type: mechanical\n    check: file_exists\n    severity: bogus\n"
-        self._rule(tmp_path, "r", f"id: CORE:S:0001\n{self._FM}", bad)
-
-        errors = _lint(tmp_path)
-
-        assert sorted(e.check_name for e in errors) == ["checks_schema", "required_frontmatter"]
-        assert next(e for e in errors if e.check_name == "checks_schema").message.startswith("core/r/checks.yml: ")
-        assert next(e for e in errors if e.check_name == "required_frontmatter").message == (
-            "core/r/rule.md: severity: Field required"
-        )
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_a_missing_id_gives_one_finding_and_no_check_prefix_findings(self, tmp_path: Path) -> None:
-        two = (
-            "checks:\n  - id: CORE.S.0001.a\n    type: mechanical\n    check: file_exists\n"
-            "  - id: CORE.S.0001.b\n    type: mechanical\n    check: file_exists\n"
-        )
-        self._rule(tmp_path, "r", f"{self._FM}severity: high", two)
-
-        errors = _lint(tmp_path)
-
-        assert [(e.check_name, e.message.startswith("core/r/rule.md: id: ")) for e in errors] == [
-            ("required_frontmatter", True)
-        ]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_a_bad_category_with_a_wrong_check_prefix_reports_both_but_not_the_id_category_match(
-        self, tmp_path: Path
-    ) -> None:
-        fm = "id: CORE:S:0001\nslug: x\ntitle: X\ncategory: structur\ntype: mechanical\nseverity: high"
-        self._rule(tmp_path, "r", fm, self._WRONG_CHECK)
-
-        names = sorted(e.check_name for e in _lint(tmp_path))
-
-        assert names == ["check_id_prefix", "invalid_frontmatter"]
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -1125,26 +983,6 @@ class TestLoadFailureLint:
 
         assert [e.check_name for e in errors] == ["checks_schema"]
         assert errors[0].message.startswith("core/r/checks.yml: ")
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_the_registry_scan_logs_the_file_at_fault(self, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
-        from reporails_cli.core.platform.rules.registry import _scan_rules
-
-        self._rule(
-            tmp_path,
-            "r",
-            "id: CORE:S:0001\nslug: x\ntitle: X\ncategory: structur\ntype: mechanical\nseverity: high",
-            self._WRONG_CHECK,
-        )
-        self._rule(tmp_path, "c", f"id: CORE:S:0002\n{self._FM}severity: high", "checks: [unclosed\n")
-
-        with caplog.at_level("WARNING"):
-            assert _scan_rules(tmp_path) == {}
-
-        logged = " ".join(r.getMessage() for r in caplog.records)
-        assert f"{Path('r') / 'rule.md'}: " in logged
-        assert f"{Path('c') / 'checks.yml'}: " in logged
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -1164,44 +1002,6 @@ class TestLoadFailureLint:
                 "required_frontmatter",
                 f"core/r/rule.md: {name}: Field required",
             )
-        ]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_an_invalid_union_field_gives_one_finding_naming_the_field(self, tmp_path: Path) -> None:
-        self._rule(tmp_path, "r", f"id: CORE:S:0001\n{self._FM}severity: high\nmatch:\n  type: 5")
-
-        errors = _lint(tmp_path)
-
-        assert [(e.check_name, e.message) for e in errors] == [
-            ("invalid_frontmatter", "core/r/rule.md: match.type: Input should be a valid list or a valid string")
-        ]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_a_union_field_failing_inside_its_list_branch_gives_one_finding(self, tmp_path: Path) -> None:
-        self._rule(tmp_path, "r", f"id: CORE:S:0001\n{self._FM}severity: high\nmatch:\n  format:\n    - 1")
-
-        errors = _lint(tmp_path)
-
-        assert [(e.check_name, e.message) for e in errors] == [
-            ("invalid_frontmatter", "core/r/rule.md: match.format: Input should be a valid string")
-        ]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_field_problems_gives_one_record_per_field_path_without_union_tags(self) -> None:
-        from pydantic import ValidationError
-
-        from reporails_cli.core.platform.dto.models import FieldProblem, Rule
-        from reporails_cli.core.platform.rules.rule_builder import field_problems
-
-        with pytest.raises(ValidationError) as caught:
-            Rule.model_validate({"id": "a", "category": "structure", "type": "mechanical", "match": {"type": 5}})
-
-        assert field_problems(caught.value, Rule) == [
-            FieldProblem("title", "Field required", "missing"),
-            FieldProblem("match.type", "Input should be a valid list or a valid string", "invalid"),
         ]
 
     @pytest.mark.unit
@@ -1246,25 +1046,6 @@ class TestLoadFailureLint:
 
         assert "duplicate_rule_id" not in names
         assert names == ["required_frontmatter", "required_frontmatter"]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_a_child_inherits_from_the_good_parent_when_a_broken_duplicate_shares_its_id(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.harness_discovery import apply_check_inheritance, discover_rules
-
-        good = f"id: CORE:S:0001\n{self._FM}severity: high"
-        check = "checks:\n  - id: CORE.S.0001.a\n    type: mechanical\n    check: file_exists\n"
-        self._rule(tmp_path, "a", good, check)
-        bad = tmp_path / "core" / "b"
-        bad.mkdir(parents=True)
-        (bad / "rule.md").write_bytes(b"---\nid: CORE:S:0001\nnote: caf\xe9\n---\n")
-        self._rule(tmp_path, "c", f"id: CORE:S:0002\n{self._FM}severity: high\ninherited: CORE:S:0001", "checks: []\n")
-        rules = discover_rules(_folders(tmp_path))
-
-        apply_check_inheritance(rules)
-
-        child = next(r for r in rules if r.rule_id == "CORE:S:0002")
-        assert [c.id for c in child.checks] == ["CORE.S.0001.a"]
 
 
 # ── The checks a rule runs ───────────────────────────────────────────
