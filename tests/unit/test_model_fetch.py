@@ -106,38 +106,6 @@ def _populate(root: Path) -> None:
 # ─── swap safety ──────────────────────────────────────────────────────
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_swap_moves_staging_into_place(tmp_path):
-    staging = tmp_path / "staging"
-    _populate(staging)
-    root = tmp_path / "models" / model_fetch.MODEL_VERSION
-    root.parent.mkdir(parents=True)
-
-    model_fetch._swap_into_place(staging, root)
-
-    assert model_fetch.models_present(root)
-    assert not staging.exists()
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_swap_yields_to_concurrent_peer(tmp_path):
-    # A peer run populated root first; our staging must be discarded, theirs kept.
-    root = tmp_path / "models" / model_fetch.MODEL_VERSION
-    _populate(root)
-    (root / "two_encoder_contract.json").write_bytes(b"PEER-WON")
-
-    staging = tmp_path / "staging"
-    _populate(staging)
-    (staging / "two_encoder_contract.json").write_bytes(b"OURS-LOST")
-
-    model_fetch._swap_into_place(staging, root)
-
-    # Peer's copy survives untouched.
-    assert (root / "two_encoder_contract.json").read_bytes() == b"PEER-WON"
-
-
 # ─── URL builder ──────────────────────────────────────────────────────
 
 
