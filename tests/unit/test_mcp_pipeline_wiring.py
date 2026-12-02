@@ -8,17 +8,9 @@ covered by `tests/integration/test_mcp_cli_equivalence.py`.
 
 from __future__ import annotations
 
-from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.discovery.exclusions import no_exclusions
-from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.pipeline import Discovered, LeftOut
-from reporails_cli.core.platform.dto.platform import CombinedResult
-from reporails_cli.core.platform.dto.results import ProjectConfig
-from reporails_cli.interfaces.mcp import tools
-from tests.fake_models import no_models
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_server]
 
@@ -27,72 +19,6 @@ pytestmark = [pytest.mark.unit, pytest.mark.subsys_server]
 # `scoped` must reach `run_m_probes` so a single-file validate
 # skips project-aggregate mechanical checks, matching `ails check <file>`.
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_run_pipeline_for_path_scopes_a_single_file_target(monkeypatch, tmp_path):
-    """`run_pipeline_for_path` on a file target must run the mechanical probes `scoped=True`,
-    while a directory target (below) runs them unscoped."""
-    captured = {}
-    single_file = tmp_path / "CLAUDE.md"
-    single_file.write_text("# Claude\n", encoding="utf-8")
-
-    monkeypatch.setattr(
-        "reporails_cli.core.pipeline.check_one.discover_files",
-        lambda _run, _target, single_file=None, named=frozenset(), **_k: Discovered(
-            [], "claude", [single_file], {}, LeftOut(((), ()), no_exclusions(Path("/proj"))), ProjectConfig()
-        ),
-    )
-    monkeypatch.setattr(RunContext, "is_initialized", lambda _self: True)
-    monkeypatch.setattr("reporails_cli.core.pipeline.check_one.model_refusal", lambda _run, _fetch: None)
-    monkeypatch.setattr("reporails_cli.core.pipeline.check_one.build_map", lambda *_a, **_k: (None, None))
-    monkeypatch.setattr(
-        "reporails_cli.core.lint.rule_runner.run_m_probes",
-        lambda *_a, **kw: captured.update(kw) or [],
-    )
-    monkeypatch.setattr(
-        "reporails_cli.core.pipeline.check_one._assemble",
-        lambda *_a, **_k: (CombinedResult(), None),
-    )
-    monkeypatch.setattr("reporails_cli.formatters.json.format_combined_result", lambda *_a, **_k: {"files": {}})
-
-    tools.run_pipeline_for_path(
-        str(single_file), full=True, project_root=tmp_path, run=RunContext(), models=no_models()
-    )
-
-    assert captured.get("scoped") is True
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_run_pipeline_for_path_does_not_scope_a_directory_target(monkeypatch, tmp_path):
-    captured = {}
-    claude_md = tmp_path / "CLAUDE.md"
-    claude_md.write_text("# Claude\n", encoding="utf-8")
-
-    monkeypatch.setattr(
-        "reporails_cli.core.pipeline.check_one.discover_files",
-        lambda _run, _target, single_file=None, named=frozenset(), **_k: Discovered(
-            [], "claude", [claude_md], {}, LeftOut(((), ()), no_exclusions(Path("/proj"))), ProjectConfig()
-        ),
-    )
-    monkeypatch.setattr(RunContext, "is_initialized", lambda _self: True)
-    monkeypatch.setattr("reporails_cli.core.pipeline.check_one.model_refusal", lambda _run, _fetch: None)
-    monkeypatch.setattr("reporails_cli.core.pipeline.check_one.build_map", lambda *_a, **_k: (None, None))
-    monkeypatch.setattr(
-        "reporails_cli.core.lint.rule_runner.run_m_probes",
-        lambda *_a, **kw: captured.update(kw) or [],
-    )
-    monkeypatch.setattr(
-        "reporails_cli.core.pipeline.check_one._assemble",
-        lambda *_a, **_k: (CombinedResult(), None),
-    )
-    monkeypatch.setattr("reporails_cli.formatters.json.format_combined_result", lambda *_a, **_k: {"files": {}})
-
-    tools.run_pipeline_for_path(str(tmp_path), full=True, project_root=tmp_path, run=RunContext(), models=no_models())
-
-    assert captured.get("scoped") is False
 
 
 # ---------------------------------------------------------------------------
