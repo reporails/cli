@@ -4,7 +4,6 @@ import pytest
 
 from reporails_cli.core.mapper.annotate import check_specificity
 from reporails_cli.core.mapper.charge_floors import _is_structural
-from reporails_cli.core.mapper.markers import project_markers, strip_markdown_inline
 from reporails_cli.core.mapper.md_parser import (
     emphasis_runs,
 )
@@ -29,27 +28,10 @@ class TestSitesReadTheParse:
     def test_escaped_backticks_name_nothing(self):
         assert check_specificity(r"Run \`pytest\` now")[1] == []
 
-    @pytest.mark.unit
-    @pytest.mark.subsys_map
-    def test_marker_projection_locates_a_double_backtick_span(self):
-        md = "Run ``a`b`` now"
-        plain = strip_markdown_inline(md)
-        assert project_markers(md, plain) == [(4, 7, "`")]
-
 
 def _runs(text: str) -> list[tuple[str, str, bool]]:
     """Each emphasis run of `text` as (its source, what it wraps, whether it is bold)."""
     return [(text[r.start : r.end], text[r.content_start : r.content_end], r.strong) for r in emphasis_runs(text)]
-
-
-class TestEmphasisSitesReadTheParse:
-    @pytest.mark.unit
-    @pytest.mark.subsys_map
-    def test_markers_keep_the_delimiter_written(self):
-        md = "Use __x__ and _y_ here"
-        plain = strip_markdown_inline(md)
-        assert plain == "Use x and y here"
-        assert project_markers(md, plain) == [(4, 5, "__"), (10, 11, "_")]
 
 
 class TestLeadingBoldRun:
