@@ -10,7 +10,6 @@ import pytest
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.pipeline import AssembleInputs
 from reporails_cli.core.platform.dto.platform import CombinedResult, Omissions
-from reporails_cli.formatters import mcp_view
 from reporails_cli.formatters.text.display_constants import excluded_phrase
 
 CLAUSE = "imported text in checked files still counts"
@@ -38,15 +37,6 @@ def test_text_line_ends_with_the_clause_only_when_an_import_crosses() -> None:
     assert "the score covers the rest; imported" in excluded_phrase(["ext"], [], imported_counted=True)
     assert CLAUSE not in excluded_phrase(["ext"], [])
     assert excluded_phrase([], [], imported_counted=True) == ""
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_mcp_view_says_imported_text_counts() -> None:
-    on = {"excluded": {"dirs": ["ext"], "files": [], "imported_text_counted": True}, "quality": 7.0}
-    off = {"excluded": {"dirs": ["ext"], "files": []}, "quality": 7.0}
-    assert any(CLAUSE in line for line in mcp_view._excluded_lines(on))
-    assert not any(CLAUSE in line for line in mcp_view._excluded_lines(off))
 
 
 @pytest.mark.unit

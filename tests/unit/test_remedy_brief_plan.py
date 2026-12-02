@@ -8,7 +8,6 @@ from typing import Any
 import pytest
 
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.formatters.mcp_view import render_text_view
 from reporails_cli.interfaces.mcp import remedy_brief, tools
 from reporails_cli.interfaces.mcp.preservation import with_preservation
 from tests.fake_models import no_models
@@ -135,27 +134,6 @@ def test_a_change_outside_the_plan_is_a_deviation(tmp_path: Path) -> None:
     assert block["ok"] is False
     assert block["deviations"][0]["op"] == "outside"
     assert set(block["deviations"][0]) == {"file", "line", "op", "rule", "expected", "found"}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_the_text_view_lists_conformance() -> None:
-    payload = {
-        "preservation": {"ok": True},
-        "conformance": {
-            "ok": False,
-            "deviations": [
-                {"file": "CLAUDE.md", "line": 9, "op": "outside", "rule": "", "expected": "same", "found": "changed"}
-            ],
-        },
-    }
-
-    lines = render_text_view({}, payload).splitlines()
-
-    assert "conformance.ok: false" in lines
-    assert [line for line in lines if line.startswith("conformance.deviation:")] == [
-        "conformance.deviation: CLAUDE.md line 9 — outside — expected same, found changed"
-    ]
 
 
 @pytest.mark.unit

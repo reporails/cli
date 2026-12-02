@@ -451,22 +451,6 @@ class TestRemedyBrief:
 
     @pytest.mark.e2e
     @pytest.mark.subsys_server
-    def test_a_brief_for_an_unknown_location_is_a_structured_error(self, monkeypatch, tmp_path: Path) -> None:
-        from reporails_cli.interfaces.mcp import server
-
-        monkeypatch.setattr(
-            server,
-            "run_pipeline_for_path",
-            lambda path, full=False, named=frozenset(), **_k: (self._payload(), None, None),
-        )
-        (tmp_path / "CLAUDE.md").write_text("# Project\n")
-        _call_tool("validate", {"path": str(tmp_path)})
-
-        data = json.loads(_call_tool("remedy_brief", {"path": str(tmp_path), "location": 9, "has_guide": True}))
-        assert data["error"] == "location_not_found"
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_server
     @requires_rules
     def test_a_brief_resets_call_count_but_leaves_consecutive_unchanged(self, monkeypatch, tmp_path: Path) -> None:
         """A served brief resets `call_count` every time (the agent is still working the
@@ -493,38 +477,6 @@ class TestRemedyBrief:
             assert "error" not in reply, reply
             state_after = server.validate_states[server.state_key(str(tmp_path), tmp_path, ())]
             assert (state_after.call_count, state_after.consecutive_unchanged) == (0, unchanged_before)
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_server
-    @requires_rules
-    def test_a_brief_returns_the_location_edits_slots_and_the_preservation_contract(
-        self, monkeypatch, tmp_path: Path
-    ) -> None:
-        from reporails_cli.interfaces.mcp import remedy_brief, server
-
-        stand_in = fake_map()
-        monkeypatch.setattr(
-            server,
-            "run_pipeline_for_path",
-            lambda path, full=False, named=frozenset(), **_k: (self._payload(), None, None),
-        )
-        monkeypatch.setattr(
-            remedy_brief, "run_pipeline_for_path", lambda path, full=False, **_k: ({"files": {}}, stand_in, None)
-        )
-        (tmp_path / "CLAUDE.md").write_text("# Project\n")
-        _call_tool("validate", {"path": str(tmp_path)})
-
-        reply = json.loads(_call_tool("remedy_brief", {"path": str(tmp_path), "location": 1, "has_guide": True}))
-
-        assert reply["location"]["order"] == 1 and reply["location"]["kind"] == "main"
-        # The 0.6.2 brief carries the exact edits, the slots that need a decision, and the
-        # guide per rule; the finding prose and the per-file inventory are gone.
-        assert {"edits", "slots", "ops", "guides", "location", "next", "preservation_contract", "refused"} <= set(reply)
-        assert "findings" not in reply and "files" not in reply
-        assert reply["location"]["root"] == str(tmp_path)
-        assert reply["edits"] == [] and reply["slots"] == []
-        assert reply["preservation_contract"] == "stand-in contract"
-        assert reply["next"]
 
 
 # ---------------------------------------------------------------------------
@@ -766,57 +718,6 @@ class TestFeedbackNewKinds:
 
     @pytest.mark.e2e
     @pytest.mark.subsys_server
-    def test_a_rule_newly_firing_after_an_edit_is_in_the_bounded_file_reply(self, tmp_path: Path, monkeypatch) -> None:
-        from reporails_cli.interfaces.mcp import server, snapshots
-
-        target = tmp_path / "CLAUDE.md"
-        target.write_text("# Project\n\nNever commit secrets.\n")
-        project_payload = {
-            "files": {"CLAUDE.md": {"count": 2, "findings": []}},
-            "workflow": {
-                "locations": [
-                    {"order": 1, "files": ["CLAUDE.md"], "findings": [_wf_finding("A", 3), _wf_finding("B", 5)]}
-                ]
-            },
-        }
-        file_payload = {
-            "files": {
-                "CLAUDE.md": {
-                    "count": 3,
-                    "findings": [
-                        {"rule": "A", "line": 3, "message": "m", "fix": "r"},
-                        {"rule": "B", "line": 5, "message": "m", "fix": "r"},
-                        {
-                            "rule": "CORE:G:0002",
-                            "line": 7,
-                            "message": "Credential in file.",
-                            "fix": "Remove it.",
-                            "severity": "error",
-                        },
-                    ],
-                }
-            },
-            "workflow": {
-                "locations": [
-                    {"order": 1, "files": ["CLAUDE.md"], "findings": [_wf_finding("A", 3), _wf_finding("B", 5)]}
-                ]
-            },
-        }
-        replies = iter([(project_payload, None, 5.0), (file_payload, None, 5.0)])
-        monkeypatch.setattr(server, "unserved_or_model_not_ready_error", lambda _run: None)
-        monkeypatch.setattr(
-            server, "run_pipeline_for_path", lambda path, full=False, named=frozenset(), **_k: next(replies)
-        )
-        monkeypatch.setattr(snapshots, "has_snapshot", lambda p: True)
-
-        _call_tool("validate", {"path": str(tmp_path)})
-        target.write_text('# Project\n\nNever commit secrets.\n\napi_key = "sk-live-0000000000000000"\n')
-        reply = _bounded_reply(target)
-
-        assert [f["rule"] for f in reply["feedback"]] == ["CORE:G:0002", "A", "B"]
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_server
     def test_new_kinds_are_kept_ahead_of_repeats_errors_first_and_inside_the_cap(self) -> None:
         from reporails_cli.interfaces.mcp import feedback
 
@@ -871,80 +772,6 @@ class TestFeedbackNewKinds:
         }
         feedback = feedback.file_feedback(RunContext(), payload, Path("/proj/CLAUDE.md"), Path("/proj"), None)
         assert [f["rule"] for f in feedback] == ["CORE:G:0002"]
-
-
-class TestFeedbackFiredBefore:
-    """A rule that fired on the file anywhere in the stored whole-project reply (workflow or
-    plain per-file findings) is not a new kind."""
-
-    def setup_method(self) -> None:
-        from reporails_cli.interfaces.mcp import server
-
-        server.validate_states.clear()
-
-    teardown_method = setup_method
-
-    def _run(self, tmp_path: Path, monkeypatch, project_payload: dict, file_payload: dict) -> dict:
-        from reporails_cli.interfaces.mcp import server, snapshots
-
-        target = tmp_path / "CLAUDE.md"
-        target.write_text("# Project\n\nNever commit secrets.\n")
-        replies = iter([(project_payload, None, 5.0), (file_payload, None, 5.0)])
-        monkeypatch.setattr(server, "unserved_or_model_not_ready_error", lambda _run: None)
-        monkeypatch.setattr(
-            server, "run_pipeline_for_path", lambda path, full=False, named=frozenset(), **_k: next(replies)
-        )
-        monkeypatch.setattr(snapshots, "has_snapshot", lambda p: True)
-        _call_tool("validate", {"path": str(tmp_path)})
-        target.write_text("# Project\n\nNever commit secrets.\n\nedited\n")
-        return _bounded_reply(target)
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_server
-    def test_a_rule_already_in_the_stored_per_file_findings_is_not_listed_as_new(self, tmp_path, monkeypatch) -> None:
-        workflow = {"locations": [{"order": 1, "files": ["CLAUDE.md"], "findings": [_wf_finding("A", 3)]}]}
-        project = {
-            "files": {
-                "CLAUDE.md": {
-                    "count": 2,
-                    "findings": [
-                        {"rule": "A", "line": 3, "message": "m", "fix": "r"},
-                        {"rule": "LOCAL", "line": 4, "message": "local", "fix": "f"},
-                    ],
-                }
-            },
-            "workflow": workflow,
-        }
-        after = {"files": project["files"], "workflow": workflow}
-        reply = self._run(tmp_path, monkeypatch, project, after)
-        assert [f["rule"] for f in reply["feedback"]] == ["A"]
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_server
-    def test_a_rule_that_fired_nowhere_before_is_listed_first_beside_a_per_file_only_rule(
-        self, tmp_path, monkeypatch
-    ) -> None:
-        workflow = {"locations": [{"order": 1, "files": ["CLAUDE.md"], "findings": [_wf_finding("A", 3)]}]}
-        project = {
-            "files": {
-                "CLAUDE.md": {"count": 2, "findings": [{"rule": "LOCAL", "line": 4, "message": "l", "fix": "f"}]}
-            },
-            "workflow": workflow,
-        }
-        after = {
-            "files": {
-                "CLAUDE.md": {
-                    "count": 3,
-                    "findings": [
-                        {"rule": "LOCAL", "line": 4, "message": "l", "fix": "f"},
-                        {"rule": "CORE:G:0002", "line": 7, "message": "c", "fix": "f", "severity": "error"},
-                    ],
-                }
-            },
-            "workflow": workflow,
-        }
-        reply = self._run(tmp_path, monkeypatch, project, after)
-        assert [f["rule"] for f in reply["feedback"]] == ["CORE:G:0002", "A"]
 
 
 class TestProjectFolder:

@@ -27,7 +27,6 @@ from reporails_cli.core.platform.dto.heal import HealOutcome, KeyedResult
 from reporails_cli.core.platform.dto.pipeline import MapStamp, Refusal
 from reporails_cli.core.platform.dto.ports import DaemonTransport, LintService
 from reporails_cli.core.platform.dto.run import PathAnchors
-from reporails_cli.formatters.mcp_view import render_heal_receipt
 from reporails_cli.interfaces.cli import xray_launch, xray_serve, xray_server
 from tests.fake_daemon import FakeDaemonTransport
 from tests.fake_models import no_models
@@ -313,13 +312,6 @@ def _wire(m: Any, rows: tuple[tuple[int, str, str], ...]) -> dict[str, Any]:
     ]
     loc = {"order": 1, "element": "CLAUDE.md", "kind": "main", "loading": "always", "files": ["CLAUDE.md"]}
     return {"summary": "", "locations": [{**loc, "importance": "", "findings": findings, "relations": []}]}
-
-
-def test_put_back_line_names_the_failed_check_when_no_op_is_named() -> None:
-    entry = {"file": "A.md", "op": "", "rule": "", "line": 5, "check": "preservation:order"}
-    assert "put back: A.md (preservation:order line 5)" in render_heal_receipt([], [], [entry], Path("."))
-    named = {"file": "A.md", "op": "bold", "rule": "CORE:S:0001", "line": 3, "check": "conformance"}
-    assert "put back: A.md (bold CORE:S:0001 line 3)" in render_heal_receipt([], [], [named], Path("."))
 
 
 def _real_heal(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:

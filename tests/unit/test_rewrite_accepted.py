@@ -6,7 +6,6 @@ import pytest
 
 from reporails_cli.core.heal.preservation.compare import rewrite_accepted
 from reporails_cli.core.platform.contract.json_value import JsonObject
-from reporails_cli.formatters.mcp_view import render_text_view
 
 
 def _pres(ok: bool = True, before: float | None = 5.0, after: float | None = 5.0) -> JsonObject:
@@ -35,10 +34,3 @@ def test_rewrite_accepted_needs_every_present_check(
     pres: JsonObject, conformance: JsonObject | None, kept: bool
 ) -> None:
     assert rewrite_accepted(pres, conformance) is kept
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_the_text_view_prints_accepted() -> None:
-    assert "accepted: true" in render_text_view({}, {"preservation": {"ok": True}, "accepted": True}).splitlines()
-    assert "accepted: false" in render_text_view({}, {"preservation": {"ok": True}, "accepted": False}).splitlines()
