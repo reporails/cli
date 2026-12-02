@@ -64,7 +64,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from proof_report import MEASURED_VERDICTS, SRC_PREFIX, _load_sibling
+from proof_report import SRC_PREFIX, _load_sibling, killers_by_tier
 
 test_coverage_map = _load_sibling("test_coverage_map")
 _TIERS = ("unit", "integration")
@@ -128,11 +128,9 @@ def merge_reports(paths: list[Path]) -> dict[str, dict[str, Any]]:
                 key = canon_key(module, key_dict(record))
                 slot["raw"][key] = key_dict(record)
                 kills = slot["mutants"].setdefault(key, {})
-                tiers = record.get("tiers", {})
-                for tier, ids in record.get("killed_by", {}).items():
-                    named = ids if tiers.get(tier, {}).get("verdict") in MEASURED_VERDICTS else ()
-                    kills.setdefault(tier, set()).update(named)
-                for tier, result in tiers.items():
+                for tier, ids in killers_by_tier(record).items():
+                    kills.setdefault(tier, set()).update(ids)
+                for tier, result in record.get("tiers", {}).items():
                     if result.get("verdict") == "hang":
                         _merge_hang(slot["hung"].setdefault(key, {}), tier, result.get("ran_ids"))
                 if record.get("capped"):

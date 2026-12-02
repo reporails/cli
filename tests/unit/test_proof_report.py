@@ -863,17 +863,19 @@ def _killer(tier: str, line: int) -> str:
     }[tier]
 
 
-def _mutant(line: int, outcomes: dict[str, str]) -> dict[str, Any]:
+def _mutant(
+    line: int, outcomes: dict[str, str], verdict: str | None = None, col: int = 4, module: str = _LANE_MODULE
+) -> dict[str, Any]:
     """A mutant record as `probe_mutant` writes it: one covering test per tier, killing when `caught`."""
     caught = {t: v == "caught" for t, v in outcomes.items()}
     return {
-        "module": _LANE_MODULE,
+        "module": module,
         "line": line,
-        "col": 4,
+        "col": col,
         "operator": "swap",
         "original": ">=",
         "replacement": ">",
-        "key": {"col": 4, "line": line, "operator": "swap", "replacement": ">"},
+        "key": {"col": col, "line": line, "operator": "swap", "replacement": ">"},
         "killed_by": {t: [_killer(t, line)] if c else [] for t, c in caught.items()},
         "flaky_by": {t: [] for t in outcomes},
         "covering": {t: [_killer(t, line)] for t in outcomes},
@@ -881,28 +883,41 @@ def _mutant(line: int, outcomes: dict[str, str]) -> dict[str, Any]:
         "tiers": {
             t: {"verdict": v, "covering": 1, "ran": 1, "capped": False, "seconds": 1.0} for t, v in outcomes.items()
         },
-        "verdict": "caught" if any(caught.values()) else "survived",
+        "verdict": verdict or ("caught" if any(caught.values()) else "survived"),
         "capped": False,
         "uncovered": False,
     }
 
 
-def _write_lane(path: Path, mutants: list[dict[str, Any]], tiers: tuple[str, ...], model: bool = True) -> Path:
-    """One probe lane's output: the module record and the per-test entries the probe derives from `mutants`."""
+def _write_lane(
+    path: Path,
+    mutants: list[dict[str, Any]],
+    tiers: tuple[str, ...],
+    model: bool = True,
+    rates: dict[str, Any] | None = None,
+) -> Path:
+    """One probe lane's output: the module record and the per-test entries the probe derives from `mutants`.
+
+    `rates` is the lane's recorded `kill_rate` for a run the tool's own tally cannot rebuild (a hung tier that
+    left no entry on its mutant).
+    """
     tests: dict[str, Any] = {}
     for record in mutants:
         proof_report._credit(tests, record)
     kept = [{k: v for k, v in m.items() if k not in ("covering", "capped_out")} for m in mutants]
+    name = mutants[0]["module"]
     module = {
         "status": "probed",
         "sites": 35,
         "sampled": len(mutants),
         "invalid": 0,
         "baseline_red": {},
-        "kill_rate": proof_report.kill_rates(mutants, tiers),
+        "kill_rate": rates if rates is not None else proof_report.kill_rates(mutants, tiers),
         "per_operator": proof_report.probe._summary(mutants),
         "survivors": [proof_report._survivor(m) for m in mutants if m["verdict"] == "survived"],
-        "survivors_by_tier": proof_report.survivors_by_tier(mutants, tiers),
+        "survivors_by_tier": {t: [] for t in tiers}
+        if rates is not None
+        else proof_report.survivors_by_tier(mutants, tiers),
         "mutants": kept,
         "seconds": 3.0,
         "model": model,
@@ -911,7 +926,7 @@ def _write_lane(path: Path, mutants: list[dict[str, Any]], tiers: tuple[str, ...
         "generated": "2026-12-02 00:00:00",
         "tiers": list(tiers),
         "max_mutants": 10,
-        "modules": {_LANE_MODULE: module},
+        "modules": {name: module},
         "tests": proof_report.label_tests(tests, {}),
     }
     path.write_text(json.dumps(report), encoding="utf-8")
@@ -968,33 +983,77 @@ def test_a_module_measured_on_disjoint_tiers_by_two_lanes_is_combined_into_one_r
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
-@pytest.mark.parametrize(
-    ("later", "unit_killed", "unit_test_label"), [("rerun", 0, "unproven"), ("first", 1, "proven")]
-)
-def test_a_tier_measured_by_two_lanes_takes_the_later_input_and_says_so(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], later: str, unit_killed: int, unit_test_label: str
+@pytest.mark.parametrize("order", [("first", "rerun"), ("rerun", "first")])
+def test_a_tier_two_lanes_measured_is_merged_per_mutant_and_the_note_names_both_inputs(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], order: tuple[str, str]
 ) -> None:
-    first = _write_lane(
-        tmp_path / "first.json",
-        [_mutant(1, {"unit": "caught"}), _mutant(2, {"unit": "survived"})],
-        ("unit",),
-    )
-    rerun = _write_lane(
-        tmp_path / "rerun.json",
-        [_mutant(1, {"unit": "survived"}), _mutant(2, {"unit": "survived"})],
-        ("unit",),
-    )
-    inputs = (first, rerun) if later == "rerun" else (rerun, first)
-    merged = _merge(tmp_path, *inputs)
+    lanes = {
+        "first": _write_lane(
+            tmp_path / "first.json",
+            [_mutant(1, {"unit": "caught"}), _mutant(2, {"unit": "survived"})],
+            ("unit",),
+        ),
+        "rerun": _write_lane(
+            tmp_path / "rerun.json",
+            [_mutant(2, {"unit": "caught"}), _mutant(3, {"unit": "survived"})],
+            ("unit",),
+        ),
+    }
+    merged = _merge(tmp_path, *(lanes[name] for name in order))
     module = merged["modules"][_LANE_MODULE]
-    assert module["kill_rate"]["unit"] == {"killed": unit_killed, "planted": 2}
-    assert module["kill_rate"]["any"] == {"killed": unit_killed, "planted": 2, "survived_capped": 0}
-    assert merged["tests"][_killer("unit", 1)]["label"] == unit_test_label
-    winner = f"{later}.json"
+    assert module["kill_rate"]["unit"] == {"killed": 2, "planted": 3}
+    assert module["kill_rate"]["any"] == {"killed": 2, "planted": 3, "survived_capped": 0}
+    assert module["sampled"] == 3
+    assert [merged["tests"][_killer("unit", n)]["label"] for n in (1, 2, 3)] == ["proven", "proven", "unproven"]
     notes = [line for line in capsys.readouterr().err.splitlines() if _LANE_MODULE in line]
     assert len(notes) == 1
     assert "unit" in notes[0]
-    assert winner in notes[0]
+    assert "first.json" in notes[0]
+    assert "rerun.json" in notes[0]
+    assert "2/3" in notes[0]
+
+
+_EXCLUSIONS = "core/discovery/exclusions.py"
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_a_one_mutant_replay_of_a_hung_tier_joins_the_ten_mutant_tier_it_replays(tmp_path: Path) -> None:
+    # the exclusions module of a probe lane whose first mutant hung its integration run, and the replay of
+    # that one mutant (integration survived), both as the probe recorded them: the hung tier left no entry.
+    def mutant(line: int, col: int, outcomes: dict[str, str], verdict: str | None = None) -> dict[str, Any]:
+        return _mutant(line, outcomes, verdict, col, _EXCLUSIONS)
+
+    both = {"integration": "survived", "unit": "survived"}
+    all_caught = {"integration": "caught", "unit": "caught"}
+    ui_mutants = [
+        mutant(23, 4, {"unit": "survived"}, verdict="hang"),
+        mutant(24, 31, both),
+        mutant(52, 4, both),
+        mutant(53, 11, both),
+        mutant(66, 11, {"integration": "uncovered", "unit": "caught"}),
+        mutant(76, 7, both),
+        mutant(113, 4, all_caught),
+        mutant(113, 7, all_caught),
+        mutant(113, 12, all_caught),
+        mutant(157, 8, {"integration": "uncovered", "unit": "caught"}),
+    ]
+    recorded = {
+        "any": {"killed": 6, "planted": 10, "survived_capped": 0},
+        "integration": {"killed": 4, "planted": 10},
+        "unit": {"killed": 5, "planted": 10},
+    }
+    ui = _write_lane(tmp_path / "ui.json", ui_mutants, ("unit", "integration"), rates=recorded)
+    replay = _write_lane(tmp_path / "replay.json", [mutant(23, 4, {"integration": "survived"})], ("integration",))
+    merged = _merge(tmp_path, ui, replay)
+    module = merged["modules"][_EXCLUSIONS]
+    assert module["kill_rate"] == {
+        "unit": {"killed": 5, "planted": 10},
+        "integration": {"killed": 3, "planted": 10},
+        "any": {"killed": 5, "planted": 10, "survived_capped": 0},
+    }
+    assert module["sampled"] == 10
+    assert [m["verdict"] for m in module["mutants"] if m["line"] == 23] == ["survived"]
 
 
 @pytest.mark.unit

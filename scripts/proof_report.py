@@ -46,12 +46,12 @@ red`, `unproven: not run (capped)` or `unproven: not reached` when it covers no 
 The label comes from the kill list alone. `summary.md` beside it renders the report.
 
 `report` merges the outputs of several runs (lanes) into one report and its `summary.md`. A module two lanes
-measured on different tiers is one record: each tier keeps the rate of the lane that measured it, the overall
-rate is read again from the merged mutants (killed when any tier killed it), and the module is marked as
-measured without the model when any contributing lane was. A module and tier measured by two lanes takes the
-later `--in` file, and one stderr line names the winner; the kills of the superseded run credit no test.
-`--live FILE` (`pytest --collect-only -q` output) keeps only the listed pytest ids and the behave scenarios;
-a listed id no lane names is `unproven: not reached`.
+probed is one record over the union of their mutants: a mutant is killed on a tier when any lane's run killed
+it there, each tier's rate and the overall rate are read again from the merged mutants, and the module is
+marked as measured without the model when any lane was. One stderr line per module and tier more than one lane
+measured names the lanes and the merged killed of planted. `--live FILE` (`pytest --collect-only -q` output)
+keeps only the listed pytest ids and the behave scenarios; a listed id no lane names is `unproven: not
+reached`.
 
 `--mutants-from FILE` replays a recorded sample: FILE maps a module to the `key` of each mutant record
 (`{"line", "col", "operator", "replacement"}`), and the module plans exactly those mutants instead of
@@ -105,6 +105,7 @@ _MAX_COVERING = 12
 _CONFIRM_KILLS = 2
 _ORIGINAL_CAP = 80
 _SURVIVORS_SHOWN = 8
+_Rec = dict[str, Any]  # a record of the report: a module, a mutant, a tier outcome
 
 
 def _load_sibling(name: str) -> ModuleType:
@@ -684,8 +685,19 @@ def probe_mutant(
     return record
 
 
+def killers_by_tier(record: _Rec) -> dict[str, list[str]]:
+    """Per tier of a mutant record: the test ids that killed it, read only from a run whose verdict is in
+    `MEASURED_VERDICTS` (a run that broke or timed out names no killer)."""
+    tiers = record.get("tiers", {})
+    return {
+        tier: list(ids) if tiers.get(tier, {}).get("verdict") in MEASURED_VERDICTS else []
+        for tier, ids in record.get("killed_by", {}).items()
+    }
+
+
 def kill_rates(mutants: list[dict[str, Any]], tiers: tuple[str, ...]) -> dict[str, dict[str, int]]:
-    """Per tier and overall: mutants killed of the mutants planted, over the one sample.
+    """Per tier and overall: mutants killed of the mutants planted, over the one sample (a tier counts the
+    planted mutants it ran, which is all of them unless the tier ran on a subset).
 
     `survived_capped` counts the survivors whose covering set was capped, so a reader can see how many of
     them are survivors of a subset only.
@@ -699,8 +711,11 @@ def kill_rates(mutants: list[dict[str, Any]], tiers: tuple[str, ...]) -> dict[st
         }
     }
     for tier in tiers:
-        killed = sum(m["tiers"][tier]["verdict"] in _KILLED for m in planted)
-        rates[tier] = {"killed": killed, "planted": len(planted)}
+        measured = [m for m in planted if tier in m["tiers"]]
+        rates[tier] = {
+            "killed": sum(m["tiers"][tier]["verdict"] in _KILLED for m in measured),
+            "planted": len(measured),
+        }
     return rates
 
 
@@ -718,7 +733,7 @@ def survivors_by_tier(mutants: list[dict[str, Any]], tiers: tuple[str, ...]) -> 
         t: [
             _survivor(m, m["tiers"][t]["verdict"])
             for m in planted
-            if m["tiers"][t]["verdict"] in ("survived", "uncovered")
+            if t in m["tiers"] and m["tiers"][t]["verdict"] in ("survived", "uncovered")
         ]
         for t in tiers
     }
@@ -1015,33 +1030,43 @@ def load_report(path: Path) -> tuple[dict[str, Any] | None, str | None]:
     return (None, error) if error else (report, None)
 
 
-def _measured(mod: dict[str, Any]) -> list[str]:
+def _measured(mod: _Rec) -> list[str]:
     """The tiers a probed module record measured (its `kill_rate` keys but the overall `any`)."""
     return [t for t in mod["kill_rate"] if t != "any"]
 
 
-def _merge_mutants(parts: list[tuple[list[dict[str, Any]], list[str]]]) -> list[dict[str, Any]]:
-    """The mutants of several records of one module as one list: a mutant (one `_key_tuple`) gets, per tier, the
-    outcome of the record that names the tier for it, and its verdict, `capped` and `uncovered` read again from
-    those tiers. A mutant that does not compile in any record stays `invalid`; one left with no tier is dropped.
-    """
-    by_id: dict[tuple[Any, ...], dict[str, Any]] = {}
-    for mutants, tiers in parts:
+_TIER_RANK = ("caught", "hang", "survived", "uncovered", "flaky", "error")
+
+
+def _rank(outcome: _Rec) -> int:
+    verdict = outcome["verdict"]
+    return _TIER_RANK.index(verdict) if verdict in _TIER_RANK else len(_TIER_RANK)
+
+
+def _merge_mutants(lists: list[list[_Rec]]) -> list[_Rec]:
+    """The mutants of several records of one module as one list: a mutant (one `_key_tuple`) keeps, per tier,
+    the best outcome any record gave it (a kill over a survival), the union of the killers and flaky ids the
+    records name, and its verdict, `capped` and `uncovered` read again from those tiers. A mutant that does not
+    compile in any record stays `invalid`."""
+    by_id: dict[tuple[object, ...], _Rec] = {}
+    for mutants in lists:
         for m in mutants:
             ident = _key_tuple(m)
             if m["verdict"] == "invalid":
                 by_id[ident] = dict(m)
                 continue
             rec = by_id.setdefault(ident, {**m, "tiers": {}, "killed_by": {}, "flaky_by": {}})
-            for tier in (t for t in tiers if t in m["tiers"] and rec["verdict"] != "invalid"):
-                rec["tiers"][tier] = m["tiers"][tier]
-                rec["killed_by"][tier] = m["killed_by"].get(tier, [])
-                rec["flaky_by"][tier] = m["flaky_by"].get(tier, [])
+            if rec["verdict"] == "invalid":
+                continue
+            killers = killers_by_tier(m)
+            for tier, outcome in m["tiers"].items():
+                if tier not in rec["tiers"] or _rank(outcome) < _rank(rec["tiers"][tier]):
+                    rec["tiers"][tier] = outcome
+                rec["killed_by"][tier] = sorted({*rec["killed_by"].get(tier, []), *killers.get(tier, [])})
+                rec["flaky_by"][tier] = sorted({*rec["flaky_by"].get(tier, []), *m.get("flaky_by", {}).get(tier, [])})
     merged = []
     for rec in by_id.values():
         if rec["verdict"] != "invalid":
-            if not rec["tiers"]:
-                continue
             outcomes = rec["tiers"].values()
             rec["verdict"] = _combine(rec["tiers"])
             rec["capped"] = any(t.get("capped", False) for t in outcomes)
@@ -1050,41 +1075,37 @@ def _merge_mutants(parts: list[tuple[list[dict[str, Any]], list[str]]]) -> list[
     return merged
 
 
-def _merge_module(held: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
-    """`held` with the tiers `new` also measured taken from `new`, and what `held` alone measured kept. The
-    overall rate, sample, survivors and per-operator tallies are read again from the merged mutants."""
-    won = _measured(new)
-    kept = [t for t in _measured(held) if t not in won]
-    if not kept:
-        return new
-    mutants = _merge_mutants([(held.get("mutants", []), kept), (new.get("mutants", []), won)])
-    rates = {t: held["kill_rate"][t] for t in kept} | {t: new["kill_rate"][t] for t in won}
-    by_tier = {t: held.get("survivors_by_tier", {}).get(t, []) for t in kept}
-    by_tier |= {t: v for t, v in new.get("survivors_by_tier", {}).items() if t in won}
-    red = {t: ids for t, ids in held.get("baseline_red", {}).items() if t not in won} | new.get("baseline_red", {})
+def _merge_module(held: _Rec, new: _Rec) -> _Rec:
+    """One record of a module two inputs probed: the union of their mutants with each tier's outcomes merged
+    per mutant, and the rates, sample, survivors and per-operator tallies read again from that union."""
+    mutants = _merge_mutants([held.get("mutants", []), new.get("mutants", [])])
+    tiers = tuple(
+        sorted({*_measured(held), *_measured(new)}, key=lambda t: TIERS.index(t) if t in TIERS else len(TIERS))
+    )
+    red = {
+        t: sorted({*held.get("baseline_red", {}).get(t, []), *new.get("baseline_red", {}).get(t, [])}) for t in tiers
+    }
     return {
         **new,
         "sampled": len(mutants),
         "invalid": sum(m["verdict"] == "invalid" for m in mutants),
-        "baseline_red": red,
-        "kill_rate": {**rates, **kill_rates(mutants, ())},
+        "baseline_red": {t: ids for t, ids in red.items() if ids},
+        "kill_rate": kill_rates(mutants, tiers),
         "per_operator": probe._summary(mutants),
         "survivors": [_survivor(m) for m in mutants if m["verdict"] == "survived"],
-        "survivors_by_tier": by_tier,
+        "survivors_by_tier": survivors_by_tier(mutants, tiers),
         "mutants": mutants,
         "seconds": round(held.get("seconds", 0) + new.get("seconds", 0), 1),
         "model": bool(held["model"] and new["model"]),
     }
 
 
-def _fold_modules(reports: list[dict[str, Any]], names: list[str]) -> tuple[dict[str, Any], set[tuple[int, str, str]]]:
-    """The modules of every report as one map, a later input's probed module taken over an earlier one's
-    tier by tier. Also the `(input index, module, tier)` triples a later input superseded, each noted on
-    stderr naming the input that won."""
-    modules: dict[str, Any] = {}
-    owner: dict[tuple[str, str], int] = {}
-    superseded: set[tuple[int, str, str]] = set()
-    for index, report in enumerate(reports):
+def _fold_modules(reports: list[_Rec], names: list[str]) -> _Rec:
+    """The modules of every report as one map: a module two inputs probed is merged per mutant. One stderr line
+    per module and tier more than one input measured names the inputs and the merged killed of planted."""
+    modules: _Rec = {}
+    measured_by: dict[tuple[str, str], list[str]] = {}
+    for report, name in zip(reports, names, strict=True):
         for rel, mod in report["modules"].items():
             held = modules.get(rel)
             if mod["status"] != "probed":
@@ -1092,36 +1113,34 @@ def _fold_modules(reports: list[dict[str, Any]], names: list[str]) -> tuple[dict
                     modules[rel] = mod
                 continue
             for tier in _measured(mod):
-                if (rel, tier) in owner:
-                    superseded.add((owner[rel, tier], rel, tier))
-                    print(
-                        f"module {rel}: tier {tier} is measured by more than one input; {names[index]} wins",
-                        file=sys.stderr,
-                    )
-                owner[rel, tier] = index
+                measured_by.setdefault((rel, tier), []).append(name)
             modules[rel] = mod if held is None or held["status"] != "probed" else _merge_module(held, mod)
-    return modules, superseded
+    for (rel, tier), inputs in measured_by.items():
+        if len(inputs) > 1:
+            rate = modules[rel]["kill_rate"][tier]
+            print(
+                f"module {rel}: tier {tier} is measured by {', '.join(inputs)}; "
+                f"merged {rate['killed']}/{rate['planted']} killed",
+                file=sys.stderr,
+            )
+    return modules
 
 
-def merge_reports(reports: list[dict[str, Any]], names: list[str] | None = None) -> dict[str, Any]:
-    """One report from several runs' outputs. A module several inputs measured on different tiers is combined,
-    and one they measured on the same tier takes the later input (`names` labels the inputs in the stderr note).
-    Per test the reach and caps are summed across the inputs, the kills, flaky pairs and red baselines of a
-    superseded module and tier are dropped, and the label is read again from the totals."""
+def merge_reports(reports: list[_Rec], names: list[str] | None = None) -> _Rec:
+    """One report from several runs' outputs (`names` label the inputs in the stderr notes). A module several
+    inputs probed is one record over the union of their mutants, a mutant killed on a tier when any input's run
+    killed it there. Per test the reach and caps are summed across the inputs and the kills, flaky pairs and red
+    baselines are unioned, the label read again from the totals."""
     labels = names if names is not None else [f"input {i}" for i in range(1, len(reports) + 1)]
-    modules, superseded = _fold_modules(reports, labels)
-    tests: dict[str, Any] = {}
-    for index, report in enumerate(reports):
+    modules = _fold_modules(reports, labels)
+    tests: _Rec = {}
+    for report in reports:
         for test_id, entry in report["tests"].items():
-            tier = entry["tier"]
-            merged = _test_entry(tests, test_id, tier)
+            merged = _test_entry(tests, test_id, entry["tier"])
             merged["reached"] += entry["reached"]
             merged["capped_out"] += entry.get("capped_out", 0)
-            for key in ("kills", "flaky"):
-                live = [p for p in entry.get(key, []) if (index, p.get("module"), tier) not in superseded]
-                merged[key] += [item for item in live if item not in merged[key]]
-            live_red = [rel for rel in entry.get("baseline_red", []) if (index, rel, tier) not in superseded]
-            merged["baseline_red"] += [rel for rel in live_red if rel not in merged["baseline_red"]]
+            for key in ("kills", "flaky", "baseline_red"):
+                merged[key] += [item for item in entry.get(key, []) if item not in merged[key]]
     tiers = sorted({t for r in reports for t in r.get("tiers", TIERS)}, key=TIERS.index)
     most = max((r.get("max_mutants", 0) for r in reports), default=0)
     stamp = time.strftime("%Y-%m-%d %H:%M:%S")
