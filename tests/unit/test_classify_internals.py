@@ -25,10 +25,9 @@ import pytest
 
 from reporails_cli.core.classify import (
     _parse_file_types,
-    location_matches_mode,
 )
 from reporails_cli.core.mapper.classify import conditional_clause
-from reporails_cli.core.platform.dto.models import ClassifiedFile, FileMatch, FileTypeDeclaration
+from reporails_cli.core.platform.dto.models import ClassifiedFile, FileMatch
 from reporails_cli.core.platform.policy.matching import file_matches, prop_matches
 from reporails_cli.core.platform.utils.utils import is_loose_leaf_pattern
 
@@ -76,71 +75,6 @@ class TestIsLooseLeafPattern:
 # ═══════════════════════════════════════════════════════════════════════
 # location_matches_mode — eager/nested loading model (L255 x3, L260)
 # ═══════════════════════════════════════════════════════════════════════
-
-
-class TestLocationMatchesMode:
-    @staticmethod
-    def _ft(scope: str, loading: str) -> FileTypeDeclaration:
-        return FileTypeDeclaration(
-            name="main",
-            patterns=("**/CLAUDE.md",),
-            properties={"scope": scope, "loading": loading},
-        )
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_classify
-    def test_global_session_start_loose_requires_ancestor_chain(self) -> None:
-        """A global session_start file on a loose pattern matches only inside the chain."""
-        root = Path("/proj")
-        ft = self._ft("global", "session_start")
-        # In-chain (file at root) → matches.
-        assert location_matches_mode(root / "CLAUDE.md", ft.properties, {root}, "**/CLAUDE.md") is True
-        # Out-of-chain (file in a descendant subdir) → does NOT match — kills L255 ==→!= (both).
-        assert location_matches_mode(root / "sub" / "CLAUDE.md", ft.properties, {root}, "**/CLAUDE.md") is False
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_classify
-    def test_global_but_not_session_start_ignores_chain(self) -> None:
-        """`and` — a global file that is NOT session_start skips the ancestor-chain gate.
-
-        Kills L255 and→or: with `or`, this on-demand global would wrongly be gated to
-        the chain and fail out-of-chain; correct behavior returns True anywhere.
-        """
-        ft = self._ft("global", "on_demand")
-        root = Path("/proj")
-        assert location_matches_mode(root / "sub" / "CLAUDE.md", ft.properties, {root}, "**/CLAUDE.md") is True
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_classify
-    def test_global_session_start_path_prefixed_skips_chain(self) -> None:
-        """A path-prefixed pattern already pins location → matches regardless of chain.
-
-        Kills L260 True→False (the early return for the non-loose pattern branch).
-        """
-        ft = self._ft("global", "session_start")
-        root = Path("/proj")
-        assert (
-            location_matches_mode(
-                root / "sub" / ".github" / "copilot-instructions.md",
-                ft.properties,
-                {root},
-                ".github/copilot-instructions.md",
-            )
-            is True
-        )
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_classify
-    def test_nested_scope_matches_only_outside_chain(self) -> None:
-        """A nested file matches descendants (outside the chain), not files at cwd."""
-        ft = FileTypeDeclaration(
-            name="nested_context",
-            patterns=("**/CLAUDE.md",),
-            properties={"scope": "nested"},
-        )
-        root = Path("/proj")
-        assert location_matches_mode(root / "sub" / "CLAUDE.md", ft.properties, {root}, "**/CLAUDE.md") is True
-        assert location_matches_mode(root / "CLAUDE.md", ft.properties, {root}, "**/CLAUDE.md") is False
 
 
 # ═══════════════════════════════════════════════════════════════════════

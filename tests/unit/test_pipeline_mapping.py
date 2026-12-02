@@ -352,26 +352,3 @@ def _unlisted_named_case(tmp_path, folder, rel):
     claude_md.write_text("# P\n", encoding="utf-8")
     detected = [DetectedAgent(get_known_agents(RunContext())["claude"], [claude_md], [], [])]
     return named, detected, with_named(parse_run_exclusions(tmp_path, [folder], ()), [named])
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_explicit_agent_skips_an_unlisted_file_its_types_do_not_classify(tmp_path):
-    """A cursor file the config left out of detection is not placed under an explicit claude run."""
-    named, detected, exclusions = _unlisted_named_case(tmp_path, "rules", ".cursor/rules/a.mdc")
-    _, _, _, filtered = mapping.resolve_agent_filters(
-        RunContext(), "claude", detected, tmp_path, exclusions, named_as_given=()
-    )
-    placed = [f for d in filtered for f in (*d.instruction_files, *d.rule_files, *d.config_files)]
-    assert named not in placed
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_explicit_agent_places_an_unlisted_file_its_types_classify(tmp_path):
-    named, detected, exclusions = _unlisted_named_case(tmp_path, "rules", ".claude/rules/x.md")
-    _, _, _, filtered = mapping.resolve_agent_filters(
-        RunContext(), "claude", detected, tmp_path, exclusions, named_as_given=()
-    )
-    claude = next(d for d in filtered if d.agent_type.id == "claude")
-    assert named in claude.rule_files

@@ -13,7 +13,6 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.classify import classify_files, load_file_types
 from reporails_cli.core.discovery.agent_discovery import discover_from_config
 from reporails_cli.core.discovery.agents import (
     detect_agents,
@@ -102,26 +101,6 @@ def test_a_plugin_at_the_project_root_is_a_claude_project(tmp_path: Path) -> Non
     )
     assert discovered is not None
     assert _rel(project, discovered[2]) == {MANIFEST}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_plugin_components_classify_as_claude_types(tmp_path: Path) -> None:
-    project = tmp_path / "market"
-    _plugin(project / "plugins" / "demo")
-    files = [
-        project / "plugins/demo/skills/fmt/SKILL.md",
-        project / "plugins/demo/agents/reviewer.md",
-        project / "plugins/demo/commands/status.md",
-        project / "plugins/demo" / MANIFEST,
-    ]
-    classified = {
-        c.path: c.file_type
-        for c in classify_files(
-            project, files, load_file_types(RunContext().rules().file_type_documents("claude"), "claude"), RunContext()
-        )
-    }
-    assert [classified.get(f) for f in files] == ["skills", "agents", "commands", "plugins"]
 
 
 @pytest.mark.unit

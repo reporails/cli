@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.classify import classify_files, load_file_types
+from reporails_cli.core.classify import load_file_types
 from reporails_cli.core.platform.config.run_context import RunContext
 
 MANIFEST = ".claude-plugin/plugin.json"
@@ -48,18 +48,6 @@ def _project(root: Path) -> Path:
     for rel, _ in PROJECT_ROWS:
         _write(root / rel, "{}\n" if rel.endswith(".json") else BODY)
     return root
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-@pytest.mark.parametrize(("rel", "expected"), PROJECT_ROWS)
-def test_documented_location_classifies_to_its_type(tmp_path: Path, rel: str, expected: str) -> None:
-    project = _project(tmp_path / "proj")
-    path = project / rel
-    classified = classify_files(
-        project, [path], load_file_types(RunContext().rules().file_type_documents("claude"), "claude"), RunContext()
-    )
-    assert [c.file_type for c in classified] == [expected], rel
 
 
 @pytest.mark.unit

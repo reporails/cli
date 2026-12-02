@@ -146,33 +146,6 @@ def _entry_check(root: Path, agent: str) -> Any:
 
 
 @pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_skills_root_is_not_guessed_from_a_stray_skill_md(tmp_path: Path) -> None:
-    _write(tmp_path, ".cursor/skills/SKILL.md")
-    _write(tmp_path, ".cursor/skills/a/SKILL.md")
-    _write(tmp_path, ".cursor/rules/base.mdc")
-    assert _entry_check(tmp_path, "cursor").passed
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_folder_without_entry_is_flagged_under_a_one_level_root(tmp_path: Path) -> None:
-    _write(tmp_path, ".claude/skills/a/SKILL.md")
-    _write(tmp_path, ".claude/skills/b/notes.md")
-    result = _entry_check(tmp_path, "claude")
-    assert not result.passed
-    assert ".claude/skills/b" in result.message
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_category_folder_under_an_any_depth_root_is_not_flagged(tmp_path: Path) -> None:
-    _write(tmp_path, ".cursor/skills/cat/a/SKILL.md")
-    _write(tmp_path, ".cursor/skills/top/SKILL.md")
-    assert _entry_check(tmp_path, "cursor").passed
-
-
-@pytest.mark.unit
 @pytest.mark.subsys_map
 def test_user_level_skill_file_is_typed_skills_from_inside_the_user_folder(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

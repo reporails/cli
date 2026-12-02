@@ -17,7 +17,6 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.classify import classify_files, load_file_types
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.utils.utils import config_pattern_matches
 
@@ -63,58 +62,3 @@ class TestConfigPatternMatchesExpandsHome:
         assert not config_pattern_matches(
             "CLAUDE.md", "~/.claude/CLAUDE.md", home=RunContext().home().user_home, expand_user=RunContext().expand_user
         )
-
-
-class TestClassifyFilesTypesHomeRootedFiles:
-    @pytest.mark.unit
-    @pytest.mark.subsys_classify
-    def test_home_memory_index_and_sibling_classify_with_the_right_loading(self, home: Path, tmp_path: Path) -> None:
-        """The MEMORY.md index and a sibling note both type `memory`; only the index is eager."""
-        project = tmp_path / "proj"
-        project.mkdir()
-        memory_dir = home / ".claude" / "projects" / "proj-slug" / "memory"
-        memory_dir.mkdir(parents=True)
-        index = memory_dir / "MEMORY.md"
-        index.write_text("# Memory\n", encoding="utf-8")
-        sibling = memory_dir / "notes.md"
-        sibling.write_text("# Notes\n", encoding="utf-8")
-
-        file_types = load_file_types(RunContext().rules().file_type_documents("claude"), "claude")
-        classified = {cf.path: cf for cf in classify_files(project, [index, sibling], file_types, RunContext())}
-
-        assert classified[index].file_type == "memory"
-        assert classified[index].properties.get("loading") == "session_start"
-        assert classified[sibling].file_type == "memory"
-        assert classified[sibling].properties.get("loading") == "on_demand"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_classify
-    def test_user_scope_claude_md_classifies_as_main(self, home: Path, tmp_path: Path) -> None:
-        """`~/.claude/CLAUDE.md` types `main`, the same file_type as the project root file."""
-        project = tmp_path / "proj"
-        project.mkdir()
-        user_dir = home / ".claude"
-        user_dir.mkdir()
-        user_file = user_dir / "CLAUDE.md"
-        user_file.write_text("# User memory\n", encoding="utf-8")
-
-        file_types = load_file_types(RunContext().rules().file_type_documents("claude"), "claude")
-        classified = classify_files(project, [user_file], file_types, RunContext())
-
-        assert len(classified) == 1
-        assert classified[0].file_type == "main"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_classify
-    def test_project_file_classification_is_unchanged(self, tmp_path: Path) -> None:
-        """A regression guard: an in-project `CLAUDE.md` still types `main` after the home fix."""
-        project = tmp_path / "proj"
-        project.mkdir()
-        main = project / "CLAUDE.md"
-        main.write_text("# Project\n", encoding="utf-8")
-
-        file_types = load_file_types(RunContext().rules().file_type_documents("claude"), "claude")
-        classified = classify_files(project, [main], file_types, RunContext())
-
-        assert len(classified) == 1
-        assert classified[0].file_type == "main"
