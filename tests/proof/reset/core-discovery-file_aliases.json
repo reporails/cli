@@ -1,0 +1,16 @@
+{
+ "module": "core/discovery/file_aliases.py",
+ "deleted": [
+  "tests/unit/test_agents_dedupe.py::TestComputeSameDirContentAliases::test_differing_content_same_dir_not_grouped",
+  "tests/unit/test_agents_dedupe.py::TestComputeSameDirContentAliases::test_identical_content_different_dirs_not_grouped",
+  "tests/unit/test_agents_dedupe.py::TestComputeSameDirContentAliases::test_identical_content_same_dir_grouped",
+  "tests/unit/test_agents_dedupe.py::TestDedupeWithAliases::test_a_root_link_is_kept_over_the_deeper_real_file",
+  "tests/unit/test_agents_dedupe.py::TestDedupeWithAliases::test_duplicate_identical_paths_collapse_without_self_alias",
+  "tests/unit/test_agents_dedupe.py::TestDedupeWithAliases::test_same_dir_identical_content_not_deduped_at_discovery",
+  "tests/unit/test_agents_dedupe.py::TestDedupeWithAliases::test_symlinked_paths_collapse_to_one_canonical",
+  "tests/unit/test_agents_dedupe.py::TestDedupeWithAliases::test_the_real_file_is_kept_over_a_link_whose_name_sorts_first",
+  "tests/unit/test_file_aliases_mut.py::test_broken_symlinks_to_same_target_collapse"
+ ],
+ "kept": [],
+ "killed_before": []
+}
