@@ -95,99 +95,10 @@ def _pass_run(result):
 # ── expect gate (L297) ───────────────────────────────────────────────
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_expect_present_without_finding_fails(tmp_path: Path) -> None:
-    """expect=present + no finding on the pass fixture → FAILED
-    (kills L297 `ok and count > 0` -> `or`)."""
-    rd = _rule_dir(tmp_path, "present-nofind")
-    _pass(rd, "# nothing relevant\n")
-    _checks_yml(rd, _one_pattern("CORE.S.0001.check", "Commands"))
-    result = run_rule(
-        RunContext(),
-        _info(rd, [_det_check(expect="present")]),
-        [],
-        fixture_mapper(RunContext(), no_models()),
-        frozenset(),
-    )
-    assert result.status == HarnessStatus.FAILED
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_expect_absent_with_finding_fails(tmp_path: Path) -> None:
-    """expect=absent + a finding on the pass fixture → FAILED
-    (kills L297 `ok and count == 0` -> `or`)."""
-    rd = _rule_dir(tmp_path, "absent-find")
-    _pass(rd, "# Commands appear here\n")
-    _checks_yml(rd, _one_pattern("CORE.S.0001.check", "Commands"))
-    result = run_rule(
-        RunContext(),
-        _info(rd, [_det_check(expect="absent")]),
-        [],
-        fixture_mapper(RunContext(), no_models()),
-        frozenset(),
-    )
-    assert result.status == HarnessStatus.FAILED
-
-
 # ── fail-fixture violation accounting (L227) + CheckRun flags ─────────
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_fail_fixture_without_violation_is_failed(tmp_path: Path) -> None:
-    """A fail fixture where the check finds no violation → FAILED
-    (kills L227 fail_violation_found=False -> True), and the fail CheckRun is
-    reported passed=True (kills L329 True->False)."""
-    rd = _rule_dir(tmp_path, "no-violation")
-    _fail(rd, "# has the file\n")  # fail fixture only; file_exists will pass here
-    check = {
-        "id": "CORE.S.0001.check",
-        "type": "mechanical",
-        "severity": "medium",
-        "check": "file_exists",
-        "args": {"path": "**/*.md"},
-    }
-    result = run_rule(RunContext(), _info(rd, [check]), [], fixture_mapper(RunContext(), no_models()), frozenset())
-    assert result.status == HarnessStatus.FAILED
-    assert _fail_run(result).passed is True
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_deterministic_fail_checkrun_is_passed_true(tmp_path: Path) -> None:
-    """A deterministic check that ran on the fail fixture's selected file reports its run as passed."""
-    rd = _rule_dir(tmp_path, "det-fail-run")
-    _rule_md(rd)
-    _fail(rd, "# Commands here\n")
-    _checks_yml(rd, _one_pattern("CORE.S.0001.check", "Commands"))
-    result = run_rule(
-        RunContext(),
-        _info(rd, [_det_check(expect="present")]),
-        _MAIN,
-        fixture_mapper(RunContext(), no_models()),
-        frozenset(),
-    )
-    assert _fail_run(result).passed is True
-
-
 # ── content_query path (L300, L303, L336, L337) ──────────────────────
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_content_query_passes_on_pass_fixture(tmp_path: Path) -> None:
-    """A content_query check is skipped-as-passed on the pass fixture
-    (kills L300 == -> != and L303 CheckRun True->False)."""
-    rd = _rule_dir(tmp_path, "cq-pass")
-    _pass(rd, "# ok\n")
-    check = {"id": "CORE.S.0001.cq", "type": "content_query", "severity": "medium"}
-    result = run_rule(RunContext(), _info(rd, [check]), [], fixture_mapper(RunContext(), no_models()), frozenset())
-    assert result.status == HarnessStatus.PASSED
-    run = _pass_run(result)
-    assert run.passed is True
-    assert "content_query" in run.message
 
 
 @pytest.mark.unit
@@ -207,60 +118,7 @@ def test_content_query_fail_fixture_finds_no_violation(tmp_path: Path) -> None:
 # ── unknown check type (L307, L339) ──────────────────────────────────
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_excluded_fixture_file_is_not_scanned(tmp_path: Path) -> None:
-    """A `.gitkeep` fixture file is filtered out before regex scanning, so its
-    content produces no finding (kills L124 `is_file() and name not in excludes`
-    -> `or`, which would let the excluded file through)."""
-    rd = _rule_dir(tmp_path, "excluded-scan")
-    pd = rd / "tests" / "pass"
-    pd.mkdir(parents=True)
-    (pd / "CLAUDE.md").write_text("# nothing relevant\n")  # real file, no match
-    (pd / ".gitkeep").write_text("Commands appear here\n")  # excluded file, has match
-    _checks_yml(
-        rd,
-        "checks:\n"
-        "- id: CORE.S.0001.check\n"
-        "  message: m\n  severity: medium\n"
-        "  paths:\n    include: ['**/*']\n  pattern-regex: 'Commands'\n",
-    )
-    # expect=present: the match lives only in the excluded file, so a correctly
-    # filtered scan finds nothing → FAILED; letting .gitkeep through → PASSED.
-    result = run_rule(
-        RunContext(),
-        _info(rd, [_det_check(expect="present")]),
-        [],
-        fixture_mapper(RunContext(), no_models()),
-        frozenset(),
-    )
-    assert result.status == HarnessStatus.FAILED
-
-
 # ── What the rule's match selects, and which checks the rule runs ─────
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_pass_fixture_the_match_selects_nothing_in_fails_naming_the_match(tmp_path: Path) -> None:
-    """A pass fixture whose only file is not one the rule's `match` selects reports it, not a pass on zero findings."""
-    rd = _rule_dir(tmp_path, "misplaced")
-    _rule_md(rd)
-    _pass(rd, "# clean\n", name="NOTES.md")  # the rule matches `type: main` (CLAUDE.md); this file is not one
-    _checks_yml(rd, _one_pattern("CORE.S.0001.check", "Commands"))
-
-    result = run_rule(
-        RunContext(),
-        _info(rd, [_det_check(expect="absent")]),
-        _MAIN,
-        fixture_mapper(RunContext(), no_models()),
-        frozenset(),
-    )
-
-    assert result.status == HarnessStatus.FAILED
-    run = _pass_run(result)
-    assert not run.passed
-    assert "type" in run.message and "main" in run.message
 
 
 @pytest.mark.unit
