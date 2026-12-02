@@ -1,0 +1,10 @@
+{
+ "module": "interfaces/mcp/remedy_reply.py",
+ "deleted": [
+  "tests/unit/test_config_unreadable.py::test_mcp_remedy_brief_returns_the_structured_error",
+  "tests/unit/test_remedy_brief.py::test_a_workflow_without_a_contract_is_refused",
+  "tests/unit/test_remedy_brief.py::test_location_not_found_names_the_count"
+ ],
+ "kept": [],
+ "killed_before": []
+}
