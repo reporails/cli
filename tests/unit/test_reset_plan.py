@@ -353,7 +353,9 @@ def test_a_hang_killed_mutant_keeps_the_tests_that_ran_on_it(tmp_path: Path) -> 
     assert module["killed_before"] == [reset_plan.key_dict(_hung(_A, 1, [hung_test]))]
 
 
-def test_a_hang_killed_mutant_also_killed_by_name_keeps_only_the_named_cover(tmp_path: Path) -> None:
+def test_a_hang_killed_mutant_also_killed_by_name_keeps_the_named_cover_and_the_hung_test_unmeasured(
+    tmp_path: Path,
+) -> None:
     hung_test, namer = f"{_T}::test_hung", f"{_T}::test_namer"
     named = _write(tmp_path / "named.json", _report({_A: [_mutant(_A, 1, [namer])]}))
     hung = _write(tmp_path / "hung.json", _report({_A: [_hung(_A, 1, [hung_test])]}))
@@ -362,8 +364,9 @@ def test_a_hang_killed_mutant_also_killed_by_name_keeps_only_the_named_cover(tmp
     argv = ["plan", "--ui", f"{named},{hung}", "--test-map", str(test_map), "--out", str(out)]
     assert reset_plan.main(argv) == 0
     plan = json.loads(out.read_text(encoding="utf-8"))
-    assert _kept(plan, _A) == [namer]
-    assert plan["modules"][_A]["delete"] == [hung_test]
+    assert _kept(plan, _A) == [hung_test, namer]
+    assert _unmeasured(plan, _A) == [hung_test]
+    assert plan["modules"][_A]["delete"] == []
 
 
 def test_a_hang_in_a_surviving_tier_keeps_no_unit_test(tmp_path: Path) -> None:
@@ -630,6 +633,19 @@ def test_apply_deletes_a_file_whose_test_class_keeps_only_helpers(tmp_path: Path
 )
 def test_a_file_is_empty_only_when_no_function_or_nested_class_holds_a_test(source: str, empty: bool) -> None:
     assert reset_plan._is_empty_file(source) is empty
+
+
+@pytest.mark.parametrize(
+    ("verdict", "measured"),
+    [("error", False), ("hang", False), ("survived", True), ("flaky", True)],
+)
+def test_only_a_run_that_gave_its_tests_an_outcome_measures_them(tmp_path: Path, verdict: str, measured: bool) -> None:
+    handed = [f"{_T}::test_a", f"{_T}::test_b"]
+    record = _mutant(_A, 1, [], ran=handed)
+    record["tiers"]["unit"]["verdict"] = verdict
+    plan = _plan_for(tmp_path, {_A: [record]}, {_A: {"1": handed}})
+    assert plan["modules"][_A]["delete"] == (handed if measured else [])
+    assert _unmeasured(plan, _A) == ([] if measured else handed)
 
 
 def test_plan_refuses_a_run_test_with_no_recorded_ids(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

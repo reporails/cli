@@ -20,7 +20,8 @@ runs the most `|run` lines over every source module (the ownership file `<map st
   delete        an owned unit test that ran (uncapped) against a sampled mutant of its owner module and whose
                 every kill another kept test, integration or behave also makes;
   unmeasured    an owned test no sampled mutant of its owner ran (not reached, not run under a cap, baseline
-                red), or one whose owner no report probed: always kept, labelled `kept: unmeasured`;
+                red), ran only in a unit run that broke or timed out (`error`, `hang`), or one whose owner no
+                report probed: always kept, labelled `kept: unmeasured`;
   killed_before every mutant key any credited tier killed, a timeout counting as a kill;
   capped_survivors  the count and keys of the surviving mutants some tier ran under a covering cap (a
                 killer may sit among the tests the cap left unrun); the summary line prints the total.
@@ -51,7 +52,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from proof_report import SRC_PREFIX, _load_sibling
+from proof_report import MEASURED_VERDICTS, SRC_PREFIX, _load_sibling
 
 test_coverage_map = _load_sibling("test_coverage_map")
 _UNIT = "tests/unit/"
@@ -83,7 +84,8 @@ def merge_reports(paths: list[Path]) -> dict[str, dict[str, Any]]:
     """`{module: {"kill_rate", "mutants", "hung", "capped", "raw", "ran"}}` over the reports.
 
     `mutants` is `{key: {tier: set of killing test ids}}`; `ran` is the set of unit test ids that ran against
-    a mutant of the module (a killer ran too); `hung` is `{key: {tier: set of the ids that ran,
+    a mutant of the module in a unit run that gave them an outcome (a killer ran too; an `error` or `hang`
+    run counts none of its ids); `hung` is `{key: {tier: set of the ids that ran,
     or None when the report does not say}}` for the tiers whose run timed out (a kill no test is named
     for); `capped` holds the keys some report ran under a covering cap. A module that is not `probed` (or
     has no mutant list) is left out. The lists of one mutant that several reports name are unioned.
@@ -113,11 +115,14 @@ def merge_reports(paths: list[Path]) -> dict[str, dict[str, Any]]:
                     kills.setdefault(tier, set()).update(ids)
                 slot["ran"].update(kills.get("unit", ()))
                 for tier, result in record.get("tiers", {}).items():
+                    verdict = result.get("verdict")
                     if tier == "unit":
                         if result.get("ran") and "ran_ids" not in result:
                             raise ValueError(f"{module}: a report lists unit tests as run but records no ran ids")
-                        slot["ran"].update(result.get("ran_ids") or ())
-                    if result.get("verdict") == "hang":
+                        # a run that broke or timed out cannot say which handed test got an outcome: it measured none
+                        if verdict in MEASURED_VERDICTS:
+                            slot["ran"].update(result.get("ran_ids") or ())
+                    if verdict == "hang":
                         _merge_hang(slot["hung"].setdefault(key, {}), tier, result.get("ran_ids"))
                 if record.get("capped"):
                     slot["capped"].add(key)

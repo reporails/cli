@@ -81,6 +81,8 @@ _BASELINE_TIMEOUT_S = 1800
 _TEST_TIMEOUT_S = 60
 _STOP_GRACE_S = 5
 _KILLED = ("caught", "hang")
+# the tier verdicts whose run gave every test it was handed an outcome; an `error` or `hang` run measured none
+MEASURED_VERDICTS = ("caught", "survived", "flaky")
 _MODEL_FILE = Path("src/reporails_cli/bundled/models/fingerprint.json")
 _FAIL_LINE = re.compile(r"^(?:FAILED|ERROR) (.+)$", re.MULTILINE)
 _BEHAVE_FAIL_HEADER = re.compile(r"^(?:Failing|Errored) scenarios:$", re.MULTILINE)
