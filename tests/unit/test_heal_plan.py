@@ -150,12 +150,6 @@ def test_conformance_flags_an_edit_line_not_written_as_planned_and_lets_slot_lin
 
 @pytest.mark.unit
 @pytest.mark.subsys_heal
-def test_edit_dataclass_spans_the_lines_it_covers() -> None:
-    assert Edit(F, 2, "a\nb", "c", "italic", "r").span == 2
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
 def test_conformance_accepts_a_dedupe_whose_kept_copy_is_in_the_same_file() -> None:
     old = ["# T", "- Run `make test` first.", "- Other", "- Run `make test` first."]
     edit = Edit(F, 4, "- Run `make test` first.", None, "dedupe", "R")

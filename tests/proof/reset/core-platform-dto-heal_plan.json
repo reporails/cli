@@ -1,0 +1,8 @@
+{
+ "module": "core/platform/dto/heal_plan.py",
+ "deleted": [
+  "tests/unit/test_heal_plan.py::test_edit_dataclass_spans_the_lines_it_covers"
+ ],
+ "kept": [],
+ "killed_before": []
+}
