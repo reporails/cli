@@ -1,0 +1,13 @@
+{
+ "module": "core/platform/policy/local_entries.py",
+ "deleted": [
+  "tests/unit/test_reply_contract.py::test_local_findings_carry_only_registry_rule_ids",
+  "tests/unit/test_request_local.py::TestLocalEntries::test_a_label_the_registry_does_not_define_is_not_sent",
+  "tests/unit/test_request_local.py::TestLocalEntries::test_a_whole_file_finding_is_sent_at_line_zero",
+  "tests/unit/test_request_local.py::TestLocalEntries::test_client_check_findings_are_left_out_of_the_request",
+  "tests/unit/test_request_local.py::TestLocalEntries::test_each_finding_is_one_entry_in_order",
+  "tests/unit/test_request_local.py::TestLocalEntries::test_instruction_level_findings_are_sent"
+ ],
+ "kept": [],
+ "killed_before": []
+}

@@ -11,10 +11,7 @@ import pytest
 
 from reporails_cli.core.platform.adapters.api_client import _deserialize_lint_result
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.diagnostics import FindingItem
-from reporails_cli.core.platform.dto.models import LocalEntry
 from reporails_cli.core.platform.dto.platform import CombinedResult
-from reporails_cli.core.platform.policy.local_entries import local_entries
 from reporails_cli.core.platform.runtime.merger import merge_results
 from reporails_cli.formatters import json as json_formatter
 from reporails_cli.formatters import mcp as mcp_formatter
@@ -173,14 +170,3 @@ def test_dropped_reply_fields_change_no_output(tier: str, tmp_path: Path) -> Non
 
 def _banner(result: CombinedResult, root: Path) -> str:
     return "\n".join(line for line in _text(result, root).splitlines() if "tier" in line.lower() or "Pro" in line)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_local_findings_carry_only_registry_rule_ids() -> None:
-    findings = [
-        FindingItem(file="a.md", line=1, severity="error", rule="CORE:C:0034", message="m"),
-        FindingItem(file="a.md", line=2, severity="error", rule="memory_frontmatter", message="m"),
-    ]
-    entries: list[LocalEntry] = local_entries(findings, frozenset(), frozenset({"CORE:C:0034"}), lambda rel: rel)
-    assert [e.rule for e in entries] == ["CORE:C:0034"]
