@@ -851,6 +851,82 @@ def test_plan_accepts_a_run_that_records_no_ids(tmp_path: Path) -> None:
     assert plan["modules"][_A]["delete"] == [f"{_T}::t"]
 
 
+_HELPERS = '"""Doc."""\n\n\ndef _helper() -> int:\n    return 1\n'
+_HELPERS_FROM = '"""Doc."""\n\nfrom {source} import _helper\n\n\ndef _wrap() -> int:\n    return _helper()\n'
+_TEST_FROM = '"""Doc."""\n\nfrom {source} import _helper\n\n\ndef test_b() -> None:\n    assert _helper() == 1\n'
+
+
+def _tree(root: Path, files: dict[str, str]) -> None:
+    for rel, text in files.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text, encoding="utf-8")
+
+
+def _left(root: Path) -> list[str]:
+    return sorted(p.relative_to(root).as_posix() for p in root.rglob("*.py"))
+
+
+def test_prune_deletes_a_helpers_only_file_whose_importer_is_gone(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _tree(tmp_path, {"tests/unit/test_helpers.py": _HELPERS, "tests/unit/test_other.py": _TEST_FROM.format(source="x")})
+    assert reset_plan.main(["prune", "--root", str(tmp_path)]) == 0
+    assert _left(tmp_path) == ["tests/unit/test_other.py"]
+    assert "round 1: deleted tests/unit/test_helpers.py" in capsys.readouterr().out
+
+
+def test_prune_deletes_a_helper_chain_nothing_imports_across_two_rounds(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    files = {"tests/unit/test_a.py": _HELPERS, "tests/unit/test_b.py": _HELPERS_FROM.format(source="tests.unit.test_a")}
+    _tree(tmp_path, files)
+    assert reset_plan.main(["prune", "--root", str(tmp_path)]) == 0
+    assert _left(tmp_path) == []
+    out = capsys.readouterr().out
+    assert "round 1: deleted tests/unit/test_b.py" in out
+    assert "round 2: deleted tests/unit/test_a.py" in out
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {
+            "tests/unit/test_a.py": _HELPERS,
+            "tests/unit/test_kept.py": _TEST_FROM.format(source="tests.unit.test_a"),
+        },
+        {
+            "tests/unit/test_a.py": _HELPERS,
+            "tests/unit/test_b.py": _HELPERS_FROM.format(source=".test_a"),
+            "tests/unit/test_kept.py": _TEST_FROM.format(source="tests.unit.test_b"),
+        },
+    ],
+    ids=["imported-by-a-kept-test", "chain-to-a-kept-test"],
+)
+def test_prune_keeps_a_helpers_only_file_a_kept_test_imports(tmp_path: Path, files: dict[str, str]) -> None:
+    _tree(tmp_path, files)
+    assert reset_plan.main(["prune", "--root", str(tmp_path)]) == 0
+    assert _left(tmp_path) == sorted(files)
+
+
+@pytest.mark.parametrize(
+    ("rel", "text"),
+    [
+        ("tests/unit/test_x.py", '"""Doc."""\n\n\ndef test_x() -> None:\n    assert True\n'),
+        ("tests/unit/test_cls.py", "class TestX:\n    def test_x(self) -> None:\n        assert True\n"),
+        ("tests/unit/conftest.py", _HELPERS),
+        ("tests/unit/__init__.py", _HELPERS),
+        ("tests/unit/helpers.py", _HELPERS),
+    ],
+    ids=["test-function", "test-class", "conftest", "package-init", "not-a-test-file"],
+)
+def test_prune_never_deletes_a_file_holding_a_test_a_conftest_or_a_package_file(
+    tmp_path: Path, rel: str, text: str
+) -> None:
+    _tree(tmp_path, {rel: text})
+    assert reset_plan.main(["prune", "--root", str(tmp_path)]) == 0
+    assert _left(tmp_path) == [rel]
+
+
 def test_check_accepts_a_behave_top_up_report_as_after_input(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

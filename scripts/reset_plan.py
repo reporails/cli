@@ -5,6 +5,7 @@
         [--topup <behave report>[,...]] [--root <repo>] --out plan.json
     uv run python scripts/reset_plan.py apply --plan plan.json --module <rel path> [--root <repo>] [--no-fix-imports]
     uv run python scripts/reset_plan.py check --plan plan.json --after <report>[,...] [--module <rel path>]
+    uv run python scripts/reset_plan.py prune [--root <repo>]
 
 `plan` merges the `proof_report.py` reports (union of modules and of kill lists; any number of reports, each
 module probed in one of them is a probed module). Its candidates are every `tests/unit/` and
@@ -42,6 +43,10 @@ touched files and writes
 behave top-up reports alike), lists the killed-before mutants they no longer kill and exits 1 when there are
 any, 2 when they lack the module or one of the mutants; without `--module` it checks every module of the
 plan's `check_modules`.
+
+`prune` runs once after the last `apply`: an emptied file `apply` kept for an importer that a later `apply`
+deleted is left with no reader. It deletes every `tests/**/test_*.py` file holding no test that no other
+`tests/` file imports, round by round until nothing changes, and prints each deleted file with its round.
 
 This script runs no mutation and no test.
 """
@@ -573,6 +578,48 @@ def cmd_apply(args: argparse.Namespace) -> int:
     return 0
 
 
+# --- prune ------------------------------------------------------------------------------------
+
+
+def prune_helpers(root: Path) -> list[tuple[int, str]]:
+    """Delete every `tests/**/test_*.py` file under `root` that holds no test and that no other `tests/` file
+    imports, round by round until a round deletes nothing; `(round, posix path)` per deleted file.
+
+    Each round judges every file against the tree the round starts from, so a helper file whose only
+    importer is itself deleted goes in the next round. Raises `ValueError` naming a file that does not parse.
+    """
+    deleted: list[tuple[int, str]] = []
+    round_no = 0
+    while True:
+        round_no += 1
+        orphans: list[Path] = []
+        for path in sorted((root / "tests").rglob("test_*.py")):
+            try:
+                empty = _is_empty_file(path.read_text(encoding="utf-8"))
+            except (SyntaxError, UnicodeDecodeError) as exc:
+                raise ValueError(f"cannot parse {path.relative_to(root).as_posix()}: {exc}") from exc
+            if empty and not importers_of(root, path):
+                orphans.append(path)
+        if not orphans:
+            break
+        for path in orphans:
+            path.unlink()
+            deleted.append((round_no, path.relative_to(root).as_posix()))
+    return deleted
+
+
+def cmd_prune(args: argparse.Namespace) -> int:
+    try:
+        deleted = prune_helpers(args.root)
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    for round_no, rel in deleted:
+        print(f"prune round {round_no}: deleted {rel}")
+    print(f"prune: {len(deleted)} helpers-only files deleted")
+    return 0
+
+
 # --- check ------------------------------------------------------------------------------------
 
 
@@ -631,6 +678,9 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("--after", required=True, help="comma-separated after reports, behave top-up reports included")
     check.add_argument("--module", help="one module; default: every module of the plan's check_modules")
     check.set_defaults(func=cmd_check)
+    prune = sub.add_parser("prune", help="delete the test files left with only helpers that no test file imports")
+    prune.add_argument("--root", type=Path, default=Path.cwd())
+    prune.set_defaults(func=cmd_prune)
     return parser
 
 
