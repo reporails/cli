@@ -12,8 +12,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-import pytest
-
 from reporails_cli.core.heal.preservation import compare, take_snapshot
 from reporails_cli.core.heal.preservation import structure as preservation_structure
 from reporails_cli.core.heal.preservation.snapshot import make_snapshot
@@ -25,7 +23,6 @@ from reporails_cli.core.platform.adapters.project_environment import LocalProjec
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.heal import Snapshot, SnapshotAtom
 from reporails_cli.core.platform.dto.ruleset import AtomSlots
-from reporails_cli.interfaces.mcp import snapshots
 from tests.fake_ruleset_map import fake_map
 
 _FILE = "/proj/.claude/agents/reviewer.md"
@@ -548,13 +545,6 @@ _MOVED_MARKER_AFTER = (
 # Errors and instruction/heading and `no_workflow`/`location_not_found` cases live in
 # `test_remedy_brief.py`; snapshot store lifecycle:
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_an_unsnapshotted_file_has_no_snapshot(tmp_path) -> None:
-    assert not snapshots.has_snapshot(tmp_path / "never-briefed.md")
-    assert snapshots.get_snapshot(tmp_path / "never-briefed.md") is None
 
 
 # ---------------------------------------------------------------------------

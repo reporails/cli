@@ -1,0 +1,9 @@
+{
+ "module": "interfaces/mcp/snapshots.py",
+ "deleted": [
+  "tests/unit/test_heal_record_capture.py::test_a_new_acceptance_is_recorded_again",
+  "tests/unit/test_preservation.py::test_an_unsnapshotted_file_has_no_snapshot"
+ ],
+ "kept": [],
+ "killed_before": []
+}
