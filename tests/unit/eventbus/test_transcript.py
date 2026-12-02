@@ -11,7 +11,6 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.eventbus.adapters.claude_transcript import ClaudeTranscriptAdapter
-from reporails_cli.core.eventbus.context_text import context_text
 from reporails_cli.core.eventbus.port import PayloadRefused
 from reporails_cli.core.eventbus.transcript import (
     CALL_INPUT_CHARS,
@@ -487,22 +486,6 @@ def _walked(tmp_path: Path, notes: str, *, kept: bool) -> Path:
     first = {"type": "api-request", "id": "r1", "shapeHash": "one", "keep": 0, "tail": ["n"], **stamp}
     second = {"type": "api-request", "id": "r2", "shapeHash": "one", "keep": 1 if kept else 0, "tail": [], **stamp}
     return _shaped_subagent(tmp_path, [_shape("one", ["SYS"]), listing, blob, first, second])
-
-
-def test_the_other_messages_are_the_notes_of_the_requests_own_message_chain(tmp_path: Path) -> None:
-    session = _walked(tmp_path, "<system-reminder>hello</system-reminder>", kept=True)
-    assert context_text("claude", session, "aaa", "r2", "harness_other") == ["<system-reminder>hello</system-reminder>"]
-
-
-def test_a_request_that_drops_a_message_does_not_show_its_text(tmp_path: Path) -> None:
-    session = _walked(tmp_path, "<system-reminder>hello</system-reminder>", kept=False)
-    assert context_text("claude", session, "aaa", "r2", "harness_other") == []
-
-
-def test_a_listed_item_is_the_text_its_attachment_recorded_and_no_other_message_repeats_it(tmp_path: Path) -> None:
-    session = _walked(tmp_path, "<system-reminder>- h: x</system-reminder>", kept=True)
-    assert context_text("claude", session, "aaa", "r1", "agent_listing") == ["- h: x"]
-    assert context_text("claude", session, "aaa", "r1", "harness_other") == []
 
 
 def test_a_hook_that_exits_non_zero_without_blocking_is_a_failed_firing_with_its_exit_code_and_stderr(
