@@ -518,6 +518,120 @@ def test_apply_deletes_a_file_left_with_only_helpers_and_fixtures(tmp_path: Path
     assert not target.exists()
 
 
+_HELPER_CLASSES = '''"""Doc."""
+
+
+class TestEmptied:
+    VALUE = 1
+
+    def _helper(self) -> int:
+        return self.VALUE
+
+    def test_a(self) -> None:
+        assert self._helper()
+
+
+class TestKept:
+    def _helper(self) -> int:
+        return 1
+
+    def test_gone(self) -> None:
+        assert self._helper()
+
+    def test_stay(self) -> None:
+        assert self._helper()
+
+
+class TestUntargeted:
+    def _helper(self) -> int:
+        return 1
+
+
+class TestOuter:
+    def _helper(self) -> int:
+        return 1
+
+    class TestInner:
+        def test_inner(self) -> None:
+            assert True
+
+
+class TestHost:
+    def test_host(self) -> None:
+        assert True
+
+    class TestNested:
+        def _helper(self) -> int:
+            return 1
+
+        def test_nested(self) -> None:
+            assert self._helper()
+
+
+def test_last() -> None:
+    assert True
+'''
+
+_HELPER_CLASSES_KEPT = '''"""Doc."""
+
+
+class TestKept:
+    def _helper(self) -> int:
+        return 1
+
+    def test_stay(self) -> None:
+        assert self._helper()
+
+
+class TestUntargeted:
+    def _helper(self) -> int:
+        return 1
+
+
+class TestHost:
+    def test_host(self) -> None:
+        assert True
+
+
+def test_last() -> None:
+    assert True
+'''
+
+
+def test_a_class_left_with_only_helpers_goes_whole_and_a_class_keeping_a_test_stays() -> None:
+    targets = {
+        ("TestEmptied", "test_a"),
+        ("TestKept", "test_gone"),
+        ("TestOuter", "TestInner", "test_inner"),
+        ("TestHost", "TestNested", "test_nested"),
+    }
+    text, removed = reset_plan.remove_functions(_HELPER_CLASSES, targets)
+    assert text == _HELPER_CLASSES_KEPT
+    assert removed == 4
+
+
+def test_apply_deletes_a_file_whose_test_class_keeps_only_helpers(tmp_path: Path) -> None:
+    target = tmp_path / "tests/unit/test_class_helpers.py"
+    target.parent.mkdir(parents=True)
+    source = '"""Doc."""\n\n\nclass TestX:\n    def _helper(self) -> int:\n        return 1\n\n'
+    target.write_text(source + "    def test_a(self) -> None:\n        assert self._helper()\n", encoding="utf-8")
+    plan = _applied_plan(tmp_path, ["tests/unit/test_class_helpers.py::TestX::test_a"])
+    args = ["apply", "--plan", str(plan), "--module", _A, "--root", str(tmp_path), "--no-fix-imports"]
+    assert reset_plan.main(args) == 0
+    assert not target.exists()
+
+
+@pytest.mark.parametrize(
+    ("source", "empty"),
+    [
+        ("class TestX:\n    def _helper(self) -> int:\n        return 1\n", True),
+        ("class TestOuter:\n    class TestInner:\n        def test_x(self) -> None:\n            assert True\n", False),
+    ],
+)
+def test_a_file_is_empty_only_when_no_function_or_nested_class_holds_a_test(source: str, empty: bool) -> None:
+    assert reset_plan._is_empty_file(source) is empty
+
+
 def test_plan_refuses_a_run_test_with_no_recorded_ids(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     record = _mutant(_A, 1, [])
     record["tiers"] = {"unit": {"verdict": "survived", "capped": False, "ran": 2}}

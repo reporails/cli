@@ -53,7 +53,6 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from proof_report import SRC_PREFIX, _load_sibling
 
-_is_docstring = _load_sibling("mutation_probe")._is_docstring
 test_coverage_map = _load_sibling("test_coverage_map")
 _UNIT = "tests/unit/"
 _RESET_DIR = Path("tests/proof/reset")
@@ -305,8 +304,17 @@ def cmd_plan(args: argparse.Namespace) -> int:
 # --- apply ------------------------------------------------------------------------------------
 
 
+def _holds_test(node: ast.stmt) -> bool:
+    """Whether `node` is a `test_*` function or a class holding one, at any nesting depth."""
+    if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+        return node.name.startswith("test_")
+    if isinstance(node, ast.ClassDef):
+        return any(_holds_test(n) for n in node.body)
+    return False
+
+
 def _doomed(body: list[ast.stmt], path: tuple[str, ...], targets: set[tuple[str, ...]]) -> list[ast.stmt]:
-    """The statements of `body` to remove: targeted functions, and classes left with nothing but a docstring."""
+    """The statements of `body` to remove: targeted functions, and targeted classes left holding no test."""
     doomed: list[ast.stmt] = []
     for node in body:
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
@@ -314,7 +322,7 @@ def _doomed(body: list[ast.stmt], path: tuple[str, ...], targets: set[tuple[str,
                 doomed.append(node)
         elif isinstance(node, ast.ClassDef):
             inner = _doomed(node.body, (*path, node.name), targets)
-            if inner and all(n in inner or _is_docstring(n) for n in node.body):
+            if inner and not any(_holds_test(n) for n in node.body if n not in inner):
                 doomed.append(node)
             else:
                 doomed.extend(inner)
@@ -362,13 +370,8 @@ def remove_functions(source: str, targets: set[tuple[str, ...]]) -> tuple[str, i
 
 
 def _is_empty_file(source: str) -> bool:
-    """Whether `source` has no `test_*` function and no `Test*` class left (helpers and fixtures alone do not stay)."""
-    for node in ast.parse(source).body:
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name.startswith("test_"):
-            return False
-        if isinstance(node, ast.ClassDef) and node.name.startswith("Test"):
-            return False
-    return True
+    """Whether nothing left in `source` holds a test (helpers, fixtures and helper-only classes alone do not stay)."""
+    return not any(_holds_test(n) for n in ast.parse(source).body)
 
 
 def _slug(module: str) -> str:
