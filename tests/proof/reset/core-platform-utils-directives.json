@@ -1,0 +1,16 @@
+{
+ "module": "core/platform/utils/directives.py",
+ "deleted": [
+  "tests/unit/test_suppression.py::TestParseDirectives::test_bare_directive_names_nothing",
+  "tests/unit/test_suppression.py::TestParseDirectives::test_lines_are_counted_at_newlines_only[\\u2028]",
+  "tests/unit/test_suppression.py::TestParseDirectives::test_lines_are_counted_at_newlines_only[\\x0c]",
+  "tests/unit/test_suppression.py::TestParseDirectives::test_lines_are_counted_at_newlines_only[\\x1e]",
+  "tests/unit/test_suppression.py::TestParseDirectives::test_lines_are_counted_at_newlines_only[\\x85]",
+  "tests/unit/test_suppression.py::TestParseDirectives::test_multiple_rules_space_and_comma",
+  "tests/unit/test_suppression.py::TestParseDirectives::test_no_directive",
+  "tests/unit/test_suppression.py::TestParseDirectives::test_same_line_html_comment",
+  "tests/unit/test_suppression.py::TestParseDirectives::test_slug_token_accepted"
+ ],
+ "kept": [],
+ "killed_before": []
+}
