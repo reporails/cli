@@ -27,14 +27,6 @@ def _bare_reply() -> RulesetReport:
 
 @pytest.mark.unit
 @pytest.mark.subsys_diagnostic
-def test_merged_server_finding_without_words_takes_the_rule_title_and_no_fix() -> None:
-    result = merge_results(RunContext(), [], [], _bare_reply(), project_root=Path("/proj"))
-    [finding] = result.findings
-    assert (finding.message, finding.fix) == (TITLE, "")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
 def test_check_text_output_shows_the_rule_title(monkeypatch: pytest.MonkeyPatch) -> None:
     [finding] = merge_results(RunContext(), [], [], _bare_reply(), project_root=Path("/proj")).findings
     lines: list[str] = []
@@ -107,20 +99,6 @@ def _overlap_lines(monkeypatch: pytest.MonkeyPatch, diag: dict, partners: list[s
         ),
     )
     return "\n".join(lines)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_overlap_card_names_partner_and_percent_from_the_structured_fields(monkeypatch: pytest.MonkeyPatch) -> None:
-    text = _overlap_lines(monkeypatch, {"partner_file": "docs/GUIDE.md", "overlap_pct": 40})
-    assert "overlaps 40% with" in text and "GUIDE.md" in text
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_overlap_card_without_the_fields_names_partner_from_cross_file_rows(monkeypatch: pytest.MonkeyPatch) -> None:
-    text = _overlap_lines(monkeypatch, {}, partners=["docs/GUIDE.md"])
-    assert "overlaps with" in text and "GUIDE.md" in text and "%" not in text
 
 
 @pytest.mark.unit

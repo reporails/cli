@@ -1,0 +1,151 @@
+{
+ "module": "core/platform/runtime/merger.py",
+ "deleted": [
+  "tests/unit/test_local_tiers.py::TestStampLocalTiers::test_a_finding_that_already_has_a_grade_keeps_it",
+  "tests/unit/test_local_tiers.py::TestStampLocalTiers::test_a_finding_without_a_row_keeps_no_grade",
+  "tests/unit/test_local_tiers.py::TestStampLocalTiers::test_a_row_grade_lands_on_the_finding_at_its_file_rule_and_line",
+  "tests/unit/test_local_tiers.py::TestStampLocalTiers::test_a_whole_file_row_grades_the_same_rule_at_any_line",
+  "tests/unit/test_local_tiers.py::TestStampLocalTiers::test_no_rows_stamps_nothing",
+  "tests/unit/test_merger.py::TestMergeResults::test_cross_file_coordinates_retires_conflict_leg",
+  "tests/unit/test_merger.py::TestMergeResults::test_cross_file_findings_retires_conflict_leg",
+  "tests/unit/test_merger.py::TestMergeResults::test_cross_file_paths_are_project_relative_like_the_findings",
+  "tests/unit/test_merger.py::TestMergeResults::test_detailed_cross_file_list_wins_over_coordinates",
+  "tests/unit/test_merger.py::TestMergeResults::test_each_type_falls_back_to_coordinates_on_its_own",
+  "tests/unit/test_merger.py::TestMergeResults::test_empty_coordinates_and_hints_by_default",
+  "tests/unit/test_merger.py::TestMergeResults::test_empty_inputs",
+  "tests/unit/test_merger.py::TestMergeResults::test_hints_pass_through",
+  "tests/unit/test_merger.py::TestMergeResults::test_identical_server_findings_on_one_line_count_once",
+  "tests/unit/test_merger.py::TestMergeResults::test_offline_every_heading_finding_is_kept_with_the_same_rule",
+  "tests/unit/test_merger.py::TestMergeResults::test_offline_flag[None]",
+  "tests/unit/test_merger.py::TestMergeResults::test_offline_flag[server_report1]",
+  "tests/unit/test_merger.py::TestMergeResults::test_offline_returns_all_local",
+  "tests/unit/test_merger.py::TestMergeResults::test_same_rule_on_one_line_with_different_text_stays_separate",
+  "tests/unit/test_merger.py::TestMergeResults::test_server_deduplicates_matching_local",
+  "tests/unit/test_merger.py::TestMergeResults::test_sorting_by_file_severity_line",
+  "tests/unit/test_merger.py::TestMergeResults::test_stats_count_overlapping_file_pairs_not_rows",
+  "tests/unit/test_merger.py::TestMergeResults::test_stats_count_overlapping_pairs_from_coordinates_when_detail_absent",
+  "tests/unit/test_merger.py::TestMergeResults::test_stats_count_repetitions_from_coordinates_when_detail_absent",
+  "tests/unit/test_merger.py::TestMergeResults::test_stats_counted_correctly",
+  "tests/unit/test_merger.py::TestMergeResults::test_the_local_heading_check_gives_way_to_the_server_finding_on_the_same_heading",
+  "tests/unit/test_merger.py::TestSameSecretDedup::test_findings_without_a_signature_are_never_collapsed",
+  "tests/unit/test_merger.py::TestSameSecretDedup::test_one_secret_flagged_by_two_rules_counts_once",
+  "tests/unit/test_merger.py::TestSameSecretDedup::test_two_distinct_matches_on_one_line_both_survive",
+  "tests/unit/test_pipeline_assemble.py::test_a_finding_the_workflow_does_not_serve_keeps_the_grade_of_its_reply_row",
+  "tests/unit/test_pipeline_assemble.py::test_a_served_member_tier_stays_on_its_own_rule",
+  "tests/unit/test_server_finding_words.py::test_merged_server_finding_without_words_takes_the_rule_title_and_no_fix",
+  "tests/unit/test_server_finding_words.py::test_overlap_card_names_partner_and_percent_from_the_structured_fields",
+  "tests/unit/test_server_finding_words.py::test_overlap_card_without_the_fields_names_partner_from_cross_file_rows",
+  "tests/unit/test_suppression.py::TestApplySuppressions::test_canonical_id_directive_matches_client_check",
+  "tests/unit/test_suppression.py::TestApplySuppressions::test_check_label_directive_silences_nothing",
+  "tests/unit/test_suppression.py::TestApplySuppressions::test_default_alias_is_exact_rule_token",
+  "tests/unit/test_suppression.py::TestApplySuppressions::test_heading_finding_is_silenced_by_its_token_id_or_slug[CORE:S:0039]",
+  "tests/unit/test_suppression.py::TestApplySuppressions::test_heading_finding_is_silenced_by_its_token_id_or_slug[heading-as-instruction]",
+  "tests/unit/test_suppression.py::TestApplySuppressions::test_heading_finding_is_silenced_by_its_token_id_or_slug[heading_instruction]",
+  "tests/unit/test_suppression.py::TestApplySuppressions::test_no_directive_file_unchanged",
+  "tests/unit/test_suppression.py::TestApplySuppressions::test_suppressed_line_silent_sibling_still_fires",
+  "tests/unit/test_suppression.py::TestApplySuppressions::test_unnamed_rule_on_line_does_not_suppress",
+  "tests/unit/test_suppression.py::TestSurfaceMutations::test_client_check_reaches_mutated_rule",
+  "tests/unit/test_suppression.py::TestSurfaceMutations::test_memory_finding_dropped_offsurface_kept",
+  "tests/unit/test_suppression.py::TestSurfaceMutations::test_skill_under_memory_dir_finding_not_suppressed",
+  "tests/unit/test_suppression.py::TestSurfaceMutations::test_unmutated_rule_still_fires_on_memory",
+  "tests/unit/test_suppression_imported.py::test_merge_keeps_a_servers_position_index_on_its_finding",
+  "tests/unit/test_suppression_mut.py::test_rebuilt_stats_count_each_severity_after_suppression"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_merger.py::TestMergeResults::test_a_content_check_finding_gives_way_to_the_server_finding_and_a_client_format_stays",
+   "reason": "cover",
+   "u_prime": [
+    "core/platform/runtime/merger.py:{\"col\": 12, \"line\": 61, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_merger.py::TestSameSecretDedup::test_equal_severity_keeps_the_subagent_finding",
+   "reason": "cover",
+   "u_prime": [
+    "core/platform/runtime/merger.py:{\"col\": 13, \"line\": 161, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_pipeline_assemble.py::test_a_local_finding_the_workflow_serves_reads_the_served_tier",
+   "reason": "cover",
+   "u_prime": [
+    "core/lint/suppression.py:{\"col\": 4, \"line\": 406, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/pipeline/assemble.py:{\"col\": 8, \"line\": 246, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/platform/runtime/merger.py:{\"col\": 11, \"line\": 281, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
+    "core/platform/runtime/merger.py:{\"col\": 16, \"line\": 230, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/platform/runtime/merger.py:{\"col\": 78, \"line\": 292, \"operator\": \"swap\", \"replacement\": \"and\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_server_finding_words.py::test_check_text_output_shows_the_rule_title",
+   "reason": "cover",
+   "u_prime": [
+    "core/platform/adapters/api_client.py:{\"col\": 36, \"line\": 283, \"operator\": \"swap\", \"replacement\": \"is not\"}",
+    "core/platform/runtime/merger.py:{\"col\": 15, \"line\": 58, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 11,
+   "line": 281,
+   "operator": "force-branch",
+   "replacement": "True"
+  },
+  {
+   "col": 12,
+   "line": 61,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 13,
+   "line": 161,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 15,
+   "line": 58,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 16,
+   "line": 230,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 4,
+   "line": 197,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 317,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 53,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 50,
+   "line": 115,
+   "operator": "swap",
+   "replacement": "and"
+  },
+  {
+   "col": 78,
+   "line": 292,
+   "operator": "swap",
+   "replacement": "and"
+  }
+ ]
+}
