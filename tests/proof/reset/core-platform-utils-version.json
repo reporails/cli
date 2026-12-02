@@ -1,0 +1,8 @@
+{
+ "module": "core/platform/utils/version.py",
+ "deleted": [
+  "tests/unit/xray/test_xray_config_facts.py::test_code_stamp_skips_a_file_that_vanishes_while_it_is_read"
+ ],
+ "kept": [],
+ "killed_before": []
+}
