@@ -68,13 +68,3 @@ def _overlap_lines(monkeypatch: pytest.MonkeyPatch, diag: dict, partners: list[s
         ),
     )
     return "\n".join(lines)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_no_co_load_reason_has_its_own_sentence() -> None:
-    from reporails_cli.core.heal.op_guide import op_lines
-    from reporails_cli.formatters.listed_reasons import listed_reason_text
-
-    assert "never load together" in listed_reason_text("no-co-load")
-    assert "Move this line" in op_lines({"hoist"})["hoist"]

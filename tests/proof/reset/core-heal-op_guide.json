@@ -1,0 +1,8 @@
+{
+ "module": "core/heal/op_guide.py",
+ "deleted": [
+  "tests/unit/test_server_finding_words.py::test_no_co_load_reason_has_its_own_sentence"
+ ],
+ "kept": [],
+ "killed_before": []
+}
