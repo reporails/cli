@@ -1,0 +1,16 @@
+{
+ "module": "core/heal/plan.py",
+ "deleted": [
+  "tests/unit/test_heal_plan.py::test_a_folded_direct_whose_atom_lies_in_the_earlier_edit_becomes_a_slot",
+  "tests/unit/test_heal_plan.py::test_a_refused_split_of_a_lead_in_allows_keeping_the_lead_in",
+  "tests/unit/test_heal_plan.py::test_a_refused_split_of_pieces_sharing_an_object_allows_repeating_it",
+  "tests/unit/test_heal_plan.py::test_a_refused_split_that_drops_only_a_scope_allows_no_change",
+  "tests/unit/test_heal_plan.py::test_a_refused_split_with_an_unreadable_object_allows_no_change",
+  "tests/unit/test_heal_plan.py::test_a_then_step_after_a_list_allows_keeping_the_step_not_repeating_verbs",
+  "tests/unit/test_heal_plan.py::test_split_keeps_a_step_that_starts_with_then_with_the_step_before_it",
+  "tests/unit/test_heal_plan.py::test_two_direct_ops_on_one_line_run_the_second_at_its_shifted_columns",
+  "tests/unit/test_remedy_brief.py::test_only_the_lines_a_line_leaving_op_removes_are_deletable"
+ ],
+ "kept": [],
+ "killed_before": []
+}

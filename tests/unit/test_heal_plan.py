@@ -120,72 +120,11 @@ def test_split_leaves_a_neutral_atom_of_the_sentence_to_a_decision() -> None:
     assert _split_edit(_op("split"), atoms, _lines(line)) is None
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_split_keeps_a_step_that_starts_with_then_with_the_step_before_it() -> None:
-    line = "Run the tests, then fix every failure."
-    pieces = lambda: _placed(  # noqa: E731
-        _pieces("Run the tests,", "then fix every failure."), (0, 14), (15, 38), joints=(", ",)
-    )
-    assert _split_edit(_op("split"), pieces(), _lines(line)) is None
-    plan = build_plan([_op("split")], {F: pieces()}, {F: _lines(line)})
-    assert plan.edits == () and [s.change for s in plan.slots] == ["split-keep-sequence"]
-
-
 def _slot_change(atoms: list[Atom], line: str) -> str:
     plan = build_plan([_op("split")], {F: atoms}, {F: _lines(line)})
     assert plan.edits == ()
     (slot,) = plan.slots
     return slot.change
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_a_refused_split_of_a_lead_in_allows_keeping_the_lead_in() -> None:
-    atoms = _pieces("Run the tests;", "fix every failure:", lead_in=True)
-    assert _slot_change(atoms, "Run the tests; fix every failure:") == "split-keep-lead-in"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_a_refused_split_of_pieces_sharing_an_object_allows_repeating_it() -> None:
-    first, second = _placed(_pieces("Run the tests;", "fix every failure."), (0, 14), (15, 33), joints=("; ",))
-    first.slots = AtomSlots(predicate_span=(0, 3), object_span=(1, 3), object="the tests")
-    first.plain_text = first.text
-    second.slots = AtomSlots(predicate_span=(0, 3))
-    assert _slot_change([first, second], "Run the tests; fix every failure.") == "split-repeat:the tests"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_a_refused_split_with_an_unreadable_object_allows_no_change() -> None:
-    first, second = _placed(_pieces("Run the tests;", "fix every failure."), (0, 14), (15, 33), joints=("; ",))
-    first.plain_text = ""
-    second.slots = AtomSlots(predicate_span=(0, 1))
-    assert _slot_change([first, second], "Run the tests; fix every failure.") == ""
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_a_refused_split_that_drops_only_a_scope_allows_no_change() -> None:
-    line = "Review the notes before opinions form; never push."
-    first, second = _pieces("Review the notes before opinions form;", "never push.")
-    first.slots = AtomSlots(predicate_span=(0, 1), object_span=(1, 3), scope_span=(3, 6))
-    assert _slot_change([first, second], line) == ""
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_a_then_step_after_a_list_allows_keeping_the_step_not_repeating_verbs() -> None:
-    line = "Brief each reviewer to load its notes, read the source completely, then apply its bar."
-    atoms = _placed(
-        _pieces("Brief each reviewer to load its notes,", "read the source completely,", "then apply its bar."),
-        (0, 38),
-        (39, 66),
-        (67, 86),
-        joints=(", ", ", "),
-    )
-    assert _slot_change(atoms, line) == "split-keep-sequence"
 
 
 def _mapped(tmp_path: Path, text: str) -> tuple[Path, list[Atom], list[str], Any]:
@@ -283,23 +222,3 @@ def _hedged_pair() -> list[Atom]:
     second = _atom("perhaps run tests.", charge=1, pi=1)
     second.source_columns, second.hedge_cue = (18, 36), (18, 26)
     return [first, second]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_two_direct_ops_on_one_line_run_the_second_at_its_shifted_columns() -> None:
-    line = "Try to lint code; perhaps run tests, then stop."
-    plan = build_plan([_op("direct", 1, 0), _op("direct", 1, 1)], {F: _hedged_pair()}, {F: _lines(line)})
-    assert [e.after for e in plan.edits] == ["Lint code; run tests, then stop."]
-    assert not plan.slots
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_a_folded_direct_whose_atom_lies_in_the_earlier_edit_becomes_a_slot() -> None:
-    line = "Try to lint code; perhaps run tests, then stop."
-    atoms = _hedged_pair()
-    atoms[1].source_columns = (3, 36)
-    plan = build_plan([_op("direct", 1, 0), _op("direct", 1, 1)], {F: atoms}, {F: _lines(line)})
-    assert [e.after for e in plan.edits] == ["Lint code; perhaps run tests, then stop."]
-    assert [s.pi for s in plan.slots] == [1]

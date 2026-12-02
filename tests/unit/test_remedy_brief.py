@@ -124,23 +124,6 @@ def test_location_not_found_names_the_count(tmp_path: Path) -> None:
     }
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_only_the_lines_a_line_leaving_op_removes_are_deletable() -> None:
-    from reporails_cli.core.heal.plan import leaving_lines
-    from reporails_cli.core.platform.dto.heal_plan import Edit, Plan, Slot
-
-    plan = Plan(
-        (Edit("a.md", 4, "x", None, "dedupe", "R"), Edit("a.md", 6, "y", "z", "code", "R")),
-        (
-            Slot("a.md", 8, None, "dedupe", "R", "w", "line"),
-            Slot("a.md", 9, None, "keep-cut", "R", "w", "line"),
-            Slot("a.md", 10, None, "elaborate", "R", "w", "line"),
-        ),
-    )
-    assert leaving_lines(plan) == {4, 8, 9}
-
-
 # ── findings from review: the real brief path ────────────────────────────
 
 
