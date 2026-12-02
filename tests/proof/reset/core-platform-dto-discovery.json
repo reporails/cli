@@ -1,0 +1,9 @@
+{
+ "module": "core/platform/dto/discovery.py",
+ "deleted": [
+  "tests/unit/test_run_exclusions.py::test_leaves_out_exempts_named_paths_and_walks_keep_their_folders",
+  "tests/unit/test_scan_scope.py::test_synced_skills_prune_skips_every_account_folder_but_the_signed_in_one"
+ ],
+ "kept": [],
+ "killed_before": []
+}

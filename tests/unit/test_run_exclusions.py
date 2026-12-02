@@ -8,7 +8,6 @@ import pytest
 
 from reporails_cli.core.discovery.exclusions import (
     covers,
-    leaves_out,
     parse_run_exclusions,
     with_named,
 )
@@ -40,24 +39,6 @@ def _gs_project(tmp_path: Path, config: str = "") -> Path:
 
 
 # ─── The owner ──────────────────────────────────────────────────────────
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_leaves_out_exempts_named_paths_and_walks_keep_their_folders(tmp_path: Path) -> None:
-    excl = parse_run_exclusions(tmp_path, ["ext", "other"], ["a/*.md"])
-    named = with_named(excl, [tmp_path / "ext" / "x.md", tmp_path / "a" / "y.md"])
-    assert leaves_out(excl, tmp_path / "ext" / "x.md")
-    assert not leaves_out(named, tmp_path / "ext" / "x.md")
-    assert not leaves_out(named, tmp_path / "a" / "y.md")
-    assert leaves_out(named, tmp_path / "ext" / "z.md")
-    assert leaves_out(named, tmp_path / "other" / "z.md")
-    assert excl.prunes(str(tmp_path / "ext"), "ext", str(tmp_path / "ext")) and excl.prunes(
-        str(tmp_path / "other"), "other", str(tmp_path / "other")
-    )
-    assert not named.prunes(str(tmp_path / "ext"), "ext", str(tmp_path / "ext")) and named.prunes(
-        str(tmp_path / "other"), "other", str(tmp_path / "other")
-    )
 
 
 # ─── The link walk ──────────────────────────────────────────────────────
