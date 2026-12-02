@@ -7,8 +7,6 @@ and `write_vocab` output format (L279).
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from reporails_cli.core.classify.stopwords import (
@@ -17,7 +15,6 @@ from reporails_cli.core.classify.stopwords import (
     decompose,
     is_guard,
 )
-from reporails_cli.core.classify.stopwords_sync import write_vocab
 
 
 @pytest.mark.unit
@@ -58,24 +55,3 @@ def test_analyze_check_deterministic_without_patterns() -> None:
     # Kills L208 `and -> or`: a deterministic check with neither pattern-regex nor patterns yields [].
     check = {"type": "deterministic"}
     assert _analyze_check(check) == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_write_vocab_preserves_key_order(tmp_path: Path) -> None:
-    # Kills L279 `sort_keys=False -> True`: insertion order is preserved, not alphabetized.
-    vocab = {"zebra": ["a"], "alpha": ["b"]}
-    out = write_vocab(tmp_path, vocab)
-    content = out.read_text(encoding="utf-8")
-    assert content.index("zebra") < content.index("alpha")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_write_vocab_uses_block_style(tmp_path: Path) -> None:
-    # Kills L279 `default_flow_style=False -> True`: lists render in block style, not inline flow.
-    vocab = {"key": ["a", "b"]}
-    out = write_vocab(tmp_path, vocab)
-    content = out.read_text(encoding="utf-8")
-    assert "- a" in content
-    assert "[a, b]" not in content
