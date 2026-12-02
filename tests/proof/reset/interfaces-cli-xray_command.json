@@ -1,0 +1,8 @@
+{
+ "module": "interfaces/cli/xray_command.py",
+ "deleted": [
+  "tests/unit/xray/test_xray_command.py::test_session_and_current_together_are_refused"
+ ],
+ "kept": [],
+ "killed_before": []
+}

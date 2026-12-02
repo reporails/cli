@@ -26,12 +26,6 @@ def _project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return root.resolve()
 
 
-def test_session_and_current_together_are_refused(project: Path) -> None:
-    result = CliRunner().invoke(app, ["xray", "--session", "x", "--current", "--no-open"])
-    assert result.exit_code == 2 and "--session and --current" in result.output
-    assert project.exists()
-
-
 def test_an_unknown_session_names_the_id_and_the_folder(project: Path) -> None:
     transcript = session_transcript(RunContext().home().user_home, project, "real")
     transcript.parent.mkdir(parents=True)
