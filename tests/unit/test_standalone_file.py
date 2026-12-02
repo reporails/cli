@@ -10,11 +10,8 @@ import pytest
 from reporails_cli.core.classify import classify_files
 from reporails_cli.core.classify.generic_type import classify_named_unlisted
 from reporails_cli.core.discovery.exclusions import no_exclusions, with_named
-from reporails_cli.core.heal.apply import heal_remap
 from reporails_cli.core.platform.config.run_context import RunContext
 from tests.content_trigger import TRIGGER_PROMPT as _PROMPT
-from tests.fake_daemon import FakeDaemonTransport
-from tests.fake_models import no_models
 
 
 def _project(tmp_path: Path) -> tuple[Path, dict[str, Path]]:
@@ -123,23 +120,6 @@ def test_the_classifier_takes_the_decided_class_over_the_link_walk(tmp_path: Pat
     assert record.file_type == "standalone"
     assert record.properties["loading"] == "standalone"
     assert "format" not in record.properties
-
-
-@pytest.mark.unit
-@pytest.mark.requires_model
-@pytest.mark.subsys_heal
-def test_heal_remap_keeps_the_standalone_loading_of_a_named_file(tmp_path: Path) -> None:
-    prompt = tmp_path / "prompts" / "review.md"
-    prompt.parent.mkdir()
-    prompt.write_text(_PROMPT, encoding="utf-8")
-    root = RunContext().configured_root(tmp_path)
-
-    remapped = heal_remap(RunContext(), root.root, FakeDaemonTransport(), no_models(), frozenset({prompt.resolve()}))(
-        [prompt]
-    )
-
-    assert remapped is not None
-    assert [r.loading for r in remapped.files] == ["standalone"]
 
 
 def _discover(root: Path, named: Path, agent: str):

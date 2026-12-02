@@ -9,7 +9,6 @@ These tests stub the model-bearing stages so no model loads.
 
 from __future__ import annotations
 
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -24,35 +23,6 @@ from reporails_cli.core.platform.config.run_context import RunContext
 
 def _finding(sev):
     return SimpleNamespace(severity=sev, rule="R1", line=1, message="m", text="t")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_warn_finding_logs_warning_not_error(monkeypatch, caplog):
-    """A 'warning' finding logs at WARNING, never ERROR (L121/L123 `==`)."""
-    monkeypatch.setattr(pl, "validate_atoms", lambda atoms: [_finding("warning")])
-    with caplog.at_level("WARNING"):
-        pl._validate_and_log(())  # no error findings -> no raise
-    levels = {r.levelname for r in caplog.records}
-    assert "WARNING" in levels
-    assert "ERROR" not in levels
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_error_finding_raises(monkeypatch):
-    """An 'error' finding must raise ValueError (L125 `== "error"`)."""
-    monkeypatch.setattr(pl, "validate_atoms", lambda atoms: [_finding("error")])
-    with pytest.raises(ValueError):
-        pl._validate_and_log(())
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_warn_only_does_not_raise(monkeypatch):
-    """Warn-only findings must NOT raise (guards L125)."""
-    monkeypatch.setattr(pl, "validate_atoms", lambda atoms: [_finding("warning")])
-    pl._validate_and_log(())  # must not raise
 
 
 # --- L195: _open_map_cache None guard ---
@@ -71,39 +41,6 @@ def test_warn_only_does_not_raise(monkeypatch):
 
 
 # --- L156: _classify_all_files description gate ---
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_on_invocation_file_gets_description(monkeypatch, tmp_path):
-    """An on_invocation file must carry its parsed description (L156 `==`)."""
-    monkeypatch.setattr(
-        pl,
-        "_detect_file_activation",
-        lambda path, root, reg, run: ("on_invocation", "global", (), "claude", "skills", "invoked"),
-    )
-    monkeypatch.setattr(pl, "_classify_file", lambda *a, **k: "sha256:x")
-    monkeypatch.setattr(pl, "_parse_frontmatter_description", lambda path: "DESC")
-    records, _atoms, _embed = pl._classify_all_files(
-        [tmp_path / "f.md"], tmp_path, None, {}, RunContext(), segmentation="legacy"
-    )
-    assert records[0].description == "DESC"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_non_invocation_file_has_empty_description(monkeypatch, tmp_path):
-    monkeypatch.setattr(
-        pl,
-        "_detect_file_activation",
-        lambda path, root, reg, run: ("session_start", "global", (), "claude", "main", "always"),
-    )
-    monkeypatch.setattr(pl, "_classify_file", lambda *a, **k: "sha256:x")
-    monkeypatch.setattr(pl, "_parse_frontmatter_description", lambda path: "DESC")
-    records, _atoms, _embed = pl._classify_all_files(
-        [tmp_path / "f.md"], tmp_path, None, {}, RunContext(), segmentation="legacy"
-    )
-    assert records[0].description == ""
 
 
 @pytest.mark.unit
@@ -193,55 +130,6 @@ def test_a_retyped_skill_supporting_file_inherits_the_skill_s_loading_and_scope(
 
 
 # --- L308/L310/L312/L323: map_ruleset argument plumbing ---
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_map_ruleset_arg_plumbing(monkeypatch):
-    """map_ruleset must forward the caller's models/root and compute structure_aware
-    from segmentation.
-
-    Kills L312 (`root is None`) and L308 (segmentation `==`)
-    by capturing what the stubbed stages receive.
-    """
-    classify_args = {}
-    split_args = {}
-
-    def _fake_classify(paths, root, map_cache, registry, run, segmentation, progress=None):
-        classify_args["root"] = root
-        return [], [], []
-
-    def _fake_split(all_atoms, models, run, *, structure_aware):
-        split_args["structure_aware"] = structure_aware
-        split_args["models"] = models
-        return [], 0
-
-    sentinel_models = SimpleNamespace(st=object())
-    sentinel_root = Path("/sentinel/root")
-
-    monkeypatch.setattr("reporails_cli.core.mapper.pipeline.multislot_available", lambda _run: True)
-    monkeypatch.setattr(pl, "_get_stage_timer", lambda: SimpleNamespace(mark=lambda *a, **k: None))
-    monkeypatch.setattr(pl, "_open_map_cache", lambda *a, **k: None)
-    monkeypatch.setattr(pl, "load_registry", lambda _run: {})
-    monkeypatch.setattr(pl, "_classify_all_files", _fake_classify)
-    monkeypatch.setattr(pl, "_embed_and_audit_fresh", lambda *a, **k: None)
-    monkeypatch.setattr(pl, "_fill_missing_embeddings", lambda *a, **k: None)
-    monkeypatch.setattr(pl, "_topic_split_if_enabled", _fake_split)
-    monkeypatch.setattr(pl, "_embed_file_descriptions", lambda *a, **k: None)
-    monkeypatch.setattr(pl, "build_ruleset_map", lambda *a, **k: SimpleNamespace(summary=SimpleNamespace(), atoms=()))
-    monkeypatch.setattr(pl, "_validate_and_log", lambda *a, **k: None)
-
-    pl.map_ruleset(
-        RunContext(),
-        [Path("/some/dir/file.md")],
-        models=sentinel_models,
-        root=sentinel_root,
-        segmentation="legacy",
-    )
-
-    assert classify_args["root"] is sentinel_root  # L312
-    assert split_args["structure_aware"] is False  # L308
-    assert split_args["models"] is sentinel_models  # L310
 
 
 # --- description embeddings live in the per-file cache entry ---

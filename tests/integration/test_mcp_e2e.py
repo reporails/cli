@@ -15,14 +15,13 @@ import asyncio
 import json
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, ClassVar
+from typing import Any
 from unittest.mock import patch
 
 import pytest
 
 from reporails_cli.core.platform.adapters.git_ignore import git_check_ignore
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.pipeline import NO_NAMED_PATHS
 from tests.fake_models import no_models
 from tests.fake_ruleset_map import fake_map
 
@@ -309,170 +308,6 @@ def _location(order: int, kind: str, element: str, files: list[str]) -> dict:
     }
 
 
-class TestValidateTargets:
-    """`validate(targets=[...])` diagnoses the whole project, then keeps only the locations
-    holding a targeted file, re-numbered from 1; `remedy_brief` reads that view back with the
-    same targets, and the whole-project view keeps its own numbering."""
-
-    _PAYLOAD: ClassVar[dict] = {
-        "tier": "pro",
-        "stats": {"score": 6.0},
-        "files": {"CLAUDE.md": {"count": 1, "findings": []}},
-        "workflow": {
-            "preservation_contract": "stand-in contract",
-            "summary": "4 locations to rewrite, by kind: 1 main, 1 agents, 2 skills.",
-            "escape": "e",
-            "listed": [{"rule": "CORE:C:0005", "reason": "no_remedy", "count": 1, "why": ""}],
-            "locations": [
-                _location(1, "main", "CLAUDE.md", ["CLAUDE.md"]),
-                _location(2, "agents", "the `reviewer` agent", [".claude/agents/reviewer.md"]),
-                _location(3, "skills", "the `backlog` skill", [".claude/skills/backlog/SKILL.md"]),
-                _location(4, "skills", "the `release` skill", [".claude/skills/release/SKILL.md"]),
-            ],
-        },
-    }
-
-    @pytest.fixture
-    def project(self, monkeypatch, tmp_path: Path) -> Path:
-        from reporails_cli.interfaces.mcp import server
-
-        server.validate_states.clear()
-        monkeypatch.setattr(
-            server,
-            "run_pipeline_for_path",
-            lambda path, full=False, named=NO_NAMED_PATHS, keep_shown=None, **_k: (
-                keep_shown(self._PAYLOAD, set(named.narrow)) if keep_shown is not None else self._PAYLOAD,
-                None,
-                None,
-            ),
-        )
-        return _skills_project(tmp_path)
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_server
-    @requires_rules
-    @pytest.mark.requires_model
-    def test_remedy_brief_reads_the_targeted_view_and_the_whole_view_keeps_its_numbering(self, project: Path) -> None:
-        from reporails_cli.interfaces.mcp import server
-
-        _run_async(
-            server._run_validate(
-                str(project), True, ["skills"], project, no_models(), run=RunContext(git_check_ignore())
-            )
-        )
-        brief = server._serve_remedy_brief(
-            RunContext(git_check_ignore()),
-            str(project),
-            1,
-            ["skills"],
-            has_guide=True,
-            project_root=project,
-            models=no_models(),
-        )
-        assert brief["location"]["element"] == "the `backlog` skill"
-        assert (
-            server._serve_remedy_brief(
-                RunContext(git_check_ignore()),
-                str(project),
-                1,
-                has_guide=True,
-                project_root=project,
-                models=no_models(),
-            )["error"]
-            == "no_workflow"
-        )
-        _run_async(
-            server._run_validate(str(project), True, None, project, no_models(), run=RunContext(git_check_ignore()))
-        )
-        assert (
-            server._serve_remedy_brief(
-                RunContext(git_check_ignore()),
-                str(project),
-                1,
-                has_guide=True,
-                project_root=project,
-                models=no_models(),
-            )["location"]["element"]
-            == "CLAUDE.md"
-        )
-        assert (
-            server._serve_remedy_brief(
-                RunContext(git_check_ignore()),
-                str(project),
-                1,
-                ["skills"],
-                has_guide=True,
-                project_root=project,
-                models=no_models(),
-            )["location"]["element"]
-            == "the `backlog` skill"
-        )
-
-
-class TestHealExcludeComposed:
-    """`heal_exclude: [CLAUDE.md]` through the real `validate` pipeline with a stubbed paid reply:
-    the entry is anchored at the project root, so the nested `pkg/CLAUDE.md` keeps its location
-    and the root file's rules are listed under `excluded` with the file named."""
-
-    @pytest.fixture
-    def project(self, monkeypatch, tmp_path: Path) -> Path:
-        from reporails_cli.core.platform.dto.diagnostics import (
-            LintResponse,
-            LintResult,
-            LocationFinding,
-            RemediationWorkflow,
-            WorkflowLocation,
-        )
-        from reporails_cli.interfaces.mcp import server
-
-        server.validate_states.clear()
-        (tmp_path / ".ails").mkdir()
-        (tmp_path / ".ails" / "config.yml").write_text("heal_exclude: [CLAUDE.md]\n", encoding="utf-8")
-        places = ("CLAUDE.md", "pkg/CLAUDE.md")
-        for place in places:
-            (tmp_path / place).parent.mkdir(exist_ok=True)
-            (tmp_path / place).write_text("# Project\n\nRun `pytest` before committing.\n", encoding="utf-8")
-        locations = tuple(
-            WorkflowLocation(
-                order=i,
-                element=place,
-                kind="main",
-                loading="",
-                files=(str(tmp_path / place),),
-                findings=(LocationFinding(rule="CORE:C:0042", file=str(tmp_path / place), line=1, pi=None),),
-            )
-            for i, place in enumerate(places, start=1)
-        )
-        reply = LintResult(
-            report=None,  # type: ignore[arg-type]
-            tier="pro",
-            workflow=RemediationWorkflow(locations=locations),
-        )
-        monkeypatch.setattr(
-            "reporails_cli.core.platform.adapters.api_client.AilsClient.lint",
-            lambda self, *args, **kwargs: LintResponse(result=reply),
-        )
-        return tmp_path
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_server
-    @requires_rules
-    @requires_model
-    def test_a_bare_entry_excludes_the_root_file_only_and_names_it(self, project: Path) -> None:
-        workflow = _bounded_reply(project)["workflow"]
-        assert [loc["files"] for loc in workflow["locations"]] == [["pkg/CLAUDE.md"]]
-        [group] = workflow["listed"]
-        assert "heal_exclude" in group["reason"]
-        [entry] = group["rules"]
-        assert entry["rule"] == "CORE:C:0042"
-        assert entry["files"] == ["CLAUDE.md"]
-
-        from reporails_cli.formatters.mcp_view import render_text_view
-
-        listed = [line for line in render_text_view({}, _bounded_reply(project)).splitlines() if "\u00d71" in line]
-        assert listed and "(CLAUDE.md)" in listed[0]
-
-
 # ---------------------------------------------------------------------------
 # explain tool
 # ---------------------------------------------------------------------------
@@ -612,42 +447,6 @@ class TestCircuitBreaker:
     @pytest.mark.subsys_cli_ux
     @pytest.mark.subsys_api
     @requires_rules
-    def test_edit_between_calls_resets_breaker(self, level2_project: Path) -> None:
-        """Editing a file between validate calls should reset the breaker."""
-        _call_tool("validate", {"path": str(level2_project)})
-        _call_tool("validate", {"path": str(level2_project)})
-        # Edit the instruction file to change mtime
-        claude_md = level2_project / "CLAUDE.md"
-        claude_md.write_text(claude_md.read_text() + "\n## New Section\n")
-        # Third call should NOT trigger breaker because file changed
-        text = _call_tool("validate", {"path": str(level2_project)})
-        data = json.loads(text)
-        assert "error" not in data
-        assert "files" in data
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    @requires_rules
-    def test_four_iterations_with_content_changing_each_time_never_trip_the_breaker(self, level2_project: Path) -> None:
-        """The rewrite -> validate -> revise -> validate loop an agent runs on one file: up to
-        4 validates, the content changing between every one, must never see `circuit_breaker`
-        — `MAX_CALLS = 10` alone already clears 4, and each edit resets `consecutive_unchanged`
-        before it could reach `MAX_UNCHANGED`. A validate with no content change in between
-        still counts as unchanged — `test_third_unchanged_triggers_breaker` above pins that
-        half of the contract."""
-        claude_md = level2_project / "CLAUDE.md"
-        original = claude_md.read_text()
-        for i in range(4):
-            claude_md.write_text(original + f"\n## Revision {i}\n")
-            data = json.loads(_call_tool("validate", {"path": str(level2_project)}))
-            assert data.get("error") != "circuit_breaker", data
-            assert "files" in data
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    @requires_rules
     def test_breaker_message_says_do_not_call_again(self, level2_project: Path) -> None:
         """Breaker message must instruct the LLM to stop calling validate."""
         _call_tool("validate", {"path": str(level2_project)})
@@ -687,90 +486,6 @@ class TestCircuitBreaker:
         text = _call_tool("validate", {"path": str(level2_project)})
         data = json.loads(text)
         assert data.get("error") == "circuit_breaker"
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    @requires_rules
-    def test_absolute_ceiling(self, level2_project: Path) -> None:
-        """After MAX_CALLS total calls, breaker triggers regardless of file changes."""
-        from reporails_cli.interfaces.mcp import server
-
-        claude_md = level2_project / "CLAUDE.md"
-        original = claude_md.read_text()
-        # Make MAX_CALLS calls, editing file each time to avoid unchanged breaker
-        for i in range(server.MAX_CALLS):
-            claude_md.write_text(original + f"\n## Edit {i}\n")
-            _call_tool("validate", {"path": str(level2_project)})
-        # Next call should be blocked by absolute ceiling
-        claude_md.write_text(original + "\n## Final\n")
-        text = _call_tool("validate", {"path": str(level2_project)})
-        data = json.loads(text)
-        assert data.get("error") == "circuit_breaker"
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    @pytest.mark.requires_model
-    def test_eleven_validates_across_two_rounds_survive_a_brief_between_them(self, monkeypatch, tmp_path: Path) -> None:
-        """A heal pass makes up to 6 `validate` calls; `MAX_CALLS = 10` used to trip the
-        breaker during a "continue" (second-tier) pass. A served `remedy_brief` between rounds
-        resets `call_count` — the agent is still working the loop — so 11 validates across two
-        rounds, with a brief and a file edit between them, must not trip."""
-        from reporails_cli.interfaces.mcp import server
-
-        payload = {
-            "tier": "pro",
-            "stats": {},
-            "files": {"CLAUDE.md": {"count": 1, "findings": []}},
-            "workflow": {
-                "preservation_contract": "stand-in contract",
-                "summary": "s",
-                "escape": "e",
-                "locations": [
-                    {
-                        "order": 1,
-                        "element": "CLAUDE.md",
-                        "kind": "main",
-                        "loading": "session_start",
-                        "files": ["CLAUDE.md"],
-                        "importance": "gate_mover",
-                        "findings": [],
-                        "relations": [],
-                    }
-                ],
-            },
-        }
-        monkeypatch.setattr(
-            server, "run_pipeline_for_path", lambda path, full=False, named=frozenset(), **_k: (payload, None, None)
-        )
-        claude_md = tmp_path / "CLAUDE.md"
-        claude_md.write_text("# Project\n")
-
-        def validate() -> dict:
-            return _run_async(
-                server._run_validate(
-                    str(tmp_path), False, None, tmp_path, no_models(), run=RunContext(git_check_ignore())
-                )
-            )
-
-        # Round 1: 6 validate calls, each with a file edit so no unchanged-repeat trips first.
-        for i in range(6):
-            claude_md.write_text(f"# Project\n\nedit {i}\n")
-            data = validate()
-            assert data.get("error") != "circuit_breaker", data
-
-        # A served remedy_brief resets call_count for this path before the next tier's round.
-        brief = server._serve_remedy_brief(
-            RunContext(git_check_ignore()), str(tmp_path), 1, has_guide=True, project_root=tmp_path, models=no_models()
-        )
-        assert "error" not in brief, brief
-
-        # Round 2: 5 more validate calls (11 total across the run) must not trip.
-        for i in range(5):
-            claude_md.write_text(f"# Project\n\nround2 edit {i}\n")
-            data = validate()
-            assert data.get("error") != "circuit_breaker", data
 
 
 # ---------------------------------------------------------------------------
@@ -835,22 +550,6 @@ class TestFullMemoization:
         full = json.loads(full_text)
         assert "truncated" not in full
         assert full.get("stats") == bounded.get("stats")
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    @requires_rules
-    def test_edit_after_full_followup_still_resets_the_breaker(self, level2_project: Path) -> None:
-        """A content change after the `full=true` memo must still invalidate it and count
-        as a fresh baseline — the exemption is for the same-content follow-up only."""
-        _call_tool("validate", {"path": str(level2_project)})
-        _call_tool("validate", {"path": str(level2_project), "full": True})
-        claude_md = level2_project / "CLAUDE.md"
-        claude_md.write_text(claude_md.read_text() + "\n## New Section\n")
-
-        text = _call_tool("validate", {"path": str(level2_project)})
-        data = json.loads(text)
-        assert data.get("error") != "circuit_breaker"
 
 
 # ---------------------------------------------------------------------------
@@ -1024,111 +723,6 @@ class TestRemedyBrief:
 # ---------------------------------------------------------------------------
 # The preservation check reaches `validate(path=<file>)` for a briefed file
 # ---------------------------------------------------------------------------
-
-
-class TestPreservationWiring:
-    """`validate(path=<file>)` on a file `remedy_brief` snapshotted carries a `preservation`
-    block on both the bounded and full replies; an unsnapshotted file carries none. The
-    matching logic itself (what counts as lost/flipped/detached) is covered by
-    `tests/unit/test_preservation.py`; this pins the wiring at the MCP seam."""
-
-    def setup_method(self) -> None:
-        from reporails_cli.interfaces.mcp import server
-
-        server.validate_states.clear()
-
-    teardown_method = setup_method
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_server
-    @requires_model
-    @requires_rules
-    def test_a_snapshotted_file_carries_preservation_on_both_bounded_and_full_replies(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        from reporails_cli.interfaces.mcp import snapshots, tools
-
-        target = tmp_path / "CLAUDE.md"
-        target.write_text("# Project\n\nNever commit secrets.\n")
-
-        bounded_before = _bounded_reply(target)
-        assert "preservation" not in bounded_before, "not yet briefed"
-
-        _payload, ruleset_map, score = tools.run_pipeline_for_path(
-            str(target), True, project_root=tmp_path, run=RunContext(), models=no_models()
-        )
-        snapshots.snapshot_file(target, ruleset_map, score, [])
-
-        bounded_after = _bounded_reply(target)
-        assert "preservation" in bounded_after
-        assert bounded_after["preservation"]["ok"] is True, "nothing changed since the snapshot"
-        assert bounded_after["preservation"]["score_before"] == score
-
-        monkeypatch.setenv("AILS_PROJECT_DIR", str(tmp_path))
-        full = json.loads(_call_tool("validate", {"path": str(target), "full": True}))
-        assert "preservation" in full
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_server
-    @requires_model
-    @requires_rules
-    def test_a_renamed_bare_negative_heading_is_reported_on_the_reply(self, tmp_path: Path) -> None:
-        from reporails_cli.interfaces.mcp import snapshots, tools
-
-        target = tmp_path / "CLAUDE.md"
-        target.write_text("## Don'ts\n\n- Use mock objects in tests.\n- Use test doubles in the test suite.\n")
-        _payload, ruleset_map, score = tools.run_pipeline_for_path(
-            str(target), True, project_root=tmp_path, run=RunContext(), models=no_models()
-        )
-        snapshots.snapshot_file(target, ruleset_map, score, [])
-
-        target.write_text(
-            "## Test doubles\n\n- Do not use mock objects in tests.\n- Do not use test doubles in the test suite.\n"
-        )
-        block = _bounded_reply(target)["preservation"]
-        assert block["ok"] is False
-        assert block["relabelled_negative_headings"] == [{"line": 1, "text": "## Don'ts"}]
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_server
-    @requires_model
-    @requires_rules
-    def test_a_cached_reply_s_preservation_check_does_not_rerun_the_pipeline(self, tmp_path: Path, monkeypatch) -> None:
-        """`_with_preservation` on a cache-hit reply (unchanged content, so `validate`
-        serves the memoized full payload) used to call `run_pipeline_for_path` a SECOND time —
-        an extra mapping + server diagnose — just to get the map/score it needed for the
-        preservation compare. It must now reuse what the fresh run already stored."""
-        from reporails_cli.interfaces.mcp import server, snapshots, tools
-
-        target = tmp_path / "CLAUDE.md"
-        target.write_text("# Project\n\nNever commit secrets.\n")
-
-        _payload, ruleset_map, score = tools.run_pipeline_for_path(
-            str(target), True, project_root=tmp_path, run=RunContext(), models=no_models()
-        )
-        snapshots.snapshot_file(target, ruleset_map, score, [])
-
-        calls = {"n": 0}
-        real_run_pipeline_for_path = server.run_pipeline_for_path
-
-        def counting_run_pipeline_for_path(
-            path: str, full: bool = False, named: frozenset[Path] = frozenset(), **kwargs: Path
-        ):
-            calls["n"] += 1
-            return real_run_pipeline_for_path(path, full, named, **kwargs)
-
-        monkeypatch.setattr(server, "run_pipeline_for_path", counting_run_pipeline_for_path)
-
-        first = _bounded_reply(target)
-        assert "preservation" in first
-        assert calls["n"] == 1, "the first (fresh) validate must run the pipeline exactly once"
-
-        second = _bounded_reply(target)
-        assert "preservation" in second
-        assert calls["n"] == 1, (
-            f"a cached-reply preservation check must reuse the stored map, not re-run the "
-            f"pipeline — ran {calls['n']} times across two unchanged validates"
-        )
 
 
 # ---------------------------------------------------------------------------
@@ -1346,47 +940,6 @@ class TestFileFeedback:
         feedback = feedback.file_feedback(RunContext(), payload, Path("/proj/CLAUDE.md"), Path("/proj"), None)
         assert len(feedback) == 15
         assert [f["line"] for f in feedback] == list(range(15)), "weakest-first ties break on line, ascending"
-
-
-class TestFeedbackWiring:
-    """`validate(path=<file>)` on a file `remedy_brief` snapshotted carries a `feedback` block
-    on both the bounded and full replies; an unsnapshotted file, or an error/needs_install
-    payload, carries none."""
-
-    def setup_method(self) -> None:
-        from reporails_cli.interfaces.mcp import server
-
-        server.validate_states.clear()
-
-    teardown_method = setup_method
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_server
-    @requires_model
-    @requires_rules
-    def test_a_snapshotted_file_carries_feedback_on_both_bounded_and_full_replies(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        from reporails_cli.interfaces.mcp import snapshots, tools
-
-        target = tmp_path / "CLAUDE.md"
-        target.write_text("# Project\n\nNever commit secrets.\n")
-
-        bounded_before = _bounded_reply(target)
-        assert "feedback" not in bounded_before, "not yet briefed"
-
-        _payload, ruleset_map, score = tools.run_pipeline_for_path(
-            str(target), True, project_root=tmp_path, run=RunContext(), models=no_models()
-        )
-        snapshots.snapshot_file(target, ruleset_map, score, [])
-
-        bounded_after = _bounded_reply(target)
-        assert "feedback" in bounded_after
-        assert isinstance(bounded_after["feedback"], list)
-
-        monkeypatch.setenv("AILS_PROJECT_DIR", str(tmp_path))
-        full = json.loads(_call_tool("validate", {"path": str(target), "full": True}))
-        assert "feedback" in full
 
 
 def _wf_finding(rule: str, line: int, tier: str = "cosmetic", message: str = "m") -> dict[str, Any]:

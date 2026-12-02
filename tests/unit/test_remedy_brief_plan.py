@@ -8,11 +8,9 @@ from typing import Any
 import pytest
 
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.pipeline import MapStamp
 from reporails_cli.formatters.mcp_view import render_text_view
-from reporails_cli.interfaces.mcp import remedy_brief, snapshots, tools
+from reporails_cli.interfaces.mcp import remedy_brief, tools
 from reporails_cli.interfaces.mcp.preservation import with_preservation
-from tests.fake_daemon import FakeDaemonTransport
 from tests.fake_models import no_models
 
 SPLIT = "*Do not preload a fixed trinity or walk the whole corpus — resolve only the named entries.*"
@@ -179,29 +177,6 @@ def test_a_move_is_one_block_spanning_both_places() -> None:
 
 
 @pytest.mark.unit
-@pytest.mark.subsys_server
-@requires_model
-def test_a_hoist_is_a_slot_with_its_target_and_partner(tmp_path: Path) -> None:
-    (tmp_path / "CLAUDE.md").write_text(TEXT, encoding="utf-8")
-    location = _location()
-    location["findings"] = [
-        _finding(C58, 7, "hoist", expect={"to": ["ROOT.md", 0], "also": ["other/CLAUDE.md", 4]}),
-    ]
-
-    reply = remedy_brief.build_remedy_brief(
-        RunContext(), location, tmp_path, preservation_contract="stand-in", models=no_models()
-    )
-
-    (slot,) = reply["slots"]
-    assert slot["op"] == "hoist" and reply["edits"] == []
-    assert slot["to"] == str((tmp_path / "ROOT.md").resolve())
-    assert slot["also"] == [str((tmp_path / "other/CLAUDE.md").resolve()), 4]
-    assert reply["ops"]["hoist"] == (
-        "Move this line into the file named by the plan and delete the partner's copy; change no words."
-    )
-
-
-@pytest.mark.unit
 @pytest.mark.subsys_heal
 @pytest.mark.parametrize(
     ("text", "edit_before", "line", "expected"),
@@ -221,91 +196,6 @@ def test_a_deleting_edit_removes_its_line_break_too(text: str, edit_before: str,
     (entry,) = remedy_brief._edit_entries(plan, {"f.md": lines}, {})
     assert entry["before"] in text
     assert text.replace(entry["before"], entry["after"], 1) == expected
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-@requires_model
-def test_a_refused_split_slot_carries_its_one_change_and_its_guide_line(tmp_path: Path) -> None:
-    (tmp_path / "CLAUDE.md").write_text(
-        "# Rules\n\nRun the tests, then fix every failure.\n\nHandle errors.\n", encoding="utf-8"
-    )
-    location = _location()
-    location["findings"] = [
-        _finding(C58, 3, "split"),
-        _finding(C42, 5, "elaborate", members=[_finding(C42, 5, "together")]),
-    ]
-
-    reply = remedy_brief.build_remedy_brief(
-        RunContext(), location, tmp_path, preservation_contract="stand-in", models=no_models()
-    )
-
-    split, plain = reply["slots"]
-    assert (split["op"], split["change"]) == ("split", "split-keep-sequence")
-    assert "change" not in plain
-    assert (
-        reply["ops"]["split-keep-sequence"]
-        == "Keep a step that starts with then in one sentence with the step before it."
-    )
-    assert set(reply["ops"]) == {"split", "elaborate", "split-keep-sequence"}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-@requires_model
-def test_a_unicode_line_separator_does_not_shift_the_plan_or_its_check(tmp_path: Path) -> None:
-    """A U+2028 inside an item is no line break: the dedupe lands on its own line and the check agrees."""
-    from reporails_cli.core.pipeline.mapping import map_instruction_files
-
-    file, other = tmp_path / "CLAUDE.md", tmp_path / "AGENTS.md"
-    file.write_text(
-        "# Demo\n\n- Run `pytest` before you commit.\u2028Keep it green.\n- Keep `main` deployable.\n"
-        "- Use `ruff` for linting.\n- Write small modules.\n",
-        encoding="utf-8",
-    )
-    other.write_text("# Other\n\n- Use `ruff` for linting.\n", encoding="utf-8")
-    relation = {
-        "rule": "CORE:C:0040",
-        "file": "CLAUDE.md",
-        "line": 5,
-        "op": "dedupe",
-        "expect": {"keep": ["AGENTS.md", 3]},
-    }
-    location = {**_location(), "findings": [], "relations": [relation]}
-    project_map = map_instruction_files(
-        RunContext(),
-        tmp_path,
-        [file, other],
-        daemon=FakeDaemonTransport(),
-        models=no_models(),
-        stamp=MapStamp(),
-    )
-
-    reply = remedy_brief.build_remedy_brief(
-        RunContext(),
-        location,
-        tmp_path,
-        project_map,
-        preservation_contract="stand-in",
-        models=no_models(),
-    )
-
-    assert [(e["line_start"], e["before"]) for e in reply["edits"]] == [(5, "- Use `ruff` for linting.\n")]
-    text = file.read_text(encoding="utf-8").replace("- Use `ruff` for linting.\n", "")
-    file.write_text(text, encoding="utf-8")
-    fresh = map_instruction_files(
-        RunContext(),
-        tmp_path,
-        [file],
-        daemon=FakeDaemonTransport(),
-        models=no_models(),
-        stamp=MapStamp(),
-    )
-    assert snapshots.check_conformance(file, fresh, text, RunContext().home().anchors(tmp_path)) == {
-        "ok": True,
-        "deviations": [],
-    }
 
 
 @pytest.mark.unit

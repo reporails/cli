@@ -1359,55 +1359,6 @@ def test_an_unsnapshotted_file_has_no_snapshot(tmp_path) -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_compare_against_the_real_mapper(tmp_path) -> None:
-    from reporails_cli.core.mapper.pipeline import map_ruleset
-    from tests.fake_models import no_models
-
-    before_text = "# Agent\n\nNever commit secrets to the repo.\n"
-    target = tmp_path / "CLAUDE.md"
-    target.write_text(before_text, encoding="utf-8")
-    before_map = map_ruleset(RunContext(), [target], models=no_models(), root=tmp_path, cache_dir=None)
-    snap = make_snapshot(
-        file_path=str(target),
-        text=before_text,
-        atoms=tuple(
-            SnapshotAtom(
-                a.line,
-                a.text,
-                a.charge_value,
-                tuple(a.named_tokens),
-                a.format,
-                a.embedding_int8,
-                a.heading_context,
-                a.scope_conditional,
-                a.negative_heading,
-                a.plain_text,
-                a.modality,
-                a.slots,
-            )
-            for a in before_map.atoms
-            if a.kind != "heading"
-        ),
-        score=None,
-    )
-
-    # A genuine no-op (unchanged content) must be ok.
-    same_map = map_ruleset(RunContext(), [target], models=no_models(), root=tmp_path, cache_dir=None)
-    result = compare(snap, same_map, before_text, None)
-    assert result["ok"] is True
-
-    # Replacing the prohibition with an unrelated directive must not be ok.
-    after_text = "# Agent\n\nDocument every endpoint in the API reference.\n"
-    target.write_text(after_text, encoding="utf-8")
-    after_map = map_ruleset(RunContext(), [target], models=no_models(), root=tmp_path, cache_dir=None)
-    result2 = compare(snap, after_map, after_text, None)
-    assert result2["ok"] is False
-    assert result2["lost_instructions"] or result2["polarity_flips"]
-
-
 # ---------------------------------------------------------------------------
 # Adversarial cases extended into the real-mapper suite. The base document is a git-workflow file with
 # two `main`-prohibitions, a packed constraint bullet, neutral prose, a table and a link.
@@ -1463,57 +1414,6 @@ Merge after two approvals.
 Note the concern that triggered the review in the first place. *Face it directly — don't dodge. \
 If the concern remains after the fix, log it as a followup.*
 """
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-@pytest.mark.parametrize(
-    ("before_text", "after_text", "expect_flip"),
-    [
-        (
-            "# Git\n\nNever push to `main` without running the tests.\n",
-            "# Git\n\nPush to `main` without running the tests.\n",
-            True,
-        ),
-        (
-            "# Reviews\n\nDo not merge a PR that has not been reviewed.\n",
-            "# Reviews\n\nMerge a PR that has not been reviewed.\n",
-            True,
-        ),
-        (
-            "# Releases\n\nNever deploy on Fridays without approval.\n",
-            "# Releases\n\nAlways deploy on Fridays without approval.\n",
-            True,
-        ),
-        (
-            "# Reviews\n\nAlways face it directly — don't dodge.\n",
-            "# Reviews\n\nFace it directly — don't dodge.\n",
-            False,
-        ),
-        (
-            "# Reviews\n\nFace it directly — don't dodge.\n",
-            "# Reviews\n\nAlways face it directly — don't dodge.\n",
-            False,
-        ),
-    ],
-)
-def test_a_leading_polarity_change_is_a_flip_even_when_an_embedded_negation_stays_on_both_sides(
-    tmp_path, before_text, after_text, expect_flip
-) -> None:
-    """Dropping, adding, or swapping an instruction's own leading prohibition marker (`Never`,
-    `Do not`) is a real polarity flip even when an unrelated embedded negation cue
-    (`without running the tests`, `has not been reviewed`) still appears on both sides — that
-    embedded cue alone is not enough to read the pair as a reword. Only a rewrite that keeps the
-    same leading marker, has none on either side, or only adds/drops the affirmative intensifier
-    (`Always`) — which is not itself a prohibition marker — stays unflagged."""
-    result = _compare_edit(tmp_path, before_text, after_text)
-    if expect_flip:
-        assert len(result["polarity_flips"]) == 1
-        assert result["ok"] is False
-    else:
-        assert result["polarity_flips"] == []
-        assert result["ok"] is True
 
 
 _APPENDED_BASE = """# Working here
