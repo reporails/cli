@@ -1,0 +1,12 @@
+{
+ "module": "core/platform/policy/dependencies.py",
+ "deleted": [
+  "tests/unit/test_dependencies.py::test_a_chain_drops_every_dependent_and_keeps_the_root",
+  "tests/unit/test_dependencies.py::test_a_finding_on_the_same_file_as_its_dependency_is_dropped",
+  "tests/unit/test_dependencies.py::test_a_per_file_finding_stays_when_the_dependency_reports_on_another_file",
+  "tests/unit/test_dependencies.py::test_a_rule_without_dependencies_is_untouched_and_order_is_kept",
+  "tests/unit/test_dependencies.py::test_a_whole_run_finding_is_dropped_when_the_dependency_reports_anywhere"
+ ],
+ "kept": [],
+ "killed_before": []
+}
