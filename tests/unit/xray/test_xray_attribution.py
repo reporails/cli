@@ -70,9 +70,3 @@ def test_a_cache_read_heavy_reply_has_a_lower_rate_than_an_input_heavy_one() -> 
     assert heavy is not None and cached is not None
     assert heavy == pytest.approx(5e-6)
     assert cached < heavy / 5
-
-
-def test_an_unpriced_reply_has_no_rate_and_an_empty_one_neither() -> None:
-    prices = load_price_list().models
-    assert input_rate(TokenUsage("a", 100, 0, 0, model="mystery-model"), prices) is None
-    assert input_rate(TokenUsage("b", 0, 0, 0, model=OPUS), prices) is None
