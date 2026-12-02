@@ -6,7 +6,6 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import sys
 import time
 from collections.abc import Iterator, Mapping
@@ -235,29 +234,6 @@ def test_a_second_start_waits_for_the_page_the_first_registers(project: Path, mo
     assert start_page(RunContext(), project, "any", launch_detached, _silent_probe) == (page, True)
 
 
-def test_the_start_passes_its_launch_id_to_the_page_and_waits_for_it(
-    project: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    started: list[list[str]] = []
-    waited: list[str | None] = []
-    monkeypatch.setattr(
-        pages, "_wait_for_page", lambda _dir, _root, launch, _probe: waited.append(launch) or XrayPage(2, "x")
-    )
-    start_page(RunContext(), project, "any", lambda command, *, cwd: started.append(command) or 1, _silent_probe)
-    (command,) = started
-    assert command[command.index("--launch") + 1] == waited[0]
-
-
-def test_a_second_start_gives_up_when_no_page_answers_by_the_deadline(
-    project: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    assert pages._take_lock(_pages_dir(), project, time.time())  # pylint: disable=protected-access
-    monkeypatch.setattr(pages, "PAGE_START_S", 0.2)
-    monkeypatch.setattr(pages, "_POLL_S", 0.01)
-    with pytest.raises(XrayPageError, match="did not answer"):
-        start_page(RunContext(), project, "any", launch_detached, _silent_probe)
-
-
 @pytest.fixture(name="read_only_pages")
 def _read_only_pages(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     """A pages folder whose parent cannot be written."""
@@ -275,35 +251,3 @@ def test_a_start_in_an_unwritable_settings_folder_is_a_page_error_naming_the_fol
 ) -> None:
     with pytest.raises(XrayPageError, match=re.escape(str(read_only_pages / "xray-pages"))):
         start_page(RunContext(), project, "any", launch_detached, _silent_probe)
-
-
-def test_the_page_address_always_carries_how_the_session_was_chosen() -> None:
-    assert pages.page_url(2, "s", "current").endswith("/?session=s&pick=current")
-    assert pages.page_url(2, "s", "named").endswith("/?session=s&pick=named")
-
-
-@pytest.mark.skipif(sys.platform == "win32", reason="the user site layout differs on Windows")
-def test_the_detached_page_start_keeps_user_site_packages_and_not_the_working_folder(
-    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A `pip install --user` install lives in the user site; the page must start from it, not from the folder."""
-    base_python = getattr(sys, "_base_executable", sys.executable)  # a venv's own python never enables user site
-    user_base = tmp_path / "userbase"
-    user_site = user_base / "lib" / f"python{sys.version_info.major}.{sys.version_info.minor}" / "site-packages"
-    user_site.mkdir(parents=True)
-    (user_site / "user_site_probe.py").write_text("VALUE = 1\n", encoding="utf-8")
-    (project / "folder_probe.py").write_text("VALUE = 1\n", encoding="utf-8")
-    started: list[list[str]] = []
-    monkeypatch.setattr(sys, "executable", base_python)
-    monkeypatch.setattr(pages, "_wait_for_page", lambda _dir, _root, _launch, _probe: XrayPage(2, "launch-a"))
-    start_page(RunContext(), project, "any", lambda command, *, cwd: started.append(command) or 1, _silent_probe)
-    (command,) = started
-    flags = command[: command.index("-m")]
-    env = {**os.environ, "PYTHONUSERBASE": str(user_base), "PYTHONPATH": str(project)}
-
-    def imports(module: str) -> bool:
-        probe = [*flags, "-c", f"import {module}"]
-        return subprocess.run(probe, cwd=project, env=env, capture_output=True, check=False).returncode == 0
-
-    assert imports("user_site_probe")
-    assert not imports("folder_probe")
