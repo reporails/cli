@@ -1,0 +1,10 @@
+{
+ "module": "core/lint/mechanical/checks_links.py",
+ "deleted": [
+  "tests/unit/test_broken_link_located.py::test_each_broken_link_is_located_on_its_own_line",
+  "tests/unit/test_checks_advanced_mut.py::TestMarkdownLinks::test_is_external_link_mailto",
+  "tests/unit/test_code_aware_links_imports.py::test_links_to_existing_files_with_unusual_names_are_not_broken"
+ ],
+ "kept": [],
+ "killed_before": []
+}
