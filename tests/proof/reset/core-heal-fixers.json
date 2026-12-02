@@ -1,0 +1,52 @@
+{
+ "module": "core/heal/fixers.py",
+ "deleted": [
+  "tests/unit/test_fixers.py::test_build_and_test_commands_suggester_names_commands_section",
+  "tests/unit/test_fixers.py::test_constraints_suggestion_names_main_file_not_the_sorted_first_match",
+  "tests/unit/test_fixers.py::test_directory_layout_documented_suggester_names_structure_section",
+  "tests/unit/test_fixers.py::test_explicit_prohibitions_suggester_names_constraints_section",
+  "tests/unit/test_fixers.py::test_layered_content_structure_suggester_names_headings",
+  "tests/unit/test_fixers.py::test_layered_structure_suggestion_names_main_file_not_the_sorted_first_match",
+  "tests/unit/test_fixers.py::test_suggestion_says_so_when_project_has_no_main_file",
+  "tests/unit/test_fixers.py::test_testing_framework_documented_suggester_names_testing_section"
+ ],
+ "kept": [],
+ "killed_before": [
+  {
+   "col": 12,
+   "line": 215,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 19,
+   "line": 54,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 28,
+   "line": 51,
+   "operator": "swap",
+   "replacement": "=="
+  },
+  {
+   "col": 4,
+   "line": 108,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 180,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 44,
+   "operator": "early-return",
+   "replacement": "return"
+  }
+ ]
+}
