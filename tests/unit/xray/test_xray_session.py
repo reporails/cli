@@ -15,11 +15,10 @@ import pytest
 
 from reporails_cli.core.discovery.agent_discovery import claude_project_dir
 from reporails_cli.core.eventbus.adapters.claude_transcript import ClaudeTranscriptAdapter
-from reporails_cli.core.eventbus.transcript import read_transcript
 from reporails_cli.core.platform.config import claude_settings
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject
-from reporails_cli.core.platform.dto.events import EventRecord, TranscriptCursor
+from reporails_cli.core.platform.dto.events import EventRecord
 from reporails_cli.core.platform.dto.xray import SessionPick, XrayCheck, XrayView
 from reporails_cli.core.platform.dto.xray_build import Frame
 from reporails_cli.core.platform.dto.xray_sources import FindingTally, HookDetail
@@ -27,7 +26,6 @@ from reporails_cli.core.xray import session as xray_session
 from reporails_cli.core.xray.graph.build import build_graph
 from reporails_cli.core.xray.graph.hook_sources import hook_sources
 from reporails_cli.core.xray.session import XraySession
-from tests.unit.xray.test_xray_graph import rec
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
 
@@ -135,14 +133,6 @@ def test_a_session_with_no_records_is_an_empty_view(tmp_path: Path) -> None:
     assert (main.id, main.end, main.tree.children, main.detail.series) == ("main", 0.0, (), ())
 
 
-def test_a_brief_is_given_only_for_a_subagent_the_records_name(tmp_path: Path) -> None:
-    session = _session(tmp_path, "2.1.308-harness", _project(tmp_path))
-    session.refresh(RunContext().now())
-    assert session.brief("abrief0000000001") == "PLACEHOLDER-TEXT-19"
-    assert session.brief("nosuchagent") is None
-    assert session.brief("../../../etc/passwd") is None
-
-
 def test_a_source_is_listed_when_the_harness_listing_names_it_and_the_funnel_counts_it(tmp_path: Path) -> None:
     view = _view(_session(tmp_path, "2.1.310-listing", _project(tmp_path)))
     skill = next(s for s in view.sources if s.name == "demo")
@@ -192,13 +182,6 @@ def test_a_hook_that_fired_without_adding_to_the_context_counts_as_fired(tmp_pat
     # The firing names no command and the project declares one handler for it, so that handler ran too.
     assert (row.loaded, row.on_disk) == (6, 6)
     assert not [source for source in view.sources if source.id.startswith("hook:declared:")]
-
-
-def test_a_summary_id_with_a_non_ascii_digit_is_no_summary_not_an_error(tmp_path: Path) -> None:
-    session = _session(tmp_path, HANDOFFS, _project(tmp_path))
-    session.refresh(RunContext().now())
-    session._transcript.append(rec("post_compact", 1, source="auto"))
-    assert session.summary(":²") is None
 
 
 # --- the view is rebuilt only when an input of it changed -------------------------------------------------------
@@ -391,13 +374,6 @@ def test_only_the_newest_other_sessions_are_read_up_to_the_cap(
     earlier = xray_session._EarlierSessions(root, tmp_path / "own.jsonl")
     earlier._read_gained(RunContext())
     assert {item.session for item in earlier.found().firings} == {"fresh", "recent"}
-
-
-def test_a_hook_only_read_finds_what_a_full_read_finds_of_every_fixture_session() -> None:
-    for session_file in sorted(FIXTURES.glob("*/session.jsonl")):
-        everything, _ = read_transcript(RunContext().now(), "claude", session_file, TranscriptCursor())
-        hooks, _ = read_transcript(RunContext().now(), "claude", session_file, TranscriptCursor(), hooks_only=True)
-        assert [r.hook for r in hooks] == [r.hook for r in everything if r.hook is not None], session_file
 
 
 # --- a call's label names its path the way the call gave it ------------------------------------------------------

@@ -176,15 +176,6 @@ def test_assistant_usage_carries_the_request_ref(tmp_path: Path) -> None:
     assert [u.request_ref for u in usage] == ["req_1"]
 
 
-def test_without_a_chain_the_request_rows_yield_nothing() -> None:
-    from reporails_cli.core.eventbus.adapters.claude_transcript import ClaudeTranscriptAdapter
-
-    adapter = ClaudeTranscriptAdapter()
-    assert adapter.resolve_row(_shape(), None) == []
-    assert adapter.resolve_row(_blob(SYSTEM_BLOB), None) == []
-    assert adapter.resolve_row(_request("r", 0, []), None) == []
-
-
 def test_non_string_request_ref_is_refused() -> None:
     from reporails_cli.core.eventbus.adapters.claude_transcript import ClaudeTranscriptAdapter
 

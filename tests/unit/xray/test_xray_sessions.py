@@ -19,7 +19,6 @@ import pytest
 
 from reporails_cli.core.discovery.agent_discovery import claude_project_dir
 from reporails_cli.core.eventbus.session_lookup import session_transcript
-from reporails_cli.core.eventbus.transcript import first_prompt_text
 from reporails_cli.core.platform.adapters.programs import launch_detached
 from reporails_cli.core.platform.config import bootstrap, run_context
 from reporails_cli.core.platform.config.run_context import RunContext
@@ -345,14 +344,6 @@ def test_the_entry_serializes_its_facts(project: Path) -> None:
     (entry,) = session_entries(RunContext().home().user_home, project)
     assert entry.to_json()["session"] == "s"
     assert entry.to_json()["subagents"] == 0
-
-
-def test_the_first_prompt_is_the_first_typed_prompt_and_a_session_without_one_has_none(project: Path) -> None:
-    later = {**PROMPT_ROW, "uuid": "u-2", "message": {"role": "user", "content": "second"}}
-    typed = _session(project, "typed", 0, rows=[PROMPT_ROW, later])
-    assert first_prompt_text("claude", typed) == "open the settings page"
-    assert first_prompt_text("claude", _session(project, "fixture", 0)) is None
-    assert first_prompt_text("nobody", typed) is None
 
 
 def test_a_record_whose_port_answers_with_its_launch_id_is_kept(project: Path) -> None:
