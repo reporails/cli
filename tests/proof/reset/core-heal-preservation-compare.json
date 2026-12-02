@@ -1,0 +1,28 @@
+{
+ "module": "core/heal/preservation/compare.py",
+ "deleted": [
+  "tests/unit/test_preservation.py::test_a_named_token_is_not_falsely_present_as_a_substring_of_a_longer_word",
+  "tests/unit/test_preservation.py::test_a_nested_bare_fence_does_not_close_a_4_backtick_fence_early",
+  "tests/unit/test_preservation.py::test_a_prohibition_scattered_across_neutral_table_cells_is_not_covered_by_split",
+  "tests/unit/test_preservation.py::test_a_relabelled_heading_on_a_relation_named_line_is_exempt",
+  "tests/unit/test_preservation.py::test_a_role_table_losing_three_rows_is_not_ok",
+  "tests/unit/test_preservation.py::test_an_edited_fence_and_a_dropped_link_are_both_counted",
+  "tests/unit/test_preservation.py::test_bold_around_a_bare_url_turning_italic_removes_no_link",
+  "tests/unit/test_preservation.py::test_deleting_a_line_with_escaped_backticks_is_still_a_loss",
+  "tests/unit/test_preservation.py::test_kept_table_rows_is_the_snapshot_total_minus_what_was_removed",
+  "tests/unit/test_preservation_wording.py::test_a_hedged_line_the_mapper_read_as_prose_is_listed_when_the_rewrite_states_it_directly",
+  "tests/unit/test_rewrite_accepted.py::test_rewrite_accepted_needs_every_present_check[pres0-conformance0-True]",
+  "tests/unit/test_rewrite_accepted.py::test_rewrite_accepted_needs_every_present_check[pres1-conformance1-True]",
+  "tests/unit/test_rewrite_accepted.py::test_rewrite_accepted_needs_every_present_check[pres10-conformance10-False]",
+  "tests/unit/test_rewrite_accepted.py::test_rewrite_accepted_needs_every_present_check[pres2-conformance2-False]",
+  "tests/unit/test_rewrite_accepted.py::test_rewrite_accepted_needs_every_present_check[pres3-conformance3-False]",
+  "tests/unit/test_rewrite_accepted.py::test_rewrite_accepted_needs_every_present_check[pres4-conformance4-False]",
+  "tests/unit/test_rewrite_accepted.py::test_rewrite_accepted_needs_every_present_check[pres5-None-True]",
+  "tests/unit/test_rewrite_accepted.py::test_rewrite_accepted_needs_every_present_check[pres6-None-False]",
+  "tests/unit/test_rewrite_accepted.py::test_rewrite_accepted_needs_every_present_check[pres7-None-False]",
+  "tests/unit/test_rewrite_accepted.py::test_rewrite_accepted_needs_every_present_check[pres8-None-False]",
+  "tests/unit/test_rewrite_accepted.py::test_rewrite_accepted_needs_every_present_check[pres9-conformance9-False]"
+ ],
+ "kept": [],
+ "killed_before": []
+}

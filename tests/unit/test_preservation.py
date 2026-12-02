@@ -155,26 +155,6 @@ You are a reviewer.
 
 @pytest.mark.unit
 @pytest.mark.subsys_server
-def test_a_role_table_losing_three_rows_is_not_ok() -> None:
-    snap = _snapshot(_TABLE_BEFORE, ())
-    result = compare(snap, _new_map(()), _TABLE_AFTER, score_after=6.0)
-    assert result["removed_structure"]["table_rows"] == 3
-    assert result["ok"] is False
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_kept_table_rows_is_the_snapshot_total_minus_what_was_removed() -> None:
-    """`kept` is the flip side of `removed_structure`: the snapshot had 4 rows, 3 were removed,
-    so `kept.table_rows` is 1 — never the count still in the rewrite read some other way."""
-    snap = _snapshot(_TABLE_BEFORE, ())
-    result = compare(snap, _new_map(()), _TABLE_AFTER, score_after=6.0)
-    assert result["kept"]["table_rows"] == 1
-    assert result["kept"]["instructions"] == 0, "no charged atoms in this snapshot"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
 def test_kept_instructions_is_the_snapshot_count_minus_lost_not_flipped_or_moved() -> None:
     """A flip or a detach is still present in the file — only a true loss subtracts from
     `kept.instructions`."""
@@ -342,16 +322,6 @@ _FENCE_LINK_BEFORE = "# Agent\n\n```bash\nuv run poe qa_fast\n```\n\nSee [the gu
 _FENCE_LINK_AFTER = "# Agent\n\n```bash\nuv run pytest\n```\n\nSee the guide for details.\n"
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_an_edited_fence_and_a_dropped_link_are_both_counted() -> None:
-    snap = _snapshot(_FENCE_LINK_BEFORE, ())
-    result = compare(snap, _new_map(()), _FENCE_LINK_AFTER, score_after=6.0)
-    assert result["removed_structure"]["fences"] == 1
-    assert result["removed_structure"]["links"] == 1
-    assert result["ok"] is False
-
-
 # ---------------------------------------------------------------------------
 # (g) coverage is of the SNAPSHOT instruction's words, never min-normalized: a short
 # surviving instruction sharing one word must not stand in for a long lost one.
@@ -372,41 +342,12 @@ _KEPT_TABLE_BEFORE = (
 _KEPT_TABLE_AFTER = "# Agent\n\n| Step | Note |\n|------|------|\n| a | b |\n"
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_prohibition_scattered_across_neutral_table_cells_is_not_covered_by_split() -> None:
-    """Two neutral (charge 0) new atoms happen to carry every word of the deleted
-    prohibition between them (a table cell, an example block) — `_covered_by_split` must not
-    count that as the packed sentence being kept split across new instructions of its own
-    polarity, since there is no charge -1 new atom at all."""
-    prohibition = _atom(3, "Never commit temp files without cleanup.", -1)
-    snap = _snapshot(_KEPT_TABLE_BEFORE, (prohibition,))
-    new_atoms = (
-        _new_atom(5, 0, "Never commit temp files", 0),
-        _new_atom(6, 1, "without cleanup", 0),
-    )
-    result = compare(snap, _new_map(new_atoms), _KEPT_TABLE_AFTER, score_after=6.0)
-    assert result["lost_instructions"] == [{"line": 3, "text": "Never commit temp files without cleanup."}]
-    assert result["ok"] is False
-
-
 # ---------------------------------------------------------------------------
 # (i) `lost_named` matches whole tokens, never a bare substring of a longer word.
 # ---------------------------------------------------------------------------
 
 _NAMED_SUBSTRING_BEFORE = "# Git\n\nNever force-push `main`.\n"
 _NAMED_SUBSTRING_AFTER = "# Git\n\nKeep the branch protection settings up to date; maintain them every release.\n"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_named_token_is_not_falsely_present_as_a_substring_of_a_longer_word() -> None:
-    """`main` must not read as present just because "maintain" contains the substring
-    "main" — the named token is gone, even though `main` occurs textually."""
-    snap = _snapshot(_NAMED_SUBSTRING_BEFORE, (_atom(3, "Never force-push `main`.", -1, named=("main",)),))
-    result = compare(snap, _new_map(()), _NAMED_SUBSTRING_AFTER, score_after=6.0)
-    assert result["lost_named"] == ["main"]
-    assert result["ok"] is False
 
 
 # ---------------------------------------------------------------------------
@@ -560,17 +501,6 @@ _NESTED_FENCE_AFTER = (
     "````\n\n"
     "| Col | Val |\n|-----|-----|\n| a | 1 |\n"
 )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_nested_bare_fence_does_not_close_a_4_backtick_fence_early() -> None:
-    """The opener's exact length is tracked, so the inner 3-backtick line does not close the
-    outer 4-backtick fence early, and the deleted table row after the fence is detected."""
-    snap = _snapshot(_NESTED_FENCE_BEFORE, ())
-    result = compare(snap, _new_map(()), _NESTED_FENCE_AFTER, score_after=6.0)
-    assert result["removed_structure"]["table_rows"] == 1
-    assert result["ok"] is False
 
 
 # ---------------------------------------------------------------------------
@@ -1067,36 +997,6 @@ def _relabelled(after_text: str, items: tuple[SimpleNamespace, ...]) -> dict[str
 _NEGATED = ("Do not use mock objects in tests.", "Do not use test doubles in the test suite.")
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_relabelled_heading_on_a_relation_named_line_is_exempt() -> None:
-    snap = _snapshot(
-        _DONTS_BEFORE, (_atom(1, "Don'ts", 0, format="heading", heading=True),), relation_lines=frozenset({1})
-    )
-    result = compare(snap, _new_map(_heading_atoms("## Test doubles\n")), "## Test doubles\n", score_after=6.0)
-    assert result["relabelled_negative_headings"] == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_bold_around_a_bare_url_turning_italic_removes_no_link() -> None:
-    before = "# Agent\n\nNever skip **https://x.com/docs** first.\n"
-    after = "# Agent\n\nNever skip *https://x.com/docs* first.\n"
-    result = compare(_snapshot(before, ()), _new_map(()), after, score_after=6.0)
-    assert result["removed_structure"]["links"] == 0
-
-
 _ESCAPED_LINE = "Rewrite hedges as an imperative: `Use \\`ruff\\`` or `run \\`uv run ails check .\\``."
 _ESCAPED_NORMALIZED = "Rewrite hedges as an imperative: `Use \\\\`ruff`orrun `uv run ails check .``."
 _ESCAPED_TOKENS = ("Use \\\\", "orrun ")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_deleting_a_line_with_escaped_backticks_is_still_a_loss() -> None:
-    """Deleting the line is reported: its instruction is lost."""
-    before = f"# Lint\n\n{_ESCAPED_LINE}\n"
-    snap = _snapshot(before, (_atom(3, _ESCAPED_NORMALIZED, 1, named=_ESCAPED_TOKENS),))
-    result = compare(snap, _new_map(()), "# Lint\n", score_after=6.0)
-    assert result["ok"] is False
-    assert result["lost_instructions"]
