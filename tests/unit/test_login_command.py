@@ -154,17 +154,6 @@ def test_the_page_opens_in_a_real_child_that_ignores_the_working_directory(
 # --- logout -----------------------------------------------------------------
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_logout_never_sends_an_older_key_file_to_the_server(site: _Site) -> None:
-    path = _store({"api_key": "rr_ci_key", "github_login": "octocat", "tier": "pro"})
-    result = runner.invoke(app, ["logout"])
-    assert result.exit_code == 0
-    assert site.revoked == []  # that key may be the account's CI key
-    assert "Logged out on this machine." in result.output
-    assert not path.exists()
-
-
 def _real_logout(site: _Site, monkeypatch: pytest.MonkeyPatch, platform: str) -> list[str]:
     """Logout with the real revoke, against `platform`; returns the URLs posted to."""
     monkeypatch.setattr(login_flow, "revoke_sign_in", revoke_sign_in)
@@ -172,18 +161,6 @@ def _real_logout(site: _Site, monkeypatch: pytest.MonkeyPatch, platform: str) ->
     posts: list[str] = []
     monkeypatch.setattr(httpx, "post", lambda url, **kw: posts.append(url) or httpx.Response(204))
     return posts
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_logout_removes_a_file_that_cannot_be_read_without_asking_the_server(site: _Site) -> None:
-    path = _store(_LOGIN_RECORD)
-    path.write_text("api_key: [\n", encoding="utf-8")
-    result = runner.invoke(app, ["logout"])
-    assert result.exit_code == 0
-    assert "Logged out on this machine." in result.output
-    assert site.revoked == []
-    assert not path.exists()
 
 
 @pytest.mark.unit

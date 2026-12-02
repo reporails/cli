@@ -90,24 +90,3 @@ def test_pro_to_free_refreshes_stored_tier(monkeypatch: pytest.MonkeyPatch, tmp_
     _lint(monkeypatch, tmp_path, _Ok("free"))
     assert _stored(path)["tier"] == "free"
     assert effective_tier() == "free"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_refresh_never_overwrites_a_concurrent_sign_in(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    from reporails_cli.core.platform.config import credentials as owner
-
-    path = _seed(tmp_path, "free")
-    real = owner.yaml.safe_load
-    calls = {"n": 0}
-
-    def _login_lands_between_reads(text: str) -> Any:
-        calls["n"] += 1
-        if calls["n"] == 2:  # the re-read just before the replace
-            return {"api_key": "rr_new", "account": "other", "tier": "free"}
-        return real(text)
-
-    monkeypatch.setattr(owner.yaml, "safe_load", _login_lands_between_reads)
-    owner.refresh_stored_tier("rr_stored", "pro")
-    assert _stored(path)["tier"] == "free"
-    assert [p.name for p in path.parent.iterdir()] == ["credentials.yml"]

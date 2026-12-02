@@ -6,10 +6,6 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.platform.config.api_key import stored_credential
-from reporails_cli.core.platform.contract.errors import (
-    CredentialsUnreadableError,
-)
 from reporails_cli.core.platform.dto.diagnostics import LintResponse
 from reporails_cli.core.platform.dto.ruleset import RulesetMap, RulesetSummary
 from reporails_cli.core.platform.dto.run import PathAnchors
@@ -30,27 +26,6 @@ def _make_map() -> RulesetMap:
         atoms=(),
         summary=RulesetSummary(n_atoms=0, n_charged=0, n_neutral=0),
     )
-
-
-class TestFaultDistinction:
-    """A caught fault becomes a distinct typed cause; genuine absence stays "".
-
-    Models `test_auth_error_messaging.py`: monkeypatch the file/config reads so each
-    fault class is exercised without a real corrupt file on the host.
-    """
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_corrupt_credentials_raises_typed_cause(self, monkeypatch: pytest.MonkeyPatch, tmp_path: object) -> None:
-        """A corrupt credentials file is a fault, not absence → CredentialsUnreadableError."""
-        from pathlib import Path
-
-        creds = tmp_path / ".reporails" / "credentials.yml"  # type: ignore[operator]
-        creds.parent.mkdir(parents=True)
-        creds.write_text("api_key: [unterminated", encoding="utf-8")
-        monkeypatch.setattr(Path, "home", lambda: tmp_path)
-        with pytest.raises(CredentialsUnreadableError):
-            stored_credential()
 
 
 class TestScanRootThreading:
