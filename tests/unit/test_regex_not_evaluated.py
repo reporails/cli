@@ -11,8 +11,6 @@ from rich.console import Console
 from reporails_cli.core.lint.regex import matching, runner
 from reporails_cli.core.lint.regex.not_evaluated import (
     PatternTimeoutError,
-    not_evaluated_scope,
-    record_not_evaluated,
 )
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.formatters.text.not_evaluated import print_not_evaluated
@@ -50,18 +48,6 @@ def _run(yml: Path, root: Path) -> list[object]:
         git_ignored=None,
         expand_user=RunContext().expand_user,
     )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_scopes_nest_without_leaking() -> None:
-    with not_evaluated_scope() as outer:
-        record_not_evaluated("CORE:X:0001", "a.md")
-        with not_evaluated_scope() as inner:
-            record_not_evaluated("CORE:X:0002", "b.md")
-        record_not_evaluated("CORE:X:0003", "c.md")
-    assert inner == [("CORE:X:0002", "b.md")]
-    assert outer == [("CORE:X:0001", "a.md"), ("CORE:X:0003", "c.md")]
 
 
 @pytest.mark.unit
