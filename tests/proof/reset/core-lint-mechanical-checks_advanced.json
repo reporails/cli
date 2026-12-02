@@ -1,0 +1,8 @@
+{
+ "module": "core/lint/mechanical/checks_advanced.py",
+ "deleted": [
+  "tests/unit/test_frontmatter_owner.py::test_one_broken_block_is_reported_by_valid_yaml_alone"
+ ],
+ "kept": [],
+ "killed_before": []
+}

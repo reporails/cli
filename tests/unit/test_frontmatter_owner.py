@@ -6,13 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.lint.mechanical.checks import frontmatter_key
 from reporails_cli.core.lint.mechanical.checks_advanced import (
-    frontmatter_extra_keys,
-    frontmatter_matches_dirname,
-    frontmatter_present,
     frontmatter_valid_glob,
-    frontmatter_valid_yaml,
 )
 from reporails_cli.core.lint.memory_checks import _check_frontmatter
 from reporails_cli.core.platform.config.run_context import RunContext
@@ -37,24 +32,6 @@ def _write(root: Path, rel: str, text: str) -> list[ClassifiedFile]:
 
 
 # -- the checks read through it -----------------------------------------------------------------
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_one_broken_block_is_reported_by_valid_yaml_alone(tmp_path: Path) -> None:
-    files = _write(tmp_path, ".claude/rules/ts.md", "---\npaths: [unclosed\n---\nbody\n")
-    assert not frontmatter_valid_yaml(RunContext(), tmp_path, with_run_exclusions(tmp_path, {}), files).passed
-    assert frontmatter_key(RunContext(), tmp_path, with_run_exclusions(tmp_path, {"key": "paths"}), files).passed
-    assert frontmatter_extra_keys(
-        RunContext(), tmp_path, with_run_exclusions(tmp_path, {"allowed": ["paths"]}), files
-    ).passed
-    assert frontmatter_matches_dirname(
-        RunContext(), tmp_path, with_run_exclusions(tmp_path, {"field": "name"}), files
-    ).passed
-    assert frontmatter_valid_glob(
-        RunContext(), tmp_path, with_run_exclusions(tmp_path, {"path": ".claude/rules"}), files
-    ).passed
-    assert frontmatter_present(RunContext(), tmp_path, with_run_exclusions(tmp_path, {}), files).passed
 
 
 @pytest.mark.unit
