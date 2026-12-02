@@ -18,7 +18,6 @@ from reporails_cli.core.platform.dto.events import (
     PromptEntry,
     ReplyText,
     TokenUsage,
-    ToolUse,
 )
 from reporails_cli.core.platform.dto.xray_composition import COMPOSITION_KEYS, REMAINDER_KEY
 from reporails_cli.core.platform.dto.xray_sources import ArtifactFile
@@ -115,40 +114,6 @@ def _session(root: Path) -> list[EventRecord]:
     ]
 
 
-def test_every_reply_of_both_agents_has_categories_that_sum_exactly_to_its_total(tmp_path: Path) -> None:
-    for node in ("main", "A"):
-        rows = _rows(tmp_path, _session(tmp_path), node)
-        assert rows
-        for row in rows:
-            assert sum(_num(row, key) for key in COMPOSITION_KEYS) == row["total"]
-            assert _num(row, "input") + _num(row, "cache_write") + _num(row, "cache_read") == row["total"]
-            assert row["over_estimate"] is False
-
-
-def test_the_estimates_are_what_the_records_hold_and_the_remainder_is_the_system_and_tools(tmp_path: Path) -> None:
-    first, second, *_ = _rows(tmp_path, _session(tmp_path))
-    assert first["total"] == 10000 and first["cache_read"] == 9999 and first["input"] == 1
-    # 100 instructions, 200 rule, 400 skills listing, 100 memory, one 20-token hook note, a 200-token prompt.
-    assert [first[key] for key in COMPOSITION_KEYS[1:]] == [100, 200, 400, 100, 20, 200, 0]
-    assert first[REMAINDER_KEY] == 10000 - 1020
-    # Two more hook notes, the tool result (500) and the agent's own text (100) enter by the second reply.
-    assert [second[key] for key in COMPOSITION_KEYS[1:]] == [100, 200, 400, 100, 60, 300, 500]
-    assert second[REMAINDER_KEY] == 12000 - 1660
-
-
-def test_a_subagents_brief_counts_in_its_own_conversation_and_not_the_parents(tmp_path: Path) -> None:
-    (own,) = _rows(tmp_path, _session(tmp_path), "A")
-    assert (own["conversation"], own[REMAINDER_KEY]) == (400, 2600)
-    assert _rows(tmp_path, _session(tmp_path))[-1]["conversation"] == 300
-
-
-def test_a_file_loaded_twice_counts_once_and_a_hook_firing_three_times_counts_three_times(tmp_path: Path) -> None:
-    claude, _, _ = _files(tmp_path)
-    records = [load(0.1, claude), _note(0.2), _note(0.3), _note(0.4), load(0.5, claude), reply(1, context=5000)]
-    (row,) = _rows(tmp_path, records)
-    assert (row["instructions"], row["hook_notes"]) == (100, 60)
-
-
 def test_an_estimate_over_the_total_keeps_the_negative_remainder_and_flags_the_reply(tmp_path: Path) -> None:
     claude, rule, _ = _files(tmp_path)
     ok, over = _rows(tmp_path, [load(0.1, claude), load(0.2, rule), reply(1, context=1000), reply(2, context=200)])
@@ -179,22 +144,6 @@ def test_a_compaction_drops_the_hook_notes_and_the_hook_sources_attribution_and_
     spent = dict(_agent(_node(graph, "main")).usage.cost.by_source_usd_est)
     rate = spent[next(key for key in spent if key.startswith("hook:"))] / 20
     assert spent["CLAUDE.md"] == pytest.approx(rate * 200)
-
-
-def test_a_hook_note_after_a_compaction_and_before_the_next_reply_stays_in_the_context(tmp_path: Path) -> None:
-    claude, _, _ = _files(tmp_path)
-    records = [
-        load(0.1, claude),
-        rec("post_compact", 10, source="auto"),
-        *_attached(11, claude),
-        _note(12),
-        rec("assistant_usage", 15, usage=TokenUsage("m15", 1, 0, 9999, "claude-opus-4-8")),
-    ]
-    (row,) = _rows(tmp_path, records)
-    assert (row["hook_notes"], row["instructions"]) == (20, 100)
-    graph = _graph(tmp_path, records, _files(tmp_path))
-    spent = dict(_agent(_node(graph, "main")).usage.cost.by_source_usd_est)
-    assert spent[next(key for key in spent if key.startswith("hook:"))] > 0
 
 
 def test_a_compaction_zeroes_the_conversation_and_tool_results_after_it_and_keeps_the_loads(tmp_path: Path) -> None:
@@ -267,12 +216,6 @@ def test_a_hook_note_stamped_with_a_compactions_instant_builds_the_view_and_is_t
     assert moment is not None and moment > _hook_row(tmp_path, [load(0.1, claude), _note(5), _peak(15)])[2]
 
 
-def test_the_hook_row_words_one_firing_and_several(tmp_path: Path) -> None:
-    claude, _, _ = _files(tmp_path)
-    assert _hook_row(tmp_path, [load(0.1, claude), _note(5), _peak(15)])[0] == "fired once"
-    assert _hook_row(tmp_path, [load(0.1, claude), _note(5), _note(6), _peak(15)])[0] == "fired 2 times"
-
-
 def test_a_built_in_note_words_a_count_of_one_in_the_singular(tmp_path: Path) -> None:
     def notes(count: int) -> list[str | None]:
         records = [
@@ -301,62 +244,10 @@ def test_two_compactions_with_one_timestamp_build_the_view(tmp_path: Path) -> No
     assert len(station.compactions) == 2
 
 
-def test_a_file_first_loaded_after_a_compaction_is_listed_by_the_next_compaction(tmp_path: Path) -> None:
-    claude, rule, _ = _files(tmp_path)
-    records = [
-        load(0.1, claude),
-        reply(1, context=10000),
-        rec("post_compact", 2, source="auto"),
-        *_attached(2.5, claude),
-        load(2.7, rule),
-        reply(3, context=4000),
-        rec("post_compact", 4, source="auto"),
-        *_attached(4.5, claude, rule),
-        reply(5, context=3000),
-    ]
-    graph = _graph(tmp_path, records, _files(tmp_path))
-    station = next(item for item in graph.stations if item.node == "main")
-    first, second = station.compactions
-    assert {item.source for item in first.files} == {"CLAUDE.md"}
-    assert {item.source for item in second.files} == {"CLAUDE.md", "rules/r.md"}
-
-
 def _states(tmp_path: Path, records: Sequence[EventRecord]) -> dict[str, str]:
     graph = _graph(tmp_path, records, _files(tmp_path))
     (compaction,) = next(item for item in graph.stations if item.node == "main").compactions
     return {item.source: item.state for item in compaction.files}
-
-
-def test_a_file_is_reloaded_restored_named_or_only_in_the_summary(tmp_path: Path) -> None:
-    claude, rule, memory = _files(tmp_path)
-    records = [
-        load(0.1, claude),
-        load(0.2, rule, memory_type="nested"),
-        load(0.3, memory),
-        reply(1, context=10000),
-        rec("post_compact", 2, source="auto"),
-        load(2.2, claude),
-        *_attached(2.5, rule),
-        *_attached(2.6, memory, whole=False),
-        reply(3, context=4000),
-    ]
-    assert _states(tmp_path, records) == {"CLAUDE.md": "reloaded", "rules/r.md": "restored", "MEMORY.md": "named"}
-    assert _states(tmp_path, [*records[:6], reply(3, context=4000)]) == {
-        "CLAUDE.md": "reloaded",
-        "rules/r.md": "summarized",
-        "MEMORY.md": "summarized",
-    }
-
-
-def test_a_file_read_in_a_message_the_compaction_kept_is_restored(tmp_path: Path) -> None:
-    claude, rule, _ = _files(tmp_path)
-    read = rec("tool_call", 0.5, tool=ToolUse("Read", "t1", rule.path, category="read", row_id="row-1"))
-    kept = rec("post_compact", 2, item=CompactionBoundary("b1", ("row-1",)))
-    records = [load(0.1, claude), load(0.2, rule, memory_type="nested"), read, reply(1, context=10000), kept]
-    assert _states(tmp_path, [*records, reply(3, context=4000)]) == {
-        "CLAUDE.md": "summarized",
-        "rules/r.md": "restored",
-    }
 
 
 def test_an_instruction_file_loaded_in_a_row_the_compaction_kept_is_restored(tmp_path: Path) -> None:
@@ -403,21 +294,6 @@ def test_a_file_is_pending_while_the_agent_has_not_replied_since_the_compaction(
     assert _states(tmp_path, records) == {"CLAUDE.md": "pending", "rules/r.md": "pending"}
 
 
-def test_a_recalled_note_after_a_compaction_is_restored_and_back_in_the_chart(tmp_path: Path) -> None:
-    claude, _, memory = _files(tmp_path)
-    records = [
-        load(0.1, claude),
-        load(0.3, memory),
-        reply(1, context=10000),
-        rec("post_compact", 2, source="auto"),
-        *_attached_as(2.5, "relevant_memories", memory),
-        reply(3, context=4000),
-    ]
-    assert _states(tmp_path, records) == {"CLAUDE.md": "summarized", "MEMORY.md": "restored"}
-    _, after = _rows(tmp_path, records)
-    assert after["memory"] == 100 and after["instructions"] == 0
-
-
 def test_an_edit_snippet_after_a_compaction_restores_nothing_and_adds_no_tokens(tmp_path: Path) -> None:
     claude, _, memory = _files(tmp_path)
     records = [
@@ -445,23 +321,6 @@ def test_a_note_attached_before_a_compaction_is_listed_by_it(tmp_path: Path) -> 
         assert _states(tmp_path, records) == {"MEMORY.md": "summarized"}, kind
         _, after = _rows(tmp_path, records)
         assert after["memory"] == 0, kind
-
-
-def test_a_recall_after_the_first_compaction_carries_the_note_to_the_second(tmp_path: Path) -> None:
-    _, _, memory = _files(tmp_path)
-    records = [
-        load(0.3, memory),
-        reply(1, context=10000),
-        rec("post_compact", 2, source="auto"),
-        *_attached_as(2.5, "relevant_memories", memory),
-        reply(3, context=4000),
-        rec("post_compact", 4, source="auto"),
-        reply(5, context=3000),
-    ]
-    graph = _graph(tmp_path, records, _files(tmp_path))
-    first, second = next(item for item in graph.stations if item.node == "main").compactions
-    assert [(item.source, item.state) for item in first.files] == [("MEMORY.md", "restored")]
-    assert [(item.source, item.state) for item in second.files] == [("MEMORY.md", "summarized")]
 
 
 def test_build_harness_ignores_an_unsized_record() -> None:

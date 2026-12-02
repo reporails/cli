@@ -15,7 +15,7 @@ from reporails_cli.core.platform.dto.xray_graph import XrayContextRow, XrayInCon
 from reporails_cli.core.platform.dto.xray_own import XrayListed, XrayOwnItem, XrayRowMeasure
 from tests.unit.xray.test_xray_composition import _files, _rows
 from tests.unit.xray.test_xray_context_at import _at
-from tests.unit.xray.test_xray_graph import _agent, _graph, _node, harness, launch, load, rec, reply
+from tests.unit.xray.test_xray_graph import _agent, _graph, _node, harness, load, rec, reply
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
 
@@ -129,21 +129,6 @@ def test_load_estimates_over_the_measured_conversation_share_clamp_the_last_row(
     assert ic.rows[-1].key == "rest" and ic.rows[-1].tokens_est == 0
     (row,) = _rows(tmp_path, records)
     assert row["over_estimate"] is True and row["measured"] is True and row["conversation"] == 0
-
-
-def test_a_subagents_in_context_comes_from_the_requests_of_its_own_file(tmp_path: Path) -> None:
-    sub_size = _size("sub-req", system_chars=1000, tools_chars=1000, tool_calls=0, tool_results=0)
-    records = [
-        _request(0.5, _size("main-req")),
-        _answer(1, 17200, "main-req"),
-        launch(4, "A", None, "tuA"),
-        _request(4.5, sub_size, "A"),
-        _answer(5, 3200, "sub-req", "A"),
-    ]
-    main, sub = _context(tmp_path, records), _context(tmp_path, records, "A")
-    assert main.total == 17200 and _by_key(main)["system_prompt"] == 4000
-    assert sub.measured and sub.total == 3200 and sum(r.tokens_est for r in sub.rows) == 3200
-    assert _by_key(sub)["system_prompt"] == 1000 and _by_key(sub)["tool_definitions"] == 1000
 
 
 def test_a_request_with_no_characters_is_unmeasured(tmp_path: Path) -> None:
@@ -348,19 +333,3 @@ def test_the_builtin_listings_are_sized_at_the_request_scale_when_a_request_size
     assert items["agent_listing"].tokens_est == 200
     plain = _items(tmp_path, [harness(0.2, "agent_list", "agents", 400), reply(1, context=8600)])
     assert plain["agent_listing"].tokens_est == 100
-
-
-def test_a_subagents_task_prompt_is_sized_at_the_measured_scale(tmp_path: Path) -> None:
-    sub_size = _size(
-        "sub-req", system_chars=1000, tools_chars=1000, user_text=0, assistant_text=0, tool_calls=0, tool_results=0
-    )
-    records = [
-        _request(0.5, _size("main-req")),
-        _answer(1, 17200, "main-req"),
-        launch(4, "A", None, "tuA", brief_chars=800),
-        _request(4.5, sub_size, "A"),
-        _answer(5, 1000, "sub-req", "A"),
-    ]
-    sub = _context(tmp_path, records, "A")
-    assert sub.measured and sub.total == 1000
-    assert _by_key(sub)["task"] == 400

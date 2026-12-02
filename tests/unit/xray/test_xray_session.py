@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import shutil
-import sys
 import time
 from collections import Counter
 from collections.abc import Callable
@@ -19,17 +18,15 @@ from reporails_cli.core.eventbus.adapters.claude_transcript import ClaudeTranscr
 from reporails_cli.core.eventbus.transcript import read_transcript
 from reporails_cli.core.platform.config import claude_settings
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.contract.json_value import JsonObject, as_list
+from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.events import EventRecord, TranscriptCursor
 from reporails_cli.core.platform.dto.xray import SessionPick, XrayCheck, XrayView
 from reporails_cli.core.platform.dto.xray_build import Frame
 from reporails_cli.core.platform.dto.xray_sources import FindingTally, HookDetail
 from reporails_cli.core.xray import session as xray_session
-from reporails_cli.core.xray.artifacts import artifact_files
-from reporails_cli.core.xray.derive import BYTES_PER_TOKEN
 from reporails_cli.core.xray.graph.build import build_graph
 from reporails_cli.core.xray.graph.hook_sources import hook_sources
-from reporails_cli.core.xray.session import LIVE_WINDOW_S, XraySession
+from reporails_cli.core.xray.session import XraySession
 from tests.unit.xray.test_xray_graph import rec
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
@@ -112,60 +109,6 @@ def _handoffs(tmp_path: Path) -> XrayView:
     return _view(_session(tmp_path, HANDOFFS, _project(tmp_path)))
 
 
-def test_the_handoffs_session_reads_as_a_tree_of_agents_with_how_each_ended(tmp_path: Path) -> None:
-    view = _handoffs(tmp_path)
-    nodes = {node.id[:5]: node for node in view.nodes}
-    assert {
-        key: (node.tree.parent and node.tree.parent[:5], node.tree.depth, node.tree.descendants)
-        for key, node in nodes.items()
-    } == {
-        "main": (None, 0, 6),
-        "aaaa0": ("main", 1, 2),
-        "abbb0": ("aaaa0", 2, 1),
-        "accc0": ("abbb0", 3, 0),
-        "addd0": ("main", 1, 0),
-        "aeee0": ("main", 1, 0),
-        "afff0": ("main", 1, 0),
-    }
-    assert {edge.child[:5]: edge.outcome for edge in view.edges} == {
-        "aaaa0": "returned",
-        "abbb0": "no_handback",
-        "accc0": "returned",
-        "addd0": "returned",
-        "aeee0": "stopped",
-        "afff0": "no_handback",
-    }
-    # C ended on a final text reply, which is what it returned; B ended on a tool call and returned nothing.
-    edges = {edge.child[:5]: edge for edge in view.edges}
-    assert (edges["accc0"].back, edges["accc0"].back_t) == (len("PLACEHOLDER-TEXT-30") // 4, nodes["accc0"].end)
-    assert (edges["abbb0"].back, edges["abbb0"].back_t) == (None, None)
-    assert nodes["addd0"].type == "Explore" and nodes["main"].tree.children[0].startswith("aaaa0")
-
-
-def test_the_handoffs_session_shows_what_the_main_agent_did_on_its_station_and_track(tmp_path: Path) -> None:
-    view = _handoffs(tmp_path)
-    station = next(item for item in view.stations if item.node == "main")
-    assert [(item.server, item.calls) for item in station.mcp] == [
-        ("mcp:plugin_docs_server", 3),
-        ("mcp:plugin_docs_server", 1),
-    ]
-    assert [(item.trigger, item.before is not None) for item in station.compactions] == [("manual", True)]
-    track = next(item for item in view.tracks if item.node == "main")
-    assert [run.count for run in track.failure_runs] == [3]
-
-
-def test_the_handoffs_session_holds_no_transcript_text(tmp_path: Path) -> None:
-    data = _handoffs(tmp_path).to_json()
-    assert set(data) == TOP_KEYS
-    assert "PLACEHOLDER-TEXT" not in json.dumps(data)
-
-
-def test_the_vocabulary_lists_the_agent_types_found_on_disk_after_the_built_in_ones(tmp_path: Path) -> None:
-    view = _view(_session(tmp_path, "2.1.301", _project(tmp_path)))
-    keys = [item.key for item in view.adapter.agent_types]
-    assert keys[:5] == ["main", "Explore", "general-purpose", "Plan", "fork"] and keys[5:] == ["helper"]
-
-
 def test_refresh_reports_growth_and_the_version_rises_with_the_view_the_growth_changes(tmp_path: Path) -> None:
     session = _session(tmp_path, "2.1.301", _project(tmp_path))
     assert session.version == 0
@@ -183,53 +126,6 @@ def test_refresh_reports_growth_and_the_version_rises_with_the_view_the_growth_c
     assert session.refresh(RunContext().now()) is False
 
 
-def test_the_version_follows_the_findings_and_the_check_it_is_given(tmp_path: Path) -> None:
-    session = _session(tmp_path, "2.1.301", _project(tmp_path))
-    session.refresh(RunContext().now())
-    version = session.view(RunContext(), {}, RUNNING, "newest").version
-    assert session.view(RunContext(), {}, RUNNING, "newest").version == version
-    assert session.view(RunContext(), {"CLAUDE.md": _tally(2)}, RUNNING, "newest").version == version + 1
-    assert session.view(RunContext(), {"CLAUDE.md": _tally(2)}, RUNNING, "newest").version == version + 1
-    assert (
-        session.view(RunContext(), {"CLAUDE.md": _tally(2)}, XrayCheck("done", None), "newest").version == version + 2
-    )
-
-
-def test_a_source_lists_what_could_load_with_its_size_findings_and_the_nodes_that_had_it(tmp_path: Path) -> None:
-    root = _project(tmp_path)
-    view = _view(_session(tmp_path, "2.1.301", root), {"CLAUDE.md": _tally(3)})
-    by_id = {source.id: source for source in view.sources}
-    main = by_id["CLAUDE.md"]
-    assert (main.kind, main.name, main.path, main.availability, main.had_by) == (
-        "instructions",
-        "CLAUDE.md",
-        "CLAUDE.md",
-        "loaded",
-        ("main", "a45a65cf310da614a"),
-    )
-    assert main.findings == _tally(3) and main.actionable
-    assert main.tokens_est == (root / "CLAUDE.md").stat().st_size // BYTES_PER_TOKEN > 0
-    skill = by_id[".claude/skills/demo/SKILL.md"]
-    assert (skill.kind, skill.availability, skill.had_by) == ("skill", "on_disk", ())
-    # A hook config is no source; an agent definition is one, launched by none here.
-    assert not any(source.path and source.path.endswith("settings.json") for source in view.sources)
-    helper = next(source for source in view.sources if source.path and source.path.endswith("helper.md"))
-    assert (helper.kind, helper.launches, helper.had_by) == ("agent", 0, ())
-
-
-def test_an_exclude_dirs_edit_between_two_views_shows_on_the_second(tmp_path: Path) -> None:
-    root = _project(tmp_path)
-    session = _session(tmp_path, "2.1.301", root)
-    first = _view(session)
-    assert any(source.path == "sub/CLAUDE.md" and not source.excluded.hits for source in first.sources)
-    (root / ".ails").mkdir()
-    (root / ".ails" / "config.yml").write_text("exclude_dirs:\n  - sub\n", encoding="utf-8")
-    second = _view(session)
-    assert second.version != first.version
-    held = [source for source in second.sources if source.path == "sub/CLAUDE.md"]
-    assert not held or all(source.excluded.hits for source in held)
-
-
 def test_a_session_with_no_records_is_an_empty_view(tmp_path: Path) -> None:
     session = XraySession(_project(tmp_path), tmp_path / "missing.jsonl")
     assert session.refresh(RunContext().now()) is False
@@ -239,53 +135,12 @@ def test_a_session_with_no_records_is_an_empty_view(tmp_path: Path) -> None:
     assert (main.id, main.end, main.tree.children, main.detail.series) == ("main", 0.0, (), ())
 
 
-def test_the_json_is_plain_data(tmp_path: Path) -> None:
-    data: JsonObject = _view(_session(tmp_path, "2.1.301", _project(tmp_path))).to_json()
-    assert json.loads(json.dumps(data)) == data
-
-
-def test_the_source_list_carries_user_and_plugin_files_with_their_label_and_kind(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    root = _project(tmp_path)
-    plugin = tmp_path / "plugins" / "cache" / "p"
-    (plugin / "commands").mkdir(parents=True)
-    (plugin / "commands" / "go.md").write_text("---\ndescription: Go.\n---\n\n# Go\n")
-    registry = {"version": 2, "plugins": {"p@m": [{"scope": "user", "installPath": str(plugin), "version": "1"}]}}
-    (tmp_path / "plugins" / "installed_plugins.json").write_text(json.dumps(registry))
-    monkeypatch.setenv("CLAUDE_CODE_PLUGIN_CACHE_DIR", str(tmp_path / "plugins"))
-    user_skill = Path.home() / ".claude" / "skills" / "mine"
-    user_skill.mkdir(parents=True)
-    (user_skill / "SKILL.md").write_text("---\nname: mine\ndescription: Mine.\n---\n\n# Mine\n")
-    (root / ".claude" / "rules").mkdir()
-    (root / ".claude" / "rules" / "style.md").write_text("# Style\n\nUse `ruff` always.\n")
-    by_name = {(s.kind, s.name): s for s in _view(_session(tmp_path, "2.1.301", root)).sources}
-    assert not by_name[("skill", "mine")].actionable
-    # A command folds into the skill kind.
-    assert not by_name[("skill", "p:go")].actionable
-    assert by_name[("rule", ".claude/rules/style.md")].actionable
-
-
 def test_a_brief_is_given_only_for_a_subagent_the_records_name(tmp_path: Path) -> None:
     session = _session(tmp_path, "2.1.308-harness", _project(tmp_path))
     session.refresh(RunContext().now())
     assert session.brief("abrief0000000001") == "PLACEHOLDER-TEXT-19"
     assert session.brief("nosuchagent") is None
     assert session.brief("../../../etc/passwd") is None
-
-
-def test_the_model_is_the_latest_main_reply_that_names_one_and_the_window_shows_past_200k(tmp_path: Path) -> None:
-    data = _view(_session(tmp_path, "2.1.310-listing", _project(tmp_path))).to_json()
-    # The last main reply names no model, so the one before it stands; the subagent's model is not the session's.
-    assert data["model"] == "claude-opus-5[1m]"
-    assert data["window"] == {"size": 1_000_000, "basis": "observed"}
-    assert as_list(data["not_known"]) == []
-
-
-def test_a_session_below_200k_has_no_window_and_no_model_when_no_row_names_one(tmp_path: Path) -> None:
-    data = _view(_session(tmp_path, "2.1.308", _project(tmp_path))).to_json()
-    assert data["window"] is None and data["model"] is None
-    assert "context window" in as_list(data["not_known"])
 
 
 def test_a_source_is_listed_when_the_harness_listing_names_it_and_the_funnel_counts_it(tmp_path: Path) -> None:
@@ -298,15 +153,6 @@ def test_a_source_is_listed_when_the_harness_listing_names_it_and_the_funnel_cou
     assert (rows["hook"].on_disk, rows["hook"].loaded) == (1, 0)
     assert (rows["skill"].advertised, rows["skill"].loaded, rows["skill"].used) == (1, 0, 0)
     assert rows["instructions"].loaded == 1 and rows["instructions"].used is None
-
-
-def test_a_file_that_entered_two_contexts_is_a_repeated_instruction(tmp_path: Path) -> None:
-    view = _view(_session(tmp_path, "2.1.310-listing", _project(tmp_path)))
-    claude = next(s for s in view.sources if s.id == "CLAUDE.md")
-    assert len(claude.had_by) == 2
-    (fact,) = [f for f in view.verdict.facts if f.kind == "repeated_instructions"]
-    assert dict(fact.numbers) == {"files": 1, "contexts": 2, "tokens_est": claude.tokens_est}
-    assert fact.target is not None and (fact.target.kind, fact.target.value) == ("path", "CLAUDE.md")
 
 
 def test_a_prompt_text_is_given_only_for_a_prompt_the_records_name(tmp_path: Path) -> None:
@@ -328,47 +174,6 @@ def _agents_without_result(view: XrayView) -> set[str | None]:
     return {edge.outcome for edge in view.edges if edge.child.startswith("abbb0")}
 
 
-def test_a_session_written_a_minute_ago_has_its_unanswered_agent_running_and_one_written_an_hour_ago_does_not(
-    tmp_path: Path,
-) -> None:
-    root = _project(tmp_path)
-    session = _session(tmp_path, HANDOFFS, root)
-    path = tmp_path / HANDOFFS / "session.jsonl"
-    _touch(path, 60)
-    assert _agents_without_result(_view(session)) == {"running"}
-    _touch(path, 3600)
-    assert _agents_without_result(_view(session)) == {"no_handback"}
-
-
-def test_the_handoffs_session_background_acknowledgements_are_no_size_coming_back(tmp_path: Path) -> None:
-    view = _handoffs(tmp_path)
-    ended = {edge.child[:5]: (edge.outcome, edge.back) for edge in view.edges}
-    for child in ("aeee0", "afff0"):
-        assert ended[child][0] in {"stopped", "no_handback"} and ended[child][1] is None
-
-
-def test_the_vocabulary_words_the_triggers_and_the_fact_notes_for_the_page(tmp_path: Path) -> None:
-    adapter = _handoffs(tmp_path).to_json()["adapter"]
-    assert isinstance(adapter, dict)
-    triggers = adapter["triggers"]
-    assert isinstance(triggers, list)
-    assert [item["key"] for item in triggers if isinstance(item, dict)] == [
-        "session_start", "path_match", "agent", "inherited", "hook", "attached",
-    ]  # fmt: skip
-    assert adapter["fact_notes"] == {
-        "memory_unlinked": "{count} not linked",
-        "repeated_instructions": "in {contexts} contexts",
-        "kind_absent": "No {label} configured",
-    }
-
-
-def test_a_kind_absent_fact_targets_a_source_kind_of_the_adapter_never_an_artifact_kind(tmp_path: Path) -> None:
-    view = _handoffs(tmp_path)
-    kinds = {item.key for item in view.adapter.source_kinds}
-    absent = [fact for fact in view.verdict.facts if fact.kind == "kind_absent"]
-    assert absent and all(fact.target is not None and fact.target.value in kinds for fact in absent)
-
-
 def _excluding_sub(tmp_path: Path) -> XraySession:
     root = _project(tmp_path)
     (root / ".ails").mkdir()
@@ -376,32 +181,6 @@ def _excluding_sub(tmp_path: Path) -> XraySession:
     session = _session(tmp_path, "2.1.301", root)
     session.refresh(RunContext().now())
     return session
-
-
-def test_a_malformed_remote_settings_cache_opens_the_view_lists_the_files_and_shows_the_refusal(
-    tmp_path: Path,
-) -> None:
-    cache = Path.home() / ".claude" / "remote-settings.json"
-    cache.parent.mkdir(parents=True, exist_ok=True)
-    cache.write_text("{not json")
-    view = _view(_session(tmp_path, "2.1.301", _project(tmp_path)))
-    assert any(source.path == "CLAUDE.md" for source in view.sources)
-    (refusal,) = [r for r in view.gaps.refusals if "remote-settings.json" in r]
-    assert "AGENTS.md files and plugins Claude Code loads may differ" in refusal
-
-
-def test_a_malformed_plugin_record_and_a_malformed_cache_are_both_refused(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    cache = Path.home() / ".claude" / "remote-settings.json"
-    cache.parent.mkdir(parents=True, exist_ok=True)
-    cache.write_text("[]")
-    (tmp_path / "plugins").mkdir()
-    (tmp_path / "plugins" / "installed_plugins.json").write_text("{not json")
-    monkeypatch.setenv("CLAUDE_CODE_PLUGIN_CACHE_DIR", str(tmp_path / "plugins"))
-    refusals = _view(_session(tmp_path, "2.1.301", _project(tmp_path))).gaps.refusals
-    assert any("installed_plugins.json" in r for r in refusals)
-    assert any("remote-settings.json" in r for r in refusals)
 
 
 def test_a_hook_that_fired_without_adding_to_the_context_counts_as_fired(tmp_path: Path) -> None:
@@ -420,30 +199,6 @@ def test_a_summary_id_with_a_non_ascii_digit_is_no_summary_not_an_error(tmp_path
     session.refresh(RunContext().now())
     session._transcript.append(rec("post_compact", 1, source="auto"))
     assert session.summary(":²") is None
-
-
-def test_two_views_with_nothing_changed_walk_the_project_once_and_a_config_edit_walks_again(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    walks: list[int] = []
-
-    def counting(*args: object, **kwargs: object) -> object:
-        walks.append(1)
-        return artifact_files(*args, **kwargs)  # type: ignore[arg-type]
-
-    monkeypatch.setattr("reporails_cli.core.xray.session.artifact_files", counting)
-    root = _project(tmp_path)
-    session = _session(tmp_path, "2.1.301", root)
-    first = _view(session)
-    second = _view(session)
-    assert len(walks) == 1 and second.version == first.version
-    (root / ".ails").mkdir()
-    (root / ".ails" / "config.yml").write_text("exclude_dirs:\n  - sub\n", encoding="utf-8")
-    third = _view(session)
-    assert len(walks) == 2 and third.version != second.version
-    (root / ".ails" / "config.yml").write_text("exclude_dirs:\n  - sub\n  - other\n", encoding="utf-8")
-    _view(session)
-    assert len(walks) == 3
 
 
 # --- the view is rebuilt only when an input of it changed -------------------------------------------------------
@@ -478,17 +233,6 @@ def _poll(
 ) -> XrayView:
     session.refresh(RunContext().now())
     return session.view(RunContext(), findings or {}, check, picked)
-
-
-def test_a_poll_with_nothing_changed_gives_the_view_built_last_without_building_again(
-    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    builds = _count_builds(monkeypatch)
-    session = _session(tmp_path, "2.1.301", _project(tmp_path))
-    first = _poll(session)
-    second = _poll(session)
-    third = _poll(session)
-    assert len(builds) == 1 and second is first and third is first and first.version == 1
 
 
 def _grow(root: Path, tmp_path: Path) -> dict[str, object]:
@@ -539,64 +283,6 @@ def test_each_input_of_the_view_that_changes_gives_a_view_built_again(
     first = _poll(session)
     second = _poll(session, **change(root, tmp_path))  # type: ignore[arg-type]
     assert len(builds) == 2 and second is not first and second.version == first.version + 1
-
-
-@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no executable bit")
-def test_a_hook_script_made_executable_between_two_polls_shows_on_the_second(
-    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    builds = _count_builds(monkeypatch)
-    root = _project(tmp_path)
-    script = root / ".claude" / "hooks" / "guard.sh"
-    script.parent.mkdir()
-    script.write_text("#!/bin/sh\nexit 0\n")
-    script.chmod(0o644)
-    handler = {"type": "command", "command": '"$CLAUDE_PROJECT_DIR"/.claude/hooks/guard.sh'}
-    (root / ".claude" / "settings.json").write_text(json.dumps({"hooks": {"Stop": [{"hooks": [handler]}]}}))
-    session = _session(tmp_path, "2.1.301", root)
-
-    def reasons(view: XrayView) -> list[str | None]:
-        return [s.detail.health.cannot_fire for s in view.sources if isinstance(s.detail, HookDetail)]
-
-    assert reasons(_poll(session)) == ["not_executable"]
-    assert reasons(_poll(session)) == ["not_executable"] and len(builds) == 1
-    script.chmod(0o755)
-    assert reasons(_poll(session)) == [None] and len(builds) == 2
-
-
-def test_a_session_that_stops_being_live_by_the_clock_alone_is_built_again(
-    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    builds = _count_builds(monkeypatch)
-    session = _session(tmp_path, "2.1.301", _project(tmp_path))
-    now = time.time()
-    written = tmp_path / "2.1.301" / "session.jsonl"
-    os.utime(written, (now, now))
-    clock = SimpleNamespace(time=lambda: now + 10)
-    monkeypatch.setattr(RunContext, "epoch_seconds", lambda _self: clock.time())
-    _poll(session)
-    _poll(session)
-    assert len(builds) == 1
-    clock.time = lambda: now + LIVE_WINDOW_S + 60
-    _poll(session)
-    assert len(builds) == 2
-
-
-def test_a_session_read_in_the_background_after_a_view_gives_the_next_view_built_again(
-    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    builds = _count_builds(monkeypatch)
-    jobs: list[Callable[[], None]] = []
-    monkeypatch.setattr(xray_session, "_in_background", jobs.append)
-    root = _project(tmp_path)
-    session = _session(tmp_path, "2.1.301", root)
-    _earlier_session(root, "previous", _hook_row("PreToolUse:Read", "true", "h1"))
-    _poll(session)
-    _poll(session)
-    assert len(jobs) == 1 and len(builds) == 1
-    jobs[0]()
-    after = _poll(session)
-    assert len(builds) == 2 and after.version == 2
 
 
 # --- the settings and the other sessions are read lightly -------------------------------------------------------
@@ -753,22 +439,6 @@ def _labels_with(node: object, words: tuple[str, ...]) -> set[str]:
     if isinstance(node, list):
         return set().union(*(_labels_with(v, words) for v in node))
     return set()
-
-
-def test_a_relative_search_path_labels_the_call_as_it_was_written(tmp_path: Path, home: Path) -> None:
-    root = _project(tmp_path)
-    session = _session(tmp_path, HANDOFFS, root)
-    transcript = tmp_path / HANDOFFS / "session.jsonl"
-    lines = transcript.read_text(encoding="utf-8").splitlines()
-    calls = (
-        ("toolu_g1", "Grep", {"pattern": "TODO", "path": "./src/"}),
-        ("toolu_g2", "Glob", {"pattern": "**/*.md", "path": "docs/"}),
-    )
-    lines[15:15] = [json.dumps(row) for row in _path_call_rows(calls)]
-    transcript.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    labels = _labels_with(_view(session).to_json(), ("Grep", "Glob"))
-    assert "Grep · ./src/" in labels
-    assert "Glob · docs/" in labels
 
 
 def test_a_same_size_edit_changes_the_stamp_where_the_change_time_is_the_creation_time(

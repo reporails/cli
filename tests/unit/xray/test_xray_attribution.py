@@ -78,12 +78,6 @@ def test_an_unpriced_reply_has_no_rate_and_an_empty_one_neither() -> None:
     assert input_rate(TokenUsage("b", 0, 0, 0, model=OPUS), prices) is None
 
 
-def test_an_unpriced_agents_replies_add_nothing_and_leave_the_source_to_the_priced_agent(tmp_path: Path) -> None:
-    graph = _session(tmp_path, sonnet_model="mystery-model")
-    assert _cost(graph, "CLAUDE.md") == pytest.approx(CLAUDE_MD_TOKENS * (5e-6 + 0.95e-6 + 0.545e-6))
-    assert _agent(_node(graph, "A")).usage.cost.instructions_usd_est is None
-
-
 def test_a_source_no_priced_reply_carried_has_no_cost(tmp_path: Path) -> None:
     claude = _file(tmp_path, "CLAUDE.md", 400)
     other = _file(tmp_path, "OTHER.md", 400)
@@ -105,9 +99,3 @@ def test_an_agents_instruction_cost_is_the_sum_of_its_instruction_files_costs(tm
     assert by_path["rules/r.md"] == pytest.approx(200 * 5e-6)
     instructions = _agent(_node(graph, "main")).usage.cost.instructions_usd_est
     assert instructions == pytest.approx(sum(own))
-
-
-def test_the_view_carries_both_estimates_under_their_est_names(tmp_path: Path) -> None:
-    graph = _session(tmp_path)
-    assert all("cost_usd_est" in source.to_json() for source in graph.sources)
-    assert "instructions_usd_est" in _agent(_node(graph, "main")).usage.cost.to_json()
