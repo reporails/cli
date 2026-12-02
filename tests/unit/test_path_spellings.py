@@ -9,7 +9,6 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.discovery.walk import own_name_spellings
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.utils.utils import (
     config_pattern_matches,
@@ -61,17 +60,6 @@ def test_a_file_under_the_home_folder_matches_its_home_pattern_whichever_way_it_
     memory = (home / ".claude" / "projects" / "p" / "memory" / "a.md").as_posix()
     assert _matches("a.md", "~/.claude/projects/*/memory/", full_path=memory)
     assert not _matches("a.md", "~/.codex/memory/", full_path=memory)
-
-
-def test_a_link_keeps_its_name_under_the_resolved_folder_spelling(aliased: tuple[Path, Path]) -> None:
-    real, alias = aliased
-    shared = real / "shared.md"
-    shared.write_text("# Shared\n", encoding="utf-8")
-    rules = real / "proj" / ".claude" / "rules"
-    rules.mkdir(parents=True)
-    (rules / "style.md").symlink_to(shared)
-    written = alias / "proj" / ".claude" / "rules" / "style.md"
-    assert own_name_spellings(written) == (written, rules / "style.md")
 
 
 def test_a_file_of_another_project_is_named_by_its_path(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:

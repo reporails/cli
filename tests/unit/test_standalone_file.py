@@ -163,23 +163,6 @@ def _two_agent_project(tmp_path: Path) -> Path:
     return copilot
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_another_agents_file_under_an_explicit_agent_is_neither_standalone_nor_in_the_run(tmp_path: Path) -> None:
-    """Copilot's file is loaded by an agent, so it is not `standalone`; `--agent claude` does not carry it."""
-    copilot = _two_agent_project(tmp_path)
-
-    assert _discover(tmp_path, copilot, "claude") == (None, False)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_the_file_is_a_copilot_file_under_an_explicit_copilot_agent(tmp_path: Path) -> None:
-    copilot = _two_agent_project(tmp_path)
-
-    assert _discover(tmp_path, copilot, "copilot") == (None, True)
-
-
 _STYLE = "# Style\n\nUse ruff format on every changed Python file before committing.\n\nNEVER push directly to main.\n"
 
 

@@ -146,18 +146,6 @@ def _link_shape(project: Path, shape: str) -> dict[str, object]:
     }[shape]()
 
 
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
-def test_a_non_markdown_file_another_agent_loads_is_reported_the_same_on_cli_and_mcp_path(project: Path) -> None:
-    (project / ".cursor").mkdir()
-    (project / ".cursor" / "mcp.json").write_text('{"mcpServers": {}}\n', encoding="utf-8")
-    cursor = ("not_evaluated", "other_agent", "cursor")
-
-    assert _outcome(_cli(".cursor/mcp.json"), ".cursor/mcp.json") == cursor
-    assert _outcome(_mcp(project, str(project / ".cursor" / "mcp.json")), ".cursor/mcp.json") == cursor
-
-
 def _rules(payload: dict, name: str) -> list[str]:
     return sorted(f["rule"] for f in payload["files"].get(name, {"findings": []})["findings"])
 

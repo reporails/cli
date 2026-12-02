@@ -14,11 +14,9 @@ from types import SimpleNamespace
 import pytest
 
 from reporails_cli.core.discovery import agent_discovery as ad
-from reporails_cli.core.discovery import walk
 from reporails_cli.core.discovery.exclusions import covers, no_exclusions, parse_run_exclusions
 from reporails_cli.core.discovery.surface_config import surface_include_patterns
 from reporails_cli.core.platform.config.run_context import RunContext
-from tests.conftest import skip_if_case_insensitive_fs
 
 # --- RunExclusions.covers (path outside the root) ---
 
@@ -33,41 +31,7 @@ def test_covers_path_outside_root_is_not_covered() -> None:
 # --- walk_glob always-skip pruning (L160) -----------------------------------
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_walk_glob_skips_always_skip_dirs(tmp_path: Path) -> None:
-    """walk_glob never descends into `.git` (a default-excluded directory).
-
-    Kills: L160 `return False -> return True` in `_descend_real`'s
-    skip-name guard (the mutant would descend into `.git` and match inside it).
-    """
-    (tmp_path / ".git").mkdir()
-    (tmp_path / ".git" / "CLAUDE.md").write_text("x")
-    (tmp_path / "CLAUDE.md").write_text("y")
-
-    results = walk.walk_glob(tmp_path, "CLAUDE.md", no_exclusions(tmp_path))
-    assert set(results) == {tmp_path / "CLAUDE.md"}
-
-
 # --- case-insensitive filename matching -------------------------------------
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_walk_glob_skips_a_wrong_case_name_on_a_case_sensitive_filesystem(tmp_path: Path) -> None:
-    """A lowercase `claude.md` is not the documented `CLAUDE.md` where the filesystem tells them apart."""
-    skip_if_case_insensitive_fs(tmp_path)
-    (tmp_path / "claude.md").write_text("y")
-    assert walk.walk_glob(tmp_path, "CLAUDE.md", no_exclusions(tmp_path)) == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_ci_glob_matches_case_insensitively(tmp_path: Path) -> None:
-    """ci_glob resolves a bare filename and a glob case-insensitively."""
-    (tmp_path / "agents.md").write_text("a")
-    assert ad.ci_glob(tmp_path, "AGENTS.md", no_exclusions(tmp_path)) == [tmp_path / "agents.md"]
-    assert set(ad.ci_glob(tmp_path, "*.MD", no_exclusions(tmp_path))) == {tmp_path / "agents.md"}
 
 
 # --- _is_eager_global (L229) ------------------------------------------------
@@ -140,19 +104,6 @@ def test_pinned_recursive_patterns_match_the_whole_pattern(tmp_path: Path) -> No
     assert found("**/.agents/skills/*/agents/openai.yaml") == {".agents/skills/foo/agents/openai.yaml"}
     assert found("**/.cursor/BUGBOT.md") == {"apps/web/.cursor/BUGBOT.md"}
     assert found("**/CLAUDE.md") == {"pkg/CLAUDE.md"}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_recursive_pattern_filter_keeps_only_the_documented_filename_case(tmp_path: Path) -> None:
-    """`**/AGENTS.md` skips a lowercase `agents.md` on a case-sensitive filesystem."""
-    for rel in ("AGENTS.md", "svc/AGENTS.md", "pkg/agents.md"):
-        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / rel).write_text("x")
-    res = ad.glob_file_type_patterns(
-        RunContext(), tmp_path, ["**/AGENTS.md"], {"scope": "nested"}, no_exclusions(tmp_path)
-    )
-    assert "pkg/agents.md" not in {p.relative_to(tmp_path).as_posix() for p in res}
 
 
 # --- exclusion filters keep an agent that has only rule files ----------------

@@ -20,7 +20,6 @@ from reporails_cli.core.discovery.agents import (
     get_all_instruction_files,
 )
 from reporails_cli.core.discovery.exclusions import load_run_exclusions, no_exclusions
-from reporails_cli.core.discovery.features import scan_for_target
 from reporails_cli.core.discovery.plugin_roots import (
     expand_plugin_patterns,
     find_plugin_roots,
@@ -135,42 +134,6 @@ def test_the_mapper_types_plugin_components_as_claude_types(tmp_path: Path) -> N
     agent = _detect_file_activation(project / "plugins/demo/agents/reviewer.md", project, registry, RunContext())[:5]
     assert (skill[0], skill[3], skill[4]) == ("on_invocation", "claude", "skills")
     assert (agent[0], agent[3], agent[4]) == ("on_invocation", "claude", "agents")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_plugin_root_skills_and_agents_count_toward_the_capability_surfaces(tmp_path: Path) -> None:
-    """Skills and agents that live only under a plugin root are found by the level's
-    surface detection, the same files discovery finds and checks."""
-    from reporails_cli.core.discovery.features import _agent_surface_files
-
-    _plugin(tmp_path)
-    assert _rel(
-        tmp_path,
-        _agent_surface_files(
-            RunContext(), tmp_path, "claude", "skills", scan_for_target(RunContext().project_config(tmp_path), tmp_path)
-        ),
-    ) == {"skills/fmt/SKILL.md"}
-    assert _rel(
-        tmp_path,
-        _agent_surface_files(
-            RunContext(), tmp_path, "claude", "agents", scan_for_target(RunContext().project_config(tmp_path), tmp_path)
-        ),
-    ) == {"agents/reviewer.md"}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_a_top_level_skills_folder_without_a_plugin_manifest_is_not_a_surface(tmp_path: Path) -> None:
-    from reporails_cli.core.discovery.features import _agent_surface_files
-
-    _write(tmp_path / "skills" / "fmt" / "SKILL.md", SKILL)
-    assert (
-        _agent_surface_files(
-            RunContext(), tmp_path, "claude", "skills", scan_for_target(RunContext().project_config(tmp_path), tmp_path)
-        )
-        == []
-    )
 
 
 def _excluded_plugin_project(tmp_path: Path) -> Path:

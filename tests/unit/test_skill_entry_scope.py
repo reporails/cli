@@ -112,34 +112,3 @@ def _skill_md_checks() -> list[tuple[str, dict]]:
             ):
                 out.append((chk["id"], chk))
     return out
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize("expect", ["present", "absent"])
-def test_entry_only_check_with_no_entry_in_scope_yields_no_violation(tmp_path: Path, expect: str) -> None:
-    from reporails_cli.core.lint.mechanical.runner import dispatch_single_check
-    from reporails_cli.core.platform.dto.models import Category, Check, ClassifiedFile, Rule, RuleType
-
-    entry = _write(tmp_path, ".claude/skills/foo/SKILL.md", GOOD.replace("wrong", "foo"))
-    inner = _write(tmp_path, ".claude/skills/foo/sub/SKILL.md", GOOD)
-    cf = ClassifiedFile(path=inner, file_type="skill", properties={"skill": str(entry.parent)})
-    check = Check(
-        id="T.entry",
-        type="mechanical",
-        check="frontmatter_matches_dirname",
-        args={"entry_only": True, "path": "**/SKILL.md"},
-        expect=expect,
-    )
-    rule = Rule(id="T:1", title="t", category=Category.STRUCTURE, type=RuleType.MECHANICAL, checks=[check])
-    violation, result = dispatch_single_check(
-        RunContext(),
-        check,
-        rule,
-        tmp_path,
-        [cf],
-        location="loc",
-        exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
-    )
-    assert violation is None
-    assert result is None

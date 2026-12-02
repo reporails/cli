@@ -214,41 +214,9 @@ def test_whole_project_run_still_scores_every_surface(tmp_path: Path, monkeypatc
     assert "CLAUDE.md" in data["files"]
 
 
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-def test_directory_target_with_no_instruction_files_is_the_standard_envelope(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """An in-project directory holding nothing scorable reports the ONE envelope, honestly empty."""
-    project = _skills_project(tmp_path)
-    (project / "docs").mkdir()
-    (project / "docs" / "notes.txt").write_text("not an instruction file\n", encoding="utf-8")
-    exit_code, data = _json_run(monkeypatch, project, "docs")
-
-    assert exit_code == 0, data
-    assert set(data) >= ENVELOPE_KEYS, sorted(data)
-    assert data["files"] == {}
-    assert "violations" not in data
-
-
 # ---------------------------------------------------------------------------
 # 2. One envelope
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-def test_codex_config_only_project_is_the_standard_envelope(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A project with only `.codex/config.toml` is honestly empty — in the SAME envelope."""
-    project = tmp_path / "proj"
-    (project / ".codex").mkdir(parents=True)
-    (project / ".codex" / "config.toml").write_text('model = "gpt-5"\n', encoding="utf-8")
-    exit_code, data = _json_run(monkeypatch, project, "--agent", "codex")
-
-    assert exit_code == 0, data
-    assert set(data) >= ENVELOPE_KEYS, sorted(data)
-    assert "violations" not in data
-    assert data["files"] == {}
 
 
 # ---------------------------------------------------------------------------

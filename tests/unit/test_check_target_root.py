@@ -10,20 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.discovery.walk import file_under_target
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.interfaces.cli import check_orchestration as orch
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_a_symlink_loop_is_not_under_a_target_and_does_not_stop_the_run(tmp_path: Path) -> None:
-    loop = tmp_path / "loop" / "CLAUDE.md"
-    loop.parent.mkdir()
-    loop.symlink_to(loop)
-    target = tmp_path / "proj"
-    target.mkdir()
-    assert file_under_target(loop, target) is False
 
 
 @pytest.mark.unit

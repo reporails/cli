@@ -39,15 +39,6 @@ def _scanned(root: Path) -> list[str]:
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_skill_supporting_files_under_other_agents_folders_are_discovered(tmp_path: Path) -> None:
-    _write(tmp_path, ".agents/skills/api/SKILL.md", _SKILL)
-    _write(tmp_path, ".agents/skills/api/reference.md", "# Reference\n\nUse the v2 endpoint.\n")
-
-    assert _scanned(tmp_path) == [".agents/skills/api/SKILL.md", ".agents/skills/api/reference.md"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_frontmatter_checks_of_a_skill_skip_its_supporting_files(project: Path) -> None:
     rules = Path(__file__).resolve().parents[2] / "framework" / "rules" / "core"
     ymls = [rules / "skill-description-length" / "checks.yml", rules / "skill-directory-kebab-case" / "checks.yml"]

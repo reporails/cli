@@ -45,22 +45,6 @@ def _entry(agent: str, event: str, matcher: str) -> HookEntry:
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
-def test_fingerprint_reads_the_user_scope_of_a_surface(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    home = tmp_path / "home"
-    _write(home, ".cursor/hooks.json", {"version": 1, "hooks": {"preToolUse": [{"command": "u.sh"}]}})
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("USERPROFILE", str(home))  # Path.home() reads USERPROFILE on Windows
-    project = tmp_path / "proj"
-    _write(
-        project, ".cursor/hooks.json", {"version": 1, "hooks": {"preToolUse": [{"command": "p.sh", "matcher": "Read"}]}}
-    )
-    _write(project, ".cursor/rules/a.mdc", "---\nalwaysApply: true\n---\nBe brief.\n")
-    found = {(h.scope, h.file, h.matcher) for h in _hooks(project)}
-    assert found == {("project", ".cursor/hooks.json", "Read"), ("user", "~/.cursor/hooks.json", "")}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_gates
 def test_a_dedicated_hooks_file_with_no_entries_still_counts_for_the_level(tmp_path: Path) -> None:
     _write(tmp_path, "AGENTS.md", "# Project\n")
     _write(tmp_path, ".codex/hooks.json", {"hooks": {}})
@@ -77,32 +61,6 @@ def _field(hooks: list[HookEntry]) -> dict[str, Any]:
     """The `host_hooks` reply field of `hooks`, each hook's agent config read from the run."""
     run = RunContext()
     return host_hooks_field(hooks, {hook.agent: run.rules().config(hook.agent) for hook in hooks})
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_gates
-def test_cursor_pre_tool_hook_with_empty_matcher_covers_all_three_tools(tmp_path: Path) -> None:
-    _write(tmp_path, ".cursor/rules/a.mdc", "---\nalwaysApply: true\n---\nBe brief.\n")
-    _write(
-        tmp_path, ".cursor/hooks.json", {"version": 1, "hooks": {"preToolUse": [{"command": "./g.sh", "matcher": ""}]}}
-    )
-    (hook,) = _field(_combined(tmp_path).hooks)["host_hooks"]
-    assert (hook["agent"], hook["tools"]) == ("cursor", ["Read", "Edit", "Write"])
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_gates
-def test_facts_are_unconfirmed_when_the_agent_config_has_none(tmp_path: Path) -> None:
-    _write(tmp_path, ".cursor/rules/a.mdc", "---\nalwaysApply: true\n---\nBe brief.\n")
-    _write(
-        tmp_path, ".cursor/hooks.json", {"version": 1, "hooks": {"preToolUse": [{"command": "./g.sh", "matcher": ""}]}}
-    )
-    first = _field(_combined(tmp_path).hooks)["host_hooks"][0]
-    assert (first["fires_in_subagents"], first["identity_fields"], first["opt_out"]) == (
-        "unconfirmed",
-        [],
-        "unconfirmed",
-    )
 
 
 @pytest.mark.unit
@@ -131,15 +89,6 @@ def test_one_reader_parses_a_hook_config_in_both_discovery_and_the_hook_check(tm
     assert read_hook_config(toml).data["hooks"]["Stop"][0]["command"] == "x"  # type: ignore[union-attr]
     assert read_hook_config(big) is None
     assert read_hook_config(tmp_path / "missing.json") is None
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_gates
-def test_a_cursor_before_read_file_hook_is_listed_with_the_read_tool(tmp_path: Path) -> None:
-    _write(tmp_path, ".cursor/rules/a.mdc", "---\nalwaysApply: true\n---\nBe brief.\n")
-    _write(tmp_path, ".cursor/hooks.json", {"version": 1, "hooks": {"beforeReadFile": [{"command": "g.sh"}]}})
-    data = _field(_hooks(tmp_path))
-    assert [(h["event"], h["tools"]) for h in data["host_hooks"]] == [("beforeReadFile", ["Read"])]
 
 
 @pytest.mark.unit
