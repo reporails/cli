@@ -1,0 +1,22 @@
+{
+ "module": "core/lint/regex/expect.py",
+ "deleted": [
+  "tests/unit/test_lint_file_reads.py::test_min_lines_reads_through_a_bom_and_bad_bytes",
+  "tests/unit/test_min_lines_gate.py::test_a_pattern_finding_names_the_check_that_found_it",
+  "tests/unit/test_min_lines_gate.py::test_apply_min_lines_overrides_uses_rule_id",
+  "tests/unit/test_min_lines_gate.py::test_emit_expect_findings_no_gate_when_min_lines_zero",
+  "tests/unit/test_min_lines_gate.py::test_emit_expect_findings_skips_short_files_when_present_missing",
+  "tests/unit/test_min_lines_gate.py::test_file_below_min_lines_disabled_when_zero",
+  "tests/unit/test_min_lines_gate.py::test_file_below_min_lines_long_file",
+  "tests/unit/test_min_lines_gate.py::test_file_below_min_lines_short_file",
+  "tests/unit/test_regex_engine.py::TestChecksARuleRuns::test_a_check_carried_by_two_rules_keeps_each_rules_result",
+  "tests/unit/test_regex_engine.py::TestPathFiltering::test_empty_path_includes",
+  "tests/unit/test_regex_engine.py::TestPathFiltering::test_template_placeholder_skipped",
+  "tests/unit/test_runner_mut.py::test_emit_findings_absent_message_falls_back_to_check_message",
+  "tests/unit/test_runner_mut.py::test_emit_findings_rule_id_from_three_part_check_id",
+  "tests/unit/test_runner_mut.py::test_file_below_min_lines_missing_file",
+  "tests/unit/test_runner_mut.py::test_file_below_min_lines_none_scan_root"
+ ],
+ "kept": [],
+ "killed_before": []
+}
