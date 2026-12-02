@@ -1,0 +1,19 @@
+{
+ "module": "core/mapper/onnx_session.py",
+ "deleted": [
+  "tests/integration/test_encoder_dedup_parity.py::test_decode_logits_batch_with_duplicates_equals_batch_of_one",
+  "tests/integration/test_encoder_dedup_parity.py::test_embedder_with_duplicates_equals_per_text",
+  "tests/unit/test_granularity_audit.py::test_real_embedder_flags_two_topic_atom",
+  "tests/unit/test_onnx_session_buckets.py::test_encode_feed_adds_zero_token_type_ids_when_graph_needs_them",
+  "tests/unit/test_onnx_session_buckets.py::test_encode_feed_zero_pads_and_masks_to_bucket_width",
+  "tests/unit/test_onnx_session_buckets.py::test_forward_bucket_trims_padding_from_hidden_states",
+  "tests/unit/test_onnx_session_buckets.py::test_plan_buckets_counts_ignore_padding_in_encodings",
+  "tests/unit/test_onnx_session_buckets.py::test_plan_buckets_counts_tokens_in_bounded_chunks",
+  "tests/unit/test_onnx_session_buckets.py::test_plan_buckets_dedups_and_maps_slots_for_duplicates",
+  "tests/unit/test_onnx_session_buckets.py::test_plan_buckets_empty_input",
+  "tests/unit/test_onnx_session_buckets.py::test_plan_buckets_orders_longest_first_by_token_count",
+  "tests/unit/test_onnx_session_buckets.py::test_plan_buckets_splits_into_bucket_size_groups"
+ ],
+ "kept": [],
+ "killed_before": []
+}

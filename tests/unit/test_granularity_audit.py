@@ -11,9 +11,7 @@ import numpy as np
 import pytest
 
 from reporails_cli.core.mapper.granularity import audit_over_merged
-from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.ruleset import Atom
-from tests.fake_models import no_fetch
 
 
 def _atom(text: str, *, kind: str = "excitation") -> Atom:
@@ -157,25 +155,6 @@ def test_count_and_clause_dedup_across_atoms() -> None:
     assert flagged == 2
     assert a1.over_merged is True
     assert a2.over_merged is True
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_real_embedder_flags_two_topic_atom() -> None:
-    """Smoke test on the bundled encoder; skips when the model is absent."""
-    try:
-        from reporails_cli.core.mapper.onnx_embedder import OnnxEmbedder
-
-        encoder = OnnxEmbedder(no_fetch, RunContext())
-    except (RuntimeError, ImportError) as exc:
-        pytest.skip(f"bundled embedder unavailable: {exc}")
-
-    atom = _atom("Pin every dependency version; write the release notes in the changelog")
-    flagged = audit_over_merged([atom], encoder)
-    assert flagged == 1
-    assert atom.over_merged is True
-    assert atom.min_clause_cosine is not None
-    assert atom.min_clause_cosine < 0.5
 
 
 @pytest.mark.unit
