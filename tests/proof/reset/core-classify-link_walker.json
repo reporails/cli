@@ -1,0 +1,54 @@
+{
+ "module": "core/classify/link_walker.py",
+ "deleted": [
+  "tests/unit/test_link_walker.py::test_walk_markdown_links_finds_backtick_wrapped_link_text",
+  "tests/unit/test_link_walker.py::test_walk_markdown_links_finds_inline_md_targets",
+  "tests/unit/test_link_walker.py::test_walk_markdown_links_handles_cycle",
+  "tests/unit/test_link_walker.py::test_walk_markdown_links_skips_already_classified",
+  "tests/unit/test_link_walker.py::test_walk_markdown_links_skips_out_of_tree",
+  "tests/unit/test_link_walker_attribution.py::test_cycle_breaks",
+  "tests/unit/test_link_walker_attribution.py::test_cycle_with_both_seeded_terminates",
+  "tests/unit/test_link_walker_attribution.py::test_depth_tracked_correctly",
+  "tests/unit/test_link_walker_attribution.py::test_emits_one_edge_per_source",
+  "tests/unit/test_link_walker_attribution.py::test_max_depth_cuts_off",
+  "tests/unit/test_link_walker_attribution.py::test_source_type_propagates",
+  "tests/unit/test_link_walker_mut.py::test_looks_like_url_detects_mailto",
+  "tests/unit/test_link_walker_mut.py::test_resolve_md_target_rejects_url_ending_in_md",
+  "tests/unit/test_link_walker_mut.py::test_walk_stops_at_max_depth",
+  "tests/unit/test_run_exclusions.py::test_walker_never_skips_a_seed",
+  "tests/unit/test_standalone_file.py::test_the_classifier_takes_the_decided_class_over_the_link_walk"
+ ],
+ "kept": [],
+ "killed_before": [
+  {
+   "line": 33,
+   "col": 12,
+   "operator": "swap",
+   "replacement": "or"
+  },
+  {
+   "line": 77,
+   "col": 12,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "line": 116,
+   "col": 4,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "line": 27,
+   "col": 4,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "line": 43,
+   "col": 4,
+   "operator": "early-return",
+   "replacement": "return"
+  }
+ ]
+}

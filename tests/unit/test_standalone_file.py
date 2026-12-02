@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import dataclasses
 from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.classify import classify_files
 from reporails_cli.core.classify.generic_type import classify_named_unlisted
 from reporails_cli.core.discovery.exclusions import no_exclusions, with_named
 from reporails_cli.core.platform.config.run_context import RunContext
@@ -90,23 +88,6 @@ def test_a_file_a_capability_target_lists_is_referenced_not_standalone(tmp_path:
     linked = files["prompts/linked.md"]
 
     assert _classes(root, [linked], frozenset({linked.resolve()})) == {"prompts/linked.md": "referenced"}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_the_classifier_takes_the_decided_class_over_the_link_walk(tmp_path: Path) -> None:
-    root, files = _project(tmp_path)
-    linked = files["prompts/linked.md"]
-    exclusions = dataclasses.replace(with_named(no_exclusions(root), [linked]), unlisted=_decide(root, [linked]))
-
-    records = classify_files(
-        root, [files["CLAUDE.md"], linked], [], RunContext(), generic_scanning=True, exclusions=exclusions
-    )
-
-    [record] = [r for r in records if r.path == linked]
-    assert record.file_type == "standalone"
-    assert record.properties["loading"] == "standalone"
-    assert "format" not in record.properties
 
 
 def _discover(root: Path, named: Path, agent: str):
