@@ -180,22 +180,6 @@ class TestPrefixToAgentMap:
 # ── Scaffold tests ─────────────────────────────────────────────────
 
 
-class TestScaffoldFixture:
-    """Tests for _scaffold_fixture()."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_no_scaffold_for_deterministic_only(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.rule_scaffold import _scaffold_fixture
-
-        fixture_dir = tmp_path / "fixture"
-        fixture_dir.mkdir()
-
-        checks = [_c({"type": "deterministic", "id": "test", "severity": "medium", "pattern-regex": "x"})]
-        result = _scaffold_fixture(fixture_dir, checks, [])
-        assert result is None
-
-
 # ── Fail scaffold tests ─────────────────────────────────────────────
 
 

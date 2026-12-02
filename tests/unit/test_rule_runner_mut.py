@@ -15,7 +15,6 @@ import pytest
 
 from reporails_cli.core.lint.rule_runner import (
     _extend_with_generic,
-    _has_deterministic_checks,
 )
 from reporails_cli.core.platform.dto.models import (
     Category,
@@ -47,31 +46,6 @@ def _rule(**kw: object) -> Rule:
 
 
 # --- _has_deterministic_checks (L78) ----------------------------------------
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_has_deterministic_true() -> None:
-    """A rule carrying a deterministic check is detected.
-
-    Kills: L78 `c.type == "deterministic" -> !=`.
-    """
-    assert (
-        _has_deterministic_checks(
-            _rule(checks=[Check.model_validate({"id": "CORE.X.0001.c", "type": "deterministic", "pattern-regex": "x"})])
-        )
-        is True
-    )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_has_deterministic_false() -> None:
-    """A rule with only a mechanical check has no deterministic check.
-
-    Kills: L78 `== -> !=`.
-    """
-    assert _has_deterministic_checks(_rule(checks=[Check(id="c", type="mechanical", check="x", args={})])) is False
 
 
 # --- _extend_with_generic (L144-151) ----------------------------------------
