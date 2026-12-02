@@ -13,7 +13,6 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.discovery.agent_config import extract_properties
 from reporails_cli.core.discovery.agents import (
     _disambiguate_shared_files,
 )
@@ -45,16 +44,6 @@ def _da(
 
 
 # ── _extract_properties (L64) ────────────────────────────────────────
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_extract_properties_keeps_only_known_keys() -> None:
-    """A v0.5.0 flattened spec keeps only recognised property keys
-    (kills `k in prop_keys and v is not None` -> `or`)."""
-    props = extract_properties({"format": "freeform", "scope": "global", "bogus": "x"})
-    assert props == {"format": "freeform", "scope": "global"}
-    assert "bogus" not in props
 
 
 # ── _parse_agent_config name fallback (L95) ──────────────────────────

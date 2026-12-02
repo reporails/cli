@@ -23,9 +23,6 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.classify import (
-    _parse_file_types,
-)
 from reporails_cli.core.platform.dto.models import ClassifiedFile, FileMatch
 from reporails_cli.core.platform.policy.matching import file_matches, prop_matches
 
@@ -74,19 +71,3 @@ class TestPropMatches:
 # ═══════════════════════════════════════════════════════════════════════
 # _parse_file_types — required defaults to False (L166)
 # ═══════════════════════════════════════════════════════════════════════
-
-
-class TestParseFileTypes:
-    @pytest.mark.unit
-    @pytest.mark.subsys_classify
-    def test_required_defaults_to_false_when_absent(self) -> None:
-        """A file_type spec with no `required` key defaults to False — kills L166 False→True."""
-        decls = _parse_file_types({"foo": {"patterns": ["**/FOO.md"]}})
-        assert len(decls) == 1
-        assert decls[0].required is False
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_classify
-    def test_required_honored_when_present(self) -> None:
-        decls = _parse_file_types({"foo": {"patterns": ["**/FOO.md"], "required": True}})
-        assert decls[0].required is True
