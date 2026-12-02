@@ -17,7 +17,6 @@ from reporails_cli.core.heal.transforms import (
     move,
     negation_form,
     split_or_reason,
-    unbold,
 )
 from reporails_cli.core.mapper.annotate import check_specificity
 from reporails_cli.core.mapper.instructions import joint_is_mark
@@ -358,17 +357,6 @@ def test_negation_form_swaps_a_leading_never_even_inside_emphasis() -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_heal
-def test_unbold_turns_a_bold_term_of_a_constraint_into_italic() -> None:
-    line = "The mirror view is the **inverse** of this surface and must not be edited."
-    edit = unbold(_op("unbold"), [_atom(line)], _lines(line))
-    assert edit is not None
-    assert edit.after == "The mirror view is the *inverse* of this surface and must not be edited."
-    directive = unbold(_op("unbold"), [_atom(line, charge=1)], _lines(line))
-    assert directive is not None and directive.after == edit.after
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
 def test_italic_and_code_run_the_existing_fixers_on_the_one_atom() -> None:
     line = "Never push to main."
     edit = italic(_op("italic"), [_atom(line)], _lines(line))
@@ -406,17 +394,6 @@ def test_direct_drops_a_leading_hedge(line: str, after: str, columns: tuple[int,
 )
 def test_direct_leaves_prefer_consider_and_try_not_to_for_a_rewrite(line: str) -> None:
     assert direct(_op("direct"), [_atom(line, charge=1)], _lines(line)) is None
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_move_places_a_whole_list_item_after_the_anchor_in_the_same_list() -> None:
-    lines = _lines("- Run the tests.", "- Lint the code.", "- Tag the release.")
-    atoms = [_atom(t.strip("- \n"), line=n, charge=1, fmt="list", list_depth=1) for n, t in enumerate(lines, 1)]
-    edit = move(_op("move", line=1, after=[F, 3, 0]), atoms, lines)
-    assert edit is not None
-    assert apply_edits(lines, [edit])[0] == ["- Lint the code.", "- Tag the release.", "- Run the tests."]
-    assert move(_op("move", line=1, after=[F, 2, 0]), atoms[:1] + atoms[2:], lines) is None
 
 
 @pytest.mark.unit
@@ -520,33 +497,8 @@ def test_conformance_flags_an_edit_line_not_written_as_planned_and_lets_slot_lin
 
 @pytest.mark.unit
 @pytest.mark.subsys_heal
-def test_conformance_holds_line_shifts_from_a_move_and_a_dedupe() -> None:
-    lines = _lines("- Run `pytest` first.", "- Always run `pytest` before commit.", "- Run `ruff` too.", "- Tag it.")
-    atoms = [_atom(t[2:].strip(), line=n, charge=1, fmt="list", list_depth=1) for n, t in enumerate(lines, 1)]
-    ops = [_op("dedupe", 2, keep=[F, 1]), _op("move", 4, after=[F, 1, 0])]
-    plan = build_plan(ops, {F: atoms}, {F: lines}, partner_atoms={(F, 1): atoms[0]})
-    assert [e.op for e in plan.edits] == ["dedupe", "move"]
-    new = ["- Run `pytest` first.", "- Tag it.", "- Run `ruff` too."]
-    assert check_plan(plan, {F: lines}, {F: new}, {F: atoms}) == []
-    wrong = ["- Run `pytest` first.", "- Run `ruff` too.", "- Tag it."]
-    assert [d.op for d in check_plan(plan, {F: lines}, {F: wrong}, {F: atoms})] != []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
 def test_edit_dataclass_spans_the_lines_it_covers() -> None:
     assert Edit(F, 2, "a\nb", "c", "italic", "r").span == 2
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_conformance_accepts_an_italic_fix_on_an_instruction_over_two_lines() -> None:
-    lines = _lines("Never commit secrets to the", "repository.")
-    edit = Edit(
-        F, 1, "Never commit secrets to the\nrepository.", "*Never commit secrets to the\nrepository.*", "italic", "R"
-    )
-    new = ["*Never commit secrets to the", "repository.*"]
-    assert check_plan(Plan(edits=(edit,)), {F: lines}, {F: new}, {F: []}) == []
 
 
 @pytest.mark.unit

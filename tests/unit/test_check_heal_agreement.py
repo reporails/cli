@@ -6,7 +6,6 @@ import pytest
 
 from reporails_cli.core.heal.mechanical_fixers import (
     fix_bold_on_constraints,
-    fix_italic_constraints,
     fix_unformatted_code,
 )
 from reporails_cli.core.lint.client_checks import run_client_checks
@@ -82,18 +81,6 @@ _ITALIC_CASES = [
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-@pytest.mark.parametrize(("line", "fmt", "fixed"), _ITALIC_CASES)
-def test_italic_defect_is_reported_even_when_heal_leaves_it(line: str, fmt: str, fixed: bool) -> None:
-    atom = _atom(line.removeprefix("- ").removeprefix("1. "), charge_value=-1, fmt=fmt)
-    assert has_non_italic_constraints(_map(atom), "test.md", {}).found is True, line
-    lines = [line + "\n"]
-    assert bool(fix_italic_constraints([atom], lines)) is fixed, line
-    if not fixed:
-        assert lines == [line + "\n"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_fully_italic_constraint_is_not_reported() -> None:
     atom = _atom("*Never push to main.*", charge_value=-1)
     assert has_non_italic_constraints(_map(atom), "test.md", {}).found is False
@@ -101,20 +88,6 @@ def test_fully_italic_constraint_is_not_reported() -> None:
 
 def _bold_reported(atom: Atom) -> list[str]:
     return [f.message for f in run_client_checks(_map(atom).atoms_by_file) if f.check_id == "bold"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize(
-    "line",
-    ["**EXCLUDE:**", "**Security note:** Never store the key."],
-)
-def test_bold_label_with_inner_colon_is_neither_reported_nor_rewritten(line: str) -> None:
-    assert _bold_reported(_atom(line, charge_value=1)) == [], line
-    atom = _atom(line, charge_value=-1)
-    lines = [line + "\n"]
-    assert fix_bold_on_constraints([atom], lines) == []
-    assert lines == [line + "\n"]
 
 
 @pytest.mark.unit

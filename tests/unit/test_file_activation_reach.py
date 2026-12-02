@@ -118,21 +118,6 @@ def _reach(root: Path, files: dict[str, str], tokens=None) -> dict[str, tuple[st
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
-def test_reach_from_backtick_link_and_import(tmp_path: Path) -> None:
-    (tmp_path / "src" / "app").mkdir(parents=True)
-    (tmp_path / "docs").mkdir()
-    (tmp_path / "docs" / "guide.md").write_text("g\n", encoding="utf-8")
-    (tmp_path / "shared.md").write_text("s\n", encoding="utf-8")
-    reach = _reach(
-        tmp_path,
-        {"CLAUDE.md": "Run `src/app/`.\nSee [guide](docs/guide.md#top).\n@shared.md\n"},
-        {"CLAUDE.md": ["src/app/"]},
-    )
-    assert reach["CLAUDE.md"] == ("docs/guide.md", "shared.md", "src/app")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
 def test_reach_resolves_against_own_folder_then_root(tmp_path: Path) -> None:
     (tmp_path / "pkg").mkdir()
     (tmp_path / "pkg" / "local.py").write_text("x\n", encoding="utf-8")

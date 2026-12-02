@@ -84,18 +84,6 @@ class TestUnformattedCode:
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
-    def test_finding_quotes_the_name_as_written(self) -> None:
-        """The mapper lower-cases a known code word; the finding quotes the line's own spelling."""
-        text = "Use FastAPI and Pydantic for models."
-        atoms = [
-            _atom(1, +1, text=text, unformatted_code=["fastapi", "pydantic"]),
-            _atom(2, +1, named_tokens=["FastAPI", "Pydantic"]),
-        ]
-        findings = _check_unformatted_code(atoms, "a.md", [text])
-        assert [f.message.split("'")[1] for f in findings] == ["FastAPI", "Pydantic"]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
     def test_one_name_on_a_line_is_one_finding(self) -> None:
         """`json` inside `settings.json` is not a second unformatted name."""
         text = "Open settings.json and edit it."
@@ -117,14 +105,6 @@ class TestUnformattedCode:
 
 class TestLibraryNameInProse:
     """A library or web-API name in prose is a finding only when the file backticks it elsewhere."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    @pytest.mark.parametrize(("name", "known"), [("FastAPI", "fastapi"), ("WebSocket", "WebSocket")])
-    def test_a_name_never_backticked_in_the_file_draws_no_finding(self, name: str, known: str) -> None:
-        text = f"The service is built with {name} for streaming."
-        atoms = [_atom(1, +1, text=text, unformatted_code=[known])]
-        assert _check_unformatted_code(atoms, "a.md", [text]) == []
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint

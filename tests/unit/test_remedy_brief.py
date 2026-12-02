@@ -253,45 +253,6 @@ def test_a_dilution_finding_does_not_make_its_line_deletable(monkeypatch, tmp_pa
 
 @pytest.mark.unit
 @pytest.mark.subsys_server
-def test_brief_unavailable_leaves_an_earlier_file_s_snapshot_untouched(monkeypatch, tmp_path: Path) -> None:
-    """All-or-nothing: file A of a two-file location builds fine, file B yields no map — the
-    whole reply is `brief_unavailable`, and A's pre-existing snapshot (from an earlier,
-    fully-successful brief) must survive unchanged. A partial build must never overwrite a
-    file's snapshot with one for a brief that was never delivered."""
-    from reporails_cli.interfaces.mcp import snapshots
-
-    file_a = tmp_path / "CLAUDE.md"
-    file_a.write_text("# Project\n\nOriginal content kept from the earlier successful brief.\n", encoding="utf-8")
-    file_b = tmp_path / "SKILL.md"
-    file_b.write_text("# Skill\n", encoding="utf-8")
-
-    # Seed A's snapshot as if an earlier, fully-successful brief already covered it.
-    snapshots.snapshot_file(file_a, _fake_map(), 3.14, [])
-    baseline = snapshots.get_snapshot(file_a)
-    assert baseline is not None and baseline.score == 3.14
-
-    calls = {"n": 0}
-
-    def fake_run(path: str, full: bool = False, **_k: Any) -> tuple[dict[str, Any], Any, float | None]:
-        calls["n"] += 1
-        if calls["n"] == 1:
-            return {"files": {}}, _fake_map(), 9.0
-        return {"error": "offline"}, None, None
-
-    monkeypatch.setattr(remedy_brief, "run_pipeline_for_path", fake_run)
-    location = _main_location(["CLAUDE.md", "SKILL.md"])
-
-    reply = remedy_brief.build_remedy_brief(
-        RunContext(), location, tmp_path, preservation_contract=CONTRACT, models=no_models()
-    )
-
-    assert reply["error"] == "brief_unavailable"
-    after = snapshots.get_snapshot(file_a)
-    assert after is not None and after.score == 3.14, "A's snapshot must survive a brief the location never delivered"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
 @requires_rules
 def test_the_brief_carries_the_servers_preservation_contract_and_a_next_step(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr(

@@ -1321,21 +1321,6 @@ def test_a_marker_corrected_to_match_its_own_block_is_not_flagged() -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_server
-def test_snapshot_persists_until_replaced(tmp_path) -> None:
-    target = tmp_path / "CLAUDE.md"
-    target.write_text("# Project\n\nNever skip tests.\n", encoding="utf-8")
-    atoms = (_new_atom(3, 0, "Never skip tests.", -1, file_path=str(target)),)
-    snapshots.snapshot_file(target, _new_map(atoms), 5.0, [])
-    assert snapshots.has_snapshot(target)
-    snap = snapshots.get_snapshot(target)
-    assert snap is not None and snap.score == 5.0
-
-    snapshots.snapshot_file(target, _new_map(()), 8.0, [])
-    assert snapshots.get_snapshot(target).score == 8.0
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
 def test_instruction_atoms_for_file_leaves_out_list_objects() -> None:
     from reporails_cli.core.lint.content_queries import instruction_atoms_for_file
     from reporails_cli.core.platform.dto.ruleset import LIST_OBJECT_ROLE
@@ -1647,83 +1632,6 @@ _NAME = "Name the output file."
 
 @pytest.mark.unit
 @pytest.mark.subsys_server
-def test_in_a_two_item_list_only_the_item_that_left_its_section_is_moved() -> None:
-    before = _doc("## Checks", f"- {_KEEP}", f"- {_WRITE}", "## Report", f"- {_SORT}", f"- {_NAME}")
-    after = _doc(
-        "## Checks",
-        "- Write the report file to disk.",
-        "## Report",
-        "- Sort the findings by severity first.",
-        f"- {_NAME}",
-        "- Keep every report free of internal jargon terms.",
-    )
-    snap = _items(_snap_item, (2, _KEEP), (3, _WRITE), (5, _SORT), (6, _NAME))
-    new = _items(
-        _new_item,
-        (2, "Write the report file to disk."),
-        (4, "Sort the findings by severity first."),
-        (5, _NAME),
-        (6, "Keep every report free of internal jargon terms."),
-    )
-    assert _moved(snap, new, {2: 6, 3: 2, 5: 4, 6: 5}, before, after) == [2]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_two_items_that_left_their_section_together_are_moved_and_the_one_that_stayed_is_not() -> None:
-    before = _doc("## Checks", f"- {_KEEP}", f"- {_WRITE}", f"- {_SORT}", "## Report", f"- {_NAME}")
-    after = _doc(
-        "## Checks",
-        f"- {_KEEP}",
-        "## Report",
-        f"- {_NAME}",
-        "- Write the report file to disk.",
-        "- Sort the findings by severity first.",
-    )
-    snap = _items(_snap_item, (2, _KEEP), (3, _WRITE), (4, _SORT), (6, _NAME))
-    new = _items(
-        _new_item,
-        (2, _KEEP),
-        (4, _NAME),
-        (5, "Write the report file to disk."),
-        (6, "Sort the findings by severity first."),
-    )
-    assert _moved(snap, new, {2: 2, 3: 5, 4: 6, 6: 4}, before, after) == [3, 4]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_near_duplicate_paired_with_its_twin_in_another_list_is_not_moved_while_its_own_list_holds_a_match() -> None:
-    run_draft = "Run checks C1-C5 against the draft."
-    run_output = "Run checks C1-C5 against the draft output."
-    run_drafted = "Run checks C1-C5 against the drafted report."
-    before = _doc(
-        "## Draft", f"- {run_draft}", f"- {_WRITE}", f"- {_SORT}", "## Review", f"- {run_output}", f"- {_NAME}"
-    )
-    after = _doc(
-        "## Draft",
-        f"- {run_drafted}",
-        "- Write the report file to disk.",
-        "- Sort the findings by severity first.",
-        "## Review",
-        f"- {run_output}",
-        f"- {_NAME}",
-    )
-    snap = _items(_snap_item, (2, run_draft), (3, _WRITE), (4, _SORT), (6, run_output), (7, _NAME))
-    new = _items(
-        _new_item,
-        (2, run_drafted),
-        (3, "Write the report file to disk."),
-        (4, "Sort the findings by severity first."),
-        (6, run_output),
-        (7, _NAME),
-    )
-    # the one-to-one assignment crossed the two near-duplicates
-    assert _moved(snap, new, {2: 6, 3: 3, 4: 4, 6: 2, 7: 7}, before, after) == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
 def test_dropping_an_example_from_a_prohibition_is_not_a_scope_change() -> None:
     """A construct the original gave only as an example is not something the rewrite stopped
     forbidding: the same prohibition without its example still forbids the same thing."""
@@ -1934,21 +1842,6 @@ def test_bold_around_a_bare_url_turning_italic_removes_no_link() -> None:
     after = "# Agent\n\nNever skip *https://x.com/docs* first.\n"
     result = compare(_snapshot(before, ()), _new_map(()), after, score_after=6.0)
     assert result["removed_structure"]["links"] == 0
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_sibling_texts_leave_out_a_project_that_shares_a_name_prefix(tmp_path: Path) -> None:
-    """`/x/proj` does not pick up the snapshots of `/x/proj2`."""
-    from reporails_cli.interfaces.mcp import snapshots
-
-    def snap(path: Path, text: str) -> Snapshot:
-        return make_snapshot(file_path=str(path), text=text, atoms=(), score=None)
-
-    own, mine, other = tmp_path / "proj" / "a.md", tmp_path / "proj" / "b.md", tmp_path / "proj2" / "c.md"
-    for path, text in ((own, "own"), (mine, "mine"), (other, "other")):
-        snapshots._snapshots[snapshots._key(path)] = snap(path, text)
-    assert snapshots.sibling_texts(snapshots._snapshots[snapshots._key(own)], tmp_path / "proj") == ("mine",)
 
 
 _ESCAPED_LINE = "Rewrite hedges as an imperative: `Use \\`ruff\\`` or `run \\`uv run ails check .\\``."

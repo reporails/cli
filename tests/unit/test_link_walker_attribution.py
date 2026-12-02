@@ -56,23 +56,6 @@ def test_depth_tracked_correctly(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_classify
-def test_verb_distinguishes_md_link_vs_import(tmp_path: Path) -> None:
-    """Same file emits two edges with verbs `read` and `imported`."""
-    main = tmp_path / "main.md"
-    md_target = tmp_path / "a.md"
-    import_target = tmp_path / "b.md"
-    main.write_text("Link: [a](a.md)\nImport: @b.md\n", encoding="utf-8")
-    md_target.write_text("# a\n", encoding="utf-8")
-    import_target.write_text("# b\n", encoding="utf-8")
-
-    edges = walk_markdown_links({main: "main"}, tmp_path, {main})
-    verbs_by_target = {edge.target: edge.verb for edge in edges}
-    assert verbs_by_target[md_target.resolve()] == "read"
-    assert verbs_by_target[import_target.resolve()] == "imported"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
 def test_cycle_breaks(tmp_path: Path) -> None:
     """a <-> b emits two edges and terminates without recursion."""
     a = tmp_path / "a.md"

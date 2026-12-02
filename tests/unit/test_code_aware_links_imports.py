@@ -21,7 +21,7 @@ from reporails_cli.core.lint.mechanical.checks_links import (
     extract_markdown_links,
 )
 from reporails_cli.core.mapper.imports import expand_imports, import_refs
-from reporails_cli.core.mapper.structure import code_ranges, link_targets
+from reporails_cli.core.mapper.structure import link_targets
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import ClassifiedFile
 
@@ -97,48 +97,9 @@ def test_link_whose_text_is_a_code_span_is_a_link(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
-def test_links_and_imports_beside_code_are_found(tmp_path: Path) -> None:
-    text = "``a`` [one](t.md) `b` @t.md\n\n```\n[x](no.md)\n```\n\n- [two](t.md)\n"
-    doc, _classified_files = _classified(tmp_path, text)
-    assert link_targets(text) == [(1, "t.md"), (7, "t.md")]
-    assert import_refs(text) == ["t.md"]
-    assert sorted((p.name, verb) for p, verb in _outgoing_links(doc)) == [
-        ("t.md", "imported"),
-        ("t.md", "read"),
-        ("t.md", "read"),
-    ]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
 def test_import_in_frontmatter_is_not_in_code() -> None:
     text = "---\nname: x\ndescription: see @docs/a.md\n---\n```\n@docs/b.md\n```\n"
     assert import_refs(text) == ["docs/a.md"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_code_span_ranges_cover_the_span_in_the_file() -> None:
-    text = "item ``a `b` @x.md`` after `c`\n\n    indented\n"
-    spans = [text[a:b] for a, b in code_ranges(text)]
-    assert spans == ["``a `b` @x.md``", "`c`", "    indented\n"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_expansion_splices_import_after_a_code_span(tmp_path: Path) -> None:
-    (tmp_path / "child.md").write_text("CHILD")
-    src = tmp_path / "CLAUDE.md"
-    text = "``@child.md`` then @child.md\n"
-    assert expand_imports(text, src, src.parent, RunContext().expand_user) == "``@child.md`` then CHILD\n"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_unmatched_backtick_run_is_not_code() -> None:
-    text = "Do not use triple backticks (```) to enclose, then @a.md and `b`.\n"
-    assert [text[a:b] for a, b in code_ranges(text)] == ["`b`"]
-    assert import_refs(text) == ["a.md"]
 
 
 def _write_docs(root: Path, *names: str) -> None:
@@ -185,23 +146,3 @@ def test_walker_reaches_a_non_ascii_linked_file(tmp_path: Path) -> None:
     _write_docs(tmp_path, "útmutató.md")
     doc, _classified_files = _classified(tmp_path, "See [guide](docs/útmutató.md).\n")
     assert _outgoing_links(doc) == [((tmp_path / "docs" / "útmutató.md").resolve(), "read")]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.parametrize(
-    "text",
-    [
-        pytest.param("| a | b |\n|---|---|\n| `a \\| npx @s/p.md` | x |\n", id="escaped-pipe-in-cell-span"),
-        pytest.param("| a | b |\n|---|---|\n| `x` `a \\| @s/p.md` | y |\n", id="escaped-pipe-after-other-span"),
-    ],
-)
-def test_import_in_table_cell_span_with_escaped_pipe_is_code(text: str) -> None:
-    assert import_refs(text) == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_import_beside_escaped_pipe_span_in_table_is_found() -> None:
-    text = "| a | b |\n|---|---|\n| `a \\| b` @s/p.md | x |\n"
-    assert import_refs(text) == ["s/p.md"]

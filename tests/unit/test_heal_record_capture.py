@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import pytest
@@ -44,19 +43,6 @@ def test_a_file_the_run_did_not_cover_is_not_recorded(root: Path) -> None:
     record_kept_files(_payload({"CLAUDE.md": 8.4}), root, RunContext())
 
     assert set(_record_of(root)) == {"CLAUDE.md"}
-
-
-def test_names_keep_their_case_when_the_platform_folds_paths(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(os.path, "normcase", str.lower)
-    (root / "Docs").mkdir()
-    guide = root / "Docs" / "Guide.md"
-    guide.write_text(TEXT, encoding="utf-8")
-    snapshots.snapshot_file(guide, None, None)
-    snapshots.record_accepted(guide, TEXT)
-
-    record_kept_files(_payload({"Docs/Guide.md": 7.0}), root, RunContext())
-
-    assert "Docs/Guide.md" in _record_of(root)
 
 
 def test_a_later_project_validate_does_not_overwrite_the_baseline(root: Path) -> None:

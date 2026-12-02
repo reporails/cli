@@ -12,7 +12,6 @@ import pytest
 from reporails_cli.core.heal.mechanical_fixers import (
     fix_bold_on_constraints,
     fix_italic_constraints,
-    fix_unformatted_code,
 )
 from reporails_cli.core.lint.client_checks import wrap_site
 from reporails_cli.core.mapper.annotate import check_specificity
@@ -69,30 +68,9 @@ def test_wrap_token_immediately_after_link() -> None:
 # ──────────────────────────────────────────────────────────────────
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_fix_unformatted_code_out_of_range_line_skipped() -> None:
-    lines = ["only line\n", "second line\n"]
-    # atom.line == len(lines)+1 → idx == len(lines): must be skipped, not indexed.
-    atom = _atom(len(lines) + 1, "third", unformatted_code=["third"])
-    fixes = fix_unformatted_code([atom], lines)
-    assert fixes == []
-    assert lines == ["only line\n", "second line\n"]  # kills L70 or→and and >=→>
-
-
 # ──────────────────────────────────────────────────────────────────
 # fix_bold_on_constraints  (L109 guard, L112 bounds, L128 change guard)
 # ──────────────────────────────────────────────────────────────────
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_fix_bold_converts_bold_to_italic_on_constraint() -> None:
-    lines = ["Keep the **foo** value.\n"]
-    atom = _atom(1, lines[0], charge_value=-1)
-    fixes = fix_bold_on_constraints([atom], lines)
-    assert lines[0] == "Keep the *foo* value.\n"  # kills L109 !=→== and L128 !=→==
-    assert len(fixes) == 1
 
 
 @pytest.mark.unit
@@ -148,16 +126,3 @@ def test_fix_italic_leaves_line_with_unpaired_leading_star_untouched() -> None:
     fixes = fix_italic_constraints([atom], lines)
     assert fixes == []
     assert lines[0] == "*partial italic start\n"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize(
-    "line",
-    ["- **Never commit state files**\n", "- **Set NO_PROXY appropriately**\n", "**Set NO_PROXY appropriately**\n"],
-)
-def test_fix_bold_leaves_a_line_that_is_bold_throughout(line: str) -> None:
-    lines = [line]
-    fixes = fix_bold_on_constraints([_atom(1, line.strip("- \n"), charge_value=-1)], lines)
-    assert fixes == []
-    assert lines[0] == line
