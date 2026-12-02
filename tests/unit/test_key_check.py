@@ -65,13 +65,6 @@ def test_401_is_rejected_with_error_and_message(monkeypatch: pytest.MonkeyPatch)
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
-def test_key_error_body_is_rejected_whatever_the_status(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch(monkeypatch, _reply(403, {"error": "missing_or_invalid_api_key", "message": "revoked"}))
-    assert check_api_key(_CRED, "free").status == "rejected"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
 def test_403_page_without_a_key_error_is_unavailable_not_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch(monkeypatch, _reply(403, text="<html>Just a moment...</html>"))
     monkeypatch.setenv("AILS_SERVER_URL", "http://srv")

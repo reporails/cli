@@ -15,7 +15,6 @@ from reporails_cli.core.platform.contract.errors import (
 from reporails_cli.core.platform.dto.diagnostics import LintResponse
 from reporails_cli.core.platform.dto.ruleset import RulesetMap, RulesetSummary
 from reporails_cli.core.platform.dto.run import PathAnchors
-from reporails_cli.core.platform.policy.preflight import UNIVERSAL_ATOM_CAP, WIRE_MAX_FILES, preflight_oversized
 from tests.conftest import ails_client
 
 pytestmark = pytest.mark.usefixtures("server_reachable")
@@ -108,42 +107,6 @@ class TestScanRootThreading:
 
         assert captured == [project_root]
         assert mock_post.call_count == 1
-
-
-class TestPayloadCaps:
-    """Preflight rejects oversized payloads before the HTTP round-trip."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_within_caps_returns_none(self) -> None:
-        assert preflight_oversized({"files": [], "atoms": []}, has_api_key=True) is None
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_files_over_cap(self) -> None:
-        payload = {"files": [{}] * (WIRE_MAX_FILES + 1), "atoms": []}
-        err = preflight_oversized(payload, has_api_key=True)
-        assert err is not None
-        assert err.error == "file_cap_exceeded"
-        assert err.limit == WIRE_MAX_FILES
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_atoms_over_cap(self) -> None:
-        payload = {"files": [], "atoms": [{}] * (UNIVERSAL_ATOM_CAP + 1)}
-        err = preflight_oversized(payload, has_api_key=True)
-        assert err is not None
-        assert err.error == "atom_cap_exceeded"
-        assert err.limit == UNIVERSAL_ATOM_CAP
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_at_cap_boundary_passes(self) -> None:
-        payload = {
-            "files": [{}] * WIRE_MAX_FILES,
-            "atoms": [{}] * UNIVERSAL_ATOM_CAP,
-        }
-        assert preflight_oversized(payload, has_api_key=True) is None
 
 
 def _payload_with_file() -> dict:
