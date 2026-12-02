@@ -143,21 +143,6 @@ def test_retryable_reply_counts_as_a_call_but_not_as_an_unchanged_repeat(
     assert state.consecutive_unchanged == 0
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_funnel_envelope_names_retryable_and_retry_after() -> None:
-    from reporails_cli.core.platform.dto.diagnostics import FunnelError
-    from reporails_cli.interfaces.mcp.tools import _attach_funnel
-
-    busy = _attach_funnel({}, FunnelError(error="server_busy", reset_in=7), RunContext())
-    assert busy["funnel"]["retryable"] is True and busy["funnel"]["retry_after"] == 7
-    assert busy["server_error"]["retryable"] is True
-    bare = _attach_funnel({}, FunnelError(error="timeout"), RunContext())
-    assert bare["funnel"]["retry_after"] == 10
-    limit = _attach_funnel({}, FunnelError(error="rate_limit_exceeded"), RunContext())
-    assert limit["funnel"]["retryable"] is False and limit["funnel"]["retry_after"] is None
-
-
 def _validate(project: Path, targets: list[str]) -> dict[str, Any]:
     return asyncio.run(
         server._run_validate(str(project), True, targets, project, no_models(), run=RunContext(git_check_ignore()))

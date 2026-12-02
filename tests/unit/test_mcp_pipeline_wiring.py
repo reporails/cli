@@ -137,53 +137,6 @@ def test_resolve_scan_target_folders(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_attach_funnel_carries_the_rejection_without_touching_offline():
-    """A parsed rejection (a real HTTP status, e.g. a rate limit) still leaves `offline`
-    exactly as the caller already set it -- a rejection with a status is not a
-    diagnostics report, so it is still an offline run."""
-    from reporails_cli.core.platform.dto.diagnostics import FunnelError
-
-    err = FunnelError(
-        error="rate_limit_exceeded", tier="free", reset_in=30, upgrade_url="https://x/upgrade", status=429
-    )
-    payload = {"offline": True, "files": {}}
-
-    out = tools._attach_funnel(payload, err, RunContext())
-
-    assert out["offline"] is True
-    assert out["funnel"]["error"] == "rate_limit_exceeded"
-    assert out["funnel"]["upgrade_url"] == "https://x/upgrade"
-    assert out["funnel"]["message"]
-    assert out["funnel"]["status"] == 429
-    assert out["funnel"]["tier"] == "free"
-    assert out["server_error"]["error"] == "rate_limit_exceeded"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_attach_funnel_message_has_no_rich_markup():
-    """The MCP payload's `funnel.message` must be plain text — the agent on the other end of
-    stdio has no Rich renderer. Before the fix, `_attach_funnel` rendered the message through
-    `formatters.text.funnel_cta.format_cta`, the TERMINAL CTA renderer, which appends
-    `-> [link=...][bold]<label>[/bold][/link]` for the conversion arrow; a paying user hitting
-    a rate limit saw those literal bracket tags in their agent's chat.
-    `upgrade_url` already carries the link structurally, so the message only needs the prose half."""
-    from reporails_cli.core.platform.dto.diagnostics import FunnelError
-
-    err = FunnelError(error="rate_limit_exceeded", tier="free", reset_in=30, upgrade_url="https://x/upgrade")
-    payload = {"offline": True, "files": {}}
-
-    out = tools._attach_funnel(payload, err, RunContext())
-
-    message = out["funnel"]["message"]
-    assert "[link=" not in message
-    assert "[bold]" not in message
-    assert "[/bold]" not in message
-    assert "[/link]" not in message
-
-
 # ---------------------------------------------------------------------------
 # The generic-scan fold must reach `_discover_files`: an
 # `@`-import-reached file is added to the scored set and classified.

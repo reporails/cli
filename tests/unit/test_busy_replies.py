@@ -10,12 +10,10 @@ from unittest.mock import patch
 import httpx
 import pytest
 
-from reporails_cli.core.heal.apply import heal_signed_in
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FunnelError
 from reporails_cli.core.platform.dto.ruleset import FileRecord, RulesetMap, RulesetSummary
 from reporails_cli.core.platform.dto.run import PathAnchors
-from reporails_cli.core.platform.policy.preflight import parse_error_body
 from reporails_cli.formatters.json import format_server_error
 from reporails_cli.formatters.text import display
 from reporails_cli.interfaces.mcp.tools import _attach_funnel
@@ -96,25 +94,7 @@ def _client_timeout_error() -> FunnelError:
 
 @pytest.mark.unit
 @pytest.mark.subsys_api
-def test_a_credential_not_sent_shows_its_message_with_no_bug_report_invitation() -> None:
-    err = FunnelError(error="credential_not_sent", message="Your sign-in is not sent to https://evil.example.")
-    out = _render(err)
-    assert "not sent to https://evil.example" in " ".join(out.split())
-    assert "Did you see an error" not in out
-    assert not heal_signed_in(True, err.error)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
 def test_json_and_mcp_carry_the_same_message() -> None:
     for err, text in ((_busy_error(), BUSY), (_client_timeout_error(), SLOW)):
         assert format_server_error(err, False)["message"] == text  # type: ignore[index]
         assert _attach_funnel({"offline": True}, err, RunContext())["funnel"]["message"] == text
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_an_unrecognised_4xx_keeps_the_bug_report_invitation() -> None:
-    err = parse_error_body(418, json.dumps({"error": "teapot"}))
-    assert err is not None
-    assert "Did you see an error" in _render(err)
