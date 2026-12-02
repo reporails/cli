@@ -1,0 +1,16 @@
+{
+ "module": "core/mapper/granularity.py",
+ "deleted": [
+  "tests/unit/test_granularity_audit.py::test_all_multislot_atoms_trigger_zero_embed_calls",
+  "tests/unit/test_granularity_audit.py::test_coherent_multiclause_atom_not_flagged",
+  "tests/unit/test_granularity_audit.py::test_count_and_clause_dedup_across_atoms",
+  "tests/unit/test_granularity_audit.py::test_flags_topically_split_atom",
+  "tests/unit/test_granularity_audit.py::test_heading_atom_is_skipped",
+  "tests/unit/test_granularity_audit.py::test_multislot_stage_atom_is_skipped",
+  "tests/unit/test_granularity_audit.py::test_single_clause_atom_is_skipped",
+  "tests/unit/test_granularity_audit.py::test_wholly_quoted_atom_is_skipped",
+  "tests/unit/test_granularity_mut.py::test_empty_plain_text_falls_back_to_raw_text"
+ ],
+ "kept": [],
+ "killed_before": []
+}
