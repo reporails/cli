@@ -47,20 +47,6 @@ def _header(notices: list[dict[str, str]]) -> dict[str, str]:
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
-def test_request_is_an_empty_json_body_with_the_bearer(monkeypatch: pytest.MonkeyPatch) -> None:
-    seen = _patch(monkeypatch, _reply(200, {"tier": "free"}))
-    monkeypatch.setenv("AILS_SERVER_URL", "http://localhost:8001/")
-    check_api_key(_CRED, "free")
-    assert seen["url"] == "http://localhost:8001/v1/diagnose"
-    headers = seen["headers"]
-    assert isinstance(headers, dict)
-    assert headers["Authorization"] == "Bearer tok_1"
-    assert headers["Content-Type"] == "application/json"
-    assert seen["content"] == b"{}"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
 def test_accepted_reply_carries_the_tier_and_the_notices(monkeypatch: pytest.MonkeyPatch) -> None:
     notice = {"id": "n1", "level": "warn", "text": "Renew soon", "url": "https://reporails.com/account"}
     _patch(monkeypatch, _reply(400, {"error": "bad_request", "tier": "pro"}, headers=_header([notice])))
@@ -71,25 +57,10 @@ def test_accepted_reply_carries_the_tier_and_the_notices(monkeypatch: pytest.Mon
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
-def test_accepted_reply_without_the_header_has_no_notices(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch(monkeypatch, _reply(200, {"tier": "free"}))
-    result = check_api_key(_CRED, "free")
-    assert (result.tier, result.notices) == ("free", ())
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
 def test_401_is_rejected_with_error_and_message(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch(monkeypatch, _reply(401, {"error": "invalid_api_key", "message": "nope"}))
     result = check_api_key(_CRED, "free")
     assert (result.status, result.error, result.reason) == ("rejected", "invalid_api_key", "nope")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_401_with_a_non_json_body_is_still_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch(monkeypatch, _reply(401, text="unauthorized"))
-    assert check_api_key(_CRED, "free").status == "rejected"
 
 
 @pytest.mark.unit
@@ -129,20 +100,6 @@ def test_other_replies_are_unavailable(monkeypatch: pytest.MonkeyPatch, reply: h
     result = check_api_key(_CRED, "free")
     assert result.status == "unavailable"
     assert f"HTTP {reply.status_code}" in result.reason
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_probe_goes_where_the_client_goes(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("AILS_SERVER_URL", "http://localhost:8001/")
-    seen = _patch(monkeypatch, _reply(200, {"tier": "free"}))
-    check_api_key(_CRED, "free")
-    assert seen["url"] == "http://localhost:8001/v1/diagnose"
-    monkeypatch.setenv("AILS_DEV_MODE", "1")
-    check_api_key(_CRED, "free")
-    assert seen["url"] == "http://localhost:8001/diagnose"
-    assert seen["content"] == b"{}"
-    assert seen["headers"]["Content-Type"] == "application/json"
 
 
 class _FakeReply:

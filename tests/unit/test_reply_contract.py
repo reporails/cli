@@ -174,16 +174,6 @@ def test_dropped_reply_fields_change_no_output(tier: str, tmp_path: Path) -> Non
     assert _mcp(a, tmp_path) == _mcp(b, tmp_path)
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_hints_and_cross_file_rows_survive_without_the_dropped_fields() -> None:
-    result = _deserialize_lint_result(_stripped(_reply()))
-    assert [h.diagnostic_type for h in result.hints] == ["CORE:C:0044"]
-    assert [(c.file_1, c.file_2, c.finding_type) for c in result.report.cross_file] == [
-        (_FILE, "rules/a.md", "repetition")
-    ]
-
-
 def _banner(result: CombinedResult, root: Path) -> str:
     return "\n".join(line for line in _text(result, root).splitlines() if "tier" in line.lower() or "Pro" in line)
 

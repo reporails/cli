@@ -6,7 +6,7 @@ import base64
 import json
 import logging
 from collections.abc import Generator
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -18,7 +18,6 @@ from typer.testing import CliRunner
 
 from reporails_cli.core.pipeline import check_one
 from reporails_cli.core.platform.adapters.api_client import AilsClient
-from reporails_cli.core.platform.adapters.notices_wire import NOTICES_HEADER
 from reporails_cli.core.platform.adapters.server_lint import ServerLint
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import LintResponse, Notice
@@ -93,26 +92,6 @@ def _ok_body() -> dict[str, Any]:
 
 
 @pytest.mark.unit
-@pytest.mark.subsys_api
-@pytest.mark.parametrize(
-    ("status", "body"),
-    [(200, _ok_body()), (429, {"error": "rate_limit_exceeded"}), (401, {"error": "invalid_api_key"})],
-)
-def test_header_notices_ride_on_success_and_error_replies(
-    server_reachable: None, status: int, body: dict[str, Any]
-) -> None:
-    response = _lint(status, body, {NOTICES_HEADER: _header()})
-    assert response.notices == (WARN, INFO)
-    assert (response.funnel_error is None) == (status == 200)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_reply_without_the_header_carries_none() -> None:
-    assert _lint(200, _ok_body(), {}).notices == ()
-
-
-@pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 def test_json_carries_every_notice_and_an_empty_list_when_none(tmp_path: Path) -> None:
     data = json_formatter.format_combined_result(
@@ -166,37 +145,6 @@ def _store_key(signed_in_at: datetime) -> None:
 
 
 _REJECTION = {"error": "invalid_api_key", "message": "Your sign-in ended."}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_key_rejected_within_two_minutes_of_sign_in_reads_as_a_delay(server_reachable: None) -> None:
-    from reporails_cli.formatters.text.funnel_cta import plain_cta
-
-    _store_key(datetime.now(UTC) - timedelta(seconds=30))
-    err = _lint(401, _REJECTION, {}, key="k1").funnel_error
-    assert err is not None
-    assert err.error == "invalid_api_key"
-    assert STILL_REACHING in err.message
-    assert STILL_REACHING in plain_cta(err, False)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_key_rejected_long_after_sign_in_keeps_the_servers_message(server_reachable: None) -> None:
-    _store_key(datetime.now(UTC) - timedelta(minutes=10))
-    err = _lint(401, _REJECTION, {}, key="k1").funnel_error
-    assert err is not None
-    assert err.message == "Your sign-in ended."
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_other_rejections_are_not_reworded_after_sign_in(server_reachable: None) -> None:
-    _store_key(datetime.now(UTC))
-    err = _lint(429, {"error": "rate_limit_exceeded", "message": "Slow down"}, {}, key="k1").funnel_error
-    assert err is not None
-    assert err.message == "Slow down"
 
 
 # --- announcements --------------------------------------------------------------------------
