@@ -13,8 +13,10 @@ CI_ENV_VARS = ("CI", "GITHUB_ACTIONS", "GITLAB_CI", "JENKINS_URL", "CIRCLECI")  
 
 # Tests never download the model set, and never reach a hosted service: a closed local port
 # fails fast, and a check asks the server nothing: it runs its offline path. A test of the server
-# client or of the server's replies takes `server_reachable` to ask it.
+# client or of the server's replies takes `server_reachable` to ask it. A mapper daemon a test starts
+# exits after a minute idle, so a killed test run leaves none holding its model memory for half an hour.
 SUITE_DEFAULTS = {
+    "AILS_DAEMON_IDLE_S": "60",
     "AILS_OFFLINE": "1",
     "AILS_MODEL_OFFLINE": "1",
     "AILS_SERVER_URL": "http://127.0.0.1:9",
