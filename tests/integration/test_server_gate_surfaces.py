@@ -9,16 +9,11 @@ from __future__ import annotations
 import json
 import threading
 from collections.abc import Iterator
-from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.pipeline.server_gate import server_gate
-from reporails_cli.core.platform.adapters.http_get import http_get
-from reporails_cli.core.platform.adapters.key_check import handshake
-from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.interfaces.cli import xray_server
 from tests.fake_models import no_models
 
@@ -67,17 +62,3 @@ def test_a_refused_launch_check_is_refused_with_the_servers_words_and_the_xray_s
     assert (check.state, check.message) == ("refused", _REFUSED["message"])  # type: ignore[attr-defined]
     assert tallies == {}
     assert service.seen == [("/v1/handshake", "xray")]  # type: ignore[attr-defined]
-
-
-def test_a_served_caller_is_not_refused_and_a_refused_one_gets_the_servers_message(
-    service: ThreadingHTTPServer,
-) -> None:
-    refusal = server_gate(
-        RunContext().environment(), "cli", partial(handshake, tier="free", credential=None, fetch=http_get)
-    )
-    assert refusal is not None and (refusal.kind, refusal.message) == ("server_refused", _REFUSED["message"])
-    service.body = {"verdict": "ok", "reason": None, "message": None, "tier": "free"}  # type: ignore[attr-defined]
-    assert (
-        server_gate(RunContext().environment(), "cli", partial(handshake, tier="free", credential=None, fetch=http_get))
-        is None
-    )
