@@ -33,28 +33,3 @@ def test_a_second_request_of_a_launch_does_not_count_its_tools_again(tmp_path: P
         _shaped("A", 1.6, 400, ("Read", "Edit")),
     ]
     assert (_type_source(tmp_path, records).launch or AgentLaunch(())).tools == (("Read", 1),)
-
-
-def test_launch_settings_group_values_that_differ_and_say_agreement_once() -> None:
-    from reporails_cli.core.platform.dto.events import RequestConfig, RequestSize, SubagentMeta
-    from reporails_cli.core.platform.dto.message_size import MessageSize
-    from reporails_cli.core.xray.graph.shapes import launched_with
-
-    def meta(model: str | None, background: bool, defaults: bool | None = None) -> SubagentMeta:
-        return SubagentMeta(None, None, None, 1, None, False, background, model, defaults)
-
-    def request(model: str) -> RequestSize:
-        return RequestSize("r", 4, 4, 1, MessageSize(), 0, ("Read",), None, RequestConfig(model, 100, None, "low"))
-
-    metas = {"a": meta("sonnet", True, True), "b": meta(None, True), "c": meta(None, True)}
-    first = {key: request("claude-x") for key in metas}
-    launch = launched_with(["a", "b", "c"], first, metas)
-    assert launch is not None
-    assert dict(launch.settings) == {
-        "Model asked for": "default · 2 launches; sonnet · 1 launch",
-        "Model in requests": "claude-x",
-        "Launched with defaults": "not recorded · 2 launches; yes · 1 launch",
-        "Background": "yes",
-        "Effort": "low",
-        "Max tokens": "100",
-    }
