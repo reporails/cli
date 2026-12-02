@@ -1,0 +1,29 @@
+{
+ "module": "formatters/triage.py",
+ "deleted": [
+  "tests/unit/test_triage.py::TestDisplaySeverity::test_conditional_keeps_its_own_severity",
+  "tests/unit/test_triage.py::TestDisplaySeverity::test_cosmetic_and_ungraded_warning_is_info",
+  "tests/unit/test_triage.py::TestDisplaySeverity::test_error_keeps_error_for_every_grade",
+  "tests/unit/test_triage.py::TestDisplaySeverity::test_gate_mover_is_re_keyed_up_to_warning",
+  "tests/unit/test_triage.py::TestIsTriaged::test_needs_a_triage_token_and_a_graded_finding",
+  "tests/unit/test_triage.py::TestRegimeClassification::test_adopts_known_tier_tokens",
+  "tests/unit/test_triage.py::TestRegimeClassification::test_missing_or_unknown_token_returns_none",
+  "tests/unit/test_triage.py::TestRegimeClassification::test_neutral_token_is_not_confident",
+  "tests/unit/test_triage.py::TestResolveLeverage::test_finding_without_a_grade_has_none[CORE:C:0042]",
+  "tests/unit/test_triage.py::TestResolveLeverage::test_finding_without_a_grade_has_none[CORE:S:0010]",
+  "tests/unit/test_triage.py::TestResolveLeverage::test_finding_without_a_grade_has_none[bold]",
+  "tests/unit/test_triage.py::TestResolveLeverage::test_finding_without_a_grade_has_none[format]",
+  "tests/unit/test_triage.py::TestResolveLeverage::test_reads_each_grade_the_reply_carries[conditional]",
+  "tests/unit/test_triage.py::TestResolveLeverage::test_reads_each_grade_the_reply_carries[cosmetic]",
+  "tests/unit/test_triage.py::TestResolveLeverage::test_reads_each_grade_the_reply_carries[gate_mover]",
+  "tests/unit/test_triage.py::TestResolveLeverage::test_unrecognized_grade_is_none",
+  "tests/unit/test_triage.py::TestSplitConventions::test_conventions_are_set_apart_from_the_listed_findings",
+  "tests/unit/test_triage.py::TestSplitConventions::test_verbose_output_folds_none",
+  "tests/unit/test_triage.py::TestTriageBucketing::test_errors_and_graded_gate_movers_and_conditionals_shown",
+  "tests/unit/test_triage.py::TestTriageBucketing::test_grade_in_the_reply_drives_collapse",
+  "tests/unit/test_triage.py::TestTriageBucketing::test_ungraded_finding_collapses_unless_it_is_an_error",
+  "tests/unit/test_triage.py::TestTriageBucketing::test_verbose_shows_everything"
+ ],
+ "kept": [],
+ "killed_before": []
+}
