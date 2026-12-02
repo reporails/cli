@@ -289,24 +289,6 @@ def _meta(**fields: object) -> JsonObject:
     return {"agentType": "general-purpose", **fields}  # type: ignore[dict-item]
 
 
-@pytest.mark.parametrize(
-    ("field", "value"),
-    [
-        ("description", 3),
-        ("parentAgentId", 3),
-        ("toolUseId", 3),
-        ("requestShape", 3),
-        ("spawnDepth", "2"),
-        ("spawnDepth", True),
-        ("stoppedByUser", "yes"),
-    ],
-)
-def test_a_meta_field_of_the_wrong_type_is_refused_naming_it(field: str, value: object) -> None:
-    first = {"type": "user", "sessionId": "s", "timestamp": "2026-10-31T10:00:00.000Z", "message": {"content": "hi"}}
-    with pytest.raises(PayloadRefused, match=field):
-        ClaudeTranscriptAdapter().resolve_subagent("a1", _meta(**{field: value}), first)
-
-
 def test_a_meta_file_without_the_optional_fields_reads_as_a_foreground_launch_of_nothing_known() -> None:
     first = {"type": "user", "sessionId": "s", "timestamp": "2026-10-31T10:00:00.000Z", "message": {"content": "hello"}}
     record = ClaudeTranscriptAdapter().resolve_subagent("a1", _meta(), first)
@@ -346,23 +328,6 @@ def test_the_adapter_says_which_assistant_row_holds_a_call() -> None:
     assert adapter.holds_call(row, "toolu_1") and not adapter.holds_call(row, "toolu_2")
     assert not adapter.holds_call({**row, "type": "user"}, "toolu_1")
     assert not adapter.holds_call(_assistant_row(content="plain"), "toolu_1")
-
-
-@pytest.mark.parametrize(
-    "bad",
-    [
-        {"output_tokens": "many"},
-        {"output_tokens": 1.5},
-        {"cache_creation": {"ephemeral_5m_input_tokens": "x"}},
-        {"cache_creation": [1]},
-    ],
-)
-def test_a_present_count_that_is_not_a_whole_number_refuses_the_row(bad: JsonObject) -> None:
-    row = _assistant_row()
-    usage = as_object(as_object(row["message"])["usage"])
-    as_object(row["message"])["usage"] = {**usage, **bad}
-    with pytest.raises(PayloadRefused):
-        ClaudeTranscriptAdapter().resolve_row(row, None)
 
 
 def _shaped_subagent(tmp_path: Path, rows: list[dict[str, object]]) -> Path:

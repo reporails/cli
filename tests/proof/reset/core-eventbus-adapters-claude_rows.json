@@ -1,0 +1,76 @@
+{
+ "module": "core/eventbus/adapters/claude_rows.py",
+ "deleted": [
+  "tests/unit/eventbus/test_transcript.py::test_a_meta_field_of_the_wrong_type_is_refused_naming_it[description-3]",
+  "tests/unit/eventbus/test_transcript.py::test_a_meta_field_of_the_wrong_type_is_refused_naming_it[parentAgentId-3]",
+  "tests/unit/eventbus/test_transcript.py::test_a_meta_field_of_the_wrong_type_is_refused_naming_it[requestShape-3]",
+  "tests/unit/eventbus/test_transcript.py::test_a_meta_field_of_the_wrong_type_is_refused_naming_it[spawnDepth-2]",
+  "tests/unit/eventbus/test_transcript.py::test_a_meta_field_of_the_wrong_type_is_refused_naming_it[spawnDepth-True]",
+  "tests/unit/eventbus/test_transcript.py::test_a_meta_field_of_the_wrong_type_is_refused_naming_it[stoppedByUser-yes]",
+  "tests/unit/eventbus/test_transcript.py::test_a_meta_field_of_the_wrong_type_is_refused_naming_it[toolUseId-3]",
+  "tests/unit/eventbus/test_transcript.py::test_a_present_count_that_is_not_a_whole_number_refuses_the_row[bad0]",
+  "tests/unit/eventbus/test_transcript.py::test_a_present_count_that_is_not_a_whole_number_refuses_the_row[bad1]",
+  "tests/unit/eventbus/test_transcript.py::test_a_present_count_that_is_not_a_whole_number_refuses_the_row[bad2]",
+  "tests/unit/eventbus/test_transcript.py::test_a_present_count_that_is_not_a_whole_number_refuses_the_row[bad3]"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/eventbus/test_transcript.py::test_a_subagent_whose_first_row_holds_no_text_keeps_its_run_record_with_an_unknown_brief",
+   "reason": "cover",
+   "u_prime": [
+    "core/eventbus/adapters/claude_launch.py:{\"col\": 34, \"line\": 21, \"operator\": \"swap\", \"replacement\": \"is not\"}",
+    "core/eventbus/adapters/claude_launch.py:{\"col\": 4, \"line\": 16, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 12,
+   "line": 85,
+   "operator": "swap",
+   "replacement": "=="
+  },
+  {
+   "col": 27,
+   "line": 22,
+   "operator": "swap",
+   "replacement": "!="
+  },
+  {
+   "col": 4,
+   "line": 22,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 35,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 69,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 85,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 7,
+   "line": 55,
+   "operator": "force-branch",
+   "replacement": "True"
+  },
+  {
+   "col": 7,
+   "line": 85,
+   "operator": "force-branch",
+   "replacement": "False"
+  }
+ ]
+}
