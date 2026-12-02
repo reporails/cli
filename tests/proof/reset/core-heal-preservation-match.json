@@ -1,0 +1,13 @@
+{
+ "module": "core/heal/preservation/match.py",
+ "deleted": [
+  "tests/unit/test_preservation.py::test_a_path_relative_to_the_file_itself_is_not_invented",
+  "tests/unit/test_preservation.py::test_a_prohibition_replaced_by_an_unrelated_directive_is_not_ok",
+  "tests/unit/test_preservation.py::test_kept_instructions_is_the_snapshot_count_minus_lost_not_flipped_or_moved",
+  "tests/unit/test_word_set_owners.py::test_every_affirmative_absolute_opens_a_positive_polarity[always]",
+  "tests/unit/test_word_set_owners.py::test_every_affirmative_absolute_opens_a_positive_polarity[exclusively]",
+  "tests/unit/test_word_set_owners.py::test_never_opens_a_negative_polarity"
+ ],
+ "kept": [],
+ "killed_before": []
+}

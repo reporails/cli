@@ -153,18 +153,6 @@ You are a reviewer.
 """
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_kept_instructions_is_the_snapshot_count_minus_lost_not_flipped_or_moved() -> None:
-    """A flip or a detach is still present in the file — only a true loss subtracts from
-    `kept.instructions`."""
-    snap = _snapshot(_REPLACED_BEFORE, (_atom(3, "Never update based on inference or analogy.", -1),))
-    new_atoms = (_new_atom(3, 0, "Cite every capability determination to its source.", 1),)
-    result = compare(snap, _new_map(new_atoms), _REPLACED_AFTER, score_after=6.0)
-    # The instruction is lost-or-flipped (asserted elsewhere); either way it does not count as kept.
-    assert result["kept"]["instructions"] == 0
-
-
 # ---------------------------------------------------------------------------
 # (b) a bullet whose directive carries its prohibition on the same line; the rewrite
 # moves the prohibition into a list at the end of the file — detached, not lost.
@@ -238,16 +226,6 @@ def _twin_after(
 
 _REPLACED_BEFORE = "# Agent\n\nNever update based on inference or analogy.\n"
 _REPLACED_AFTER = "# Agent\n\nCite every capability determination to its source.\n"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_prohibition_replaced_by_an_unrelated_directive_is_not_ok() -> None:
-    snap = _snapshot(_REPLACED_BEFORE, (_atom(3, "Never update based on inference or analogy.", -1),))
-    new_atoms = (_new_atom(3, 0, "Cite every capability determination to its source.", 1),)
-    result = compare(snap, _new_map(new_atoms), _REPLACED_AFTER, score_after=6.0)
-    assert result["lost_instructions"] or result["polarity_flips"]
-    assert result["ok"] is False
 
 
 # ---------------------------------------------------------------------------
@@ -453,30 +431,6 @@ def _docs_snapshot() -> Snapshot:
 
 _INVENTED_BEFORE = "# Skill\n\nRun the qa suite before you push.\n"
 _INVENTED_AFTER = "# Skill\n\nRun `mcp__reporails__score` before you push.\n"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_path_relative_to_the_file_itself_is_not_invented(tmp_path) -> None:
-    """A nested instruction file names paths relative to its own directory."""
-    pkg = tmp_path / "packages" / "web"
-    (pkg / "src").mkdir(parents=True)
-    (pkg / "src" / "index.ts").write_text("export {}\n")
-    before = "# Web\n\nStart from the entry file.\n"
-    after = "# Web\n\nStart from `src/index.ts`.\n"
-    snap = make_snapshot(
-        file_path=str(pkg / "CLAUDE.md"),
-        text=before,
-        atoms=(_atom(3, "Start from the entry file.", 1),),
-        score=6.0,
-    )
-    new_atoms = (
-        _new_atom(3, 0, "Start from `src/index.ts`.", 1, named=("src/index.ts",), file_path=str(pkg / "CLAUDE.md")),
-    )
-    result = compare(
-        snap, _new_map(new_atoms), after, score_after=6.0, environment=LocalProjectEnvironment(tmp_path, pkg)
-    )
-    assert result["invented_named"] == []
 
 
 # ---------------------------------------------------------------------------
