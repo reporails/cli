@@ -10,21 +10,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
-from reporails_cli.core.discovery.exclusions import load_run_exclusions, no_exclusions
 from reporails_cli.core.lint.rule_runner import (
-    _collect_mechanical_findings,
     _extend_with_generic,
-    run_m_probes,
 )
-from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import (
     Category,
     Check,
-    Execution,
     FileMatch,
     Rule,
     RuleType,
@@ -76,71 +70,6 @@ def test_extend_appends_generic_when_scanning() -> None:
 
 
 # --- _collect_mechanical_findings (L52, L70) --------------------------------
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_mechanical_check_runs_in_a_local_rule_of_any_type(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A mechanical check is run whether its rule is deterministic or mechanical, unless the rule runs on the server.
-
-    A three-line main file is checked by three rules that each hold the same
-    one-line limit: the two locally-run rules report it, the server-run rule does not.
-    """
-    main = tmp_path / "CLAUDE.md"
-    main.write_text("one\ntwo\nthree\n", encoding="utf-8")
-    rules = {
-        rule_id: _rule(
-            id=rule_id,
-            type=rule_type,
-            execution=execution,
-            match=FileMatch(type="main"),
-            checks=[
-                Check(
-                    id=f"{rule_id.replace(':', '.')}.one_line", type="mechanical", check="line_count", args={"max": 1}
-                )
-            ],
-        )
-        for rule_id, rule_type, execution in (
-            ("CORE:X:0001", RuleType.DETERMINISTIC, Execution.LOCAL),
-            ("CORE:X:0002", RuleType.MECHANICAL, Execution.LOCAL),
-            ("CORE:X:0003", RuleType.MECHANICAL, Execution.SERVER),
-        )
-    }
-    monkeypatch.setattr(f"{_RR}.load_rules", lambda _run, **k: rules)
-
-    findings = run_m_probes(
-        RunContext(),
-        tmp_path,
-        [main],
-        agent="claude",
-        exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
-    )
-
-    assert sorted((f.rule, f.file) for f in findings) == [("CORE:X:0001", "CLAUDE.md"), ("CORE:X:0002", "CLAUDE.md")]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_collect_mechanical_preserves_check_id(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A violation's check_id is carried onto the LocalFinding.
-
-    Kills: L70 `check_id=v.check_id or "" -> and` (which would blank a real id).
-    """
-    viol = SimpleNamespace(
-        location="a.md:5",
-        severity=SimpleNamespace(value="high"),
-        rule_id="R",
-        message="m",
-        fix=None,
-        check_id="CHK1",
-    )
-    monkeypatch.setattr(f"{_RR}.run_mechanical_checks", lambda *a, **k: [viol])
-
-    findings = _collect_mechanical_findings(RunContext(), {}, tmp_path, [], exclusions=no_exclusions(tmp_path))
-    assert len(findings) == 1
-    assert findings[0].check_id == "CHK1"
-    assert findings[0].file == "a.md"
-    assert findings[0].line == 5
 
 
 # --- _collect_deterministic_findings (L110) ---------------------------

@@ -1,0 +1,48 @@
+{
+ "module": "core/lint/rule_runner.py",
+ "deleted": [
+  "tests/unit/test_project_wide_checks_once.py::test_a_core_size_finding_still_covers_files_no_agent_rule_replaces",
+  "tests/unit/test_project_wide_checks_once.py::test_a_size_finding_an_agent_s_rule_replaces_is_reported_once",
+  "tests/unit/test_project_wide_checks_once.py::test_modular_file_count_judges_the_whole_project",
+  "tests/unit/test_project_wide_checks_once.py::test_not_a_git_repository_is_kept_on_a_targeted_single_agent_run",
+  "tests/unit/test_project_wide_checks_once.py::test_not_a_git_repository_is_reported_once_across_agents[False]",
+  "tests/unit/test_project_wide_checks_once.py::test_not_a_git_repository_is_reported_once_across_agents[True]",
+  "tests/unit/test_project_wide_checks_once.py::test_single_file_project_reports_modular_once",
+  "tests/unit/test_project_wide_checks_once.py::test_total_size_limit_sums_every_agents_files",
+  "tests/unit/test_rule_runner_mut.py::test_collect_mechanical_preserves_check_id",
+  "tests/unit/test_rule_runner_mut.py::test_mechanical_check_runs_in_a_local_rule_of_any_type"
+ ],
+ "kept": [],
+ "killed_before": [
+  {
+   "col": 11,
+   "line": 148,
+   "operator": "force-branch",
+   "replacement": "True"
+  },
+  {
+   "col": 11,
+   "line": 63,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 4,
+   "line": 255,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 50,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 8,
+   "line": 66,
+   "operator": "delete-call",
+   "replacement": "pass"
+  }
+ ]
+}
