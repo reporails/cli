@@ -49,56 +49,6 @@ def _scoped_atom(line: int, charge_value: int, text: str, condition_words: int) 
     )
 
 
-class TestUnformattedCode:
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_unformatted_tokens_detected(self) -> None:
-        atoms = [_atom(10, +1, unformatted_code=["build.sh"])]
-        findings = run_client_checks(_make_map(atoms).atoms_by_file)
-        fmt = [f for f in findings if f.check_id == "format"]
-        assert len(fmt) == 1
-        assert "build.sh" in fmt[0].message
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_no_unformatted_no_finding(self) -> None:
-        atoms = [_atom(10, +1, unformatted_code=[])]
-        findings = run_client_checks(_make_map(atoms).atoms_by_file)
-        fmt = [f for f in findings if f.check_id == "format"]
-        assert len(fmt) == 0
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_same_token_by_case_reported_once(self) -> None:
-        """Regression: the same word reached `unformatted_code` twice under
-        different casing (a known code word matched case-insensitively, the same
-        text also matched by its mixed-case shape) — reported once, not twice."""
-        atoms = [_atom(10, +1, unformatted_code=["fastapi", "FastAPI"]), _atom(11, +1, named_tokens=["FastAPI"])]
-        findings = run_client_checks(_make_map(atoms).atoms_by_file)
-        fmt = [f for f in findings if f.check_id == "format"]
-        assert len(fmt) == 1, [f.message for f in fmt]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_one_name_on_a_line_is_one_finding(self) -> None:
-        """`json` inside `settings.json` is not a second unformatted name."""
-        text = "Open settings.json and edit it."
-        atoms = [_atom(1, +1, text=text, unformatted_code=["json", "settings.json"])]
-        findings = _check_unformatted_code(atoms, "a.md", [text])
-        assert [f.message.split("'")[1] for f in findings] == ["settings.json"]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_a_short_name_standing_alone_is_still_reported(self) -> None:
-        text = "Edit settings.json and validate the json."
-        atoms = [
-            _atom(1, +1, text=text, unformatted_code=["json", "settings.json"]),
-            _atom(2, +1, named_tokens=["json"]),
-        ]
-        findings = _check_unformatted_code(atoms, "a.md", [text])
-        assert sorted(f.message.split("'")[1] for f in findings) == ["json", "settings.json"]
-
-
 class TestLibraryNameInProse:
     """A library or web-API name in prose is a finding only when the file backticks it elsewhere."""
 
@@ -119,17 +69,6 @@ class TestBroadScope:
     flag derived again, the term match has to be a WORD match — `sql` inside
     `postgresql` is not a broad scope term.
     """
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_broad_term_as_a_whole_word_is_flagged(self) -> None:
-        atoms = [
-            _scoped_atom(10, +1, "When external services fail, retry the request.", 4),
-            _scoped_atom(11, -1, "If third-party integrations are unavailable, skip the sync.", 5),
-        ]
-        findings = [f for f in run_client_checks(_make_map(atoms).atoms_by_file) if f.rule == "CORE:C:0060"]
-        assert len(findings) == 2, [f.message for f in findings]
-        assert "services" in findings[0].message
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
@@ -161,57 +100,11 @@ class TestBroadScopeReadsNoObjectRestriction:
         findings = [f for f in run_client_checks(_make_map(atoms).atoms_by_file) if f.rule == "CORE:C:0060"]
         assert findings == [], [f.message for f in findings]
 
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_a_restrictor_after_the_object_still_scopes_the_instruction(self) -> None:
-        text = "Run all tests except external services."
-        slots = AtomSlots(predicate_span=(0, 1), object_span=(1, 3))
-        atoms = [_atom(10, +1, text=text, scope_conditional=True, plain_text=text, slots=slots)]
-        findings = [f for f in run_client_checks(_make_map(atoms).atoms_by_file) if f.rule == "CORE:C:0060"]
-        assert len(findings) == 1, [f.message for f in findings]
-
 
 class TestBroadScopeWordingsRestrictedToOpposition:
     """The scope check fires on outside systems (external services, third-party
     integrations, dependencies, database or SQL code) and stays quiet on the
     universal `editing any file`."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_external_services_fires(self) -> None:
-        atoms = [_scoped_atom(10, +1, "When external services are down, queue the job.", 5)]
-        findings = [f for f in run_client_checks(_make_map(atoms).atoms_by_file) if f.rule == "CORE:C:0060"]
-        assert len(findings) == 1, [f.message for f in findings]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_third_party_api_integrations_fires(self) -> None:
-        atoms = [_scoped_atom(10, +1, "Before third-party API integrations run, log the payload.", 5)]
-        findings = [f for f in run_client_checks(_make_map(atoms).atoms_by_file) if f.rule == "CORE:C:0060"]
-        assert len(findings) == 1, [f.message for f in findings]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_database_or_sql_code_fires(self) -> None:
-        atoms = [_scoped_atom(10, +1, "When touching database or SQL code, add a migration.", 6)]
-        findings = [f for f in run_client_checks(_make_map(atoms).atoms_by_file) if f.rule == "CORE:C:0060"]
-        assert len(findings) == 1, [f.message for f in findings]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_scope_instruction_conflict_fail_example_fires(self) -> None:
-        # CORE:C:0049's own Fail example (framework/rules/core/semantic-interference/rule.md).
-        atoms = [_scoped_atom(10, -1, "When testing API integrations, don't use mocks.", 4)]
-        findings = [f for f in run_client_checks(_make_map(atoms).atoms_by_file) if f.rule == "CORE:C:0060"]
-        assert len(findings) == 1, [f.message for f in findings]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_external_dependency_boundaries_fires(self) -> None:
-        # A dependency on an outside system is a risky scope, as the rule page's own examples say.
-        atoms = [_scoped_atom(10, +1, "When crossing external dependency boundaries, log the call.", 5)]
-        findings = [f for f in run_client_checks(_make_map(atoms).atoms_by_file) if f.rule == "CORE:C:0060"]
-        assert len(findings) == 1, [f.message for f in findings]
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint

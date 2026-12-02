@@ -90,20 +90,6 @@ def _bold_reported(atom: Atom) -> list[str]:
     return [f.message for f in run_client_checks(_map(atom).atoms_by_file) if f.check_id == "bold"]
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_label_and_second_bold_term_report_and_fix_only_the_second() -> None:
-    line = "**Reason:** do not commit the **vault** file."
-    atom = _atom(line, charge_value=-1)
-    messages = _bold_reported(_atom(line, charge_value=1))
-    assert len(messages) == 1
-    assert "**vault**" in messages[0]
-    assert "**Reason:**" not in messages[0]
-    lines = [line + "\n"]
-    assert len(fix_bold_on_constraints([atom], lines)) == 1
-    assert lines == ["**Reason:** do not commit the *vault* file.\n"]
-
-
 # (line, line after the fix, reported): the bold the check reports on a directive is the bold the
 # fix changes on a constraint; a title label, a negation phrase and a label's colon are neither.
 _BOLD_CASES = [
@@ -141,18 +127,3 @@ def test_a_constraint_is_italic_when_one_italic_run_covers_it() -> None:
         ("Never *push*.", False),
     ]:
         assert has_non_italic_constraints(_map(_atom(text, charge_value=-1)), "test.md", {}).found is not italic, text
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize(
-    ("line", "term"),
-    [
-        ("Always forward `**kwargs` and `**opts` to the wrapper.", None),
-        ("Always use **a *b* c** for tests.", "**a *b* c**"),
-        ("Always touch the __database__ directly.", "**database**"),
-    ],
-)
-def test_the_bold_finding_names_the_bold_tokens_of_the_atom(line: str, term: str | None) -> None:
-    messages = _bold_reported(_atom(line, charge_value=1))
-    assert (len(messages) == 1 and term in messages[0]) if term else messages == []

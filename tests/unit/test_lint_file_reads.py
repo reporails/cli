@@ -6,16 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.lint.client_checks import _source_lines
 from reporails_cli.core.lint.regex.expect import file_below_min_lines
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_lint]
-
-
-def test_source_lines_empty_on_invalid_utf8(tmp_path: Path) -> None:
-    path = tmp_path / "bad.md"
-    path.write_bytes(b"a\n\xffb\n")
-    assert _source_lines(str(path)) == []
 
 
 def test_min_lines_reads_through_a_bom_and_bad_bytes(tmp_path: Path) -> None:

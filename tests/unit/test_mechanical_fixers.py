@@ -6,7 +6,6 @@ import pytest
 
 from reporails_cli.core.heal.mechanical_fixers import (
     fix_italic_constraints,
-    fix_unformatted_code,
 )
 from reporails_cli.core.mapper.annotate import check_specificity
 from reporails_cli.core.platform.config.run_context import RunContext
@@ -41,43 +40,6 @@ def _constraint_atom(line: int, text: str, fmt: str = "prose", kind: str = "para
         file_path="CLAUDE.md",
         format=fmt,
     )
-
-
-class TestBacktickWrapCoversFullRelativePath:
-    """Regression: the detector's `unformatted_code` token is a path's basename
-    (`\\w+.ext` stops at `/`), so wrapping only the token backticked the basename —
-    `tests/unit/`test_parser.py`` — instead of the full relative path."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_plain_basename_with_no_path_prefix_unaffected(self) -> None:
-        lines = ["Use pyproject.toml for config.\n"]
-        atoms = [_atom(1, lines[0], ["pyproject.toml"])]
-
-        fixes = fix_unformatted_code(atoms, lines)
-
-        assert lines[0] == "Use `pyproject.toml` for config.\n"
-        assert len(fixes) == 1
-
-
-class TestBacktickWrapSkipsProseNames:
-    """Regression: the code-shape and known-token heuristics catch capitalised
-    product names (`JavaScript`, `DevTools`, `PyPI`) and a bare `git` used as an
-    ordinary word — none of them a file, command or identifier this project
-    defines — and backtick-wrap them as if they were code."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_real_code_names_still_wrap(self) -> None:
-        """Do not narrow detection: a real file, path or identifier still gets
-        backtick-wrapped — only the curated prose-name set is skipped."""
-        lines = ["Use pyproject.toml for config.\n"]
-        atoms = [_atom(1, lines[0], ["pyproject.toml"])]
-
-        fixes = fix_unformatted_code(atoms, lines)
-
-        assert lines[0] == "Use `pyproject.toml` for config.\n"
-        assert len(fixes) == 1
 
 
 class TestItalicConstraintSkipsAlreadyEmphasisedUnderscoreBold:

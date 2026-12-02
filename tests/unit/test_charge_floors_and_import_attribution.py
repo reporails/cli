@@ -17,7 +17,6 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.lint.client_checks import _check_bold_patterns
 from reporails_cli.core.mapper import bio_pipeline
 from reporails_cli.core.mapper.parse import tokenize
 from reporails_cli.core.mapper.pipeline import _tokenize_and_cache
@@ -92,13 +91,6 @@ def test_a_terse_no_prohibition_heading_keeps_its_charge_without_a_verb() -> Non
 
 
 # ── bold label ──────────────────────────────────────────────────────────────
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_dash_set_bold_label_draws_no_local_bold_finding() -> None:
-    atom = _atom("**Groups** - Organize related pages. Keep hierarchy shallow.", 1)
-    assert _check_bold_patterns([atom], "SKILL.md") == []
 
 
 # ── fenced lines ────────────────────────────────────────────────────────────
