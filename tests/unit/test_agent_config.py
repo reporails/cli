@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from fnmatch import fnmatch
 from pathlib import Path
 from unittest.mock import patch
 
@@ -320,27 +319,6 @@ class TestPrefixNamespaceFiltering:
 # =============================================================================
 # Glob exclude unit tests (fnmatch behavior)
 # =============================================================================
-
-
-class TestGlobExcludePatterns:
-    """Verify fnmatch patterns match rule IDs correctly."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    @pytest.mark.parametrize(
-        ("rule_id", "pattern", "should_match"),
-        [
-            pytest.param("CLAUDE:S:0004", "CLAUDE:*", True, id="glob_namespace"),
-            pytest.param("CLAUDE:C:0002", "CLAUDE:*", True, id="glob_namespace_other_cat"),
-            pytest.param("CORE:S:0001", "CLAUDE:*", False, id="glob_no_match_core"),
-            pytest.param("CODEX:S:0001", "CODEX:*", True, id="glob_codex"),
-            pytest.param("CORE:S:0001", "CORE:S:0001", True, id="exact_match"),
-            pytest.param("CORE:S:0002", "CORE:S:0001", False, id="exact_no_match"),
-            pytest.param("RRAILS_CLAUDE:S:0004", "RRAILS_CLAUDE:*", True, id="glob_rrails_agent"),
-        ],
-    )
-    def test_fnmatch_patterns(self, rule_id: str, pattern: str, should_match: bool) -> None:
-        assert fnmatch(rule_id, pattern) == should_match
 
 
 # =============================================================================

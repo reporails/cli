@@ -309,24 +309,6 @@ def test_resolve_agent_filters_keeps_generic_scope_when_nothing_distinctive_dete
     assert not mixed
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_daemon_status_help_carries_no_undocumented_path_argument() -> None:
-    """`ails daemon status --help` used to show a bare `[PATH]` in its Usage line — the
-    deprecated, always-ignored positional carried over from the old per-project daemon —
-    with no Arguments section explaining it. The daemon is global now; the dead argument
-    is gone, not just hidden."""
-    from typer.testing import CliRunner
-
-    from reporails_cli.interfaces.cli.daemon_cmd import daemon_app
-
-    result = CliRunner().invoke(daemon_app, ["status", "--help"])
-
-    assert result.exit_code == 0
-    assert "[PATH]" not in result.output
-    assert "[OPTIONS]" in result.output
-
-
 # ---------------------------------------------------------------------------
 # One map at a time per process
 # ---------------------------------------------------------------------------

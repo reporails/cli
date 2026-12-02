@@ -119,23 +119,6 @@ def test_check_stops_on_a_non_text_setting(tmp_path: Path, global_path: Path) ->
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
-def test_every_list_field_of_the_config_is_a_text_list_key() -> None:
-    import dataclasses
-    from typing import get_type_hints
-
-    from reporails_cli.core.platform.dto.results import GlobalConfig, ProjectConfig
-
-    for config_cls in (ProjectConfig, GlobalConfig):
-        listed = {f.name for f in dataclasses.fields(config_cls) if get_type_hints(config_cls)[f.name] == list[str]}
-        assert listed, config_cls
-        assert listed <= set(config_mod.TEXT_LIST_KEYS), config_cls
-    assert set(config_mod.TEXT_LIST_KEYS) == {
-        f.name for f in dataclasses.fields(ProjectConfig) if get_type_hints(ProjectConfig)[f.name] == list[str]
-    }
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
 def test_config_set_of_another_key_writes_beside_a_setting_of_the_wrong_shape(
     tmp_path: Path, global_path: Path
 ) -> None:

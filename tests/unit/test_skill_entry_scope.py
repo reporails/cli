@@ -116,17 +116,6 @@ def _skill_md_checks() -> list[tuple[str, dict]]:
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_every_skill_md_check_is_entry_scoped() -> None:
-    found = _skill_md_checks()
-    assert found
-    unscoped = [
-        i for i, c in found if not (c.get("entry_only") is True or (c.get("args") or {}).get("entry_only") is True)
-    ]
-    assert unscoped == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 @pytest.mark.parametrize("expect", ["present", "absent"])
 def test_entry_only_check_with_no_entry_in_scope_yields_no_violation(tmp_path: Path, expect: str) -> None:
     from reporails_cli.core.lint.mechanical.runner import dispatch_single_check

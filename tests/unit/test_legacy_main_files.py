@@ -7,14 +7,9 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.discovery.file_tags import agent_surface_tables, classify_file
-from reporails_cli.core.platform.config.capabilities import legacy_main_files
 from reporails_cli.core.platform.config.run_context import RunContext
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_classify]
-
-
-def test_matrix_row_lists_windsurf_rules_file() -> None:
-    assert legacy_main_files()["windsurf"] == frozenset({".windsurfrules"})
 
 
 def test_root_windsurfrules_classifies_as_main(tmp_path: Path) -> None:

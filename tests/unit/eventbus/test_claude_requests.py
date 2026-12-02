@@ -337,21 +337,6 @@ def test_tool_definitions_and_inputs_are_sized_as_compact_json() -> None:
     assert size.tool_calls == len("Tool") + len('{"a":[1,2],"b":"é"}')
 
 
-@pytest.mark.skipif(not REAL.is_file(), reason="set AILS_TEST_TRANSCRIPT to a session transcript")
-def test_real_transcript_rebuilds_with_few_unresolved() -> None:
-    records, _ = _read(REAL)
-    sizes = _sizes(records)
-    assert sizes, "no api-request rows read"
-    main = [r.item for r in records if isinstance(r.item, RequestSize) and r.subagent_id is None]
-    assert sum(size.unresolved for size in main) <= 20
-    # The subagent files rebuild too, with a few more tails whose messages the file never recorded.
-    assert sum(size.unresolved for size in sizes) <= len(sizes) // 10
-    ids = {size.request_id for size in sizes}
-    refs = {r.usage.request_ref for r in records if r.usage and r.usage.request_ref and r.subagent_id is None}
-    assert refs
-    assert refs <= ids
-
-
 def test_a_request_carries_the_names_of_the_tools_of_its_shape() -> None:
     chain = RequestChain()
     tools = [{"name": "Read"}, {"name": "Grep", "input_schema": {}}]

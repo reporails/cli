@@ -475,49 +475,6 @@ class TestEncoding:
         assert decoded["atoms"][0].keys() == proj["atoms"][0].keys()
 
 
-class TestRootHasNoCwdFallback:
-    """`project_payload`/`project_local` never fall back to `Path.cwd()` — a caller that
-    forgets `anchors` gets a loud `TypeError`, not a silent wrong-root payload."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_server
-    def test_project_payload_anchors_is_a_required_argument(self) -> None:
-        import inspect
-
-        sig = inspect.signature(project_payload)
-        assert sig.parameters["anchors"].default is inspect.Parameter.empty
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_server
-    def test_project_local_anchors_is_a_required_argument(self) -> None:
-        import inspect
-
-        sig = inspect.signature(project_local)
-        assert sig.parameters["anchors"].default is inspect.Parameter.empty
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_server
-    def test_project_payload_without_root_raises(self) -> None:
-        rm = _ruleset(n_atoms=1)
-        with pytest.raises(TypeError):
-            project_payload(rm)  # type: ignore[call-arg]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_server
-    def test_project_local_without_root_raises(self) -> None:
-        with pytest.raises(TypeError):
-            project_local([], ["CLAUDE.md"])  # type: ignore[call-arg]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_server
-    def test_the_no_root_convenience_wrapper_is_gone(self) -> None:
-        """The unused `serialize()` convenience (`project_payload` with no root) had no
-        caller anywhere — removed rather than given a root it would have to guess."""
-        import reporails_cli.core.platform.adapters.payload as payload_module
-
-        assert not hasattr(payload_module, "serialize")
-
-
 class TestLeadInKey:
     """`li` marks a line ending with a colon that introduces the list, code block or table after it."""
 

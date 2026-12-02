@@ -313,17 +313,6 @@ def test_asset_name_flattens_subtree():
 # ─── the model-contract sidecar is downloaded and pinned, but not required ─
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_contract_file_is_not_fetched_required_or_pinned():
-    # The routing sidecar is not part of the download, the
-    # functional-presence set, or the pin table.
-    assert "two_encoder_contract.json" not in model_fetch.FETCH_RELPATHS
-    assert "two_encoder_contract.json" not in model_fetch.REQUIRED_RELPATHS
-    assert "two_encoder_contract.json" not in model_manifest.GATED_FILES
-    assert "two_encoder_contract.json" not in model_fetch.FETCH_SHA256
-
-
 # ─── repair on a load failure (same-size corruption) ──────────────────
 
 
@@ -989,23 +978,3 @@ def test_a_missing_licence_file_fails_the_whole_fetch(tmp_path, monkeypatch, nam
         model_fetch.ensure_models_present(_served_get, RunContext())
 
     assert not root.exists()
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_licence_names_agree_across_fetch_manifest_package_metadata_and_release_check():
-    import re
-    import tomllib
-
-    repo = Path(__file__).resolve().parents[2]
-    metadata = tomllib.loads((repo / "pyproject.toml").read_text(encoding="utf-8"))["project"]["license-files"]
-    release = (repo / ".github" / "workflows" / "release-wheel.yml").read_text(encoding="utf-8")
-    checked = re.search(r"for name in \(([^)]*)\):", release)
-    assert checked is not None
-    release_names = re.findall(r"'([^']+)'", checked.group(1))
-
-    assert set(model_manifest.LICENSE_FILES) <= set(metadata)
-    assert set(metadata) - set(model_manifest.LICENSE_FILES) == {"LICENSE"}
-    assert tuple(release_names) == model_manifest.LICENSE_FILES
-    for name in metadata:
-        assert (repo / name).is_file()

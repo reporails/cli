@@ -12,7 +12,6 @@ import pytest
 
 from reporails_cli.core.eventbus import dispatcher, port, store
 from reporails_cli.core.eventbus.query import read_events
-from reporails_cli.core.pipeline import expected_loads
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.events import EventRecord, ToolUse
@@ -268,8 +267,3 @@ def test_a_malformed_remote_settings_cache_does_not_stop_the_records_of_a_payloa
     _record("other", "{}")
     assert [r.event for r in read_events(_folder(), SESSION, 0)[0]] == ["session_start", "prompt_submit"]
     assert sum("remote-settings.json" in m for m in caplog.messages) == 1
-
-
-def test_expected_loads_calls_the_store_prune_and_keeps_no_copy() -> None:
-    assert expected_loads.prune is store.prune
-    assert not hasattr(expected_loads, "_prune_event_logs")

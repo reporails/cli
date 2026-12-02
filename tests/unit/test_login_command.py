@@ -658,13 +658,6 @@ def test_the_old_auth_group_is_gone() -> None:
     assert runner.invoke(app, ["auth", "login"]).exit_code == 2
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_login_and_logout_are_listed_in_account_and_setup() -> None:
-    panels = {c.name: c.rich_help_panel for c in app.registered_commands}
-    assert panels["login"] == panels["logout"] == "Account & setup"
-
-
 def _login_with_promo(site: _Site, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> str:
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))

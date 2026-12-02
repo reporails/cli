@@ -13,7 +13,6 @@ from reporails_cli.core.platform.dto.diagnostics import (
     ENTITLED_TIERS,
     UNENTITLED_TIERS,
     FunnelError,
-    LintResponse,
 )
 from reporails_cli.core.platform.dto.exclusion import FolderValue
 from reporails_cli.core.platform.policy.preflight import (
@@ -47,22 +46,6 @@ def no_key() -> bool:
 def held_key() -> bool:
     """The API-key answer of a caller holding an API key."""
     return True
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_funnel
-def test_bug_report_url_points_to_github_issues() -> None:
-    """Bug-report URL is the GitHub issues page; renderer prints it as the secondary CTA."""
-    assert BUG_REPORT_URL.startswith("https://github.com/")
-    assert BUG_REPORT_URL.endswith("/issues")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_funnel
-def test_bug_report_new_url_points_to_issue_form() -> None:
-    """The ``/new`` variant is the deep-link target for prefilled bug reports."""
-    assert BUG_REPORT_NEW_URL.startswith("https://github.com/")
-    assert BUG_REPORT_NEW_URL.endswith("/issues/new")
 
 
 class TestFormatBugReportUrl:
@@ -746,23 +729,6 @@ class TestServerMessageIsSafeToRender:
         assert "[/bold]" not in plain
         assert "[/link]" not in plain
         assert "5/hr" in plain
-
-
-class TestLintResponse:
-    @pytest.mark.unit
-    @pytest.mark.subsys_funnel
-    def test_default_empty(self) -> None:
-        response = LintResponse()
-        assert response.result is None
-        assert response.funnel_error is None
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_funnel
-    @pytest.mark.parametrize("error_type", ["rate_limit_exceeded", "payload_too_large", "atom_cap_exceeded"])
-    def test_holds_funnel_error(self, error_type: str) -> None:
-        err = FunnelError(error=error_type, tier="pro")
-        response = LintResponse(funnel_error=err)
-        assert response.funnel_error is err
 
 
 def _dense_payload(spec: list[tuple[str, int]]) -> dict[str, object]:

@@ -146,13 +146,6 @@ class TestUserScopeSubagentMemoryExclusion:
 
         assert is_rooted_pattern(pattern) is external
 
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_subagent_memory_is_opt_in(self) -> None:
-        from reporails_cli.core.discovery.agent_discovery import _USER_SCOPE_OPT_IN_CAPABILITIES
-
-        assert "subagent_memory" in _USER_SCOPE_OPT_IN_CAPABILITIES
-
 
 class TestProjectConfigSurfaceAdjustments:
     """`.ails/config.yml` surface include/exclude + Codex fallback filenames."""

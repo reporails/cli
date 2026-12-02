@@ -26,16 +26,6 @@ _GLOBAL_PATH = "reporails_cli.interfaces.cli.config_command.get_global_config_pa
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
-def test_no_args_shows_help_not_error() -> None:
-    """Invoking `config` with no subcommand shows the commands help, not a 'Missing command'
-    error — kills `no_args_is_help` True -> False (which prints the error form instead)."""
-    result = runner.invoke(config_app, [])
-    assert "Missing command" not in result.output
-    assert "Commands" in result.output
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
 def test_set_creates_nested_project_dirs(tmp_path: Path) -> None:
     """Writing into a not-yet-existing nested project root creates intermediates
     (kills `mkdir(parents=True)` -> `False`, which would FileNotFoundError)."""

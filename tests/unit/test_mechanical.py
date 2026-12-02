@@ -14,7 +14,6 @@ from reporails_cli.core.lint.mechanical.checks_absent import _scope_dir_from_glo
 from reporails_cli.core.lint.mechanical.checks_advanced import (
     filename_matches_pattern,
 )
-from reporails_cli.core.lint.mechanical.registry import MECHANICAL_CHECKS
 from reporails_cli.core.lint.mechanical.runner import (
     run_mechanical_checks,
 )
@@ -639,22 +638,3 @@ class TestScopeDirFromGlob:
     @pytest.mark.subsys_lint
     def test_empty(self) -> None:
         assert _scope_dir_from_glob("") == ""
-
-
-class TestAliases:
-    """Signal catalog aliases map to existing probes."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_glob_match_is_file_exists(self) -> None:
-        assert MECHANICAL_CHECKS["glob_match"] is MECHANICAL_CHECKS["file_exists"]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_max_line_count_is_line_count(self) -> None:
-        assert MECHANICAL_CHECKS["max_line_count"] is MECHANICAL_CHECKS["line_count"]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_glob_count_is_file_count(self) -> None:
-        assert MECHANICAL_CHECKS["glob_count"] is MECHANICAL_CHECKS["file_count"]

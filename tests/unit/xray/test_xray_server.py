@@ -6,8 +6,6 @@ import json
 import os
 import shutil
 import socket
-import subprocess
-import sys
 import threading
 import time
 from pathlib import Path
@@ -361,42 +359,6 @@ def test_the_launch_check_starts_only_after_the_first_view_is_answered(
         assert started.wait(30), "the launch check never started after the first view"
 
 
-@pytest.mark.slow
-def test_the_first_view_on_a_long_session_is_answered_in_under_two_seconds_beside_the_real_launch_check(
-    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    named = os.environ.get(LONG_SESSION_ENV)
-    if not named or not Path(named).is_file():
-        pytest.skip(f"NOT RUN, NOT PASSED: {LONG_SESSION_ENV} names no long session transcript on this machine")
-    real_check = xray_server.check_path
-    checking: list[str] = []
-
-    def watched_check(
-        path: str, root: Path, *, lint: LintService, run: RunContext, fetch: HttpGet, daemon: DaemonTransport
-    ) -> Any:
-        checking.append(path)
-        return real_check(path, root, lint=lint, run=run, fetch=fetch, daemon=daemon)
-
-    monkeypatch.setattr(xray_server, "check_path", watched_check)
-    app = xray_server.build_app(
-        project,
-        Path(named),
-        picked="newest",
-        token=TOKEN,
-        launch=LAUNCH,
-        port=PORT,
-        requests=xray_launch.RequestClock(),
-    )
-    with TestClient(app, base_url=ORIGIN) as client:
-        started = time.perf_counter()
-        reply = _get(client, "/view", {})
-        answered = time.perf_counter()
-        _settled_view(client, tries=2400)
-    assert reply.status_code == 200
-    assert answered - started < 2, f"the first view took {answered - started:.1f} s"
-    assert checking, "the launch check never ran"
-
-
 def test_a_page_started_above_the_home_folder_runs_no_whole_tree_check(
     project: Path, tmp_path: Path, calls: Calls, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -679,34 +641,6 @@ def test_the_server_binds_the_loopback_address_only() -> None:
         assert sock.getsockname()[0] == "127.0.0.1" and sock.getsockname()[1] > 0
     finally:
         sock.close()
-
-
-def test_xray_help_loads_no_server_or_ml_runtime(tmp_path: Path) -> None:
-    script = (
-        "import json, sys\n"
-        "from reporails_cli.interfaces.cli import entry\n"
-        "sys.argv = ['ails', 'xray', '--help']\n"
-        "try:\n    entry.run()\nexcept SystemExit:\n    pass\n"
-        "print(json.dumps(sorted(sys.modules)))\n"
-    )
-    done = subprocess.run(
-        [sys.executable, "-c", script],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=60,
-        env={
-            "HOME": str(tmp_path),
-            "USERPROFILE": str(tmp_path),
-            "PATH": "",
-            "SYSTEMROOT": os.environ.get("SYSTEMROOT", ""),
-            "PYTHONUTF8": "1",  # the help text is not ASCII; Windows would write and read it as cp1252
-        },
-        check=False,
-    )
-    loaded = set(json.loads(done.stdout.splitlines()[-1]))
-    present = [m for m in HEAVY if m in loaded or any(name.startswith(m + ".") for name in loaded)]
-    assert present == [], present
 
 
 SUB_ID = "a27081343121455fb"

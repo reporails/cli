@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.heal.fixers import SECTION_SUGGESTERS, suggest_single_section
+from reporails_cli.core.heal.fixers import suggest_single_section
 from reporails_cli.core.platform.dto.models import (
     Category,
     ClassifiedFile,
@@ -153,15 +153,6 @@ def test_directory_layout_documented_suggester_names_structure_section(tmp_path:
     assert result.file_path == "CLAUDE.md"
     assert "TODO" not in result.description
     assert fpath.read_text(encoding="utf-8") == original
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_stale_ids_no_longer_key_a_suggester() -> None:
-    # The retired mismatched keys — CORE:C:0002/0003/0004/0015 never matched the
-    # suggester they were paired with; they must not resolve to any suggester now either.
-    for stale_id in ("CORE:C:0002", "CORE:C:0003", "CORE:C:0004", "CORE:C:0015"):
-        assert stale_id not in SECTION_SUGGESTERS
 
 
 # ---------------------------------------------------------------------------

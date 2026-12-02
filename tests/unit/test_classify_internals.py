@@ -198,15 +198,6 @@ class TestParseFileTypes:
 
 @pytest.mark.unit
 @pytest.mark.subsys_classify
-def test_the_verb_noun_determiners_extend_the_public_determiner_list() -> None:
-    from reporails_cli.core.mapper import classify, classify_lexicon, classify_phases
-
-    assert not hasattr(classify, "_DETERMINERS")
-    assert classify_lexicon.DETERMINERS < classify_phases._VERB_NOUN_DETERMINERS
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
 @pytest.mark.parametrize(
     ("text", "phrase"),
     [

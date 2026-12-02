@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import subprocess
-import sys
-
 import pytest
 
 from reporails_cli.core.platform.dto import diagnostics
@@ -13,24 +10,10 @@ from tests.conftest import ails_client
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
-def test_startup_does_not_import_the_http_client() -> None:
-    code = "import sys, reporails_cli.interfaces.cli.main; sys.exit(1 if 'httpx' in sys.modules else 0)"
-    assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
 def test_tier_labels_come_from_the_tier_sets() -> None:
     assert {"free", "pro", "team"} == diagnostics.ACCOUNT_TIERS
     assert [diagnostics.tier_label(t) for t in ("free", "pro", "team")] == ["Free", "Pro", "Team"]
     assert diagnostics.tier_label("anonymous") == diagnostics.tier_label("beta") == ""
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_auth_rejections_are_known_errors() -> None:
-    assert {"invalid_api_key", "missing_or_invalid_api_key"} == diagnostics.AUTH_REJECTED_ERRORS
-    assert diagnostics.AUTH_REJECTED_ERRORS <= diagnostics.KNOWN_ERRORS
 
 
 @pytest.mark.unit

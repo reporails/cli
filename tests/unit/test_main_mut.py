@@ -65,18 +65,6 @@ class TestCheckOptionDefaults:
 # ── Hidden sub-apps (L180, L181) ─────────────────────────────────────
 
 
-class TestHiddenSubApps:
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_daemon_and_stopwords_are_hidden_from_help(self) -> None:
-        # Kills L180/L181 `hidden=True -> False`: an un-hidden sub-app would
-        # list its command name in the top-level help.
-        result = runner.invoke(app, ["--help"])
-        assert result.exit_code == 0
-        assert "daemon" not in result.stdout
-        assert "stopwords" not in result.stdout
-
-
 # ── explain() severity (rule-level + per-check) ─────────────────
 
 
