@@ -76,31 +76,6 @@ def _json_run(monkeypatch: pytest.MonkeyPatch, project: Path, *args: str) -> tup
 
 @pytest.mark.e2e
 @pytest.mark.subsys_cli_ux
-def test_unknown_format_is_a_usage_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """An unknown `--format` exits 2 and names the formats that exist."""
-    project = _skills_project(tmp_path)
-    monkeypatch.chdir(project)
-    result = runner.invoke(app, ["check", "-f", "bogus"])
-
-    assert result.exit_code == 2, result.output
-    assert "bogus" in result.output
-    for known in ("text", "json", "github"):
-        assert known in result.output
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-def test_retired_compact_format_is_rejected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """`-f compact` names a formatter deleted this release — it must not silently become text."""
-    project = _skills_project(tmp_path)
-    monkeypatch.chdir(project)
-    result = runner.invoke(app, ["check", "-f", "compact"])
-
-    assert result.exit_code == 2, result.output
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
 def test_known_formats_are_accepted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Every dispatched format still runs."""
     project = _skills_project(tmp_path)

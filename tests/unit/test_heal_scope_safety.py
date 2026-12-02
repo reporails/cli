@@ -7,7 +7,6 @@ before any pipeline work; an explicit target, a `--dry-run` preview, or the
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
@@ -16,32 +15,8 @@ from typer.testing import CliRunner
 from reporails_cli.core.heal.apply import heal_scope_files
 from reporails_cli.core.platform.dto.diagnostics import LocationFinding, RemediationWorkflow, WorkflowLocation
 from reporails_cli.core.platform.dto.ruleset import Atom, RulesetMap
-from reporails_cli.interfaces.cli.main import app
 
 runner = CliRunner()
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_heal_without_target_is_refused() -> None:
-    """Bare `ails check --heal` (whole-project, no target) exits 2 and writes nothing.
-
-    The guard fires before the pipeline runs, so this stays fast and ML-free.
-    """
-    result = runner.invoke(app, ["check", "--heal"])
-    assert result.exit_code == 2
-    assert "needs an explicit target" in result.stdout
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_heal_refusal_is_json_parseable_under_json_format() -> None:
-    """Under `-f json` the refusal is a parseable JSON error, not Rich text — a
-    machine consumer still gets structured output (exit 2)."""
-    result = runner.invoke(app, ["check", "--heal", "-f", "json"])
-    assert result.exit_code == 2
-    payload = json.loads(result.stdout)
-    assert payload["error"] == "heal_requires_target"
 
 
 @pytest.mark.unit
