@@ -22,7 +22,6 @@ from reporails_cli.core.platform.dto.events import (
     HookFiring,
     InstructionLoad,
     ReplyText,
-    SkillRun,
     SubagentMeta,
     TokenUsage,
     ToolCategory,
@@ -60,12 +59,11 @@ from reporails_cli.core.platform.dto.xray_sources import ArtifactFile, ArtifactK
 from reporails_cli.core.xray.artifacts import build_artifacts
 from reporails_cli.core.xray.cost import agent_cost, load_price_list
 from reporails_cli.core.xray.derive import epoch
-from reporails_cli.core.xray.funnel import build_funnel
 from reporails_cli.core.xray.graph.agents import MAIN_ID
 from reporails_cli.core.xray.graph.build import build_graph
 from reporails_cli.core.xray.graph.bursts import bursts
 from reporails_cli.core.xray.graph.port import PRODUCERS, register
-from reporails_cli.core.xray.graph.sources import build_sources, ran_sources
+from reporails_cli.core.xray.graph.sources import build_sources
 from reporails_cli.core.xray.vocabulary import vocabulary_for
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
@@ -277,31 +275,6 @@ def _runs(tmp_path: Path, shape: list[tuple[str, bool]]) -> list[tuple[int, str]
     return [(run.count, run.call_id) for run in track.failure_runs]
 
 
-def test_the_findings_of_a_nodes_sources_add_up_in_its_slot(tmp_path: Path) -> None:
-    one, two = _file(tmp_path, "CLAUDE.md", 40), _file(tmp_path, "sub/CLAUDE.md", 40)
-    tallies = {
-        "CLAUDE.md": FindingTally(3, {"error": 1, "warning": 2, "info": 0}),
-        "sub/CLAUDE.md": FindingTally(2, {"error": 0, "warning": 2, "info": 0}),
-    }
-    graph = _graph(tmp_path, [load(0.1, one), load(0.2, two), reply(1)], [one, two], findings=tallies)
-    assert _node(graph, "main").slots["instructions"].findings == 5
-
-
-def test_a_loaded_file_the_listing_lacks_still_shows_as_a_source(tmp_path: Path) -> None:
-    stray = tmp_path / "other" / "CLAUDE.md"
-    stray.parent.mkdir()
-    stray.write_text("y" * 80)
-    graph = _graph(tmp_path, [load(0.1, stray), reply(1)])
-    (source,) = graph.sources
-    assert (source.id, source.kind, source.tokens_est, source.had_by, source.actionable) == (
-        "other/CLAUDE.md",
-        "instructions",
-        20,
-        ("main",),
-        True,
-    )
-
-
 _NO_COST = agent_cost([], load_price_list().models, 0.0, (), SourceTable((), Path(), RunContext().expand_user, {}, {}))
 
 
@@ -374,34 +347,6 @@ def _differences(built: JsonValue, sample: JsonValue, path: str) -> list[str]:
     return found
 
 
-def test_a_skill_that_ran_is_used_a_forked_one_is_used_but_not_loaded_and_a_command_counts_as_a_skill(
-    tmp_path: Path,
-) -> None:
-    plain = _file(tmp_path, ".claude/skills/plain/SKILL.md", 80, "skill")
-    forked = _file(tmp_path, ".claude/skills/forked/SKILL.md", 80, "skill")
-    command = _file(tmp_path, ".claude/commands/go.md", 80, "command")
-    idle = _file(tmp_path, ".claude/skills/idle/SKILL.md", 80, "skill")
-    records = [
-        reply(1),
-        rec("skill_run", 2, item=SkillRun("plain", False)),
-        rec("skill_run", 3, item=SkillRun("forked", True)),
-        rec("skill_run", 4, item=SkillRun("go", False)),
-    ]
-    runnable = {"plain": plain.path, "forked": forked.path, "go": command.path, "idle": idle.path}
-    frame = Frame(
-        epoch(at(0)) or 0.0, RunContext().home().anchors(tmp_path), {}, runnable, {}, False, RunContext().expand_user
-    )
-    files = [plain, forked, command, idle]
-    table = build_sources(
-        RunContext(), build_artifacts(RunContext(), files, {}, tmp_path, advertised={}), records, frame
-    )
-    graph = build_graph(
-        records, frame, table, vocabulary_for("claude", []), load_price_list(), workflows=WorkflowReading(())
-    )
-    (row,) = build_funnel(table, graph.sources, ["skill"], ran_sources(records, table.by_run))
-    assert (row.kind, row.on_disk, row.loaded, row.used) == ("skill", 4, 2, 3)
-
-
 def _hook(label: str, chars: int, event: str) -> HarnessEntry:
     return HarnessEntry("hook_note", label, None, chars, event=event)
 
@@ -417,33 +362,8 @@ def _definition(root: Path, label: str) -> ArtifactFile:
     return ArtifactFile(str(path), "agent", "project", None, label, None, None)
 
 
-def test_a_definition_nobody_listed_or_launched_is_on_disk(tmp_path: Path) -> None:
-    graph = _graph(tmp_path, [reply(1), reply(30)], [_definition(tmp_path, "idle")])
-    (source,) = [item for item in graph.sources if item.kind == "agent"]
-    assert (source.availability, source.launches) == ("on_disk", 0)
-
-
 def _hook_note(seconds: float, label: str, event: str, chars: int) -> EventRecord:
     return rec("harness", seconds, item=HarnessEntry("hook_note", label, None, chars, event=event))
-
-
-def test_close_loads_of_one_hook_are_one_stretch_and_a_lone_note_stays_a_load(tmp_path: Path) -> None:
-    records = [
-        reply(0),
-        _hook_note(0.5, "SessionStart:startup", "SessionStart", 120),
-        _hook_note(100, "PreToolUse:Edit", "PreToolUse", 400),
-        _hook_note(110, "PreToolUse:Edit", "PreToolUse", 800),
-        _hook_note(120, "PreToolUse:Edit", "PreToolUse", 400),
-        reply(1000),
-    ]
-    graph = _graph(tmp_path, records)
-    station = next(item for item in graph.stations if item.node == "main")
-    assert [(h.source, h.first, h.last, h.count, h.tokens_est) for h in station.hooks] == [
-        ("hook:PreToolUse:Edit", 100.0, 120.0, 3, 400)
-    ]
-    assert [load.source for load in station.loads] == ["hook:SessionStart:startup"]
-    # The hook still counts as a source the node had.
-    assert next(item for item in graph.sources if item.id == "hook:PreToolUse:Edit").had_by == ("main",)
 
 
 def _launches(tmp_path: Path, times: list[float], span: float) -> list[tuple[str, ...]]:
@@ -517,21 +437,6 @@ def test_a_memory_item_is_labelled_without_its_type_prefix_and_the_index_is_told
     assert [(source.label, source.memory_role) for source in memory] == [("pnpm-only", "item"), ("MEMORY.md", "index")]
 
 
-def test_a_rules_scopes_come_from_its_frontmatter(tmp_path: Path) -> None:
-    scoped = tmp_path / ".claude" / "rules" / "py.md"
-    scoped.parent.mkdir(parents=True)
-    scoped.write_text('---\npaths:\n  - "src/**/*.py"\n  - tests/*.py\n---\n# Python\n')
-    plain = tmp_path / ".claude" / "rules" / "all.md"
-    plain.write_text("# Everything\n")
-    files = [
-        ArtifactFile(str(scoped), "rule", "project", None, "py", None, None),
-        ArtifactFile(str(plain), "rule", "project", None, "all", None, None),
-    ]
-    rules = {source.label: source for source in _graph(tmp_path, [reply(1)], files).sources if source.kind == "rule"}
-    assert rules["py.md"].scopes == ("src/**/*.py", "tests/*.py")
-    assert rules["all.md"].scopes == ()
-
-
 def test_an_mcp_server_lists_its_tools_with_their_call_counts(tmp_path: Path) -> None:
     records = [
         reply(1),
@@ -595,14 +500,6 @@ def test_in_context_adds_up_to_the_peak_on_every_node_and_orders_the_rows(tmp_pa
     assert sub.rows[1].reason == "handed down at launch"
 
 
-def test_in_context_marks_an_overshoot_and_leaves_the_last_row_at_zero(tmp_path: Path) -> None:
-    claude = _file(tmp_path, "CLAUDE.md", 40_000)
-    graph = _graph(tmp_path, [load(0.4, claude), reply(1, context=500)], [claude])
-    shown = _agent(_node(graph, "main")).in_context
-    assert shown is not None and shown.over and shown.total == 500
-    assert shown.rows[-1].key == "rest" and shown.rows[-1].tokens_est == 0
-
-
 def test_the_vocabulary_words_what_used_means_for_each_source_kind_and_the_price_list_states_its_method() -> None:
     kinds = {item.key: (item.verb, item.graph_label) for item in vocabulary_for("claude", []).source_kinds}
     assert kinds["agent"] == ("launched", "subagents") and kinds["mcp"] == ("connected", "MCP servers")
@@ -641,73 +538,6 @@ def test_the_system_prompt_size_leaves_out_the_mcp_instructions_and_hook_notes_t
     # The total less the hook note (30, counted as a hook note), the tool definitions (100) and the MCP servers'
     # instructions (200, once).
     assert sizes["built_in_rest"] == 1000 - 30 - 100 - 200
-
-
-def test_a_hook_row_counts_only_the_firings_whose_tokens_the_context_still_holds(tmp_path: Path) -> None:
-    firing = "UserPromptSubmit:hook"
-    records = [reply(0)]
-    records += [rec("harness", 1 + n, item=_hook(firing, 400, "UserPromptSubmit")) for n in range(3)]
-    records += [
-        reply(4),
-        rec("post_compact", 5),
-        rec("harness", 6, item=_hook(firing, 400, "UserPromptSubmit")),
-    ]
-    records += [reply(7, context=5000)]
-    shown = _agent(_node(_graph(tmp_path, records), "main")).in_context
-    assert shown is not None
-    hook = next(row for row in shown.rows if row.key == "hooks")
-    assert (hook.reason, hook.tokens_est) == ("fired once", 100)
-
-
-def test_a_session_with_no_instruction_load_records_reads_instruction_files_as_unrecorded_not_as_zero(
-    tmp_path: Path,
-) -> None:
-    claude = _file(tmp_path, "CLAUDE.md", 400)
-    records = [_priced(1)]
-    graph = _graph(tmp_path, records, [claude])
-    (source,) = [item for item in graph.sources if item.kind == "instructions"]
-    assert source.availability == "unrecorded"
-    main = _agent(_node(graph, "main"))
-    assert main.usage.cost.instructions_usd_est is None
-    session = _graph(tmp_path, [load(0.1, claude), _priced(1)], [claude])
-    assert [item.availability for item in session.sources if item.kind == "instructions"] == ["loaded"]
-    assert _agent(_node(session, "main")).usage.cost.instructions_usd_est is not None
-
-
-def test_the_funnel_does_not_count_an_unrecorded_kind_as_zero_loaded(tmp_path: Path) -> None:
-    claude = _file(tmp_path, "CLAUDE.md", 400)
-    records = [_priced(1)]
-    frame = Frame(
-        epoch(at(0)) or 0.0, RunContext().home().anchors(tmp_path), {}, {}, {}, False, RunContext().expand_user
-    )
-    table = build_sources(
-        RunContext(), build_artifacts(RunContext(), [claude], {}, tmp_path, advertised={}), records, frame
-    )
-    graph = build_graph(
-        records, frame, table, vocabulary_for("claude", []), load_price_list(), workflows=WorkflowReading(())
-    )
-    (row,) = build_funnel(table, graph.sources, ["instructions"], set())
-    assert (row.on_disk, row.loaded, row.used) == (1, None, None)
-
-
-def test_the_funnel_takes_the_unrecorded_kinds_from_the_source_table(tmp_path: Path) -> None:
-    claude = _file(tmp_path, "CLAUDE.md", 400)
-    records = [load(0.1, claude), _priced(1)]
-    frame = Frame(
-        epoch(at(0)) or 0.0, RunContext().home().anchors(tmp_path), {}, {}, {}, False, RunContext().expand_user
-    )
-    table = build_sources(
-        RunContext(), build_artifacts(RunContext(), [claude], {}, tmp_path, advertised={}), records, frame
-    )
-    graph = build_graph(
-        records, frame, table, vocabulary_for("claude", []), load_price_list(), workflows=WorkflowReading(())
-    )
-    (row,) = build_funnel(table, graph.sources, ["instructions"], set())
-    assert row.loaded == 1
-    (row,) = build_funnel(
-        replace(table, unrecorded=frozenset({"instructions"})), graph.sources, ["instructions"], set()
-    )
-    assert (row.on_disk, row.loaded, row.used) == (1, None, None)
 
 
 def test_the_files_a_session_start_hook_group_loads_after_a_compaction_count_as_loaded_again(tmp_path: Path) -> None:

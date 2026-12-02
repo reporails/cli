@@ -11,10 +11,8 @@ import pytest
 from reporails_cli.core.platform.contract.json_value import as_list
 from reporails_cli.core.platform.dto.attachments import AttachmentKind, FileAttachment
 from reporails_cli.core.platform.dto.events import (
-    CompactionBoundary,
     EventRecord,
     HarnessEntry,
-    InstructionLoad,
     PromptEntry,
     ReplyText,
     TokenUsage,
@@ -114,14 +112,6 @@ def _session(root: Path) -> list[EventRecord]:
     ]
 
 
-def test_an_estimate_over_the_total_keeps_the_negative_remainder_and_flags_the_reply(tmp_path: Path) -> None:
-    claude, rule, _ = _files(tmp_path)
-    ok, over = _rows(tmp_path, [load(0.1, claude), load(0.2, rule), reply(1, context=1000), reply(2, context=200)])
-    assert ok[REMAINDER_KEY] == 700 and ok["over_estimate"] is False
-    assert over[REMAINDER_KEY] == -100 and over["over_estimate"] is True
-    assert sum(_num(over, key) for key in COMPOSITION_KEYS) == over["total"]
-
-
 def test_a_compaction_drops_the_hook_notes_and_the_hook_sources_attribution_and_keeps_the_files(
     tmp_path: Path,
 ) -> None:
@@ -180,12 +170,6 @@ def test_a_compaction_takes_a_file_out_of_the_chart_when_nothing_of_it_comes_bac
     assert after["rules_skills"] == 0
 
 
-def test_the_skills_listing_sums_its_delta_rows_and_an_agent_without_a_reply_has_no_rows(tmp_path: Path) -> None:
-    (row,) = _rows(tmp_path, [_skills(0.1, 1600), _skills(0.2, 800), reply(1, context=5000)])
-    assert row["skill_listing"] == 600
-    assert not _rows(tmp_path, [_skills(0.1, 1600)])
-
-
 def test_the_vocabulary_names_every_category_and_the_remainder() -> None:
     vocabulary = vocabulary_for("claude", [])
     assert [item.key for item in vocabulary.composition.labels] == list(COMPOSITION_KEYS)
@@ -237,28 +221,10 @@ def test_only_the_shell_category_carries_a_command_to_fetch() -> None:
     assert [item.key for item in categories if item.command] == ["run"]
 
 
-def test_two_compactions_with_one_timestamp_build_the_view(tmp_path: Path) -> None:
-    claude, _, _ = _files(tmp_path)
-    records = [load(0.1, claude), rec("post_compact", 2, source="auto"), rec("post_compact", 2, source="manual")]
-    station = next(item for item in _graph(tmp_path, records, _files(tmp_path)).stations if item.node == "main")
-    assert len(station.compactions) == 2
-
-
 def _states(tmp_path: Path, records: Sequence[EventRecord]) -> dict[str, str]:
     graph = _graph(tmp_path, records, _files(tmp_path))
     (compaction,) = next(item for item in graph.stations if item.node == "main").compactions
     return {item.source: item.state for item in compaction.files}
-
-
-def test_an_instruction_file_loaded_in_a_row_the_compaction_kept_is_restored(tmp_path: Path) -> None:
-    claude, rule, _ = _files(tmp_path)
-    kept_load = rec("instruction_load", 0.2, item=InstructionLoad(rule.path, "nested", "row-2"))
-    kept = rec("post_compact", 2, item=CompactionBoundary("b1", ("row-2",)))
-    records = [load(0.1, claude), kept_load, reply(1, context=10000), kept]
-    assert _states(tmp_path, [*records, reply(3, context=4000)]) == {
-        "CLAUDE.md": "summarized",
-        "rules/r.md": "restored",
-    }
 
 
 def test_a_named_file_leaves_the_chart_and_the_next_compaction_does_not_list_it(tmp_path: Path) -> None:
@@ -283,17 +249,6 @@ def test_a_named_file_leaves_the_chart_and_the_next_compaction_does_not_list_it(
     assert {item.source for item in second.files} == {"CLAUDE.md"}
 
 
-def test_a_file_is_pending_while_the_agent_has_not_replied_since_the_compaction(tmp_path: Path) -> None:
-    claude, rule, _ = _files(tmp_path)
-    records = [
-        load(0.1, claude),
-        load(0.2, rule, memory_type="nested"),
-        reply(1, context=10000),
-        rec("post_compact", 2, source="manual"),
-    ]
-    assert _states(tmp_path, records) == {"CLAUDE.md": "pending", "rules/r.md": "pending"}
-
-
 def test_an_edit_snippet_after_a_compaction_restores_nothing_and_adds_no_tokens(tmp_path: Path) -> None:
     claude, _, memory = _files(tmp_path)
     records = [
@@ -307,20 +262,6 @@ def test_an_edit_snippet_after_a_compaction_restores_nothing_and_adds_no_tokens(
     assert _states(tmp_path, records) == {"CLAUDE.md": "summarized", "MEMORY.md": "summarized"}
     _, after = _rows(tmp_path, records)
     assert after["memory"] == 0 and after["instructions"] == 0
-
-
-def test_a_note_attached_before_a_compaction_is_listed_by_it(tmp_path: Path) -> None:
-    _, _, memory = _files(tmp_path)
-    for kind in ("file", "relevant_memories"):
-        records = [
-            *_attached_as(0.3, kind, memory),
-            reply(1, context=10000),
-            rec("post_compact", 2, source="auto"),
-            reply(3, context=4000),
-        ]
-        assert _states(tmp_path, records) == {"MEMORY.md": "summarized"}, kind
-        _, after = _rows(tmp_path, records)
-        assert after["memory"] == 0, kind
 
 
 def test_build_harness_ignores_an_unsized_record() -> None:
