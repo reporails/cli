@@ -1,0 +1,8 @@
+{
+ "module": "core/platform/config/run_readers.py",
+ "deleted": [
+  "tests/unit/test_harness.py::TestLoadAgentConfig::test_missing_config_returns_empty"
+ ],
+ "kept": [],
+ "killed_before": []
+}

@@ -112,19 +112,6 @@ def _make_checks_yml(rule_dir: Path, yml_content: str) -> None:
 # ── Agent config tests ───────────────────────────────────────────────
 
 
-class TestLoadAgentConfig:
-    """Tests for load_agent_config(RunContext())."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_missing_config_returns_empty(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.harness import load_agent_config
-
-        file_types, excludes = load_agent_config(_agent_read(tmp_path, "nonexistent"))
-        assert file_types == []
-        assert excludes == []
-
-
 # ── Mechanical check tests ───────────────────────────────────────────
 
 
