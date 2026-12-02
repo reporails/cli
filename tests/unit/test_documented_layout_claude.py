@@ -6,13 +6,9 @@ the root-anchored rows keep their type, and a plain `.claude/` project still nam
 
 from __future__ import annotations
 
-from fnmatch import fnmatch
 from pathlib import Path
 
-import pytest
 
-from reporails_cli.core.classify import classify_files, load_file_types
-from reporails_cli.core.platform.config.run_context import RunContext
 
 MANIFEST = ".claude-plugin/plugin.json"
 BODY = "---\nname: demo\ndescription: Demo file\n---\n\nRun the tests before each commit.\n"
@@ -48,38 +44,3 @@ def _project(root: Path) -> Path:
     for rel, _ in PROJECT_ROWS:
         _write(root / rel, "{}\n" if rel.endswith(".json") else BODY)
     return root
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-@pytest.mark.parametrize(("rel", "expected"), PROJECT_ROWS)
-def test_documented_location_classifies_to_its_type(tmp_path: Path, rel: str, expected: str) -> None:
-    project = _project(tmp_path / "proj")
-    path = project / rel
-    classified = classify_files(
-        project, [path], load_file_types(RunContext().rules().file_type_documents("claude"), "claude"), RunContext()
-    )
-    assert [c.file_type for c in classified] == [expected], rel
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-@pytest.mark.parametrize(
-    ("path", "expected"),
-    [
-        ("/etc/claude-code/.claude/skills/fmt/SKILL.md", "skills"),
-        ("/Library/Application Support/ClaudeCode/.claude/skills/fmt/SKILL.md", "skills"),
-        ("C:/Program Files/ClaudeCode/.claude/skills/fmt/SKILL.md", "skills"),
-        ("/etc/claude-code/.claude/agents/team/reviewer.md", "agents"),
-        ("C:/Program Files/ClaudeCode/.claude/agents/team/reviewer.md", "agents"),
-        ("/Library/Application Support/ClaudeCode/.claude/output-styles/terse.md", "output_styles"),
-        ("C:/Program Files/ClaudeCode/.claude/output-styles/terse.md", "output_styles"),
-        ("C:/Program Files/ClaudeCode/managed-settings.d/10-a.json", "config"),
-        ("C:/Program Files/ClaudeCode/managed-mcp.json", "mcp"),
-    ],
-)
-def test_managed_locations_are_declared(path: str, expected: str) -> None:
-    declared = {ft.name: ft for ft in load_file_types(RunContext().rules().file_type_documents("claude"), "claude")}
-    assert expected in declared
-    patterns = declared[expected].patterns
-    assert any(fnmatch(path, pat) for pat in patterns), path

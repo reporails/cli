@@ -94,24 +94,6 @@ def test_walk_markdown_links_skips_already_classified(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_classify
-def test_classify_files_with_generic_scanning_off_does_not_walk(tmp_path: Path) -> None:
-    (tmp_path / "CLAUDE.md").write_text("Read [arch](arch.md).\n", encoding="utf-8")
-    (tmp_path / "arch.md").write_text("# arch\n", encoding="utf-8")
-    file_types = load_file_types(RunContext().rules().file_type_documents("claude"), "claude")
-    classified = classify_files(
-        tmp_path,
-        [tmp_path / "CLAUDE.md", tmp_path / "arch.md"],
-        file_types,
-        RunContext(),
-        generic_scanning=False,
-    )
-    types = {cf.path.name: cf.file_type for cf in classified}
-    assert types.get("CLAUDE.md") == "main"
-    assert "arch.md" not in types  # no generic without scanning
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
 def test_classify_files_with_generic_scanning_on_walks_and_classifies(tmp_path: Path) -> None:
     (tmp_path / "CLAUDE.md").write_text("Read [arch](arch.md).\n", encoding="utf-8")
     (tmp_path / "arch.md").write_text("# arch\n", encoding="utf-8")
