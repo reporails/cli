@@ -1,0 +1,92 @@
+{
+ "module": "core/eventbus/adapters/claude_images.py",
+ "deleted": [
+  "tests/unit/eventbus/test_claude_images.py::test_a_header_that_does_not_read_is_unpriced",
+  "tests/unit/eventbus/test_claude_images.py::test_a_portrait_image_is_resized_like_the_docs_reference",
+  "tests/unit/eventbus/test_claude_images.py::test_the_tier_follows_the_model_generation[-None]",
+  "tests/unit/eventbus/test_claude_images.py::test_the_tier_follows_the_model_generation[claude-3-5-sonnet-20241022-False]",
+  "tests/unit/eventbus/test_claude_images.py::test_the_tier_follows_the_model_generation[claude-3-opus-20240229-False]",
+  "tests/unit/eventbus/test_claude_images.py::test_the_tier_follows_the_model_generation[claude-fable-5-1-True]",
+  "tests/unit/eventbus/test_claude_images.py::test_the_tier_follows_the_model_generation[claude-haiku-4-5-20251001-False]",
+  "tests/unit/eventbus/test_claude_images.py::test_the_tier_follows_the_model_generation[claude-haiku-5-5-True]",
+  "tests/unit/eventbus/test_claude_images.py::test_the_tier_follows_the_model_generation[claude-mythos-5-True]",
+  "tests/unit/eventbus/test_claude_images.py::test_the_tier_follows_the_model_generation[claude-opus-4-20250514-False]",
+  "tests/unit/eventbus/test_claude_images.py::test_the_tier_follows_the_model_generation[claude-opus-4-6-False]",
+  "tests/unit/eventbus/test_claude_images.py::test_the_tier_follows_the_model_generation[claude-opus-4-7-True]",
+  "tests/unit/eventbus/test_claude_images.py::test_the_tier_follows_the_model_generation[claude-opus-4-7@20260101-True]",
+  "tests/unit/eventbus/test_claude_images.py::test_the_tier_follows_the_model_generation[claude-opus-4-8-True]",
+  "tests/unit/eventbus/test_claude_images.py::test_the_tier_follows_the_model_generation[claude-opus-5-5-True]",
+  "tests/unit/eventbus/test_claude_images.py::test_the_tier_follows_the_model_generation[claude-sonnet-4-5-20250929-False]",
+  "tests/unit/eventbus/test_claude_images.py::test_the_tier_follows_the_model_generation[claude-sonnet-4-6-False]",
+  "tests/unit/eventbus/test_claude_images.py::test_the_tier_follows_the_model_generation[gpt-5-None]",
+  "tests/unit/eventbus/test_claude_images.py::test_the_tier_follows_the_model_generation[us.anthropic.claude-opus-4-7-v1-True]"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/eventbus/test_claude_images.py::test_the_size_is_read_from_the_header_of_each_format",
+   "reason": "cover",
+   "u_prime": [
+    "core/eventbus/adapters/claude_images.py:{\"col\": 11, \"line\": 123, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
+    "core/eventbus/adapters/claude_images.py:{\"col\": 18, \"line\": 123, \"operator\": \"swap\", \"replacement\": \"!=\"}",
+    "core/eventbus/adapters/claude_images.py:{\"col\": 4, \"line\": 116, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/adapters/claude_images.py:{\"col\": 4, \"line\": 40, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/adapters/claude_images.py:{\"col\": 4, \"line\": 71, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/adapters/claude_images.py:{\"col\": 4, \"line\": 90, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/eventbus/test_claude_images.py::test_the_token_cost_matches_the_docs_table_at_both_tiers",
+   "reason": "cover",
+   "u_prime": [
+    "core/eventbus/adapters/claude_images.py:{\"col\": 4, \"line\": 40, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/adapters/claude_images.py:{\"col\": 4, \"line\": 71, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/adapters/claude_images.py:{\"col\": 4, \"line\": 90, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/adapters/claude_images.py:{\"col\": 43, \"line\": 49, \"operator\": \"swap\", \"replacement\": \"<\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 11,
+   "line": 123,
+   "operator": "force-branch",
+   "replacement": "True"
+  },
+  {
+   "col": 18,
+   "line": 123,
+   "operator": "swap",
+   "replacement": "!="
+  },
+  {
+   "col": 4,
+   "line": 116,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 40,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 71,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 90,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 43,
+   "line": 49,
+   "operator": "swap",
+   "replacement": "<"
+  }
+ ]
+}
