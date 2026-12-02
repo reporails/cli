@@ -201,15 +201,6 @@ class TestCheckTextOutput:
         # is covered online by the e2e suite.
         assert "Quality" in result.output
 
-    @pytest.mark.integration
-    @pytest.mark.subsys_lint
-    @pytest.mark.subsys_diagnostic
-    @requires_rules
-    def test_violations_grouped_by_file(self, minimal_project: Path) -> None:
-        result = runner.invoke(app, ["check", str(minimal_project), "--agent", "claude", "-f", "text"])
-        assert result.exit_code == 0
-        assert "CLAUDE.md" in result.output
-
 
 # ===========================================================================
 # CHECK COMMAND — Multiple Files
@@ -324,80 +315,3 @@ class TestHealCommand:
         # anonymous `--heal -f json` — a machine consumer that adds --heal previously
         # lost all diagnostic data and got only the auth error.
         assert '"offline"' in result.output and '"files"' in result.output
-
-    @pytest.mark.integration
-    @pytest.mark.subsys_lint
-    @pytest.mark.subsys_diagnostic
-    @requires_model
-    @requires_rules
-    def test_heal_auto_fixes_applied(self, tmp_path: Path) -> None:
-        """Auto-fixers should modify the file and report what they fixed."""
-        p = tmp_path / "proj"
-        p.mkdir()
-        (p / "CLAUDE.md").write_text("# My Project\n\nA project.\n")
-
-        result = runner.invoke(app, ["check", str(p), "--heal"])
-
-        assert result.exit_code in (0, None), f"heal failed: {result.output}"
-
-        content = (p / "CLAUDE.md").read_text()
-        original = "# My Project\n\nA project.\n"
-        if content != original:
-            assert len(content) > len(original)
-
-    @pytest.mark.integration
-    @pytest.mark.subsys_lint
-    @pytest.mark.subsys_diagnostic
-    @requires_model
-    @requires_rules
-    def test_heal_nothing_to_heal(self, tmp_path: Path) -> None:
-        """When all rules pass or are cached, heal should say nothing to do."""
-        p = tmp_path / "proj"
-        p.mkdir()
-        # Rich enough content that most rules pass after fixes
-        (p / "CLAUDE.md").write_text("# Project\n\nBasic project.\n")
-
-        # First pass — applies fixes
-        result = runner.invoke(app, ["check", str(p), "--heal"])
-        assert result.exit_code in (0, None)
-        # Should produce some output (fixes applied, violations listed, or nothing to heal)
-        assert len(result.output.strip()) > 0
-
-    @pytest.mark.integration
-    @pytest.mark.subsys_lint
-    @pytest.mark.subsys_diagnostic
-    @requires_model
-    def test_heal_works_without_tty(self, tmp_path: Path) -> None:
-        """CliRunner is non-TTY — heal should still work (no TTY requirement)."""
-        p = tmp_path / "proj"
-        p.mkdir()
-        (p / "CLAUDE.md").write_text("# My Project\n\nA project.\n")
-
-        result = runner.invoke(app, ["check", str(p), "--heal"])
-        assert result.exit_code in (0, None)
-
-    @pytest.mark.integration
-    @pytest.mark.subsys_lint
-    @pytest.mark.subsys_diagnostic
-    @requires_model
-    @requires_rules
-    def test_heal_shows_remaining_violations(self, tmp_path: Path) -> None:
-        """Non-fixable violations should be listed in text output."""
-        p = tmp_path / "proj"
-        p.mkdir()
-        # Minimal content that will have non-fixable violations
-        (p / "CLAUDE.md").write_text("# My Project\n\nA project.\n")
-
-        result = runner.invoke(app, ["check", str(p), "--heal"])
-
-        assert result.exit_code in (0, None)
-        # Should show either fixes applied or remaining violations
-        output = result.output
-        has_content = (
-            "fix" in output.lower()
-            or "remaining" in output.lower()
-            or "violation" in output.lower()
-            or "semantic" in output.lower()
-            or "Nothing to heal" in output
-        )
-        assert has_content, f"Expected heal output content, got: {output}"

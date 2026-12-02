@@ -45,49 +45,6 @@ def _files(monkeypatch: pytest.MonkeyPatch, project: Path) -> dict:
 @pytest.mark.e2e
 @pytest.mark.subsys_classify
 @pytest.mark.requires_model
-def test_a_folder_with_only_agents_md_is_checked_without_naming_an_agent(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    project = tmp_path / "proj"
-    _write(project, "AGENTS.md")
-
-    out = _text(monkeypatch, project)
-
-    assert NOT_DETERMINED in out
-    assert POINTER in out and "default_agent" in out
-    files = _files(monkeypatch, project)
-    assert list(files) == ["AGENTS.md"]
-    assert all(f["rule"].startswith("CORE:") for f in files["AGENTS.md"]["findings"])
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_classify
-@pytest.mark.requires_model
-def test_editor_settings_beside_agents_md_do_not_name_an_agent(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    project = tmp_path / "proj"
-    _write(project, "AGENTS.md")
-    _write(project, ".vscode/settings.json", '{"editor.fontSize": 14}\n')
-
-    assert NOT_DETERMINED in _text(monkeypatch, project)
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_classify
-@pytest.mark.requires_model
-def test_a_codex_folder_beside_agents_md_names_codex(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    project = tmp_path / "proj"
-    _write(project, "AGENTS.md")
-    _write(project, ".codex/config.toml", 'model = "gpt-5"\n')
-
-    out = _text(monkeypatch, project)
-
-    assert "Agent: Codex" in out
-    assert NOT_DETERMINED not in out
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_classify
-@pytest.mark.requires_model
 def test_a_claude_skills_folder_names_claude_and_a_bare_skills_folder_does_not(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

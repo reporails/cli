@@ -1,0 +1,178 @@
+{
+ "module": "formatters/text/display.py",
+ "deleted": [
+  "tests/integration/test_agent_detection_clues.py::test_a_codex_folder_beside_agents_md_names_codex",
+  "tests/integration/test_agent_detection_clues.py::test_a_folder_with_only_agents_md_is_checked_without_naming_an_agent",
+  "tests/integration/test_agent_detection_clues.py::test_editor_settings_beside_agents_md_do_not_name_an_agent",
+  "tests/integration/test_behavioral.py::TestCheckTextOutput::test_violations_grouped_by_file",
+  "tests/integration/test_behavioral.py::TestHealCommand::test_heal_auto_fixes_applied",
+  "tests/integration/test_behavioral.py::TestHealCommand::test_heal_nothing_to_heal",
+  "tests/integration/test_behavioral.py::TestHealCommand::test_heal_shows_remaining_violations",
+  "tests/integration/test_behavioral.py::TestHealCommand::test_heal_works_without_tty",
+  "tests/integration/test_claude_agents_md_and_plugin_layout.py::test_a_plugins_skills_and_agents_are_claude_files[.]",
+  "tests/integration/test_claude_agents_md_and_plugin_layout.py::test_a_plugins_skills_and_agents_are_claude_files[plugins/demo]",
+  "tests/integration/test_claude_agents_md_and_plugin_layout.py::test_claude_md_mode_never_reads_agents_md[claude-md]",
+  "tests/integration/test_claude_agents_md_and_plugin_layout.py::test_claude_md_mode_never_reads_agents_md[managed-only]",
+  "tests/integration/test_codex_nested_config.py::test_nested_override_file_gets_no_access_policy_finding",
+  "tests/integration/test_codex_nested_config.py::test_root_config_without_access_policy_still_gets_one",
+  "tests/integration/test_path_target_root.py::test_lone_main_file_strict_exits_1_on_its_own_findings",
+  "tests/integration/test_project_shapes.py::test_documentation_conventions_show_as_one_counted_line_and_json_keeps_each",
+  "tests/integration/test_rules_only_check_flow.py::test_agents_rules_file_points_at_antigravity",
+  "tests/integration/test_rules_only_check_flow.py::test_shared_agents_skills_file_is_not_an_antigravity_clue",
+  "tests/unit/test_display_mut.py::TestAliasFilesRenderOneCard::test_identical_agents_and_claude_files_share_one_card",
+  "tests/unit/test_display_mut.py::TestCountAtoms::test_ambiguous_counted",
+  "tests/unit/test_display_mut.py::TestCountAtoms::test_directive_charge_counted",
+  "tests/unit/test_display_mut.py::TestCrossFileCoordinatesPlural::test_plural_suffix_when_count_not_one",
+  "tests/unit/test_display_mut.py::TestCrossFileCoordinatesPlural::test_singular_suffix_when_count_one",
+  "tests/unit/test_display_mut.py::TestCrossFileListIsCapped::test_names_the_highest_counts_and_counts_the_rest",
+  "tests/unit/test_display_mut.py::TestCrossFileListIsCapped::test_verbose_names_every_pair",
+  "tests/unit/test_display_mut.py::TestDetailCta::test_keyed_user_gets_the_upgrade_cta",
+  "tests/unit/test_display_mut.py::TestDetailCta::test_keyless_user_gets_the_login_cta",
+  "tests/unit/test_display_mut.py::TestDetectAgentName::test_no_map_names_the_agent_the_run_used",
+  "tests/unit/test_display_mut.py::TestDetectAgentName::test_returns_most_common_non_generic_agent",
+  "tests/unit/test_display_mut.py::TestDetectAgentName::test_two_distinctive_agents_join_both_names",
+  "tests/unit/test_display_mut.py::TestDetectTier::test_anonymous_wire_tier_yields_free",
+  "tests/unit/test_display_mut.py::TestDetectTier::test_beta_credentials_file_never_influences_the_banner",
+  "tests/unit/test_display_mut.py::TestDetectTier::test_free_wire_tier_yields_free",
+  "tests/unit/test_display_mut.py::TestDetectTier::test_no_wire_tier_falls_back_to_has_quality",
+  "tests/unit/test_display_mut.py::TestDetectTier::test_no_wire_tier_falls_back_to_hints",
+  "tests/unit/test_display_mut.py::TestDetectTier::test_offline_without_a_named_tier_yields_offline",
+  "tests/unit/test_display_mut.py::TestDetectTier::test_pro_wire_tier_yields_pro",
+  "tests/unit/test_display_mut.py::TestDetectTier::test_response_lacking_a_tier_but_carrying_quality_reads_as_pro",
+  "tests/unit/test_display_mut.py::TestDetectTier::test_team_wire_tier_yields_pro",
+  "tests/unit/test_display_mut.py::TestDetectTier::test_unknown_non_empty_tier_reads_as_entitled",
+  "tests/unit/test_display_mut.py::TestElementNamerBuiltOnce::test_no_namer_when_nothing_names_an_element",
+  "tests/unit/test_display_mut.py::TestElementNamerBuiltOnce::test_one_namer_serves_every_file_card",
+  "tests/unit/test_display_mut.py::TestGroupHeaderStatesScannedCount::test_header_matches_the_summary_surface_row",
+  "tests/unit/test_display_mut.py::TestPrintHeader::test_free_tier_no_badge",
+  "tests/unit/test_display_mut.py::TestPrintHeader::test_pro_tier_shows_badge",
+  "tests/unit/test_display_mut.py::TestPrintTextResultHasQuality::test_findings_render_reaches_scorecard",
+  "tests/unit/test_display_mut.py::TestPrintTextResultHasQuality::test_generic_file_type_routes_to_imported_group",
+  "tests/unit/test_display_mut.py::TestPrintTextResultHasQuality::test_notices_print_last_after_the_score_with_one_blank_line[False-False]",
+  "tests/unit/test_display_mut.py::TestPrintTextResultHasQuality::test_notices_print_last_after_the_score_with_one_blank_line[False-True]",
+  "tests/unit/test_display_mut.py::TestPrintTextResultHasQuality::test_notices_print_last_after_the_score_with_one_blank_line[None-False]",
+  "tests/unit/test_display_mut.py::TestPrintTextResultHasQuality::test_notices_print_last_after_the_score_with_one_blank_line[None-True]",
+  "tests/unit/test_display_mut.py::TestPrintTextResultHasQuality::test_notices_print_last_after_the_score_with_one_blank_line[True-False]",
+  "tests/unit/test_display_mut.py::TestPrintTextResultHasQuality::test_notices_print_last_after_the_score_with_one_blank_line[True-True]",
+  "tests/unit/test_heal_keyed.py::test_heal_signed_out_changes_nothing_and_points_to_login",
+  "tests/unit/test_refusal_label.py::test_local_preflight_refusal_does_not_claim_pro",
+  "tests/unit/test_refusal_label.py::test_rate_limit_refusal_shows_free_banner_and_reason",
+  "tests/unit/test_refusal_label.py::test_too_large_refusal_shows_reason",
+  "tests/unit/test_refusal_label.py::test_unreachable_server_stays_offline[None]",
+  "tests/unit/test_refusal_label.py::test_unreachable_server_stays_offline[err1]",
+  "tests/unit/test_refusal_label.py::test_unreachable_server_stays_offline[err2]",
+  "tests/unit/test_reply_contract.py::test_blank_impact_tier_carries_no_leverage_key",
+  "tests/unit/test_reply_contract.py::test_quality_presence_reads_the_same_in_every_state"
+ ],
+ "kept": [
+  {
+   "function": "tests/integration/test_agent_detection_clues.py::test_a_claude_skills_folder_names_claude_and_a_bare_skills_folder_does_not",
+   "reason": "cover",
+   "u_prime": [
+    "core/discovery/agent_config.py:{\"col\": 32, \"line\": 111, \"operator\": \"swap\", \"replacement\": \"!=\"}",
+    "core/discovery/agent_config.py:{\"col\": 4, \"line\": 108, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/discovery/agent_config.py:{\"col\": 4, \"line\": 68, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/discovery/agent_config.py:{\"col\": 60, \"line\": 50, \"operator\": \"swap\", \"replacement\": \"!=\"}",
+    "core/discovery/agent_config.py:{\"col\": 7, \"line\": 108, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
+    "core/discovery/agent_surfaces.py:{\"col\": 4, \"line\": 54, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/discovery/agent_surfaces.py:{\"col\": 4, \"line\": 83, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/discovery/surface_config.py:{\"col\": 4, \"line\": 50, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/pipeline/mapping.py:{\"col\": 4, \"line\": 178, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/pipeline/server_gate.py:{\"col\": 27, \"line\": 36, \"operator\": \"swap\", \"replacement\": \"and\"}",
+    "core/platform/config/run_context.py:{\"col\": 11, \"line\": 167, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
+    "core/platform/config/run_context.py:{\"col\": 11, \"line\": 98, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
+    "core/platform/config/run_context.py:{\"col\": 24, \"line\": 167, \"operator\": \"swap\", \"replacement\": \"is not\"}",
+    "core/platform/config/run_context.py:{\"col\": 29, \"line\": 98, \"operator\": \"swap\", \"replacement\": \"is not\"}",
+    "core/platform/config/run_context.py:{\"col\": 8, \"line\": 145, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/platform/config/run_context.py:{\"col\": 8, \"line\": 167, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/platform/runtime/merger.py:{\"col\": 4, \"line\": 197, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/platform/runtime/merger.py:{\"col\": 50, \"line\": 115, \"operator\": \"swap\", \"replacement\": \"and\"}",
+    "formatters/text/display.py:{\"col\": 4, \"line\": 216, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "interfaces/cli/check_command.py:{\"col\": 4, \"line\": 92, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "interfaces/cli/check_command.py:{\"col\": 8, \"line\": 140, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
+   ]
+  },
+  {
+   "function": "tests/integration/test_check_target_and_envelope.py::test_known_formats_are_accepted",
+   "reason": "cover",
+   "u_prime": [
+    "core/discovery/agent_config.py:{\"col\": 4, \"line\": 108, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/discovery/agent_config.py:{\"col\": 7, \"line\": 108, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
+    "core/discovery/agents.py:{\"col\": 12, \"line\": 60, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "formatters/github.py:{\"col\": 4, \"line\": 48, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "formatters/github.py:{\"col\": 4, \"line\": 73, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "formatters/text/display.py:{\"col\": 4, \"line\": 216, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "formatters/text/scorecard.py:{\"col\": 4, \"line\": 421, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_heal_keyed.py::test_heal_with_the_server_unreachable_says_no_fixes_arrived_not_pro",
+   "reason": "cover",
+   "u_prime": [
+    "core/heal/apply.py:{\"col\": 4, \"line\": 75, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/mapper/full_map_cache.py:{\"col\": 8, \"line\": 130, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/platform/config/run_context.py:{\"col\": 11, \"line\": 98, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
+    "core/platform/config/run_context.py:{\"col\": 29, \"line\": 98, \"operator\": \"swap\", \"replacement\": \"is not\"}",
+    "core/platform/config/run_context.py:{\"col\": 8, \"line\": 145, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "formatters/text/scorecard.py:{\"col\": 4, \"line\": 421, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "interfaces/cli/check_flow.py:{\"col\": 4, \"line\": 209, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "interfaces/cli/check_flow.py:{\"col\": 54, \"line\": 243, \"operator\": \"swap\", \"replacement\": \"or\"}",
+    "interfaces/cli/check_support.py:{\"col\": 4, \"line\": 88, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_refusal_label.py::test_paid_tier_refusal_shows_pro_banner",
+   "reason": "cover",
+   "u_prime": [
+    "formatters/text/display.py:{\"col\": 4, \"line\": 216, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "formatters/text/display.py:{\"col\": 65, \"line\": 309, \"operator\": \"swap\", \"replacement\": \"==\"}",
+    "formatters/text/display.py:{\"col\": 7, \"line\": 295, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_reply_contract.py::test_dropped_reply_fields_change_no_output",
+   "reason": "cover",
+   "u_prime": [
+    "core/discovery/agent_surfaces.py:{\"col\": 4, \"line\": 54, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/discovery/agent_surfaces.py:{\"col\": 4, \"line\": 83, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/platform/runtime/merger.py:{\"col\": 4, \"line\": 317, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "formatters/text/display.py:{\"col\": 4, \"line\": 216, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "formatters/text/display.py:{\"col\": 88, \"line\": 451, \"operator\": \"swap\", \"replacement\": \"or\"}",
+    "formatters/text/score.py:{\"col\": 4, \"line\": 15, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "formatters/text/scorecard.py:{\"col\": 4, \"line\": 421, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 4,
+   "line": 216,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 318,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 65,
+   "line": 309,
+   "operator": "swap",
+   "replacement": "=="
+  },
+  {
+   "col": 7,
+   "line": 295,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 88,
+   "line": 451,
+   "operator": "swap",
+   "replacement": "or"
+  }
+ ]
+}

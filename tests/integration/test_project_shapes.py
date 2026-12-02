@@ -56,28 +56,6 @@ def _git_rows(data: dict) -> list[str]:
     return [name for name, v in data["files"].items() if any(f["rule"] == "CORE:G:0001" for f in v["findings"])]
 
 
-@pytest.mark.e2e
-@pytest.mark.subsys_lint
-@pytest.mark.requires_model
-def test_documentation_conventions_show_as_one_counted_line_and_json_keeps_each(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    project = _copy(monkeypatch, tmp_path, "split")
-    monkeypatch.chdir(project)
-    data = json.loads(runner.invoke(app, ["check", "-f", "json"]).output)
-    conventions = [f for v in data["files"].values() for f in v["findings"] if f.get("convention")]
-    assert len(conventions) >= 5
-    assert all(f["message"].startswith("Missing") for f in conventions)
-
-    brief = " ".join(runner.invoke(app, ["check"]).output.split())
-    assert f"{len(conventions)} documentation conventions not present" in brief
-    assert not [f for f in conventions if f["rule"] in brief]
-
-    verbose = " ".join(runner.invoke(app, ["check", "-v"]).output.split())
-    assert "documentation conventions not present" not in verbose
-    assert all(f["rule"] in verbose for f in conventions)
-
-
 def _serve_fixes(monkeypatch: pytest.MonkeyPatch, project: Path) -> None:
     """Stand in for the server's fix list (0.6.2 heal writes only what the server lists): a `format`
     fix on the `build.sh` line of `CLAUDE.md` and one on a line of the settings file."""

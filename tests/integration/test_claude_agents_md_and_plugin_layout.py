@@ -137,22 +137,6 @@ def _tuples(payload: dict) -> set[tuple[str, str, int]]:
 # ── 3. the user's `instructionFiles` setting ────────────────────────
 
 
-@pytest.mark.e2e
-@pytest.mark.subsys_classify
-@pytest.mark.parametrize("mode", ["claude-md", "managed-only"])
-def test_claude_md_mode_never_reads_agents_md(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str) -> None:
-    project = tmp_path / "proj"
-    _write(project, *CLAUDE_DIRS["settings"])
-    _write(project, "AGENTS.md", FLAT_FOUR)
-    _mode(mode)
-
-    effective, _mixed, owners, claude_files = _resolution(project)
-    assert "AGENTS.md" not in claude_files
-    assert effective != "claude"
-    assert owners.get("AGENTS.md") != "claude"
-    assert "Agent: Claude" not in _text(monkeypatch, project)
-
-
 # ── multi-agent: a root AGENTS.md another agent reads natively ──────
 
 
@@ -187,28 +171,3 @@ def test_claude_settings_alone_never_takes_another_agents_agents_md(
 
 def _surfaces(data: dict) -> dict[str, int]:
     return {s["name"]: s["file_count"] for s in data.get("surface_health") or []}
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_classify
-@pytest.mark.parametrize("root", [".", "plugins/demo"])
-@pytest.mark.requires_model
-def test_a_plugins_skills_and_agents_are_claude_files(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, root: str
-) -> None:
-    """A plugin at the project root, and a marketplace's plugin in `plugins/<name>/`."""
-    project = tmp_path / "proj"
-    base = project / root
-    _write(base, ".claude-plugin/plugin.json", '{"name": "demo", "description": "Demo plugin"}\n')
-    _write(base, "skills/fmt/SKILL.md", SKILL)
-    _write(base, "agents/reviewer.md", AGENT)
-    prefix = "" if root == "." else f"{root}/"
-
-    effective, _mixed, owners, claude_files = _resolution(project)
-    assert {f"{prefix}skills/fmt/SKILL.md", f"{prefix}agents/reviewer.md"} <= claude_files
-    assert effective == "claude"
-    assert owners[f"{prefix}skills/fmt/SKILL.md"] == owners[f"{prefix}agents/reviewer.md"] == "claude"
-
-    data = _json(monkeypatch, project)
-    assert _surfaces(data) == {"Skills": 1, "Agents": 1}
-    assert "Agent: Claude" in _text(monkeypatch, project)

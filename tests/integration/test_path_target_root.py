@@ -29,25 +29,6 @@ def _json_run(monkeypatch: pytest.MonkeyPatch, cwd: Path, *args: str) -> tuple[i
 
 @pytest.mark.e2e
 @pytest.mark.subsys_cli_ux
-def test_lone_main_file_strict_exits_1_on_its_own_findings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """`--strict` on the same lone-main-file folder exits 1 when the file has findings."""
-    parent = tmp_path / "workspace"
-    proj = parent / "proj"
-    proj.mkdir(parents=True)
-    (proj / "CLAUDE.md").write_text(
-        "# Project\n\nRun `uv run pytest tests/` before every commit.\nNever edit files under `dist/`.\n",
-        encoding="utf-8",
-    )
-
-    monkeypatch.chdir(proj)
-    result = runner.invoke(app, ["check", "--strict"])
-
-    assert "CLAUDE.md" in result.output
-    assert result.exit_code == 1
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
 @pytest.mark.requires_model
 def test_lone_agents_md_checked_from_its_own_folder_is_found(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The same holds for a bare `AGENTS.md` project, not only `CLAUDE.md`."""
