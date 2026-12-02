@@ -1,0 +1,8 @@
+{
+ "module": "core/mapper/reach.py",
+ "deleted": [
+  "tests/unit/test_file_activation_reach.py::test_reach_is_capped"
+ ],
+ "kept": [],
+ "killed_before": []
+}
