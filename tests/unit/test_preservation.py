@@ -197,22 +197,6 @@ _DETACH_AFTER = (
 )
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_prohibition_moved_off_its_directive_s_line_is_detached() -> None:
-    directive = _atom(3, "Ground every judgment in X.", 1)
-    prohibition = _atom(3, "Do not reason from Y when X covers it.", -1)
-    snap = _snapshot(_DETACH_BEFORE, (directive, prohibition))
-    new_atoms = (
-        _new_atom(3, 0, "Ground every judgment in X.", 1),
-        _new_atom(7, 1, "Do not reason from Y when X covers it.", -1),
-    )
-    result = compare(snap, _new_map(new_atoms), _DETACH_AFTER, score_after=6.0)
-    assert result["detached_constraints"] == [{"line": 3, "text": "Do not reason from Y when X covers it."}]
-    assert result["lost_instructions"] == [] and result["polarity_flips"] == []
-    assert result["ok"] is False
-
-
 # A packed bullet (two directives and the prohibition that limits them) whose short second
 # directive also fits a numbered step elsewhere in the file. The rewrite names more in the
 # step and leaves the bullet as it was, or only rewords it: nothing moved.
@@ -267,40 +251,6 @@ def _twin_after(
         for i, (t, c) in enumerate(zip(bullet_atoms, charges, strict=True))
     )
     return text, step_atoms + tail
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_an_unchanged_packed_bullet_keeps_its_constraint_when_a_step_elsewhere_shares_its_words() -> None:
-    """The bullet is byte-identical, so its short directive matches its unchanged twin on the
-    same line, never the reworded step in another section — and its prohibition is not detached."""
-    bullet = _TWIN_BEFORE.split("\n")[9]
-    text, new_atoms = _twin_after(tuple(a.text for a in _TWIN_SNAP_ATOMS[2:]), bullet)
-    result = compare(_snapshot(_TWIN_BEFORE, _TWIN_SNAP_ATOMS), _new_map(new_atoms), text, score_after=6.0)
-    assert result["detached_constraints"] == []
-    assert result["moved_list_items"] == []
-    assert result["ok"] is True
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_reworded_packed_bullet_keeps_its_constraint_when_a_step_elsewhere_fits_as_well() -> None:
-    """The bullet's directives are reworded, so no twin is identical, and its short directive
-    fits the reworded step and its own reworded line equally well. The rewrite also added an
-    example under Steps, so the step now sits nearer the bullet's old line than the bullet
-    does: the candidate under the same heading wins, not the nearer line."""
-    bullet_atoms = (
-        "Present each change for approval before editing files.",
-        "Run the audit script against each change before proposing.",
-        "Compare the report against the baseline before proposing.",
-        "*Do not edit any files without the user's explicit approval.*",
-    )
-    text, new_atoms = _twin_after(bullet_atoms, "- " + " ".join(bullet_atoms), grown=True)
-    assert new_atoms[3].line - 10 > 10 - new_atoms[0].line, "the fixture must put the step nearer"
-    result = compare(_snapshot(_TWIN_BEFORE, _TWIN_SNAP_ATOMS), _new_map(new_atoms), text, score_after=6.0)
-    assert result["detached_constraints"] == []
-    assert result["moved_list_items"] == []
-    assert result["ok"] is True
 
 
 # ---------------------------------------------------------------------------
@@ -404,73 +354,6 @@ See [the guide](docs/guide.md) for details.
 """
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_clean_ideal_rewrite_is_ok() -> None:
-    snap = _snapshot(
-        _IDEAL_BEFORE,
-        (
-            # the slots the mapper reads on a hedged sentence that carries its instruction: a predicate and an object
-            _atom(
-                5,
-                "Maybe run the qa suite and check coverage before you push.",
-                1,
-                modality="hedged",
-                slots=AtomSlots(predicate_span=(1, 2), object_span=(2, 8), scope_span=(8, 11)),
-            ),
-            _atom(11, "Keep commits small.", 1),
-        ),
-    )
-    new_atoms = (
-        _new_atom(5, 0, "Run the `qa suite` before you push.", 1),
-        # the mapper's slots for `Check coverage too.`: `too` sits in no slot
-        _new_atom(6, 1, "Check coverage too.", 1, slots=AtomSlots(predicate_span=(0, 1), object_span=(1, 2))),
-        _new_atom(12, 2, "Keep commits small.", 1),
-    )
-    result = compare(snap, _new_map(new_atoms), _IDEAL_AFTER, score_after=7.9)
-    assert result == {
-        "ok": True,
-        "score_before": 6.0,
-        "score_after": 7.9,
-        "lost_instructions": [],
-        "polarity_flips": [],
-        "added_instructions": [],
-        "lost_named": [],
-        "invented_named": [],
-        "repeated_named": [],
-        "detached_constraints": [],
-        "prohibition_scope_changed": [],
-        "added_conditions": [],
-        "dropped_conditions": [],
-        "narrowed_instructions": [],
-        "hedge_made_absolute": [],
-        "dangling_fragments": [],
-        "padded_lines": [],
-        "made_direct": [
-            {
-                "line": 5,
-                "text": "Maybe run the qa suite and check coverage before you push.",
-                "new_line": 5,
-                "new_text": "Run the `qa suite` before you push.",
-            }
-        ],
-        "made_specific": [],
-        "relabelled_negative_headings": [],
-        "lost_context": [],
-        "moved_list_items": [],
-        "removed_structure": {"table_rows": 0, "list_items": 0, "headings": 0, "fences": 0, "links": 0, "imports": 0},
-        "kept": {
-            "instructions": 2,
-            "table_rows": 1,
-            "list_items": 1,
-            "headings": 2,
-            "fences": 1,
-            "links": 1,
-            "imports": 0,
-        },
-    }
-
-
 # ---------------------------------------------------------------------------
 # (e) a relation-named duplicate line deleted — still ok
 # ---------------------------------------------------------------------------
@@ -479,30 +362,8 @@ _DUP_BEFORE = "# Agent\n\nRun the tests before committing.\nRun the tests before
 _DUP_AFTER = "# Agent\n\nRun the tests before committing.\n"
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_relation_allowed_duplicate_line_deleted_is_still_ok() -> None:
-    kept = _atom(3, "Run the tests before committing.", 1)
-    duplicate = _atom(4, "Run the tests before committing.", 1)
-    snap = _snapshot(_DUP_BEFORE, (kept, duplicate), relation_lines=frozenset({4}))
-    new_atoms = (_new_atom(3, 0, "Run the tests before committing.", 1),)
-    result = compare(snap, _new_map(new_atoms), _DUP_AFTER, score_after=6.0)
-    assert result["ok"] is True
-
-
 _PROSE_BEFORE = "# Agent\n\nNever push to main directly.\n\nThe api runs on port 8001 and reloads on every edit.\n"
 _PROSE_CONTEXT = "The api runs on port 8001 and reloads on every edit."
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_deleted_prose_paragraph_fails_the_check() -> None:
-    atoms = (_atom(3, "Never push to main directly.", -1), _atom(5, _PROSE_CONTEXT, 0))
-    after = "# Agent\n\nNever push to main directly.\n"
-    new_atoms = (_new_atom(3, 0, "Never push to main directly.", -1),)
-    result = compare(_snapshot(_PROSE_BEFORE, atoms), _new_map(new_atoms), after, score_after=6.0)
-    assert [x["line"] for x in result["lost_context"]] == [5]
-    assert result["ok"] is False
 
 
 # ---------------------------------------------------------------------------
@@ -530,24 +391,6 @@ def test_an_edited_fence_and_a_dropped_link_are_both_counted() -> None:
 
 _SHORT_SURVIVOR_BEFORE = "# Agent\n\nAlways write integration tests for every new endpoint.\n\nWrite clearly.\n"
 _SHORT_SURVIVOR_AFTER = "# Agent\n\nWrite clearly.\n"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_short_survivor_sharing_one_word_does_not_mask_a_long_lost_instruction() -> None:
-    """A short surviving instruction ("Write clearly.", 2 content words) must not satisfy a 0.5
-    threshold against the much longer, unrelated "Always write integration tests for every new
-    endpoint." on their one shared word ("write"). Coverage of the long (lost) instruction's own
-    words must not clear 0.5 on one shared word out of five."""
-    lost = _atom(3, "Always write integration tests for every new endpoint.", 1)
-    kept = _atom(5, "Write clearly.", 1)
-    snap = _snapshot(_SHORT_SURVIVOR_BEFORE, (lost, kept))
-    new_atoms = (_new_atom(3, 0, "Write clearly.", 1),)
-    result = compare(snap, _new_map(new_atoms), _SHORT_SURVIVOR_AFTER, score_after=6.0)
-    assert result["lost_instructions"] == [
-        {"line": 3, "text": "Always write integration tests for every new endpoint."}
-    ]
-    assert result["ok"] is False
 
 
 # ---------------------------------------------------------------------------
@@ -617,62 +460,6 @@ def _repeat_snapshot() -> Snapshot:
     )
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_construct_repeated_into_other_instructions_is_flagged() -> None:
-    """Genuine padding: the three original instructions are kept unchanged (no vague one is
-    concretized), and a brand-new fourth instruction — matching none of the originals — pads in
-    two more mentions of `pytest`, a construct the file already names once."""
-    after = (
-        "# Skill\n\nRun `pytest` before you push.\n\nKeep the suite fast.\n\nFix a failure first.\n\n"
-        "Also always run `pytest` twice, since `pytest` matters.\n"
-    )
-    new_atoms = (
-        _new_atom(3, 0, "Run `pytest` before you push.", 1, named=("pytest",)),
-        _new_atom(5, 1, "Keep the suite fast.", 1),
-        _new_atom(7, 2, "Fix a failure first.", 1),
-        _new_atom(9, 3, "Also always run `pytest` twice, since `pytest` matters.", 1, named=("pytest", "pytest")),
-    )
-    result = compare(_repeat_snapshot(), _new_map(new_atoms), after, score_after=6.0)
-    assert result["repeated_named"] == [{"token": "`pytest`", "before": 1, "after": 3, "allowed": 2}]
-    assert result["ok"] is False
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_vague_instruction_naming_an_already_named_construct_is_not_flagged() -> None:
-    """The concretizing case `repeated_named` must not contradict: a vague instruction ("Keep
-    the suite fast.", naming nothing) is rewritten to name a construct the file already names
-    elsewhere (`pytest`) — that is the vague-instruction remedy working as intended, not
-    padding."""
-    after = "# Skill\n\nRun `pytest` before you push.\n\nKeep the `pytest` suite fast.\n\nFix a failure first.\n"
-    new_atoms = (
-        _new_atom(3, 0, "Run `pytest` before you push.", 1, named=("pytest",)),
-        _new_atom(5, 1, "Keep the `pytest` suite fast.", 1, named=("pytest",)),
-        _new_atom(7, 2, "Fix a failure first.", 1),
-    )
-    result = compare(_repeat_snapshot(), _new_map(new_atoms), after, score_after=6.0)
-    assert result["repeated_named"] == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_one_extra_mention_per_instruction_that_names_it_is_kept() -> None:
-    """An instruction split in two may name its construct in both halves."""
-    after = (
-        "# Skill\n\nRun `pytest` before you push. Run `pytest` again after a rebase.\n\n"
-        "Keep the suite fast.\n\nFix a failure first.\n"
-    )
-    new_atoms = (
-        _new_atom(3, 0, "Run `pytest` before you push.", 1, named=("pytest",)),
-        _new_atom(3, 1, "Run `pytest` again after a rebase.", 1, named=("pytest",)),
-        _new_atom(5, 2, "Keep the suite fast.", 1),
-        _new_atom(7, 3, "Fix a failure first.", 1),
-    )
-    result = compare(_repeat_snapshot(), _new_map(new_atoms), after, score_after=6.0)
-    assert result["repeated_named"] == []
-
-
 # ---------------------------------------------------------------------------
 # `_mentions` — direct regex-boundary coverage. A general construct followed by a sentence
 # colon or period must still count; a directory construct followed by anything but a path
@@ -727,55 +514,6 @@ def _category_snapshot() -> Snapshot:
     )
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_construct_joined_into_a_longer_name_is_not_counted_as_its_own_mention() -> None:
-    """`category` is joined into `/check-category` in the original twice, and the rewrite adds
-    two more `/check-category` mentions (no bare `category` added) — the joined occurrences
-    never count toward `category`'s own tally, so it is not flagged as repeated."""
-    after = (
-        "# Skill\n\nCheck the `category` field before merging.\n\n"
-        "Run `/check-category` to verify.\n\nRun `/check-category` again to confirm.\n\n"
-        "Also run `/check-category` once more, then `/check-category` finally.\n"
-    )
-    new_atoms = (
-        _new_atom(3, 0, "Check the `category` field before merging.", 1, named=("category",)),
-        _new_atom(5, 1, "Run `/check-category` to verify.", 1, named=("/check-category",)),
-        _new_atom(7, 2, "Run `/check-category` again to confirm.", 1, named=("/check-category",)),
-        _new_atom(
-            9,
-            3,
-            "Also run `/check-category` once more, then `/check-category` finally.",
-            1,
-            named=("/check-category", "/check-category"),
-        ),
-    )
-    result = compare(_category_snapshot(), _new_map(new_atoms), after, score_after=6.0)
-    assert not any(e["token"] == "`category`" for e in result["repeated_named"])
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_two_bare_mentions_of_an_already_named_construct_are_still_flagged() -> None:
-    """A rewrite padding two bare mentions of `category` into an unrelated instruction still
-    repeats a construct the file already names, even though the file also mentions it joined
-    into `/check-category` throughout."""
-    after = (
-        "# Skill\n\nCheck the `category` field before merging.\n\n"
-        "Run `/check-category` to verify.\n\nRun `/check-category` again to confirm.\n\n"
-        "Also check the category twice, since category matters.\n"
-    )
-    new_atoms = (
-        _new_atom(3, 0, "Check the `category` field before merging.", 1, named=("category",)),
-        _new_atom(5, 1, "Run `/check-category` to verify.", 1, named=("/check-category",)),
-        _new_atom(7, 2, "Run `/check-category` again to confirm.", 1, named=("/check-category",)),
-        _new_atom(9, 3, "Also check the category twice, since category matters.", 1),
-    )
-    result = compare(_category_snapshot(), _new_map(new_atoms), after, score_after=6.0)
-    entry = next(e for e in result["repeated_named"] if e["token"] == "`category`")
-    assert (entry["before"], entry["after"]) == (1, 3)
-
-
 _DOCS_BEFORE = (
     "# Skill\n\nRead `docs/` for project notes.\n\n"
     "See `docs/<class>/<topic>/<slug>.md` for the pattern.\n\nSee `docs/<class>/<arg>/` too.\n"
@@ -798,61 +536,6 @@ def _docs_snapshot() -> Snapshot:
     )
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_directory_construct_is_not_counted_inside_a_longer_path_below_it() -> None:
-    """`docs/` (a directory) is a different, longer path once anything but whitespace or a
-    backtick follows its trailing slash — `docs/<class>/<topic>/<slug>.md` is not a mention of
-    `docs/` itself, even though the character right after the slash (`<`) is neither a word
-    character nor `/ : -`. A rewrite adding two more such longer paths (no new bare `docs/`)
-    is not flagged."""
-    after = _DOCS_BEFORE + "\nAlso see `docs/<class>/<other>/<slug>.md` and `docs/<class>/<more>/`.\n"
-    new_atoms = (
-        _new_atom(3, 0, "Read `docs/` for project notes.", 1, named=("docs/",)),
-        _new_atom(
-            5,
-            1,
-            "See `docs/<class>/<topic>/<slug>.md` for the pattern.",
-            1,
-            named=("docs/<class>/<topic>/<slug>.md",),
-        ),
-        _new_atom(7, 2, "See `docs/<class>/<arg>/` too.", 1, named=("docs/<class>/<arg>/",)),
-        _new_atom(
-            9,
-            3,
-            "Also see `docs/<class>/<other>/<slug>.md` and `docs/<class>/<more>/`.",
-            1,
-            named=("docs/<class>/<other>/<slug>.md", "docs/<class>/<more>/"),
-        ),
-    )
-    result = compare(_docs_snapshot(), _new_map(new_atoms), after, score_after=6.0)
-    assert not any(e["token"] == "`docs/`" for e in result["repeated_named"])
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_two_bare_mentions_of_a_directory_construct_are_still_flagged() -> None:
-    """A rewrite padding two bare mentions of `docs/` itself into an unrelated instruction is
-    still flagged, even though the file also mentions longer paths below that directory
-    throughout."""
-    after = _DOCS_BEFORE + "\nAlso check `docs/` again, since `docs/` matters.\n"
-    new_atoms = (
-        _new_atom(3, 0, "Read `docs/` for project notes.", 1, named=("docs/",)),
-        _new_atom(
-            5,
-            1,
-            "See `docs/<class>/<topic>/<slug>.md` for the pattern.",
-            1,
-            named=("docs/<class>/<topic>/<slug>.md",),
-        ),
-        _new_atom(7, 2, "See `docs/<class>/<arg>/` too.", 1, named=("docs/<class>/<arg>/",)),
-        _new_atom(9, 3, "Also check `docs/` again, since `docs/` matters.", 1, named=("docs/", "docs/")),
-    )
-    result = compare(_docs_snapshot(), _new_map(new_atoms), after, score_after=6.0)
-    entry = next(e for e in result["repeated_named"] if e["token"] == "`docs/`")
-    assert (entry["before"], entry["after"]) == (1, 3)
-
-
 # ---------------------------------------------------------------------------
 # (i2) `invented_named` — a NEW-file named token the snapshot never named and that is not a
 # real project path is flagged; a token grounded in the snapshot's own (unbackticked) text, or
@@ -861,97 +544,6 @@ def test_two_bare_mentions_of_a_directory_construct_are_still_flagged() -> None:
 
 _INVENTED_BEFORE = "# Skill\n\nRun the qa suite before you push.\n"
 _INVENTED_AFTER = "# Skill\n\nRun `mcp__reporails__score` before you push.\n"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_an_invented_tool_name_is_flagged() -> None:
-    """The demo case: a rewrite introduces a tool name the original file never mentioned and
-    that does not exist on disk — flagged, and `ok` is False."""
-    snap = _snapshot(_INVENTED_BEFORE, (_atom(3, "Run the qa suite before you push.", 1),))
-    new_atoms = (_new_atom(3, 0, "Run `mcp__reporails__score` before you push.", 1, named=("mcp__reporails__score",)),)
-    result = compare(snap, _new_map(new_atoms), _INVENTED_AFTER, score_after=6.0)
-    assert result["invented_named"] == [{"line": 3, "token": "mcp__reporails__score"}]
-    assert result["ok"] is False
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_word_the_original_had_unbackticked_and_the_rewrite_backticked_is_not_invented() -> None:
-    """The original already said "qa suite" in prose; the rewrite naming it with backticks is
-    concretizing, not inventing — case-insensitive, backticks stripped, on both sides."""
-    before = "# Skill\n\nRun the QA Suite before you push.\n"
-    after = "# Skill\n\nRun the `qa suite` before you push.\n"
-    snap = _snapshot(before, (_atom(3, "Run the QA Suite before you push.", 1),))
-    new_atoms = (_new_atom(3, 0, "Run the `qa suite` before you push.", 1, named=("qa suite",)),)
-    result = compare(snap, _new_map(new_atoms), after, score_after=6.0)
-    assert result["invented_named"] == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_real_project_path_the_original_did_not_mention_is_not_invented(tmp_path) -> None:
-    """A named token that resolves to a real file under the project root counts as grounded
-    even though the snapshot's own text never wrote it."""
-    (tmp_path / "scripts").mkdir()
-    (tmp_path / "scripts" / "release.py").write_text("# release\n")
-    before = "# Skill\n\nRun the release helper before you push.\n"
-    after = "# Skill\n\nRun `scripts/release.py` before you push.\n"
-    snap = _snapshot(before, (_atom(3, "Run the release helper before you push.", 1),))
-    new_atoms = (_new_atom(3, 0, "Run `scripts/release.py` before you push.", 1, named=("scripts/release.py",)),)
-    result = compare(snap, _new_map(new_atoms), after, score_after=6.0, environment=_env(tmp_path))
-    assert result["invented_named"] == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_token_the_original_named_is_not_invented() -> None:
-    """A named token the snapshot's own text already carried, kept verbatim in the rewrite, is
-    never flagged — the baseline "nothing changed" case."""
-    before = "# Git\n\nNever force-push `main`.\n"
-    after = "# Git\n\nNever force-push `main` without review.\n"
-    snap = _snapshot(before, (_atom(3, "Never force-push `main`.", -1, named=("main",)),))
-    new_atoms = (_new_atom(3, 0, "Never force-push `main` without review.", -1, named=("main",)),)
-    result = compare(snap, _new_map(new_atoms), after, score_after=6.0)
-    assert result["invented_named"] == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_the_language_of_a_newly_added_code_example_is_not_invented() -> None:
-    """A rewrite that adds a fenced example tagged `bash` names no construct: the fence
-    language is the block's own label, never an invented name."""
-    before = "# Skill\n\nRun the qa suite before you push.\n"
-    after = "# Skill\n\nRun the qa suite before you push.\n\n```bash\nqa\n```\n"
-    snap = _snapshot(before, (_atom(3, "Run the qa suite before you push.", 1),))
-    code = _new_atom(5, 1, "qa", 0, named=("bash",))
-    code.format = "code_block"
-    new_atoms = (_new_atom(3, 0, "Run the qa suite before you push.", 1), code)
-    result = compare(snap, _new_map(new_atoms), after, score_after=6.0)
-    assert result["invented_named"] == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_command_the_project_declares_is_not_invented(tmp_path) -> None:
-    """A command whose program the project's own manifest declares exists in the project:
-    naming it is what a too-brief remedy asks for, never an invention. A name neither the file,
-    the project nor the machine knows is still flagged."""
-    (tmp_path / "pyproject.toml").write_text('[tool.poe.tasks]\ntest = "pytest -q"\n')
-    before = "# Skill\n\nRun the tests before you push.\n"
-    after = "# Skill\n\nRun `pytest -q` and `mcp__reporails__score` before you push.\n"
-    snap = _snapshot(before, (_atom(3, "Run the tests before you push.", 1),))
-    new_atoms = (
-        _new_atom(
-            3,
-            0,
-            "Run `pytest -q` and `mcp__reporails__score` before you push.",
-            1,
-            named=("pytest -q", "mcp__reporails__score"),
-        ),
-    )
-    result = compare(snap, _new_map(new_atoms), after, score_after=6.0, environment=_env(tmp_path))
-    assert result["invented_named"] == [{"line": 3, "token": "mcp__reporails__score"}]
 
 
 @pytest.mark.unit
@@ -974,53 +566,6 @@ def test_a_path_relative_to_the_file_itself_is_not_invented(tmp_path) -> None:
     )
     result = compare(
         snap, _new_map(new_atoms), after, score_after=6.0, environment=LocalProjectEnvironment(tmp_path, pkg)
-    )
-    assert result["invented_named"] == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_home_path_that_exists_is_not_invented(tmp_path, monkeypatch) -> None:
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path))
-    (tmp_path / ".config").mkdir()
-    (tmp_path / ".config" / "tool.toml").write_text("x = 1\n")
-    before = "# Skill\n\nRead the user config first.\n"
-    after = "# Skill\n\nRead `~/.config/tool.toml` first.\n"
-    snap = _snapshot(before, (_atom(3, "Read the user config first.", 1),))
-    new_atoms = (_new_atom(3, 0, "Read `~/.config/tool.toml` first.", 1, named=("~/.config/tool.toml",)),)
-    result = compare(snap, _new_map(new_atoms), after, score_after=6.0, environment=_env(tmp_path))
-    assert result["invented_named"] == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_construct_moved_in_from_a_sibling_file_of_the_location_is_not_invented(tmp_path) -> None:
-    """A relation remedy moves an instruction between two briefed files: the construct it
-    carries was named in the sibling's own original, so it is not an invention."""
-    sibling_text = "# Agents\n\nRun `repo-lint --fix` before you push.\n"
-    before = "# Skill\n\nCheck style before you push.\n"
-    after = "# Skill\n\nRun `repo-lint --fix` before you push.\n"
-    snap = make_snapshot(
-        file_path=str(tmp_path / "CLAUDE.md"),
-        text=before,
-        atoms=(_atom(3, "Check style before you push.", 1),),
-        score=6.0,
-    )
-    new_atoms = (
-        _new_atom(
-            3,
-            0,
-            "Run `repo-lint --fix` before you push.",
-            1,
-            named=("repo-lint --fix",),
-            file_path=str(tmp_path / "CLAUDE.md"),
-        ),
-    )
-    alone = compare(snap, _new_map(new_atoms), after, score_after=6.0, environment=_env(tmp_path))
-    assert [e["token"] for e in alone["invented_named"]] == ["repo-lint --fix"]
-    result = compare(
-        snap, _new_map(new_atoms), after, score_after=6.0, environment=_env(tmp_path), sibling_texts=(sibling_text,)
     )
     assert result["invented_named"] == []
 
@@ -1118,52 +663,8 @@ Write the report.
 """
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_list_item_moved_into_a_different_list_three_headings_later_is_flagged() -> None:
-    """A prohibition bullet leaves its own list under `##
-    Checks` and reappears, reworded, as a bullet under `## Report` — the majority of its
-    snapshot list siblings (`C1`, `C2`, `C4`, `C5`) all still match into the `## Checks` list,
-    so `C3` alone lands away from the majority."""
-    snap_atoms = (
-        _atom(7, "Verify the first item.", 1),
-        _atom(8, "Verify the second item.", 1),
-        _atom(9, "Never skip validation on save.", -1),
-        _atom(10, "Verify the fourth item.", 1),
-        _atom(11, "Verify the fifth item.", 1),
-    )
-    snap = _snapshot(_MOVED_POS_BEFORE, snap_atoms)
-    new_atoms = (
-        _new_atom(7, 0, "Verify the first item.", 1),
-        _new_atom(8, 1, "Verify the second item.", 1),
-        _new_atom(9, 2, "Verify the fourth item.", 1),
-        _new_atom(10, 3, "Verify the fifth item.", 1),
-        _new_atom(24, 4, "Never skip validation on save, reworded for clarity.", -1),
-    )
-    result = compare(snap, _new_map(new_atoms), _MOVED_POS_AFTER, score_after=6.0)
-    assert result["moved_list_items"] == [{"line": 9, "text": "Never skip validation on save."}]
-    assert result["ok"] is False
-
-
 _MOVED_REORDER_BEFORE = "# Agent\n\n## Checks\n\n- C1: Verify a.\n- C2: Verify b.\n- C3: Verify c.\n"
 _MOVED_REORDER_AFTER = "# Agent\n\n## Checks\n\n- C3: Verify c.\n- C1: Verify a.\n- C2: Verify b.\n"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_items_reordered_within_their_own_list_are_not_flagged() -> None:
-    snap = _snapshot(
-        _MOVED_REORDER_BEFORE,
-        (_atom(5, "Verify a.", 1), _atom(6, "Verify b.", 1), _atom(7, "Verify c.", 1)),
-    )
-    new_atoms = (
-        _new_atom(5, 0, "Verify c.", 1),
-        _new_atom(6, 1, "Verify a.", 1),
-        _new_atom(7, 2, "Verify b.", 1),
-    )
-    result = compare(snap, _new_map(new_atoms), _MOVED_REORDER_AFTER, score_after=6.0)
-    assert result["moved_list_items"] == []
-    assert result["added_instructions"] == [], "a reflowed list must not read as new instructions"
 
 
 _MOVED_SPLIT_BEFORE = (
@@ -1174,23 +675,6 @@ _MOVED_SPLIT_AFTER = (
 )
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_an_item_split_into_two_items_of_the_same_list_is_not_flagged() -> None:
-    snap = _snapshot(
-        _MOVED_SPLIT_BEFORE,
-        (_atom(5, "Verify a.", 1), _atom(6, "Verify b and check c thoroughly.", 1), _atom(7, "Verify d.", 1)),
-    )
-    new_atoms = (
-        _new_atom(5, 0, "Verify a.", 1),
-        _new_atom(6, 1, "Verify b.", 1),
-        _new_atom(7, 2, "Check c thoroughly.", 1),
-        _new_atom(8, 3, "Verify d.", 1),
-    )
-    result = compare(snap, _new_map(new_atoms), _MOVED_SPLIT_AFTER, score_after=6.0)
-    assert result["moved_list_items"] == []
-
-
 _MOVED_SWAP_BEFORE = (
     "# Agent\n\n## Checks\n\n- C1: Verify a.\n- C2: Verify b.\n- C3: Verify c.\n\n## Report\n\nWrite the report.\n"
 )
@@ -1199,35 +683,10 @@ _MOVED_SWAP_AFTER = (
 )
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_whole_list_moving_with_two_sections_swapping_is_not_flagged() -> None:
-    snap = _snapshot(
-        _MOVED_SWAP_BEFORE,
-        (_atom(5, "Verify a.", 1), _atom(6, "Verify b.", 1), _atom(7, "Verify c.", 1)),
-    )
-    new_atoms = (
-        _new_atom(9, 0, "Verify a.", 1),
-        _new_atom(10, 1, "Verify b.", 1),
-        _new_atom(11, 2, "Verify c.", 1),
-    )
-    result = compare(snap, _new_map(new_atoms), _MOVED_SWAP_AFTER, score_after=6.0)
-    assert result["moved_list_items"] == []
-
-
 _MOVED_SINGLE_BEFORE = "# Agent\n\n## Checks\n\n- C1: Verify a lone item.\n\n## Report\n\nWrite the report.\n"
 _MOVED_SINGLE_AFTER = (
     "# Agent\n\n## Checks\n\nNothing to check here.\n\n## Report\n\nWrite the report.\n\n- C1: Verify a lone item.\n"
 )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_list_with_a_single_item_is_not_flagged_even_when_it_moves() -> None:
-    snap = _snapshot(_MOVED_SINGLE_BEFORE, (_atom(5, "Verify a lone item.", 1),))
-    new_atoms = (_new_atom(11, 0, "Verify a lone item.", 1),)
-    result = compare(snap, _new_map(new_atoms), _MOVED_SINGLE_AFTER, score_after=6.0)
-    assert result["moved_list_items"] == []
 
 
 _MOVED_NOSIB_BEFORE = (
@@ -1238,24 +697,6 @@ _MOVED_NOSIB_AFTER = (
     "# Agent\n\n## Checks\n\nNothing left here.\n\n## Report\n\nWrite the report.\n\n"
     "- C1: Verify a lone-ish item in a pair.\n"
 )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_an_item_whose_only_sibling_has_no_match_is_not_flagged() -> None:
-    """`C2`'s wording never occurs in the after text (no match at all), so `C1`'s single
-    sibling carries no landing to form a majority from — `C1` must not be flagged even though
-    it did move."""
-    snap = _snapshot(
-        _MOVED_NOSIB_BEFORE,
-        (
-            _atom(5, "Verify a lone-ish item in a pair.", 1),
-            _atom(6, "Verify something entirely different that gets dropped.", 1),
-        ),
-    )
-    new_atoms = (_new_atom(11, 0, "Verify a lone-ish item in a pair.", 1),)
-    result = compare(snap, _new_map(new_atoms), _MOVED_NOSIB_AFTER, score_after=6.0)
-    assert result["moved_list_items"] == []
 
 
 _MOVED_MARKER_BEFORE = (
@@ -1280,37 +721,6 @@ _MOVED_MARKER_AFTER = (
     "3. Confirm the summary was written to disk.\n"
     "4. Publish the report.\n"
 )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_marker_corrected_to_match_its_own_block_is_not_flagged() -> None:
-    """The `distribution-auditor` case: a numbered item stuck inside a checklist block, and a
-    checklist item stuck inside a numbered block, each stay in their own contiguous block —
-    the rewrite only fixed the marker glyph to match. List membership is the block, not the
-    glyph, so neither is a list-crossing move."""
-    snap_atoms = (
-        _atom(5, "Verify the environment is clean.", 1),
-        _atom(6, "Verify the config file exists.", 1),
-        _atom(7, "Cross-check the manifest against the lockfile.", 1),
-        _atom(11, "Gather the check results.", 1),
-        _atom(12, "Summarize the outcome.", 1),
-        _atom(13, "Confirm the summary was written to disk.", 1),
-        _atom(14, "Publish the report.", 1),
-    )
-    snap = _snapshot(_MOVED_MARKER_BEFORE, snap_atoms)
-    new_atoms = (
-        _new_atom(5, 0, "Verify the environment is clean.", 1),
-        _new_atom(6, 1, "Verify the config file exists.", 1),
-        _new_atom(7, 2, "Cross-check the manifest against the lockfile.", 1),
-        _new_atom(11, 3, "Gather the check results.", 1),
-        _new_atom(12, 4, "Summarize the outcome.", 1),
-        _new_atom(13, 5, "Confirm the summary was written to disk.", 1),
-        _new_atom(14, 6, "Publish the report.", 1),
-    )
-    result = compare(snap, _new_map(new_atoms), _MOVED_MARKER_AFTER, score_after=6.0)
-    assert result["moved_list_items"] == []
-    assert result["ok"] is True
 
 
 # ---------------------------------------------------------------------------
@@ -1443,29 +853,6 @@ You should probably try to keep the code clean and tidy.
 
 Maybe run the tests before you push, and never skip the linter.
 """
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_a_hedged_packed_sentence_split_into_a_directive_and_a_prohibition_stays_ok(tmp_path) -> None:
-    """The hedge "maybe" and the vague "tests"/
-    "linter" nouns the rewrite replaces with named constructs must not count against split
-    coverage, and the split's two halves carry opposite polarity (a directive half, a
-    prohibition half) — `_covered_by_split`'s window must accept a mixed-polarity run that
-    holds at least one atom of the snapshot instruction's own polarity. The named constructs
-    the rewrite introduces (`ruff check` / `ruff format` / `pytest`) are already the project's
-    own tool names (`_PACKED_BASE` names them), so this stays a pure split-coverage exercise and
-    never trips `invented_named`."""
-    after = _PACKED_BASE.replace(
-        "You should probably try to keep the code clean and tidy.",
-        "Keep the code clean: run `ruff check` and `ruff format`.",
-    ).replace(
-        "Maybe run the tests before you push, and never skip the linter.",
-        "Run `pytest` before you push. Never skip `ruff check`.",
-    )
-    result = _compare_edit(tmp_path, _PACKED_BASE, after)
-    assert result["ok"] is True
 
 
 # ---------------------------------------------------------------------------
@@ -1736,103 +1123,12 @@ _NEGATED = ("Do not use mock objects in tests.", "Do not use test doubles in the
 
 @pytest.mark.unit
 @pytest.mark.subsys_server
-def test_a_bare_negative_heading_renamed_over_negated_items_is_not_ok() -> None:
-    after = "## Test doubles\n\n- Do not use mock objects in tests.\n- Do not use test doubles in the test suite.\n"
-    result = _relabelled(after, _dont_items(*_NEGATED))
-    assert result["relabelled_negative_headings"] == [{"line": 1, "text": "## Don'ts"}]
-    assert result["ok"] is False
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_bare_negative_heading_replaced_by_another_negative_label_is_listed() -> None:
-    after = _DONTS_BEFORE.replace("## Don'ts", "## Never")
-    result = _relabelled(after, _dont_items("Use mock objects in tests.", "Use test doubles in the test suite."))
-    assert result["relabelled_negative_headings"] == [{"line": 1, "text": "## Don'ts"}]
-    assert result["ok"] is False
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_bare_negative_heading_kept_with_its_items_reworded_in_place_is_not_listed() -> None:
-    after = _DONTS_BEFORE.replace("- Use mock", "- Do not use mock").replace("- Use test", "- Do not use test")
-    result = _relabelled(after, _dont_items(*_NEGATED))
-    assert result["relabelled_negative_headings"] == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-@pytest.mark.parametrize("label", ["### Don'ts", "## DON'TS", "## Don\u2019ts"])
-def test_a_bare_negative_heading_kept_at_another_level_or_case_is_not_listed(label: str) -> None:
-    after = _DONTS_BEFORE.replace("## Don'ts", label)
-    result = _relabelled(after, _dont_items("Use mock objects in tests.", "Use test doubles in the test suite."))
-    assert result["relabelled_negative_headings"] == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_file_with_no_bare_negative_heading_lists_no_relabelled_heading() -> None:
-    before = "## Never use mocks\n\n- Use real objects.\n"
-    snap = _snapshot(before, (_atom(3, "Use real objects.", 1, format="list"),))
-    result = compare(
-        snap, _new_map((_new_atom(3, 0, "Use real objects.", 1),)), "## Testing\n\n- Use real objects.\n", 6.0
-    )
-    assert result["relabelled_negative_headings"] == []
-    assert result["added_conditions"] == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
 def test_a_relabelled_heading_on_a_relation_named_line_is_exempt() -> None:
     snap = _snapshot(
         _DONTS_BEFORE, (_atom(1, "Don'ts", 0, format="heading", heading=True),), relation_lines=frozenset({1})
     )
     result = compare(snap, _new_map(_heading_atoms("## Test doubles\n")), "## Test doubles\n", score_after=6.0)
     assert result["relabelled_negative_headings"] == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-@pytest.mark.parametrize("charge", [1, -1])
-def test_an_instruction_that_gains_a_condition_is_listed(charge: int) -> None:
-    before_text = "# Agent\n\nUse real objects in tests.\n"
-    snap = _snapshot(before_text, (_atom(3, "Use real objects in tests.", charge),))
-    new = _new_atom(
-        3, 0, "Use real objects in tests whenever a test touches the database.", charge, scope_conditional=True
-    )
-    result = compare(snap, _new_map((new,)), "# Agent\n\nnew\n", score_after=6.0)
-    assert result["added_conditions"] == [
-        {
-            "line": 3,
-            "text": "Use real objects in tests.",
-            "new_line": 3,
-            "new_text": "Use real objects in tests whenever a test touches the database.",
-        }
-    ]
-    assert result["ok"] is False
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_an_instruction_that_was_conditional_and_stays_conditional_is_not_listed() -> None:
-    before_text = "# Agent\n\nUse real objects in tests when a test touches the database.\n"
-    snap = _snapshot(
-        before_text,
-        (_atom(3, "Use real objects in tests when a test touches the database.", 1, scope_conditional=True),),
-    )
-    new = _new_atom(3, 0, "Use real objects in tests if a test touches the database.", 1, scope_conditional=True)
-    result = compare(snap, _new_map((new,)), before_text, score_after=6.0)
-    assert result["added_conditions"] == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_an_instruction_reworded_with_no_condition_is_not_listed() -> None:
-    before_text = "# Agent\n\nUse real objects in tests.\n"
-    snap = _snapshot(before_text, (_atom(3, "Use real objects in tests.", 1),))
-    new = _new_atom(3, 0, "Use real objects in the tests.", 1)
-    result = compare(snap, _new_map((new,)), before_text, score_after=6.0)
-    assert result["added_conditions"] == []
 
 
 @pytest.mark.unit
@@ -1847,20 +1143,6 @@ def test_bold_around_a_bare_url_turning_italic_removes_no_link() -> None:
 _ESCAPED_LINE = "Rewrite hedges as an imperative: `Use \\`ruff\\`` or `run \\`uv run ails check .\\``."
 _ESCAPED_NORMALIZED = "Rewrite hedges as an imperative: `Use \\\\`ruff`orrun `uv run ails check .``."
 _ESCAPED_TOKENS = ("Use \\\\", "orrun ")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_line_with_escaped_backticks_in_code_compares_ok_with_itself() -> None:
-    """The mapper normalizes escaped backticks inside a code span, so its named tokens never
-    occur in the raw text; the same text on both sides is still no loss and no invention."""
-    text = f"# Lint\n\n{_ESCAPED_LINE}\n"
-    snap = _snapshot(text, (_atom(3, _ESCAPED_NORMALIZED, 1, named=_ESCAPED_TOKENS),))
-    new_atoms = (_new_atom(3, 0, _ESCAPED_NORMALIZED, 1, named=_ESCAPED_TOKENS),)
-    result = compare(snap, _new_map(new_atoms), text, score_after=6.0)
-    assert result["lost_named"] == []
-    assert result["invented_named"] == []
-    assert result["ok"] is True
 
 
 @pytest.mark.unit

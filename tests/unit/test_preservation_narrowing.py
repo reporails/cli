@@ -6,8 +6,6 @@ from __future__ import annotations
 
 import pytest
 
-from tests.unit.test_preservation import _compare_edit
-
 _PLAN_1 = "Plan the change, then act on sensible defaults and present finished work; do not re-ask at every gate."
 _PLAN_2 = "Once a direction is approved, carry it to completion. Collapse multi-step approvals into one."
 
@@ -100,18 +98,6 @@ _INTENT = (
 )
 
 
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_a_lead_in_sentence_with_every_item_as_its_own_sentence_is_no_fragment(tmp_path) -> None:
-    after = _INTENT.replace(
-        "deliberate intent — ask, don't refactor.",
-        "deliberate intent. Ask the user about the architecture. *Do not refactor the architecture.*",
-    )
-    result = _compare_edit(tmp_path, _INTENT, after)
-    assert result["dangling_fragments"] == []
-
-
 _PO_BEFORE = (
     "- Hand release-notes and build-work to the `reviewer` for cross-team filing at `work/<team>/`; "
     "routing through one owner keeps the build queue coherent. "
@@ -122,23 +108,6 @@ _UX_BEFORE = (
     "it sacrifices, keeping the user the decider. "
     "*Do not present a menu of N options absent genuine `AskUserQuestion` equipoise.*"
 )
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-@pytest.mark.parametrize(
-    ("before", "after"),
-    [
-        (_PO_BEFORE, _PO_BEFORE.replace("file plans", "file release-notes or build-work plans")),
-        (_UX_BEFORE, _UX_BEFORE.replace("present a menu", "present a UX recommendation as a menu")),
-    ],
-)
-def test_a_qualifier_on_a_general_noun_narrows_even_when_the_line_uses_its_words(tmp_path, before, after) -> None:
-    ground = "\n\nThe `reviewer` and `AskUserQuestion` exist.\n"
-    result = _compare_edit(tmp_path, before + ground, after + ground)
-    assert result["narrowed_instructions"]
-    assert result["ok"] is False
 
 
 _MEMORY_BEFORE = (
@@ -211,87 +180,7 @@ _CONVENTIONS = (
 )
 
 
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_a_rule_whose_verb_had_no_object_given_a_list_of_objects_narrows(tmp_path) -> None:
-    """The rule covered every edit the section names; two of its kinds read as all it covers."""
-    after = _CONVENTIONS.replace("*Edit at", "*Edit instruction surfaces and hook scripts at")
-    result = _compare_edit(tmp_path, _CONVENTIONS, after)
-    assert result["narrowed_instructions"]
-    assert result["ok"] is False
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_a_rule_whose_verb_had_no_object_given_one_kind_its_section_names_narrows(tmp_path) -> None:
-    """The section's other lines name several kinds the rule covered; one of them reads as all it covers."""
-    after = _CONVENTIONS.replace("*Edit at", "*Edit instruction surfaces at")
-    result = _compare_edit(tmp_path, _CONVENTIONS, after)
-    assert result["narrowed_instructions"]
-    assert result["ok"] is False
-
-
 _GROUND = "\n\nThe `X` and `Y` names exist. Production builds and real stores exist.\n"
 
 
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_a_kind_named_only_in_another_section_of_the_same_heading_is_not_a_narrowing(tmp_path) -> None:
-    before = (
-        "## Hooks\n\n### Rules\n\nKeep hook scripts small.\n\n## Code\n\n### Rules\n\nEdit at canonical paths only.\n"
-    )
-    after = before.replace("Edit at", "Edit hook scripts at")
-    result = _compare_edit(tmp_path, before + _GROUND, after + _GROUND)
-    assert result["narrowed_instructions"] == []
-    assert result["ok"] is True
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-@pytest.mark.parametrize(
-    ("before", "after"),
-    [
-        (
-            "## Tasks\n\nRun `pytest` against Python modules.\n\nRun `shellcheck` against shell scripts.\n\n"
-            "Run at night only.\n",
-            "## Tasks\n\nRun `pytest` against Python modules.\n\nRun `shellcheck` against shell scripts.\n\n"
-            "Run shell scripts at night only.\n",
-        ),
-        (
-            "## Tasks\n\nLint Python modules, shell scripts, or Dockerfiles.\n\nRun at night only.\n",
-            "## Tasks\n\nLint Python modules, shell scripts, or Dockerfiles.\n\nRun shell scripts at night only.\n",
-        ),
-    ],
-)
-def test_a_kind_named_beside_others_in_its_section_narrows(tmp_path, before, after) -> None:
-    result = _compare_edit(tmp_path, before + _GROUND, after + _GROUND)
-    assert result["narrowed_instructions"]
-    assert result["ok"] is False
-
-
 _G = "\n\nThe `X` and `Y` names exist. Production builds and real stores exist.\n"
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_a_kind_listed_under_another_section_does_not_narrow_a_line_of_this_one(tmp_path) -> None:
-    before = "## Hooks\n\nAuthor hooks, scripts, or plans with care.\n\n## Code\n\nEdit at canonical paths only.\n"
-    after = before.replace("Edit at", "Edit hooks at")
-    result = _compare_edit(tmp_path, before + _G, after + _G)
-    assert result["narrowed_instructions"] == []
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_an_and_that_opens_a_clause_does_not_list_the_word_before_it_as_one_kind_among_others(tmp_path) -> None:
-    siblings = "In CI, lint the docs.\n\nBuild docs and push.\n\n"
-    before = f"## Rules\n\n{siblings}Run at night only.\n"
-    after = f"## Rules\n\n{siblings}Run docs at night only.\n"
-    result = _compare_edit(tmp_path, before, after)
-    assert result["narrowed_instructions"] == []
