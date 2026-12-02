@@ -1,0 +1,98 @@
+{
+ "module": "core/platform/adapters/sign_in.py",
+ "deleted": [
+  "tests/unit/test_sign_in_adapter.py::test_poll_maps_the_error_codes[body0-pending]",
+  "tests/unit/test_sign_in_adapter.py::test_poll_maps_the_error_codes[body1-slow_down]",
+  "tests/unit/test_sign_in_adapter.py::test_poll_maps_the_error_codes[body2-denied]",
+  "tests/unit/test_sign_in_adapter.py::test_poll_maps_the_error_codes[body3-expired]",
+  "tests/unit/test_sign_in_adapter.py::test_poll_names_an_unknown_error_code",
+  "tests/unit/test_sign_in_adapter.py::test_poll_success_without_a_credential_is_a_failure_not_a_sign_in[body0]",
+  "tests/unit/test_sign_in_adapter.py::test_poll_success_without_a_credential_is_a_failure_not_a_sign_in[body1]",
+  "tests/unit/test_sign_in_adapter.py::test_poll_success_without_a_credential_is_a_failure_not_a_sign_in[body2]",
+  "tests/unit/test_sign_in_adapter.py::test_poll_success_without_a_credential_is_a_failure_not_a_sign_in[body3]",
+  "tests/unit/test_sign_in_adapter.py::test_poll_transient_faults_are_retry[reply0]",
+  "tests/unit/test_sign_in_adapter.py::test_poll_transient_faults_are_retry[reply1]",
+  "tests/unit/test_sign_in_adapter.py::test_start_on_a_network_fault_raises",
+  "tests/unit/test_sign_in_adapter.py::test_start_posts_the_form_and_reads_the_grant",
+  "tests/unit/test_sign_in_adapter.py::test_start_that_is_refused_or_unreadable_raises[reply0]",
+  "tests/unit/test_sign_in_adapter.py::test_start_that_is_refused_or_unreadable_raises[reply1]",
+  "tests/unit/test_sign_in_adapter.py::test_start_that_is_refused_or_unreadable_raises[reply2]",
+  "tests/unit/test_sign_in_adapter.py::test_start_that_is_refused_or_unreadable_raises[reply3]",
+  "tests/unit/test_sign_in_adapter.py::test_start_that_is_refused_or_unreadable_raises[reply4]",
+  "tests/unit/test_sign_in_adapter.py::test_start_that_is_refused_or_unreadable_raises[reply5]"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_sign_in_adapter.py::test_a_refused_start_carries_the_status_and_the_wait",
+   "reason": "cover",
+   "u_prime": [
+    "core/platform/adapters/sign_in.py:{\"col\": 7, \"line\": 76, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_sign_in_adapter.py::test_start_reads_expires_in_as_a_whole_number",
+   "reason": "cover",
+   "u_prime": [
+    "core/platform/adapters/sign_in.py:{\"col\": 15, \"line\": 76, \"operator\": \"swap\", \"replacement\": \"<\"}",
+    "core/platform/adapters/sign_in.py:{\"col\": 4, \"line\": 55, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/platform/adapters/sign_in.py:{\"col\": 7, \"line\": 56, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 15,
+   "line": 76,
+   "operator": "swap",
+   "replacement": "<"
+  },
+  {
+   "col": 4,
+   "line": 38,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 55,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 97,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 44,
+   "line": 107,
+   "operator": "swap",
+   "replacement": "and"
+  },
+  {
+   "col": 61,
+   "line": 44,
+   "operator": "swap",
+   "replacement": "and"
+  },
+  {
+   "col": 7,
+   "line": 128,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 7,
+   "line": 56,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 7,
+   "line": 76,
+   "operator": "force-branch",
+   "replacement": "False"
+  }
+ ]
+}
