@@ -56,18 +56,3 @@ def test_paid_workflow_reply_is_one_text_block(tmp_path: Path, monkeypatch) -> N
     assert result.structured_content is None
     assert result.content[0].text.startswith("validate: tier pro")
     assert "workflow.locations:" in result.content[0].text
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_notice_appears_in_the_first_view_only(tmp_path: Path, monkeypatch) -> None:
-    payload = {**_paid(), "notices": [{"id": "pay", "level": "warn", "text": "Payment failed", "url": ""}]}
-    monkeypatch.setattr(
-        server, "run_pipeline_for_path", lambda path, full=False, named=frozenset(), **_k: (dict(payload), None, None)
-    )
-    server.validate_states.clear()
-    first = asyncio.run(build_server(no_models()).call_tool("validate", {"path": str(tmp_path)}))
-    (tmp_path / "CLAUDE.md").write_text("# changed\n", encoding="utf-8")
-    second = asyncio.run(build_server(no_models()).call_tool("validate", {"path": str(tmp_path)}))
-    assert "Payment failed" in first.content[0].text
-    assert "Payment failed" not in second.content[0].text

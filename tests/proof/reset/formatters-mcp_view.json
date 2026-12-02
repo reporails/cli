@@ -1,0 +1,122 @@
+{
+ "module": "formatters/mcp_view.py",
+ "deleted": [
+  "tests/unit/test_mcp_text_view.py::test_a_listed_rule_names_at_most_three_excluded_files_then_the_rest",
+  "tests/unit/test_mcp_text_view.py::test_a_promo_notice_is_labelled_promo_and_the_rest_keep_their_level",
+  "tests/unit/test_mcp_text_view.py::test_absent_sections_are_left_out",
+  "tests/unit/test_mcp_text_view.py::test_excluded_line_names_what_was_left_out",
+  "tests/unit/test_mcp_text_view.py::test_excluded_line_without_a_score_does_not_claim_one",
+  "tests/unit/test_mcp_text_view.py::test_host_hooks_line",
+  "tests/unit/test_mcp_text_view.py::test_location_detail_does_not_count_toward_the_table_budget",
+  "tests/unit/test_mcp_text_view.py::test_locations_block_all_rows_when_they_fit",
+  "tests/unit/test_mcp_text_view.py::test_locations_block_stays_under_budget_for_sixty_locations",
+  "tests/unit/test_mcp_text_view.py::test_not_evaluated_is_named_per_file",
+  "tests/unit/test_mcp_text_view.py::test_offline_server_error_and_funnel_lines",
+  "tests/unit/test_mcp_text_view.py::test_preservation_headline_shows_the_introduced_count_once",
+  "tests/unit/test_mcp_text_view.py::test_targeted_view_renders_each_location_s_findings_members_and_relations",
+  "tests/unit/test_mcp_text_view.py::test_the_text_view_leaves_the_format_version_to_the_json",
+  "tests/unit/test_mcp_text_view.py::test_the_text_view_lists_an_unchecked_target_with_its_reason",
+  "tests/unit/test_mcp_text_view.py::test_the_text_view_names_an_unknown_capability_by_its_word",
+  "tests/unit/test_mcp_text_view.py::test_view_is_deterministic",
+  "tests/unit/test_mcp_validate_channel.py::test_notice_appears_in_the_first_view_only",
+  "tests/unit/test_remedy_brief_plan.py::test_the_text_view_lists_conformance",
+  "tests/unit/test_rewrite_accepted.py::test_the_text_view_prints_accepted",
+  "tests/unit/test_server_finding_words.py::test_mcp_text_view_shows_the_rule_title_for_a_bare_workflow_finding"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_mcp_text_view.py::test_notice_shows_once_per_state",
+   "u_prime": [
+    "formatters/mcp_view.py:{\"col\": 4, \"line\": 179, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "formatters/mcp_view.py:{\"col\": 4, \"line\": 322, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "formatters/mcp_view.py:{\"col\": 8, \"line\": 58, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_mcp_text_view.py::test_paid_view_renders_every_section_in_order",
+   "u_prime": [
+    "formatters/mcp_view.py:{\"col\": 41, \"line\": 173, \"operator\": \"swap\", \"replacement\": \"!=\"}",
+    "formatters/mcp_view.py:{\"col\": 8, \"line\": 284, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_mcp_text_view.py::test_preservation_and_feedback_view",
+   "u_prime": [
+    "formatters/mcp_view.py:{\"col\": 35, \"line\": 382, \"operator\": \"swap\", \"replacement\": \"or\"}",
+    "formatters/mcp_view.py:{\"col\": 4, \"line\": 179, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_mcp_text_view.py::test_the_text_view_names_the_agent_that_loads_an_unchecked_target_by_its_display_name",
+   "u_prime": [
+    "formatters/mcp_view.py:{\"col\": 4, \"line\": 322, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "formatters/text/not_evaluated.py:{\"col\": 14, \"line\": 62, \"operator\": \"swap\", \"replacement\": \"!=\"}",
+    "formatters/text/not_evaluated.py:{\"col\": 7, \"line\": 62, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_mcp_validate_channel.py::test_paid_workflow_reply_is_one_text_block",
+   "u_prime": [
+    "formatters/mcp_view.py:{\"col\": 4, \"line\": 179, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "formatters/mcp_view.py:{\"col\": 4, \"line\": 41, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "formatters/mcp_view.py:{\"col\": 7, \"line\": 49, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 20,
+   "line": 41,
+   "operator": "swap",
+   "replacement": "or"
+  },
+  {
+   "col": 35,
+   "line": 382,
+   "operator": "swap",
+   "replacement": "or"
+  },
+  {
+   "col": 4,
+   "line": 179,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 322,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 41,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 41,
+   "line": 173,
+   "operator": "swap",
+   "replacement": "!="
+  },
+  {
+   "col": 7,
+   "line": 49,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 8,
+   "line": 284,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 8,
+   "line": 58,
+   "operator": "delete-call",
+   "replacement": "pass"
+  }
+ ]
+}

@@ -9,7 +9,6 @@ import pytest
 
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.pipeline import MapStamp
-from reporails_cli.formatters.mcp_view import render_text_view
 from reporails_cli.interfaces.mcp import remedy_brief, snapshots, tools
 from reporails_cli.interfaces.mcp.preservation import with_preservation
 from tests.fake_daemon import FakeDaemonTransport
@@ -77,27 +76,6 @@ def _conformance(file: Path, root: Path) -> dict[str, Any]:
     )
     return with_preservation(payload, file, ruleset_map, score, anchors=RunContext().home().anchors(root))[
         "conformance"
-    ]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_the_text_view_lists_conformance() -> None:
-    payload = {
-        "preservation": {"ok": True},
-        "conformance": {
-            "ok": False,
-            "deviations": [
-                {"file": "CLAUDE.md", "line": 9, "op": "outside", "rule": "", "expected": "same", "found": "changed"}
-            ],
-        },
-    }
-
-    lines = render_text_view({}, payload).splitlines()
-
-    assert "conformance.ok: false" in lines
-    assert [line for line in lines if line.startswith("conformance.deviation:")] == [
-        "conformance.deviation: CLAUDE.md line 9 — outside — expected same, found changed"
     ]
 
 

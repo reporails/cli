@@ -11,8 +11,6 @@ from reporails_cli.core.platform.adapters.api_client import _deserialize_per_fil
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FileAnalysis, RulesetReport
 from reporails_cli.core.platform.runtime.merger import merge_results
-from reporails_cli.formatters.mcp import with_rule_labels
-from reporails_cli.formatters.mcp_view import render_text_view
 from reporails_cli.formatters.text import triage_view
 
 RULE = "CORE:S:0012"
@@ -43,35 +41,6 @@ def test_check_text_output_shows_the_rule_title(monkeypatch: pytest.MonkeyPatch)
         ),
     )
     assert TITLE in "\n".join(lines)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_mcp_text_view_shows_the_rule_title_for_a_bare_workflow_finding() -> None:
-    payload = with_rule_labels(
-        RunContext(),
-        {
-            "workflow": {
-                "targets": {"tokens": ["@main"], "locations": 1, "of": 1},
-                "locations": [
-                    {
-                        "order": 1,
-                        "element": "AGENTS.md",
-                        "kind": "main",
-                        "loading": "always",
-                        "files": ["AGENTS.md"],
-                        "importance": "gate_mover",
-                        "findings": [
-                            {"rule": RULE, "file": "AGENTS.md", "line": 3, "op": "split", "expect": {}, "members": []}
-                        ],
-                        "relations": [],
-                    }
-                ],
-            }
-        },
-    )
-    text = render_text_view({}, payload)
-    assert TITLE in text and "op: split" in text
 
 
 OVERLAP = "CORE:C:0044"
