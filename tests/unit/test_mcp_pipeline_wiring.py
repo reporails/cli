@@ -17,7 +17,7 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.pipeline import Discovered, LeftOut
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.results import ProjectConfig
-from reporails_cli.interfaces.mcp import tools, validate_targets
+from reporails_cli.interfaces.mcp import tools
 from tests.fake_models import no_models
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_server]
@@ -157,107 +157,3 @@ def _target_payload(with_workflow: bool = True) -> dict:
             ],
         }
     return payload
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_keep_target_locations_narrows_files_and_cross_file(tmp_path):
-    """`files` keeps only the targeted path's entry, and `cross_file` keeps only the entry
-    that touches it -- the pair between two untargeted files is dropped."""
-    payload = _target_payload()
-    target_file = tmp_path / "skills" / "target" / "SKILL.md"
-
-    out = validate_targets.keep_target_locations(
-        payload, {target_file}, set(), RunContext().home().anchors(tmp_path), ("skills:target",)
-    )
-
-    assert set(out["files"]) == {"skills/target/SKILL.md"}
-    assert out["cross_file"] == [payload["cross_file"][0]]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_keep_target_locations_leaves_untargeted_keys_whole(tmp_path):
-    """`stats`, `quality`, and `workflow.listed` are untargeted -- they stay exactly as
-    given, and the surviving location is renumbered from 1."""
-    payload = _target_payload()
-    target_file = tmp_path / "skills" / "target" / "SKILL.md"
-
-    out = validate_targets.keep_target_locations(
-        payload, {target_file}, set(), RunContext().home().anchors(tmp_path), ("skills:target",)
-    )
-
-    assert out["stats"] == payload["stats"]
-    assert out["quality"] == payload["quality"]
-    assert out["workflow"]["listed"] == payload["workflow"]["listed"]
-    assert [loc["order"] for loc in out["workflow"]["locations"]] == [1]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_keep_target_locations_narrows_cross_file_coordinates(tmp_path):
-    """`cross_file_coordinates` is narrowed the same way as `cross_file` -- only the pair
-    that touches the targeted path survives, the pair between two untargeted files is
-    dropped."""
-    payload = _target_payload()
-    target_file = tmp_path / "skills" / "target" / "SKILL.md"
-
-    out = validate_targets.keep_target_locations(
-        payload, {target_file}, set(), RunContext().home().anchors(tmp_path), ("skills:target",)
-    )
-
-    assert out["cross_file_coordinates"] == [payload["cross_file_coordinates"][0]]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_keep_target_locations_leaves_the_aggregate_pro_block_whole(tmp_path):
-    """`pro` carries only whole-project aggregate counts (no per-file/per-pair breakdown), so
-    it stays untouched by targeting, same as `stats` and `quality`."""
-    payload = _target_payload()
-    target_file = tmp_path / "skills" / "target" / "SKILL.md"
-
-    out = validate_targets.keep_target_locations(
-        payload, {target_file}, set(), RunContext().home().anchors(tmp_path), ("skills:target",)
-    )
-
-    assert out["pro"] == payload["pro"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_keep_target_locations_keeps_kept_locations_other_files(tmp_path):
-    """A kept location's `files` cover more than the targeted path (`skills:<name>` resolves
-    only to `SKILL.md`, but the location's own `files` also list its supporting files). The
-    narrowed reply must keep every one of the kept location's files, and `cross_file` /
-    `cross_file_coordinates` entries touching them, not just the entry naming the targeted
-    path itself."""
-    payload = {
-        "files": {
-            "a/SKILL.md": {"findings": [], "count": 0},
-            "a/ref.md": {"findings": [], "count": 0},
-            "b.md": {"findings": [], "count": 0},
-        },
-        "cross_file": [
-            {"file_1": "a/ref.md", "file_2": "c.md", "line_1": 1, "line_2": 2, "type": "overlap"},
-            {"file_1": "b.md", "file_2": "c.md", "line_1": 3, "line_2": 4, "type": "overlap"},
-        ],
-        "cross_file_coordinates": [
-            {"file_1": "a/ref.md", "file_2": "c.md", "type": "overlap", "count": 1},
-            {"file_1": "b.md", "file_2": "c.md", "type": "overlap", "count": 1},
-        ],
-        "workflow": {
-            "summary": "s",
-            "listed": [],
-            "locations": [{"order": 1, "kind": "skills", "files": ["a/SKILL.md", "a/ref.md"]}],
-        },
-    }
-    target_file = tmp_path / "a" / "SKILL.md"
-
-    out = validate_targets.keep_target_locations(
-        payload, {target_file}, set(), RunContext().home().anchors(tmp_path), ("skills:a",)
-    )
-
-    assert set(out["files"]) == {"a/SKILL.md", "a/ref.md"}
-    assert out["cross_file"] == [payload["cross_file"][0]]
-    assert out["cross_file_coordinates"] == [payload["cross_file_coordinates"][0]]

@@ -1,0 +1,61 @@
+{
+ "module": "interfaces/mcp/validate_targets.py",
+ "deleted": [
+  "tests/unit/test_mcp_pipeline_wiring.py::test_keep_target_locations_keeps_kept_locations_other_files",
+  "tests/unit/test_mcp_pipeline_wiring.py::test_keep_target_locations_leaves_the_aggregate_pro_block_whole",
+  "tests/unit/test_mcp_pipeline_wiring.py::test_keep_target_locations_leaves_untargeted_keys_whole",
+  "tests/unit/test_mcp_pipeline_wiring.py::test_keep_target_locations_narrows_cross_file_coordinates",
+  "tests/unit/test_mcp_pipeline_wiring.py::test_keep_target_locations_narrows_files_and_cross_file"
+ ],
+ "kept": [],
+ "killed_before": [
+  {
+   "col": 11,
+   "line": 152,
+   "operator": "force-branch",
+   "replacement": "True"
+  },
+  {
+   "col": 12,
+   "line": 155,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 4,
+   "line": 181,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 40,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 71,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 52,
+   "line": 40,
+   "operator": "swap",
+   "replacement": "and"
+  },
+  {
+   "col": 7,
+   "line": 52,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 67,
+   "line": 150,
+   "operator": "swap",
+   "replacement": "=="
+  }
+ ]
+}
