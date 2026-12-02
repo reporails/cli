@@ -1,0 +1,16 @@
+{
+ "module": "core/heal/keyed.py",
+ "deleted": [
+  "tests/unit/test_heal_keyed.py::test_atoms_of_one_file_spelled_with_and_without_dot_slash_are_planned_together",
+  "tests/unit/test_heal_keyed.py::test_build_ops_keeps_only_the_ops_the_heal_vocabulary_names"
+ ],
+ "kept": [],
+ "killed_before": [
+  {
+   "col": 4,
+   "line": 40,
+   "operator": "early-return",
+   "replacement": "return"
+  }
+ ]
+}
