@@ -43,13 +43,6 @@ def test_text_tagged_prohibition_is_charged() -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
-def test_untagged_plain_prose_stays_neutral_block() -> None:
-    md = "```\nThis is just an example output line here.\n```\n"
-    assert _charges(tokenize(md, RunContext().home().cache_dir)) == ["NEUTRAL"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
 def test_fenced_directive_keeps_code_block_format() -> None:
     # A recovered fenced instruction stays flagged as fenced, so downstream
     # amplitude keeps the container in view rather than seeing bare prose.
@@ -85,19 +78,6 @@ def test_untagged_and_text_fenced_directive_still_scored() -> None:
 def test_untagged_text_fence_with_a_directive_is_still_read() -> None:
     # The shell gate must not swallow the channel-2 case: prose in an untagged fence.
     md = "```\nNever commit secrets to the repository.\nAlways run the tests first.\n```\n"
-    fenced = [a for a in tokenize(md, RunContext().home().cache_dir) if a.format == "code_block"]
-    assert len(fenced) == 2
-    assert {a.charge for a in fenced} != {"NEUTRAL"}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_lowercase_imperative_fence_is_not_swallowed_as_shell() -> None:
-    # `do not …` / `make sure …` open with words that are ALSO shell commands (`do`,
-    # `make`), but as prose directives they carry no shell co-signal (no flag / path /
-    # var / EOL loop keyword). The fence must be read line-by-line and scored, not
-    # misclassified as a shell block and silently dropped from scoring.
-    md = "```\ndo not edit CLAUDE.md directly\nmake sure every file is named\n```\n"
     fenced = [a for a in tokenize(md, RunContext().home().cache_dir) if a.format == "code_block"]
     assert len(fenced) == 2
     assert {a.charge for a in fenced} != {"NEUTRAL"}

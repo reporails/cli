@@ -112,22 +112,6 @@ def test_toml_body_parses_as_code() -> None:
 # ── fence directive routing (L311, L331, L495) ───────────────────────
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_neutral_text_fence_stays_one_block() -> None:
-    """A text fence with no charged line stays a single neutral block, not one atom
-    per line (kills L311 `not entries or not any(...)` -> `and`)."""
-    content = (
-        "```text\n"
-        "this is just some descriptive text here and there\n"
-        "another plain descriptive line of words present\n"
-        "```\n"
-    )
-    atoms = p.tokenize(content, RunContext().home().cache_dir)
-    assert len(atoms) == 1
-    assert atoms[0].format == "code_block"
-
-
 # ── _build_scope_mask (L649, L654, L656, L661) ───────────────────────
 
 

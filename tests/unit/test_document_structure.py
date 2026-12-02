@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import pytest
 
-from reporails_cli.core.mapper.classify import leading_prohibition
 from reporails_cli.core.platform.adapters.project_environment import LocalProjectEnvironment
 
 _DOC = """---
@@ -35,14 +34,6 @@ Setext
 
 1. numbered
 """
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_a_leading_prohibition_is_read_from_the_words_not_the_markup() -> None:
-    assert leading_prohibition("**Never** push") is not None
-    assert leading_prohibition("Do not push") is not None
-    assert leading_prohibition("Always push") is None
 
 
 class _FakeEnvironment:

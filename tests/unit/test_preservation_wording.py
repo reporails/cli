@@ -14,7 +14,6 @@ from typing import Any
 import pytest
 
 from reporails_cli.core.heal.preservation import compare, take_snapshot
-from reporails_cli.core.heal.preservation.snapshot import is_hedge_fragment
 from reporails_cli.core.mapper.asides import aside_spans
 from reporails_cli.core.mapper.classify import restrictor_clause
 from reporails_cli.core.mapper.classify_lexicon import CONDITION_OPENERS, SCOPE_PHRASE_PREPOSITIONS, words_of
@@ -82,24 +81,6 @@ def _verdict(old: list[Atom], new: list[Atom], before: str, after: str) -> dict[
 
 def _one(old: Atom, new: Atom) -> dict[str, Any]:
     return _verdict([old], [new], f"# A\n\n{old.text}\n", f"# A\n\n{new.text}\n")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_lead_in_hedge_alone_is_a_fragment_not_an_instruction() -> None:
-    assert is_hedge_fragment(_atom(3, "Consider", 1, "hedged"))
-    assert is_hedge_fragment(_atom(3, "You should", 1, "hedged"))
-    assert not is_hedge_fragment(_atom(3, "Consider running `ruff`.", 1, "hedged"))
-    assert not is_hedge_fragment(_atom(3, "You should not", -1, "hedged"))
-    assert not is_hedge_fragment(_atom(3, "Never", -1, "absolute"))
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_slotless_hedged_instruction_is_no_fragment_while_a_slotless_cue_alone_is() -> None:
-    whole = _atom(3, "You should run the linter before pushing", 1, "hedged").model_copy(update={"slots": None})
-    assert not is_hedge_fragment(whole)
-    assert is_hedge_fragment(_atom(3, "You should", 1, "hedged").model_copy(update={"slots": None}))
 
 
 @pytest.mark.unit

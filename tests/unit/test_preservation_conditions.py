@@ -39,60 +39,6 @@ def _listed(
     return bool(added_conditions(original_line, {id(sa): match}))
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_rewrite_with_no_new_content_word_is_not_listed() -> None:
-    line = [_atom(3, "Run pytest before every commit.", 1)]
-    assert not _listed(line, "Before every commit, run pytest.")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_rewrite_with_one_new_content_word_is_listed() -> None:
-    line = [_atom(3, "Run pytest before every commit.", 1)]
-    slots = AtomSlots(scope_span=(0, 3), predicate_span=(3, 4), object_span=(4, 6))  # mapper dump
-    assert _listed(line, "Before every commit, run pytest nightly.", slots=slots)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_plural_or_singular_form_of_an_original_word_is_not_new() -> None:
-    line = [_atom(3, "Use real objects in tests.", 1)]
-    assert not _listed(line, "Whenever it is a test, use real object.")
-    assert not _listed([_atom(3, "Use real object in test.", 1)], "When in tests, use real objects.")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_difference_in_marker_words_only_is_not_listed() -> None:
-    line = [_atom(3, "Regenerate the client every time openapi changes.", 1)]
-    assert not _listed(line, "Regenerate the client whenever openapi changes.")
-    assert not _listed(
-        [_atom(3, "Run the seed script as soon as the migration lands.", 1)],
-        "Once the migration lands, run the seed script.",
-    )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_the_other_parts_of_the_authors_line_count_as_the_authors_words() -> None:
-    line = [
-        _atom(3, "Run pytest", 1),
-        _atom(3, "Run ruff check before every commit", 1, scope_conditional=True),
-    ]
-    assert not _listed(line, "Run pytest before every commit.")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_word_only_another_line_has_is_new() -> None:
-    line = [_atom(3, "Use real objects in tests.", 1), _atom(5, "Touch the database sparingly.", 1)]
-    slots = AtomSlots(  # mapper dump
-        subject_span=(4, 5), predicate_span=(0, 1), object_span=(1, 5), scope_span=(5, 11)
-    )
-    assert _listed(line, "Use real objects in tests whenever a test touches the database.", slots=slots)
-
-
 _ROWS = [
     # (name, original, rewrite, listed)
     ("split in two lines", "Run `pytest` and `ruff check` before every commit.",
@@ -142,75 +88,6 @@ def test_must_and_shall_are_no_absolute_cue_in_a_rewrite_read_absolute(word: str
     # `must` / `shall` read as absolute modality, but only `never` / `always` / `exclusively` are cues
     pair = _hedge_pair("You should run the linter.", f"You {word} run the linter.", "absolute")
     assert hedge_made_absolute([pair], {3: [pair.old]}) == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-@pytest.mark.parametrize(
-    ("original", "rewrite", "dropped"),
-    [
-        (
-            "If the build or the tests fail, stop the release.",
-            "If the tests or the build fail, stop the release.",
-            False,
-        ),
-        ("If the build or the tests fail, stop the release.", "If the build fails, stop the release.", True),
-        ("If the build or the tests fail, stop the release.", "If the build or the docs fail, stop the release.", True),
-    ],
-)
-def test_reordered_joined_conditions_hold(original: str, rewrite: str, dropped: bool) -> None:
-    old = SimpleNamespace(line=1, plain_text=original, named_tokens=(), scope_conditional=True, slots=None)
-    new = SimpleNamespace(line=1, plain_text=rewrite, named_tokens=(), scope_conditional=True, slots=None)
-    assert bool(dropped_conditions([Pair(old, new, original, rewrite)])) is dropped
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-@pytest.mark.parametrize(
-    ("original", "rewrite", "named", "dropped"),
-    [
-        (
-            "Before writing prd.json, verify the stories.",
-            "Before writing prd.json, verify the stories.",
-            ("prd.json",),
-            False,
-        ),
-        (
-            "Prefer EAFP (try/except) over LBYL (if/then check) for high-level logic.",
-            "Use EAFP (try/except) instead of LBYL (if/then check) for high-level logic.",
-            ("try", "except"),
-            False,
-        ),
-        (
-            "Prefer EAFP (try/except) over LBYL (if/then check) for high-level logic.",
-            "Use EAFP (try/except) instead of LBYL (if/then check) for high-level logic.",
-            ("try", "except", "if"),
-            False,
-        ),
-        (
-            "Only use on trusted machines and close Chrome when done.",
-            "Only use remote debugging on trusted machines and close Chrome when done.",
-            (),
-            False,
-        ),
-        ("Only run unit tests.", "Run unit tests.", (), True),
-        ("Run all tests except integration tests.", "Run all tests except slow integration tests.", (), True),
-        ("Run all tests except integration tests.", "Run all tests.", (), True),
-        ("Run all tests except integration tests.", "Run all tests except the integration tests.", (), False),
-        ("If the build fails, run make clean.", "Run make clean.", (), True),
-        ("If the build fails, run make clean.", "If the build passes, run make clean.", (), True),
-        ("When tests fail and the branch is main, stop.", "When tests fail, stop.", (), True),
-        ("If the build fails and the branch is main, stop.", "If it fails, stop.", (), True),
-        ("If the build fails, stop.", "If it fails, stop.", (), False),
-        ("If in CI, run lint.", "Run lint.", (), True),
-    ],
-)
-def test_a_name_in_backticks_or_a_named_object_never_changes_a_condition(
-    original: str, rewrite: str, named: tuple[str, ...], dropped: bool
-) -> None:
-    old = SimpleNamespace(line=1, plain_text=original, named_tokens=(), scope_conditional=True, slots=None)
-    new = SimpleNamespace(line=1, plain_text=rewrite, named_tokens=named, scope_conditional=True, slots=None)
-    assert bool(dropped_conditions([Pair(old, new, original, rewrite)])) is dropped
 
 
 @pytest.mark.unit

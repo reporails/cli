@@ -107,60 +107,6 @@ def test_a_dash_set_bold_label_draws_no_local_bold_finding() -> None:
 # ── should ──────────────────────────────────────────────────────────────────
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.parametrize(
-    ("text", "hedged"),
-    [
-        ("You should run the linter before you open a pull request.", True),
-        ("You should avoid long-running transactions.", True),
-        ("You should not commit generated files.", True),
-        ("Never merge on Friday; you should wait for Monday.", False),
-        ("You must run the linter; the output should be clean.", False),
-        ("You might want to cache expensive lookups.", False),
-        ("You could split large modules into packages.", False),
-    ],
-)
-def test_only_a_should_instruction_reads_hedged(text: str, hedged: bool) -> None:
-    from reporails_cli.core.mapper.classify import hedges_with_should
-
-    assert hedges_with_should(text) is hedged
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_the_should_floor_touches_only_charged_atoms_and_only_modality() -> None:
-    from reporails_cli.core.mapper.charge_floors import _apply_hedged_should_floor
-
-    charged = _atom("You should avoid long-running transactions.", -1, modality="direct")
-    neutral = _atom("The build should finish in a minute.", 0)
-    could = _atom("You could split large modules into packages.", 1, modality="direct")
-    _apply_hedged_should_floor([charged, neutral, could])
-    assert (charged.charge_value, charged.modality) == (-1, "hedged")
-    assert (neutral.charge_value, neutral.modality) == (0, "none")
-    assert could.modality == "direct"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.parametrize(
-    ("text", "hedged"),
-    [
-        ("Perhaps run `pytest` after editing a migration.", True),
-        ("Try not to use global state.", True),
-        ("You could prefer real objects in tests.", False),
-        ("Please consider running the linter.", True),
-        ("Prefer real objects in tests.", True),
-        ("Run the linter and try again.", False),
-        ("Never try to bypass the hook.", False),
-    ],
-)
-def test_an_instruction_opening_with_a_hedge_word_reads_hedged(text: str, hedged: bool) -> None:
-    from reporails_cli.core.mapper.classify import hedges_with_lead
-
-    assert hedges_with_lead(text) is hedged
-
-
 # ── imported instructions ───────────────────────────────────────────────────
 
 

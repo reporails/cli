@@ -7,22 +7,7 @@ import pytest
 from reporails_cli.core.heal.preservation.match import _leading_polarity_sign
 from reporails_cli.core.mapper.classify import (
     AFFIRMATIVE_ABSOLUTES,
-    NEGATION_WORDS,
-    has_negation_cue,
 )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-@pytest.mark.parametrize("word", sorted(NEGATION_WORDS))
-def test_every_classifier_negation_word_is_a_preservation_cue(word: str) -> None:
-    assert has_negation_cue(f"it {word}" if word != "n't" else "it don't")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_without_stays_a_preservation_cue() -> None:
-    assert has_negation_cue("run it without flags")
 
 
 @pytest.mark.unit

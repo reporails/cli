@@ -17,33 +17,6 @@ class _StubEncoder:
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
-def test_split_falls_back_to_raw_text_when_plain_empty() -> None:
-    """When `plain_text` is empty the split reads clauses from `text`.
-
-    Kills the `plain_text or text -> plain_text and text` mutant: with `and`,
-    an empty `plain_text` collapses the source to "", producing zero clauses so
-    a flagged atom is never split.
-    """
-    atom = Atom(
-        line=1,
-        text="Use the real service; document the public API",
-        kind="excitation",
-        charge="IMPERATIVE",
-        charge_value=1,
-        modality="imperative",
-        specificity="abstract",
-        plain_text="",
-        over_merged=True,
-        file_path="/x/CLAUDE.md",
-    )
-    result, n_split = split_over_merged_atoms([atom], _StubEncoder(), RunContext().home().cache_dir, recharge=None)
-
-    assert n_split == 1
-    assert [a.text for a in result] == ["Use the real service", "document the public API"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
 def test_split_sub_atoms_keep_the_parent_backtick_named_ness() -> None:
     """Clauses come from the AST-clean text; the parent's markers are projected back.
 

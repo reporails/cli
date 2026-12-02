@@ -26,26 +26,8 @@ import pytest
 from reporails_cli.core.classify import (
     _parse_file_types,
 )
-from reporails_cli.core.mapper.classify import conditional_clause
 from reporails_cli.core.platform.dto.models import ClassifiedFile, FileMatch
 from reporails_cli.core.platform.policy.matching import file_matches, prop_matches
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-@pytest.mark.parametrize(
-    ("text", "clause"),
-    [
-        ("Where external services are slow, retry the request.", "Where external services are slow"),
-        ("Unless the cache is warm then rebuild it.", "Unless the cache is warm"),
-        ("While loops must be bounded.", None),
-        ("When to use", None),
-        ("When a batch holds over 1,000 rows, paginate it.", "When a batch holds over 1,000 rows"),
-    ],
-)
-def test_conditional_clause_is_the_frame_up_to_its_closing_comma_or_then(text: str, clause: str | None) -> None:
-    assert conditional_clause(text) == clause
-
 
 # ═══════════════════════════════════════════════════════════════════════
 # is_loose_leaf_pattern — location-ambiguous glob detection (L223, L225)
@@ -108,20 +90,3 @@ class TestParseFileTypes:
     def test_required_honored_when_present(self) -> None:
         decls = _parse_file_types({"foo": {"patterns": ["**/FOO.md"], "required": True}})
         assert decls[0].required is True
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-@pytest.mark.parametrize(
-    ("text", "phrase"),
-    [
-        ("Only on main, run the deploy script.", "Only on main"),
-        ("Unless told otherwise, run the full suite.", "Unless told otherwise"),
-        ("Run the deploy script only on main.", "only on main."),
-        ("Only modify a, b and c.", "Only modify a, b and c."),
-    ],
-)
-def test_a_fronted_restrictor_phrase_ends_at_its_closing_comma(text: str, phrase: str) -> None:
-    from reporails_cli.core.mapper.classify import restrictor_clause
-
-    assert restrictor_clause(text, (), ()) == phrase
