@@ -1,0 +1,28 @@
+{
+ "module": "core/lint/regex/compiler.py",
+ "deleted": [
+  "tests/unit/test_min_lines_gate.py::test_compiled_check_carries_min_lines",
+  "tests/unit/test_min_lines_gate.py::test_compiled_check_defaults_missing_min_lines_to_zero",
+  "tests/unit/test_regex_engine.py::TestChecksARuleRuns::test_a_deterministic_check_of_the_parent_runs_under_the_child_with_the_childs_id",
+  "tests/unit/test_regex_engine.py::TestCompilerEdgeCases::test_multiple_yml_files",
+  "tests/unit/test_regex_engine.py::TestCompilerEdgeCases::test_nonexistent_yml_path",
+  "tests/unit/test_regex_engine.py::TestCompilerEdgeCases::test_severity_normalization",
+  "tests/unit/test_regex_engine.py::TestRunValidation::test_empty_target_directory",
+  "tests/unit/test_rule_pattern_refusal.py::test_a_pattern_that_can_match_empty_text_loads[(?:)]",
+  "tests/unit/test_rule_pattern_refusal.py::test_a_pattern_that_can_match_empty_text_loads[(?<!\\\\n)\\\\Z]",
+  "tests/unit/test_rule_pattern_refusal.py::test_a_pattern_that_can_match_empty_text_loads[(?m)^(?!---)]",
+  "tests/unit/test_rule_pattern_refusal.py::test_a_pattern_that_can_match_empty_text_loads[.*]",
+  "tests/unit/test_rule_pattern_refusal.py::test_a_pattern_that_can_match_empty_text_loads[^$]",
+  "tests/unit/test_rule_pattern_refusal.py::test_a_pattern_that_can_match_empty_text_loads[foo|]",
+  "tests/unit/test_rule_pattern_refusal.py::test_a_pattern_that_can_match_empty_text_loads[x*]",
+  "tests/unit/test_rule_pattern_refusal.py::test_a_valid_checks_file_compiles_every_check_field",
+  "tests/unit/test_rule_runner_mut.py::test_display_severity[critical-error]",
+  "tests/unit/test_rule_runner_mut.py::test_display_severity[high-error]",
+  "tests/unit/test_rule_runner_mut.py::test_display_severity[info-info]",
+  "tests/unit/test_rule_runner_mut.py::test_display_severity[low-info]",
+  "tests/unit/test_rule_runner_mut.py::test_display_severity[medium-warning]",
+  "tests/unit/test_rule_runner_mut.py::test_display_severity[unknown-warning]"
+ ],
+ "kept": [],
+ "killed_before": []
+}

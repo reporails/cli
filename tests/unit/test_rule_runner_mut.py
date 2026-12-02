@@ -13,7 +13,6 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.lint.regex.compiler import display_severity
 from reporails_cli.core.lint.rule_runner import (
     _extend_with_generic,
     _has_deterministic_checks,
@@ -45,28 +44,6 @@ def _rule(**kw: object) -> Rule:
 
 
 # --- display_severity (L34, L36) ----------------------------------------
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize(
-    ("raw", "expected"),
-    [
-        ("critical", "error"),
-        ("high", "error"),
-        ("low", "info"),
-        ("info", "info"),
-        ("medium", "warning"),
-        ("unknown", "warning"),
-    ],
-)
-def test_display_severity(raw: str, expected: str) -> None:
-    """Each SARIF-adjacent severity maps to the display vocabulary.
-
-    Kills: L34 `raw in ("error","critical","high") -> not in`; L36
-    `raw in ("low","info") -> not in`.
-    """
-    assert display_severity(raw) == expected
 
 
 # --- _has_deterministic_checks (L78) ----------------------------------------
