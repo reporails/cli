@@ -207,18 +207,6 @@ class TestEnforcementPartnerGap:
         assert [e.check_name for e in errors[1:]] == ["required_frontmatter", "enforcement_partner"]
         assert errors[1].message == "core/bad/rule.md: severity: Field required"
 
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_required_without_mechanism_flagged(self, tmp_path: Path) -> None:
-        _make_rule_dir(
-            tmp_path,
-            "gap",
-            "id: CORE:G:0099\nslug: x\ntitle: X\ncategory: governance\ntype: mechanical\n"
-            "severity: high\nenforcement_required: true\nmatch: {}",
-        )
-        errors = _lint(tmp_path)
-        assert any(e.check_name == "enforcement_partner" for e in errors)
-
 
 class TestLoadFailureLint:
     """A rule that failed to load keeps the checks its readable parts allow; the RuleInfo
@@ -240,13 +228,6 @@ class TestLoadFailureLint:
         self._rule(root, "noid", f"{self._FM}severity: high")
 
     _WRONG_CHECK = "checks:\n  - id: WRONG.a\n    type: mechanical\n    check: file_exists\n"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_a_missing_severity_is_flagged(self, tmp_path: Path) -> None:
-        self._rule(tmp_path, "r", f"id: CORE:S:0001\n{self._FM}")
-
-        assert [e.message for e in _lint(tmp_path)] == ["core/r/rule.md: severity: Field required"]
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
