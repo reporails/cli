@@ -25,6 +25,8 @@ def test_unload_resets_loaded_model() -> None:
 @pytest.mark.unit
 @pytest.mark.subsys_runtime
 def test_daemon_idle_timeout_defaults_on(monkeypatch) -> None:
+    # The suite env seeds a short idle bound; this test reads the product default, so it unsets it.
+    monkeypatch.delenv("AILS_DAEMON_IDLE_S", raising=False)
     assert RunContext().environment().daemon_idle_s == 1800
 
 
