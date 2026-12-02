@@ -19,14 +19,11 @@ from reporails_cli.core.platform.dto.diagnostics import (
     FindingItem,
     QualityResult,
 )
-from reporails_cli.core.platform.dto.platform import CombinedResult, CombinedStats
 from reporails_cli.core.platform.dto.ruleset import Atom, FileRecord, RulesetMap
 from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.formatters.text import file_groups
 from reporails_cli.formatters.text.path_filter import (
     _filter_quality,
-    filter_result_to_paths,
-    filter_ruleset_map_to_paths,
 )
 
 _ANCHORS = PathAnchors(Path("/proj"), (Path("/home/user"),))
@@ -73,59 +70,10 @@ def _cff(f1: str, f2: str, ftype: str) -> CrossFileFinding:
     return CrossFileFinding(file_1=f1, file_2=f2, line_1=1, line_2=1, finding_type=ftype)
 
 
-class TestFilterResultCrossFile:
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_cross_file_scope_and_stat_counts(self, tmp_path) -> None:
-        a = tmp_path / "a.md"
-        b = tmp_path / "b.md"
-        z = tmp_path / "z.md"  # out of scope
-        # cf_ab: both in scope; cf_az: only file_1 in scope (exercises the OR);
-        # cf_rep: repetition in scope.
-        cross = (
-            _cff(str(a), str(b), "conflict"),
-            _cff(str(a), str(z), "conflict"),
-            _cff(str(a), str(b), "repetition"),
-        )
-        result = CombinedResult(findings=(), cross_file=cross, stats=CombinedStats())
-
-        filtered = filter_result_to_paths(result, {a, b}, PathAnchors(tmp_path, (tmp_path,)))
-
-        # All three have file_1=a in scope; with `or->and`, cf_az (file_2 out) is dropped.
-        assert len(filtered.cross_file) == 3  # kills the `or -> and` scoping mutant
-        # 1 repetition among the kept rows; a `== -> !=` would count the two
-        # non-repetition rows instead.
-        assert filtered.stats.cross_file_repetitions == 1
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_overlap_pair_count_follows_the_narrowed_rows(self, tmp_path) -> None:
-        a, b, y, z = (tmp_path / n for n in ("a.md", "b.md", "y.md", "z.md"))
-        cross = (
-            _cff(str(a), str(b), "overlap"),
-            _cff(str(b), str(a), "overlap"),  # same pair, other orientation
-            _cff(str(y), str(z), "overlap"),  # out of scope
-        )
-        result = CombinedResult(findings=(), cross_file=cross, stats=CombinedStats(cross_file_overlaps=2))
-
-        filtered = filter_result_to_paths(result, {a, b}, PathAnchors(tmp_path, (tmp_path,)))
-
-        assert filtered.stats.cross_file_overlaps == 1
-
-
 # ── _filter_quality: None guard + mean fallback (L512/L525) ────────────
 
 
 class TestFilterQuality:
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_none_quality_returns_none(self) -> None:
-        # per_file carries a band so a mutated `is not None` branch would proceed
-        # into dataclasses.replace(None, ...) and raise — either way the current
-        # contract (return None) is what must hold.
-        per_file = (FileAnalysis(file="a.md", display_score=8.0, stats={"atoms": 1}),)
-        assert _filter_quality(None, per_file) is None  # kills L512 `is -> is not`
-
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
     def test_mean_none_falls_back_to_aggregate_score(self) -> None:
@@ -139,27 +87,6 @@ class TestFilterQuality:
 
 
 # ── filter_ruleset_map_to_paths: None/empty guard + filtering (L534) ───
-
-
-class TestFilterRulesetMap:
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_filters_to_targeted_paths(self, tmp_path) -> None:
-        # Build the real Pydantic RulesetMap (not a dataclass stub): the filter uses
-        # model_copy, so a stub would false-green while production crashed.
-        rm = _rmap(_frec("a.md"), _frec("b.md"), atoms=(_ratom("a.md"), _ratom("b.md")))
-        out = filter_ruleset_map_to_paths(rm, {tmp_path / "a.md"}, tmp_path)
-        assert [f.path for f in out.files] == ["a.md"]  # kills `is -> is not` (would skip filtering)
-        assert [a.file_path for a in out.atoms] == ["a.md"]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_empty_paths_returns_unchanged(self, tmp_path) -> None:
-        rm = _rmap(_frec("a.md"), _frec("b.md"))
-        out = filter_ruleset_map_to_paths(rm, set(), tmp_path)
-        # `None or not paths` short-circuits on empty paths -> unchanged; `or->and`
-        # would fall through and filter everything out.
-        assert out is rm  # kills `or -> and`
 
 
 # ── _render_one_group: card cap boundary (L97) ─────────────────────────

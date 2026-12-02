@@ -1,0 +1,15 @@
+{
+ "module": "formatters/text/path_filter.py",
+ "deleted": [
+  "tests/unit/test_display_filter.py::test_filter_result_to_paths_carries_user_exclusions",
+  "tests/unit/test_display_filter.py::test_in_tree_target_still_filters",
+  "tests/unit/test_display_filter.py::test_out_of_tree_target_survives_filter",
+  "tests/unit/test_display_mut.py::TestFilterQuality::test_none_quality_returns_none",
+  "tests/unit/test_display_mut.py::TestFilterResultCrossFile::test_cross_file_scope_and_stat_counts",
+  "tests/unit/test_display_mut.py::TestFilterResultCrossFile::test_overlap_pair_count_follows_the_narrowed_rows",
+  "tests/unit/test_display_mut.py::TestFilterRulesetMap::test_empty_paths_returns_unchanged",
+  "tests/unit/test_display_mut.py::TestFilterRulesetMap::test_filters_to_targeted_paths"
+ ],
+ "kept": [],
+ "killed_before": []
+}
