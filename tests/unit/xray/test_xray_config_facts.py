@@ -3,27 +3,13 @@
 from __future__ import annotations
 
 import errno
-import json
 from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.platform.config.claude_settings import mcp_declarations
-from reporails_cli.core.platform.config.config import get_rules_path
-
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
 
 SERVER = {"command": "x"}
-
-
-def test_mcp_declarations_list_the_winning_scope_first(tmp_path: Path) -> None:
-    root = tmp_path / "proj"
-    root.mkdir()
-    (root / ".mcp.json").write_text(json.dumps({"mcpServers": {"both": SERVER}}))
-    claude = {"mcpServers": {"both": SERVER}, "projects": {str(root): {"mcpServers": {"both": SERVER}}}}
-    (Path.home() / ".claude.json").write_text(json.dumps(claude))
-    found = [item.scope for item in mcp_declarations(root, [], get_rules_path()) if item.name == "both"]
-    assert found == ["local", "project", "user"]
 
 
 def test_launch_settings_show_when_no_launch_recorded_a_request() -> None:

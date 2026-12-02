@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
-import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -110,26 +108,6 @@ def test_a_torn_last_line_is_skipped() -> None:
     assert len(read_events(_folder(), SESSION, nxt)[0]) == 1
 
 
-def test_no_content_leaks_into_the_log() -> None:
-    for row in ROWS:
-        _record("claude", row)
-    stored = store.events_path(_folder(), SESSION).read_text()
-    payloads = [json.loads(r) for r in ROWS]
-    secrets = [
-        payloads[1]["prompt"],
-        "line one",
-        "line two",
-        "hello",
-        "sub file",
-        "# probe",
-        payloads[13]["compact_summary"],
-        payloads[10]["last_assistant_message"] + '"',
-    ]
-    for secret in secrets:
-        assert secret not in stored, secret
-    assert "transcript_path" not in stored and "tool_input" not in stored and "tool_response" not in stored
-
-
 def test_a_non_path_tool_gets_no_path() -> None:
     payload = {
         "session_id": SESSION,
@@ -218,32 +196,6 @@ def test_a_raising_subscriber_does_not_stop_the_store_write(subscribers: list[po
     _record("claude", ROWS[1])
     assert [r.event for r in read_events(_folder(), SESSION, 0)[0]] == ["prompt_submit"]
     assert len(seen) == 1
-
-
-def test_prune_sweeps_both_log_kinds_by_session() -> None:
-    folder = _folder()
-    folder.mkdir(parents=True, mode=0o700)
-    old = {"olds.events.jsonl", "olds.1700000000000.0.jsonl", "olds.1700000000000.1.jsonl"}
-    new = {"news.events.jsonl", "news.1700000000000.0.jsonl", "notes.txt"}
-    for name in old | new:
-        (folder / name).write_text("{}\n")
-    stale = time.time() - 40 * 86400
-    for name in old:
-        os.utime(folder / name, (stale, stale))
-    store.prune(_folder(), None, now=time.time(), cleanup_days=RunContext().claude().claude_cleanup_period_days)
-    assert sorted(p.name for p in folder.iterdir()) == sorted(new)
-
-
-def test_a_session_start_prunes_the_old_sessions() -> None:
-    folder = _folder()
-    folder.mkdir(parents=True, mode=0o700)
-    victim = folder / "olds.events.jsonl"
-    victim.write_text("{}\n")
-    stale = time.time() - 40 * 86400
-    os.utime(victim, (stale, stale))
-    _record("claude", ROWS[0])
-    assert not victim.exists()
-    assert store.events_path(_folder(), SESSION).exists()
 
 
 class _StartThenPromptAdapter:

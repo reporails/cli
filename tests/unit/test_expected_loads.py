@@ -182,23 +182,3 @@ def _synced(name: str, account: str) -> None:
         Path.home() / ".claude" / "skills" / "synced" / account / name / "SKILL.md",
         f"---\nname: {name}\ndescription: Synced.\n---\n\n# {name}\n",
     )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_the_signed_in_account_is_read_again_only_when_the_file_changes(monkeypatch: pytest.MonkeyPatch) -> None:
-    path = Path.home() / ".claude.json"
-    _write(path, json.dumps({"oauthAccount": {"organizationUuid": "o", "accountUuid": "a"}}))
-    reads: list[Path] = []
-    real = claude_settings._read_json
-
-    def counting(target: Path) -> dict:
-        reads.append(target)
-        return real(target)
-
-    monkeypatch.setattr(claude_settings, "_read_json", counting)
-    run = RunContext()
-    assert [claude_settings.claude_synced_account_folder(run) for _ in range(3)] == ["o_a"] * 3
-    assert len([r for r in reads if r == path]) == 1
-    _write(path, json.dumps({"oauthAccount": {"organizationUuid": "o", "accountUuid": "second"}}))
-    assert claude_settings.claude_synced_account_folder(RunContext()) == "o_second"

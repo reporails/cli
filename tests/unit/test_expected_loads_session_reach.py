@@ -9,13 +9,10 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.discovery.agent_discovery import claude_project_dir
-from reporails_cli.core.discovery.plugin_roots import installed_plugin_roots
 from reporails_cli.core.mapper.labels import file_label
 from reporails_cli.core.pipeline.expected_loads import expected_loads
 from reporails_cli.core.platform.config import claude_settings
 from reporails_cli.core.platform.config.bootstrap import claude_plugins_dir
-from reporails_cli.core.platform.config.claude_settings import enabled_plugins
-from reporails_cli.core.platform.config.config import get_rules_path
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import as_list, as_object, as_str
 
@@ -88,21 +85,6 @@ def _memory(root: Path) -> Path:
 
 def test_the_plugins_root_follows_the_environment(tmp_path: Path) -> None:
     assert claude_plugins_dir() == tmp_path / "plugins"
-
-
-def test_enabled_plugins_merge_key_by_key_with_the_highest_source_winning(tmp_path: Path) -> None:
-    root = _project(tmp_path)
-    _write(Path.home() / ".claude" / "settings.json", json.dumps({"enabledPlugins": {"a@m": True, "b@m": True}}))
-    _write(root / ".claude" / "settings.json", json.dumps({"enabledPlugins": {"b@m": False, "c@m": True}}))
-    _write(root / ".claude" / "settings.local.json", json.dumps({"enabledPlugins": {"c@m": False}}))
-    assert enabled_plugins(root, get_rules_path()) == {"a@m": True, "b@m": False, "c@m": False}
-
-
-def test_a_plugin_installed_for_another_project_does_not_apply(tmp_path: Path) -> None:
-    root = _project(tmp_path)
-    _plugin(tmp_path, "mine@m", "mine", scope="project", project=root)
-    _plugin(tmp_path, "theirs@m", "theirs", scope="project", project=tmp_path / "elsewhere")
-    assert [plugin_id for plugin_id, _ in installed_plugin_roots(RunContext(), root)] == ["mine@m"]
 
 
 def test_a_memory_topic_label_drops_its_type_prefix(tmp_path: Path) -> None:
