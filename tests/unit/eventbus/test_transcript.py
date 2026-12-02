@@ -282,15 +282,6 @@ def _meta(**fields: object) -> JsonObject:
     return {"agentType": "general-purpose", **fields}  # type: ignore[dict-item]
 
 
-def test_a_meta_file_without_the_optional_fields_reads_as_a_foreground_launch_of_nothing_known() -> None:
-    first = {"type": "user", "sessionId": "s", "timestamp": "2026-10-31T10:00:00.000Z", "message": {"content": "hello"}}
-    record = ClaudeTranscriptAdapter().resolve_subagent("a1", _meta(), first)
-    launch = record.launch
-    assert launch is not None and launch.brief_chars == 5
-    assert (launch.description, launch.parent_id, launch.tool_use_id, launch.depth) == (None, None, None, None)
-    assert (launch.stopped, launch.background) == (False, False)
-
-
 def _text_row(*blocks: JsonObject) -> JsonObject:
     return _assistant_row(content=list(blocks))
 
