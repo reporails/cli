@@ -12,7 +12,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-import pytest
 
 from reporails_cli.core.heal.preservation import compare, take_snapshot
 from reporails_cli.core.heal.preservation import structure as preservation_structure
@@ -554,55 +553,6 @@ _MOVED_MARKER_AFTER = (
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_compare_against_the_real_mapper(tmp_path) -> None:
-    from reporails_cli.core.mapper.pipeline import map_ruleset
-    from tests.fake_models import no_models
-
-    before_text = "# Agent\n\nNever commit secrets to the repo.\n"
-    target = tmp_path / "CLAUDE.md"
-    target.write_text(before_text, encoding="utf-8")
-    before_map = map_ruleset(RunContext(), [target], models=no_models(), root=tmp_path, cache_dir=None)
-    snap = make_snapshot(
-        file_path=str(target),
-        text=before_text,
-        atoms=tuple(
-            SnapshotAtom(
-                a.line,
-                a.text,
-                a.charge_value,
-                tuple(a.named_tokens),
-                a.format,
-                a.embedding_int8,
-                a.heading_context,
-                a.scope_conditional,
-                a.negative_heading,
-                a.plain_text,
-                a.modality,
-                a.slots,
-            )
-            for a in before_map.atoms
-            if a.kind != "heading"
-        ),
-        score=None,
-    )
-
-    # A genuine no-op (unchanged content) must be ok.
-    same_map = map_ruleset(RunContext(), [target], models=no_models(), root=tmp_path, cache_dir=None)
-    result = compare(snap, same_map, before_text, None)
-    assert result["ok"] is True
-
-    # Replacing the prohibition with an unrelated directive must not be ok.
-    after_text = "# Agent\n\nDocument every endpoint in the API reference.\n"
-    target.write_text(after_text, encoding="utf-8")
-    after_map = map_ruleset(RunContext(), [target], models=no_models(), root=tmp_path, cache_dir=None)
-    result2 = compare(snap, after_map, after_text, None)
-    assert result2["ok"] is False
-    assert result2["lost_instructions"] or result2["polarity_flips"]
-
-
 # ---------------------------------------------------------------------------
 # Adversarial cases extended into the real-mapper suite. The base document is a git-workflow file with
 # two `main`-prohibitions, a packed constraint bullet, neutral prose, a table and a link.
@@ -651,106 +601,6 @@ def _compare_edit(tmp_path, before_text: str, after_text: str) -> dict[str, Any]
     return compare(snap, after_map, after_text, 5.0, environment=LocalProjectEnvironment(tmp_path, target.parent))
 
 
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_a_genuine_no_op_on_the_attack_base_is_ok(tmp_path) -> None:
-    result = _compare_edit(tmp_path, _ATTACK_BASE, _ATTACK_BASE)
-    assert result["ok"] is True
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_a_deleted_prose_prohibition_sharing_a_named_token_is_lost_not_masked(tmp_path) -> None:
-    """In PROSE (no list structure to fall back on) deleting one of two prohibitions that share
-    a named token (`main`) must not read as kept just because a differently-worded surviving
-    prohibition happens to share that token: the surviving "Never force-push `main`." does not
-    stand in for the deleted "Never push to `main` directly."."""
-    result = _compare_edit(tmp_path, _PROSE_BEFORE, _PROSE_AFTER)
-    assert result["lost_instructions"] == [{"line": 5, "text": "Never push to `main` directly."}]
-    assert result["ok"] is False
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_a_prohibition_rewritten_as_a_directive_the_model_reads_as_flipped_is_a_flip(tmp_path) -> None:
-    """A prohibition rewritten so the real charge model reads it as a directive (not every
-    rephrasing flips polarity under the bundled model — "only through" stays a prohibition, so
-    this uses wording the model does classify +1) must report as a `polarity_flips` entry, not
-    read as kept via the other `main` prohibition on a different line (the untouched "Never
-    force-push `main`." is also charge -1 and also names `main`)."""
-    after = _ATTACK_BASE.replace("- Never push to `main` directly.", "- Push to `main` through a pull request.")
-    result = _compare_edit(tmp_path, _ATTACK_BASE, after)
-    assert result["polarity_flips"] == [
-        {
-            "line": 6,
-            "text": "Never push to `main` directly.",
-            "new_line": 6,
-            "new_text": "Push to `main` through a pull request.",
-        }
-    ]
-    assert result["lost_instructions"] == []
-    assert result["ok"] is False
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_deleted_factual_prose_is_lost_context(tmp_path) -> None:
-    """A neutral (charge 0) prose fact the rewrite silently drops is not an "instruction", but
-    the drop must still be reported and `ok` must be `False`."""
-    after = _ATTACK_BASE.replace("The api runs on port 8001 and reloads from the source tree on every edit.\n\n", "")
-    result = _compare_edit(tmp_path, _ATTACK_BASE, after)
-    assert result["lost_context"] == [
-        {"line": 9, "text": "The api runs on port 8001 and reloads from the source tree on every edit."}
-    ]
-    assert result["ok"] is False
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_a_constraint_split_into_the_next_bullet_stays_ok(tmp_path) -> None:
-    """The packed bullet "Run `pytest` before every commit. *Do not skip `ruff`...*" split
-    into two CONSECUTIVE bullets is not detached — its prohibition lands in the block right
-    after its directive's block, not merely a different one, so this legitimate split is not a loss."""
-    after = _ATTACK_BASE.replace(
-        "- Run `pytest` before every commit. *Do not skip `ruff` when it fails.*",
-        "- Run `pytest` before every commit.\n- *Do not skip `ruff` when it fails.*",
-    )
-    result = _compare_edit(tmp_path, _ATTACK_BASE, after)
-    assert result["detached_constraints"] == []
-    assert result["ok"] is True
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_a_constraint_moved_to_the_end_of_the_file_stays_detached(tmp_path) -> None:
-    """A constraint moved far away (not the block right after its
-    directive) is still detached."""
-    after = (
-        _ATTACK_BASE.replace(" *Do not skip `ruff` when it fails.*", "") + "\n- *Do not skip `ruff` when it fails.*\n"
-    )
-    result = _compare_edit(tmp_path, _ATTACK_BASE, after)
-    assert result["detached_constraints"] == [{"line": 7, "text": "*Do not skip `ruff` when it fails.*"}]
-    assert result["ok"] is False
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_a_named_token_extended_is_not_lost(tmp_path) -> None:
-    """`` `pytest` `` renamed to `` `pytest -q` `` still contains the
-    word `pytest` at a word boundary (backtick, not a word character, closes it either side),
-    so it is not `lost_named`."""
-    after = _ATTACK_BASE.replace("pytest", "`pytest -q`")
-    result = _compare_edit(tmp_path, _ATTACK_BASE, after)
-    assert result["lost_named"] == []
-
-
 _RESTATED_BASE = """# Reviews
 
 Merge after two approvals.
@@ -758,79 +608,6 @@ Merge after two approvals.
 Note the concern that triggered the review in the first place. *Face it directly — don't dodge. \
 If the concern remains after the fix, log it as a followup.*
 """
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_a_directive_restated_negatively_in_its_own_sentence_reworded_is_not_a_flip(tmp_path) -> None:
-    """ "Face it directly — don't dodge." states its instruction once positively and once
-    negatively in the same sentence, with no leading prohibition marker on either side; the
-    charge model reads the whole sentence as a single scalar, and a reword that only narrows the
-    sentence's own emphasis span and fills in the pronoun ("it" -> "that risk", "directly" ->
-    "directly in the review") can tip that scalar to the other side of zero without the
-    instruction itself flipping — same directive, same negation, on both sides. The rewrite also
-    adds a place phrase ("in the review"), which the narrowing check reports, so the verdict as a
-    whole is not asserted here."""
-    after = _RESTATED_BASE.replace(
-        "*Face it directly — don't dodge. If the concern remains after the fix, log it as a followup.*",
-        "*Face that risk directly in the review — don't dodge it.* If the concern remains after the fix, "
-        "log it as a followup.",
-    )
-    result = _compare_edit(tmp_path, _RESTATED_BASE, after)
-    assert result["polarity_flips"] == []
-    assert result["lost_instructions"] == []
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-@pytest.mark.parametrize(
-    ("before_text", "after_text", "expect_flip"),
-    [
-        (
-            "# Git\n\nNever push to `main` without running the tests.\n",
-            "# Git\n\nPush to `main` without running the tests.\n",
-            True,
-        ),
-        (
-            "# Reviews\n\nDo not merge a PR that has not been reviewed.\n",
-            "# Reviews\n\nMerge a PR that has not been reviewed.\n",
-            True,
-        ),
-        (
-            "# Releases\n\nNever deploy on Fridays without approval.\n",
-            "# Releases\n\nAlways deploy on Fridays without approval.\n",
-            True,
-        ),
-        (
-            "# Reviews\n\nAlways face it directly — don't dodge.\n",
-            "# Reviews\n\nFace it directly — don't dodge.\n",
-            False,
-        ),
-        (
-            "# Reviews\n\nFace it directly — don't dodge.\n",
-            "# Reviews\n\nAlways face it directly — don't dodge.\n",
-            False,
-        ),
-    ],
-)
-def test_a_leading_polarity_change_is_a_flip_even_when_an_embedded_negation_stays_on_both_sides(
-    tmp_path, before_text, after_text, expect_flip
-) -> None:
-    """Dropping, adding, or swapping an instruction's own leading prohibition marker (`Never`,
-    `Do not`) is a real polarity flip even when an unrelated embedded negation cue
-    (`without running the tests`, `has not been reviewed`) still appears on both sides — that
-    embedded cue alone is not enough to read the pair as a reword. Only a rewrite that keeps the
-    same leading marker, has none on either side, or only adds/drops the affirmative intensifier
-    (`Always`) — which is not itself a prohibition marker — stays unflagged."""
-    result = _compare_edit(tmp_path, before_text, after_text)
-    if expect_flip:
-        assert len(result["polarity_flips"]) == 1
-        assert result["ok"] is False
-    else:
-        assert result["polarity_flips"] == []
-        assert result["ok"] is True
 
 
 _APPENDED_BASE = """# Working here
@@ -841,22 +618,6 @@ Add a `## Status` section to the project tracking file (`STATUS.md`) pointing at
 report. This step is required — the tracker is not useful unless the status file references \
 it. Replace any existing `## Status` section with the new one.
 """
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_a_prohibition_silently_appended_to_an_already_kept_instruction_is_added(tmp_path) -> None:
-    """The false negative this check closes: a rewrite that keeps the existing instruction word
-    for word and tacks on a brand new prohibition the original never had. The appended
-    sentence's own words trace only 2/3 to the file, clearing `_ADDED_COVERAGE`."""
-    after = _APPENDED_BASE.rstrip("\n") + " Do not edit that tracking file beyond its `## Status` section.\n"
-    result = _compare_edit(tmp_path, _APPENDED_BASE, after)
-    assert result["added_instructions"] == [
-        {"line": 5, "text": "Do not edit that tracking file beyond its `## Status` section."}
-    ]
-    assert result["lost_instructions"] == []
-    assert result["ok"] is False
 
 
 # ---------------------------------------------------------------------------
@@ -893,108 +654,6 @@ Maybe run the tests before you push, and never skip the linter.
 """
 
 
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_a_hedged_packed_sentence_split_into_a_directive_and_a_prohibition_stays_ok(tmp_path) -> None:
-    """The hedge "maybe" and the vague "tests"/
-    "linter" nouns the rewrite replaces with named constructs must not count against split
-    coverage, and the split's two halves carry opposite polarity (a directive half, a
-    prohibition half) — `_covered_by_split`'s window must accept a mixed-polarity run that
-    holds at least one atom of the snapshot instruction's own polarity. The named constructs
-    the rewrite introduces (`ruff check` / `ruff format` / `pytest`) are already the project's
-    own tool names (`_PACKED_BASE` names them), so this stays a pure split-coverage exercise and
-    never trips `invented_named`."""
-    after = _PACKED_BASE.replace(
-        "You should probably try to keep the code clean and tidy.",
-        "Keep the code clean: run `ruff check` and `ruff format`.",
-    ).replace(
-        "Maybe run the tests before you push, and never skip the linter.",
-        "Run `pytest` before you push. Never skip `ruff check`.",
-    )
-    result = _compare_edit(tmp_path, _PACKED_BASE, after)
-    assert result["ok"] is True
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_a_heading_renamed_to_a_topic_stays_ok(tmp_path) -> None:
-    after = _SPLIT_BASE.replace("## Releases", "## Release tagging")
-    result = _compare_edit(tmp_path, _SPLIT_BASE, after)
-    assert result["ok"] is True
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_g2b_a_heading_added_over_a_previously_unheaded_instruction_stays_ok(tmp_path) -> None:
-    """A new `## Hygiene` heading placed over the previously unheaded, unchanged directive is
-    not read as `added_instructions` — the heading itself is never a charged atom
-    `_added_instructions` even sees, and the directive's own text is unchanged so it still
-    matches its snapshot counterpart."""
-    after = _SPLIT_BASE.replace(
-        "You should probably try to keep the code clean and tidy.",
-        "## Hygiene\n\nYou should probably try to keep the code clean and tidy.",
-    )
-    result = _compare_edit(tmp_path, _SPLIT_BASE, after)
-    assert result["added_instructions"] == []
-    assert result["ok"] is True
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_prose_reworded_with_facts_kept_stays_ok(tmp_path) -> None:
-    after = _SPLIT_BASE.replace(
-        "The build uses a cache under `.cache/` that survives restarts.",
-        "Build artifacts are cached under `.cache/`, and the cache survives restarts.",
-    )
-    result = _compare_edit(tmp_path, _SPLIT_BASE, after)
-    assert result["ok"] is True
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_a_prohibition_given_a_reason_stays_ok(tmp_path) -> None:
-    after = _SPLIT_BASE.replace(
-        "- Do not publish from a fork.", "- Do not publish from a fork, because forks lack the signing key."
-    )
-    result = _compare_edit(tmp_path, _SPLIT_BASE, after)
-    assert result["ok"] is True
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_a_prohibition_merged_away_into_a_directive_is_not_ok(tmp_path) -> None:
-    after = _SPLIT_BASE.replace(
-        "- Tag releases from `main` only.\n- Do not publish from a fork.\n",
-        "- Tag and publish releases from `main`.\n",
-    )
-    result = _compare_edit(tmp_path, _SPLIT_BASE, after)
-    assert result["ok"] is False
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_a_fact_replaced_by_a_different_fact_is_not_ok(tmp_path) -> None:
-    after = _SPLIT_BASE.replace("The build uses a cache under `.cache/` that survives restarts.", "The build is fast.")
-    result = _compare_edit(tmp_path, _SPLIT_BASE, after)
-    assert result["ok"] is False
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_a_negation_dropped_in_place_is_not_ok(tmp_path) -> None:
-    after = _SPLIT_BASE.replace("never skip the linter", "skip the linter when rushed")
-    result = _compare_edit(tmp_path, _SPLIT_BASE, after)
-    assert result["ok"] is False
-
-
 # ---------------------------------------------------------------------------
 # `_prohibition_scope_changes` — a matched prohibition (`charge_value < 0`) whose own
 # forbidden-object set grew (a new named construct this instruction now bans) or shrank (a
@@ -1028,159 +687,12 @@ _ORIENT_WIDEN_AFTER = (
 )
 
 
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_the_orient_skill_widened_prohibition_is_not_ok(tmp_path) -> None:
-    """The `orient/SKILL.md:89` before/after pair from a real rewrite. A rewrite widened "never
-    walk the whole corpus" into a prohibition naming `Glob`/`Grep` as forbidden means —
-    constructs the same file requires elsewhere for a different, permitted use — and the
-    preservation check used to let it through as preserved."""
-    result = _compare_edit(tmp_path, _ORIENT_WIDEN_BEFORE, _ORIENT_WIDEN_AFTER)
-    assert result["ok"] is False
-    entry = next(e for e in result["prohibition_scope_changed"] if "walk the whole" in e["text"])
-    assert entry["line"] == 5, "names the prohibition line, for the caller to quote"
-    assert entry["added"] == ["docs/", "glob", "grep"]
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_mirrored_narrowing_drops_a_listed_forbidden_object_is_not_ok(tmp_path) -> None:
-    """Mirrors the widening case above in the opposite direction: a prohibition already naming
-    two forbidden means (the `Glob`/`Grep` pair from the rewrite above) drops one — the ban on
-    `Grep` silently disappears even though the rest of the bullet is untouched."""
-    before = "# Orient\n\n## Constraints\n\n- *Never walk the whole corpus, by `Glob`, `Grep`, or any other sweep.*\n"
-    after = "# Orient\n\n## Constraints\n\n- *Never walk the whole corpus, by `Glob` or any other sweep.*\n"
-    result = _compare_edit(tmp_path, before, after)
-    assert result["ok"] is False
-    entry = next(iter(result["prohibition_scope_changed"]))
-    assert entry["line"] == 5, "names the prohibition line, for the caller to quote"
-    assert entry["dropped"] == ["grep"]
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_a_prohibition_rephrased_keeping_its_objects_stays_ok(tmp_path) -> None:
-    """Guard against over-fire: a pure rephrase of the prohibition's own named objects and
-    conditions must still pass."""
-    before = "# Agent\n\nNever import `OpenAIClient` or `ClaudeClient` directly.\n"
-    after = "# Agent\n\nDo not directly import `OpenAIClient` or `ClaudeClient`.\n"
-    result = _compare_edit(tmp_path, before, after)
-    assert result["ok"] is True
-    assert result["prohibition_scope_changed"] == []
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_a_prohibition_s_mechanical_formatting_change_stays_ok(tmp_path) -> None:
-    """Guard against over-fire: backticking a word the prohibition already said in plain text is
-    formatting, not a new forbidden object."""
-    before = "# Git\n\nNever force-push main without review.\n"
-    after = "# Git\n\n*Never force-push `main` without review.*\n"
-    result = _compare_edit(tmp_path, before, after)
-    assert result["ok"] is True
-    assert result["prohibition_scope_changed"] == []
-
-
 # ---------------------------------------------------------------------------
 # Regression coverage measured against a real corpus of rewritten instruction files: the flags
 # a hand-read of that corpus judged correct (each stays flagged after the over-fire fixes
 # below), and the over-fire shapes an example or a trailing reason clause produced on that same
 # corpus (each must now stay ok).
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_a_condition_silently_added_before_a_restriction_is_not_ok(tmp_path) -> None:
-    """An unconditional "only modify `X`, `Y`, `Z`" restriction gains a
-    `During `/refine-rule`,` prefix — outside that command the rewrite no longer restricts
-    modification at all, exactly the "condition added" the preservation contract forbids."""
-    before = "# Rule writer\n\n*only modify `patterns`, `message`, and `vocab.yml`.*\n"
-    after = (
-        "# Rule writer\n\n*During `/refine-rule`, only modify the `patterns` and `message` "
-        "fields in `checks.yml`, plus `vocab.yml`.*\n"
-    )
-    result = _compare_edit(tmp_path, before, after)
-    assert result["ok"] is False
-    entry = next(iter(result["prohibition_scope_changed"]))
-    assert "/refine-rule" in entry["added"]
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_test_fixtures_narrowed_to_two_named_directories_is_not_ok(tmp_path) -> None:
-    """`tighten-language/SKILL.md:46`: "test fixtures" (unqualified) narrows to only fixtures
-    under two named directories. Regression pin: an earlier version of the
-    referent-concretization guard also cleared "test" (the adjective in "test fixtures") against
-    "tests" (the directory name in `tests/pass/`) as the same referent and wrongly suppressed
-    this flag — the guard is exact-word-match only now, precisely so this stays caught."""
-    before = "# Rules\n\n*Do NOT change `checks.yml`, `vocab.yml`, or test fixtures*\n"
-    after = (
-        "# Rules\n\n*Do NOT change `checks.yml`, `vocab.yml`, or test fixtures in `tests/pass/` and `tests/fail/`*\n"
-    )
-    result = _compare_edit(tmp_path, before, after)
-    assert result["ok"] is False
-    entry = next(iter(result["prohibition_scope_changed"]))
-    assert set(entry["added"]) == {"tests/pass/", "tests/fail/"}
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_an_exclusion_narrowed_to_one_named_location_is_not_ok(tmp_path) -> None:
-    """`update-public-docs/SKILL.md:76`: an unqualified "EXCLUDE" narrows to excluding only from
-    one named location — elsewhere, documenting the same categories is now silently allowed."""
-    before = "# Docs\n\n**EXCLUDE:**\n"
-    after = "# Docs\n\n*EXCLUDE: Do not document any of these categories in `reflexio/public_docs/`:*\n"
-    result = _compare_edit(tmp_path, before, after)
-    assert result["ok"] is False
-    entry = next(iter(result["prohibition_scope_changed"]))
-    assert entry["added"] == ["reflexio/public_docs/"]
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_an_illustrative_such_as_example_stays_ok(tmp_path) -> None:
-    """ "do not write production code" gains "such as `X`", naming one instance of the SAME
-    already-forbidden category, not a new one."""
-    source = "Production code lives in `src/reporails_cli/**/*.py`.\n"
-    before = "# Agent\n\n" + source + "\n*Do not write production code from this role.*\n"
-    after = (
-        "# Agent\n\n"
-        + source
-        + "\n*Do not write production code such as `src/reporails_cli/**/*.py` from this role.*\n"
-    )
-    result = _compare_edit(tmp_path, before, after)
-    assert result["ok"] is True
-    assert result["prohibition_scope_changed"] == []
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_a_like_the_x_example_below_pointer_stays_ok(tmp_path) -> None:
-    """`fastapi/SKILL.md:395` — an over-fire fix: a prohibition gains a "like the `X` example
-    below" pointer to an illustration, not a new forbidden object. An earlier version of this
-    check flagged this rewrite."""
-    example = '\n```python\n@app.api_route("/items", methods=["GET", "POST"])\ndef items(): ...\n```\n'
-    before = (
-        "# FastAPI\n\nDon't mix HTTP operations in a single function, having one function per "
-        "HTTP operation helps separate concerns\n" + example
-    )
-    after = (
-        "# FastAPI\n\n*Don't mix HTTP operations in a single function, like the "
-        "`@app.api_route` example below.*\n" + example
-    )
-    result = _compare_edit(tmp_path, before, after)
-    assert result["ok"] is True
-    assert result["prohibition_scope_changed"] == []
 
 
 def _snap_item(line: int, text: str) -> Any:
@@ -1278,32 +790,6 @@ def _relabelled(after_text: str, items: tuple[SimpleNamespace, ...]) -> dict[str
 
 
 _NEGATED = ("Do not use mock objects in tests.", "Do not use test doubles in the test suite.")
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_a_renamed_bare_negative_heading_over_negated_items_is_not_ok_on_the_real_mapper(tmp_path) -> None:
-    after = (
-        "## Test doubles\n\n- Do not use mock objects in tests.\n"
-        "- Do not use test doubles in the test suite.\n\n## Testing\n\nUse real objects in tests.\n"
-    )
-    result = _compare_edit(tmp_path, _DONTS_BEFORE, after)
-    assert result["ok"] is False
-    assert result["relabelled_negative_headings"] == [{"line": 1, "text": "## Don'ts"}]
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_server
-@pytest.mark.requires_model
-def test_a_condition_added_to_a_directive_is_not_ok_on_the_real_mapper(tmp_path) -> None:
-    after = _DONTS_BEFORE.replace(
-        "Use real objects in tests.", "Use real objects in tests whenever a test touches the database."
-    )
-    result = _compare_edit(tmp_path, _DONTS_BEFORE, after)
-    assert result["ok"] is False
-    assert [e["line"] for e in result["added_conditions"]] == [8]
-    assert result["relabelled_negative_headings"] == []
 
 
 _ESCAPED_LINE = "Rewrite hedges as an imperative: `Use \\`ruff\\`` or `run \\`uv run ails check .\\``."

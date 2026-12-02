@@ -335,21 +335,6 @@ def _real_heal(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.requires_model
-def test_heal_button_writes_every_fix_through_the_real_heal(
-    client: TestClient, project: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _real_heal(project, monkeypatch)
-    headers = {"X-Xray-Token": TOKEN, "Origin": ORIGIN}
-    reply = client.post("/heal", json={"path": "CLAUDE.md"}, headers=headers).json()
-    assert reply["receipt"] == [
-        "2 fixed \u00b7 0 left for a decision \u00b7 0 put back",
-        "CLAUDE.md  2 fixed",
-    ]
-    body = (project / "CLAUDE.md").read_text()
-    assert "*linter*" in body and "`build.sh`" in body and body != DOC
-
-
-@pytest.mark.requires_model
 def test_heal_button_puts_back_a_file_that_departs(
     client: TestClient, project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

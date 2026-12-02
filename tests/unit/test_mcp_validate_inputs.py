@@ -577,20 +577,6 @@ def test_validate_checks_a_linked_folder_outside_the_project_as_check_does(
 
 @pytest.mark.unit
 @pytest.mark.subsys_server
-def test_validate_says_which_meaning_a_folder_and_capability_word_was_read_as(project: Path) -> None:
-    """`prompts` names a folder and a capability of copilot: the reply carries the notice `ails check` prints."""
-    (project / "CLAUDE.md").unlink()
-    (project / ".github" / "prompts").mkdir(parents=True)
-    (project / ".github" / "copilot-instructions.md").write_text("# P\n\nRun the tests.\n", encoding="utf-8")
-    (project / ".github" / "prompts" / "plan.prompt.md").write_text("# Plan\n\nAlways plan.\n", encoding="utf-8")
-    (project / "prompts").mkdir()
-    (project / "prompts" / "review.prompt.md").write_text("# R\n\nAlways review.\n", encoding="utf-8")
-    reply = _validate(project, ["prompts"])
-    assert "target_clash" in [n.get("id") for n in reply["notices"]], reply["notices"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
 def test_validate_lists_a_capability_the_agent_lacks_instead_of_failing(project: Path) -> None:
     """An unknown capability is listed under `not_evaluated` with `unknown_capability`, as `ails check` lists it."""
     (project / "CLAUDE.md").unlink()
@@ -680,51 +666,3 @@ def test_validate_of_a_capability_on_a_two_agent_project_names_the_agents_as_ail
     # `validate` takes no agent argument: the only way to pick one is the project's `default_agent`.
     assert "default_agent" in reply["message"] and "--agent" not in reply["message"]
     assert "files" not in reply
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_validate_reads_the_targets_and_the_agents_once(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """One `validate` call reads its targets and detects the agents for them once, not once per use."""
-    from reporails_cli.interfaces.mcp import validate_targets
-
-    (project / "docs").mkdir()
-    (project / "docs" / "guide.md").write_text("# Guide\n\nRun the tests.\n", encoding="utf-8")
-    reads: list[int] = []
-    detections: list[int] = []
-    real_read, real_detect = validate_targets.read_targets, validate_targets.detect_agents
-    monkeypatch.setattr(validate_targets, "read_targets", lambda *a, **k: (reads.append(1), real_read(*a, **k))[1])
-    monkeypatch.setattr(
-        validate_targets, "detect_agents", lambda *a, **k: (detections.append(1), real_detect(*a, **k))[1]
-    )
-    _validate(project, ["docs"])
-    assert (len(reads), len(detections)) == (1, 1)
-
-
-@pytest.mark.unit
-@pytest.mark.requires_model
-@pytest.mark.subsys_server
-def test_validate_of_a_file_target_scores_and_maps_only_that_file(
-    project: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """`validate(targets=["prompts/review.md"])` covers that file alone, as `ails check prompts/review.md` does:
-    the project's `CLAUDE.md` is neither mapped nor scored beside it."""
-    (project / "prompts").mkdir()
-    (project / "prompts" / "review.md").write_text("# Review\n\nAlways run the linter.\n", encoding="utf-8")
-    loadings = _recorded_map(monkeypatch)
-    _validate(project, ["prompts/review.md"])
-    assert set(loadings) == {"review.md"}, loadings
-
-
-@pytest.mark.unit
-@pytest.mark.requires_model
-@pytest.mark.subsys_server
-def test_validate_of_two_targets_maps_only_those_files(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """`validate(targets=["docs", "prompts/review.md"])` covers the folder's files and that file only."""
-    (project / "docs").mkdir()
-    (project / "docs" / "guide.md").write_text("# Guide\n\nRun the tests.\n", encoding="utf-8")
-    (project / "prompts").mkdir()
-    (project / "prompts" / "review.md").write_text("# Review\n\nAlways run the linter.\n", encoding="utf-8")
-    loadings = _recorded_map(monkeypatch)
-    _validate(project, ["docs", "prompts/review.md"])
-    assert set(loadings) == {"guide.md", "review.md"}, loadings

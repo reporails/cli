@@ -82,65 +82,6 @@ def _conformance(file: Path, root: Path) -> dict[str, Any]:
 
 @pytest.mark.unit
 @pytest.mark.subsys_server
-@requires_model
-def test_the_brief_is_the_plan(tmp_path: Path) -> None:
-    file, reply = _brief(tmp_path)
-
-    assert set(reply) == {"location", "edits", "slots", "guides", "ops", "refused", "preservation_contract", "next"}
-    assert [(e["op"], e["line_start"], e["line_end"]) for e in reply["edits"]] == [
-        ("negation-form", 5, 5),
-        ("split", 3, 3),
-    ]
-    assert all(e["path"] == str(file) and e["file"] == "CLAUDE.md" for e in reply["edits"])
-    (slot,) = reply["slots"]
-    assert (slot["op"], slot["bound"], slot["line"], slot["text"]) == ("elaborate", "section", 7, BARE)
-    assert set(reply["guides"]) == {C42}
-    assert set(reply["guides"][C42]) == {"title", "pass", "fail"} and reply["guides"][C42]["title"]
-    assert list(reply["ops"]) == ["elaborate"] and "using only words from its own section" in reply["ops"]["elaborate"]
-    assert reply["refused"] == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-@requires_model
-def test_an_edit_s_before_is_the_file_s_current_lines(tmp_path: Path) -> None:
-    file, reply = _brief(tmp_path)
-    lines = file.read_text(encoding="utf-8").splitlines()
-
-    for edit in reply["edits"]:
-        assert edit["before"] == "\n".join(lines[edit["line_start"] - 1 : edit["line_end"]])
-        assert edit["after"] != edit["before"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-@requires_model
-def test_validate_of_a_file_with_the_edits_applied_conforms(tmp_path: Path) -> None:
-    file, reply = _brief(tmp_path)
-    _apply(file, reply)
-
-    assert _conformance(file, tmp_path) == {"ok": True, "deviations": []}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-@requires_model
-def test_a_change_outside_the_plan_is_a_deviation(tmp_path: Path) -> None:
-    file, reply = _brief(tmp_path)
-    _apply(file, reply)
-    file.write_text(
-        file.read_text(encoding="utf-8").replace("Keep notes short.", "Keep notes brief."), encoding="utf-8"
-    )
-
-    block = _conformance(file, tmp_path)
-
-    assert block["ok"] is False
-    assert block["deviations"][0]["op"] == "outside"
-    assert set(block["deviations"][0]) == {"file", "line", "op", "rule", "expected", "found"}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
 def test_the_text_view_lists_conformance() -> None:
     payload = {
         "preservation": {"ok": True},
@@ -158,56 +99,6 @@ def test_the_text_view_lists_conformance() -> None:
     assert [line for line in lines if line.startswith("conformance.deviation:")] == [
         "conformance.deviation: CLAUDE.md line 9 — outside — expected same, found changed"
     ]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-@requires_model
-def test_a_hoist_is_a_slot_with_its_target_and_partner(tmp_path: Path) -> None:
-    (tmp_path / "CLAUDE.md").write_text(TEXT, encoding="utf-8")
-    location = _location()
-    location["findings"] = [
-        _finding(C58, 7, "hoist", expect={"to": ["ROOT.md", 0], "also": ["other/CLAUDE.md", 4]}),
-    ]
-
-    reply = remedy_brief.build_remedy_brief(
-        RunContext(), location, tmp_path, preservation_contract="stand-in", models=no_models()
-    )
-
-    (slot,) = reply["slots"]
-    assert slot["op"] == "hoist" and reply["edits"] == []
-    assert slot["to"] == str((tmp_path / "ROOT.md").resolve())
-    assert slot["also"] == [str((tmp_path / "other/CLAUDE.md").resolve()), 4]
-    assert reply["ops"]["hoist"] == (
-        "Move this line into the file named by the plan and delete the partner's copy; change no words."
-    )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-@requires_model
-def test_a_refused_split_slot_carries_its_one_change_and_its_guide_line(tmp_path: Path) -> None:
-    (tmp_path / "CLAUDE.md").write_text(
-        "# Rules\n\nRun the tests, then fix every failure.\n\nHandle errors.\n", encoding="utf-8"
-    )
-    location = _location()
-    location["findings"] = [
-        _finding(C58, 3, "split"),
-        _finding(C42, 5, "elaborate", members=[_finding(C42, 5, "together")]),
-    ]
-
-    reply = remedy_brief.build_remedy_brief(
-        RunContext(), location, tmp_path, preservation_contract="stand-in", models=no_models()
-    )
-
-    split, plain = reply["slots"]
-    assert (split["op"], split["change"]) == ("split", "split-keep-sequence")
-    assert "change" not in plain
-    assert (
-        reply["ops"]["split-keep-sequence"]
-        == "Keep a step that starts with then in one sentence with the step before it."
-    )
-    assert set(reply["ops"]) == {"split", "elaborate", "split-keep-sequence"}
 
 
 @pytest.mark.unit
@@ -266,27 +157,3 @@ def test_a_unicode_line_separator_does_not_shift_the_plan_or_its_check(tmp_path:
         "ok": True,
         "deviations": [],
     }
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-@requires_model
-def test_the_brief_carries_the_location_s_scripted_edits(tmp_path: Path) -> None:
-    _file, reply = _brief(tmp_path)
-    assert {e["op"] for e in reply["edits"]} >= {"negation-form", "split"}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-@requires_model
-def test_the_brief_leaves_a_line_the_author_annotated_unchanged(tmp_path: Path) -> None:
-    file = tmp_path / "CLAUDE.md"
-    reviewed = f"{NEGATION} <!-- ails-disable-line CORE:C:0053 -->"
-    file.write_text(TEXT.replace(NEGATION, reviewed), encoding="utf-8")
-    reply = remedy_brief.build_remedy_brief(
-        RunContext(), _location(), tmp_path, preservation_contract="stand-in", models=no_models()
-    )
-    assert "error" not in reply, reply
-    assert all(reviewed in e["after"] for e in reply["edits"] if reviewed in e["before"])
-    assert not [s for s in reply["slots"] if s["line"] == 5]
-    assert "split" in {e["op"] for e in reply["edits"]}

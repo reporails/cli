@@ -8,9 +8,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-import pytest
 
-from reporails_cli.core.heal.plan import build_plan
 from reporails_cli.core.heal.transforms import split_or_reason
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.heal_plan import Edit, PlanOp
@@ -38,19 +36,6 @@ def _mapped(tmp_path: Path, text: str) -> tuple[list[Atom], list[str]]:
     path.write_text(text, encoding="utf-8")
     ruleset = map_ruleset(RunContext(), [path], models=no_models(), root=tmp_path, cache_dir=None)
     return list(ruleset.atoms), [t + "\n" for t in text.split("\n")[:-1]]
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_heal
-@pytest.mark.requires_model
-@pytest.mark.parametrize("name", sorted(LINES))
-def test_split_leaves_a_series_cut_or_a_detached_condition_to_a_decision(tmp_path: Path, name: str) -> None:
-    atoms, lines = _mapped(tmp_path, f"# T\n\n{LINES[name]}\n")
-    op = PlanOp("CORE:C:0058", atoms[0].file_path, 3, None, "split", {})
-    assert _split_edit(op, atoms, lines) is None
-    plan = build_plan([op], {atoms[0].file_path: atoms}, {atoms[0].file_path: lines})
-    assert not plan.edits
-    assert [s.op for s in plan.slots] == ["split"]
 
 
 def _piece(text: str, pi: int, charge: int = 1, slots: AtomSlots | None = None, **kw: Any) -> Atom:

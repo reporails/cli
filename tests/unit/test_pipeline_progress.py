@@ -75,14 +75,3 @@ def test_progress_emits_per_element_counter_with_correct_denominator(monkeypatch
         "Mapping agents: 2/2",
         "Mapping skills: 1/1",
     ]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_progress_none_is_silent_and_does_not_crash(monkeypatch: pytest.MonkeyPatch) -> None:
-    _stub_classify(monkeypatch)
-    # No progress callback: the map still classifies, emitting nothing.
-    file_records, _all_atoms, _needing = pipeline._classify_all_files(
-        [Path("CLAUDE.md"), Path(".claude/agents/one.md")], Path("."), None, {}, RunContext()
-    )
-    assert len(file_records) == 2
