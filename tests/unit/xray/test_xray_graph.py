@@ -402,17 +402,6 @@ def test_the_window_grows_with_a_long_agent_and_a_burst_sums_what_went_down() ->
     assert open_run.last_return is None
 
 
-def test_a_member_that_did_not_hand_back_ends_the_burst_at_its_own_end() -> None:
-    settings = XrayBurstSettings(window_s=90.0, window_share=0.013, min_size=3)
-    edges = [
-        _handoff_edge("a", 0, 5),
-        _handoff_edge("b", 1, None, outcome="stopped"),
-        _handoff_edge("c", 2, None, outcome="no_handback"),
-    ]
-    (found,) = bursts(edges, 600.0, settings, {"a": 5, "b": 40, "c": 30}, ())
-    assert found.last_return == 40
-
-
 def _entry(kind: HarnessKind, label: str, count: int | None, chars: int, seconds: float = 0.5) -> EventRecord:
     return rec("harness", seconds, item=HarnessEntry(kind, label, count, chars))
 

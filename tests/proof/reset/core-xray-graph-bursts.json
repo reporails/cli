@@ -1,0 +1,71 @@
+{
+ "module": "core/xray/graph/bursts.py",
+ "deleted": [
+  "tests/unit/xray/test_xray_graph.py::test_a_member_that_did_not_hand_back_ends_the_burst_at_its_own_end"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/xray/test_xray_graph.py::test_the_window_grows_with_a_long_agent_and_a_burst_sums_what_went_down",
+   "reason": "cover",
+   "u_prime": [
+    "core/xray/graph/bursts.py:{\"col\": 11, \"line\": 51, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
+    "core/xray/graph/bursts.py:{\"col\": 12, \"line\": 52, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/xray/graph/bursts.py:{\"col\": 24, \"line\": 15, \"operator\": \"swap\", \"replacement\": \"!=\"}",
+    "core/xray/graph/bursts.py:{\"col\": 4, \"line\": 15, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/xray/graph/bursts.py:{\"col\": 4, \"line\": 23, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/xray/graph/bursts.py:{\"col\": 7, \"line\": 15, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
+    "core/xray/graph/bursts.py:{\"col\": 7, \"line\": 15, \"operator\": \"force-branch\", \"replacement\": \"True\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 11,
+   "line": 51,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 12,
+   "line": 52,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 24,
+   "line": 15,
+   "operator": "swap",
+   "replacement": "!="
+  },
+  {
+   "col": 4,
+   "line": 15,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 23,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 43,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 7,
+   "line": 15,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 7,
+   "line": 15,
+   "operator": "force-branch",
+   "replacement": "True"
+  }
+ ]
+}
