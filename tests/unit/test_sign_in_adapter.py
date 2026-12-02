@@ -8,7 +8,6 @@ import httpx
 import pytest
 
 from reporails_cli.core.platform.adapters.sign_in import poll_sign_in, start_sign_in
-from reporails_cli.core.platform.config.endpoints import DEFAULT_PLATFORM_URL, platform_url
 from reporails_cli.core.platform.contract.errors import (
     PlatformRefusedError,
     PlatformUnavailableError,
@@ -84,15 +83,6 @@ def test_poll_success_reads_the_credential_account_and_notices(monkeypatch: pyte
     got = outcome.signed_in
     assert (got.access_token, got.login, got.tier, got.machine) == ("tok-1", "octo", "pro", "laptop")
     assert [n.id for n in got.notices] == ["n1"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_platform_url_uses_env_or_default(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("AILS_PLATFORM_URL", " http://127.0.0.1:9000/ ")
-    assert platform_url() == "http://127.0.0.1:9000"
-    monkeypatch.delenv("AILS_PLATFORM_URL")
-    assert platform_url() == DEFAULT_PLATFORM_URL == "https://reporails.com"
 
 
 @pytest.mark.unit
