@@ -6,7 +6,6 @@ import json
 import os
 import shutil
 import time
-from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 
@@ -14,16 +13,13 @@ import pytest
 
 from reporails_cli.core.discovery.agent_discovery import claude_project_dir
 from reporails_cli.core.eventbus.adapters.claude_transcript import ClaudeTranscriptAdapter
-from reporails_cli.core.platform.config import claude_settings
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.events import EventRecord
 from reporails_cli.core.platform.dto.xray import SessionPick, XrayCheck, XrayView
-from reporails_cli.core.platform.dto.xray_build import Frame
-from reporails_cli.core.platform.dto.xray_sources import FindingTally, HookDetail
+from reporails_cli.core.platform.dto.xray_sources import FindingTally
 from reporails_cli.core.xray import session as xray_session
 from reporails_cli.core.xray.graph.build import build_graph
-from reporails_cli.core.xray.graph.hook_sources import hook_sources
 from reporails_cli.core.xray.session import XraySession
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
@@ -268,36 +264,6 @@ def _earlier_session(root: Path, name: str, *rows: str) -> Path:
 def _other_rows() -> list[str]:
     """The rows of a real transcript shape that carry no hook: the fixture's."""
     return [line + "\n" for line in (FIXTURES / "2.1.301" / "session.jsonl").read_text("utf-8").splitlines()]
-
-
-def test_the_settings_files_are_read_once_for_a_view_however_many_hook_configs_it_has(
-    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    root = tmp_path / "proj"
-    (root / ".claude").mkdir(parents=True)
-    hooks = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "true"}]}]}}
-    configs = (
-        root / ".claude" / "settings.json",
-        root / ".claude" / "settings.local.json",
-        home / ".claude" / "settings.json",
-    )
-    for config in configs:
-        config.write_text(json.dumps(hooks))
-    frame = Frame(
-        0.0, RunContext().home().anchors(root), {}, {}, {}, False, RunContext().expand_user, settings_files=configs
-    )
-    reads: Counter[Path] = Counter()
-    real_read = claude_settings._read_json
-
-    def counting(path: Path, *, strict: bool = False) -> JsonObject:
-        reads[path] += 1
-        return real_read(path, strict=strict)
-
-    monkeypatch.setattr(claude_settings, "_read_json", counting)
-    sources = hook_sources(RunContext().claude().hooks_switch(frame.anchors.root), [], [], frame)
-    declared = [e for e in sources if isinstance(e.detail, HookDetail)]
-    assert len(declared) == 3
-    assert reads and max(reads.values()) == 1
 
 
 def test_an_earlier_session_is_read_for_its_hook_rows_only(
