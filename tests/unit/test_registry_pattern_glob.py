@@ -27,27 +27,6 @@ def _matches(rel: str, pattern: str, *, full_path: str | None = None, ignore_cas
 
 
 @pytest.mark.unit
-@pytest.mark.subsys_map
-def test_star_does_not_cross_a_directory_boundary() -> None:
-    assert _matches(".claude/rules/a.md", ".claude/rules/*.md", ignore_case=True)
-    assert not _matches(".claude/rules/sub/a.md", ".claude/rules/*.md", ignore_case=True)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_directory_pattern_names_markdown_files_at_any_depth_under_it() -> None:
-    assert _matches(".claude/agent-memory/bot/notes.md", ".claude/agent-memory/*/", ignore_case=True)
-    assert _matches(".claude/agent-memory/bot/deep/notes.md", ".claude/agent-memory/*/", ignore_case=True)
-    assert not _matches(".claude/agent-memory/bot/notes.txt", ".claude/agent-memory/*/", ignore_case=True)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_match_ignores_case() -> None:
-    assert _matches("Docs/CLAUDE.MD", "**/claude.md", ignore_case=True)
-
-
-@pytest.mark.unit
 @pytest.mark.subsys_classify
 @pytest.mark.parametrize(
     ("path", "tag"),

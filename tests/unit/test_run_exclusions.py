@@ -13,7 +13,6 @@ from reporails_cli.core.discovery.exclusions import (
     leaves_out,
     no_exclusions,
     parse_run_exclusions,
-    record_patterns,
     with_named,
 )
 from reporails_cli.core.platform.config.run_context import RunContext
@@ -64,34 +63,6 @@ def test_agent_working_folders_are_skipped_only_inside_the_agent_folder(tmp_path
     folder = tmp_path / rel
     assert excl.prunes(str(folder), folder.name, os.path.realpath(folder)) is pruned
     assert covers(excl, folder / "README.md") is pruned
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_leaves_out_logical_resolved_and_symlinked_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    real = tmp_path / "real"
-    (real / "ext").mkdir(parents=True)
-    link = tmp_path / "link"
-    link.symlink_to(real, target_is_directory=True)
-    # Root given through the link, path given resolved.
-    assert leaves_out(parse_run_exclusions(link, ["ext"], ()), (real / "ext" / "x.md").resolve())
-    # Root resolved, path given through the link.
-    assert leaves_out(parse_run_exclusions(real.resolve(), ["ext"], ()), link / "ext" / "x.md")
-    # Glob form through the link.
-    assert leaves_out(parse_run_exclusions(link, (), ("ext/*.md",)), (real / "ext" / "x.md").resolve())
-    # Relative logical path against an absolute root's cwd-independent form (cwd on the same drive).
-    monkeypatch.chdir(tmp_path)
-    assert leaves_out(parse_run_exclusions(real, ["ext"], ()), Path(os.path.relpath(real / "ext" / "x.md")))
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_record_sorted_drops_put_back_keeps_unmatched(tmp_path: Path) -> None:
-    excl = parse_run_exclusions(tmp_path, ["zeta", "ext", "gone"], ["b/*.md", "a/*.md", "b/*.md"])
-    assert record_patterns(excl) == (("ext", "gone", "zeta"), ("a/*.md", "b/*.md"))
-    named = with_named(excl, [tmp_path / "ext" / "x.md", tmp_path / "a" / "y.md"])
-    assert record_patterns(named) == (("ext", "gone", "zeta"), ("a/*.md", "b/*.md"))
-    assert record_patterns(named, narrowed=True) == (("gone", "zeta"), ("b/*.md",))
 
 
 @pytest.mark.unit

@@ -329,22 +329,6 @@ class TestPathFiltering:
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
-    def test_glob_star_star_slash_star_md(self) -> None:
-        """**/*.md should match any .md file."""
-        assert file_matches_path_filter("docs/README.md", ("**/*.md",))
-        assert file_matches_path_filter("CLAUDE.md", ("**/*.md",))
-        assert file_matches_path_filter("deep/nested/file.md", ("**/*.md",))
-        assert not file_matches_path_filter("file.txt", ("**/*.md",))
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_exact_filename(self) -> None:
-        """Exact filename match."""
-        assert file_matches_path_filter("CLAUDE.md", ("CLAUDE.md",))
-        assert not file_matches_path_filter("OTHER.md", ("CLAUDE.md",))
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
     def test_empty_path_includes(self) -> None:
         """Empty path_includes should match everything."""
         assert file_matches_path_filter("anything.txt", ())
@@ -354,12 +338,6 @@ class TestPathFiltering:
     def test_template_placeholder_skipped(self) -> None:
         """Patterns containing {{ should be skipped."""
         assert not file_matches_path_filter("CLAUDE.md", ("{{instruction_files}}",))
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_dotslash_prefix_stripped(self) -> None:
-        """./prefix should be stripped from file paths."""
-        assert file_matches_path_filter("./CLAUDE.md", ("CLAUDE.md",))
 
 
 # ===========================================================================

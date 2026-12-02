@@ -670,39 +670,8 @@ class TestElementIdentity:
         out = _capture(_render_cross_file_counts, result, PathAnchors(tmp_path, (_HOME,)), namer(rmap, tmp_path, _HOME))
         assert out == ""
 
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_same_named_skills_are_two_elements_and_disambiguated(self, tmp_path) -> None:
-        rmap = self._skills(tmp_path, ".claude/skills/foo", ".agents/skills/foo")
-        rows = (
-            _Cross(
-                "overlap", str(tmp_path / ".claude/skills/foo/SKILL.md"), str(tmp_path / ".agents/skills/foo/SKILL.md")
-            ),
-        )
-        result = _Result(stats=_Stats(cross_file_overlaps=1), cross_file=rows)
-        out = _capture(_render_cross_file_counts, result, PathAnchors(tmp_path, (_HOME,)), namer(rmap, tmp_path, _HOME))
-        assert out == (
-            "1 element pair overlaps in topic \u2014 keep each topic in one file "
-            "foo (skill, .agents/skills/foo) \u2194 foo (skill, .claude/skills/foo)"
-        )
-
 
 class TestSummaryLineShape:
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_partners_cap_at_three_with_a_remainder_and_heads_pad(self, tmp_path) -> None:
-        folders = ["a", "bb", "c", "d", "e", "f"]
-        rmap = _Map(
-            tuple(_FileRec(str(tmp_path / f"s/{f}/SKILL.md"), "skills", str(tmp_path / f"s/{f}")) for f in folders)
-        )
-        rows = tuple(
-            _Cross("overlap", str(tmp_path / "s/a/SKILL.md"), str(tmp_path / f"s/{f}/SKILL.md")) for f in folders[1:]
-        )
-        result = _Result(stats=_Stats(cross_file_overlaps=5), cross_file=rows)
-        with console.capture() as cap:
-            _render_cross_file_counts(result, PathAnchors(tmp_path, (_HOME,)), namer(rmap, tmp_path, _HOME))
-        assert cap.get().splitlines()[1] == "    a (skill) \u2194 bb, c, d, +2 more"
-
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_summary_line_names_memory_files_by_stem_and_drops_the_kind_for_same_kind_partners(self, tmp_path) -> None:

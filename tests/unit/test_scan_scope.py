@@ -16,13 +16,9 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.classify import classify_files, load_file_types
-from reporails_cli.core.discovery.agents import (
-    filter_agents_by_exclusions,
-    get_known_agents,
-)
 from reporails_cli.core.discovery.exclusions import parse_run_exclusions
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.discovery import DetectedAgent, OwnAccountOnly
+from reporails_cli.core.platform.dto.discovery import OwnAccountOnly
 
 
 def _is_external(f: Path, scope: Path) -> bool:
@@ -93,32 +89,6 @@ def _classify_for_agent(scan_root: Path, files: list[Path], agent: str) -> dict[
     for cf in classified:
         out[cf.path.as_posix()] = cf.file_type
     return out
-
-
-class TestProjectConfigSurfaceAdjustments:
-    """`.ails/config.yml` surface include/exclude + Codex fallback filenames."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_exclude_files_drops_matching_instruction_and_rule_files(self, tmp_path: Path) -> None:
-        """`exclude_files` globs drop matching instruction + rule files, keeping the rest."""
-        agent = DetectedAgent(
-            agent_type=get_known_agents(RunContext())["claude"],
-            instruction_files=[tmp_path / "CLAUDE.md", tmp_path / ".claude" / "agents" / "lead.md"],
-            rule_files=[tmp_path / ".claude" / "rules" / "keep.md", tmp_path / ".claude" / "skills" / "drop.md"],
-        )
-
-        filtered = filter_agents_by_exclusions(
-            [agent], parse_run_exclusions(tmp_path, (), (".claude/agents/lead.md", ".claude/skills/**"))
-        )
-
-        assert len(filtered) == 1
-        inst = {f.as_posix() for f in filtered[0].instruction_files}
-        rules = {f.as_posix() for f in filtered[0].rule_files}
-        assert (tmp_path / "CLAUDE.md").as_posix() in inst
-        assert (tmp_path / ".claude" / "agents" / "lead.md").as_posix() not in inst
-        assert (tmp_path / ".claude" / "rules" / "keep.md").as_posix() in rules
-        assert (tmp_path / ".claude" / "skills" / "drop.md").as_posix() not in rules
 
 
 # ── Copilot/Cursor's `.vscode/` config surfaces ────

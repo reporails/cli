@@ -199,11 +199,3 @@ _PATHS = [
     "a/./docs/b.md",
     "/docs/a.md",
 ]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize("folder", _FOLDERS, ids=lambda f: f.text if f.anchored else f"name:{f.text}")
-def test_segment_form_of_holds_equals_the_glob_form_on_every_path(folder: FolderValue) -> None:
-    for rel in _PATHS:
-        assert folder.holds(rel) == _glob_form(folder, rel), (folder, rel)

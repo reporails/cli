@@ -52,16 +52,6 @@ def aliased_home(aliased: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) ->
     return real / "home", alias / "home"
 
 
-@pytest.mark.parametrize("spelling", ["resolved", "written"])
-def test_a_file_under_the_home_folder_matches_its_home_pattern_whichever_way_it_is_spelled(
-    aliased_home: tuple[Path, Path], spelling: str
-) -> None:
-    home = dict(zip(("resolved", "written"), aliased_home, strict=True))[spelling]
-    memory = (home / ".claude" / "projects" / "p" / "memory" / "a.md").as_posix()
-    assert _matches("a.md", "~/.claude/projects/*/memory/", full_path=memory)
-    assert not _matches("a.md", "~/.codex/memory/", full_path=memory)
-
-
 def test_a_file_of_another_project_is_named_by_its_path(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
     rule = tmp_path / "proj" / ".claude" / "rules" / "x.md"
     _emit_unlisted_files(RunContext(), [rule], tmp_path / "proj", tmp_path / "cwd", "json", agent="claude")

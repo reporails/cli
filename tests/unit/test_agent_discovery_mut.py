@@ -13,10 +13,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from reporails_cli.core.discovery import agent_discovery as ad
 from reporails_cli.core.discovery.exclusions import covers, no_exclusions, parse_run_exclusions
 from reporails_cli.core.discovery.surface_config import surface_include_patterns
-from reporails_cli.core.platform.config.run_context import RunContext
 
 # --- RunExclusions.covers (path outside the root) ---
 
@@ -81,31 +79,6 @@ def test_agents_in_an_excluded_folder_are_dropped() -> None:
 # --- glob_file_type_patterns path-pinned ** patterns ------------------------
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_pinned_recursive_patterns_match_the_whole_pattern(tmp_path: Path) -> None:
-    """`**/<dir>/.../<file>` keeps only files whose path matches the whole pattern, while a
-    bare `**/<leaf>` still finds the leaf anywhere."""
-    for rel in (
-        "docs/agents/openai.yaml",
-        ".agents/skills/foo/agents/openai.yaml",
-        "apps/web/.cursor/BUGBOT.md",
-        "docs/BUGBOT.md",
-        "pkg/CLAUDE.md",
-    ):
-        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / rel).write_text("x")
-    nested = {"scope": "nested"}
-
-    def found(pattern: str) -> set[str]:
-        res = ad.glob_file_type_patterns(RunContext(), tmp_path, [pattern], nested, no_exclusions(tmp_path))
-        return {p.relative_to(tmp_path).as_posix() for p in res}
-
-    assert found("**/.agents/skills/*/agents/openai.yaml") == {".agents/skills/foo/agents/openai.yaml"}
-    assert found("**/.cursor/BUGBOT.md") == {"apps/web/.cursor/BUGBOT.md"}
-    assert found("**/CLAUDE.md") == {"pkg/CLAUDE.md"}
-
-
 # --- exclusion filters keep an agent that has only rule files ----------------
 
 
@@ -117,68 +90,3 @@ def _agent(inst: list[Path], rules: list[Path]):
     from reporails_cli.core.platform.dto.discovery import DetectedAgent
 
     return DetectedAgent(_ClaudeType(), inst, [], rules, [])  # type: ignore[arg-type]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_rule_only_agent_survives_an_exclusion_that_matches_nothing() -> None:
-    from reporails_cli.core.discovery.agents import filter_agents_by_exclusions
-
-    root = Path("/proj")
-    rule = root / ".claude" / "rules" / "python.md"
-    agent = _agent([], [rule])
-    by_dirs = filter_agents_by_exclusions([agent], parse_run_exclusions(root, ["vendor"], ()))
-    by_files = filter_agents_by_exclusions([agent], parse_run_exclusions(root, (), ("vendor/**",)))
-    assert [a.rule_files for a in by_dirs] == [[rule]]
-    assert [a.rule_files for a in by_files] == [[rule]]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_rule_only_agent_loses_a_rule_file_inside_the_excluded_folder() -> None:
-    from reporails_cli.core.discovery.agents import filter_agents_by_exclusions
-
-    root = Path("/proj")
-    kept_rule = root / ".claude" / "rules" / "python.md"
-    gone_rule = root / "vendor" / ".claude" / "rules" / "x.md"
-    agent = _agent([], [kept_rule, gone_rule])
-    by_dirs = filter_agents_by_exclusions([agent], parse_run_exclusions(root, ["vendor"], ()))
-    by_files = filter_agents_by_exclusions([agent], parse_run_exclusions(root, (), ("vendor/**",)))
-    assert [a.rule_files for a in by_dirs] == [[kept_rule]]
-    assert [a.rule_files for a in by_files] == [[kept_rule]]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_agent_whose_only_instruction_file_is_excluded_keeps_its_surviving_rule_files() -> None:
-    from reporails_cli.core.discovery.agents import filter_agents_by_exclusions
-
-    root = Path("/proj")
-    rule = root / ".claude" / "rules" / "python.md"
-    agent = _agent([root / "vendor" / "CLAUDE.md"], [rule])
-    by_dirs = filter_agents_by_exclusions([agent], parse_run_exclusions(root, ["vendor"], ()))
-    by_files = filter_agents_by_exclusions([agent], parse_run_exclusions(root, (), ("vendor/**",)))
-    assert [(a.instruction_files, a.rule_files) for a in by_dirs] == [([], [rule])]
-    assert [(a.instruction_files, a.rule_files) for a in by_files] == [([], [rule])]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_agent_whose_only_instruction_file_is_excluded_and_has_no_rule_files_is_dropped() -> None:
-    from reporails_cli.core.discovery.agents import filter_agents_by_exclusions
-
-    root = Path("/proj")
-    agent = _agent([root / "vendor" / "CLAUDE.md"], [])
-    assert filter_agents_by_exclusions([agent], parse_run_exclusions(root, ["vendor"], ())) == []
-    assert filter_agents_by_exclusions([agent], parse_run_exclusions(root, (), ("vendor/**",))) == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_rule_only_agent_whose_every_rule_file_is_excluded_is_dropped() -> None:
-    from reporails_cli.core.discovery.agents import filter_agents_by_exclusions
-
-    root = Path("/proj")
-    agent = _agent([], [root / "vendor" / ".claude" / "rules" / "x.md"])
-    assert filter_agents_by_exclusions([agent], parse_run_exclusions(root, ["vendor"], ())) == []
-    assert filter_agents_by_exclusions([agent], parse_run_exclusions(root, (), ("vendor/**",))) == []

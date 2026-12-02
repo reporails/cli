@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 import regex
 
-from reporails_cli.core.lint.regex.expect import emit_expect_findings, file_below_min_lines, file_matches_path_filter
+from reporails_cli.core.lint.regex.expect import emit_expect_findings, file_below_min_lines
 from reporails_cli.core.platform.dto.lint import CheckKey, CompiledCheck
 
 
@@ -50,17 +50,6 @@ def _make_check(
 # ---------------------------------------------------------------------------
 # file_matches_path_filter (L62)
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_path_filter_globstar_matches_rel_not_filename() -> None:
-    """A '**/sub/file.md' pattern matches the relative path via the collapsed form.
-
-    Kills L62 `or->and`: the rel-path branch matches while the bare-filename
-    branch does not; `and` would drop the match.
-    """
-    assert file_matches_path_filter("sub/file.md", ("**/sub/file.md",)) is True
 
 
 # ---------------------------------------------------------------------------

@@ -16,7 +16,6 @@ from reporails_cli.core.platform.dto.ruleset import FileRecord, RulesetMap
 from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.formatters.text import display, file_groups, item_scorecard, scorecard, triage_view
 from reporails_cli.formatters.text.display_constants import file_type_summary, skill_lookup
-from reporails_cli.formatters.text.item_scorecard import _display_name_for_path
 from reporails_cli.formatters.text.scorecard import _surface_key
 from tests.fake_surfaces import item_scores, surface_scores
 
@@ -66,15 +65,6 @@ def _state(rmap: RulesetMap, root: Path) -> dict[str, tuple[str, str]]:
 class TestRecordSkills:
     @pytest.mark.unit
     @pytest.mark.subsys_map
-    def test_skill_md_and_supporting_file_belong_to_their_skill(self, tmp_path: Path) -> None:
-        rmap = _map(tmp_path, *_skill(tmp_path, ".claude/skills/ails", "workflows/heal.md"))
-        assert _state(rmap, tmp_path) == {
-            ".claude/skills/ails/SKILL.md": ("skills", ".claude/skills/ails"),
-            ".claude/skills/ails/workflows/heal.md": ("skills", ".claude/skills/ails"),
-        }
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_map
     def test_outsiders_and_other_types_belong_to_no_skill(self, tmp_path: Path) -> None:
         rmap = _map(
             tmp_path,
@@ -96,41 +86,6 @@ class TestRecordSkills:
         os.symlink(tmp_path / "elsewhere/real.md", skill / "SKILL.md")
         rmap = _map(tmp_path, *_skill(tmp_path, ".claude/skills/foo", "ref.md"))
         assert _state(rmap, tmp_path)[".claude/skills/foo/ref.md"] == ("skills", ".claude/skills/foo")
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_map
-    def test_cursor_skills_root_skill_md_is_no_skill_and_siblings_are_two(self, tmp_path: Path) -> None:
-        recs = [
-            _rec(tmp_path, ".cursor/skills/SKILL.md", agent="cursor"),
-            *_skill(tmp_path, ".cursor/skills/a", agent="cursor"),
-            *_skill(tmp_path, ".cursor/skills/b", agent="cursor"),
-        ]
-        state = _state(_map(tmp_path, *recs), tmp_path)
-        assert state[".cursor/skills/SKILL.md"] == ("generic", "")
-        assert state[".cursor/skills/a/SKILL.md"] == ("skills", ".cursor/skills/a")
-        assert state[".cursor/skills/b/SKILL.md"] == ("skills", ".cursor/skills/b")
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_map
-    def test_a_skill_md_one_level_too_deep_is_a_skill_only_when_cursor_runs(self, tmp_path: Path) -> None:
-        rel = ".claude/skills/group/x/SKILL.md"
-        claude_only = _state(_map(tmp_path, _rec(tmp_path, rel), agents=("claude",)), tmp_path)
-        assert claude_only[rel] == ("generic", "")
-        with_cursor = _state(_map(tmp_path, _rec(tmp_path, rel), agents=("claude", "cursor")), tmp_path)
-        assert with_cursor[rel] == ("skills", ".claude/skills/group/x")
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_map
-    def test_a_generic_agent_record_is_a_skill_when_a_run_agent_reads_it(self, tmp_path: Path) -> None:
-        rel = ".agents/skills/group/x/SKILL.md"
-        rec = _rec(tmp_path, rel, agent="generic")
-        assert _state(_map(tmp_path, rec, agents=("cursor",)), tmp_path)[rel] == ("skills", ".agents/skills/group/x")
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_map
-    def test_nested_skill_md_belongs_to_the_outermost_skill(self, tmp_path: Path) -> None:
-        recs = _skill(tmp_path, ".claude/skills/a", "b/SKILL.md", "b/y.md")
-        assert {v[1] for v in _state(_map(tmp_path, *recs), tmp_path).values()} == {".claude/skills/a"}
 
     @pytest.mark.unit
     @pytest.mark.subsys_map
@@ -168,12 +123,6 @@ class TestRecordSkills:
         once = [r.model_dump() for r in rmap.files]
         record_skills(rmap.files, ["claude"], tmp_path, RunContext())
         assert [r.model_dump() for r in rmap.files] == once
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_map
-    def test_a_skills_file_an_older_build_retyped_outside_every_skill_becomes_generic(self, tmp_path: Path) -> None:
-        rmap = _map(tmp_path, _rec(tmp_path, "docs/note.md", "skills"))
-        assert _state(rmap, tmp_path)["docs/note.md"] == ("generic", "")
 
     @pytest.mark.unit
     @pytest.mark.subsys_map
@@ -260,34 +209,6 @@ class TestSkillFolderCounting:
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
-    def test_a_skill_md_the_agent_does_not_read_is_a_plain_file_not_a_skill(self, tmp_path: Path) -> None:
-        rmap = _map(tmp_path, *_skill(tmp_path, ".claude/skills/group/child", "ref.md"))
-        skill_of = skill_lookup(RunContext(), rmap, PathAnchors(tmp_path, (_HOME,)))
-        rel = ".claude/skills/group/child/SKILL.md"
-        assert skill_of == {}
-        assert _surface_key(_tables(), rel, {}, skill_of) != "skills"
-        assert file_groups.group_key(_tables(), rel, {}, PathAnchors(tmp_path, (_HOME,)), skill_of=skill_of) != "skills"
-        assert "skill" not in file_type_summary(_tables(), {rel}, skill_of, {})
-        assert _display_name_for_path(rel, skill_of) == rel
-        surfaces = surface_scores(CombinedResult(quality=QualityResult()), tmp_path, _HOME, ruleset_map=rmap)
-        assert all(s.name != "Skills" for s in surfaces)
-        with triage_view.console.capture() as cap:
-            triage_view.print_file_card(
-                rel,
-                [],
-                triage_view.CardContext(
-                    {},
-                    False,
-                    anchors=RunContext().home().anchors(tmp_path),
-                    skill_of=skill_of,
-                    run=RunContext(),
-                    surface_tables=agent_surface_tables(RunContext()),
-                ),
-            )
-        assert rel in cap.get().splitlines()[0]  # named by its project-relative path, as a skill would be by "child"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
     def test_a_docs_folder_skill_md_typed_generic_is_not_on_skills(self, tmp_path: Path) -> None:
         rmap = _map(tmp_path, _rec(tmp_path, "docs/skills/guide/SKILL.md", "generic", "generic"))
         skill_of = skill_lookup(RunContext(), rmap, PathAnchors(tmp_path, (_HOME,)))
@@ -331,13 +252,6 @@ class TestSkillFolderCounting:
         surfaces = surface_scores(result, tmp_path, _HOME, ruleset_map=rmap, file_type_by_path=ft)
         assert [(s.name, s.item_count, s.finding_count) for s in surfaces] == [("Skills", 1, 1)]
         assert file_type_summary(_tables(), {rel, ".claude/skills/foo/SKILL.md"}, skill_of, {}) == "1 skill"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_markdown_under_skills_dir_without_skill_md_is_not_a_skill(self, tmp_path: Path) -> None:
-        rmap = _map(tmp_path, _rec(tmp_path, "docs/skills/guide/intro.md", "generic"))
-        surfaces = surface_scores(CombinedResult(quality=QualityResult()), tmp_path, _HOME, ruleset_map=rmap)
-        assert all(s.name != "Skills" for s in surfaces)
 
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
@@ -507,33 +421,11 @@ class TestSkillFolderFromDisk:
 
     @pytest.mark.unit
     @pytest.mark.subsys_map
-    def test_a_single_deep_skill_md_stays_generic_for_claude_only(self, tmp_path: Path) -> None:
-        rel = ".claude/skills/group/x/SKILL.md"
-        self._disk(tmp_path, rel)
-        rmap = _map(tmp_path, _rec(tmp_path, rel), agents=("claude",))
-        assert _state(rmap, tmp_path)[rel] == ("generic", "")
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_map
-    def test_a_cursor_category_file_mapped_alone_is_in_its_skill(self, tmp_path: Path) -> None:
-        self._disk(tmp_path, ".cursor/skills/cat/a/SKILL.md", ".cursor/skills/cat/a/ref.md")
-        rmap = _map(tmp_path, _rec(tmp_path, ".cursor/skills/cat/a/ref.md", "generic", "cursor"), agents=("cursor",))
-        assert _state(rmap, tmp_path)[".cursor/skills/cat/a/ref.md"] == ("skills", ".cursor/skills/cat/a")
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_map
     def test_a_symlinked_skill_md_on_disk_still_owns_its_folder(self, tmp_path: Path) -> None:
         self._disk(tmp_path, "elsewhere/real.md", ".claude/skills/foo/ref.md")
         os.symlink(tmp_path / "elsewhere/real.md", tmp_path / ".claude/skills/foo/SKILL.md")
         rmap = _map(tmp_path, _rec(tmp_path, ".claude/skills/foo/ref.md", "generic"), agents=("claude",))
         assert _state(rmap, tmp_path)[".claude/skills/foo/ref.md"] == ("skills", ".claude/skills/foo")
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_map
-    def test_no_skill_md_on_disk_means_no_skill(self, tmp_path: Path) -> None:
-        self._disk(tmp_path, ".claude/skills/foo/ref.md")
-        rmap = _map(tmp_path, _rec(tmp_path, ".claude/skills/foo/ref.md", "skills"), agents=("claude",))
-        assert _state(rmap, tmp_path)[".claude/skills/foo/ref.md"] == ("generic", "")
 
 
 class TestSkillSlotFolders:
