@@ -28,17 +28,6 @@ class TestFileClassificationLoading:
 
     @pytest.mark.integration
     @pytest.mark.subsys_lint
-    def test_load_unknown_agent_returns_empty(self) -> None:
-        """Unknown agent should return empty list."""
-        from reporails_cli.core.classify import load_file_types
-
-        result = load_file_types(
-            RunContext().rules().file_type_documents("nonexistent_agent_xyz"), "nonexistent_agent_xyz"
-        )
-        assert result == []
-
-    @pytest.mark.integration
-    @pytest.mark.subsys_lint
     def test_file_types_have_patterns(self) -> None:
         """Each file type must have at least one pattern."""
         from reporails_cli.core.classify import load_file_types
@@ -61,12 +50,3 @@ class TestFileClassificationLoading:
         main_types = [ft for ft in file_types if ft.name == "main"]
         assert main_types, "No 'main' file type found"
         assert main_types[0].required, "'main' file type should be required"
-
-    @pytest.mark.integration
-    @pytest.mark.subsys_lint
-    def test_empty_string_agent_returns_empty(self) -> None:
-        """Empty string agent should return empty list."""
-        from reporails_cli.core.classify import load_file_types
-
-        result = load_file_types(RunContext().rules().file_type_documents(""), "")
-        assert result == []

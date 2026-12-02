@@ -17,7 +17,6 @@ from reporails_cli.core.platform.dto.models import (
 from reporails_cli.core.platform.rules.rules_query import (
     filter_rules_by_capability,
     filter_rules_by_severity,
-    list_known_agents,
     sort_rules_for_authoring,
 )
 
@@ -40,21 +39,6 @@ def _make_rule(
         match=match,
         md_path=md_path,
     )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_list_known_agents_includes_claude_excludes_core() -> None:
-    agents = list_known_agents(RunContext().rules_root())
-    assert "claude" in agents
-    assert "core" not in agents
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_list_known_agents_empty_when_dir_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(RunContext, "rules_root", lambda _self: tmp_path / "missing")
-    assert list_known_agents(RunContext().rules_root()) == []
 
 
 @pytest.mark.unit

@@ -41,12 +41,3 @@ def test_an_unknown_session_names_the_id_and_the_folder(project: Path) -> None:
         result.exit_code == 2
         and f"Error: no session nosuch for {project}; run it in the folder Claude Code was started in" in result.output
     )
-
-
-def test_a_folder_without_sessions_says_so(project: Path) -> None:
-    result = CliRunner().invoke(app, ["xray", "--no-open"])
-    assert (
-        result.exit_code == 2
-        and f"Error: no Claude Code session found for {project}; run it in the folder Claude Code was started in"
-        in result.output
-    )

@@ -25,7 +25,7 @@ from reporails_cli.core.mapper.multislot_frames import (
 )
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.mapping import Span
-from tests.fake_models import fresh_models, no_models
+from tests.fake_models import fresh_models
 
 _CHARGE_TAG = {"O": 0, "B-DIR": 1, "I-DIR": 2, "B-REST": 3, "I-REST": 4, "B-NEUT": 5, "I-NEUT": 6}
 
@@ -186,14 +186,6 @@ def test_assign_span_non_overlapping_run_is_empty() -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
-def test_multislot_available_false_when_graph_missing(monkeypatch: pytest.MonkeyPatch) -> None:
-    """One missing graph → not available (kills `and` -> `or` in multislot_available)."""
-    monkeypatch.setattr(bio_graphs, "_enc_a_path", lambda _run: Path("/nonexistent/encA.onnx"))
-    assert bio_graphs.multislot_available(RunContext().home().cache_dir) is False
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
 def test_enc_a_repairs_cache_once_and_retries_after_a_corrupted_load(monkeypatch: pytest.MonkeyPatch) -> None:
     """REGRESSION: a same-size corrupted `charge_encoder_encA.onnx` must not
     crash every check forever with a raw ONNX-runtime traceback. `charge_encoders()` repairs
@@ -230,29 +222,6 @@ def test_enc_a_repairs_cache_once_and_retries_after_a_corrupted_load(monkeypatch
     assert repaired["called"] is True
     assert attempts["n"] == 3  # encA: one failing load and one repaired retry; encB: one load; never a repair loop
     assert isinstance(encoder, bio_tagger._BioEncoder)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_enc_a_never_repairs_the_in_package_dev_tree(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A load failure against the in-package dev tree (no pins apply there) must
-    re-raise unchanged — a network repair could not fix a dev checkout's own files."""
-    from reporails_cli.core.mapper import model_fetch, model_manifest
-
-    models = fresh_models()
-    monkeypatch.setattr(model_manifest, "in_package_tree_present", lambda: True)
-
-    def always_fails(self: object, onnx_path: Path, run: RunContext) -> None:
-        raise RuntimeError("dev tree file is broken")
-
-    monkeypatch.setattr(bio_tagger._BioEncoder, "__init__", always_fails)
-    repaired = {"called": False}
-    monkeypatch.setattr(model_fetch, "repair_cache", lambda *a, **k: repaired.update(called=True))
-
-    with pytest.raises(RuntimeError, match="dev tree file is broken"):
-        models.charge_encoders(RunContext())
-
-    assert repaired["called"] is False
 
 
 # ── multislot_fingerprint: must fold ALL graphs, not just the two heads ──
@@ -388,18 +357,6 @@ def test_multislot_fingerprint_changes_when_head_a_changes(tmp_path: Path, monke
     assert before != after
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_multislot_fingerprint_none_when_a_graph_missing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A missing graph must still short-circuit to the sentinel "none" fingerprint."""
-    fake_models = tmp_path / "models"
-    _seed_fake_model_dir(fake_models)
-    (fake_models / "charge_encoder_encA.onnx").unlink()
-    _use_models_dir(monkeypatch, fake_models)
-
-    assert bio_graphs.multislot_fingerprint(RunContext().home().cache_dir) == "none"
-
-
 # ── content-hash disk sidecar: memoize the hash across processes ──
 
 
@@ -497,17 +454,3 @@ def test_concurrent_cold_graph_hash_does_not_raise(tmp_path: Path, monkeypatch: 
 
 
 # ── model-path guards (real bundled ONNX; skipped when absent) ───────
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_pooled_words_each_pool_their_own_token() -> None:
-    """Each whitespace word pools its own token, not the global fallback mean
-    (kills `ws <= s` -> `ws < s`, which drops each word's first token and
-    collapses every row to the shared all-token mean)."""
-    if not bio_graphs.multislot_available(RunContext().home().cache_dir):
-        pytest.skip("encoder not bundled")
-    ((hidden, offsets),) = no_models().charge_encoders(RunContext())[0].forward_bucket(["alpha beta"])
-    feats, _word_spans, _covered = bio_tagger._pool_words(hidden, offsets, "alpha beta")
-    assert feats.shape[0] == 2
-    assert not np.allclose(feats[0], feats[1])

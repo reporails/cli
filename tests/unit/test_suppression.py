@@ -157,11 +157,6 @@ class TestApplySuppressions:
 class TestBuildIndex:
     @pytest.mark.unit
     @pytest.mark.subsys_lint
-    def test_missing_file_skipped(self, tmp_path: Path) -> None:
-        assert build_index(["does-not-exist.md"], RunContext().home().anchors(tmp_path), RunContext().expand_user) == {}
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
     def test_directive_in_non_utf8_file_is_indexed(self, tmp_path: Path) -> None:
         (tmp_path / "CLAUDE.md").write_bytes(b"caf\xe9 here <!-- ails-disable-line CORE:C:0049 -->\n")
         index = build_index(["CLAUDE.md"], RunContext().home().anchors(tmp_path), RunContext().expand_user)

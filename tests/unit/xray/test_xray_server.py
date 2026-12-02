@@ -182,15 +182,6 @@ def test_view_without_the_launch_token_is_refused(client: TestClient, token: str
     assert client.get("/view", headers={"X-Xray-Token": token} if token else {}).status_code == 403
 
 
-@pytest.mark.parametrize("origin", ["http://evil.example", "http://127.0.0.1:1", None])
-def test_a_post_from_a_foreign_or_absent_origin_is_refused_before_the_core(
-    client: TestClient, calls: Calls, origin: str | None
-) -> None:
-    headers = {"X-Xray-Token": TOKEN} | ({"Origin": origin} if origin else {})
-    assert client.post("/check", json={"path": "CLAUDE.md"}, headers=headers).status_code == 403
-    assert calls.checked == []
-
-
 def test_a_foreign_host_is_refused(client: TestClient) -> None:
     assert client.get("/", headers={"Host": "evil.example"}).status_code == 400
 

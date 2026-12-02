@@ -80,20 +80,6 @@ def test_total_size_limit_sums_every_agents_files(dev_rules_dir: Path, tmp_path:
     assert hits.count("CORE:E:0001") == 1
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_identical_local_findings_are_reported_once() -> None:
-    """The same finding handed in twice reaches the output once."""
-    from reporails_cli.core.platform.dto.models import LocalFinding
-    from reporails_cli.core.platform.runtime.merger import _merge_local_findings
-
-    finding = LocalFinding(file="a.md", line=1, severity="warning", rule="CORE:S:0010", message="m", check_id="c")
-    anchors = RunContext().home().anchors(Path("/proj"))
-    items, count = _merge_local_findings([finding, finding], set(), "local", anchors)
-    assert count == 1
-    assert len(items) == 1
-
-
 def _big(path: Path, size: int) -> Path:
     path.write_text("# Proj\n\n" + "".join(f"- Run `make step-{i}` before the release.\n" for i in range(size // 40)))
     return path

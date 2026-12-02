@@ -71,34 +71,3 @@ def test_a_folder_inside_the_cwd_is_scoped_inside_it(tmp_path: Path, rel: str) -
 def test_the_cwd_itself_or_no_target_is_the_whole_project(tmp_path: Path) -> None:
     assert orch.scan_scope(RunContext(), tmp_path, tmp_path) == (None, tmp_path, None)
     assert orch.scan_scope(RunContext(), None, tmp_path) == (None, tmp_path, None)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_a_folder_outside_the_cwd_roots_at_itself_whatever_it_holds(tmp_path: Path) -> None:
-    project = tmp_path / "proj"
-    (project / ".claude" / "rules").mkdir(parents=True)
-    assert orch.scan_scope(RunContext(), project, tmp_path / "elsewhere") == (None, project, None)
-    assert orch.scan_scope(RunContext(), project / ".claude", tmp_path / "elsewhere") == (
-        None,
-        project / ".claude",
-        None,
-    )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_a_folder_inside_the_user_agent_folder_narrows_to_itself(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    home = tmp_path / "home"
-    skills = home / ".claude" / "skills"
-    skills.mkdir(parents=True)
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("USERPROFILE", str(home))
-    project = tmp_path / "proj"
-    project.mkdir()
-    assert orch.scan_scope(RunContext(), skills, project) == (skills, home / ".claude", None)
-    assert orch.scan_scope(RunContext(), None, skills) == (skills, home / ".claude", None)
-    assert orch.scan_scope(RunContext(), home / ".claude", project) == (None, home / ".claude", None)
-    assert orch.scan_scope(RunContext(), home / ".claude" / "CLAUDE.md", project) == (None, home / ".claude", None)

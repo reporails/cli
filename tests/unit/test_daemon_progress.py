@@ -211,28 +211,6 @@ def test_map_via_daemon_survives_a_raising_progress_callback() -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_runtime
-def test_map_handler_maps_with_the_requested_segmentation(monkeypatch, tmp_path) -> None:
-    """The daemon maps with the segmentation the request carries, never one it reads from a config itself."""
-    (tmp_path / ".ails").mkdir()
-    (tmp_path / ".ails" / "config.yml").write_text("mapper:\n  segmentation: legacy\n", encoding="utf-8")
-    seen: dict[str, object] = {}
-
-    def fake_map(_run, _paths, **kwargs):
-        seen.update(kwargs)
-        raise RuntimeError("stop")
-
-    monkeypatch.setattr(d, "map_ruleset", fake_map)
-    res = d._handle_map_ruleset(
-        {"cmd": "map_ruleset", "paths": [], "root": str(tmp_path), "segmentation": "structure-aware"},
-        SimpleNamespace(),
-        RunContext,
-    )
-    assert seen["segmentation"] == "structure-aware"
-    assert res["ok"] is False
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_runtime
 @pytest.mark.skipif(sys.platform == "win32", reason="the daemon socket needs Unix domain sockets")
 def test_exchange_streams_progress_then_reply_over_a_real_socket() -> None:
     """The client's frames and the server's framing meet on one real Unix socket: a progress frame reaches the

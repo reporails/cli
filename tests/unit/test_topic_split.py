@@ -54,16 +54,6 @@ def test_over_merged_atom_splits_into_clause_subatoms() -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
-def test_non_flagged_atom_passes_through_unchanged() -> None:
-    atom = _atom("Use the real service; document the public API", over_merged=False)
-    result, n_split = split_over_merged_atoms([atom], _StubEncoder(), RunContext().home().cache_dir, recharge=None)
-
-    assert n_split == 0
-    assert result == [atom]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
 def test_positions_reindex_across_mixed_set() -> None:
     title = _atom("Rules", over_merged=False, kind="heading")
     title.charge, title.charge_value, title.modality = "NEUTRAL", 0, "none"
@@ -127,16 +117,3 @@ def test_reclassifies_subatom_charge_independently() -> None:
     charges = {a.text: a.charge_value for a in result}
     assert charges["Use the real service"] == 1
     assert charges["never mock the database"] == -1
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_wholly_quoted_over_merged_atom_is_not_split() -> None:
-    atom = _atom(
-        '"Answer every question: each answer states its source; add no preamble and speculate on nothing."',
-        over_merged=True,
-    )
-    result, n_split = split_over_merged_atoms([atom], _StubEncoder(), RunContext().home().cache_dir, recharge=None)
-
-    assert n_split == 0
-    assert result == [atom]

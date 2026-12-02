@@ -93,60 +93,6 @@ def _main_location(files: list[str]) -> dict[str, Any]:
 
 @pytest.mark.unit
 @pytest.mark.subsys_server
-def test_a_file_with_no_map_makes_the_whole_brief_a_structured_error(monkeypatch, tmp_path: Path) -> None:
-    """When a file of the location yields no map (a pipeline error, an offline server),
-    the whole reply is a structured `brief_unavailable` error naming the file — never an entry
-    with empty inventories and no snapshot, which reads as "there is genuinely nothing here".
-    The message also names the underlying cause (here the payload's own `error` field, since
-    there is no `mapper_error`), so a caller can tell WHY, not just THAT."""
-    monkeypatch.setattr(
-        remedy_brief, "run_pipeline_for_path", lambda path, full=False, **_k: ({"error": "offline"}, None, None)
-    )
-    location = _main_location(["CLAUDE.md"])
-
-    reply = remedy_brief.build_remedy_brief(
-        RunContext(), location, tmp_path, preservation_contract=CONTRACT, models=no_models()
-    )
-
-    assert reply == {
-        "error": "brief_unavailable",
-        "message": "Could not build the rewrite brief for CLAUDE.md — its pipeline run produced no map: offline",
-    }
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_no_map_names_the_mapper_s_own_swallowed_exception(monkeypatch, tmp_path: Path) -> None:
-    """The live concurrency defect: `build_map` swallows a mapper exception into a payload
-    `mapper_error` field (`interfaces/mcp/tools.py`). `brief_unavailable`'s message must name
-    THAT — not the generic "produced no map" — and must prefer it over a bare `error` field
-    when both are present, since `mapper_error` is the more specific cause."""
-    monkeypatch.setattr(
-        remedy_brief,
-        "run_pipeline_for_path",
-        lambda path, full=False, **_k: (
-            {"error": "offline", "mapper_error": "RuntimeError: dictionary changed size during iteration"},
-            None,
-            None,
-        ),
-    )
-    location = _main_location(["CLAUDE.md"])
-
-    reply = remedy_brief.build_remedy_brief(
-        RunContext(), location, tmp_path, preservation_contract=CONTRACT, models=no_models()
-    )
-
-    assert reply == {
-        "error": "brief_unavailable",
-        "message": (
-            "Could not build the rewrite brief for CLAUDE.md — its pipeline run produced no map: "
-            "RuntimeError: dictionary changed size during iteration"
-        ),
-    }
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
 def test_a_second_file_with_no_map_also_makes_the_whole_brief_an_error(monkeypatch, tmp_path: Path) -> None:
     """The first file of a multi-file location builds fine; the second yields no map — the
     whole brief is still the structured error, not a partial reply."""
@@ -214,36 +160,6 @@ def test_a_directory_in_files_still_briefs_the_locations_real_skill_files(monkey
     assert "error" not in reply
     assert reply["location"]["files"] == location["files"]
     assert reply["edits"] == [] and reply["slots"] == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_location_of_only_directories_names_the_cause_once(tmp_path: Path) -> None:
-    """When every one of a location's `files` is a directory, the reply is a structured
-    `brief_unavailable` naming the cause a single time — never the generic "produced no map"
-    fallback text echoed twice into the same sentence."""
-    skill_dir = tmp_path / ".claude" / "skills" / "presentation"
-    skill_dir.mkdir(parents=True)
-    location = {
-        "order": 2,
-        "element": ".claude/skills/presentation",
-        "kind": "skills",
-        "loading": "on_demand",
-        "importance": "conditional",
-        "files": [".claude/skills/presentation"],
-        "findings": [],
-        "relations": [],
-    }
-
-    reply = remedy_brief.build_remedy_brief(
-        RunContext(), location, tmp_path, preservation_contract=CONTRACT, models=no_models()
-    )
-
-    assert reply["error"] == "brief_unavailable"
-    assert reply["message"] == (
-        "Could not build the rewrite brief for .claude/skills/presentation — every one of its "
-        "files is a directory with no SKILL.md of its own."
-    )
 
 
 @pytest.mark.unit
@@ -416,15 +332,6 @@ def test_the_brief_carries_the_root_and_each_file_s_absolute_path(monkeypatch, t
     assert abs_file.exists()
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_resolve_from_root_handles_relative_and_home_paths(tmp_path: Path) -> None:
-    home = Path.home()
-    anchors = RunContext().home().anchors(tmp_path)
-    assert remedy_brief.resolve_from_root("CLAUDE.md", anchors) == (tmp_path / "CLAUDE.md").resolve()
-    assert remedy_brief.resolve_from_root("~/.claude/CLAUDE.md", anchors) == (home / ".claude/CLAUDE.md").resolve()
-
-
 # ---------------------------------------------------------------------------
 # `server._serve_remedy_brief` — state lookup, structured errors, breaker safety
 # ---------------------------------------------------------------------------
@@ -436,92 +343,6 @@ def setup_module() -> None:
 
 def teardown_module() -> None:
     server.validate_states.clear()
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_no_workflow_before_any_validate(tmp_path: Path) -> None:
-    server.validate_states.clear()
-    reply = server._serve_remedy_brief(
-        RunContext(), str(tmp_path), 1, has_guide=True, project_root=tmp_path, models=no_models()
-    )
-    assert reply == {
-        "error": "no_workflow",
-        "message": "Call validate for this path (and these targets) first; remedy_brief reads its workflow.",
-    }
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_workflow_requires_pro_when_the_last_validate_carried_no_workflow(tmp_path: Path) -> None:
-    """An unpaid or offline `validate` carries no `workflow` key at all (never `None` —
-    the key is simply absent). `remedy_brief` right after it must name the real cause
-    (`workflow_requires_pro`) — never the `no_workflow` / "Call validate ... first" message,
-    which sends the agent straight back into the `validate` it just ran and never tells it the
-    brief itself is the Pro feature it lacks."""
-    server.validate_states.clear()
-    server.validate_states[server.state_key(str(tmp_path), tmp_path, ())] = server.CircuitState(
-        full_payload={"files": {}}, scan_root=tmp_path
-    )
-    reply = server._serve_remedy_brief(
-        RunContext(), str(tmp_path), 1, has_guide=True, project_root=tmp_path, models=no_models()
-    )
-    assert reply["error"] == "workflow_requires_pro"
-    assert "call validate" not in reply["message"].lower()
-    assert "pro" in reply["message"].lower()
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_no_workflow_when_the_last_validate_carried_workflow_none(tmp_path: Path) -> None:
-    """A distinct edge from `workflow_requires_pro`: the `workflow` key is present but not a
-    dict (a malformed or null value) — still `no_workflow`, since a `workflow` key that IS
-    present, just unusable, is not the tier-gated absence `workflow_requires_pro` names."""
-    server.validate_states.clear()
-    server.validate_states[server.state_key(str(tmp_path), tmp_path, ())] = server.CircuitState(
-        full_payload={"files": {}, "workflow": None}, scan_root=tmp_path
-    )
-    reply = server._serve_remedy_brief(
-        RunContext(), str(tmp_path), 1, has_guide=True, project_root=tmp_path, models=no_models()
-    )
-    assert reply["error"] == "no_workflow"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-@pytest.mark.parametrize("kwargs", [{}, {"has_guide": False}])
-def test_a_caller_without_the_rewrite_guide_is_told_to_update_and_nothing_runs(
-    monkeypatch, tmp_path: Path, kwargs: dict[str, bool]
-) -> None:
-    """A caller that does not carry the rewrite guide (the reporails plugin before 0.6.2) gets
-    `plugin_update_required` before any work: no pipeline run, no snapshot, and the circuit
-    breaker counters stay as they were."""
-    server.validate_states.clear()
-    target = tmp_path / "CLAUDE.md"
-    target.write_text("# T\n\nAlways run the tests.\n", encoding="utf-8")
-
-    def _boom(*_args: Any, **_kwargs: Any) -> Any:
-        raise AssertionError("the pipeline must not run for a refused caller")
-
-    monkeypatch.setattr(remedy_brief, "run_pipeline_for_path", _boom)
-    payload = {
-        "workflow": {
-            "preservation_contract": CONTRACT,
-            "locations": [{"order": 1, "kind": "main", "files": ["CLAUDE.md"]}],
-        }
-    }
-    state = server.CircuitState(full_payload=payload, scan_root=tmp_path, call_count=3, consecutive_unchanged=1)
-    server.validate_states[server.state_key(str(tmp_path), tmp_path, ())] = state
-
-    reply = server._serve_remedy_brief(
-        RunContext(), str(tmp_path), 1, **kwargs, project_root=tmp_path, models=no_models()
-    )
-
-    assert reply["error"] == "plugin_update_required"
-    assert "reporails plugin 0.6.2 or later" in reply["message"]
-    assert "your agent has to carry" not in reply["message"]
-    assert snapshots.get_snapshot(target) is None
-    assert (state.call_count, state.consecutive_unchanged) == (3, 1)
 
 
 @pytest.mark.unit

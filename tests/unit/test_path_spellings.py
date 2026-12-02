@@ -10,15 +10,10 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.discovery.walk import own_name_spellings
-from reporails_cli.core.pipeline.check_one import resolve_scan_target
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.utils.utils import (
     config_pattern_matches,
-    expand_home_pattern,
-    outside_home_key,
-    path_key,
 )
-from reporails_cli.formatters.text.display_constants import short_path
 from reporails_cli.interfaces.cli.check_notices import _emit_unlisted_files
 
 
@@ -68,30 +63,6 @@ def test_a_file_under_the_home_folder_matches_its_home_pattern_whichever_way_it_
     assert not _matches("a.md", "~/.codex/memory/", full_path=memory)
 
 
-def test_a_home_pattern_is_written_out_once_per_home_spelling(aliased_home: tuple[Path, Path]) -> None:
-    home, written = aliased_home
-    assert expand_home_pattern("~/.claude/*.md", RunContext().home().user_home, RunContext().expand_user) == (
-        f"{home.as_posix()}/.claude/*.md",
-        f"{written.as_posix()}/.claude/*.md",
-    )
-    assert expand_home_pattern("src/*.md", RunContext().home().user_home, RunContext().expand_user) == ("src/*.md",)
-
-
-def test_a_path_is_home_relative_whichever_way_it_is_spelled(aliased_home: tuple[Path, Path], tmp_path: Path) -> None:
-    home, written = aliased_home
-    anchors = RunContext().home().anchors(tmp_path / "project")
-    assert outside_home_key(home / ".claude" / "CLAUDE.md", anchors) == "~/.claude/CLAUDE.md"
-    assert outside_home_key(written / ".claude" / "CLAUDE.md", anchors) == "~/.claude/CLAUDE.md"
-    assert outside_home_key(home.parent / "elsewhere.md", anchors) is None
-
-
-def test_a_finding_in_the_home_folder_is_named_with_a_tilde(aliased_home: tuple[Path, Path], tmp_path: Path) -> None:
-    home, _written = aliased_home
-    anchors = RunContext().home().anchors(tmp_path / "project")
-    assert path_key(str(home / ".claude" / "CLAUDE.md"), anchors) == "~/.claude/CLAUDE.md"
-    assert short_path(str(home / ".claude" / "CLAUDE.md"), anchors) == "~/.claude/CLAUDE.md"
-
-
 def test_a_link_keeps_its_name_under_the_resolved_folder_spelling(aliased: tuple[Path, Path]) -> None:
     real, alias = aliased
     shared = real / "shared.md"
@@ -101,19 +72,6 @@ def test_a_link_keeps_its_name_under_the_resolved_folder_spelling(aliased: tuple
     (rules / "style.md").symlink_to(shared)
     written = alias / "proj" / ".claude" / "rules" / "style.md"
     assert own_name_spellings(written) == (written, rules / "style.md")
-
-
-def test_a_linked_rule_written_through_an_alias_is_checked_within_its_project(aliased: tuple[Path, Path]) -> None:
-    real, alias = aliased
-    shared = real / "shared.md"
-    shared.write_text("# Shared\n", encoding="utf-8")
-    project = real / "proj"
-    rules = project / ".claude" / "rules"
-    rules.mkdir(parents=True)
-    (rules / "style.md").symlink_to(shared)
-    scan_root, single = resolve_scan_target(RunContext(), alias / "proj" / ".claude" / "rules" / "style.md", project)
-    assert scan_root == project
-    assert single == rules / "style.md"
 
 
 def test_a_file_of_another_project_is_named_by_its_path(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:

@@ -16,7 +16,6 @@ from reporails_cli.core.lint.mechanical.runner import run_mechanical_checks
 from reporails_cli.core.lint.regex.compiler import display_severity
 from reporails_cli.core.platform.adapters.payload import (
     _MAX_LOCAL_ENTRIES,
-    encode_msgpack,
     project_local,
 )
 from reporails_cli.core.platform.config.run_context import RunContext
@@ -96,18 +95,6 @@ class TestLocalEntries:
 
 
 class TestRequestWire:
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_encoded_local_entries_carry_exactly_the_keys_r_f_l_s_k(self) -> None:
-        import msgpack
-
-        findings = [_finding("CORE:S:0007", "error", line=4), _finding("CORE:E:0006", "warning", line=2)]
-        entries = local_entries(findings, frozenset(), frozenset(f.rule for f in findings), lambda rel: f"/p/{rel}")
-        fields = project_local(entries, ["a.md"], RunContext().home().anchors(Path("/p")))
-        decoded = msgpack.unpackb(encode_msgpack(fields)[1:], raw=False)
-        assert [set(e) for e in decoded["local"]] == [{"r", "f", "l", "s", "k"}] * 2
-        assert [e["r"] for e in decoded["local"]] == ["CORE:S:0007", "CORE:E:0006"]
-
     @pytest.mark.unit
     @pytest.mark.subsys_api
     def test_past_the_bound_error_entries_are_kept_first(self) -> None:

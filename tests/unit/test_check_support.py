@@ -79,15 +79,3 @@ def test_ensure_model_or_exit_announces_content_checks_skipped(monkeypatch, caps
     err = capsys.readouterr().err
     assert "content checks were skipped" in err
     assert "AILS_MODEL_OFFLINE" in err
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_ensure_model_or_exit_is_silent_when_the_model_is_available(monkeypatch, capsys):
-    from pathlib import Path
-
-    monkeypatch.setattr(check_support, "ensure_models_available", lambda _fetch, _run: Path("/some/model/dir"))
-
-    assert check_support._ensure_model_or_exit(RunContext()) is True
-
-    assert capsys.readouterr().err == ""

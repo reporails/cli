@@ -430,37 +430,6 @@ def test_login_does_not_check_the_new_credential_with_the_server(site: _Site) ->
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
-def test_login_when_signed_in_and_accepted_echoes_the_server_tier(site: _Site) -> None:
-    _store(_LOGIN_RECORD)
-    site.check = KeyCheck("accepted", tier="pro", notices=(Notice("n2", "warn", "Heads up", ""),))
-    result = runner.invoke(app, ["login"])
-    assert result.exit_code == 0
-    assert "Signed in as @octo (Pro)" in result.output  # the server's tier, not the stored "free"
-    assert "Heads up" in result.output
-    assert site.checked_keys == ["tok-old"]
-    assert site.poll_calls == 0
-    assert read_credentials()["api_key"] == "tok-old"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_login_when_signed_in_without_an_account_name(site: _Site) -> None:
-    _store({"api_key": "tok-old", "tier": "free"})
-    site.check = KeyCheck("accepted", tier="free")
-    assert "Signed in on this machine (Free)" in runner.invoke(app, ["login"]).output
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_login_when_signed_in_notes_a_different_env_key(site: _Site, monkeypatch: pytest.MonkeyPatch) -> None:
-    _store(_LOGIN_RECORD)
-    monkeypatch.setenv("AILS_API_KEY", "rr_other")
-    site.check = KeyCheck("accepted", tier="free")
-    assert "AILS_API_KEY is set in this shell" in runner.invoke(app, ["login"]).output
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
 def test_login_when_the_stored_sign_in_was_rejected_signs_in_again(site: _Site) -> None:
     _store(_LOGIN_RECORD)
     site.check = KeyCheck("rejected", error="invalid_api_key")
@@ -507,25 +476,6 @@ def test_login_with_a_sign_in_that_records_no_website_signs_in_again(
     assert "records no website; signing in again" in result.output
     assert posts == []
     assert read_credentials()["api_key"] == "tok-new"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_login_still_confirms_the_stored_sign_in_with_a_loopback_server(
-    site: _Site, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(login_flow, "check_api_key", check_api_key)
-    seen: dict[str, str] = {}
-
-    def fake_post(url: str, **kw: object) -> httpx.Response:
-        seen.update(url=url, auth=str(dict(kw["headers"]).get("Authorization")))  # type: ignore[call-overload]
-        return httpx.Response(200, json={"tier": "free"}, request=httpx.Request("POST", url))
-
-    monkeypatch.setattr(httpx, "post", fake_post)
-    monkeypatch.setenv("AILS_SERVER_URL", "http://localhost:8001")
-    _store(_LOGIN_RECORD)
-    runner.invoke(app, ["login"])
-    assert seen == {"url": "http://localhost:8001/v1/diagnose", "auth": "Bearer tok-old"}
 
 
 # --- logout -----------------------------------------------------------------

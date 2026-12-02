@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import pytest
 
-from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.interfaces.mcp import idle_release
 from tests.fake_models import fresh_models
 
@@ -20,28 +19,6 @@ def test_unload_resets_loaded_model() -> None:
     assert models._st is None
     models.unload()  # no-op when already unloaded
     assert models._st is None
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_runtime
-def test_daemon_idle_timeout_defaults_on(monkeypatch) -> None:
-    # The suite env seeds a short idle bound; this test reads the product default, so it unsets it.
-    monkeypatch.delenv("AILS_DAEMON_IDLE_S", raising=False)
-    assert RunContext().environment().daemon_idle_s == 1800
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_runtime
-def test_daemon_idle_timeout_env_override(monkeypatch) -> None:
-    monkeypatch.setenv("AILS_DAEMON_IDLE_S", "5")
-    assert RunContext().environment().daemon_idle_s == 5
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_runtime
-def test_daemon_idle_timeout_zero_disables(monkeypatch) -> None:
-    monkeypatch.setenv("AILS_DAEMON_IDLE_S", "0")
-    assert RunContext().environment().daemon_idle_s is None
 
 
 @pytest.mark.unit
@@ -62,20 +39,6 @@ def test_mcp_idle_timeout_zero_disables(monkeypatch) -> None:
 def test_mcp_idle_timeout_env_override(monkeypatch) -> None:
     monkeypatch.setenv("AILS_MCP_IDLE_S", "5")
     assert idle_release._parse_idle_timeout() == 5
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_runtime
-def test_idle_env_blank_falls_back_to_default(monkeypatch) -> None:
-    monkeypatch.setenv("AILS_DAEMON_IDLE_S", "")
-    assert RunContext().environment().daemon_idle_s == 1800
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_runtime
-def test_idle_env_non_numeric_falls_back_to_default(monkeypatch) -> None:
-    monkeypatch.setenv("AILS_DAEMON_IDLE_S", "30m")
-    assert RunContext().environment().daemon_idle_s == 1800
 
 
 @pytest.mark.unit

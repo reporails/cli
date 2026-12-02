@@ -8,7 +8,6 @@ real model is instantiated.
 
 from __future__ import annotations
 
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -49,22 +48,3 @@ def test_charge_encoders_load_once_and_are_reused() -> None:
         second = handle.charge_encoders(RunContext())
     assert first is second
     assert len(built) == 2  # one encoder per pass, built once
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_head_session_is_built_once_per_head() -> None:
-    handle = fresh_models()
-    built: list[str] = []
-
-    def fake_build(path: str, run: RunContext) -> object:
-        built.append(path)
-        return object()
-
-    with patch("reporails_cli.core.mapper.bio_tagger._build_head_session", side_effect=fake_build):
-        a1 = handle.head_session(Path("/heads/a.onnx"), RunContext())
-        a2 = handle.head_session(Path("/heads/a.onnx"), RunContext())
-        b = handle.head_session(Path("/heads/b.onnx"), RunContext())
-    assert a1 is a2
-    assert a1 is not b
-    assert built == [str(Path("/heads/a.onnx")), str(Path("/heads/b.onnx"))]

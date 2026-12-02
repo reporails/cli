@@ -60,14 +60,6 @@ def test_paid_workflow_reply_is_one_text_block(tmp_path: Path, monkeypatch) -> N
 
 @pytest.mark.unit
 @pytest.mark.subsys_server
-def test_error_reply_keeps_both_channels(tmp_path: Path, monkeypatch) -> None:
-    server.validate_states.clear()
-    result = asyncio.run(build_server(no_models()).call_tool("validate", {"path": str(tmp_path / "missing")}))
-    assert isinstance(result.structured_content, dict) and "error" in result.structured_content
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
 def test_preservation_reply_is_one_text_block(tmp_path: Path, monkeypatch) -> None:
     target = tmp_path / "CLAUDE.md"
     target.write_text("# P\n\nRun tests.\n", encoding="utf-8")

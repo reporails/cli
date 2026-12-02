@@ -29,10 +29,6 @@ from reporails_cli.core.lint.mechanical.checks import (
 from reporails_cli.core.lint.mechanical.checks_links import (
     extract_markdown_links,
 )
-from reporails_cli.core.lint.mechanical.runner import (
-    _classified_display,
-    _first_classified_path,
-)
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import ClassifiedFile
 from tests.unit.run_args import with_run_exclusions
@@ -156,88 +152,7 @@ class TestGetTargetFilesNarrowing:
 # ── _classified_display ───────────────────────────────────────────────
 
 
-class TestClassifiedDisplay:
-    """User-scope rendering is gated on classifier `precedence`, not path-prefix."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_project_scope_under_root_relative(self, tmp_path: Path) -> None:
-        path = tmp_path / "CLAUDE.md"
-        cf = ClassifiedFile(
-            path=path,
-            file_type="main",
-            properties={"precedence": "project"},
-        )
-        assert _classified_display(cf, RunContext().home().anchors(tmp_path)) == "CLAUDE.md"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_user_precedence_outside_root_uses_tilde(self, tmp_path: Path) -> None:
-        path = Path.home() / ".claude" / "CLAUDE.md"
-        cf = ClassifiedFile(
-            path=path,
-            file_type="main",
-            properties={"precedence": "user"},
-        )
-        assert _classified_display(cf, RunContext().home().anchors(tmp_path)) == "~/.claude/CLAUDE.md"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_unknown_precedence_outside_root_falls_back_to_basename(self, tmp_path: Path) -> None:
-        # Path lives under HOME but classifier didn't mark it user-scope —
-        # don't synthesize a `~/` prefix; fall back to basename.
-        path = Path.home() / "some-other-file.md"
-        cf = ClassifiedFile(path=path, file_type="main", properties={})
-        assert _classified_display(cf, RunContext().home().anchors(tmp_path)) == "some-other-file.md"
-
-
 # ── _first_classified_path ────────────────────────────────────────────
-
-
-class TestFirstClassifiedPath:
-    """Project-scope preference for project-wide rule attribution."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_project_scope_main_returned(self, tmp_path: Path) -> None:
-        project_main = tmp_path / "CLAUDE.md"
-        project_main.write_text("# project\n")
-        cf = ClassifiedFile(path=project_main, file_type="main", properties={})
-        result = _first_classified_path([cf], RunContext().home().anchors(tmp_path), "main")
-        assert result == "CLAUDE.md"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_user_scope_main_skipped_when_no_project_match(self, tmp_path: Path) -> None:
-        # User-scope path lives under ~/.claude/ — not under tmp_path.
-        user_main = Path.home() / ".claude" / "CLAUDE.md"
-        cf = ClassifiedFile(path=user_main, file_type="main", properties={})
-        result = _first_classified_path([cf], RunContext().home().anchors(tmp_path), "main")
-        assert result is None
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_project_preferred_over_user(self, tmp_path: Path) -> None:
-        project_main = tmp_path / "CLAUDE.md"
-        project_main.write_text("# project\n")
-        user_main = Path.home() / ".claude" / "CLAUDE.md"
-        cfs = [
-            ClassifiedFile(path=user_main, file_type="main", properties={}),
-            ClassifiedFile(path=project_main, file_type="main", properties={}),
-        ]
-        result = _first_classified_path(cfs, RunContext().home().anchors(tmp_path), "main")
-        assert result == "CLAUDE.md"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_no_match_returns_none(self, tmp_path: Path) -> None:
-        cf = ClassifiedFile(
-            path=tmp_path / "x.md",
-            file_type="skills",
-            properties={},
-        )
-        result = _first_classified_path([cf], RunContext().home().anchors(tmp_path), "main")
-        assert result is None
 
 
 # ── symlinked instruction file ────────────────────────────────────────

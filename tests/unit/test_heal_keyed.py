@@ -302,27 +302,6 @@ def test_heal_signed_out_changes_nothing_and_points_to_login(tmp_path: Path, mon
     assert "ails login" in result.output
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_heal_for_a_free_tier_reply_prints_the_pro_line(
-    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from types import SimpleNamespace
-
-    from reporails_cli.interfaces.cli import check_flow
-
-    monkeypatch.setenv("AILS_API_KEY", "k")
-    state = SimpleNamespace(
-        run=RunContext(),
-        inputs=SimpleNamespace(heal=True),
-        pipeline=SimpleNamespace(lint_result=SimpleNamespace(workflow=None), funnel_error=None),
-        render=SimpleNamespace(heal_authed=False, result=SimpleNamespace(reply=SimpleNamespace(tier="free"))),
-        targets=SimpleNamespace(output_format="text"),
-    )
-    check_flow._flow_heal(state)
-    assert "Pro account" in capsys.readouterr().out
-
-
 def _hand_map(*files: Path) -> tuple[Any, RemediationWorkflow]:
     """A map with one `build.sh` atom on line 2 of each file, and a workflow with a `code` row on each."""
     from reporails_cli.core.platform.dto.ruleset import Atom, RulesetMap

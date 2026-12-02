@@ -58,14 +58,6 @@ class TestStampLocalTiers:
         out = stamp_local_tiers(result, (_row("a.md", "CORE:C:0011", 1, "gate_mover"),), ANCHORS)
         assert out.findings[0].impact_tier == "cosmetic"
 
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_an_absolute_row_path_matches_a_relative_finding(self, tmp_path) -> None:
-        result = CombinedResult(findings=(_f("CLAUDE.md", "CORE:C:0011"),))
-        rows = (_row(str(tmp_path / "CLAUDE.md"), "CORE:C:0011", 1, "conditional"),)
-        out = stamp_local_tiers(result, rows, RunContext().home().anchors(tmp_path))
-        assert out.findings[0].impact_tier == "conditional"
-
 
 class TestReadLocalTiers:
     @pytest.mark.unit

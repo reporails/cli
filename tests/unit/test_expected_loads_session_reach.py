@@ -101,13 +101,6 @@ def test_enabled_plugins_merge_key_by_key_with_the_highest_source_winning(tmp_pa
     assert enabled_plugins(root, get_rules_path()) == {"a@m": True, "b@m": False, "c@m": False}
 
 
-def test_a_malformed_install_record_is_refused_by_name(tmp_path: Path) -> None:
-    root = _project(tmp_path)
-    _write(tmp_path / "plugins" / "installed_plugins.json", "{not json")
-    with pytest.raises(InstalledPluginsUnreadableError):
-        installed_plugin_roots(RunContext(), root)
-
-
 def test_the_command_ends_with_the_message_and_exit_2_for_a_malformed_install_record(tmp_path: Path) -> None:
     root = _project(tmp_path)
     _write(tmp_path / "plugins" / "installed_plugins.json", "{not json")

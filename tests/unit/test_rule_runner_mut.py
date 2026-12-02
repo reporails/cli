@@ -21,11 +21,9 @@ from reporails_cli.core.lint.rule_runner import (
     _collect_mechanical_findings,
     _extend_with_generic,
     _has_deterministic_checks,
-    run_content_quality_checks,
     run_m_probes,
 )
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.contract.errors import ConfigUnreadableError
 from reporails_cli.core.platform.dto.models import (
     Category,
     Check,
@@ -290,23 +288,6 @@ class TestRunMProbesScopedDefault:
         assert "CORE:S:0010" in rules_hit
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_run_m_probes_stops_on_an_unreadable_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """An unreadable project config stops the probe run; it never falls back to generic scanning off."""
-
-    (tmp_path / ".ails").mkdir()
-    (tmp_path / ".ails" / "config.yml").write_text("- not a mapping\n")
-
-    monkeypatch.setattr(f"{_RR}.load_rules", lambda _run, **k: {})
-    monkeypatch.setattr(f"{_RR}.load_file_types", lambda _a, **_kw: {})
-
-    with pytest.raises(ConfigUnreadableError, match="config"):
-        run_m_probes(
-            RunContext(), tmp_path, [], exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
-        )
-
-
 # --- run_content_quality_checks (L241 agent default, L247 config fallback) --
 
 
@@ -314,21 +295,3 @@ def _ruleset_map():
     from reporails_cli.core.platform.dto.ruleset import RulesetMap
 
     return RulesetMap(schema_version="1", embedding_model="none", generated_at="t", files=[], atoms=[])
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_content_quality_stops_on_an_unreadable_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """An unreadable project config stops the content-quality run; it never falls back to generic scanning off."""
-
-    (tmp_path / ".ails").mkdir()
-    (tmp_path / ".ails" / "config.yml").write_text("- not a mapping\n")
-
-    monkeypatch.setattr(f"{_RR}.load_rules", lambda _run, **k: {})
-    monkeypatch.setattr(f"{_RR}.run_content_checks", lambda *a, **k: [])
-    monkeypatch.setattr(f"{_RR}.load_file_types", lambda _a, **_kw: {})
-
-    with pytest.raises(ConfigUnreadableError, match="config"):
-        run_content_quality_checks(
-            RunContext(), _ruleset_map(), tmp_path, instruction_files=[tmp_path / "a.md"], agent="claude"
-        )

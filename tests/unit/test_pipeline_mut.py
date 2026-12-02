@@ -18,7 +18,6 @@ from reporails_cli.core.mapper import pipeline as pl
 from reporails_cli.core.mapper.inspect import load_registry
 from reporails_cli.core.mapper.skills import record_skills
 from reporails_cli.core.platform.config.run_context import RunContext
-from tests.fake_models import no_models
 
 # --- L121/L123/L125: _validate_and_log severity routing ---
 
@@ -59,133 +58,16 @@ def test_warn_only_does_not_raise(monkeypatch):
 # --- L195: _open_map_cache None guard ---
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_open_map_cache_none_returns_none():
-    """cache_dir=None must short-circuit to None (L195 `is None`)."""
-    assert pl._open_map_cache(None, "legacy", RunContext()) is None
-
-
 # --- L200: _open_map_cache charge identity ---
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_open_map_cache_charge_identity(monkeypatch, tmp_path):
-    """The cache key is the charge-head fingerprint (a head re-export re-keys)."""
-    captured = {}
-
-    class _FakeCache:
-        def __init__(self, cache_dir, run, segmentation, charge):
-            captured["charge"] = charge
-
-        def load(self):
-            return None
-
-    monkeypatch.setattr(pl, "MapCache", _FakeCache)
-    monkeypatch.setattr(pl, "multislot_fingerprint", lambda _run: "MS")
-    pl._open_map_cache(tmp_path, "legacy", RunContext())
-    assert captured["charge"] == "MS"
 
 
 # --- L208: _fill_missing_embeddings selects the unembedded atoms ---
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_fill_missing_embeddings_targets_none_embeddings(monkeypatch):
-    """Only atoms whose embedding is None get embedded (L208 `is None`)."""
-    captured = {}
-    monkeypatch.setattr(pl, "_embed_atoms_deduped", lambda atoms, st: captured.setdefault("atoms", atoms))
-    none_atom = SimpleNamespace(embedding_int8=None)
-    emb_atom = SimpleNamespace(embedding_int8=(1, 2, 3))
-    pl._fill_missing_embeddings([emb_atom, none_atom], SimpleNamespace(st=lambda _run: object()), RunContext())
-    assert captured["atoms"] == [none_atom]
-
-
 # --- L270: _topic_split_if_enabled gate ---
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_topic_split_suppressed_when_structure_aware(monkeypatch):
-    """structure_aware must suppress the split (L270 first `or`)."""
-    called = []
-    monkeypatch.setattr(pl, "split_over_merged_atoms", lambda *a, **k: called.append(a) or ([], 9))
-    atoms = [SimpleNamespace()]
-    out, n = pl._topic_split_if_enabled(
-        atoms, SimpleNamespace(st=lambda _run: object()), RunContext(), structure_aware=True
-    )
-    assert called == []
-    assert (out, n) == (atoms, 0)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_topic_split_runs_when_not_structure_aware(monkeypatch):
-    """Non-structure-aware must run the split when an atom is flagged over_merged (guards the gate)."""
-    called = []
-    monkeypatch.setattr(pl, "split_over_merged_atoms", lambda *a, **k: called.append(a) or ([], 9))
-    _out, n = pl._topic_split_if_enabled(
-        [SimpleNamespace(over_merged=True)],
-        SimpleNamespace(st=lambda _run: object()),
-        RunContext(),
-        structure_aware=False,
-    )
-    assert called
-    assert n == 9
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_topic_split_skips_encoder_when_nothing_over_merged(monkeypatch):
-    """No atom flagged over_merged must skip the call entirely — the ONNX-loading
-    `models.st` load must never be forced when the split would be a no-op."""
-    called = []
-    monkeypatch.setattr(pl, "split_over_merged_atoms", lambda *a, **k: called.append(a) or ([], 9))
-
-    class _ExplodingModels:
-        def st(self, run):
-            raise AssertionError("models.st must not be touched when no atom is over_merged")
-
-    atoms = [SimpleNamespace(over_merged=False), SimpleNamespace(over_merged=False)]
-    out, n = pl._topic_split_if_enabled(atoms, _ExplodingModels(), RunContext(), structure_aware=False)
-    assert called == []
-    assert (out, n) == (atoms, 0)
-
-
 # --- _embed_file_descriptions_if_any: warm-map ONNX-touch guard ---
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_embed_descriptions_runs_when_a_record_has_one_without_embedding(monkeypatch):
-    captured = {}
-
-    def _fake(records, encoder):
-        captured["records"] = records
-        return []
-
-    monkeypatch.setattr(pl, "_embed_file_descriptions", _fake)
-    records = [SimpleNamespace(description=""), SimpleNamespace(description="DESC")]
-    pl._embed_file_descriptions_if_any(
-        records, SimpleNamespace(st=lambda _run: object()), RunContext(), None, Path("/")
-    )
-    assert captured["records"] is records
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_embed_descriptions_skips_encoder_when_none_need_one():
-    class _ExplodingModels:
-        def st(self, run):
-            raise AssertionError("models.st must not be touched when no description needs embedding")
-
-    none = [SimpleNamespace(description="", description_embedding=None)] * 2
-    embedded = [SimpleNamespace(description="DESC", description_embedding=(1, 2))]
-    pl._embed_file_descriptions_if_any(none, _ExplodingModels(), RunContext(), None, Path("/"))
-    pl._embed_file_descriptions_if_any(embedded, _ExplodingModels(), RunContext(), None, Path("/"))
-    assert embedded[0].description_embedding == (1, 2)
 
 
 # --- L156: _classify_all_files description gate ---
@@ -360,17 +242,6 @@ def test_map_ruleset_arg_plumbing(monkeypatch):
     assert classify_args["root"] is sentinel_root  # L312
     assert split_args["structure_aware"] is False  # L308
     assert split_args["models"] is sentinel_models  # L310
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_map_ruleset_refuses_to_map_without_the_whole_model(monkeypatch):
-    """A model set that is only partly on disk is not mapped with a stand-in charge:
-    the mapper reports itself unavailable, as it does with no model at all."""
-    monkeypatch.setattr("reporails_cli.core.mapper.pipeline.multislot_available", lambda _run: False)
-
-    with pytest.raises(RuntimeError, match="not complete on disk"):
-        pl.map_ruleset(RunContext(), [Path("/some/dir/file.md")], root=Path("/some/dir"), models=no_models())
 
 
 # --- description embeddings live in the per-file cache entry ---

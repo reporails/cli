@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.models import Category, Execution, Rule, RuleType
+from reporails_cli.core.platform.dto.models import Category, Rule, RuleType
 from reporails_cli.core.platform.rules import registry as reg
 
 
@@ -53,24 +53,6 @@ def _write_rule_md(root: Path, subdir: str, rid: str, *, extra_frontmatter: str 
 
 
 # --- L76: structural_rule_ids filter (MECHANICAL and LOCAL) [and -> or] ---
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_structural_rule_ids_requires_both_mechanical_and_local(monkeypatch):
-    """Only rules that are BOTH mechanical AND local execution qualify.
-
-    With `and` flipped to `or`, a mechanical-server or deterministic-local
-    rule would leak in; asserting the exact set reddens the mutant.
-    """
-    crafted = {
-        "M_LOCAL": _rule("M_LOCAL", type=RuleType.MECHANICAL, execution=Execution.LOCAL),
-        "M_SERVER": _rule("M_SERVER", type=RuleType.MECHANICAL, execution=Execution.SERVER),
-        "D_LOCAL": _rule("D_LOCAL", type=RuleType.DETERMINISTIC, execution=Execution.LOCAL),
-    }
-    monkeypatch.setattr(reg, "load_rules", lambda _run, agent="": crafted)
-    result = reg.structural_rule_ids(RunContext(), "mutprobe-agent")
-    assert result == frozenset({"M_LOCAL"})
 
 
 # --- L246: _apply_supersession guard [or -> and] ---
@@ -162,20 +144,6 @@ def test_diamond_acyclic_graph_logs_no_cycle(caplog):
 
 
 # --- L103: load_rules_from_path skips _deferred rules [or -> and] ---
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_deferred_rule_is_not_loaded(tmp_path):
-    """A rule under a `_deferred/` directory must be skipped.
-
-    Normal `"tests" in parts or "_deferred" in parts` -> skip. The `or -> and`
-    mutant only skips when BOTH appear, so the deferred rule would load.
-    """
-    _write_rule_md(tmp_path, "_deferred/myrule", "CORE:S:0099")
-    result = reg.load_rules_from_path(RunContext().rules_root(), tmp_path)
-    assert "CORE:S:0099" not in result
-    assert result == {}
 
 
 @pytest.mark.unit

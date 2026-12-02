@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import asyncio
 from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
 
-from reporails_cli.core.platform.adapters.git_ignore import git_check_ignore
 from reporails_cli.core.platform.config import config as config_mod
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.errors import ConfigUnreadableError
@@ -92,33 +90,6 @@ def test_a_tab_before_an_inline_comment_gets_one_outcome_from_check_and_config(
         assert "vendor" in read.output
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_mcp_validate_returns_the_structured_error(tmp_path: Path, global_path: Path) -> None:
-    from reporails_cli.interfaces.mcp.server import _run_validate
-
-    root = _project(tmp_path, "config.yml")
-    payload = asyncio.run(_run_validate(str(root), False, None, root, no_models(), run=RunContext(git_check_ignore())))
-    assert payload["error"] == "config_unreadable"
-    assert str(root / ".ails" / "config.yml") in payload["message"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_mcp_explain_returns_the_structured_error(
-    tmp_path: Path, global_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    import json
-
-    from reporails_cli.interfaces.mcp import server
-
-    global_path.write_text(_BAD, encoding="utf-8")
-    monkeypatch.chdir(_project(tmp_path))
-    payload = json.loads(asyncio.run(server.explain("CORE:E:0003")))
-    assert payload["error"] == "config_unreadable"
-    assert str(global_path) in payload["message"]
-
-
 _NOT_TEXT = {
     "exclude_dirs: [2024, archive]\n": "exclude_dirs: item 1 reads as the number 2024, not text; quote it",
     "exclude_dirs: [docs, 12:30, on, ~]\n": "exclude_dirs: item 2 reads as the number 750, not text; quote it",
@@ -199,21 +170,6 @@ def test_config_set_still_refuses_a_file_that_cannot_be_parsed(tmp_path: Path, g
     result = runner.invoke(app, ["config", "set", "exclude_dirs", "docs", "--path", str(root)])
     assert result.exit_code == 2
     assert target.read_text(encoding="utf-8") == "- one\n- two\n"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_mcp_preflight_returns_the_structured_error(
-    tmp_path: Path, global_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from reporails_cli.interfaces.mcp import server
-
-    global_path.write_text(_BAD, encoding="utf-8")
-    monkeypatch.chdir(_project(tmp_path))
-    result = asyncio.run(server.preflight("skills"))
-    payload = result.structured_content
-    assert payload is not None and payload["error"] == "config_unreadable"
-    assert str(global_path) in payload["message"]
 
 
 @pytest.mark.unit

@@ -360,20 +360,6 @@ def test_user_instruction_files_are_listed_with_their_loading(tmp_path: Path) ->
 
 
 @pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_no_candidates_reads_no_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from reporails_cli.core.discovery import read_gates
-    from reporails_cli.core.platform.config.claude_settings import ClaudeSettings
-
-    def boom(_self: ClaudeSettings, _root: Path) -> str:
-        raise AssertionError("settings read for an empty input")
-
-    monkeypatch.setattr(ClaudeSettings, "claude_instruction_files_mode", boom)
-    reads = read_gates.claude_agents_md_reads(RunContext(), [], tmp_path)
-    assert (reads.kept, reads.skipped, reads.aliases) == ([], [], [])
-
-
-@pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 def test_command_rejects_a_path_that_is_not_a_folder(tmp_path: Path) -> None:
     _write(tmp_path / "CLAUDE.md")

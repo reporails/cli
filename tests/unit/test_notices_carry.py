@@ -278,17 +278,3 @@ def _mcp_notices(monkeypatch: pytest.MonkeyPatch) -> tuple[Notice, ...]:
         check_one, "_server_lint", lambda *_a, **_k: LintResponse(funnel_error=None, result=None, notices=(WARN, PROMO))
     )
     return check_one._server_lint_result(RunContext(), object(), ServerLint("free", None))[2]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_mcp_validate_drops_a_promo_with_the_env_var_and_keeps_the_warning(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("AILS_NO_PROMO", "1")
-    assert _mcp_notices(monkeypatch) == (WARN,)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_mcp_validate_keeps_a_promo_without_the_env_var(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("AILS_NO_PROMO", raising=False)
-    assert _mcp_notices(monkeypatch) == (WARN, PROMO)

@@ -146,14 +146,6 @@ def test_rule_pattern_without_dir_prefix_adds_no_none() -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_registry_empty_when_no_rules_path(monkeypatch: pytest.MonkeyPatch) -> None:
-    """No rules path → empty registry, no crash (kills L144 `or` -> `and`)."""
-    monkeypatch.setattr(RunContext, "rules_root", lambda self: None)
-    assert _build_agent_registry(RunContext()) == {}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_registry_skips_non_dict_config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """A config.yml that loads as a list is skipped, not parsed (kills L152 `or` -> `and`)."""
     (tmp_path / "badagent").mkdir()

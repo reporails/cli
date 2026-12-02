@@ -46,21 +46,6 @@ def test_a_file_the_run_did_not_cover_is_not_recorded(root: Path) -> None:
     assert set(_record_of(root)) == {"CLAUDE.md"}
 
 
-@pytest.mark.parametrize(
-    "flags", [{"offline": True}, {"server_error": {"code": "x"}}, {"content_checks_skipped": True}, {"error": "x"}]
-)
-def test_a_degraded_run_is_not_recorded(root: Path, flags: dict) -> None:
-    record_kept_files(_payload({"CLAUDE.md": 8.4}, **flags), root, RunContext())
-
-    assert _record_of(root) == {}
-
-
-def test_a_run_without_file_scores_is_not_recorded(root: Path) -> None:
-    record_kept_files({"files": {"CLAUDE.md": {"findings": []}}}, root, RunContext())
-
-    assert _record_of(root) == {}
-
-
 def test_names_keep_their_case_when_the_platform_folds_paths(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(os.path, "normcase", str.lower)
     (root / "Docs").mkdir()

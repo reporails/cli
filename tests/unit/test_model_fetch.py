@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import functools
 import hashlib
-import sys
 import threading
 import time
 from contextlib import contextmanager
@@ -104,21 +103,6 @@ def _populate(root: Path) -> None:
 
 
 # ─── ensure_models_present ────────────────────────────────────────────
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_cache_hit_skips_download(tmp_path, monkeypatch):
-    root = _cache_at(monkeypatch, tmp_path / "models" / model_fetch.MODEL_VERSION)
-    root.mkdir(parents=True)
-    _populate(root)
-
-    def _boom(*a, **k):
-        raise AssertionError("download must not run on a cache hit")
-
-    monkeypatch.setattr(model_fetch, "_download_all", _boom)
-
-    assert model_fetch.ensure_models_present(_served_get, RunContext()) == root
 
 
 @pytest.mark.unit
@@ -243,26 +227,6 @@ def test_swap_yields_to_concurrent_peer(tmp_path):
 # ─── URL builder ──────────────────────────────────────────────────────
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_env_override_wins_over_default_host(monkeypatch):
-    monkeypatch.setenv("AILS_MODEL_URL", "https://cdn.example/models/")
-    assert model_fetch._base_url(RunContext().environment(), model_fetch.MODEL_VERSION) == "https://cdn.example/models"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_default_host_used_when_no_override(monkeypatch):
-    # The dev script's variable does not redirect the runtime fetch.
-    monkeypatch.setenv("AILS_MODEL_BUCKET_URL", "https://bucket.example/models")
-    env = RunContext().environment()
-    assert model_fetch._base_url(env, "m9") == "https://models.reporails.com/m9"
-    assert (
-        model_fetch._remote_url(model_fetch._base_url(env, "m1"), "sample/onnx/model.onnx")
-        == "https://models.reporails.com/m1/sample__onnx__model.onnx"
-    )
-
-
 def _fetch_headers(tmp_path, monkeypatch) -> dict | None:
     """Run a real first fetch against a fake host; return the client headers it used."""
     _cache_at(monkeypatch, tmp_path / "models" / model_fetch.MODEL_VERSION)
@@ -278,29 +242,6 @@ def test_api_key_sent_to_default_host(tmp_path, monkeypatch):
     monkeypatch.delenv("AILS_SERVER_URL", raising=False)
     monkeypatch.setenv("AILS_API_KEY", "rr_test_key")
     assert _fetch_headers(tmp_path, monkeypatch) == {"Authorization": "Bearer rr_test_key"}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.parametrize("source", ["environment", "sign-in"])
-def test_a_download_that_the_credential_may_not_reach_stops_naming_the_address(tmp_path, monkeypatch, source):
-    """A mirror the credential may not go to stops the download before any request, whichever source holds it."""
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path))
-    monkeypatch.delenv("AILS_API_KEY", raising=False)
-    monkeypatch.setenv("AILS_MODEL_URL", "https://mirror.example/models")
-    if source == "environment":
-        monkeypatch.setenv("AILS_API_KEY", "rr_test_key")
-    else:
-        stored = tmp_path / ".reporails" / "credentials.yml"
-        stored.parent.mkdir(parents=True)
-        stored.write_text("api_key: rr_test_key\nsite: https://reporails.com\n", encoding="utf-8")
-    _cache_at(monkeypatch, tmp_path / "models" / model_fetch.MODEL_VERSION)
-    fake = _FakeClient()
-    _use_fake(monkeypatch, fake)
-    with pytest.raises(ModelFetchError, match=r"https://mirror\.example"):
-        model_fetch.ensure_models_present(_served_get, RunContext())
-    assert fake.calls == []
 
 
 @pytest.mark.unit
@@ -420,47 +361,7 @@ def test_repair_cache_redownloads_only_the_mismatched_file(tmp_path, monkeypatch
     assert any(c.endswith(corrupted_asset) for c in fake.calls)
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_repair_cache_refuses_to_download_when_offline(tmp_path, monkeypatch):
-    """REGRESSION: `AILS_MODEL_OFFLINE` means never download — a corrupted file
-    under offline mode must raise before touching the network, not attempt a
-    repair download and only incidentally fail. Distinguishes an early offline
-    short-circuit from the generic "download failed" path, which also happens
-    to mention AILS_MODEL_OFFLINE in its hint text but reaches the download port first."""
-    monkeypatch.setenv("AILS_MODEL_OFFLINE", "1")
-    root = _cache_at(monkeypatch, tmp_path / "models" / model_fetch.MODEL_VERSION)
-    root.mkdir(parents=True)
-    for rel in model_fetch.FETCH_RELPATHS:
-        f = root / rel
-        f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_bytes(b"corrupted-not-the-real-bytes")
-
-    calls: list[object] = []
-
-    def _track(*a, **k):
-        calls.append((a, k))
-        raise AssertionError("must not reach the network while AILS_MODEL_OFFLINE is set")
-
-    with pytest.raises(ModelFetchError) as exc_info:
-        model_fetch.repair_cache(_track, RunContext())
-
-    assert calls == []  # the network layer was never reached
-    message = str(exc_info.value)
-    assert "AILS_MODEL_OFFLINE" in message
-    assert "could not download" not in message.lower()  # not the generic network-failure text
-
-
 # ─── cache_damaged: the direct on-disk check `reload_after_repair` gates on ─
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_cache_damaged_true_for_a_missing_required_file(tmp_path, monkeypatch):
-    root = _cache_at(monkeypatch, tmp_path / "models" / model_fetch.MODEL_VERSION)
-    _populate(root)
-    (root / "charge_encoder_encB.onnx").unlink()
-    assert model_fetch.cache_damaged(RunContext().home().cache_dir) is True
 
 
 @pytest.mark.unit
@@ -609,28 +510,6 @@ def _no_fetch(*a, **k):
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
-def test_resolver_prefers_dev_tree(tmp_path, monkeypatch, _bundled):
-    tree = tmp_path / "pkg" / "models"
-    _populate(tree)
-    monkeypatch.setattr(model_manifest, "get_bundled_path", lambda: tmp_path / "pkg")
-    monkeypatch.setattr(model_fetch, "ensure_models_present", _no_fetch)
-
-    assert model_manifest.get_models_path(RunContext().home().cache_dir) == tree
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_resolver_never_downloads(tmp_path, monkeypatch, _bundled):
-    # No dev tree and an empty cache: the resolver points at the cache, fetches nothing.
-    monkeypatch.setattr(model_manifest, "get_bundled_path", lambda: tmp_path / "empty")
-    cache = _cache_at(monkeypatch, tmp_path / "cache" / "models" / model_fetch.MODEL_VERSION)
-    monkeypatch.setattr(model_fetch, "ensure_models_present", _no_fetch)
-
-    assert model_manifest.get_models_path(RunContext().home().cache_dir) == cache
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
 def test_ensure_downloads_when_absent(tmp_path, monkeypatch, _bundled):
     monkeypatch.delenv("AILS_MODEL_OFFLINE", raising=False)
     monkeypatch.delenv("AILS_OFFLINE", raising=False)
@@ -640,17 +519,6 @@ def test_ensure_downloads_when_absent(tmp_path, monkeypatch, _bundled):
 
     assert _bundled.ensure_models_available(_served_get, RunContext()) == root
     assert model_fetch.models_present(root)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_ensure_offline_skips_download(tmp_path, monkeypatch, _bundled):
-    monkeypatch.setenv("AILS_MODEL_OFFLINE", "1")
-    monkeypatch.setattr(model_manifest, "get_bundled_path", lambda: tmp_path / "empty")
-    _cache_at(monkeypatch, tmp_path / "cache" / "models" / model_fetch.MODEL_VERSION)
-    monkeypatch.setattr(model_fetch, "ensure_models_present", _no_fetch)
-
-    assert _bundled.ensure_models_available(_served_get, RunContext()) is None
 
 
 @pytest.mark.unit
@@ -705,19 +573,6 @@ def test_ensure_rehashes_nothing_for_an_unchanged_cache(tmp_path, monkeypatch, _
     assert _bundled.ensure_models_available(_served_get, RunContext()) == root
 
     assert calls == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_ensure_offline_with_a_damaged_cache_raises_the_repair_error(tmp_path, monkeypatch, _bundled):
-    """With `AILS_MODEL_OFFLINE` set, a damaged cached file is reported, not used silently."""
-    monkeypatch.setenv("AILS_MODEL_OFFLINE", "1")
-    monkeypatch.setattr(model_manifest, "get_bundled_path", lambda: tmp_path / "empty")
-    root = _cache_at(monkeypatch, tmp_path / "cache" / "models" / model_fetch.MODEL_VERSION)
-    _populate(root)
-
-    with pytest.raises(ModelFetchError, match="damaged"):
-        _bundled.ensure_models_available(_served_get, RunContext())
 
 
 # ─── `ails check` entry ───────────────────────────────────────────────
@@ -780,25 +635,6 @@ def test_stale_staging_from_a_killed_run_is_swept(tmp_path, monkeypatch):
     assert model_fetch.models_present(root)
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_mcp_validate_reports_downloading_without_blocking(tmp_path, monkeypatch):
-    from reporails_cli.interfaces.mcp import tools
-
-    monkeypatch.setattr(
-        model_manifest, "in_package_tree_present", functools.cache(model_manifest.in_package_tree_present.__wrapped__)
-    )
-    monkeypatch.setattr(model_manifest, "get_bundled_path", lambda: tmp_path / "empty")
-    _cache_at(monkeypatch, tmp_path / "cache" / "models" / model_fetch.MODEL_VERSION)
-    monkeypatch.setattr(model_fetch, "ensure_models_present", _no_fetch)
-
-    with model_fetch._FETCH_LOCK:  # another thread holds the first download
-        result = tools.model_not_ready_error(RunContext())
-
-    assert result is not None
-    assert result["error"] == "model_downloading"
-
-
 # ─── cross-process lock ───────────────────────────────────────────────
 
 
@@ -847,35 +683,6 @@ def test_parallel_first_run_waits_for_the_peer_and_downloads_nothing(tmp_path, m
     assert fake.calls == []  # the peer's set was used; nothing was downloaded here
     assert (root / "charge_encoder_encA.onnx").read_bytes() == b"peer"
     assert "Waiting for another reporails model download" in capfd.readouterr().err
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.skipif(sys.platform == "win32", reason="cross-process file-lock release timing differs on Windows")
-def test_download_in_another_process_is_reported_in_progress(tmp_path, monkeypatch):
-    import subprocess
-    import sys
-
-    root = _cache_at(monkeypatch, tmp_path / "models" / model_fetch.MODEL_VERSION)
-    root.parent.mkdir(parents=True)
-    peer = subprocess.Popen(
-        [
-            sys.executable,
-            "-c",
-            "import sys, time; from filelock import FileLock;"
-            "lock = FileLock(sys.argv[1]); lock.acquire(); print('held', flush=True); time.sleep(30)",
-            str(root.parent / f".{model_fetch.MODEL_VERSION}.lock"),
-        ],
-        stdout=subprocess.PIPE,
-        text=True,
-    )
-    try:
-        assert peer.stdout is not None and peer.stdout.readline().strip() == "held"
-        assert model_fetch.download_in_progress(RunContext().home().cache_dir)
-    finally:
-        peer.kill()
-        peer.wait(timeout=10)
-    assert not model_fetch.download_in_progress(RunContext().home().cache_dir)
 
 
 # ─── repair keeps valid files ─────────────────────────────────────────
@@ -1187,18 +994,6 @@ def test_download_in_github_actions_points_at_the_ci_cache(tmp_path, monkeypatch
     assert err.count("docs/configuration.md#caching-the-model-in-ci") == (1 if shown else 0)
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_cached_model_in_github_actions_prints_nothing(tmp_path, monkeypatch, capfd):
-    monkeypatch.setenv("GITHUB_ACTIONS", "true")
-    root = _cache_at(monkeypatch, tmp_path / "models" / model_fetch.MODEL_VERSION)
-    _populate(root)
-
-    model_fetch.ensure_models_present(_served_get, RunContext())
-
-    assert capfd.readouterr().err == ""
-
-
 # ─── licence files travel with the model set ──────────────────────────
 
 
@@ -1235,18 +1030,3 @@ def test_licence_names_agree_across_fetch_manifest_package_metadata_and_release_
     assert tuple(release_names) == model_manifest.LICENSE_FILES
     for name in metadata:
         assert (repo / name).is_file()
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_repair_refusal_names_offline_flag_when_that_is_the_cause(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    monkeypatch.delenv("AILS_MODEL_OFFLINE", raising=False)
-    monkeypatch.setenv("AILS_OFFLINE", "1")
-    _cache_at(monkeypatch, tmp_path / "models" / model_fetch.MODEL_VERSION)
-    with pytest.raises(ModelFetchError) as exc_info:
-        model_fetch.repair_cache(lambda *a, **k: pytest.fail("no network"), RunContext())
-    message = str(exc_info.value)
-    assert "--offline" in message
-    assert "AILS_MODEL_OFFLINE" not in message

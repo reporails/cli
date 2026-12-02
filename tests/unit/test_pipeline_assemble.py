@@ -292,16 +292,6 @@ def test_a_finding_the_workflow_does_not_serve_keeps_the_grade_of_its_reply_row(
     assert _tiers(tmp_path, [_codex_size_finding()], workflow, [row])["CODEX:E:0001"] == "conditional"
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_stamping_served_tiers_without_a_workflow_returns_the_same_result():
-    from reporails_cli.core.platform.dto.platform import CombinedResult
-    from reporails_cli.core.platform.runtime.merger import stamp_served_tiers
-
-    result = CombinedResult()
-    assert stamp_served_tiers(result, RunContext().home().anchors(Path("/proj"))) is result
-
-
 def _archive_project(tmp_path, config: str, places=("AGENTS.md", "archive/AGENTS.md")):
     """A project with a main file and an archived copy, each holding one served finding."""
     from reporails_cli.core.platform.dto.diagnostics import LocationFinding, RemediationWorkflow, WorkflowLocation

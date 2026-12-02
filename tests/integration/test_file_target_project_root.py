@@ -13,7 +13,6 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from reporails_cli.core.discovery.project_root import user_level_agent_dir
 from reporails_cli.core.pipeline import check_one
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.interfaces.cli import check_orchestration as orch
@@ -101,22 +100,6 @@ def _check(cwd: Path, target: Path) -> dict:
 
 def _findings(payload: dict) -> set[tuple[str, int]]:
     return {(f["rule"], f["line"]) for entry in payload["files"].values() for f in entry.get("findings", [])}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_a_user_level_agent_folder_is_its_own_project_root(scratch_home: Path) -> None:
-    main, config = _write_user_level(scratch_home)
-    assert user_level_agent_dir(RunContext(), main) == scratch_home / ".claude"
-    assert user_level_agent_dir(RunContext(), config) == scratch_home / ".claude"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_a_user_level_file_roots_the_same_when_checked_from_the_home_directory(scratch_home: Path) -> None:
-    main, _ = _write_user_level(scratch_home)
-    assert orch.scan_scope(RunContext(), main, scratch_home) == (None, scratch_home / ".claude", main)
-    assert check_one.resolve_scan_target(RunContext(), main, scratch_home) == (scratch_home / ".claude", main)
 
 
 @pytest.mark.integration

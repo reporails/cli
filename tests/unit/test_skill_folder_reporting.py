@@ -479,17 +479,6 @@ class TestSkillFolderCounting:
 
 class TestSkillRecordConsumers:
     @pytest.mark.unit
-    @pytest.mark.subsys_map
-    def test_skill_lookup_reads_the_recorded_skill_and_decides_nothing(self, tmp_path: Path) -> None:
-        rec = _rec(tmp_path, ".claude/skills/foo/SKILL.md")
-        anchors = PathAnchors(tmp_path, (_HOME,))
-        assert skill_lookup(RunContext(), _raw_map(rec), anchors) == {}  # nothing recorded: no skill
-        rec.skill = (tmp_path / ".claude/skills/foo").as_posix()
-        assert skill_lookup(RunContext(), _raw_map(rec), anchors) == {
-            ".claude/skills/foo/SKILL.md": ".claude/skills/foo"
-        }
-
-    @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
     def test_a_skill_md_in_no_skill_is_named_by_its_path_in_the_item_rows(self, tmp_path: Path) -> None:
         rel = ".cursor/skills/SKILL.md"

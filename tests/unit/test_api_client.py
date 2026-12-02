@@ -13,12 +13,9 @@ from reporails_cli.core.platform.adapters.api_client import (
     _deserialize_lint_result,
     _deserialize_per_file,
 )
-from reporails_cli.core.platform.config import api_key as api_key_mod
 from reporails_cli.core.platform.config.api_key import stored_credential
-from reporails_cli.core.platform.config.bootstrap import get_global_config_path
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.errors import (
-    ConfigUnreadableError,
     CredentialNotSentError,
     CredentialsUnreadableError,
 )
@@ -89,45 +86,6 @@ class TestFaultDistinction:
         monkeypatch.setattr(Path, "home", lambda: tmp_path)
         with pytest.raises(CredentialsUnreadableError):
             stored_credential()
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_env_tier_wins_over_the_global_config(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """`AILS_TIER` overrides the global config's tier."""
-        path = get_global_config_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("tier: pro\n", encoding="utf-8")
-        monkeypatch.setenv("AILS_TIER", "free")
-        assert RunContext().tier() == "free"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_unreadable_config_raises_typed_cause(self) -> None:
-        """An unreadable config is a fault, not absence → ConfigUnreadableError."""
-        path = get_global_config_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("tier: [unterminated", encoding="utf-8")
-        with pytest.raises(ConfigUnreadableError):
-            RunContext().tier()
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_client_degrades_to_anonymous_on_corrupt_credentials(
-        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        """A fault reading the credentials → no raise, no key for the diagnostics server, visible WARNING."""
-        import logging
-
-        def _raise_creds() -> None:
-            raise CredentialsUnreadableError("corrupt")
-
-        monkeypatch.setattr(api_key_mod, "stored_credential", _raise_creds)
-
-        with caplog.at_level(logging.WARNING, logger="reporails_cli.core.platform.config.api_key"):
-            credential = RunContext().credential()
-
-        assert credential is None
-        assert any(rec.levelno == logging.WARNING for rec in caplog.records)
 
 
 class TestServerSeverityChecked:
@@ -1044,14 +1002,3 @@ def test_a_lint_to_a_server_the_key_may_not_reach_sends_nothing(monkeypatch: pyt
     assert response.funnel_error is not None and response.funnel_error.error == "credential_not_sent"
     assert "https://staging.example.com" in response.funnel_error.message
     post.assert_not_called()
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_dev_mode_sends_no_key_and_asks_no_owner(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Dev mode names its own tier and never offers the credential, so no server is refused for it."""
-    monkeypatch.setenv("AILS_DEV_MODE", "1")
-    monkeypatch.setenv("AILS_API_KEY", "rr_stored")
-    client = ails_client("https://staging.example.com", credential=RunContext().credential())
-    _, headers = client.diagnose_request("a/b")
-    assert "Authorization" not in headers

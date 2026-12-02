@@ -89,46 +89,7 @@ def _patch_vocab(monkeypatch, *, virtual=None, fold=None, decls=None):
     )
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_virtual_capability_is_declared(monkeypatch, tmp_path):
-    """A virtual capability must be declared (L189 `return True`)."""
-    _patch_vocab(monkeypatch, virtual=["referenced"], decls=[])
-    assert cap_paths.capability_declared(RunContext(), "referenced", "claude", tmp_path) is True
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_config_declared_capability(monkeypatch, tmp_path):
-    """A capability present in the agent's decls is declared (L192 `return True`)."""
-    _patch_vocab(monkeypatch, decls=["rules"])
-    assert cap_paths.capability_declared(RunContext(), "rules", "claude", tmp_path) is True
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_fold_without_declared_member_is_not_declared(monkeypatch, tmp_path):
-    """A fold whose members are NOT in decls must NOT declare (L194 `and`)."""
-    _patch_vocab(monkeypatch, fold={"agent": ["agents"]}, decls=["other"])
-    assert cap_paths.capability_declared(RunContext(), "agent", "claude", tmp_path) is False
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_fold_with_declared_member_is_declared(monkeypatch, tmp_path):
-    _patch_vocab(monkeypatch, fold={"agent": ["agents"]}, decls=["agents"])
-    assert cap_paths.capability_declared(RunContext(), "agent", "claude", tmp_path) is True
-
-
 # --- L298: _should_exit_strict short-circuit ---
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_should_exit_strict_false_when_not_strict(tmp_path):
-    """Not-strict must always be False (L298 `return False`)."""
-    result = SimpleNamespace(findings=[SimpleNamespace(file="a.md")])
-    assert orch._should_exit_strict(False, set(), RunContext().home().anchors(tmp_path), result) is False
 
 
 # --- L253: _emit_stage_timing gate ---

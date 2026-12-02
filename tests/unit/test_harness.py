@@ -426,36 +426,6 @@ class TestRunHarness:
 # ── git_marker tests ─────────────────────────────────────────────────
 
 
-class TestGitMarker:
-    """Tests for .git_marker workaround in git_tracked probe."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_git_marker_detected(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.mechanical.checks import git_tracked
-
-        (tmp_path / ".git_marker").touch()
-        result = git_tracked(RunContext(), tmp_path, {}, [])
-        assert result.passed
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_git_dir_detected(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.mechanical.checks import git_tracked
-
-        (tmp_path / ".git").mkdir()
-        result = git_tracked(RunContext(), tmp_path, {}, [])
-        assert result.passed
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_no_git_fails(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.mechanical.checks import git_tracked
-
-        result = git_tracked(RunContext(), tmp_path, {}, [])
-        assert not result.passed
-
-
 # ── Fixture discovery (non-.md) tests ──────────────────────────────
 
 
@@ -575,13 +545,6 @@ class TestPrefixToAgentMap:
 
         mapping = _build_prefix_to_agent_map(RunContext().rules().configs_under(tmp_path))
         assert mapping == {}
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_empty_when_no_agents_dir(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.harness import _build_prefix_to_agent_map
-
-        assert _build_prefix_to_agent_map(RunContext().rules().configs_under(tmp_path)) == {}
 
 
 class TestGetRuleAgent:

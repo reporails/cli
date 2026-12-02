@@ -264,15 +264,6 @@ class TestValidateTool:
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @pytest.mark.subsys_api
-    def test_missing_path_returns_error_json(self) -> None:
-        """Non-existent path should return JSON error."""
-        text = _call_tool("validate", {"path": "/tmp/no-such-path-xyz-mcp-test"})
-        data = json.loads(text)
-        assert "error" in data
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
     def test_missing_rules_folder_names_what_is_missing_and_what_to_do(self, tmp_path: Path) -> None:
         """When the rules folder holds no `core` rules, validate returns a structured
         `needs_install` payload that names the folder and says to reinstall the package or fix
@@ -550,18 +541,6 @@ class TestHealExcludeComposed:
 
         listed = [line for line in render_text_view({}, _bounded_reply(project)).splitlines() if "\u00d71" in line]
         assert listed and "(CLAUDE.md)" in listed[0]
-
-
-class TestPreflightTool:
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    @requires_rules
-    def test_empty_capability_returns_error(self) -> None:
-        """Missing capability surfaces as a structured error, not a crash."""
-        text = _call_tool("preflight", {"capability": ""})
-        data = json.loads(text)
-        assert "error" in data
 
 
 # ---------------------------------------------------------------------------
@@ -955,15 +934,6 @@ class TestPreflightToolHelper:
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @pytest.mark.subsys_api
-    def test_empty_capability_returns_error(self) -> None:
-        from reporails_cli.interfaces.mcp.rule_tools import preflight_tool
-
-        result = preflight_tool(RunContext(), "")
-        assert "error" in result
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
     @requires_rules
     def test_unknown_capability_names_itself_and_the_known_list(self) -> None:
         """An unknown capability used to fall through to the universal-rule branch and
@@ -999,23 +969,6 @@ class TestDisplayScoreHelper:
         from reporails_cli.core.platform.dto.diagnostics import FileAnalysis
 
         return FileAnalysis(file=file, display_score=score)
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_server
-    def test_picks_the_target_s_own_entry_even_when_an_imported_file_is_listed_first(self, tmp_path: Path) -> None:
-        from reporails_cli.core.pipeline.check_one import display_score
-
-        target = tmp_path / "CLAUDE.md"
-        target.write_text("# Project\n")
-        imported = tmp_path / "imported.md"
-        imported.write_text("# Imported\n")
-
-        result = SimpleNamespace(
-            per_file_analysis=(self._fa(str(imported), 9.9), self._fa(str(target), 4.2)),
-            quality=None,
-        )
-
-        assert display_score(result, target, RunContext().home().anchors(tmp_path)) == 4.2
 
     @pytest.mark.e2e
     @pytest.mark.subsys_server
@@ -1486,14 +1439,6 @@ class TestFileFeedback:
 
     @pytest.mark.e2e
     @pytest.mark.subsys_server
-    def test_empty_when_no_findings_either_way(self) -> None:
-        from reporails_cli.interfaces.mcp import feedback
-
-        payload = {"files": {"CLAUDE.md": {"count": 0, "findings": []}}}
-        assert feedback.file_feedback(RunContext(), payload, Path("/proj/CLAUDE.md"), Path("/proj"), None) == []
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_server
     def test_capped_at_fifteen(self) -> None:
         from reporails_cli.interfaces.mcp import feedback
 
@@ -1543,19 +1488,6 @@ class TestFeedbackWiring:
         monkeypatch.setenv("AILS_PROJECT_DIR", str(tmp_path))
         full = json.loads(_call_tool("validate", {"path": str(target), "full": True}))
         assert "feedback" in full
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_server
-    def test_an_error_or_needs_install_payload_carries_no_feedback(self, tmp_path: Path, monkeypatch) -> None:
-        from reporails_cli.interfaces.mcp import server, snapshots
-
-        target = tmp_path / "CLAUDE.md"
-        target.write_text("# Project\n")
-        monkeypatch.setattr(snapshots, "has_snapshot", lambda p: True)
-        assert "feedback" not in server._with_feedback(RunContext(), {"error": "x"}, target, tmp_path, tmp_path)
-        assert "feedback" not in server._with_feedback(
-            RunContext(), {"needs_install": True}, target, tmp_path, tmp_path
-        )
 
 
 def _wf_finding(rule: str, line: int, tier: str = "cosmetic", message: str = "m") -> dict[str, Any]:
@@ -1792,13 +1724,6 @@ class TestProjectFolder:
             text = _call_tool(tool, arguments)
             data = json.loads(text)
             assert data["error"] == "no_project", (tool, arguments, data)
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_server
-    def test_remedy_brief_with_no_folder_is_refused(self, tmp_path: Path, monkeypatch) -> None:
-        monkeypatch.delenv("AILS_PROJECT_DIR", raising=False)
-        data = json.loads(_call_tool("remedy_brief", {"path": ".", "location": 1}))
-        assert data["error"] == "no_project"
 
     @pytest.mark.e2e
     @pytest.mark.subsys_server

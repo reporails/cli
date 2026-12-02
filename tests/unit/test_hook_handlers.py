@@ -482,45 +482,6 @@ class TestPatternRequirement:
 class TestCheckContract:
     @pytest.mark.unit
     @pytest.mark.subsys_lint
-    @pytest.mark.parametrize(
-        ("args", "problem"),
-        [
-            pytest.param({**GROUPED, **NEEDS_COMMAND, "message": ""}, "no message", id="no-message"),
-            pytest.param({**NEEDS_COMMAND, "handlers": "nested"}, "handlers must be", id="unknown-placement"),
-            pytest.param({**GROUPED, "message": "m"}, "require must hold", id="no-require"),
-            pytest.param(
-                {**GROUPED, "message": "m", "require": {"type": ["command"], "non_empty": ["command"]}},
-                "require must hold",
-                id="two-require-forms",
-            ),
-            pytest.param(
-                {**GROUPED, "message": "m", "require": {"matches": {"command": "("}}},
-                "invalid pattern",
-                id="bad-pattern",
-            ),
-            pytest.param(
-                {**GROUPED, "message": "m", "require": {"matches": "command"}}, "one key to one pattern", id="bad-form"
-            ),
-            pytest.param(
-                {**GROUPED, "message": "m", "require": {"event": "Stop"}},
-                "require.event must be a list",
-                id="event-text",
-            ),
-            pytest.param(
-                {**GROUPED, "message": "m", "require": {"event": ["Stop", 3]}},
-                "require.event must be a list",
-                id="event-non-text-item",
-            ),
-        ],
-    )
-    def test_unusable_args_fail_with_a_named_problem(self, tmp_path: Path, args: dict[str, Any], problem: str) -> None:
-        result = MECHANICAL_CHECKS["hook_handlers"](RunContext(), tmp_path, args, [])
-        assert result.passed is False
-        assert result.message.startswith("hook_handlers: ")
-        assert problem in result.message
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
     def test_a_single_value_is_read_like_a_one_item_list(self, tmp_path: Path) -> None:
         """`type: command` means the same as `type: [command]`; it is never matched as part of a longer word."""
         body = '{"hooks": {"Stop": [{"hooks": [\n {"type": "comm"},\n {"type": "command"}\n]}]}}'

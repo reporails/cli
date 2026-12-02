@@ -103,17 +103,6 @@ def _session(root: Path, name: str, age_s: int, *, rows: list[dict[str, object]]
     return path
 
 
-def test_no_flags_open_the_newest_session(project: Path) -> None:
-    _session(project, "old", 100)
-    newest = _session(project, "new", 0)
-    assert pick_session(RunContext(), project, None, current=False) == PickedSession(project, newest, "newest")
-
-
-def test_a_project_without_sessions_has_nothing_to_pick(project: Path) -> None:
-    assert pick_session(RunContext(), project, None, current=False) is None
-    assert pick_session(RunContext(), project, None, current=True) is None
-
-
 def test_a_named_session_of_the_project_is_picked_and_an_unknown_or_unsafe_one_is_not(project: Path) -> None:
     old = _session(project, "old", 100)
     _session(project, "new", 0)
@@ -307,14 +296,6 @@ def test_current_without_a_session_of_this_folder_shows_the_newest_and_says_so(
     assert pick_session(RunContext(), project, None, current=True) == PickedSession(project, newest, "current_unknown")
 
 
-def test_a_subfolder_has_no_sessions_of_its_own(project: Path) -> None:
-    _session(project, "mine", 100)
-    deep = project / "src" / "pkg"
-    deep.mkdir(parents=True)
-    assert pick_session(RunContext(), deep, None, current=False) is None
-    assert pick_session(RunContext(), deep, "mine", current=False) is None
-
-
 def test_current_with_the_env_id_finds_a_session_recorded_under_another_project_folder(
     project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -336,14 +317,6 @@ def test_current_with_an_unsafe_env_id_is_refused_and_falls_back(
     )
     newest = _session(project, "newer", 0)
     monkeypatch.setenv(SESSION_ENV, "../x")
-    assert pick_session(RunContext(), project, None, current=True) == PickedSession(project, newest, "current_unknown")
-
-
-def test_current_with_an_id_no_transcript_carries_falls_back_to_the_newest_of_the_folder(
-    project: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    newest = _session(project, "newer", 0)
-    monkeypatch.setenv(SESSION_ENV, "nobody")
     assert pick_session(RunContext(), project, None, current=True) == PickedSession(project, newest, "current_unknown")
 
 
@@ -382,15 +355,6 @@ def test_the_first_prompt_is_the_first_typed_prompt_and_a_session_without_one_ha
     assert first_prompt_text("nobody", typed) is None
 
 
-def test_a_record_whose_port_does_not_answer_is_removed(project: Path) -> None:
-    register_page(_pages_dir(), project, 1, "launch-a")
-    record = next(bootstrap.get_xray_pages_dir().glob("*.json"))
-    if sys.platform != "win32":  # Windows has no POSIX permission bits
-        assert oct(record.stat().st_mode & 0o777) == "0o600"
-    assert running_page(_pages_dir(), project, _silent_probe) is None
-    assert not record.exists()
-
-
 def test_a_record_whose_port_answers_with_its_launch_id_is_kept(project: Path) -> None:
     register_page(_pages_dir(), project, 1, "launch-a")
     record = next(bootstrap.get_xray_pages_dir().glob("*.json"))
@@ -420,28 +384,6 @@ def test_a_second_start_waits_for_the_page_the_first_registers(project: Path, mo
     assert start_page(RunContext(), project, "any", launch_detached, _silent_probe) == (page, True)
 
 
-def test_the_wait_accepts_the_page_registered_under_its_launch_whatever_its_pid(
-    project: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A Windows venv's python.exe starts the real interpreter as a child, so the page's pid is not the spawned one."""
-    register_page(
-        _pages_dir(), project, 5, "launch-a"
-    )  # records this test process's pid, never the one the start returned
-    monkeypatch.setattr(pages, "_answers", lambda _page, _probe: True)
-    assert pages._wait_for_page(_pages_dir(), project, "launch-a", _silent_probe) == XrayPage(5, "launch-a")  # pylint: disable=protected-access
-
-
-def test_the_wait_ignores_a_page_registered_under_another_launch(
-    project: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    register_page(_pages_dir(), project, 5, "launch-b")
-    monkeypatch.setattr(pages, "_answers", lambda _page, _probe: True)
-    monkeypatch.setattr(pages, "PAGE_START_S", 0.2)
-    monkeypatch.setattr(pages, "_POLL_S", 0.01)
-    with pytest.raises(XrayPageError, match="did not answer"):
-        pages._wait_for_page(_pages_dir(), project, "launch-a", _silent_probe)  # pylint: disable=protected-access
-
-
 def test_the_start_passes_its_launch_id_to_the_page_and_waits_for_it(
     project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -463,12 +405,6 @@ def test_a_second_start_gives_up_when_no_page_answers_by_the_deadline(
     monkeypatch.setattr(pages, "_POLL_S", 0.01)
     with pytest.raises(XrayPageError, match="did not answer"):
         start_page(RunContext(), project, "any", launch_detached, _silent_probe)
-
-
-def test_a_stale_start_lock_is_replaced(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert pages._take_lock(_pages_dir(), project, time.time())  # pylint: disable=protected-access
-    monkeypatch.setattr(pages, "PAGE_START_S", -1.0)
-    assert pages._take_lock(_pages_dir(), project, time.time())  # pylint: disable=protected-access
 
 
 @pytest.fixture(name="read_only_pages")

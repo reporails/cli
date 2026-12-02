@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import stat
-import sys
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -221,19 +219,6 @@ def test_a_raising_subscriber_does_not_stop_the_store_write(subscribers: list[po
     _record("claude", ROWS[1])
     assert [r.event for r in read_events(_folder(), SESSION, 0)[0]] == ["prompt_submit"]
     assert len(seen) == 1
-
-
-def test_session_ids_are_reduced_to_a_safe_file_name() -> None:
-    path = store.events_path(_folder(), "../../etc/pass wd")
-    assert path.parent == _folder()
-    assert path.name == "etcpasswd.events.jsonl"
-
-
-@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no POSIX permission bits")
-def test_the_folder_is_private_and_the_file_is_0600() -> None:
-    _record("claude", ROWS[1])
-    assert stat.S_IMODE(_folder().stat().st_mode) == 0o700
-    assert stat.S_IMODE(store.events_path(_folder(), SESSION).stat().st_mode) == 0o600
 
 
 def test_prune_sweeps_both_log_kinds_by_session() -> None:

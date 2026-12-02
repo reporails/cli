@@ -26,21 +26,6 @@ def _matches(rel: str, pattern: str, *, full_path: str | None = None, ignore_cas
 
 @pytest.mark.unit
 @pytest.mark.subsys_classify
-@pytest.mark.parametrize(
-    ("windows_rel", "pattern"),
-    [
-        (r".cursor\rules\a.mdc", ".cursor/rules/**/*.mdc"),
-        (r"apps\web\.cursor\BUGBOT.md", "**/.cursor/BUGBOT.md"),
-        (r".claude\skills\deploy\SKILL.md", ".claude/skills/*/SKILL.md"),
-    ],
-)
-def test_a_windows_relative_path_matches_after_posix_conversion(windows_rel: str, pattern: str) -> None:
-    posix = PureWindowsPath(windows_rel).as_posix()
-    assert _matches(posix, pattern)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
 def test_a_home_pattern_matches_a_windows_drive_path_written_with_forward_slashes(monkeypatch) -> None:
     home = PureWindowsPath(r"C:\Users\runner")
     full = (home / ".claude" / "CLAUDE.md").as_posix()

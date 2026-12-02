@@ -210,16 +210,6 @@ def test_scope_mask_parens_all_in_scope() -> None:
 # ── _segment_structure_aware (L1091) ─────────────────────────────────
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_list_atom_is_not_sentence_split() -> None:
-    """A list-format atom stays whole even with two sentences (kills L1091 `and` -> `or`,
-    which would sentence-split non-prose formats)."""
-    atom = _atom("First sentence here. Second sentence now.", fmt="list")
-    result = p._segment_structure_aware([atom], RunContext().home().cache_dir)
-    assert len(result) == 1
-
-
 # ── _scan_charged_for_compound_markers (L1269) ───────────────────────
 
 

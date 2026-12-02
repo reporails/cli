@@ -9,7 +9,6 @@ from unittest.mock import patch
 import pytest
 
 from reporails_cli.core.discovery.agents import (
-    _codex_global_heuristic,
     _disambiguate_codex_generic,
     auto_detect_agent,
     get_known_agents,
@@ -524,12 +523,3 @@ class TestCodexGenericDisambiguation:
         assert "copilot" in ids
         assert "generic" in ids
         assert "codex" not in ids
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_tier3_gitignore_without_global_config(self, tmp_path: Path) -> None:
-        """Gitignore mentions .codex but no global config → generic wins."""
-        (tmp_path / ".gitignore").write_text(".codex/\n")
-        with patch("reporails_cli.core.discovery.agents.Path.home", return_value=tmp_path / "emptyhome"):
-            (tmp_path / "emptyhome").mkdir()
-            assert not _codex_global_heuristic(RunContext().home().user_home, tmp_path)

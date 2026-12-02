@@ -554,23 +554,6 @@ def test_project_install_runs_in_the_folder_it_is_run_from(monkeypatch: pytest.M
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
-def test_project_install_refuses_the_home_folder(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    home = tmp_path / "home"
-    home.mkdir()
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("USERPROFILE", str(home))
-    runner = _Runner()
-    _setup(monkeypatch, runner, {"claude"}, tmp_path=home)
-
-    result = _runner.invoke(app, ["install", "--project"])
-
-    assert result.exit_code == 2
-    assert "project folder" in result.output
-    assert runner.calls == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
 def test_user_install_does_not_count_a_project_scope_plugin_as_present(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

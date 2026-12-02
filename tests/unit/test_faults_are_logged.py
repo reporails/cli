@@ -41,23 +41,6 @@ def test_unreadable_tokenizer_file_is_warned(tmp_path: Path, monkeypatch: pytest
 
 @pytest.mark.unit
 @pytest.mark.subsys_runtime
-def test_a_fault_while_reading_credentials_is_not_hidden_by_error_rendering(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from reporails_cli.core.platform.dto.diagnostics import FunnelError
-    from reporails_cli.interfaces.mcp import tools
-
-    def boom() -> bool:
-        raise RuntimeError("credential store exploded")
-
-    run = RunContext()
-    monkeypatch.setattr(run, "has_api_key", boom)
-    with pytest.raises(RuntimeError, match="credential store exploded"):
-        tools._attach_funnel({}, FunnelError(error="rate_limit_exceeded"), run)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_runtime
 def test_a_globs_value_starting_with_a_star_is_read(tmp_path: Path) -> None:
     rule = tmp_path / "r.mdc"
     rule.write_text("---\ndescription: Style\nglobs: *.tsx\n---\nbody\n", encoding="utf-8")

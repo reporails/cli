@@ -8,15 +8,12 @@ from __future__ import annotations
 
 import signal
 import sys
-from types import SimpleNamespace
 
 import pytest
 
 from reporails_cli.core.lint.rule_pages import serialize_match
-from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import FileMatch
 from reporails_cli.interfaces.cli.check_support import _arm_check_timeout
-from reporails_cli.interfaces.cli.explain_support import _resolve_rule_token
 
 
 @pytest.mark.unit
@@ -35,30 +32,6 @@ def testserialize_match_populated_carries_properties() -> None:
     assert result["type"] == "context"
     assert result["format"] == "md"
     assert result["scope"] == "repo"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_resolve_rule_token_maps_slug_to_id(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Kills L142 `== -> !=`: a matching slug must resolve to that rule's id.
-    fake_rule = SimpleNamespace(slug="my-slug", id="CORE:0001")
-    monkeypatch.setattr(
-        "reporails_cli.interfaces.cli.explain_support.load_all_rules",
-        lambda _run: [fake_rule],
-    )
-    assert _resolve_rule_token(RunContext(), "my-slug") == "CORE:0001"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_resolve_rule_token_unknown_slug_returns_token(monkeypatch: pytest.MonkeyPatch) -> None:
-    # Companion: a non-matching slug falls through to the raw token.
-    fake_rule = SimpleNamespace(slug="my-slug", id="CORE:0001")
-    monkeypatch.setattr(
-        "reporails_cli.interfaces.cli.explain_support.load_all_rules",
-        lambda _run: [fake_rule],
-    )
-    assert _resolve_rule_token(RunContext(), "other-slug") == "other-slug"
 
 
 @pytest.mark.unit

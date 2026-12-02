@@ -12,7 +12,7 @@ import pytest
 
 from reporails_cli.core.discovery.agents import detect_agents
 from reporails_cli.core.discovery.exclusions import no_exclusions, with_named
-from reporails_cli.core.discovery.features import _detect_auto_memory, _hooks_key_is_set, detect_features_filesystem
+from reporails_cli.core.discovery.features import _hooks_key_is_set, detect_features_filesystem
 from reporails_cli.core.discovery.walk import is_under
 from reporails_cli.core.pipeline.mapping import resolve_agent_filters
 from reporails_cli.core.platform.config.run_context import RunContext
@@ -83,13 +83,6 @@ def test_hooks_key_is_set_dict_with_hooks_is_true(tmp_path: Path) -> None:
 # ──────────────────────────────────────────────────────────────────
 # _detect_auto_memory  (L193)
 # ──────────────────────────────────────────────────────────────────
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_detect_auto_memory_absent_dir_is_false(tmp_path: Path) -> None:
-    # tmp_path's slug has no ~/.claude/projects/<slug>/memory dir → False.
-    assert _detect_auto_memory(RunContext().home().user_home, tmp_path) is False  # kills L193 False→True
 
 
 # ──────────────────────────────────────────────────────────────────

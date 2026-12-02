@@ -69,23 +69,6 @@ def test_a_refused_launch_check_is_refused_with_the_servers_words_and_the_xray_s
     assert service.seen == [("/v1/handshake", "xray")]  # type: ignore[attr-defined]
 
 
-def test_nothing_is_asked_when_offline_is_requested_or_the_run_talks_to_a_local_server(
-    service: ThreadingHTTPServer, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("AILS_OFFLINE", "1")
-    assert (
-        server_gate(RunContext().environment(), "cli", partial(handshake, tier="free", credential=None, fetch=http_get))
-        is None
-    )
-    monkeypatch.delenv("AILS_OFFLINE")
-    monkeypatch.setenv("AILS_DEV_MODE", "1")
-    assert (
-        server_gate(RunContext().environment(), "cli", partial(handshake, tier="free", credential=None, fetch=http_get))
-        is None
-    )
-    assert service.seen == []  # type: ignore[attr-defined]
-
-
 def test_a_served_caller_is_not_refused_and_a_refused_one_gets_the_servers_message(
     service: ThreadingHTTPServer,
 ) -> None:

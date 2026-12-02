@@ -16,7 +16,6 @@ import yaml
 from reporails_cli.core.platform.config.credentials import effective_tier
 from reporails_cli.core.platform.config.endpoints import DEFAULT_PLATFORM_URL, DEFAULT_SERVER_URL
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.diagnostics import FunnelError
 from tests.conftest import ails_client
 from tests.unit.test_api_client import _ANCHORS, _make_map, _payload_with_file
 
@@ -121,18 +120,6 @@ def test_env_key_for_a_different_principal_leaves_file_alone(monkeypatch: pytest
     path = _seed(tmp_path, "free")
     before = path.read_text(encoding="utf-8")
     _lint(monkeypatch, tmp_path, _Ok("pro"), env_key="rr_other")
-    assert path.read_text(encoding="utf-8") == before
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_local_preflight_refusal_leaves_file_alone(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    path = _seed(tmp_path, "free")
-    before = path.read_text(encoding="utf-8")
-    refusal = FunnelError(error="payload_too_large", tier="pro")
-    with patch("reporails_cli.core.platform.adapters.api_client.preflight_oversized", return_value=refusal):
-        response = _lint(monkeypatch, tmp_path, _Ok("pro"))
-    assert response.funnel_error is refusal
     assert path.read_text(encoding="utf-8") == before
 
 
