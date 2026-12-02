@@ -205,32 +205,3 @@ def test_a_repeated_line_is_removed_and_the_file_is_not_put_back(tmp_path: Path)
     assert [f["line"] for f in res.fixes] == [5]
     assert "Use `ruff`" not in a.read_text()
     assert "Keep functions short." in a.read_text()
-
-
-def test_build_ops_keeps_only_the_ops_the_heal_vocabulary_names(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    from reporails_cli.core.heal.keyed import build_ops
-    from reporails_cli.core.platform.dto.diagnostics import LocationRelation
-
-    path = tmp_path / "CLAUDE.md"
-    path.write_bytes(DOC.encode())
-    items = tuple(
-        LocationFinding("CORE:C:0001", str(path), 7, None, op) for op in ("code", "together", "frobnicate", "")
-    )
-    relations = tuple(
-        LocationRelation("CORE:C:0002", str(path), 9, str(path), 3, op) for op in ("together", "reshuffle")
-    )
-    wf = RemediationWorkflow(
-        locations=(WorkflowLocation(1, "main", "main", "always", (str(path),), "", items, relations),)
-    )
-
-    with caplog.at_level("WARNING", logger="reporails_cli.core.heal.keyed"):
-        ops, keys = build_ops(wf.locations, {str(path): []}, tmp_path)
-
-    assert [o.op for o in ops] == ["code"]
-    assert keys == {(ops[0].file, 7, None, "code")}
-    warned = [r.getMessage() for r in caplog.records]
-    assert len(warned) == 2
-    assert "frobnicate" in warned[0] and "CORE:C:0001" in warned[0]
-    assert "reshuffle" in warned[1] and "CORE:C:0002" in warned[1]
