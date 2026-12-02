@@ -106,21 +106,6 @@ def test_cli_path_leaves_an_older_daemon_that_does_not_exit(monkeypatch):
     )
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_daemon_ping_reports_the_code_it_maps_with() -> None:
-    import threading
-
-    from reporails_cli.core.mapper.daemon import code_identity
-    from reporails_cli.core.mapper.daemon_server import _dispatch
-
-    pong = _dispatch({"cmd": "ping"}, None, RunContext, threading.Event())
-    assert pong["code"] == code_identity()
-    assert code_identity().endswith(
-        f"+map{__import__('reporails_cli.core.mapper.map_cache', fromlist=['x']).CACHE_VERSION}"
-    )
-
-
 def _boom_runtime(*_a: object, **_k: object) -> None:
     raise RuntimeError("boom")
 

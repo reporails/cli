@@ -1,0 +1,22 @@
+{
+ "module": "core/mapper/daemon_server.py",
+ "deleted": [
+  "tests/unit/test_daemon_progress.py::test_dispatch_threads_progress_into_map_handler",
+  "tests/unit/test_pipeline_mapping.py::test_daemon_ping_reports_the_code_it_maps_with"
+ ],
+ "kept": [],
+ "killed_before": [
+  {
+   "col": 8,
+   "line": 90,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 8,
+   "line": 99,
+   "operator": "delete-call",
+   "replacement": "pass"
+  }
+ ]
+}

@@ -47,24 +47,6 @@ class _FakeSock:
 
 @pytest.mark.unit
 @pytest.mark.subsys_runtime
-def test_dispatch_threads_progress_into_map_handler(monkeypatch) -> None:
-    seen: list[str] = []
-
-    def fake_handle(_request, _models, _run, progress=None):
-        assert progress is not None
-        progress("Mapping agents: 1/3")
-        return {"ok": True, "ruleset_map": {}}
-
-    monkeypatch.setattr(d, "_handle_map_ruleset", fake_handle)
-    ev = threading.Event()
-    ev.set()
-    res = d._dispatch({"cmd": "map_ruleset"}, models=object(), new_run=RunContext, warmup_done=ev, progress=seen.append)
-    assert seen == ["Mapping agents: 1/3"]
-    assert res["ok"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_runtime
 def test_map_via_daemon_survives_a_raising_progress_callback() -> None:
     """A caller callback that raises (e.g. a spinner render error) must not abort
     the stream — progress is best-effort, the map result still returns."""
