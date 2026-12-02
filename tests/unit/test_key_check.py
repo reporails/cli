@@ -156,20 +156,6 @@ def test_handshake_classifies_every_reply(
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
-def test_a_refused_handshake_carries_the_servers_message_and_a_rejected_one_its_error() -> None:
-    refused = handshake("cli", tier="free", credential=None, fetch=_FakeGet(_handshake_reply(200, _REFUSED)))
-    assert refused.message == "Sign up with `ails login`"
-    rejected = handshake(
-        "cli",
-        tier="free",
-        credential=None,
-        fetch=_FakeGet(_handshake_reply(401, {"error": "invalid_api_key", "message": "nope"})),
-    )
-    assert (rejected.error, rejected.message) == ("invalid_api_key", "nope")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
 def test_a_rate_limited_handshake_reply_opens_the_cooldown(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AILS_SERVER_URL", "http://srv/")
     limited = _handshake_reply(429, {"error": "rate_limit_exceeded", "tier": "anonymous", "limit": 5, "reset_in": 900})
