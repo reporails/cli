@@ -1,0 +1,26 @@
+{
+ "module": "interfaces/mcp/project_folder.py",
+ "deleted": [
+  "tests/unit/test_mcp_project_folder.py::test_a_failing_roots_request_counts_as_no_root",
+  "tests/unit/test_mcp_project_folder.py::test_a_failing_roots_request_is_logged_at_debug",
+  "tests/unit/test_mcp_project_folder.py::test_a_file_path_is_read_against_the_agent_folder",
+  "tests/unit/test_mcp_project_folder.py::test_a_file_path_without_any_agent_folder_is_refused",
+  "tests/unit/test_mcp_project_folder.py::test_a_path_wins_over_roots_and_env",
+  "tests/unit/test_mcp_project_folder.py::test_a_relative_path_is_read_against_the_agent_folder",
+  "tests/unit/test_mcp_project_folder.py::test_a_relative_path_is_read_against_the_env_folder",
+  "tests/unit/test_mcp_project_folder.py::test_a_relative_path_with_no_folder_is_refused",
+  "tests/unit/test_mcp_project_folder.py::test_a_roots_request_that_never_answers_counts_as_no_root",
+  "tests/unit/test_mcp_project_folder.py::test_an_absolute_path_is_the_target",
+  "tests/unit/test_mcp_project_folder.py::test_an_env_value_that_is_not_an_absolute_folder_is_no_folder[   ]",
+  "tests/unit/test_mcp_project_folder.py::test_an_env_value_that_is_not_an_absolute_folder_is_no_folder[${workspaceFolder}]",
+  "tests/unit/test_mcp_project_folder.py::test_an_env_value_that_is_not_an_absolute_folder_is_no_folder[relative/dir]",
+  "tests/unit/test_mcp_project_folder.py::test_no_path_and_no_roots_takes_the_env_value",
+  "tests/unit/test_mcp_project_folder.py::test_no_path_takes_the_first_root",
+  "tests/unit/test_mcp_project_folder.py::test_nothing_set_answers_no_project_without_reading_the_working_folder",
+  "tests/unit/test_mcp_project_folder.py::test_root_with_escaped_characters_is_decoded",
+  "tests/unit/test_mcp_project_folder.py::test_roots_are_converted_with_the_platform_url_converter",
+  "tests/unit/test_mcp_project_folder.py::test_the_root_holding_an_absolute_path_is_the_project_folder"
+ ],
+ "kept": [],
+ "killed_before": []
+}
