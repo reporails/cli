@@ -18,3 +18,4 @@
 - The test run no longer stops a local service it did not start, and does not retry a local service start that already failed.
 - A test run that is cut short no longer leaves background processes holding memory for half an hour; they stop on their own after a minute idle.
 - New maintainer tooling labels each test by whether it catches deliberately planted bugs, and trims unit tests that catch nothing the rest of the suite does not already catch; a bug that only a timeout catches keeps the tests that ran on it, and a test run it gives up on is stopped with everything it started. It judges each test by the code the test itself runs, never removes a test that was not run against a planted bug, and re-checks every module a removed test caught a bug in.
+- The planted-bug report is written and re-read by the tool that measures it, refuses to measure without the bundled model, and never counts a crashed test run as a caught bug.

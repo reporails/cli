@@ -81,7 +81,7 @@ _BASELINE_TIMEOUT_S = 1800
 _TEST_TIMEOUT_S = 60
 _STOP_GRACE_S = 5
 _KILLED = ("caught", "hang")
-_PYTEST_INVOCATION_BROKEN = (3, 4, 5)
+_MODEL_FILE = Path("src/reporails_cli/bundled/models/fingerprint.json")
 _FAIL_LINE = re.compile(r"^(?:FAILED|ERROR) (.+)$", re.MULTILINE)
 _BEHAVE_FAIL_HEADER = re.compile(r"^(?:Failing|Errored) scenarios:$", re.MULTILINE)
 _BEHAVE_FAIL_LINE = re.compile(r"^\s+(\S+\.feature:\d+)\s")
@@ -341,7 +341,7 @@ def run_pytest(ids: list[str], timeout: int, test_timeout: int) -> dict[str, Any
     if proc.returncode == 0:
         return _result("survived", [], started)
     failed = parse_failed_ids(proc.stdout, set(ids))
-    if proc.returncode in _PYTEST_INVOCATION_BROKEN or not failed:
+    if proc.returncode in probe._PYTEST_INVOCATION_BROKEN or not failed:
         return _result("error", [], started)
     return _result("caught", failed, started)
 
@@ -445,15 +445,22 @@ def _prune_cover(cover: dict[str, dict[str, list[str]]], settings: Settings, rel
 
 
 def code_fingerprint() -> str:
-    """The state of the code under test: the git tree ids of `src/` and `tests/` at HEAD plus a hash of the
-    uncommitted diff over them (a change under `scripts/` leaves it as is)."""
+    """The state of the code under test: the git ids of `src/`, `tests/`, `framework/`, `pyproject.toml` and
+    `uv.lock` at HEAD, a hash of the uncommitted diff over them, and a hash of the untracked files under
+    them (a change under `scripts/` leaves it as is)."""
 
-    def git(*args: str) -> str:
-        return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout
+    def git(*args: str, check: bool = True) -> str:
+        return subprocess.run(["git", *args], capture_output=True, text=True, check=check).stdout
 
-    trees = git("rev-parse", "HEAD:src", "HEAD:tests").split()
-    diff = hashlib.sha256(git("diff", "HEAD", "--", "src", "tests").encode()).hexdigest()
-    return "+".join([*trees, diff])
+    watched = ("src", "tests", "framework", "pyproject.toml", "uv.lock")
+    ids = [git("rev-parse", "--verify", "-q", f"HEAD:{w}", check=False).strip() for w in watched]
+    diff = hashlib.sha256(git("diff", "HEAD", "--", *watched).encode()).hexdigest()
+    untracked = hashlib.sha256()
+    for name in sorted(git("ls-files", "-o", "--exclude-standard", "--", *watched).splitlines()):
+        untracked.update(name.encode() + b"\0")
+        with contextlib.suppress(OSError):
+            untracked.update(Path(name).read_bytes())
+    return "+".join([*ids, diff, untracked.hexdigest()])
 
 
 def _read_verdicts(settings: Settings) -> dict[str, dict[str, str]]:
@@ -888,8 +895,9 @@ def render_summary(report: dict[str, Any]) -> str:
         if mod["status"] != "probed":
             out.append(f"| {rel} | skipped | " + " | ".join("-" for _ in tiers) + " | - |")
             continue
-        rates = " | ".join(_rate(mod["kill_rate"][t]) for t in tiers)
-        out.append(f"| {rel} | {mod['sampled']} | {rates} | {_rate(mod['kill_rate']['any'])} |")
+        star = "" if mod["model"] else "*"
+        rates = " | ".join(_rate(mod["kill_rate"][t]) + star if t in mod["kill_rate"] else "-" for t in tiers)
+        out.append(f"| {rel} | {mod['sampled']} | {rates} | {_rate(mod['kill_rate']['any'])}{star} |")
     skipped = {rel: m["reason"] for rel, m in modules.items() if m["status"] != "probed"}
     if skipped:
         out += ["", "## Skipped modules", ""] + [f"- {rel}: {reason}" for rel, reason in sorted(skipped.items())]
@@ -898,6 +906,11 @@ def render_summary(report: dict[str, Any]) -> str:
         out += ["", "## Baseline-red tests (red on the unmutated source, dropped from the probe)", ""]
         for rel, per_tier in sorted(red.items()):
             out += [f"- {rel}: " + "; ".join(f"{t} {', '.join(ids)}" for t, ids in sorted(per_tier.items()))]
+    if any(m["status"] == "probed" and not m["model"] for m in modules.values()):
+        out += [
+            "",
+            "`*` marks a rate measured without the bundled model: model-needing tests skip, so it is a lower bound.",
+        ]
     out += ["", "## Survivors", ""]
     for rel, mod in sorted(modules.items()):
         out += _survivor_lines(rel, "all tiers", mod.get("survivors", []))
@@ -950,6 +963,100 @@ def _replay_keys(path: Path | None, modules: list[str]) -> tuple[dict[str, list[
     return keys, None
 
 
+_NO_MODEL = (
+    f"the bundled models are absent ({_MODEL_FILE} not found): model-needing tests would skip and record "
+    "false survivals; link the models into this worktree, or pass --allow-no-model"
+)
+_MODULE_KEYS = ("sites", "sampled", "kill_rate", "model")
+_TEST_KEYS = ("tier", "label", "kills", "reached")
+
+
+def schema_error(report: Any, name: str) -> str | None:
+    """A refusal naming the first key `report` lacks of the schema `run` and `report` write, else None."""
+    if not isinstance(report, dict):
+        return f"{name}: not a proof report (top level is not an object)"
+    for key in ("modules", "tests"):
+        if not isinstance(report.get(key), dict):
+            return f"{name}: not a proof report (missing key '{key}')"
+    for rel, mod in report["modules"].items():
+        if not isinstance(mod, dict) or "status" not in mod:
+            return f"{name}: module {rel} lacks key 'status'"
+        for key in _MODULE_KEYS if mod["status"] == "probed" else ():
+            if key not in mod:
+                return f"{name}: module {rel} lacks key '{key}'"
+    for test_id, entry in report["tests"].items():
+        for key in _TEST_KEYS:
+            if not isinstance(entry, dict) or key not in entry:
+                return f"{name}: test {test_id} lacks key '{key}'"
+    return None
+
+
+def load_report(path: Path) -> tuple[dict[str, Any] | None, str | None]:
+    """The report at `path`, or a refusal (missing file, not JSON, unknown schema)."""
+    if not path.is_file():
+        return None, f"missing report file: {path}"
+    try:
+        report = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        return None, f"{path}: not JSON ({exc})"
+    error = schema_error(report, str(path))
+    return (None, error) if error else (report, None)
+
+
+def merge_reports(reports: list[dict[str, Any]]) -> tuple[dict[str, Any] | None, str | None]:
+    """One report from several runs' outputs: the modules of each (a module probed by two is refused), and per
+    test the reach, kills, flaky pairs and caps summed across them, its label read again from the totals."""
+    modules: dict[str, Any] = {}
+    tests: dict[str, Any] = {}
+    for report in reports:
+        for rel, mod in report["modules"].items():
+            held = modules.get(rel)
+            if held is not None and held["status"] == "probed" and mod["status"] == "probed":
+                return None, f"module {rel} is probed by more than one input"
+            if held is None or held["status"] != "probed":
+                modules[rel] = mod
+        for test_id, entry in report["tests"].items():
+            merged = _test_entry(tests, test_id, entry["tier"])
+            merged["reached"] += entry["reached"]
+            merged["capped_out"] += entry.get("capped_out", 0)
+            for key in ("kills", "flaky", "baseline_red"):
+                merged[key] += [item for item in entry.get(key, []) if item not in merged[key]]
+    tiers = sorted({t for r in reports for t in r.get("tiers", TIERS)}, key=TIERS.index)
+    most = max((r.get("max_mutants", 0) for r in reports), default=0)
+    stamp = time.strftime("%Y-%m-%d %H:%M:%S")
+    return {"generated": stamp, "tiers": tiers, "max_mutants": most, "modules": modules, "tests": tests}, None
+
+
+def cmd_report(args: argparse.Namespace) -> int:
+    reports = []
+    for path in args.inputs:
+        report, error = load_report(path)
+        if report is None:
+            return _refuse(error or "unreadable report")
+        reports.append(report)
+    merged, error = merge_reports(reports)
+    if merged is None:
+        return _refuse(error or "cannot merge")
+    write_report(args.out, merged, {})
+    return 0
+
+
+def _map_error(needs: dict[str, bool], maps: dict[str, Path | None]) -> str | None:
+    """A refusal naming the first map file a needed kind lacks, else None."""
+    for kind, needed in needs.items():
+        path = maps[kind]
+        if needed and (path is None or not path.is_file()):
+            return f"missing {kind} map file: {path} (build it first)"
+    return None
+
+
+def _starting_report(args: argparse.Namespace) -> tuple[dict[str, Any] | None, str | None]:
+    """The report a run builds on: the one at `--out` under `--resume`, else an empty one."""
+    if args.resume and args.out.is_file():
+        return load_report(args.out)
+    return {"modules": {}, "tests": {}}, None
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     error = main_tree_error(Path.cwd())
     if error is not None:
@@ -960,23 +1067,26 @@ def cmd_run(args: argparse.Namespace) -> int:
         return _refuse(f"unknown tier {', '.join(unknown) or '(none)'}; allowed: {', '.join(TIERS)}")
     needs = {"pytest": any(t in _PYTEST_TIERS for t in tiers), "behave": "behave" in tiers}
     maps = {"pytest": args.test_map, "behave": args.scenario_map}
-    for kind, needed in needs.items():
-        if needed and (maps[kind] is None or not maps[kind].is_file()):
-            return _refuse(f"missing {kind} map file: {maps[kind]} (build it first)")
+    error = _map_error(needs, maps)
+    if error is not None:
+        return _refuse(error)
     if needs["behave"] and not (Path(sys.executable).parent / "behave").is_file():
         return _refuse("behave is not installed in this environment")
     modules, error = resolve_modules(args.modules, args.guarantees)
     if error is not None:
         return _refuse(error)
+    has_model = _MODEL_FILE.is_file()
+    if not has_model and not args.allow_no_model:
+        return _refuse(_NO_MODEL)
 
     mutants_from, error = _replay_keys(args.mutants_from, modules)
     if error is not None:
         return _refuse(error)
     exclude = read_id_list(args.exclude_tests) if args.exclude_tests is not None else frozenset()
 
-    report: dict[str, Any] = {"modules": {}, "tests": {}}
-    if args.resume and args.out.is_file():
-        report = json.loads(args.out.read_text(encoding="utf-8"))
+    report, error = _starting_report(args)
+    if report is None:
+        return _refuse(error or "unreadable report")
     pending = [m for m in modules if report["modules"].get(m, {"status": "skipped"}).get("status") == "skipped"]
     keys = [f"{SRC_PREFIX}/{m}" for m in pending]
     covers = {kind: read_cover(path, keys) for kind, path in maps.items() if needs[kind] and path is not None}
@@ -1011,7 +1121,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     for index, rel in enumerate(pending, 1):
         log(f"module {index}/{len(pending)} {rel}")
         cover = {kind: covers[kind][f"{SRC_PREFIX}/{rel}"] for kind in covers}
-        report["modules"][rel] = probe_module(rel, cover, settings, report["tests"])
+        report["modules"][rel] = {**probe_module(rel, cover, settings, report["tests"]), "model": has_model}
         write_report(args.out, report, universe)
     write_report(args.out, report, universe)
     log(f"wrote {args.out} and {args.out.with_name('summary.md')}")
@@ -1019,9 +1129,10 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 
 def cmd_render(args: argparse.Namespace) -> int:
-    if not args.input.is_file():
-        return _refuse(f"missing report file: {args.input}")
-    args.out.write_text(render_summary(json.loads(args.input.read_text(encoding="utf-8"))), encoding="utf-8")
+    report, error = load_report(args.input)
+    if report is None:
+        return _refuse(error or "unreadable report")
+    args.out.write_text(render_summary(report), encoding="utf-8")
     return 0
 
 
@@ -1079,8 +1190,16 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="newline list of pytest node ids / behave scenario ids dropped from every covering set and baseline",
     )
+    run.add_argument(
+        "--allow-no-model", action="store_true", help="run although the bundled models are absent (lower-bound rates)"
+    )
     run.add_argument("--behave-tags", help="behave --tags value for the behave tier, e.g. -api")
     run.set_defaults(func=cmd_run)
+    merge = sub.add_parser("report", help="merge run outputs (lanes) into one report.json and the summary.md beside it")
+    merge.add_argument("--in", dest="inputs", type=Path, nargs="+", required=True)
+    merge.add_argument("--out", type=Path, required=True)
+    merge.set_defaults(func=cmd_report)
+
     render = sub.add_parser("render", help="render summary.md from a report")
     render.add_argument("--in", dest="input", type=Path, required=True)
     render.add_argument("--out", type=Path, required=True)

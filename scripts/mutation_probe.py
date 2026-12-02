@@ -258,12 +258,14 @@ def _sample(sites: list[Site], cap: int) -> list[Site]:
     return [sites[int(i * stride)] for i in range(cap)]
 
 
-# pytest's own exit codes for "the invocation itself is broken" — never a mutant verdict.
-# 4 = usage error (e.g. a target path that does not exist); 5 = no tests were collected.
+# pytest's own exit codes for "the run itself is broken" — never a mutant verdict. The one owner of
+# the set; `proof_report.py` reads it from here.
+# 3 = internal error; 4 = usage error (e.g. a target path that does not exist); 5 = no tests collected.
 # See https://docs.pytest.org/en/stable/reference/exit-codes.html
+_PYTEST_INTERNAL_ERROR = 3
 _PYTEST_USAGE_ERROR = 4
 _PYTEST_NO_TESTS_COLLECTED = 5
-_PYTEST_INVOCATION_BROKEN = {_PYTEST_USAGE_ERROR, _PYTEST_NO_TESTS_COLLECTED}
+_PYTEST_INVOCATION_BROKEN = frozenset({_PYTEST_INTERNAL_ERROR, _PYTEST_USAGE_ERROR, _PYTEST_NO_TESTS_COLLECTED})
 
 
 def run_tests(target: str, timeout: int = _MUTANT_TIMEOUT_S) -> str:
@@ -273,7 +275,7 @@ def run_tests(target: str, timeout: int = _MUTANT_TIMEOUT_S) -> str:
     (suite FAILED — a test reddened), "hang" (the mutant made the suite exceed
     the per-mutant timeout, e.g. a flipped loop-terminator — the suite did not pass,
     so CI would time out red; counted with the caught mutants but reported apart), or
-    "error" (pytest exit 4/5 — the TARGET itself is broken, e.g. a typo'd or renamed
+    "error" (pytest exit 3/4/5 — the run itself is broken, e.g. a typo'd or renamed
     path, not the mutant; never counted as a kill, or a mistyped target would report a
     fabricated 100% kill-rate against tests that never ran).
 

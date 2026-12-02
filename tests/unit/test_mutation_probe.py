@@ -44,7 +44,7 @@ class TestRunTestsExitCodeClassification:
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
-    @pytest.mark.parametrize("returncode", [4, 5])
+    @pytest.mark.parametrize("returncode", [3, 4, 5])
     def test_usage_or_collection_error_is_never_reported_as_caught(self, returncode: int) -> None:
         # Kills the "any non-zero -> caught" bug: exit 4 (usage error, e.g. a
         # nonexistent target) and 5 (no tests collected) must NOT read as a kill.

@@ -140,13 +140,22 @@ def tiny(tmp_path_factory: pytest.TempPathFactory) -> Iterator[_Run]:
             "10",
             "--confirm-kills",
             "1",
+            "--allow-no-model",
         ]
         first = proof_report.main(["run", "--modules", _MODULES, "--log", "run.log", *common])
         assert first == 0
         report = json.loads((root / "report.json").read_text(encoding="utf-8"))
         again = proof_report.main(["run", "--modules", _MODULES, "--resume", "--log", "resume.log", *common])
         assert again == 0
-        capped_args = ["--modules", "many.py", "--test-map", "map.json", "--out", "capped/report.json"]
+        capped_args = [
+            "--allow-no-model",
+            "--modules",
+            "many.py",
+            "--test-map",
+            "map.json",
+            "--out",
+            "capped/report.json",
+        ]
         (root / "capped").mkdir()
         assert proof_report.main(["run", *capped_args, "--tiers", "unit", "--max-covering", "2"]) == 0
         capped = json.loads((root / "capped/report.json").read_text(encoding="utf-8"))
@@ -518,7 +527,18 @@ def test_key_matching_no_site_refuses_before_any_mutation_and_is_named(
     (tmp_path / "map.json").write_text("{}", encoding="utf-8")
     stale = {"line": 99, "col": 4, "operator": "swap", "replacement": ">>>"}
     (tmp_path / "keys.json").write_text(json.dumps({"calc.py": [stale]}), encoding="utf-8")
-    argv = ["run", "--modules", "calc.py", "--tiers", "unit", "--test-map", "map.json", "--out", "r.json"]
+    argv = [
+        "run",
+        "--modules",
+        "calc.py",
+        "--tiers",
+        "unit",
+        "--test-map",
+        "map.json",
+        "--out",
+        "r.json",
+        "--allow-no-model",
+    ]
     code = proof_report.main([*argv, "--mutants-from", "keys.json"])
     err = capsys.readouterr().err
     assert code != 0
@@ -665,7 +685,7 @@ def test_resume_reruns_a_skipped_module_and_keeps_a_probed_one(tmp_path: Path, m
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(proof_report, "SRC_PREFIX", f"src/{_PKG}")
     (tmp_path / "map.json").write_text("{}", encoding="utf-8")
-    kept = {"status": "probed", "marker": "kept"}
+    kept = {"status": "probed", "marker": "kept", "sites": 3, "sampled": 3, "kill_rate": {}, "model": False}
     (tmp_path / "r.json").write_text(
         json.dumps({"modules": {"calc.py": kept, "mixed.py": {"status": "skipped", "reason": "x"}}, "tests": {}}),
         encoding="utf-8",
@@ -674,11 +694,22 @@ def test_resume_reruns_a_skipped_module_and_keeps_a_probed_one(tmp_path: Path, m
 
     def fake_probe_module(rel: str, cover: Any, settings: Any, tests: Any) -> dict[str, Any]:
         probed.append(rel)
-        return {"status": "probed", "marker": "fresh"}
+        return {"status": "probed", "marker": "fresh", "sites": 1, "sampled": 1, "kill_rate": {}}
 
     monkeypatch.setattr(proof_report, "probe_module", fake_probe_module)
     monkeypatch.setattr(proof_report, "write_report", lambda *args: None)
-    argv = ["run", "--modules", "calc.py,mixed.py", "--tiers", "unit", "--test-map", "map.json", "--out", "r.json"]
+    argv = [
+        "run",
+        "--modules",
+        "calc.py,mixed.py",
+        "--tiers",
+        "unit",
+        "--test-map",
+        "map.json",
+        "--out",
+        "r.json",
+        "--allow-no-model",
+    ]
     assert proof_report.main([*argv, "--resume"]) == 0
     assert probed == ["mixed.py"]
 
@@ -777,3 +808,132 @@ def test_a_finished_command_returns_its_output_and_exit_code_unchanged() -> None
     done = proof_report.run_test_command(["sh", "-c", "printf 'a\\n b'; printf err >&2; exit 3"], 30, dict(os.environ))
     assert done is not None
     assert (done.returncode, done.stdout, done.stderr) == (3, "a\n b", "err")
+
+
+# --- the committed report: written by the tool, read back by the tool ---------------------------
+
+# the shape of a record in tests/proof/report.json before the tool wrote it: no `status`, no `reached`
+_FOREIGN = {
+    "modules": {
+        "core/classify/generic_type.py": {
+            "model": {"behave": False, "integration": True, "unit": True},
+            "sites": 30,
+            "tiers": {"unit": {"killed": 10, "planted": 10}},
+        }
+    },
+    "tests": {"tests/unit/test_a.py::test_a": {"kills": [], "label": "proven", "tier": "unit"}},
+}
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_a_report_the_tool_wrote_renders_and_merges_with_another_lane(tiny: _Run, tmp_path: Path) -> None:
+    lanes = [str(tiny.root / "report.json"), str(tiny.root / "capped/report.json")]
+    merged = tmp_path / "report.json"
+    assert proof_report.main(["report", "--in", *lanes, "--out", merged.as_posix()]) == 0
+    report = json.loads(merged.read_text(encoding="utf-8"))
+    assert {"calc.py", "many.py"} <= set(report["modules"])
+    assert report["tests"][_BOUNDARY]["label"] == "proven"
+    summary = tmp_path / "again.md"
+    assert proof_report.main(["render", "--in", merged.as_posix(), "--out", summary.as_posix()]) == 0
+    assert summary.read_text(encoding="utf-8") == (tmp_path / "summary.md").read_text(encoding="utf-8")
+    assert "| calc.py |" in summary.read_text(encoding="utf-8")
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_a_report_without_the_model_marks_its_rates_as_a_lower_bound(tiny: _Run) -> None:
+    probed = [m for m in tiny.report["modules"].values() if m["status"] == "probed"]
+    assert probed
+    assert all(m["model"] is False for m in probed)
+    summary = proof_report.render_summary(tiny.report)
+    assert "`*` marks a rate measured without the bundled model" in summary
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_the_same_module_probed_by_two_inputs_is_refused(
+    tiny: _Run, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    lane = str(tiny.root / "report.json")
+    assert proof_report.main(["report", "--in", lane, lane, "--out", str(tmp_path / "r.json")]) != 0
+    assert "more than one input" in capsys.readouterr().err
+    assert not (tmp_path / "r.json").exists()
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_render_and_resume_refuse_a_report_of_an_unknown_schema_naming_the_key(
+    tiny: _Run, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    foreign = tmp_path / "foreign.json"
+    foreign.write_text(json.dumps(_FOREIGN), encoding="utf-8")
+    assert proof_report.main(["render", "--in", str(foreign), "--out", str(tmp_path / "x.md")]) != 0
+    assert "'status'" in capsys.readouterr().err
+    assert not (tmp_path / "x.md").exists()
+    monkeypatch.chdir(tiny.root)
+    monkeypatch.setattr(proof_report, "SRC_PREFIX", f"src/{_PKG}")
+    argv = ["run", "--modules", "calc.py", "--tiers", "unit", "--test-map", "map.json", "--allow-no-model"]
+    assert proof_report.main([*argv, "--out", str(foreign), "--resume"]) != 0
+    assert "'status'" in capsys.readouterr().err
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_run_refuses_to_start_without_the_bundled_models_unless_allowed(
+    tiny: _Run, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tiny.root)
+    monkeypatch.setattr(proof_report, "SRC_PREFIX", f"src/{_PKG}")
+    argv = ["run", "--modules", "calc.py", "--tiers", "unit", "--test-map", "map.json", "--out", "never.json"]
+    assert proof_report.main(argv) != 0
+    assert str(proof_report._MODEL_FILE) in capsys.readouterr().err
+    assert not (tiny.root / "never.json").exists()
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_pytest_internal_error_exit_is_a_broken_run_not_a_kill(monkeypatch: pytest.MonkeyPatch) -> None:
+    ran = subprocess.CompletedProcess([], 3, stdout="FAILED tests/unit/test_x.py::test_y - boom\n", stderr="")
+    monkeypatch.setattr(proof_report, "run_test_command", lambda *a, **k: ran)
+    result = proof_report.run_pytest(["tests/unit/test_x.py::test_y"], timeout=5, test_timeout=0)
+    assert result["verdict"] == "error"
+    assert result["failed"] == []
+
+
+def _fingerprint_repo(root: Path) -> None:
+    for rel, text in {
+        "src/a.py": "A = 1\n",
+        "tests/test_a.py": "def test_a():\n    pass\n",
+        "framework/rules/r.yml": "id: r\n",
+        "pyproject.toml": "[project]\nname = 'x'\n",
+        "uv.lock": "v = 1\n",
+    }.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text, encoding="utf-8")
+    _git(root, "init", "-q")
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "c")
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+@pytest.mark.parametrize(
+    ("rel", "text"),
+    [
+        ("framework/rules/r.yml", "id: changed\n"),
+        ("pyproject.toml", "[project]\nname = 'y'\n"),
+        ("uv.lock", "v = 2\n"),
+        ("tests/test_new_untracked.py", "def test_b():\n    pass\n"),
+        ("src/new_untracked.py", "B = 2\n"),
+    ],
+)
+def test_the_fingerprint_changes_with_every_input_a_cached_verdict_depends_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rel: str, text: str
+) -> None:
+    _fingerprint_repo(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    before = proof_report.code_fingerprint()
+    assert proof_report.code_fingerprint() == before
+    (tmp_path / rel).write_text(text, encoding="utf-8")
+    assert proof_report.code_fingerprint() != before
