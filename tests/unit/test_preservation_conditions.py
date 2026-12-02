@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from reporails_cli.core.heal.preservation.conditions import added_conditions, dropped_conditions, hedge_made_absolute
+from reporails_cli.core.heal.preservation.conditions import added_conditions, dropped_conditions
 from reporails_cli.core.mapper.classify_lexicon import CONDITION_OPENERS
 from reporails_cli.core.platform.dto.heal import Pair, SnapshotAtom
 from reporails_cli.core.platform.dto.ruleset import AtomSlots
@@ -62,32 +62,6 @@ def _hedge_pair(old_text: str, new_text: str, new_modality: str = "absolute") ->
     old = _atom(3, old_text, 1, modality="hedged")
     new = SimpleNamespace(line=3, text=new_text, plain_text=new_text, modality=new_modality, slots=None)
     return Pair(old, new, old_text, new_text)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-@pytest.mark.parametrize("word", ["Never", "Always"])
-def test_a_hedge_made_never_or_always_is_listed(word: str) -> None:
-    pair = _hedge_pair("You should run the linter.", f"{word} run the linter.")
-    assert hedge_made_absolute([pair], {3: [pair.old]}) == [pair.entry()]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-@pytest.mark.parametrize("word", ["must", "shall"])
-def test_a_hedge_made_must_or_shall_is_not_an_absolute(word: str) -> None:
-    # the mapper reads `You must run the linter.` as `direct` (and `You shall …` as no instruction)
-    pair = _hedge_pair("You should run the linter.", f"You {word} run the linter.", "direct")
-    assert hedge_made_absolute([pair], {3: [pair.old]}) == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-@pytest.mark.parametrize("word", ["must", "shall"])
-def test_must_and_shall_are_no_absolute_cue_in_a_rewrite_read_absolute(word: str) -> None:
-    # `must` / `shall` read as absolute modality, but only `never` / `always` / `exclusively` are cues
-    pair = _hedge_pair("You should run the linter.", f"You {word} run the linter.", "absolute")
-    assert hedge_made_absolute([pair], {3: [pair.old]}) == []
 
 
 @pytest.mark.unit

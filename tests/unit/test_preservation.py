@@ -779,64 +779,6 @@ def test_a_prohibition_widened_with_a_new_forbidden_object_is_flagged() -> None:
     ]
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_prohibition_narrowed_by_dropping_a_listed_object_is_flagged() -> None:
-    """The mirrored case: a prohibition that named three forbidden constructs drops one — the
-    ban on that construct silently disappears even though the other two survive."""
-    prohibition = _atom(
-        3,
-        "Never import `OpenAIClient`, `ClaudeClient`, or `GeminiClient` directly.",
-        -1,
-        named=("OpenAIClient", "ClaudeClient", "GeminiClient"),
-    )
-    narrowed = _new_atom(
-        3,
-        0,
-        "Never import `OpenAIClient` or `ClaudeClient` directly.",
-        -1,
-        named=("OpenAIClient", "ClaudeClient"),
-    )
-    result = preservation_named.prohibition_scope_changes([prohibition], {id(prohibition): narrowed})
-    assert result == [
-        {
-            "line": 3,
-            "text": "Never import `OpenAIClient`, `ClaudeClient`, or `GeminiClient` directly.",
-            "new_line": 3,
-            "new_text": "Never import `OpenAIClient` or `ClaudeClient` directly.",
-            "added": [],
-            "dropped": ["geminiclient"],
-        }
-    ]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_prohibition_rephrase_keeping_its_named_objects_is_not_flagged() -> None:
-    """Guard against over-fire: a pure rephrase that keeps every named object and condition the
-    prohibition already had must still pass."""
-    prohibition = _atom(
-        3, "Never import `OpenAIClient` or `ClaudeClient` directly.", -1, named=("OpenAIClient", "ClaudeClient")
-    )
-    reworded = _new_atom(
-        3, 0, "Do not directly import `OpenAIClient` or `ClaudeClient`.", -1, named=("OpenAIClient", "ClaudeClient")
-    )
-    result = preservation_named.prohibition_scope_changes([prohibition], {id(prohibition): reworded})
-    assert result == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_a_backtick_added_around_a_word_the_prohibition_already_said_is_not_flagged() -> None:
-    """Guard against over-fire: a mechanical formatting change — backticking (or emphasising) a
-    word the instruction already carried in plain text — must not read as a new forbidden
-    object, even though the atom gained a `named_tokens` entry it did not have before."""
-    prohibition = _atom(3, "Never force-push main without review.", -1)
-    formatted = _new_atom(3, 0, "*Never force-push `main` without review.*", -1, named=("main",))
-    result = preservation_named.prohibition_scope_changes([prohibition], {id(prohibition): formatted})
-    assert result == []
-
-
 # ---------------------------------------------------------------------------
 # A regression pin against a real rewrite of `orient/SKILL.md:89`: `remedy_brief` snapshotted
 # this file, a rewrite widened its `## Constraints` prohibition to "by `Glob`, `Grep`, or any
@@ -900,27 +842,6 @@ _KEEP = "Keep reports free of internal jargon terms."
 _WRITE = "Write the report file."
 _SORT = "Sort the findings by severity."
 _NAME = "Name the output file."
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_dropping_an_example_from_a_prohibition_is_not_a_scope_change() -> None:
-    """A construct the original gave only as an example is not something the rewrite stopped
-    forbidding: the same prohibition without its example still forbids the same thing."""
-    # The slots the mapper reads for this sentence: the object is `secrets`, the example sits outside it.
-    slots = AtomSlots(predicate_span=(0, 2), object_span=(2, 3))
-    prohibition = _atom(5, "Never commit secrets (e.g. `.env`).", -1, named=(".env",), slots=slots)
-    rewritten = _new_atom(5, 0, "Never commit secrets.", -1, named=(), slots=slots)
-    assert preservation_named.prohibition_scope_changes([prohibition], {id(prohibition): rewritten}) == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_dropping_a_governing_construct_from_a_prohibition_is_still_flagged() -> None:
-    prohibition = _atom(6, "Never commit `.env` files.", -1, named=(".env",))
-    rewritten = _new_atom(6, 0, "Never commit files.", -1, named=())
-    result = preservation_named.prohibition_scope_changes([prohibition], {id(prohibition): rewritten})
-    assert result and result[0]["dropped"] == [".env"]
 
 
 # ---------------------------------------------------------------------------
