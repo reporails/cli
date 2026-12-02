@@ -18,9 +18,7 @@ import re
 import shutil
 import signal
 import subprocess
-import tempfile
 import threading
-import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterable, Iterator, Mapping
@@ -32,6 +30,7 @@ from urllib.parse import unquote
 import msgpack
 
 from reporails_cli.core.mapper.daemon import pid_path, socket_path
+from reporails_cli.core.platform.adapters.payload import WIRE_SCHEMA_VERSION
 from reporails_cli.core.platform.config.run_context import RunContext
 from tests.suite_env import suite_env
 
@@ -214,174 +213,26 @@ def local_api_answers() -> bool:
         return False
 
 
-# The api repository the suite starts the local dev api from when nothing answers (`api_start` serves :8001 only).
-_API_STATE = Path(tempfile.gettempdir()) / "ails-behave-local-api.json"
-# Where the api checkout's `api_start` task writes the pid of the server it backgrounds.
-_API_PID_FILE = Path("/tmp/reporails-api.pid")
-_API_START_WAIT_S = 60
-_API_STOP_WAIT_S = 15
-
-
-def api_repo() -> Path | None:
-    """The api repository beside this checkout (or `AILS_API_REPO`), or None when there is none to start."""
-    root = Path(__file__).resolve().parents[2]
-    given = os.environ.get("AILS_API_REPO")
-    candidates = [Path(given)] if given else [root.parent / "api", root.parent.parent / "api"]
-    return next((c for c in candidates if (c / "pyproject.toml").is_file()), None)
-
-
-def _process_alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except OSError:
-        return False
-    return True
-
-
-def _process_identity(pid: int) -> str | None:
-    """The start time `ps` reports for ``pid`` (what tells a process apart from a later one reusing its pid), or None
-    when no such process exists."""
-    try:
-        out = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, timeout=10)
-    except (OSError, subprocess.TimeoutExpired):
+def local_api_skip_reason() -> str | None:
+    """Why the `@api` scenarios cannot run: None when the api at `AILS_LOCAL_API_URL` answers, else the reason.
+    The suite only uses an api that is already running; it never starts or stops one."""
+    if local_api_answers():
         return None
-    return out.stdout.strip() or None
-
-
-def _descendants(pid: int) -> list[int]:
-    """Every process below ``pid`` in the process tree (the server the api start command runs under it)."""
-    try:
-        out = subprocess.run(["ps", "-A", "-o", "pid=,ppid="], capture_output=True, text=True, timeout=10).stdout
-    except (OSError, subprocess.TimeoutExpired):
-        return []
-    children: dict[int, list[int]] = {}
-    for line in out.splitlines():
-        fields = line.split()
-        if len(fields) == 2 and fields[0].isdigit() and fields[1].isdigit():
-            children.setdefault(int(fields[1]), []).append(int(fields[0]))
-    found: list[int] = []
-    queue = list(children.get(pid, []))
-    while queue:
-        child = queue.pop()
-        found.append(child)
-        queue.extend(children.get(child, []))
-    return found
-
-
-def _is_recorded_process(record: dict) -> bool:
-    """True when the api process the suite recorded is still running as that same process."""
-    identity = _process_identity(record["pid"])
-    return identity is not None and identity == record["identity"]
-
-
-def _stop_process_tree(pid: int) -> None:
-    """Send SIGTERM to ``pid`` and every process below it, then SIGKILL whatever is still running after the wait."""
-    tree = [pid, *_descendants(pid)]
-    for member in tree:
-        with contextlib.suppress(OSError):
-            os.kill(member, signal.SIGTERM)
-    deadline = time.monotonic() + _API_STOP_WAIT_S
-    while time.monotonic() < deadline and any(_process_alive(member) for member in tree):
-        time.sleep(0.2)
-    for member in tree:
-        if _process_alive(member):
-            with contextlib.suppress(OSError):
-                os.kill(member, signal.SIGKILL)
-
-
-@contextlib.contextmanager
-def _api_users() -> Iterator[dict]:
-    """The record of the api this suite launched, held under a lock: `{"api": {"pid", "identity"} | None,
-    "pids": [...], "failed": bool}`.
-
-    `api` is the process the suite's own start launched; nothing else is ever stopped. `pids` are the live behave
-    processes using it, so a parallel run stops it once, after its last user. `failed` marks a start that did not
-    answer in time, so no other process of the run starts it again.
-
-    Every read drops the pids of dead processes, forgets a recorded api that is no longer running as the process
-    recorded (dead, or its pid now held by another process), and clears `failed` once no live process uses the
-    record. A run killed before its release leaves its api recorded with no live user; the next run's release stops
-    it when it is still that same process.
-    """
-    import fcntl
-
-    with open(f"{_API_STATE}.lock", "a+", encoding="utf-8") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        try:
-            loaded = json.loads(_API_STATE.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            loaded = {}
-        record = loaded.get("api")
-        state = {
-            "api": record if isinstance(record, dict) and _is_recorded_process(record) else None,
-            "pids": [pid for pid in loaded.get("pids", []) if _process_alive(pid)],
-            "failed": bool(loaded.get("failed")),
-        }
-        if not state["pids"]:
-            state["failed"] = False
-        yield state
-        _API_STATE.write_text(json.dumps(state), encoding="utf-8")
-
-
-def _poe(api: Path, task: str) -> None:
-    subprocess.run(
-        ["uv", "run", "--directory", str(api), "poe", task], capture_output=True, text=True, timeout=180, check=False
+    return (
+        f"no local api answering at {LOCAL_API_URL} (set AILS_LOCAL_API_URL to a running one) "
+        "— api-backed scenario NOT run"
     )
 
 
-def _launch_api(api: Path) -> dict | None:
-    """Run the api checkout's start task and return the process it launched (`{"pid", "identity"}`), read from the
-    pid file that task writes; None when the task wrote no fresh pid file or the process is already gone."""
-    launched_at = time.time()
-    _poe(api, "api_start")
+def process_alive(pid: int) -> bool:
+    """True when a process with ``pid`` exists."""
     try:
-        if _API_PID_FILE.stat().st_mtime < launched_at - 1:
-            return None  # a pid file left by an earlier start, not this one
-        pid = int(_API_PID_FILE.read_text(encoding="utf-8").strip())
-    except (OSError, ValueError):
-        return None
-    identity = _process_identity(pid)
-    return {"pid": pid, "identity": identity} if identity is not None else None
-
-
-def acquire_local_api() -> bool:
-    """True when the local dev api answers for this process: it already did, or the suite started it from the api
-    repository (and waited on `/health`). Never starts one without that repository, off POSIX or for another
-    address, and never twice in one run: once a start has not answered in time, every later call returns False."""
-    if os.name != "posix" or not LOCAL_API_URL.rstrip("/").endswith(":8001"):
-        return local_api_answers()
-    with _api_users() as state:
-        if state["failed"]:
-            return False
-        if not local_api_answers():
-            api = api_repo()
-            if api is None:
-                return False
-            if state["api"] is None:  # an api this suite launched and still running is waited on, never relaunched
-                state["api"] = _launch_api(api)
-            deadline = time.monotonic() + _API_START_WAIT_S
-            while time.monotonic() < deadline and not local_api_answers():
-                time.sleep(1)
-            if not local_api_answers():
-                # This process stays a user of what it launched, so its release stops it.
-                state["failed"] = True
-                state["pids"] = [*state["pids"], os.getpid()]
-                return False
-        state["pids"] = [*state["pids"], os.getpid()]
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
         return True
-
-
-def release_local_api() -> None:
-    """Stop the api process the suite launched once this process was its last user. Only that recorded process (and
-    the processes below it) is stopped, and only while it is still that process; an api started any other way is
-    never stopped."""
-    if os.name != "posix":
-        return
-    with _api_users() as state:
-        state["pids"] = [pid for pid in state["pids"] if pid != os.getpid()]
-        if not state["pids"] and state["api"] is not None:
-            _stop_process_tree(state["api"]["pid"])
-            state["api"] = None
+    return True
 
 
 def rule_ids_in(node: object) -> Iterator[str]:
@@ -473,7 +324,12 @@ _DIAGNOSE_PATHS = ("/v1/diagnose", "/diagnose")
 
 
 def decode_diagnose_body(body: bytes) -> dict:
-    """A diagnose request body decoded the way the cli encodes it: a version byte, then msgpack."""
+    """A diagnose request body decoded the way the cli encodes it: the wire version byte, then msgpack. A body
+    carrying another version fails loudly: the stand-in must not answer a wire format it does not decode."""
+    assert body, "the diagnose body is empty"
+    assert body[0] == WIRE_SCHEMA_VERSION, (
+        f"the diagnose body carries wire version {body[0]}, the cli encodes {WIRE_SCHEMA_VERSION}"
+    )
     decoded = msgpack.unpackb(body[1:], raw=False)
     assert isinstance(decoded, dict), f"the diagnose body decodes to {type(decoded).__name__}, not an object"
     return decoded

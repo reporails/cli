@@ -19,9 +19,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # `tests.suite_env
 from support import (
     LOCAL_API_ENV,
     LOCAL_API_URL,
-    acquire_local_api,
     daemon_started,
-    release_local_api,
+    local_api_skip_reason,
     run_ails,
     scenario_home,
     start_shared_chrome,
@@ -37,10 +36,9 @@ from tests.suite_env import GIT_LOCATION_VARS
 for _name in GIT_LOCATION_VARS:
     os.environ.pop(_name, None)
 
-# Whether this process asked for the local api (once per run, so a start that failed is never tried again) and
-# whether it holds it (answering, or started by the suite). Module state: a `context` attribute set inside a scenario
-# hook goes out of scope with that scenario.
-_API = {"asked": False, "held": False}
+# Why the `@api` scenarios skip (None while the api answers), asked once per run. Module state: a `context`
+# attribute set inside a scenario hook goes out of scope with that scenario.
+_API: dict[str, object] = {"asked": False, "skip": None}
 
 
 def before_all(context) -> None:
@@ -64,17 +62,13 @@ def before_all(context) -> None:
 
 def before_scenario(context, scenario) -> None:
     if "api" in scenario.tags and not _API["asked"]:
-        # The first api-backed scenario asks for the api: an answering one is used, a silent one is started
-        # from the api repository when there is one. A run selecting no `@api` scenario never starts it, and a
-        # start that did not answer is not tried again: every later api-backed scenario is skipped.
+        # The first api-backed scenario asks once whether the api answers. The suite never starts or stops an api:
+        # a silent one skips every api-backed scenario loudly.
         _API["asked"] = True
-        _API["held"] = acquire_local_api()
-    if "api" in scenario.tags and not _API["held"]:
+        _API["skip"] = local_api_skip_reason()
+    if "api" in scenario.tags and _API["skip"]:
         context.api_skipped.append(scenario.name)
-        scenario.skip(
-            f"local api not answering at {LOCAL_API_URL} and not started by this run (not retried) — "
-            "api-backed scenario NOT run"
-        )
+        scenario.skip(str(_API["skip"]))
         return  # nothing is built for a skipped scenario, so nothing is left to tear down
     if "requires_model" in scenario.tags and not context.model_present:
         context.model_skipped.append(scenario.name)
@@ -96,9 +90,6 @@ def before_scenario(context, scenario) -> None:
 
 
 def after_all(context) -> None:
-    if _API["asked"]:
-        # Stops only the api process the suite launched (also one whose start timed out), after its last user.
-        release_local_api()
     if context.chrome is not None:
         process, profile, _ = context.chrome
         process.terminate()
@@ -121,7 +112,7 @@ def after_all(context) -> None:
         print(
             f"\n{banner}\nLOUD SKIP: {len(context.api_skipped)} api-backed scenario(s) did NOT run — "
             f"the local api is not answering at {LOCAL_API_URL}.\n"
-            f"Start it, then re-run `uv run behave --tags=api`.\n{banner}",
+            f"Run an api there (or set AILS_LOCAL_API_URL to one), then re-run `uv run behave --tags=api`.\n{banner}",
             file=sys.__stderr__,  # behave captures `sys.stderr`; a skip must reach the terminal
         )
 

@@ -21,8 +21,8 @@ Feature: Every `ails check` run holds the same properties in every output format
   `@standin` examples run against a service stand-in that records each request the run sends and
   answers with one canned finding per file the request carries. `@api` examples run through a
   recording proxy in front of the local dev api (`AILS_LOCAL_API_URL`, default http://localhost:8001),
-  so the findings are the real server's; the suite starts that api from the api repository when
-  nothing answers, and skips LOUDLY when it cannot. A scenario whose run never reached its service
+  so the findings are the real server's; the suite never starts an api, and skips LOUDLY when
+  nothing answers at that address. A scenario whose run never reached its service
   fails; none passes without having reached it.
 
   @property @e2e @regression

@@ -17,6 +17,7 @@ import pytest
 
 from reporails_cli.core.mapper.daemon import daemon_pid
 from reporails_cli.core.platform.config.run_context import RunContext
+from tests.behave.support import process_alive
 from tests.suite_env import SUITE_DEFAULTS
 
 # Seconds past the idle bound the daemon is given to notice it and exit (its accept loop polls each second).
@@ -25,14 +26,6 @@ _GRACE_S = 20.0
 _PRODUCT_DEFAULT_S = 1800
 # Longest this test waits for the exit, so a suite env without a short bound fails in minutes, not half an hour.
 _MAX_WAIT_S = 90
-
-
-def _alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    return True
 
 
 @pytest.mark.integration
@@ -50,10 +43,10 @@ def test_unstopped_daemon_exits_within_the_suite_idle_bound() -> None:
     assert started.returncode == 0, started.stdout + started.stderr
     pid = daemon_pid(RunContext().home().daemon_dir)
     assert pid is not None
-    assert _alive(pid)
+    assert process_alive(pid)
 
     deadline = time.monotonic() + bound + _GRACE_S
-    while _alive(pid) and time.monotonic() < deadline:
+    while process_alive(pid) and time.monotonic() < deadline:
         time.sleep(1.0)
 
-    assert not _alive(pid), f"daemon {pid} still running {bound + _GRACE_S:.0f}s after start"
+    assert not process_alive(pid), f"daemon {pid} still running {bound + _GRACE_S:.0f}s after start"

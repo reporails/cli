@@ -54,7 +54,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
     Then the check exits 0
     And that file carries none of the disabled rules
 
-  @e2e @regression
+  @e2e @regression @requires_model
   Scenario: A file in another project folder roots at its own folder
     Given a git project "proj" elsewhere with a CLAUDE.md and a "docs/CLAUDE.md"
     When I run "ails check" on "proj/CLAUDE.md" from the folder beside it
@@ -70,14 +70,14 @@ Feature: `ails check` scores and validates instruction files end-to-end
     Then the check exits 0
     And the notice names "proj/.claude/rules/x.md" and says to run ails check in the project's folder
 
-  @e2e @regression
+  @e2e @regression @requires_model
   Scenario: A folder inside ~/.claude checks only that folder
     Given a home agent folder with a CLAUDE.md and a "skills/demo/SKILL.md"
     When I run "ails check" on the home "skills" folder from a project folder
     Then the check exits 0
     And the json files map contains only "skills/demo/SKILL.md"
 
-  @e2e @regression
+  @e2e @regression @requires_model
   Scenario: A folder inside ~/.claude checks its files when the home folder is reached through a link
     Given the home folder is reached through a link
     And a home agent folder with a CLAUDE.md and a "skills/demo/SKILL.md"
@@ -101,14 +101,14 @@ Feature: `ails check` scores and validates instruction files end-to-end
     And the run checked "rules/style.md" relative to its project root
     And the output does not say the file is not an instruction file
 
-  @e2e @regression
+  @e2e @regression @requires_model
   Scenario: A rules folder linked to a dotfiles folder is checked as part of the project's .claude folder
     Given a git project whose ".claude/rules" folder links to a dotfiles folder
     When I run "ails check .claude --format json"
     Then the check exits 0
     And the json files map contains only ".claude/rules/style.md"
 
-  @e2e @regression
+  @e2e @regression @requires_model
   Scenario: A linked file in a ~/.claude folder that links to a dotfiles folder keeps its user-level root
     Given a home ".claude" folder that links to a dotfiles folder whose CLAUDE.md is a link
     When I run "ails check" on the home "CLAUDE.md" file from a project folder
@@ -116,7 +116,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
     And the run checked "CLAUDE.md" relative to its project root
     And the json files map contains only "CLAUDE.md"
 
-  @e2e @regression
+  @e2e @regression @requires_model
   Scenario: No target inside a ~/.claude folder checks that folder like a dot does
     Given a home agent folder with a CLAUDE.md and a "skills/demo/SKILL.md"
     When I run "ails check" with no target from the home "skills" folder
@@ -197,7 +197,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
     When MCP validate checks the project with targets "docs/extra.md"
     Then the validate reply shows an Imported surface
 
-  @e2e @regression
+  @e2e @regression @requires_model
   Scenario: A named file reached only by a link gets no broken-link check
     Given a git project whose CLAUDE.md links "prompts/linked.md" and sets generic_scanning
     When I run "ails check" on the named targets "CLAUDE.md" and "prompts/linked.md" as json
