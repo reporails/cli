@@ -1,0 +1,21 @@
+{
+ "module": "core/cache/sweep.py",
+ "deleted": [
+  "tests/unit/test_sweep.py::test_age_limit_boundary[exactly-at-limit]",
+  "tests/unit/test_sweep.py::test_age_limit_boundary[older]",
+  "tests/unit/test_sweep.py::test_age_limit_boundary[younger]",
+  "tests/unit/test_sweep.py::test_count_limit_keeps_newest",
+  "tests/unit/test_sweep.py::test_file_vanishing_mid_sweep_is_skipped[at-stat]",
+  "tests/unit/test_sweep.py::test_file_vanishing_mid_sweep_is_skipped[at-unlink]",
+  "tests/unit/test_sweep.py::test_size_boundary[29-left3]",
+  "tests/unit/test_sweep.py::test_size_boundary[30-left2]",
+  "tests/unit/test_sweep.py::test_size_boundary[49-left1]",
+  "tests/unit/test_sweep.py::test_size_boundary[50-left0]",
+  "tests/unit/test_sweep.py::test_size_boundary[9-left4]",
+  "tests/unit/test_sweep.py::test_unit_is_deleted_whole_by_newest_file[newest-file-keeps-the-unit]",
+  "tests/unit/test_sweep.py::test_unit_is_deleted_whole_by_newest_file[whole-unit-aged-out]",
+  "tests/unit/test_sweep.py::test_unit_size_counts_every_file"
+ ],
+ "kept": [],
+ "killed_before": []
+}
