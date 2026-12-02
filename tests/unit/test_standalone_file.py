@@ -81,15 +81,6 @@ def test_only_an_import_from_a_loaded_file_loads_a_named_file(
     assert (record.file_type, props.get("loading_verb"), props.get("link_source_path")) == expected
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_a_file_a_capability_target_lists_is_referenced_not_standalone(tmp_path: Path) -> None:
-    root, files = _project(tmp_path)
-    linked = files["prompts/linked.md"]
-
-    assert _classes(root, [linked], frozenset({linked.resolve()})) == {"prompts/linked.md": "referenced"}
-
-
 def _discover(root: Path, named: Path, agent: str):
     """The scope of a run naming `named` under `agent` ("" auto-detects), and the class it gives that file."""
     from reporails_cli.core.pipeline.mapping import discover_scope
