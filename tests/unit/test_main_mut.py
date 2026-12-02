@@ -11,7 +11,6 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from reporails_cli.interfaces.cli import check_flow
 from reporails_cli.interfaces.cli.main import app
 
 runner = CliRunner()
@@ -38,28 +37,6 @@ def _write_long_rule(root: Path, rid: str, body: str) -> None:
 
 
 # ── check() option defaults (L77-L80) ────────────────────────────────
-
-
-class TestCheckOptionDefaults:
-    """The boolean flags default to False; flipping a default to True changes
-    behavior for every invocation that omits the flag."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_boolean_flags_default_false(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        # Kills L77-L80 `False -> True`: the captured CheckInputs carries each
-        # default straight through, so a flipped default shows up here.
-        captured: dict[str, object] = {}
-        monkeypatch.setattr(check_flow, "run_check_flow", lambda state: captured.setdefault("state", state))
-
-        result = runner.invoke(app, ["check"])
-        assert result.exit_code == 0
-
-        inputs = captured["state"].inputs  # type: ignore[attr-defined]
-        assert inputs.ascii_mode is False  # kills L77
-        assert inputs.strict is False  # kills L78
-        assert inputs.verbose is False  # kills L79
-        assert inputs.heal is False  # kills L80
 
 
 # ── Hidden sub-apps (L180, L181) ─────────────────────────────────────

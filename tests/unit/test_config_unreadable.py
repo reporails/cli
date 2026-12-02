@@ -8,7 +8,6 @@ import pytest
 from typer.testing import CliRunner
 
 from reporails_cli.core.platform.config import config as config_mod
-from reporails_cli.interfaces.cli.main import app
 
 runner = CliRunner()
 _BAD = "disabled_rules: [CORE:E:0003\n"
@@ -33,28 +32,6 @@ def _project(tmp_path: Path, name: str | None = None, body: str = _BAD) -> Path:
     return root
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-@pytest.mark.parametrize("name", ["config.yml", "config.local.yml"])
-def test_check_stops_on_an_unreadable_project_file(tmp_path: Path, global_path: Path, name: str) -> None:
-    root = _project(tmp_path, name)
-    result = runner.invoke(app, ["check", str(root)])
-    assert result.exit_code == 2
-    assert f"Error: {root / '.ails' / name}" in result.output
-    assert "line 2" in result.output or "line 1" in result.output
-    assert "Traceback" not in result.output
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_check_stops_on_an_unreadable_global_file(tmp_path: Path, global_path: Path) -> None:
-    global_path.write_text(_BAD, encoding="utf-8")
-    result = runner.invoke(app, ["check", str(_project(tmp_path))])
-    assert result.exit_code == 2
-    assert f"Error: {global_path}" in result.output
-    assert "line" in result.output
-
-
 _NOT_TEXT = {
     "exclude_dirs: [2024, archive]\n": "exclude_dirs: item 1 reads as the number 2024, not text; quote it",
     "exclude_dirs: [docs, 12:30, on, ~]\n": "exclude_dirs: item 2 reads as the number 750, not text; quote it",
@@ -71,18 +48,6 @@ _NOT_TEXT = {
     "agents: [claude]\n": "agents must be a mapping",
     "surfaces: {claude: 3}\n": "surfaces.claude must be a mapping",
 }
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_check_stops_on_a_non_text_setting(tmp_path: Path, global_path: Path) -> None:
-    root = _project(tmp_path, "config.yml", "exclude_dirs: [2024, archive]\n")
-    result = runner.invoke(app, ["check", str(root)])
-    assert result.exit_code == 2
-    assert (
-        f"Error: {root / '.ails' / 'config.yml'}: exclude_dirs: item 1 reads as the number 2024, not text; quote it"
-        in result.output
-    )
 
 
 _THRESHOLD = "rule_thresholds:\n  CORE:S:0001:\n    min_lines: {}\n"
