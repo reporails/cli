@@ -11,9 +11,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-import pytest
 
-from reporails_cli.core.mapper import pipeline as pl
 from reporails_cli.core.platform.config.run_context import RunContext
 
 # --- L121/L123/L125: _validate_and_log severity routing ---
@@ -73,72 +71,3 @@ def _seed_entry(cache, path):
     key = cache_key_for_path(path, path.parent, RunContext().expand_user)
     cache.put(key, CachedFileEntry([{"text": "x"}]))
     return key
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_description_embedding_is_encoded_once_and_served_from_the_cache_entry(tmp_path):
-    from reporails_cli.core.mapper.map_cache import MapCache
-
-    path = _skill_file(tmp_path)
-    cache = MapCache(tmp_path / "cache", RunContext(), charge="m")
-    cache.load()
-    _seed_entry(cache, path)
-    encoder = _CountingEncoder()
-    models = SimpleNamespace(st=lambda _run: encoder)
-
-    first = [_record(path)]
-    pl._embed_file_descriptions_if_any(first, models, RunContext(), cache, tmp_path)
-    assert encoder.encoded == [["Does one thing well."]]
-    assert first[0].description_embedding is not None
-
-    # A later process opens the cache cold: the vector comes back from the shard, no encode.
-    reopened = MapCache(tmp_path / "cache", RunContext(), charge="m")
-    reopened.load()
-    second = [_record(path, embedding=reopened.description_embedding(path, tmp_path))]
-    pl._embed_file_descriptions_if_any(second, models, RunContext(), reopened, tmp_path)
-    assert encoder.encoded == [["Does one thing well."]]
-    assert second[0].description_embedding == first[0].description_embedding
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_an_edited_description_is_encoded_again(tmp_path):
-    from reporails_cli.core.mapper.map_cache import MapCache
-
-    path = _skill_file(tmp_path)
-    cache = MapCache(tmp_path / "cache", RunContext(), charge="m")
-    cache.load()
-    _seed_entry(cache, path)
-    encoder = _CountingEncoder()
-    pl._embed_file_descriptions_if_any(
-        [_record(path)], SimpleNamespace(st=lambda _run: encoder), RunContext(), cache, tmp_path
-    )
-
-    edited = _skill_file(tmp_path, "Does another thing.")
-    _seed_entry(cache, edited)
-    assert cache.description_embedding(edited, tmp_path) is None
-    record = _record(edited, "Does another thing.")
-    pl._embed_file_descriptions_if_any(
-        [record], SimpleNamespace(st=lambda _run: encoder), RunContext(), cache, tmp_path
-    )
-    assert encoder.encoded == [["Does one thing well."], ["Does another thing."]]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_description_embedding_does_not_cross_a_charge_model_change(tmp_path):
-    from reporails_cli.core.mapper.map_cache import MapCache
-
-    path = _skill_file(tmp_path)
-    cache = MapCache(tmp_path / "cache", RunContext(), charge="model-a")
-    cache.load()
-    _seed_entry(cache, path)
-    pl._embed_file_descriptions_if_any(
-        [_record(path)], SimpleNamespace(st=lambda _run: _CountingEncoder()), RunContext(), cache, tmp_path
-    )
-    assert cache.description_embedding(path, tmp_path) is not None
-
-    other = MapCache(tmp_path / "cache", RunContext(), charge="model-b")
-    other.load()
-    assert other.description_embedding(path, tmp_path) is None

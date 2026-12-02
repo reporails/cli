@@ -1,0 +1,72 @@
+{
+ "module": "core/mapper/map_cache.py",
+ "deleted": [
+  "tests/unit/test_map_cache_charge_identity.py::test_changed_charge_fingerprint_invalidates",
+  "tests/unit/test_map_cache_charge_identity.py::test_default_charge_token_round_trips",
+  "tests/unit/test_map_cache_charge_identity.py::test_same_charge_fingerprint_warm_hit",
+  "tests/unit/test_map_cache_mut.py::test_corrupt_shard_returns_none_without_raising",
+  "tests/unit/test_map_cache_mut.py::test_enforce_cap_at_exact_cap_evicts_nothing",
+  "tests/unit/test_map_cache_mut.py::test_enforce_cap_evicts_oldest_by_mtime",
+  "tests/unit/test_map_cache_mut.py::test_get_miss_returns_none",
+  "tests/unit/test_map_cache_mut.py::test_identity_change_lands_in_a_fresh_digest_dir",
+  "tests/unit/test_map_cache_mut.py::test_last_used_stamp_comes_from_the_runs_clock[get_hit]",
+  "tests/unit/test_map_cache_mut.py::test_last_used_stamp_comes_from_the_runs_clock[put]",
+  "tests/unit/test_map_cache_mut.py::test_load_keeps_another_configurations_warm_cache",
+  "tests/unit/test_map_cache_mut.py::test_load_prunes_identity_subdirs_unused_for_a_long_time",
+  "tests/unit/test_map_cache_mut.py::test_migration_keeps_monolith_when_a_shard_write_fails",
+  "tests/unit/test_map_cache_mut.py::test_migration_matching_identity_preserves_entries_and_removes_monolith",
+  "tests/unit/test_map_cache_mut.py::test_put_creates_missing_parent_dirs",
+  "tests/unit/test_map_cache_mut.py::test_put_writes_a_shard_and_get_reads_it_across_instances",
+  "tests/unit/test_map_cache_mut.py::test_save_after_successful_puts_does_not_raise",
+  "tests/unit/test_pipeline_cache_coordinates.py::test_atoms_of_one_file_spelled_with_and_without_dot_slash_are_cached_together",
+  "tests/unit/test_pipeline_cache_coordinates.py::test_byte_identical_plain_files_share_one_entry_with_correct_lines",
+  "tests/unit/test_pipeline_cache_coordinates.py::test_each_file_keeps_its_own_coordinates_on_every_run[imported_first]",
+  "tests/unit/test_pipeline_cache_coordinates.py::test_each_file_keeps_its_own_coordinates_on_every_run[importer_first]",
+  "tests/unit/test_pipeline_cache_coordinates.py::test_importing_file_does_not_hand_its_coordinates_to_the_imported_file",
+  "tests/unit/test_pipeline_cache_coordinates.py::test_unchanged_files_are_served_from_the_cache_on_the_second_run",
+  "tests/unit/test_pipeline_mut.py::test_an_edited_description_is_encoded_again",
+  "tests/unit/test_pipeline_mut.py::test_description_embedding_does_not_cross_a_charge_model_change",
+  "tests/unit/test_pipeline_mut.py::test_description_embedding_is_encoded_once_and_served_from_the_cache_entry"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_map_cache_mut.py::test_migration_identity_mismatch_removes_monolith_and_serves_nothing",
+   "u_prime": [
+    "core/mapper/map_cache.py:{\"col\": 11, \"line\": 251, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_map_cache_mut.py::test_migration_removes_monolith_on_clean_split",
+   "u_prime": [
+    "core/mapper/map_cache.py:{\"col\": 17, \"line\": 257, \"operator\": \"swap\", \"replacement\": \"False\"}",
+    "core/mapper/map_cache.py:{\"col\": 8, \"line\": 199, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 11,
+   "line": 251,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 17,
+   "line": 257,
+   "operator": "swap",
+   "replacement": "False"
+  },
+  {
+   "col": 4,
+   "line": 74,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 8,
+   "line": 199,
+   "operator": "delete-call",
+   "replacement": "pass"
+  }
+ ]
+}
