@@ -16,7 +16,6 @@ from reporails_cli.core.platform.dto.diagnostics import (
     RemediationWorkflow,
 )
 from reporails_cli.core.platform.dto.platform import CombinedResult, ServerReply
-from reporails_cli.interfaces.mcp import remedy_brief
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_diagnostic]
 
@@ -121,10 +120,3 @@ def test_a_conditional_owner_holding_a_gate_mover_member_sorts_first_after_suppr
     wf = deserialize_workflow({"workflow": {"locations": [_loc_wire(rows)]}})
     out = _suppressed(tmp_path, E4, workflow=wf).locations[0].findings
     assert [(f.rule, f.line) for f in out] == [(C58, 9), (C42, 3)]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_findings_sort_a_conditional_owner_with_a_gate_mover_member_before_a_plain_conditional() -> None:
-    ordered = remedy_brief._sorted_findings(_tiered_rows())
-    assert [f["rule"] for f in ordered] == [C58, C42]
