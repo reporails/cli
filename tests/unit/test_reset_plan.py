@@ -14,8 +14,11 @@ Tiny synthetic reports, pytest maps and test files in a temp folder stand in for
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -636,6 +639,70 @@ def test_apply_deletes_a_file_left_with_only_helpers_and_fixtures(tmp_path: Path
     target = tmp_path / "tests/unit/test_helpers.py"
     target.parent.mkdir(parents=True)
     target.write_text(_HELPER_ONLY, encoding="utf-8")
+    plan = _applied_plan(tmp_path, ["tests/unit/test_helpers.py::test_a"])
+    args = ["apply", "--plan", str(plan), "--module", _A, "--root", str(tmp_path), "--no-fix-imports"]
+    assert reset_plan.main(args) == 0
+    assert not target.exists()
+
+
+_READER = '''"""Doc."""
+
+from {source} import _helper
+
+
+def test_b() -> None:
+    assert _helper() == 1
+'''
+
+
+def _test_names(source: str) -> list[str]:
+    nodes = ast.walk(ast.parse(source))
+    return [n.name for n in nodes if isinstance(n, ast.FunctionDef) and n.name.startswith("test_")]
+
+
+@pytest.mark.parametrize(
+    ("reader", "source"),
+    [
+        ("tests/unit/test_reader.py", "tests.unit.test_helpers"),
+        ("tests/unit/test_reader.py", ".test_helpers"),
+        ("tests/unit/deeper/test_reader.py", "..test_helpers"),
+    ],
+)
+def test_apply_keeps_an_emptied_file_a_kept_test_imports_as_its_helper_module(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], reader: str, source: str
+) -> None:
+    target = tmp_path / "tests/unit/test_helpers.py"
+    target.parent.mkdir(parents=True)
+    target.write_text(_HELPER_ONLY, encoding="utf-8")
+    importer = tmp_path / reader
+    importer.parent.mkdir(parents=True, exist_ok=True)
+    importer.write_text(_READER.format(source=source), encoding="utf-8")
+    for package in ("tests", "tests/unit", "tests/unit/deeper"):
+        (tmp_path / package).mkdir(exist_ok=True)
+        (tmp_path / package / "__init__.py").write_text("", encoding="utf-8")
+    plan = _applied_plan(tmp_path, ["tests/unit/test_helpers.py::test_a"])
+    args = ["apply", "--plan", str(plan), "--module", _A, "--root", str(tmp_path), "--no-fix-imports"]
+    assert reset_plan.main(args) == 0
+    assert _test_names(target.read_text(encoding="utf-8")) == []
+    module = reader.removesuffix(".py").replace("/", ".")
+    run = subprocess.run(
+        [sys.executable, "-c", f"import {module} as m; m.test_b()"],
+        cwd=tmp_path,
+        env={**os.environ, "PYTHONPATH": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 0, run.stderr
+    assert f"helper module tests/unit/test_helpers.py (imported by {reader})" in capsys.readouterr().out
+
+
+def test_apply_deletes_an_emptied_file_only_a_like_named_module_is_imported_from(tmp_path: Path) -> None:
+    target = tmp_path / "tests/unit/test_helpers.py"
+    target.parent.mkdir(parents=True)
+    target.write_text(_HELPER_ONLY, encoding="utf-8")
+    neighbour = tmp_path / "tests/unit/test_reader.py"
+    neighbour.write_text(_READER.format(source="tests.unit.test_helpers_two"), encoding="utf-8")
     plan = _applied_plan(tmp_path, ["tests/unit/test_helpers.py::test_a"])
     args = ["apply", "--plan", str(plan), "--module", _A, "--root", str(tmp_path), "--no-fix-imports"]
     assert reset_plan.main(args) == 0

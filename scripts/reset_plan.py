@@ -35,7 +35,9 @@ is deleted (the modules to re-probe, not only the owners that lost tests).
 
 The unit of deletion is a test function: a parametrized id `f[...]` belongs to function `f`, and a function
 is kept when any of its ids is kept. `apply` removes a group's delete list through the AST (decorators
-included, an emptied class or file goes too), fixes the imports of the touched files and writes
+included, an emptied class or file goes too, except a file another `tests/` file still imports: it stays
+as a helpers-only module and the printed line names it with its importers), fixes the imports of the
+touched files and writes
 `tests/proof/reset/<module-slug>.json`. `check` merges the after reports (unit and integration re-probes and
 behave top-up reports alike), lists the killed-before mutants they no longer kill and exits 1 when there are
 any, 2 when they lack the module or one of the mutants; without `--module` it checks every module of the
@@ -475,6 +477,48 @@ def _is_empty_file(source: str) -> bool:
     return not any(_holds_test(n) for n in ast.parse(source).body)
 
 
+def _module_parts(root: Path, path: Path) -> tuple[list[str], list[str]]:
+    """`(module, package)` dotted parts of `path` under `root`; an `__init__.py` is its own package."""
+    parts = list(path.relative_to(root).with_suffix("").parts)
+    if parts[-1] == "__init__":
+        return parts[:-1], parts[:-1]
+    return parts, parts[:-1]
+
+
+def _imported_modules(tree: ast.Module, package: list[str]) -> set[str]:
+    """Every dotted module an import in `tree` may load, relative imports resolved against `package`."""
+    out: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            out.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            keep = len(package) - node.level + 1
+            if node.level and keep <= 0:
+                continue
+            base = package[:keep] if node.level else []
+            stem = ".".join([*base, *([node.module] if node.module else [])])
+            if stem:
+                out.add(stem)
+            out.update(f"{stem}.{alias.name}" if stem else alias.name for alias in node.names)
+    return out
+
+
+def importers_of(root: Path, path: Path) -> list[str]:
+    """The `tests/` Python files under `root`, other than `path`, that import `path`'s module, as posix paths."""
+    target = ".".join(_module_parts(root, path)[0])
+    readers: list[str] = []
+    for other in sorted((root / "tests").rglob("*.py")):
+        if other.resolve() == path.resolve():
+            continue
+        try:
+            tree = ast.parse(other.read_text(encoding="utf-8"))
+        except (SyntaxError, UnicodeDecodeError):
+            continue
+        if target in _imported_modules(tree, _module_parts(root, other)[1]):
+            readers.append(other.relative_to(root).as_posix())
+    return readers
+
+
 def _slug(module: str) -> str:
     return module.removesuffix(".py").replace("/", "-").strip("()")
 
@@ -497,6 +541,7 @@ def cmd_apply(args: argparse.Namespace) -> int:
         file, *qualname = func.split("::")
         by_file.setdefault(file, set()).add(tuple(qualname))
     touched: list[Path] = []
+    helpers: list[str] = []
     for file, targets in sorted(by_file.items()):
         path = root / file
         if not path.is_file():
@@ -505,8 +550,11 @@ def cmd_apply(args: argparse.Namespace) -> int:
         if not removed:
             continue
         if _is_empty_file(text):
-            path.unlink()
-            continue
+            readers = importers_of(root, path)
+            if not readers:
+                path.unlink()
+                continue
+            helpers.append(f"helper module {file} (imported by {', '.join(readers)})")
         path.write_text(text, encoding="utf-8")
         touched.append(path)
     if not args.no_fix_imports:
@@ -520,7 +568,8 @@ def cmd_apply(args: argparse.Namespace) -> int:
     out = root / _RESET_DIR / f"{_slug(args.module)}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
-    print(f"apply {args.module}: {len(entry['delete'])} functions, record {out}")
+    kept = "".join(f"; kept {h}" for h in helpers)
+    print(f"apply {args.module}: {len(entry['delete'])} functions, record {out}{kept}")
     return 0
 
 
