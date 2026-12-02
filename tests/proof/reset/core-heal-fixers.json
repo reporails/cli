@@ -1,0 +1,45 @@
+{
+ "module": "core/heal/fixers.py",
+ "deleted": [
+  "tests/unit/test_fixers.py::test_suggestion_says_so_when_project_has_no_main_file"
+ ],
+ "kept": [],
+ "killed_before": [
+  {
+   "col": 12,
+   "line": 215,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 19,
+   "line": 54,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 28,
+   "line": 51,
+   "operator": "swap",
+   "replacement": "=="
+  },
+  {
+   "col": 4,
+   "line": 108,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 180,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 44,
+   "operator": "early-return",
+   "replacement": "return"
+  }
+ ]
+}

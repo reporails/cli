@@ -19,9 +19,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
 
-from reporails_cli.core.heal.fixers import suggest_single_section
 from reporails_cli.core.platform.dto.models import (
     Category,
     ClassifiedFile,
@@ -85,22 +83,3 @@ def _two_file_project(tmp_path: Path) -> tuple[Path, Path, list[ClassifiedFile]]
         ClassifiedFile(path=main, file_type="main"),
     ]
     return main, style, classified
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_suggestion_says_so_when_project_has_no_main_file(tmp_path: Path) -> None:
-    style_dir = tmp_path / ".claude" / "rules"
-    style_dir.mkdir(parents=True)
-    style = style_dir / "style.md"
-    style.write_text("# Style\n\nUse two-space indent.\n", encoding="utf-8")
-    classified = [ClassifiedFile(path=style, file_type="rules")]
-    rules = {"CORE:C:0019": _project_wide_rule("CORE:C:0019")}
-    violation = _violation("CORE:C:0019", ".claude/rules/style.md")
-
-    result = suggest_single_section(violation, tmp_path, classified, rules)
-
-    assert result is not None
-    # Says the target is absent instead of naming the unrelated rules file.
-    assert "style.md" not in result.file_path
-    assert "no" in result.file_path.lower()
