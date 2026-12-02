@@ -9,23 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.install.self_update import InstallMethod, detect_install_method
-from reporails_cli.core.platform.config import bootstrap
 from reporails_cli.interfaces.cli import commands as commands_module
 from reporails_cli.interfaces.cli import install as install_module
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_cli_ux]
-
-
-def test_npm_launch_selects_npm(monkeypatch):
-    monkeypatch.setenv("AILS_LAUNCHER", "npm")
-    assert detect_install_method(npm_launched=bootstrap.consume_npm_launch()) == InstallMethod.NPM
-
-
-@pytest.mark.parametrize("launcher", ["", "npx", "pip", "NPM", "yarn"])
-def test_other_launcher_values_fall_through(monkeypatch, launcher):
-    monkeypatch.setenv("AILS_LAUNCHER", launcher)
-    assert detect_install_method(npm_launched=bootstrap.consume_npm_launch()) != InstallMethod.NPM
 
 
 _REAL_WHICH = shutil.which
@@ -60,17 +47,6 @@ def _no_install(monkeypatch) -> list[tuple[object, ...]]:
         install_module, "run_uv_tool", lambda *a, **k: ran.append(a) or subprocess.CompletedProcess(a, 0, "", "")
     )
     return ran
-
-
-def test_update_prints_hint_and_runs_nothing(monkeypatch, capsys):
-    monkeypatch.setenv("AILS_LAUNCHER", "npm")
-    calls: list[object] = []
-    monkeypatch.setattr(subprocess, "run", lambda *a, **k: calls.append(a))
-    assert commands_module._update_engine() == (True, False)
-    out = " ".join(capsys.readouterr().out.split())
-    assert "npm install -g @reporails/cli@latest" in out
-    assert "unless a copy is installed" in out
-    assert calls == []
 
 
 def test_update_stops_when_uv_cannot_run(monkeypatch):

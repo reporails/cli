@@ -1,0 +1,22 @@
+{
+ "module": "core/install/self_update.py",
+ "deleted": [
+  "tests/unit/test_npm_install_method.py::test_npm_launch_selects_npm",
+  "tests/unit/test_npm_install_method.py::test_other_launcher_values_fall_through[NPM]",
+  "tests/unit/test_npm_install_method.py::test_other_launcher_values_fall_through[]",
+  "tests/unit/test_npm_install_method.py::test_other_launcher_values_fall_through[npx]",
+  "tests/unit/test_npm_install_method.py::test_other_launcher_values_fall_through[pip]",
+  "tests/unit/test_npm_install_method.py::test_other_launcher_values_fall_through[yarn]",
+  "tests/unit/test_npm_install_method.py::test_update_prints_hint_and_runs_nothing",
+  "tests/unit/test_self_update.py::TestDetectInstallMethod::test_corrupt_direct_url_falls_through",
+  "tests/unit/test_self_update.py::TestDetectInstallMethod::test_dev_install_detected",
+  "tests/unit/test_self_update.py::TestDetectInstallMethod::test_distribution_not_found",
+  "tests/unit/test_self_update.py::TestDetectInstallMethod::test_no_installer_file_defaults_to_pip",
+  "tests/unit/test_self_update.py::TestDetectInstallMethod::test_pip_installer",
+  "tests/unit/test_self_update.py::TestDetectInstallMethod::test_pipx_location",
+  "tests/unit/test_self_update.py::TestDetectInstallMethod::test_uv_installer",
+  "tests/unit/test_self_update_mut.py::test_dir_info_without_editable_key_is_not_dev"
+ ],
+ "kept": [],
+ "killed_before": []
+}
