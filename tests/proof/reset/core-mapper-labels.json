@@ -1,0 +1,9 @@
+{
+ "module": "core/mapper/labels.py",
+ "deleted": [
+  "tests/unit/test_expected_loads_session_reach.py::test_a_memory_topic_label_drops_its_type_prefix",
+  "tests/unit/test_expected_loads_session_reach.py::test_labels_follow_the_kind_of_file"
+ ],
+ "kept": [],
+ "killed_before": []
+}
