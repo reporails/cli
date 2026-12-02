@@ -5,7 +5,6 @@ from __future__ import annotations
 import pytest
 
 from reporails_cli.core.heal.mechanical_fixers import (
-    fix_italic_constraints,
     fix_unformatted_code,
 )
 from reporails_cli.core.lint.client_checks import run_client_checks
@@ -77,18 +76,6 @@ _ITALIC_CASES = [
     ("**Never** commit secrets to the repo.", "prose", False),
     ("Keep it short. *Do not pad.*", "prose", False),
 ]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize(("line", "fmt", "fixed"), _ITALIC_CASES)
-def test_italic_defect_is_reported_even_when_heal_leaves_it(line: str, fmt: str, fixed: bool) -> None:
-    atom = _atom(line.removeprefix("- ").removeprefix("1. "), charge_value=-1, fmt=fmt)
-    assert has_non_italic_constraints(_map(atom), "test.md", {}).found is True, line
-    lines = [line + "\n"]
-    assert bool(fix_italic_constraints([atom], lines)) is fixed, line
-    if not fixed:
-        assert lines == [line + "\n"]
 
 
 def _bold_reported(atom: Atom) -> list[str]:

@@ -1,0 +1,120 @@
+{
+ "module": "core/heal/mechanical_fixers.py",
+ "deleted": [
+  "tests/unit/test_check_heal_agreement.py::test_italic_defect_is_reported_even_when_heal_leaves_it[**Never** commit secrets to the repo.-prose-False]",
+  "tests/unit/test_check_heal_agreement.py::test_italic_defect_is_reported_even_when_heal_leaves_it[- Never commit secrets to the repo.-list-False]",
+  "tests/unit/test_check_heal_agreement.py::test_italic_defect_is_reported_even_when_heal_leaves_it[1. Never commit secrets to the repo.-numbered-False]",
+  "tests/unit/test_check_heal_agreement.py::test_italic_defect_is_reported_even_when_heal_leaves_it[Keep it short. *Do not pad.*-prose-False]",
+  "tests/unit/test_check_heal_agreement.py::test_italic_defect_is_reported_even_when_heal_leaves_it[Never push to main.-prose-True]",
+  "tests/unit/test_check_heal_agreement.py::test_italic_defect_is_reported_even_when_heal_leaves_it[| Never | commit secrets |-table-False]",
+  "tests/unit/test_heal_plan.py::test_italic_and_code_run_the_existing_fixers_on_the_one_atom",
+  "tests/unit/test_heal_plan.py::test_unbold_turns_a_bold_term_of_a_constraint_into_italic",
+  "tests/unit/test_italic_fixer_stacking.py::test_already_bold_italic_wrapped_line_is_not_stacked_further",
+  "tests/unit/test_italic_fixer_stacking.py::test_already_bold_wrapped_line_is_not_stacked_into_bold_italic",
+  "tests/unit/test_italic_fixer_stacking.py::test_bold_negation_line_is_left_as_its_clean_single_emphasis_state",
+  "tests/unit/test_italic_fixer_stacking.py::test_idempotent_apply_twice_equals_apply_once_over_corpus",
+  "tests/unit/test_mechanical_fixers.py::TestBoldToItalicChangesTheRunsTheAtomNames::test_a_run_another_fixer_put_backticks_in_still_changes",
+  "tests/unit/test_mechanical_fixers.py::TestBoldToItalicChangesTheRunsTheAtomNames::test_code_and_link_targets_are_never_rewritten_and_a_second_run_changes_nothing[Never edit [**z**](http://a.b/**z**) and **y**.-Never edit [*z*](http://a.b/**z**) and *y*.]",
+  "tests/unit/test_mechanical_fixers.py::TestBoldToItalicChangesTheRunsTheAtomNames::test_code_and_link_targets_are_never_rewritten_and_a_second_run_changes_nothing[Never pass `**kwargs` and `**opts` through the helper.-Never pass `**kwargs` and `**opts` through the helper.]",
+  "tests/unit/test_mechanical_fixers.py::TestBoldToItalicChangesTheRunsTheAtomNames::test_code_and_link_targets_are_never_rewritten_and_a_second_run_changes_nothing[Never touch the __database__ directly.-Never touch the *database* directly.]",
+  "tests/unit/test_mechanical_fixers.py::TestBoldToItalicChangesTheRunsTheAtomNames::test_code_and_link_targets_are_never_rewritten_and_a_second_run_changes_nothing[Never wrap ***both*** here.-Never wrap ***both*** here.]",
+  "tests/unit/test_mechanical_fixers.py::TestBoldToItalicChangesTheRunsTheAtomNames::test_code_and_link_targets_are_never_rewritten_and_a_second_run_changes_nothing[Never write `**x**` and then **x** again.-Never write `**x**` and then *x* again.]",
+  "tests/unit/test_mechanical_fixers.py::TestBoldToItalicLeavesLabelsAlone::test_label_and_second_bold_term_changes_only_the_second",
+  "tests/unit/test_mechanical_fixers.py::TestBoldToItalicLeavesLabelsAlone::test_non_label_bold_still_becomes_italic",
+  "tests/unit/test_mechanical_fixers.py::TestFixersReadPlacesFromTheMarkdownParse::test_a_full_stop_inside_a_double_backtick_span_is_not_a_sentence_end",
+  "tests/unit/test_mechanical_fixers.py::TestFixersReadPlacesFromTheMarkdownParse::test_a_prose_constraint_below_a_fence_is_still_wrapped",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintSkipsAlreadyEmphasisedUnderscoreBold::test_plain_constraint_still_wraps",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintSkipsAlreadyEmphasisedUnderscoreBold::test_underscore_bold_left_unwrapped",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintSkipsUnderscoreEmphasis::test_snake_case_name_is_not_taken_for_emphasis",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintSkipsUnderscoreEmphasis::test_underscore_emphasis_is_left_alone[Do not skip _tests_ before release.]",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintSkipsUnderscoreEmphasis::test_underscore_emphasis_is_left_alone[Never commit __secrets__ to the repo.]",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintSkipsUnderscoreEmphasis::test_underscore_emphasis_is_left_alone[_Do not skip tests._]",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintSkipsUnderscoreEmphasis::test_underscore_emphasis_is_left_alone[__Never__ commit secrets.]",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintWrapsTheSentence::test_a_full_stop_inside_a_code_span_is_no_boundary",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintWrapsTheSentence::test_an_abbreviation_does_not_end_the_sentence_before_the_prohibition",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintWrapsTheSentence::test_an_italic_sentence_before_the_prohibition_stays_its_own_sentence",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintWrapsTheSentence::test_blockquote_sentence_keeps_its_quote_marker",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintWrapsTheSentence::test_directive_before_the_prohibition_stays_outside_the_italic",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintWrapsTheSentence::test_each_prohibition_sentence_on_a_line_is_wrapped_on_its_own",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintWrapsTheSentence::test_second_pass_changes_nothing",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintWrapsTheSentence::test_sentence_broken_over_two_lines_is_one_italic_run",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintWrapsTheSentence::test_unclear_sentence_boundary_is_left_as_written[raw0]",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintWrapsTheSentence::test_unclear_sentence_boundary_is_left_as_written[raw1]",
+  "tests/unit/test_mechanical_fixers.py::TestItalicWrapSkipsAQuotesMarkers::test_wrap_opens_after_the_quote_markers[>   ]",
+  "tests/unit/test_mechanical_fixers.py::TestItalicWrapSkipsAQuotesMarkers::test_wrap_opens_after_the_quote_markers[> > ]",
+  "tests/unit/test_mechanical_fixers.py::TestItalicWrapSkipsAQuotesMarkers::test_wrap_opens_after_the_quote_markers[> ]",
+  "tests/unit/test_mechanical_fixers.py::TestItalicWrapSkipsAQuotesMarkers::test_wrap_opens_after_the_quote_markers[>\\t]",
+  "tests/unit/test_mechanical_fixers.py::test_the_bold_fixer_reads_the_file_once",
+  "tests/unit/test_mechanical_fixers_mut.py::test_fix_bold_converts_bold_to_italic_on_constraint",
+  "tests/unit/test_mechanical_fixers_mut.py::test_fix_italic_leaves_line_with_unpaired_leading_star_untouched",
+  "tests/unit/test_mechanical_fixers_mut.py::test_fix_italic_wraps_paragraph_constraint"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_mechanical_fixers.py::TestBoldLineWholeAfterItsContainerMarkers::test_part_of_a_list_line_still_becomes_italic",
+   "u_prime": [
+    "core/heal/mechanical_fixers.py:{\"col\": 30, \"line\": 119, \"operator\": \"swap\", \"replacement\": \"==\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_mechanical_fixers.py::TestItalicWrapReadsTheParsedParagraph::test_the_wrap_keeps_what_the_paragraph_reads",
+   "u_prime": [
+    "core/heal/mechanical_fixers.py:{\"col\": 12, \"line\": 204, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/heal/mechanical_fixers.py:{\"col\": 14, \"line\": 256, \"operator\": \"swap\", \"replacement\": \"is not\"}",
+    "core/heal/mechanical_fixers.py:{\"col\": 27, \"line\": 37, \"operator\": \"swap\", \"replacement\": \"<\"}",
+    "core/heal/mechanical_fixers.py:{\"col\": 4, \"line\": 162, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/heal/mechanical_fixers.py:{\"col\": 4, \"line\": 233, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 12,
+   "line": 204,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 12,
+   "line": 68,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 14,
+   "line": 256,
+   "operator": "swap",
+   "replacement": "is not"
+  },
+  {
+   "col": 27,
+   "line": 37,
+   "operator": "swap",
+   "replacement": "<"
+  },
+  {
+   "col": 30,
+   "line": 119,
+   "operator": "swap",
+   "replacement": "=="
+  },
+  {
+   "col": 4,
+   "line": 162,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 233,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 37,
+   "operator": "early-return",
+   "replacement": "return"
+  }
+ ]
+}

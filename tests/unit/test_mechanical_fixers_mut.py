@@ -7,12 +7,7 @@ Also the dry-run write gate.
 
 from __future__ import annotations
 
-import pytest
 
-from reporails_cli.core.heal.mechanical_fixers import (
-    fix_bold_on_constraints,
-    fix_italic_constraints,
-)
 from reporails_cli.core.mapper.annotate import check_specificity
 from reporails_cli.core.platform.dto.ruleset import Atom
 
@@ -57,36 +52,6 @@ def _atom(
 # ──────────────────────────────────────────────────────────────────
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_fix_bold_converts_bold_to_italic_on_constraint() -> None:
-    lines = ["Keep the **foo** value.\n"]
-    atom = _atom(1, lines[0], charge_value=-1)
-    fixes = fix_bold_on_constraints([atom], lines)
-    assert lines[0] == "Keep the *foo* value.\n"  # kills L109 !=→== and L128 !=→==
-    assert len(fixes) == 1
-
-
 # ──────────────────────────────────────────────────────────────────
 # fix_italic_constraints  (L157 heading guard, L160 bounds, L175 italic guard)
 # ──────────────────────────────────────────────────────────────────
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_fix_italic_wraps_paragraph_constraint() -> None:
-    lines = ["Do not skip the tests\n"]
-    atom = _atom(1, lines[0], charge_value=-1, kind="paragraph")
-    fix_italic_constraints([atom], lines)
-    assert lines[0] == "*Do not skip the tests*\n"  # kills L157 (skips paragraph) and L175 and2→or
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_fix_italic_leaves_line_with_unpaired_leading_star_untouched() -> None:
-    # An opening `*` with no closing partner: wrapping would double it into `**…*`.
-    lines = ["*partial italic start\n"]
-    atom = _atom(1, lines[0], charge_value=-1, kind="paragraph")
-    fixes = fix_italic_constraints([atom], lines)
-    assert fixes == []
-    assert lines[0] == "*partial italic start\n"

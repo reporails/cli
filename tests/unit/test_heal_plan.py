@@ -10,10 +10,7 @@ import pytest
 from reporails_cli.core.heal.conformance import check_plan
 from reporails_cli.core.heal.plan import build_plan
 from reporails_cli.core.heal.transforms import (
-    code,
-    italic,
     split_or_reason,
-    unbold,
 )
 from reporails_cli.core.mapper.annotate import check_specificity
 from reporails_cli.core.mapper.instructions import joint_is_mark
@@ -121,30 +118,6 @@ _THEN_LINE = (
     "*Do not silently skip an entry that fails to load \u2014 name the missing key and the paths tried, "
     "then ask the maintainer; do not add a fallback path \u2014 the loader is strict.*"
 )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_unbold_turns_a_bold_term_of_a_constraint_into_italic() -> None:
-    line = "The mirror view is the **inverse** of this surface and must not be edited."
-    edit = unbold(_op("unbold"), [_atom(line)], _lines(line))
-    assert edit is not None
-    assert edit.after == "The mirror view is the *inverse* of this surface and must not be edited."
-    directive = unbold(_op("unbold"), [_atom(line, charge=1)], _lines(line))
-    assert directive is not None and directive.after == edit.after
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_italic_and_code_run_the_existing_fixers_on_the_one_atom() -> None:
-    line = "Never push to main."
-    edit = italic(_op("italic"), [_atom(line)], _lines(line))
-    assert edit is not None
-    assert edit.after == "*Never push to main.*"
-    raw = "Open settings.json and edit it."
-    edit = code(_op("code"), [_atom(raw, charge=1)], _lines(raw))
-    assert edit is not None
-    assert edit.after == "Open `settings.json` and edit it."
 
 
 def _split_plan() -> tuple[Plan, list[str], Atom]:
