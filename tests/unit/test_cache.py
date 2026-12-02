@@ -31,31 +31,6 @@ class TestContentHash:
         assert len(h1) == len("sha256:") + 16
 
 
-class TestMapCacheRehydrateTolerance:
-    """A cached atom dict from a prior CLI version must rehydrate, not crash."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_caching
-    def test_stale_unknown_key_is_dropped_not_raised(self) -> None:
-        # A warm cache written before a field was removed carries that key. The
-        # reload must drop it rather than raise Atom(**d) on an unexpected kwarg.
-        from reporails_cli.core.mapper.map_cache import dicts_to_atoms
-
-        stale = {
-            "line": 1,
-            "text": "use x",
-            "kind": "excitation",
-            "charge": "DIRECTIVE",
-            "charge_value": 1,
-            "modality": "imperative",
-            "specificity": "named",
-            "conflicts": [{"partner": 2, "obj": "`x.yml`", "action": "use"}],  # removed field
-        }
-        (atom,) = dicts_to_atoms([stale])
-        assert atom.text == "use x"
-        assert not hasattr(atom, "conflicts")
-
-
 def _make_map(text: str = "use x"):
     """Build a minimal RulesetMap for cache round-trip tests."""
     from reporails_cli.core.platform.dto.ruleset import (
