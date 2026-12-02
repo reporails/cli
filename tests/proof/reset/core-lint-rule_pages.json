@@ -1,0 +1,12 @@
+{
+ "module": "core/lint/rule_pages.py",
+ "deleted": [
+  "tests/unit/test_check_support_mut.py::testserialize_match_none_returns_empty",
+  "tests/unit/test_check_support_mut.py::testserialize_match_populated_carries_properties",
+  "tests/unit/test_rule_page_summary.py::test_match_keys_keep_their_serialized_order",
+  "tests/unit/test_rule_page_summary.py::test_summary_names_the_rule_without_description_or_examples",
+  "tests/unit/test_rule_pages.py::test_load_rule_examples_no_path"
+ ],
+ "kept": [],
+ "killed_before": []
+}
