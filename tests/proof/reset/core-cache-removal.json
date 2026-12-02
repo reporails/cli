@@ -1,0 +1,13 @@
+{
+ "module": "core/cache/removal.py",
+ "deleted": [
+  "tests/unit/test_cache_clear.py::test_a_file_that_cannot_be_removed_is_named_and_the_rest_is_cleared",
+  "tests/unit/test_cache_clear.py::test_a_folder_that_vanishes_during_the_clear_is_not_an_error",
+  "tests/unit/test_cache_clear.py::test_a_link_inside_the_maps_to_an_outside_file_is_not_counted_and_the_file_stays",
+  "tests/unit/test_cache_clear.py::test_a_locked_file_is_named_once_not_again_for_each_folder_above_it[posix]",
+  "tests/unit/test_cache_clear.py::test_a_locked_file_is_named_once_not_again_for_each_folder_above_it[windows]",
+  "tests/unit/test_cache_clear.py::test_paths_stay_whole_at_a_narrow_width"
+ ],
+ "kept": [],
+ "killed_before": []
+}
