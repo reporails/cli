@@ -1,0 +1,71 @@
+{
+ "module": "interfaces/cli/check_orchestration.py",
+ "deleted": [
+  "tests/unit/test_check_orchestration_mut.py::test_dispatch_github_prints_annotations_not_text",
+  "tests/unit/test_check_orchestration_mut.py::test_dispatch_json_prints_json_not_text",
+  "tests/unit/test_check_orchestration_mut.py::test_stage_timing_silent_for_json",
+  "tests/unit/test_check_orchestration_mut.py::test_stage_timing_silent_when_no_records",
+  "tests/unit/test_strict_exit_and_exclude.py::TestStrictExitOnRejectedKey::test_plain_run_stays_zero_on_rejected_key",
+  "tests/unit/test_strict_exit_and_exclude.py::TestStrictExitOnRejectedKey::test_strict_exits_on_rejected_key_with_no_local_findings",
+  "tests/unit/test_strict_exit_and_exclude.py::TestStrictExitOnRejectedKey::test_strict_unaffected_by_an_unrelated_funnel_error"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_check_orchestration_mut.py::test_stage_timing_prints_when_enabled_text_with_records",
+   "reason": "cover",
+   "u_prime": [
+    "interfaces/cli/check_orchestration.py:{\"col\": 21, \"line\": 287, \"operator\": \"swap\", \"replacement\": \"!=\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 12,
+   "line": 82,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 21,
+   "line": 287,
+   "operator": "swap",
+   "replacement": "!="
+  },
+  {
+   "col": 22,
+   "line": 81,
+   "operator": "swap",
+   "replacement": "!="
+  },
+  {
+   "col": 4,
+   "line": 161,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 226,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 4,
+   "line": 245,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 76,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 7,
+   "line": 287,
+   "operator": "force-branch",
+   "replacement": "False"
+  }
+ ]
+}

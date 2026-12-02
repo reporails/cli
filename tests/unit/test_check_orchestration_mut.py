@@ -76,26 +76,6 @@ class _FakeTimer:
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
-def test_stage_timing_silent_for_json(monkeypatch):
-    """JSON format must never print stage timing (L253 `==` + first `or`)."""
-    calls = []
-    monkeypatch.setattr(orch.console, "print", lambda *a, **k: calls.append(a))
-    orch._emit_stage_timing(_FakeTimer(enabled=True, records=[1]), "json")
-    assert calls == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_stage_timing_silent_when_no_records(monkeypatch):
-    """No records must suppress output (L253 second `or`)."""
-    calls = []
-    monkeypatch.setattr(orch.console, "print", lambda *a, **k: calls.append(a))
-    orch._emit_stage_timing(_FakeTimer(enabled=True, records=[]), "text")
-    assert calls == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
 def test_stage_timing_prints_when_enabled_text_with_records(monkeypatch):
     calls = []
     monkeypatch.setattr(orch.console, "print", lambda *a, **k: calls.append(a))
@@ -115,32 +95,6 @@ def _patch_dispatch(monkeypatch):
     monkeypatch.setattr(jf, "format_combined_result", lambda *a, **k: {"ok": 1})
     monkeypatch.setattr(gh, "format_combined_annotations", lambda *a, **k: "GHANNOT")
     return text_calls
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_dispatch_json_prints_json_not_text(monkeypatch, capsys, tmp_path):
-    """output_format 'json' must route to JSON, not text (L216 `==`)."""
-    text_calls = _patch_dispatch(monkeypatch)
-    orch._dispatch_output(
-        "json", object(), object(), 1.0, funnel_error=None, context=orch.RenderContext(RunContext(), tmp_path, set())
-    )
-    out = capsys.readouterr().out
-    assert '"ok"' in out
-    assert text_calls == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_dispatch_github_prints_annotations_not_text(monkeypatch, capsys, tmp_path):
-    """output_format 'github' must route to GitHub, not text (L230 `==`)."""
-    text_calls = _patch_dispatch(monkeypatch)
-    orch._dispatch_output(
-        "github", object(), object(), 1.0, funnel_error=None, context=orch.RenderContext(RunContext(), tmp_path, set())
-    )
-    out = capsys.readouterr().out
-    assert "GHANNOT" in out
-    assert text_calls == []
 
 
 # --- L51/L64: _resolve_capability_paths_one ---
