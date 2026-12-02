@@ -1,0 +1,76 @@
+{
+ "module": "core/lint/harness_discovery.py",
+ "deleted": [
+  "tests/unit/test_harness.py::TestDiscoverRules::test_discovers_agent_rules",
+  "tests/unit/test_harness.py::TestDiscoverRules::test_discovers_rule_in_core",
+  "tests/unit/test_harness.py::TestDiscoverRules::test_excludes",
+  "tests/unit/test_harness.py::TestDiscoverRules::test_filter_by_rule_id",
+  "tests/unit/test_harness.py::TestEnforcementPartnerGap::test_not_required_passes",
+  "tests/unit/test_harness.py::TestEnforcementPartnerGap::test_required_with_mechanism_passes",
+  "tests/unit/test_harness.py::TestLoadFailureLint::test_a_duplicate_id_is_reported_when_one_copy_fails_to_load",
+  "tests/unit/test_harness.py::TestLoadFailureLint::test_an_empty_id_or_title_is_reported[id]",
+  "tests/unit/test_harness.py::TestLoadFailureLint::test_an_empty_id_or_title_is_reported[title]",
+  "tests/unit/test_harness.py::TestLoadFailureLint::test_malformed_checks_yml_names_checks_yml",
+  "tests/unit/test_harness_check_agreement.py::test_ails_check_and_ails_test_agree_a_misnamed_content_check_does_not_run",
+  "tests/unit/test_harness_check_agreement.py::test_ails_test_fails_a_rule_whose_mechanical_check_is_misnamed",
+  "tests/unit/test_rule_test_invalid_checks.py::test_a_rule_file_that_is_not_utf8_is_a_load_error_not_a_crash[checks.yml]",
+  "tests/unit/test_rule_test_invalid_checks.py::test_a_rule_file_that_is_not_utf8_is_a_load_error_not_a_crash[rule.md]",
+  "tests/unit/test_rule_test_invalid_checks.py::test_lint_names_an_invalid_checks_file_without_a_traceback",
+  "tests/unit/test_test_command_mut.py::test_bare_test_resolves_the_bundled_rules"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_harness.py::TestLoadFailureLint::test_a_rule_md_with_no_readable_frontmatter_gets_only_its_load_error",
+   "reason": "cover",
+   "u_prime": [
+    "core/lint/harness_quality.py:{\"col\": 4, \"line\": 137, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/lint/harness_quality.py:{\"col\": 4, \"line\": 25, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/lint/harness_quality.py:{\"col\": 7, \"line\": 139, \"operator\": \"force-branch\", \"replacement\": \"True\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 11,
+   "line": 83,
+   "operator": "force-branch",
+   "replacement": "True"
+  },
+  {
+   "col": 24,
+   "line": 142,
+   "operator": "swap",
+   "replacement": "and"
+  },
+  {
+   "col": 37,
+   "line": 60,
+   "operator": "swap",
+   "replacement": "and"
+  },
+  {
+   "col": 4,
+   "line": 163,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 42,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 80,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 8,
+   "line": 115,
+   "operator": "delete-call",
+   "replacement": "pass"
+  }
+ ]
+}

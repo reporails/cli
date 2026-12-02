@@ -109,84 +109,6 @@ def _make_checks_yml(rule_dir: Path, yml_content: str) -> None:
 # ── Discovery tests ─────────────────────────────────────────────────
 
 
-class TestDiscoverRules:
-    """Tests for discover_rules(RunContext())."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_discovers_rule_in_core(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.harness import discover_rules
-
-        _make_rule_dir(
-            tmp_path,
-            "test-rule",
-            "id: CORE:S:0001\nslug: test-rule\ntitle: Test Rule\n"
-            "category: structure\ntype: mechanical\nlevel: L1\nchecks: []",
-        )
-
-        rules = discover_rules(_folders(tmp_path))
-        assert len(rules) == 1
-        assert rules[0].rule_id == "CORE:S:0001"
-        assert rules[0].slug == "test-rule"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_filter_by_rule_id(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.harness import discover_rules
-
-        _make_rule_dir(
-            tmp_path,
-            "rule-a",
-            "id: CORE:S:0001\nslug: rule-a\ntitle: Rule A\n"
-            "category: structure\ntype: mechanical\nlevel: L1\nchecks: []",
-        )
-        _make_rule_dir(
-            tmp_path,
-            "rule-b",
-            "id: CORE:S:0002\nslug: rule-b\ntitle: Rule B\n"
-            "category: structure\ntype: mechanical\nlevel: L1\nchecks: []",
-        )
-
-        rules = discover_rules(_folders(tmp_path), filter_rule="CORE:S:0002")
-        assert len(rules) == 1
-        assert rules[0].rule_id == "CORE:S:0002"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_excludes(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.harness import discover_rules
-
-        _make_rule_dir(
-            tmp_path,
-            "excluded",
-            "id: CLAUDE:S:0004\nslug: excluded\ntitle: Excluded\n"
-            "category: structure\ntype: mechanical\nlevel: L1\nchecks: []",
-        )
-
-        rules = discover_rules(_folders(tmp_path), excludes=["CLAUDE:*"])
-        assert len(rules) == 0
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_discovers_agent_rules(self, tmp_path: Path) -> None:
-        from reporails_cli.core.lint.harness import discover_rules
-
-        # Agent dirs sit alongside core/ and need a config.yml
-        agent_dir = tmp_path / "claude"
-        agent_dir.mkdir(parents=True)
-        (agent_dir / "config.yml").write_text("agent: claude\nprefix: CLAUDE\n")
-        rule_dir = agent_dir / "test-rule"
-        rule_dir.mkdir()
-        (rule_dir / "rule.md").write_text(
-            "---\nid: CLAUDE:S:0004\nslug: test-rule\ntitle: Agent Rule\n"
-            "category: structure\ntype: mechanical\nlevel: L1\nchecks: []\n---\n"
-        )
-
-        rules = discover_rules(_folders(tmp_path))
-        assert len(rules) == 1
-        assert rules[0].rule_id == "CLAUDE:S:0004"
-
-
 # ── Agent config tests ───────────────────────────────────────────────
 
 
@@ -313,30 +235,6 @@ class TestEnforcementPartnerGap:
         errors = _lint(tmp_path)
         assert any(e.check_name == "enforcement_partner" for e in errors)
 
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_required_with_mechanism_passes(self, tmp_path: Path) -> None:
-        _make_rule_dir(
-            tmp_path,
-            "declared",
-            "id: CORE:G:0099\nslug: x\ntitle: X\ncategory: governance\ntype: mechanical\n"
-            "severity: high\nenforcement_required: true\nenforcement_mechanism: hook\nmatch: {}",
-        )
-        errors = _lint(tmp_path)
-        assert not any(e.check_name == "enforcement_partner" for e in errors)
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_not_required_passes(self, tmp_path: Path) -> None:
-        # A rule that does not declare enforcement_required needs no mechanism.
-        _make_rule_dir(
-            tmp_path,
-            "plain",
-            "id: CORE:G:0099\nslug: x\ntitle: X\ncategory: governance\ntype: mechanical\nseverity: high\nmatch: {}",
-        )
-        errors = _lint(tmp_path)
-        assert not any(e.check_name == "enforcement_partner" for e in errors)
-
 
 class TestLoadFailureLint:
     """A rule that failed to load keeps the checks its readable parts allow; the RuleInfo
@@ -350,19 +248,6 @@ class TestLoadFailureLint:
         if checks:
             (rule_dir / "checks.yml").write_text(checks)
 
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_a_duplicate_id_is_reported_when_one_copy_fails_to_load(self, tmp_path: Path) -> None:
-        fm = f"id: CORE:S:0001\n{self._FM}severity: high"
-        self._rule(tmp_path, "a", fm, "checks: [unclosed\n")
-        self._rule(tmp_path, "b", fm)
-
-        names = [e.check_name for e in _lint(tmp_path)]
-
-        assert names.count("checks_schema") == 1
-        assert names.count("duplicate_rule_id") == 1
-        assert "required_frontmatter" not in names
-
     def _filter_tree(self, root: Path) -> None:
         self._rule(root, "good", f"id: CORE:S:0001\n{self._FM}severity: high")
         bad = root / "core" / "bad"
@@ -371,36 +256,6 @@ class TestLoadFailureLint:
         self._rule(root, "noid", f"{self._FM}severity: high")
 
     _WRONG_CHECK = "checks:\n  - id: WRONG.a\n    type: mechanical\n    check: file_exists\n"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_malformed_checks_yml_names_checks_yml(self, tmp_path: Path) -> None:
-        self._rule(tmp_path, "r", f"id: CORE:S:0001\n{self._FM}severity: high", "checks: [unclosed\n")
-
-        errors = _lint(tmp_path)
-
-        assert [e.check_name for e in errors] == ["checks_schema"]
-        assert errors[0].message.startswith("core/r/checks.yml: ")
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    @pytest.mark.parametrize("name", ["id", "title"])
-    def test_an_empty_id_or_title_is_reported(self, tmp_path: Path, name: str) -> None:
-        fields = {"id": "CORE:S:0001", "slug": "x", "title": "X", "category": "structure", "type": "mechanical"}
-        fields[name] = '""'
-        fm = "\n".join(f"{k}: {v}" for k, v in fields.items()) + "\nseverity: high"
-        check = "checks:\n  - id: CORE.S.0001.a\n    type: mechanical\n    check: file_exists\n"
-        self._rule(tmp_path, "r", fm, check)
-
-        errors = _lint(tmp_path)
-
-        assert [(e.rule_id, e.check_name, e.message) for e in errors] == [
-            (
-                "(unknown)" if name == "id" else "CORE:S:0001",
-                "required_frontmatter",
-                f"core/r/rule.md: {name}: Field required",
-            )
-        ]
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
