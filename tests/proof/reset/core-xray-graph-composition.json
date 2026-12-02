@@ -1,0 +1,80 @@
+{
+ "module": "core/xray/graph/composition.py",
+ "deleted": [
+  "tests/unit/xray/test_xray_context_at.py::test_a_call_after_a_compaction_leaves_out_the_file_it_dropped_and_a_call_before_it_lists_it",
+  "tests/unit/xray/test_xray_context_at.py::test_a_moment_before_the_first_reply_and_an_unknown_agent_hold_no_context",
+  "tests/unit/xray/test_xray_context_at.py::test_a_reply_before_the_compaction_lists_what_was_loaded_by_it_and_its_own_total",
+  "tests/unit/xray/test_xray_context_at.py::test_a_subagent_is_counted_by_its_own_replies",
+  "tests/unit/xray/test_xray_measured.py::test_a_peak_is_never_sized_by_a_request_recorded_after_it"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/xray/test_xray_context_at.py::test_a_row_reports_the_load_since_the_last_compaction_before_the_reply",
+   "reason": "cover",
+   "u_prime": [
+    "core/xray/derive.py:{\"col\": 32, \"line\": 161, \"operator\": \"swap\", \"replacement\": \"is not\"}",
+    "core/xray/derive.py:{\"col\": 4, \"line\": 152, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/xray/derive.py:{\"col\": 4, \"line\": 74, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/xray/graph/compaction_files.py:{\"col\": 12, \"line\": 134, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/xray/graph/compaction_files.py:{\"col\": 4, \"line\": 108, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/xray/graph/compaction_files.py:{\"col\": 4, \"line\": 52, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 11,
+   "line": 80,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 12,
+   "line": 142,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 18,
+   "line": 137,
+   "operator": "swap",
+   "replacement": "is not"
+  },
+  {
+   "col": 26,
+   "line": 221,
+   "operator": "swap",
+   "replacement": "or"
+  },
+  {
+   "col": 39,
+   "line": 70,
+   "operator": "swap",
+   "replacement": "or"
+  },
+  {
+   "col": 4,
+   "line": 130,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 266,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 65,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 8,
+   "line": 86,
+   "operator": "delete-call",
+   "replacement": "pass"
+  }
+ ]
+}

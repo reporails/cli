@@ -13,7 +13,6 @@ from reporails_cli.core.platform.dto.message_size import ImageTokens, MessageSiz
 from reporails_cli.core.platform.dto.xray_graph import XrayContextRow, XrayInContext
 from reporails_cli.core.platform.dto.xray_own import XrayOwnItem
 from tests.unit.xray.test_xray_composition import _files
-from tests.unit.xray.test_xray_context_at import _at
 from tests.unit.xray.test_xray_graph import _agent, _graph, _node, rec
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
@@ -81,15 +80,6 @@ def _pending_peak(kind: str) -> list[EventRecord]:
     """A recorded reply, then a bigger newest reply (the peak) whose request is missing or unresolved."""
     newest = [_request(1.5, _size("u", unresolved=2))] if kind == "unresolved" else []
     return [_request(0.5, _size("a")), _answer(1, 17200, "a"), *newest, _answer(2, 20000, "u")]
-
-
-def test_a_peak_is_never_sized_by_a_request_recorded_after_it(tmp_path: Path) -> None:
-    later = _size("b", system_chars=1000, tools_chars=1000)
-    records = [*_pending_peak("missing"), _request(2.5, later), _answer(3, 10000, "b")]
-    ic = _at(tmp_path, records, 2.5)
-    assert ic is not None and ic.total == 20000 and ic.request_id == "a"
-    items = {item.key: item for item in ic.own.rows}
-    assert items["system_prompt"].tokens_est == 4000
 
 
 def _hook(seconds: float, chars: int) -> EventRecord:

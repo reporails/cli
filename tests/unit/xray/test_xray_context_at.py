@@ -19,7 +19,7 @@ from reporails_cli.core.xray.graph.build import context_at
 from reporails_cli.core.xray.graph.sources import build_sources
 from reporails_cli.core.xray.vocabulary import vocabulary_for
 from tests.unit.xray.test_xray_composition import _attached, _files
-from tests.unit.xray.test_xray_graph import at, call, launch, load, rec, reply
+from tests.unit.xray.test_xray_graph import at, call, load, rec, reply
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
 
@@ -60,30 +60,6 @@ def _at(root: Path, records: Sequence[EventRecord], moment: float, agent: str = 
 def _listed(ic: XrayInContext | None) -> set[str]:
     assert ic is not None
     return {row.label for row in ic.rows if row.key == "source"}
-
-
-def test_a_reply_before_the_compaction_lists_what_was_loaded_by_it_and_its_own_total(tmp_path: Path) -> None:
-    earlier = _at(tmp_path, _long(tmp_path), 1.0)
-    assert earlier is not None and not earlier.latest and earlier.t == 1
-    assert earlier.total == 10000
-    assert _listed(earlier) == {DROPPED, KEPT}
-
-
-def test_a_call_after_a_compaction_leaves_out_the_file_it_dropped_and_a_call_before_it_lists_it(tmp_path: Path) -> None:
-    records = _long(tmp_path)
-    assert DROPPED in _listed(_at(tmp_path, records, 1.1))
-    assert DROPPED not in _listed(_at(tmp_path, records, 3.1))
-
-
-def test_a_moment_before_the_first_reply_and_an_unknown_agent_hold_no_context(tmp_path: Path) -> None:
-    assert _at(tmp_path, _long(tmp_path), 0.5) is None
-    assert _at(tmp_path, _long(tmp_path), 1.0, agent="nobody") is None
-
-
-def test_a_subagent_is_counted_by_its_own_replies(tmp_path: Path) -> None:
-    records = [reply(1), call(2, "tuA", "agent"), launch(3, "A", None, "tuA"), reply(4, "A", 2000), reply(6, "A", 3000)]
-    ic = _at(tmp_path, records, 5, agent="A")
-    assert ic is not None and ic.total == 2000 and not ic.latest
 
 
 def _rows(ic: XrayInContext | None) -> dict[str, tuple[float | None, str]]:
