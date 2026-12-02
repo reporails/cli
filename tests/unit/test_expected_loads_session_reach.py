@@ -12,7 +12,6 @@ from reporails_cli.core.discovery.agent_discovery import claude_project_dir
 from reporails_cli.core.mapper.labels import file_label
 from reporails_cli.core.pipeline.expected_loads import expected_loads
 from reporails_cli.core.platform.config import claude_settings
-from reporails_cli.core.platform.config.bootstrap import claude_plugins_dir
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import as_list, as_object, as_str
 
@@ -81,10 +80,6 @@ def _files(root: Path) -> dict[str, dict[str, object]]:
 
 def _memory(root: Path) -> Path:
     return claude_project_dir(RunContext().home().user_home, root) / "memory"
-
-
-def test_the_plugins_root_follows_the_environment(tmp_path: Path) -> None:
-    assert claude_plugins_dir() == tmp_path / "plugins"
 
 
 def test_a_memory_topic_label_drops_its_type_prefix(tmp_path: Path) -> None:

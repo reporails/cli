@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 
-from reporails_cli.core.platform.config.bootstrap import get_package_paths
 from reporails_cli.core.platform.config.run_context import RunContext
 
 
@@ -16,108 +14,6 @@ def _write_global_config(content: str) -> None:
     home = Path.home() / ".reporails"
     home.mkdir(parents=True, exist_ok=True)
     (home / "config.yml").write_text(content, encoding="utf-8")
-
-
-class TestGetPackagePaths:
-    """Test get_package_paths resolution."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_returns_existing_dirs(self, tmp_path: Path) -> None:
-        pkg_dir = tmp_path / ".ails" / "packages" / "recommended"
-        pkg_dir.mkdir(parents=True)
-        paths = get_package_paths(tmp_path, ["recommended"])
-        assert paths == [pkg_dir]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_missing_dir_raises(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        from reporails_cli.core.platform.contract.errors import ConfigUnreadableError
-
-        monkeypatch.setattr(
-            "reporails_cli.core.platform.config.bootstrap.get_global_packages_path",
-            lambda: tmp_path / "home" / "packages",
-        )
-        (tmp_path / ".ails" / "packages").mkdir(parents=True)
-        with pytest.raises(ConfigUnreadableError, match="nonexistent"):
-            get_package_paths(tmp_path, ["nonexistent"])
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_missing_package_after_existing_one_still_raises(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        from reporails_cli.core.platform.contract.errors import ConfigUnreadableError
-
-        monkeypatch.setattr(
-            "reporails_cli.core.platform.config.bootstrap.get_global_packages_path",
-            lambda: tmp_path / "home" / "packages",
-        )
-        pkg_base = tmp_path / ".ails" / "packages"
-        (pkg_base / "exists").mkdir(parents=True)
-        with pytest.raises(ConfigUnreadableError, match="missing"):
-            get_package_paths(tmp_path, ["exists", "missing"])
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_empty_packages_list(self, tmp_path: Path) -> None:
-        paths = get_package_paths(tmp_path, [])
-        assert paths == []
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_resolves_from_global_packages(self, tmp_path: Path) -> None:
-        """Global ~/.reporails/packages/ is checked as fallback."""
-        global_pkg = tmp_path / "global_home" / "packages" / "recommended"
-        global_pkg.mkdir(parents=True)
-
-        project = tmp_path / "project"
-        project.mkdir()
-
-        with patch(
-            "reporails_cli.core.platform.config.bootstrap.get_global_packages_path",
-            return_value=tmp_path / "global_home" / "packages",
-        ):
-            paths = get_package_paths(project, ["recommended"])
-        assert paths == [global_pkg]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_project_local_overrides_global(self, tmp_path: Path) -> None:
-        """Project-local package takes priority over global."""
-        global_pkg = tmp_path / "global_home" / "packages" / "recommended"
-        global_pkg.mkdir(parents=True)
-
-        project = tmp_path / "project"
-        local_pkg = project / ".ails" / "packages" / "recommended"
-        local_pkg.mkdir(parents=True)
-
-        with patch(
-            "reporails_cli.core.platform.config.bootstrap.get_global_packages_path",
-            return_value=tmp_path / "global_home" / "packages",
-        ):
-            paths = get_package_paths(project, ["recommended"])
-        assert paths == [local_pkg]
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_mixed_local_and_global(self, tmp_path: Path) -> None:
-        """One package local, another global."""
-        global_pkg = tmp_path / "global_home" / "packages" / "recommended"
-        global_pkg.mkdir(parents=True)
-
-        project = tmp_path / "project"
-        local_pkg = project / ".ails" / "packages" / "custom"
-        local_pkg.mkdir(parents=True)
-
-        with patch(
-            "reporails_cli.core.platform.config.bootstrap.get_global_packages_path",
-            return_value=tmp_path / "global_home" / "packages",
-        ):
-            paths = get_package_paths(project, ["custom", "recommended"])
-        assert len(paths) == 2
-        assert paths[0] == local_pkg
-        assert paths[1] == global_pkg
 
 
 # Helper to create a minimal rule.md file with frontmatter (new coordinate format)

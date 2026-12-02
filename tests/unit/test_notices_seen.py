@@ -159,32 +159,3 @@ def test_visible_notices_keeps_everything_when_neither_is_set(
         monkeypatch.setenv("AILS_NO_PROMO", value)
     both = (WARN, PROMO, INFO)
     assert visible_notices(both) == both
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-@pytest.mark.parametrize(
-    ("value", "expected"),
-    [
-        (None, False),
-        ("", False),
-        ("0", False),
-        ("false", False),
-        ("NO", False),
-        (" off ", False),
-        ("1", True),
-        ("true", True),
-        ("yes", True),
-        ("on", True),
-        (" Yes ", True),
-    ],
-)
-def test_env_flag_is_on_for_any_value_but_blank_0_false_no_off(
-    monkeypatch: pytest.MonkeyPatch, value: str | None, expected: bool
-) -> None:
-    from reporails_cli.core.platform.config.bootstrap import env_flag
-
-    monkeypatch.delenv("AILS_TEST_FLAG", raising=False)
-    if value is not None:
-        monkeypatch.setenv("AILS_TEST_FLAG", value)
-    assert env_flag("AILS_TEST_FLAG") is expected

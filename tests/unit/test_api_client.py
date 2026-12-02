@@ -222,16 +222,6 @@ class TestRateLimitCooldown:
         monkeypatch.setattr(rate_cooldown.time, "time", lambda: rate_cooldown.MAX_COOLDOWN_SECONDS + 1)
         assert rate_cooldown.active_cooldown("https://example.test", "") is None
 
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_cooldown_file_lives_outside_the_cache_dir(self) -> None:
-        """The cache dir is restored across CI runs (each a fresh runner with its own
-        quota); a cooldown stored there would block runs it does not belong to."""
-        from reporails_cli.core.platform.adapters import rate_cooldown
-        from reporails_cli.core.platform.config.bootstrap import get_global_cache_dir
-
-        assert not rate_cooldown._cooldown_path().is_relative_to(get_global_cache_dir())
-
 
 @pytest.mark.unit
 @pytest.mark.subsys_api

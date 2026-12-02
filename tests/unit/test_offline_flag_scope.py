@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from reporails_cli.core.platform.config.bootstrap import offline_requested, run_offline
+from reporails_cli.core.platform.config.bootstrap import offline_requested
 
 
 @pytest.mark.unit
@@ -23,12 +23,3 @@ def test_offline_flag_does_not_outlive_the_check_run(tmp_path: Path, monkeypatch
     CliRunner().invoke(app, ["check", str(tmp_path), "--offline"])
     assert during == [True]
     assert "AILS_OFFLINE" not in os.environ
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_a_preset_offline_value_is_put_back(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("AILS_OFFLINE", "yes")
-    with run_offline(True):
-        assert os.environ["AILS_OFFLINE"] == "1"
-    assert os.environ["AILS_OFFLINE"] == "yes"

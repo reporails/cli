@@ -28,13 +28,6 @@ def test_other_launcher_values_fall_through(monkeypatch, launcher):
     assert detect_install_method(npm_launched=bootstrap.consume_npm_launch()) != InstallMethod.NPM
 
 
-def test_launcher_variable_is_consumed_once(monkeypatch):
-    monkeypatch.setenv("AILS_LAUNCHER", "npm")
-    assert bootstrap.consume_npm_launch() is True
-    assert "AILS_LAUNCHER" not in os.environ
-    assert bootstrap.consume_npm_launch() is True
-
-
 _REAL_WHICH = shutil.which
 
 

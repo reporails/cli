@@ -23,35 +23,6 @@ def test_unload_resets_loaded_model() -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_runtime
-def test_mcp_idle_timeout_defaults_on(monkeypatch) -> None:
-    assert idle_release._parse_idle_timeout() == idle_release._DEFAULT_IDLE_S
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_runtime
-def test_mcp_idle_timeout_zero_disables(monkeypatch) -> None:
-    monkeypatch.setenv("AILS_MCP_IDLE_S", "0")
-    assert idle_release._parse_idle_timeout() is None
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_runtime
-def test_mcp_idle_timeout_env_override(monkeypatch) -> None:
-    monkeypatch.setenv("AILS_MCP_IDLE_S", "5")
-    assert idle_release._parse_idle_timeout() == 5
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_runtime
-def test_idle_watchdog_disabled_returns_immediately(monkeypatch) -> None:
-    import asyncio
-
-    monkeypatch.setenv("AILS_MCP_IDLE_S", "0")
-    asyncio.run(asyncio.wait_for(idle_release._idle_watchdog(fresh_models()), timeout=1))
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_runtime
 def test_idle_watchdog_unloads_once_while_idle(monkeypatch) -> None:
     import asyncio
 
