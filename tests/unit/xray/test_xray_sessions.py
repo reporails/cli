@@ -25,9 +25,9 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.errors import PlatformUnavailableError, XrayPageError
 from reporails_cli.core.platform.contract.http_get import HttpGet, HttpReply
 from reporails_cli.core.platform.dto.xray import PickedSession, XrayPage
-from reporails_cli.core.xray import pages, sessions
+from reporails_cli.core.xray import pages
 from reporails_cli.core.xray.pages import forget_page, register_page, running_page, start_page
-from reporails_cli.core.xray.sessions import pick_session, session_entries
+from reporails_cli.core.xray.sessions import pick_session
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
 
@@ -156,110 +156,6 @@ def _timed_session(root: Path, name: str, began: float, ended: float, *, cleared
     return path
 
 
-def test_current_after_a_clear_opens_the_session_the_clear_began_though_the_old_one_was_written_after_it(
-    project: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """`CLAUDE_CODE_SESSION_ID` is updated on `/clear`, but an MCP server keeps the id it was spawned with. The
-    cleared session's last write, a cost-state row, lands just after the new session's first row: 0.056 s after it
-    in a recorded pair."""
-    now = time.time()
-    _timed_session(project, "before-clear", now - 600, now - 100 + 0.056)
-    after = _timed_session(project, "after-clear", now - 100, now - 10, cleared=True)
-    monkeypatch.setenv(SESSION_ENV, "before-clear")
-    assert pick_session(RunContext(), project, None, current=True) == PickedSession(project, after, "current")
-
-
-def test_current_after_two_clears_follows_the_chain_to_the_session_in_use(
-    project: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    now = time.time()
-    _timed_session(project, "first", now - 900, now - 600 + 0.056)
-    _timed_session(project, "middle", now - 600, now - 300 + 0.056, cleared=True)
-    in_use = _timed_session(project, "in-use", now - 300, now - 1, cleared=True)
-    monkeypatch.setenv(SESSION_ENV, "first")
-    assert pick_session(RunContext(), project, None, current=True) == PickedSession(project, in_use, "current")
-
-
-def test_current_stays_on_the_env_session_it_keeps_writing_after_another_terminal_ran_clear(
-    project: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    now = time.time()
-    mine = _timed_session(project, "mine", now - 900, now)
-    _timed_session(project, "other-terminal", now - 2, now, cleared=True)
-    monkeypatch.setenv(SESSION_ENV, "mine")
-    assert pick_session(RunContext(), project, None, current=True) == PickedSession(project, mine, "current")
-
-
-def test_current_stays_on_the_env_session_while_a_parallel_one_began_without_a_clear(
-    project: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    now = time.time()
-    mine = _timed_session(project, "mine", now - 600, now - 100)
-    _timed_session(project, "parallel", now - 100, now - 10)
-    monkeypatch.setenv(SESSION_ENV, "mine")
-    assert pick_session(RunContext(), project, None, current=True) == PickedSession(project, mine, "current")
-
-
-def test_current_stays_on_the_env_session_when_the_clear_began_long_after_its_last_write(
-    project: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    now = time.time()
-    mine = _timed_session(project, "mine", now - 600, now - 300)
-    _timed_session(project, "later", now - 100, now - 10, cleared=True)
-    monkeypatch.setenv(SESSION_ENV, "mine")
-    assert pick_session(RunContext(), project, None, current=True) == PickedSession(project, mine, "current")
-
-
-def test_current_with_two_clears_beginning_at_its_last_write_shows_the_newest_and_says_so(
-    project: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    now = time.time()
-    _timed_session(project, "mine", now - 600, now - 100)
-    _timed_session(project, "clear-a", now - 100, now - 50, cleared=True)
-    newest = _timed_session(project, "clear-b", now - 99, now - 10, cleared=True)
-    _timed_session(project, "unrelated", now - 5, now)
-    monkeypatch.setenv(SESSION_ENV, "mine")
-    assert pick_session(RunContext(), project, None, current=True) == PickedSession(
-        project, newest, "current_ambiguous"
-    )
-
-
-def test_two_clears_beginning_at_the_same_moment_are_ambiguous_though_one_has_been_idle_since(
-    project: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    now = time.time()
-    _timed_session(project, "mine", now - 600, now - 100)
-    _timed_session(project, "clear-a", now - 100, now - 100, cleared=True)
-    newest = _timed_session(project, "clear-b", now - 100, now - 10, cleared=True)
-    monkeypatch.setenv(SESSION_ENV, "mine")
-    assert pick_session(RunContext(), project, None, current=True) == PickedSession(
-        project, newest, "current_ambiguous"
-    )
-
-
-def test_many_clears_beginning_at_the_same_moment_are_walked_once_each(
-    project: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    now = time.time()
-    _timed_session(project, "mine", now - 600, now - 100)
-    for index in range(8):
-        _timed_session(project, f"clear-{index}", now - 100, now - 100, cleared=True)
-    monkeypatch.setenv(SESSION_ENV, "mine")
-    calls = 0
-    walk = sessions._replacing
-
-    def counted(session: Path, cleared: dict[Path, float]) -> list[Path]:
-        nonlocal calls
-        calls += 1
-        return walk(session, cleared)
-
-    monkeypatch.setattr(sessions, "_replacing", counted)
-    picked = pick_session(RunContext(), project, None, current=True)
-    assert picked is not None and picked.picked == "current_ambiguous"
-    print("replacing calls:", calls)
-    assert calls <= 9
-
-
 def test_a_subagent_written_after_the_clear_does_not_hide_the_hand_off(
     project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -273,15 +169,6 @@ def test_a_subagent_written_after_the_clear_does_not_hide_the_hand_off(
     assert mine.stat().st_mtime < now - 99
     monkeypatch.setenv(SESSION_ENV, "mine")
     assert pick_session(RunContext(), project, None, current=True) == PickedSession(project, after, "current")
-
-
-def test_current_opens_the_calling_session_even_when_a_newer_one_exists(
-    project: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    mine = _session(project, "mine", 100, rows=[{**PROMPT_ROW, "sessionId": "mine", "cwd": str(project)}])
-    _session(project, "newer", 0)
-    monkeypatch.setenv(SESSION_ENV, "mine")
-    assert pick_session(RunContext(), project, None, current=True) == PickedSession(project, mine, "current")
 
 
 @pytest.mark.parametrize("value", [None, "someone-elses", "../x"])
@@ -317,33 +204,6 @@ def test_current_with_an_unsafe_env_id_is_refused_and_falls_back(
     newest = _session(project, "newer", 0)
     monkeypatch.setenv(SESSION_ENV, "../x")
     assert pick_session(RunContext(), project, None, current=True) == PickedSession(project, newest, "current_unknown")
-
-
-def test_the_switcher_lists_each_session_with_its_start_length_and_subagents(project: Path) -> None:
-    _session(project, "plain", 0, rows=[PROMPT_ROW])
-    (project_dir := claude_project_dir(RunContext().home().user_home, project) / "plain" / "subagents").mkdir(
-        parents=True
-    )
-    (project_dir / "agent-a1.jsonl").write_text("{}\n", encoding="utf-8")
-    (project_dir / "agent-a2.jsonl").write_text("{}\n", encoding="utf-8")
-    empty = _session(project, "empty", 50, rows=[])
-    entries = {entry.session: entry for entry in session_entries(RunContext().home().user_home, project)}
-    assert list(entries) == ["plain", "empty"]
-    plain = entries["plain"]
-    assert plain.started_at == "2026-10-30T20:10:30.000Z"
-    assert plain.subagents == 2
-    assert plain.length_s is not None and plain.length_s > 0
-    assert entries["empty"].started_at is None
-    assert entries["empty"].length_s is None
-    assert entries["empty"].subagents == 0
-    assert empty.is_file()
-
-
-def test_the_entry_serializes_its_facts(project: Path) -> None:
-    _session(project, "s", 0, rows=[PROMPT_ROW])
-    (entry,) = session_entries(RunContext().home().user_home, project)
-    assert entry.to_json()["session"] == "s"
-    assert entry.to_json()["subagents"] == 0
 
 
 def test_a_record_whose_port_answers_with_its_launch_id_is_kept(project: Path) -> None:

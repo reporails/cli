@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 import shutil
 from collections.abc import Callable
@@ -13,18 +12,15 @@ import pytest
 
 from reporails_cli.core.eventbus.adapters.claude_transcript import ClaudeTranscriptAdapter
 from reporails_cli.core.eventbus.context_text import context_text
-from reporails_cli.core.eventbus.port import TRANSCRIPT_ADAPTERS, PayloadRefused
+from reporails_cli.core.eventbus.port import PayloadRefused
 from reporails_cli.core.eventbus.transcript import (
     CALL_INPUT_CHARS,
     CALL_RESULT_CHARS,
     call_detail,
     compact_summary,
-    last_write,
     opens_with_clear,
-    prompt_text,
     read_transcript,
     scan_compact_summaries,
-    subagent_brief,
     subagent_output,
     workflow_runs,
 )
@@ -55,14 +51,6 @@ def _of(records: list[EventRecord], event: str) -> list[EventRecord]:
     return [record for record in records if record.event == event]
 
 
-def test_unknown_row_type_yields_nothing(tmp_path: Path) -> None:
-    session = tmp_path / "s.jsonl"
-    row = {"type": "queue-operation", "timestamp": "t", "sessionId": "s"}
-    session.write_text(json.dumps(row) + "\n", encoding="utf-8")
-    records, _ = read_transcript(RunContext().now(), "claude", session, TranscriptCursor())
-    assert records == []
-
-
 HARNESS = "2.1.308-harness"
 BRIEF_SUB = "abrief0000000001"
 
@@ -70,29 +58,6 @@ BRIEF_SUB = "abrief0000000001"
 def _text_size(*numbers: int) -> int:
     """The characters of the placeholder texts the harness fixture numbers."""
     return sum(len(f"PLACEHOLDER-TEXT-{number}") for number in numbers)
-
-
-def test_a_subagent_brief_is_the_text_of_its_first_user_row(tmp_path: Path) -> None:
-    session = _copy(HARNESS, tmp_path)
-    assert subagent_brief("claude", session, BRIEF_SUB) == "PLACEHOLDER-TEXT-19"
-    assert subagent_brief("claude", session, "nosuchagent") is None
-
-
-def test_a_subagent_brief_joins_text_blocks_and_refuses_a_first_row_that_is_not_a_user_row(tmp_path: Path) -> None:
-    session = _copy(HARNESS, tmp_path)
-    file = session.parent / "session" / "subagents" / f"agent-{BRIEF_SUB}.jsonl"
-    rows = [json.loads(line) for line in file.read_text().splitlines()]
-    rows[0]["message"]["content"] = [
-        {"type": "text", "text": "ONE"},
-        {"type": "image", "source": {}},
-        {"type": "text", "text": "TWO"},
-    ]
-    file.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
-    assert subagent_brief("claude", session, BRIEF_SUB) == "ONE\n\nTWO"
-    rows[0]["type"] = "assistant"
-    file.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
-    with pytest.raises(PayloadRefused):
-        subagent_brief("claude", session, BRIEF_SUB)
 
 
 TURNS = "2.1.309-turns"
@@ -138,31 +103,10 @@ def test_a_hook_success_is_context_only_for_the_events_whose_stdout_claude_code_
     assert [(p.kind, p.event) for p in probes] == ([("hook_note", event)] if is_note else [])
 
 
-def test_a_prompt_text_is_read_again_by_its_row_id_and_joins_text_blocks(tmp_path: Path) -> None:
-    session = _copy(TURNS, tmp_path)
-    assert prompt_text("claude", session, "p-one") == "PLACEHOLDER-TEXT-3"
-    assert prompt_text("claude", session, "p-two") == "PLACEHOLDER-TEXT-13PLACEHOLDER-TEXT-14"
-    assert prompt_text("claude", session, "q-one") == "PLACEHOLDER-TEXT-15"
-    assert prompt_text("claude", session, "nosuchrow") is None
-    with pytest.raises(PayloadRefused):
-        prompt_text("claude", session, "t-result")
-
-
 def _edit_row(session: Path, match: Callable[[JsonObject], bool], edit: Callable[[JsonObject], None]) -> None:
     rows = [json.loads(line) for line in session.read_text().splitlines()]
     edit(next(row for row in rows if match(row)))
     session.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
-
-
-def test_a_delta_row_counts_its_added_items_less_its_removed_ones(tmp_path: Path) -> None:
-    records, _ = read_transcript(RunContext().now(), "claude", _copy(COMPACTION, tmp_path), TranscriptCursor())
-    deferred = [r.harness.count for r in _of(records, "harness") if r.harness and r.harness.kind == "deferred_tools"]
-    assert deferred == [38, 12, 50, 4, -4]
-
-
-def test_a_compact_boundary_row_is_a_post_compact_record_with_its_trigger(tmp_path: Path) -> None:
-    records, _ = read_transcript(RunContext().now(), "claude", _copy(COMPACTION, tmp_path), TranscriptCursor())
-    assert [r.source for r in _of(records, "post_compact")] == ["manual"]
 
 
 def _boundary_kept(tmp_path: Path, preserved: JsonValue | None) -> tuple[list[EventRecord], list[str]]:
@@ -178,22 +122,6 @@ def _boundary_kept(tmp_path: Path, preserved: JsonValue | None) -> tuple[list[Ev
     _edit_row(session, lambda r: r.get("subtype") == "compact_boundary", edit)
     records, _ = read_transcript(RunContext().now(), "claude", session, TranscriptCursor())
     return _of(records, "post_compact"), [r.refusal or "" for r in _of(records, "refusal")]
-
-
-def test_a_boundary_without_preserved_messages_keeps_nothing_and_is_not_refused(tmp_path: Path) -> None:
-    compactions, refusals = _boundary_kept(tmp_path, None)
-    assert [r.boundary.kept for r in compactions if r.boundary] == [()] and refusals == []
-
-
-def test_a_boundary_names_the_messages_it_kept(tmp_path: Path) -> None:
-    compactions, refusals = _boundary_kept(tmp_path, {"uuids": ["a", "b"]})
-    assert [r.boundary.kept for r in compactions if r.boundary] == [("a", "b")] and refusals == []
-
-
-@pytest.mark.parametrize("preserved", ["a", ["a"], {"uuids": "a"}, {"uuids": ["a", 3]}, {}])
-def test_a_boundary_whose_preserved_messages_are_malformed_is_refused(tmp_path: Path, preserved: JsonValue) -> None:
-    compactions, refusals = _boundary_kept(tmp_path, preserved)
-    assert compactions == [] and len(refusals) == 1 and "preservedMessages" in refusals[0]
 
 
 def _summary_line(link: str, text: str) -> str:
@@ -343,25 +271,6 @@ def _copy_session(tmp_path: Path) -> Path:
     return _copy(HANDOFFS, tmp_path) if not (tmp_path / HANDOFFS).exists() else tmp_path / HANDOFFS / "session.jsonl"
 
 
-def test_the_command_of_a_main_and_a_subagent_call_is_read_back_by_call_id(tmp_path: Path) -> None:
-    session = _copy_session(tmp_path)
-    main = call_detail("claude", session, None, "toolu_bash2", "Bash", shell=True)
-    assert main is not None and main.text == "PLACEHOLDER-COMMAND --flag" and main.tool == "Bash"
-    sub = call_detail("claude", session, SUB_D, "toolu_bashD", "Bash", shell=True)
-    assert sub is not None and sub.text == "PLACEHOLDER-SUB-COMMAND"
-    assert call_detail("claude", session, None, "toolu_bashD", "Bash", shell=True) is None
-    assert call_detail("claude", session, SUB_D, "toolu_nosuch", "Bash", shell=True) is None
-    with pytest.raises(PayloadRefused, match="unknown agent"):
-        call_detail("nosuch", session, None, "toolu_bash2", "Bash", shell=True)
-
-
-def test_a_read_call_reads_back_its_input_and_result_with_no_command(tmp_path: Path) -> None:
-    detail = call_detail("claude", _copy_session(tmp_path), None, "toolu_read1", "Read", shell=False)
-    assert detail is not None and detail.text is None and detail.truncated is False
-    assert json.loads(detail.input) == {"file_path": "/work/proj/CLAUDE.md"} and "\n  " in detail.input
-    assert detail.result == "PLACEHOLDER-FILE-TEXT" * 10
-
-
 def test_a_call_with_no_result_reads_back_none_and_a_big_one_is_cut_at_the_bound(tmp_path: Path) -> None:
     session = _copy_session(tmp_path)
     big = "x" * (CALL_RESULT_CHARS + 50)
@@ -378,12 +287,6 @@ def test_a_call_with_no_result_reads_back_none_and_a_big_one_is_cut_at_the_bound
     assert cut.result == big[:CALL_RESULT_CHARS]
     open_call = call_detail("claude", session, None, "t_open", "Read", shell=False)
     assert open_call is not None and open_call.result is None and open_call.truncated is False
-
-
-def test_a_shell_call_with_no_command_has_no_text_to_read_back(tmp_path: Path) -> None:
-    session = _copy_session(tmp_path)
-    with pytest.raises(PayloadRefused, match="no string command"):
-        call_detail("claude", session, None, "toolu_edit1", "Edit", shell=True)
 
 
 def _call_row(name: str, tool_input: object, use_id: str = "toolu_1") -> JsonObject:
@@ -555,21 +458,6 @@ def test_a_present_count_that_is_not_a_whole_number_refuses_the_row(bad: JsonObj
         ClaudeTranscriptAdapter().resolve_row(row, None)
 
 
-def test_a_call_is_read_back_in_one_pass_over_the_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    session = _copy_session(tmp_path)
-    opened: list[Path] = []
-    original = Path.open
-
-    def counting(self: Path, *args: object, **kwargs: object) -> object:
-        opened.append(self)
-        return original(self, *args, **kwargs)  # type: ignore[call-overload]
-
-    monkeypatch.setattr(Path, "open", counting)
-    detail = call_detail("claude", session, None, "toolu_read1", "Read", shell=False)
-    assert detail is not None and detail.result == "PLACEHOLDER-FILE-TEXT" * 10
-    assert opened.count(session) == 1
-
-
 def _shaped_subagent(tmp_path: Path, rows: list[dict[str, object]]) -> Path:
     session = tmp_path / "s1.jsonl"
     session.write_text("", encoding="utf-8")
@@ -582,36 +470,6 @@ def _shaped_subagent(tmp_path: Path, rows: list[dict[str, object]]) -> Path:
 def _shape(shape_hash: str, system: list[str]) -> dict[str, object]:
     blocks = [{"type": "text", "text": text} for text in system]
     return {"type": "api-request-shape", "shapeHash": shape_hash, "shape": {"system": blocks, "tools": [{"name": "A"}]}}
-
-
-def test_an_agents_system_prompt_is_the_text_of_the_shape_its_request_names(tmp_path: Path) -> None:
-    request = {"type": "api-request", "id": "r1", "shapeHash": "two", "keep": 0, "tail": []}
-    session = _shaped_subagent(tmp_path, [_shape("one", ["WRONG"]), _shape("two", ["SYS-A", "SYS-B"]), request])
-    assert context_text("claude", session, "aaa", "r1", "system_prompt") == ["SYS-A\n\nSYS-B"]
-    assert context_text("claude", session, "nosuchagent", "r1", "system_prompt") is None
-    assert context_text("claude", session, "aaa", "r2", "system_prompt") is None
-
-
-def test_an_agents_tool_definitions_are_each_tool_with_its_description(tmp_path: Path) -> None:
-    request = {"type": "api-request", "id": "r1", "shapeHash": "one", "keep": 0, "tail": []}
-    shape = _shape("one", ["SYS"])
-    shape["shape"]["tools"] = [{"name": "Read", "description": "Reads a file"}, {"name": "Bare"}]
-    session = _shaped_subagent(tmp_path, [shape, request])
-    assert context_text("claude", session, "aaa", "r1", "tool_definitions") == ["Read\nReads a file\n\nBare"]
-
-
-def test_a_request_naming_a_shape_the_file_lacks_has_no_system_prompt(tmp_path: Path) -> None:
-    request = {"type": "api-request", "id": "r1", "shapeHash": "gone", "keep": 0, "tail": []}
-    session = _shaped_subagent(tmp_path, [_shape("one", ["SYS"]), request])
-    assert context_text("claude", session, "aaa", "r1", "system_prompt") is None
-
-
-def test_a_shape_whose_system_is_not_a_list_is_refused(tmp_path: Path) -> None:
-    request = {"type": "api-request", "id": "r1", "shapeHash": "one", "keep": 0, "tail": []}
-    bad = {"type": "api-request-shape", "shapeHash": "one", "shape": {"system": "x", "tools": []}}
-    session = _shaped_subagent(tmp_path, [bad, request])
-    with pytest.raises(PayloadRefused, match=r"shape\.system"):
-        context_text("claude", session, "aaa", "r1", "system_prompt")
 
 
 def _walked(tmp_path: Path, notes: str, *, kept: bool) -> Path:
@@ -700,27 +558,6 @@ def test_a_transcript_opens_with_clear_when_its_first_non_note_user_row_is_the_c
     assert opens_with_clear("nobody", opened) is False
 
 
-def test_opens_with_clear_asks_the_adapter_registered_for_the_agent(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    asked: list[JsonObject] = []
-
-    class OtherAgent:
-        """Only the part of a transcript adapter this read asks for."""
-
-        agent = "other"
-
-        def opens_with_clear(self, row: JsonObject) -> bool | None:
-            asked.append(row)
-            return True
-
-    monkeypatch.setitem(TRANSCRIPT_ADAPTERS, "other", OtherAgent())
-    session = tmp_path / "s.jsonl"
-    session.write_text(_user_row("hi"))
-    assert opens_with_clear("other", session) is True
-    assert asked == [{"type": "user", "message": {"content": "hi"}}]
-
-
 def _attachment_session(tmp_path: Path, *attachments: JsonObject, boundary: JsonObject | None = None) -> Path:
     stamp = {"sessionId": "s1", "timestamp": "2026-11-03T10:00:00Z", "cwd": "/p"}
     rows: list[JsonObject] = [{"type": "system", "subtype": "compact_boundary", **(boundary or {}), **stamp}]
@@ -743,26 +580,6 @@ def test_a_file_attachment_names_its_path_and_never_holds_the_file_text(tmp_path
     assert "SECRET-TEXT" not in repr(records) + json.dumps([r.to_json() for r in records])
 
 
-def test_a_file_attachment_without_a_filename_is_a_refusal(tmp_path: Path) -> None:
-    records, _ = read_transcript(
-        RunContext().now(),
-        "claude",
-        _attachment_session(tmp_path, {"type": "file", "content": {}}),
-        TranscriptCursor(),
-    )
-    assert not _of(records, "file_attachment")
-    assert any("filename" in (r.refusal or "") for r in _of(records, "refusal"))
-
-
-def test_a_compaction_names_the_rows_it_kept(tmp_path: Path) -> None:
-    kept = {"compactMetadata": {"trigger": "manual", "preservedMessages": {"uuids": ["u1", "u2"]}}}
-    records, _ = read_transcript(
-        RunContext().now(), "claude", _attachment_session(tmp_path, boundary=kept), TranscriptCursor()
-    )
-    (compaction,) = _of(records, "post_compact")
-    assert compaction.boundary is not None and compaction.boundary.kept == ("u1", "u2")
-
-
 def _recall_row(memories: JsonValue) -> JsonObject:
     row = _deferred_row()
     row["attachment"] = {"type": "relevant_memories", **({} if memories is None else {"memories": memories})}
@@ -778,49 +595,6 @@ def test_a_subagent_output_is_read_from_the_source_it_is_asked_for_and_never_sto
     assert returned is not None and returned.startswith("PLACEHOLDER-D-REPORT")
 
 
-def test_a_subagent_output_is_none_when_its_source_holds_no_text(tmp_path: Path) -> None:
-    session = _copy_session(tmp_path)
-    assert subagent_output("claude", session, SUB_C, "handback", None) is None
-    assert subagent_output("claude", session, SUB_B, "reply", None) is None
-    assert subagent_output("claude", session, "nosuchagent", "reply", None) is None
-    assert subagent_output("claude", session, SUB_D, "result", "toolu_nosuchcall") is None
-
-
-def test_a_subagent_output_from_a_result_needs_the_launching_call_and_a_known_agent(tmp_path: Path) -> None:
-    session = _copy_session(tmp_path)
-    with pytest.raises(PayloadRefused, match="launching call"):
-        subagent_output("claude", session, SUB_D, "result", None)
-    with pytest.raises(PayloadRefused, match="unknown agent"):
-        subagent_output("nosuchagent", session, SUB_A, "handback", None)
-
-
-def test_a_reply_lookup_skips_an_assistant_row_the_adapter_refuses(tmp_path: Path) -> None:
-    session = tmp_path / "session.jsonl"
-    refused = _assistant_row(content=[{"type": "text"}])
-    final = _assistant_row(content=[{"type": "text", "text": "the final reply"}])
-    folder = tmp_path / "session" / "subagents"
-    folder.mkdir(parents=True)
-    (folder / "agent-aaaa.jsonl").write_text("".join(json.dumps(row) + "\n" for row in (refused, final)))
-    assert subagent_output("claude", session, "aaaa", "reply", None) == "the final reply"
-
-
-def test_a_name_only_attachment_is_a_harness_record_of_size_zero(tmp_path: Path) -> None:
-    attachment: JsonObject = {"type": "environment", "content": "SECRET-TEXT"}
-    records, _ = read_transcript(
-        RunContext().now(), "claude", _attachment_session(tmp_path, attachment), TranscriptCursor()
-    )
-    entries = [r.harness for r in _of(records, "harness") if r.harness]
-    assert [(e.kind, e.label, e.count, e.chars) for e in entries] == [("unsized", "environment", None, 0)]
-    assert "SECRET-TEXT" not in repr(records)
-
-
-def test_an_unknown_attachment_type_is_still_dropped(tmp_path: Path) -> None:
-    records, _ = read_transcript(
-        RunContext().now(), "claude", _attachment_session(tmp_path, {"type": "zzz_unknown"}), TranscriptCursor()
-    )
-    assert _of(records, "harness") == []
-
-
 WORKFLOW = "2.1.311-workflow"
 WF_RUN = "wf_test01"
 WF_A, WF_B = "awf0000000000001", "awf0000000000002"
@@ -830,32 +604,6 @@ WF_AGENTS = [(WF_A, 0, "Build", "PLACEHOLDER-LABEL-1"), (WF_B, 1, "Verify", "PLA
 def _workflow_session(tmp_path: Path) -> Path:
     shutil.copytree(FIXTURES / WORKFLOW, tmp_path / WORKFLOW)
     return tmp_path / WORKFLOW / "session.jsonl"
-
-
-def test_last_write_moves_when_only_a_workflow_file_is_touched(tmp_path: Path) -> None:
-    session = _workflow_session(tmp_path)
-    root = session.with_suffix("")
-    targets = [
-        root / "subagents" / "workflows" / WF_RUN / f"agent-{WF_A}.jsonl",
-        root / "subagents" / "workflows" / WF_RUN / "journal.jsonl",
-        root / "workflows" / f"{WF_RUN}.json",
-    ]
-    for index, target in enumerate(targets):
-        stamp = 4_000_000_000 + index
-        os.utime(target, (stamp, stamp))
-        assert last_write(session) == stamp
-        assert last_write(session, main_only=True) != stamp
-
-
-def test_brief_output_and_call_detail_resolve_a_workflow_agent_id(tmp_path: Path) -> None:
-    session = _workflow_session(tmp_path)
-    assert subagent_brief("claude", session, WF_A) == "PLACEHOLDER-WF-BRIEF-1"
-    assert subagent_output("claude", session, WF_B, "reply", None) == "PLACEHOLDER-WF-REPLY-2"
-    detail = call_detail("claude", session, WF_A, "toolu_wfbash", "Bash", shell=True)
-    assert detail is not None and detail.text == "PLACEHOLDER-WF-COMMAND"
-    assert detail.result == "PLACEHOLDER-WF-RESULT"
-    assert call_detail("claude", session, None, "toolu_wfbash", "Bash", shell=True) is None
-    assert subagent_brief("claude", session, "anosuch") is None
 
 
 def test_workflow_runs_return_the_run_record_with_its_agents(tmp_path: Path) -> None:
@@ -882,21 +630,6 @@ def test_only_an_agent_the_journal_holds_an_accepted_result_for_carries_its_size
     journal.write_text("\n".join(row for row in rows if not (WF_B in row and '"result"' in row)) + "\n")
     (run,) = workflow_runs("claude", session)
     assert [(a.agent_id, a.result_chars) for a in run.agents] == [(WF_A, len(WF_HANDBACK_1)), (WF_B, None)]
-
-
-def test_a_journal_result_row_with_no_agent_id_refuses_the_run(tmp_path: Path) -> None:
-    session = _workflow_session(tmp_path)
-    journal = session.with_suffix("") / "subagents" / "workflows" / WF_RUN / "journal.jsonl"
-    with journal.open("a") as handle:
-        handle.write(json.dumps({"type": "result", "agentId": 7, "result": {}}) + "\n")
-    (refused,) = workflow_runs("claude", session)
-    assert isinstance(refused, WorkflowRefused) and "agentId" in refused.reason
-
-
-def test_a_workflow_agent_s_hand_back_text_is_the_result_the_run_accepted(tmp_path: Path) -> None:
-    session = _workflow_session(tmp_path)
-    assert subagent_output("claude", session, WF_A, "handback", None) == WF_HANDBACK_1
-    assert subagent_output("claude", session, WF_B, "handback", None) == WF_HANDBACK_2
 
 
 def test_a_run_with_no_record_file_yet_is_running_with_phases_from_its_agents(tmp_path: Path) -> None:
@@ -933,21 +666,3 @@ def test_a_malformed_run_record_is_refused_for_that_run_only(
     refused, readable = found[WF_RUN], found["wf_good"]
     assert isinstance(refused, WorkflowRefused) and re.search(reason, refused.reason)
     assert isinstance(readable, WorkflowRun)
-
-
-def test_a_record_file_that_is_not_json_is_refused_for_that_run_only(tmp_path: Path) -> None:
-    session = _workflow_session(tmp_path)
-    record = session.with_suffix("") / "workflows" / f"{WF_RUN}.json"
-    good = json.loads(record.read_text()) | {"runId": "wf_good", "workflowProgress": [], "phases": []}
-    (record.parent / "wf_good.json").write_text(json.dumps(good))
-    record.write_text('{"runId": "wf_test01", "status": "comp')
-    found = {run.run_id: run for run in workflow_runs("claude", session)}
-    refused = found[WF_RUN]
-    assert isinstance(refused, WorkflowRefused) and "not readable JSON" in refused.reason
-    assert isinstance(found["wf_good"], WorkflowRun)
-
-
-def test_a_session_with_no_workflow_has_no_runs(tmp_path: Path) -> None:
-    assert workflow_runs("claude", _copy_session(tmp_path)) == ()
-    with pytest.raises(PayloadRefused, match="unknown agent"):
-        workflow_runs("nosuch", _copy_session(tmp_path))

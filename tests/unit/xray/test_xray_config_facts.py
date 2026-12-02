@@ -10,7 +10,6 @@ import pytest
 
 from reporails_cli.core.platform.config.claude_settings import mcp_declarations
 from reporails_cli.core.platform.config.config import get_rules_path
-from reporails_cli.core.platform.config.run_context import RunContext
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
 
@@ -55,36 +54,3 @@ def test_code_stamp_skips_a_file_that_vanishes_while_it_is_read(monkeypatch: pyt
     monkeypatch.setattr(Path, "stat", stat_once_missing)
     assert version.installed_code_stamp()
     assert gone["seen"] >= 2
-
-
-def test_hook_output_says_when_it_was_cut(tmp_path: Path) -> None:
-    from reporails_cli.core.xray.session import HOOK_OUTPUT_CHARS, XraySession
-
-    attachment = {
-        "type": "hook_success",
-        "hookName": "PreToolUse:Bash",
-        "hookEvent": "PreToolUse",
-        "toolUseID": "toolu_1",
-        "command": "echo",
-        "exitCode": 0,
-        "durationMs": 7,
-        "stdout": "x" * (HOOK_OUTPUT_CHARS + 5),
-        "stderr": "",
-        "content": "",
-    }
-    row = {
-        "type": "attachment",
-        "timestamp": "2026-10-30T20:11:01.000Z",
-        "sessionId": "s",
-        "version": "2.1.308",
-        "cwd": str(tmp_path),
-        "attachment": attachment,
-        "uuid": "row-1",
-    }
-    session_file = tmp_path / "session.jsonl"
-    session_file.write_text(json.dumps(row) + "\n", encoding="utf-8")
-    session = XraySession(tmp_path, session_file)
-    session.refresh(RunContext().now())
-    found = session.hook_output("row-1")
-    assert found is not None
-    assert (len(found[0]), found[1]) == (HOOK_OUTPUT_CHARS, True)

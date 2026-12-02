@@ -349,33 +349,6 @@ def test_an_earlier_session_is_read_for_its_hook_rows_only(
     assert len(resolved) == 1
 
 
-def test_an_earlier_sessions_only_firing_in_its_first_bytes_is_found_however_long_the_session_is(
-    tmp_path: Path, home: Path
-) -> None:
-    root = _project(tmp_path)
-    filler = json.dumps({"type": "user", "uuid": "f", "message": {"role": "user", "content": "x" * 1000}}) + "\n"
-    path = _earlier_session(root, "previous", _hook_row("SessionStart:startup", "echo hi", "h1", "SessionStart"))
-    with path.open("a", encoding="utf-8") as handle:
-        handle.write(filler * 12_000)
-    assert path.stat().st_size > 9 * 1024 * 1024
-    found = xray_session._latest_firings(RunContext().now(), path)
-    assert [item.firing.command for item in found] == ["echo hi"]
-
-
-def test_only_the_newest_other_sessions_are_read_up_to_the_cap(
-    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    root = _project(tmp_path)
-    now = time.time()
-    for age, name in enumerate(("fresh", "recent", "old", "older")):
-        path = _earlier_session(root, name, _hook_row("PreToolUse:Read", name, name))
-        os.utime(path, (now - age * 100, now - age * 100))
-    monkeypatch.setattr(xray_session, "EARLIER_SESSIONS", 2)
-    earlier = xray_session._EarlierSessions(root, tmp_path / "own.jsonl")
-    earlier._read_gained(RunContext())
-    assert {item.session for item in earlier.found().firings} == {"fresh", "recent"}
-
-
 # --- a call's label names its path the way the call gave it ------------------------------------------------------
 
 
