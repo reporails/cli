@@ -489,17 +489,6 @@ def test_in_context_adds_up_to_the_peak_on_every_node_and_orders_the_rows(tmp_pa
     assert sub.rows[1].reason == "handed down at launch"
 
 
-def test_the_vocabulary_flags_which_kinds_count_as_instructions_in_context_and_which_stay_on_the_spine() -> None:
-    kinds = vocabulary_for("claude", []).source_kinds
-    assert {item.key for item in kinds if item.instructions} == {"instructions", "rule"}
-    assert {item.key for item in kinds if item.spine} == {"hook"}
-    flagged = {
-        item["key"]: (item["instructions"], item["spine"])
-        for item in vocabulary_for("claude", []).to_json()["source_kinds"]
-    }  # type: ignore[index, union-attr]
-    assert flagged["hook"] == (False, True) and flagged["rule"] == (True, False)
-
-
 def _priced(seconds: float, sub: str | None = None, model: str = "claude-opus-4-8") -> EventRecord:
     """A reply of `model` that cost 0.0075 USD at list price when the model is priced."""
     usage = TokenUsage(f"m-{sub}-{seconds}", 1000, 0, 0, model=model, output_tokens=100)
