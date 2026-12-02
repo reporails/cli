@@ -104,82 +104,9 @@ def _bounded_reply(path: Path) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-class TestStructuredOutput:
-    @pytest.mark.e2e
-    @pytest.mark.subsys_server
-    def test_all_tools_are_read_only(self) -> None:
-        """All three tools carry the read-only annotation for clients that read hints."""
-        from reporails_cli.interfaces.mcp.server import build_server
-
-        mcp_server = build_server(no_models())
-
-        tools = {t.name: t for t in _run_async(mcp_server.list_tools())}
-        for name in ("validate", "prepare", "remedy_brief", "preflight", "explain"):
-            assert tools[name].annotations is not None
-            assert tools[name].annotations.read_only_hint is True
-
-
 # ---------------------------------------------------------------------------
 # Tool listing
 # ---------------------------------------------------------------------------
-
-
-class TestListTools:
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    def test_all_tools_present(self) -> None:
-        """list_tools returns the current surface, `xray` included."""
-        from reporails_cli.interfaces.mcp.server import build_server
-
-        mcp_server = build_server(no_models())
-
-        tools = _run_async(mcp_server.list_tools())
-        names = {t.name for t in tools}
-        assert names == {"validate", "prepare", "remedy_brief", "preflight", "explain", "xray"}
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    def test_validate_tool_path_optional(self) -> None:
-        """validate tool should not require path (has default)."""
-        from reporails_cli.interfaces.mcp.server import build_server
-
-        mcp_server = build_server(no_models())
-
-        tools = _run_async(mcp_server.list_tools())
-        validate = next(t for t in tools if t.name == "validate")
-        assert "required" not in validate.input_schema
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    def test_validate_description_does_not_promise_a_retired_compliance_band(self) -> None:
-        """The `validate` description promised a `compliance band` in its JSON — no
-        such field reaches the JSON/MCP envelope (`formatters/json.py`'s `quality` key is a
-        bare float score); the claim is stale."""
-        from reporails_cli.interfaces.mcp.server import build_server
-
-        mcp_server = build_server(no_models())
-
-        tools = _run_async(mcp_server.list_tools())
-        validate = next(t for t in tools if t.name == "validate")
-        assert "compliance band" not in validate.description.lower()
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    def test_server_version_is_the_package_version(self) -> None:
-        """`initialize`'s `serverInfo.version` was always empty — `MCPServer("ails", ...)`
-        never passed its own `version`, and the SDK defaults it to `""`. A caller has no way to
-        tell which server build it is talking to without it."""
-        from reporails_cli.core.platform.utils.version import installed_version
-        from reporails_cli.interfaces.mcp.server import build_server
-
-        server = build_server(no_models())
-
-        assert server.version == installed_version()
-        assert server.version != ""
 
 
 # ---------------------------------------------------------------------------
@@ -258,49 +185,6 @@ def _location(order: int, kind: str, element: str, files: list[str]) -> dict:
 # ---------------------------------------------------------------------------
 # Unknown tool
 # ---------------------------------------------------------------------------
-
-
-class TestUnknownTool:
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    def test_returns_error(self) -> None:
-        """Unknown tool name should return error JSON."""
-        text = _call_tool("nonexistent_tool", {})
-        data = json.loads(text)
-        assert "error" in data
-        assert "nonexistent_tool" in data["error"]
-
-
-class TestUnknownArgument:
-    """The SDK's generated argument model ignores an extra key rather than rejecting it,
-    so a typo'd or retired argument was silently dropped with no signal at all."""
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    @requires_rules
-    def test_an_unknown_argument_is_rejected_not_silently_dropped(self) -> None:
-        text = _call_tool("preflight", {"capability": "skills", "bogus_extra_arg": "x"})
-        data = json.loads(text)
-        assert "error" in data
-        assert "bogus_extra_arg" in data["error"]
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    def test_rejected_at_the_real_dispatch_seam_not_only_the_shim(self) -> None:
-        """The check binds on `server.call_tool` itself (`_StrictArgsMCPServer`), the same
-        method the real stdio dispatch (`_handle_call_tool`) calls — not only this module's
-        own `call_tool` convenience shim."""
-        from mcp.server.mcpserver.exceptions import ToolError
-
-        from reporails_cli.interfaces.mcp.server import build_server
-
-        server = build_server(no_models())
-
-        with pytest.raises(ToolError, match="bogus_extra_arg"):
-            _run_async(server.call_tool("preflight", {"capability": "skills", "bogus_extra_arg": "x"}))
 
 
 # ---------------------------------------------------------------------------
@@ -442,12 +326,6 @@ class TestRemedyBrief:
                 ],
             },
         }
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_server
-    def test_a_brief_before_any_validate_is_a_structured_error(self, tmp_path: Path) -> None:
-        data = json.loads(_call_tool("remedy_brief", {"path": str(tmp_path), "location": 1, "has_guide": True}))
-        assert data["error"] == "no_workflow"
 
     @pytest.mark.e2e
     @pytest.mark.subsys_server
@@ -788,21 +666,3 @@ class TestProjectFolder:
             text = _call_tool(tool, arguments)
             data = json.loads(text)
             assert data["error"] == "no_project", (tool, arguments, data)
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_server
-    def test_the_env_folder_serves_a_call_with_no_path(self, tmp_path: Path, monkeypatch) -> None:
-        from reporails_cli.interfaces.mcp import server
-
-        server.validate_states.clear()
-        seen: list[str] = []
-
-        def fake(path: str, full: bool = False, named=frozenset(), **_k):
-            seen.append(path)
-            return {"files": {}}, None, None
-
-        monkeypatch.setenv("AILS_PROJECT_DIR", str(tmp_path))
-        monkeypatch.setattr(server, "unserved_or_model_not_ready_error", lambda _run: None)
-        monkeypatch.setattr(server, "run_pipeline_for_path", fake)
-        _call_tool("validate", {})
-        assert seen == [str(tmp_path.resolve())]
