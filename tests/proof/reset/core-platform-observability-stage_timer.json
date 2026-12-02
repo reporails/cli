@@ -1,0 +1,8 @@
+{
+ "module": "core/platform/observability/stage_timer.py",
+ "deleted": [
+  "tests/unit/test_log_levels.py::test_run_measures_marks_from_its_own_start_and_drops_the_previous_run"
+ ],
+ "kept": [],
+ "killed_before": []
+}
