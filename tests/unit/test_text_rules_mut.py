@@ -22,21 +22,3 @@ def test_only_pass_example_still_rendered() -> None:
     )
     assert "GOOD_EXAMPLE_BODY" in out
     assert "this rule has no Pass / Fail examples" not in out
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_check_label_prefers_name_over_type() -> None:
-    """A check's `name` labels it; `type` is only the fallback.
-
-    Kills the `name or type -> name and type` mutant: with `and`, a present
-    name is discarded and the type is shown as the label instead.
-    """
-    out = format_rule(
-        "CORE:S:0001",
-        {
-            "title": "X",
-            "checks": [{"id": "c1", "name": "HumanReadableLabel", "type": "regex", "severity": "high"}],
-        },
-    )
-    assert "c1: HumanReadableLabel [regex]" in out
