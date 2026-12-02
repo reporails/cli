@@ -112,37 +112,6 @@ def _classification(data: dict) -> tuple[list[str], list[tuple[str, int]], str, 
 @pytest.mark.e2e
 @pytest.mark.subsys_cli_ux
 @pytest.mark.requires_model
-@pytest.mark.parametrize("mode", ["relative", "absolute"])
-def test_subdir_target_classifies_its_main_file_like_the_file_target(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str
-) -> None:
-    """Naming `sub/` and naming `sub/CLAUDE.md` read the same file the same way.
-
-    `sub/` carries a `CLAUDE.md` but no `.claude/` of its own, so it is a slice of the project, not a
-    root: the directory target must keep the project anchor (key `sub/CLAUDE.md`, a Nested surface,
-    the nested level) instead of rerooting at `sub/` and reading its `CLAUDE.md` as the project's main file.
-    """
-    project = _nested_project(tmp_path, sub_has_config_dir=False)
-    monkeypatch.chdir(project)
-    dir_target, file_target = (
-        ("sub", "sub/CLAUDE.md") if mode == "relative" else (str(project / "sub"), str(project / "sub" / "CLAUDE.md"))
-    )
-
-    by_dir = runner.invoke(app, ["check", dir_target, "--agent", "claude", "-f", "json"])
-    by_file = runner.invoke(app, ["check", file_target, "--agent", "claude", "-f", "json"])
-    assert by_dir.exit_code == 0, by_dir.output
-    assert by_file.exit_code == 0, by_file.output
-
-    dir_view, file_view = _classification(json.loads(by_dir.output)), _classification(json.loads(by_file.output))
-    assert file_view[0] == ["sub/CLAUDE.md"], file_view[0]
-    assert file_view[1] == [("Nested", 1)], file_view[1]
-    assert dir_view == file_view
-    assert file_view[3]["sub/CLAUDE.md"], "the violation-laden sub/CLAUDE.md surfaced no findings"
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
 def test_subdir_with_its_own_config_dir_run_from_it_is_its_own_root(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

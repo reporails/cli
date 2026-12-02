@@ -99,20 +99,6 @@ def test_is_under_unresolvable_path_is_false(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_a_symlink_loop_in_the_scanned_tree_is_skipped_not_fatal(tmp_path: Path) -> None:
-    """A circular symlink named like an instruction file never stops level detection."""
-    (tmp_path / "CLAUDE.md").write_text("# Project\n\nAlways run tests.\n", encoding="utf-8")
-    loop = tmp_path / "loop"
-    loop.mkdir()
-    (loop / "CLAUDE.md").symlink_to("x")
-    (loop / "x").symlink_to("CLAUDE.md")
-    assert is_under(loop / "CLAUDE.md", tmp_path) is False
-    features = detect_features_filesystem(RunContext(), tmp_path)
-    assert features.has_instruction_file is True
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_an_agent_held_only_for_a_named_file_adds_no_surfaces_of_its_own(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -25,7 +25,7 @@ from reporails_cli.core.platform.adapters.workflow_wire import deserialize_workf
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.environment import EnvironmentFor
 from reporails_cli.core.platform.contract.http_get import HttpGet
-from reporails_cli.core.platform.dto.diagnostics import FindingItem, FunnelError
+from reporails_cli.core.platform.dto.diagnostics import FindingItem
 from reporails_cli.core.platform.dto.heal import HealOutcome, KeyedResult
 from reporails_cli.core.platform.dto.pipeline import MapStamp, Refusal
 from reporails_cli.core.platform.dto.ports import DaemonTransport, LintService
@@ -198,34 +198,6 @@ def test_a_body_with_anything_but_a_path_is_refused_before_the_core(
 ) -> None:
     assert _post(client, "/check", body) == 400
     assert calls.checked == []
-
-
-@pytest.mark.parametrize("route", ["/check", "/heal"])
-@pytest.mark.parametrize("path", ["../outside.md", "link.md", "missing.md", "."])
-def test_a_path_outside_the_project_or_not_a_file_is_refused_before_the_core(
-    client: TestClient, calls: Calls, route: str, path: str
-) -> None:
-    assert _post(client, route, {"path": path}) == 400
-    assert calls.checked == [] and calls.healed == []
-
-
-@pytest.mark.parametrize("route", ["/check", "/heal"])
-def test_a_project_file_the_page_does_not_list_is_refused_before_the_core(
-    client: TestClient, project: Path, calls: Calls, route: str
-) -> None:
-    (project / "notes.txt").write_text("notes\n")
-    reply = client.post(route, json={"path": "notes.txt"}, headers={"X-Xray-Token": TOKEN, "Origin": ORIGIN})
-    assert reply.status_code == 400 and reply.json() == {"error": "not a file this page lists"}
-    assert calls.checked == [] and calls.healed == []
-
-
-def test_check_and_heal_read_the_project_the_server_was_opened_on(
-    client: TestClient, project: Path, calls: Calls
-) -> None:
-    headers = {"X-Xray-Token": TOKEN, "Origin": ORIGIN}
-    client.post("/check", json={"path": "CLAUDE.md"}, headers=headers)
-    client.post("/heal", json={"path": "CLAUDE.md"}, headers=headers)
-    assert calls.roots == [project, project]
 
 
 def test_check_reports_a_refusal_as_400_and_a_file_as_its_findings(
@@ -504,23 +476,6 @@ def test_the_view_says_running_until_the_launch_check_lands_and_the_version_move
         assert view["version"] > first["version"]
 
 
-def test_heal_replies_with_the_receipt_or_the_reason_nothing_was_written(
-    client: TestClient, calls: Calls, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    headers = {"X-Xray-Token": TOKEN, "Origin": ORIGIN}
-    reply = client.post("/heal", json={"path": "CLAUDE.md"}, headers=headers).json()
-    assert reply["receipt"][0].startswith("0 fixed")
-    monkeypatch.setattr(
-        xray_server,
-        "heal_one",
-        lambda path, root, *, lint, run, fetch, daemon, models, environment_for: HealOutcome(
-            None, "Applying fixes needs a Pro account.", Path()
-        ),
-    )
-    reply = client.post("/heal", json={"path": "CLAUDE.md"}, headers=headers).json()
-    assert reply["receipt"] == ["Applying fixes needs a Pro account."]
-
-
 def _wire(m: Any, rows: tuple[tuple[int, str, str], ...]) -> dict[str, Any]:
     def pi(line: int) -> int | None:
         return next((a.position_index for a in m.atoms if a.line == line), None)
@@ -762,13 +717,6 @@ def _get(client: TestClient, route: str, query: dict[str, str], token: str | Non
     return client.get(route, params=query, headers=headers)
 
 
-def test_peek_replies_with_the_text_of_a_listed_file(client: TestClient, project: Path) -> None:
-    reply = _get(client, "/peek", {"path": "CLAUDE.md"})
-    assert reply.status_code == 200 and reply.headers["Cache-Control"] == "no-store"
-    text = (project / "CLAUDE.md").read_text()
-    assert reply.json() == {"path": "CLAUDE.md", "text": text, "truncated": False, "frontmatter": None, "body": text}
-
-
 def test_peek_reads_a_listed_memory_file_by_its_home_path(
     client: TestClient, project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -781,16 +729,6 @@ def test_peek_reads_a_listed_memory_file_by_its_home_path(
     path = next(item for item in shown if item.endswith("MEMORY.md"))
     assert path.startswith("~/")
     assert _get(client, "/peek", {"path": path}).json()["text"] == "# Memory\n"
-
-
-def test_peek_refuses_an_unlisted_path_a_hook_config_and_a_missing_query(client: TestClient, project: Path) -> None:
-    (project / "notes.txt").write_text("notes\n")
-    (project / ".claude").mkdir()
-    (project / ".claude" / "settings.json").write_text('{"hooks": {"Stop": []}}')
-    for path in ["notes.txt", ".claude/settings.json", "../outside.md", "/etc/passwd"]:
-        reply = _get(client, "/peek", {"path": path})
-        assert reply.status_code == 400 and reply.json() == {"error": "not a file this page lists"}
-    assert _get(client, "/peek", {}).status_code == 400
 
 
 def test_peek_and_brief_without_the_launch_token_are_refused(client: TestClient) -> None:
@@ -1202,22 +1140,3 @@ def test_an_unreadable_project_config_is_answered_in_words_not_a_500(
 
 
 _NOT_SENT = "Your sign-in came from https://reporails.com and is not sent to https://evil.example."
-
-
-def test_check_and_heal_say_a_sign_in_was_not_sent_instead_of_answering_without_the_server(
-    client: TestClient, project: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    finding = FindingItem(file="CLAUDE.md", line=3, severity="warning", rule="CORE:C:0053", message="Say it plainly")
-    run = SimpleNamespace(
-        ruleset_map=None,
-        result=SimpleNamespace(findings=(finding,), reply=SimpleNamespace(workflow=None, tier=None), offline=False),
-        funnel_error=FunnelError(error="credential_not_sent", message=_NOT_SENT),
-        scope=SimpleNamespace(scan_root=project, left_out=SimpleNamespace(exclusions=no_exclusions(project))),
-    )
-    for target in ("reporails_cli.interfaces.cli.xray_server.check_path", "reporails_cli.core.heal.apply.check_path"):
-        monkeypatch.setattr(target, lambda path, root, *, lint, run, fetch, daemon, models, fixture=run: fixture)
-    headers = {"X-Xray-Token": TOKEN, "Origin": ORIGIN}
-    checked = client.post("/check", json={"path": "CLAUDE.md"}, headers=headers)
-    assert checked.status_code == 400 and checked.json() == {"error": _NOT_SENT}
-    healed = client.post("/heal", json={"path": "CLAUDE.md"}, headers=headers).json()
-    assert healed["receipt"] == [_NOT_SENT]

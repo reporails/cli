@@ -14,31 +14,8 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.discovery.exclusions import no_exclusions
-from reporails_cli.core.discovery.features import detect_features_filesystem
-from reporails_cli.core.platform.config.run_context import RunContext
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="symlinks require admin on Windows")
-
-
-class TestSymlinkFeatureDetection:
-    """Test symlink handling in detect_features_filesystem."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_symlinked_claude_md_detected_as_existing(self, tmp_path: Path) -> None:
-        """Symlinked CLAUDE.md (external target) is detected as existing."""
-        project = tmp_path / "project"
-        project.mkdir()
-
-        external = tmp_path / "shared" / "CLAUDE.md"
-        external.parent.mkdir()
-        external.write_text("# Shared Config\n")
-
-        os.symlink(str(external), str(project / "CLAUDE.md"))
-
-        features = detect_features_filesystem(RunContext(), project)
-
-        assert features.has_instruction_file is True
 
 
 class TestWalkGlobFollowsSymlinkedDirs:

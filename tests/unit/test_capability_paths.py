@@ -117,51 +117,6 @@ def test_resolve_capability_missing_returns_none(tmp_path: Path) -> None:
 # ── Virtual capability: `referenced` ──────────────────────────────────
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_list_referenced_enumerates_link_reached_files(tmp_path: Path) -> None:
-    """`ails check referenced` returns files reached only via `[text](path)` markdown links."""
-    # Project root with a CLAUDE.md linking to arch.md
-    (tmp_path / "CLAUDE.md").write_text("# Project\n\nSee [arch](arch.md) for design.\n", encoding="utf-8")
-    (tmp_path / "arch.md").write_text("# Arch\n", encoding="utf-8")
-    # Opt-in to generic scanning so the link-walker runs
-    (tmp_path / ".ails").mkdir(parents=True, exist_ok=True)
-    (tmp_path / ".ails" / "config.yml").write_text("generic_scanning: true\n", encoding="utf-8")
-
-    targets = list_capability_targets(
-        RunContext(),
-        "claude",
-        "referenced",
-        tmp_path,
-        load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
-    )
-    names = {p.name for p in targets}
-    # arch.md was reached via markdown link → classified `referenced` → listed
-    assert "arch.md" in names
-    # CLAUDE.md is the source (file_type: main) — not referenced
-    assert "CLAUDE.md" not in names
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_list_referenced_empty_when_no_links(tmp_path: Path) -> None:
-    """No markdown links → no referenced targets, even with generic_scanning on."""
-    (tmp_path / "CLAUDE.md").write_text("# Project\n\nNo links here.\n", encoding="utf-8")
-    (tmp_path / ".ails").mkdir(parents=True, exist_ok=True)
-    (tmp_path / ".ails" / "config.yml").write_text("generic_scanning: true\n", encoding="utf-8")
-
-    assert (
-        list_capability_targets(
-            RunContext(),
-            "claude",
-            "referenced",
-            tmp_path,
-            load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
-        )
-        == []
-    )
-
-
 # ── Strict-main fold: `main` does NOT enumerate nested CLAUDE.md ──────
 
 

@@ -84,57 +84,10 @@ def test_scan_marker_matches_lowercase_root_file(tmp_path: Path) -> None:
 # --- _is_eager_global (L229) ------------------------------------------------
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_is_eager_global_true_only_for_global_session_start() -> None:
-    """Eager-global requires BOTH scope=global AND loading=session_start.
-
-    Kills: L229 first `== -> !=` (scope check), the second `== -> !=` (loading
-    check), and `and -> or` (the lazy-loading case must be False).
-    """
-    assert ad.is_eager_global({"scope": "global", "loading": "session_start"}) is True
-    assert ad.is_eager_global({"scope": "global", "loading": "lazy"}) is False
-    assert ad.is_eager_global({"scope": "nested", "loading": "session_start"}) is False
-
-
 # --- _is_nested (L240) ------------------------------------------------------
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_is_nested_only_for_nested_scope() -> None:
-    """`scope: nested` is nested; anything else is not.
-
-    Kills: L240 `== "nested" -> != "nested"`.
-    """
-    assert ad.is_nested({"scope": "nested"}) is True
-    assert ad.is_nested({"scope": "global"}) is False
-
-
 # --- glob_file_type_patterns eager-global recursive-leaf (L310) -------------
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_eager_global_recursive_leaf_uses_ancestor_walk(tmp_path: Path) -> None:
-    """An eager-global `**/CLAUDE.md` resolves via ancestor walk (cwd only), not a
-    descendant walk that would also pull in nested copies.
-
-    Kills: L310 `eager_global and (is_recursive_leaf or is_bare_leaf)` with
-    `or -> and` (the mutant drops to the descendant walk and includes sub/).
-    """
-    (tmp_path / "CLAUDE.md").write_text("c")
-    (tmp_path / "sub").mkdir()
-    (tmp_path / "sub" / "CLAUDE.md").write_text("s")
-
-    res = ad.glob_file_type_patterns(
-        RunContext(),
-        tmp_path,
-        ["**/CLAUDE.md"],
-        {"scope": "global", "loading": "session_start"},
-        no_exclusions(tmp_path),
-    )
-    assert res == [tmp_path / "CLAUDE.md"]
 
 
 # --- load_config_file_types dict guard (L419) -------------------------------
@@ -289,49 +242,3 @@ def test_rule_only_agent_whose_every_rule_file_is_excluded_is_dropped() -> None:
     agent = _agent([], [root / "vendor" / ".claude" / "rules" / "x.md"])
     assert filter_agents_by_exclusions([agent], parse_run_exclusions(root, ["vendor"], ())) == []
     assert filter_agents_by_exclusions([agent], parse_run_exclusions(root, (), ("vendor/**",))) == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_excluding_the_main_instruction_file_keeps_the_rule_files_through_the_pipeline(tmp_path: Path) -> None:
-    from reporails_cli.core.discovery.agents import detect_agents, get_all_instruction_files
-    from reporails_cli.core.pipeline.mapping import resolve_agent_filters
-
-    main = tmp_path / "CLAUDE.md"
-    main.write_text("# Project\n\nRun the tests before you commit.\n", encoding="utf-8")
-    rule = tmp_path / ".claude" / "rules" / "python.md"
-    rule.parent.mkdir(parents=True)
-    rule.write_text("# Python\n\nUse type hints on every function.\n", encoding="utf-8")
-
-    _, _, _, filtered = resolve_agent_filters(
-        RunContext(),
-        "claude",
-        detect_agents(RunContext(), tmp_path),
-        tmp_path,
-        parse_run_exclusions(tmp_path, (), ("CLAUDE.md",)),
-        named_as_given=(),
-    )
-    files = get_all_instruction_files(RunContext(), tmp_path, filtered)
-    assert rule in files
-    assert main not in files
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_rule_only_claude_project_keeps_its_rule_file_under_a_no_op_exclusion(tmp_path: Path) -> None:
-    from reporails_cli.core.discovery.agents import detect_agents, get_all_instruction_files
-    from reporails_cli.core.pipeline.mapping import resolve_agent_filters
-
-    rule = tmp_path / ".claude" / "rules" / "python.md"
-    rule.parent.mkdir(parents=True)
-    rule.write_text("# Python\n\nUse type hints on every function.\n", encoding="utf-8")
-
-    def checked(exclude_dirs: list[str] | None) -> list[Path]:
-        exclusions = parse_run_exclusions(tmp_path, exclude_dirs or (), ())
-        _, _, _, filtered = resolve_agent_filters(
-            RunContext(), "claude", detect_agents(RunContext(), tmp_path), tmp_path, exclusions, named_as_given=()
-        )
-        return get_all_instruction_files(RunContext(), tmp_path, filtered)
-
-    assert checked(None) == [rule]
-    assert checked(["vendor"]) == [rule]

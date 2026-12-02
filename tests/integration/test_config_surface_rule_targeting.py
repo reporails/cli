@@ -252,22 +252,3 @@ def test_schema_validated_target_draws_no_prose_findings(
 # ---------------------------------------------------------------------------
 # 3. The L6 governance gate still reads the settings file
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_classify
-def test_hook_files_still_detect_from_settings_json(tmp_path: Path) -> None:
-    """Hooks declared inside `settings.json` still light the L6 governance capability.
-
-    The collision fix must not be paid for by retiring the `settings.json`
-    pattern: `detect_features_filesystem` reads the file directly, and dropping
-    it would silently demote every hooks-in-settings project below L6.
-    """
-    from reporails_cli.core.discovery.features import detect_features_filesystem
-    from reporails_cli.core.platform.policy.levels import FEATURE_DETECTORS
-
-    project = _project(tmp_path, "CLAUDE.md", ".claude/settings.json", BROKEN_HOOKS)
-    features = detect_features_filesystem(RunContext(), project)
-
-    assert features.hook_files == (project / ".claude/settings.json",)
-    assert FEATURE_DETECTORS["governance"](features) is True

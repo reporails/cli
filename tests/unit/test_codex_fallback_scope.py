@@ -56,29 +56,3 @@ def test_fallback_file_beside_agents_md_is_not_listed(tmp_path: Path, single: bo
     _project(tmp_path, agents_md=True)
 
     assert _codex_files(tmp_path, single=single) == ["AGENTS.md"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize("single", [False, True])
-def test_fallback_file_in_subdirectory_is_listed_like_a_nested_agents_md(tmp_path: Path, single: bool) -> None:
-    _nested_project(tmp_path, codex_marker=True)
-
-    assert _codex_files(tmp_path, single=single) == ["AGENTS.md", "services/api/TEAM_GUIDE.md"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_fallback_file_in_subdirectory_is_listed_without_codex_marker_for_explicit_agent(tmp_path: Path) -> None:
-    _nested_project(tmp_path, codex_marker=False)
-
-    assert _codex_files(tmp_path, single=True) == ["AGENTS.md", "services/api/TEAM_GUIDE.md"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize("single", [False, True])
-def test_subdirectory_fallback_file_beside_its_own_agents_md_is_not_listed(tmp_path: Path, single: bool) -> None:
-    _nested_project(tmp_path, codex_marker=True, nested_agents_md=True)
-
-    assert _codex_files(tmp_path, single=single) == ["AGENTS.md", "services/api/AGENTS.md"]

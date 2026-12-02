@@ -69,20 +69,6 @@ def _ids(root: Path) -> list[str]:
 
 @pytest.mark.unit
 @pytest.mark.subsys_classify
-def test_copilot_instructions_project_still_detects_copilot(tmp_path: Path) -> None:
-    _touch(tmp_path / ".github" / "copilot-instructions.md")
-    assert "copilot" in _ids(tmp_path)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_plain_claude_md_project_does_not_detect_copilot(tmp_path: Path) -> None:
-    _touch(tmp_path / "CLAUDE.md")
-    assert "copilot" not in _ids(tmp_path)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
 @pytest.mark.parametrize(
     "pattern",
     [

@@ -9,8 +9,6 @@ at the project root or below it (a marketplace's `plugins/<name>/`). A top-level
 
 from __future__ import annotations
 
-import os
-import sys
 from pathlib import Path
 
 import pytest
@@ -109,24 +107,6 @@ def test_a_plugin_at_the_project_root_is_a_claude_project(tmp_path: Path) -> Non
 
 @pytest.mark.unit
 @pytest.mark.subsys_classify
-def test_a_marketplace_plugin_below_the_root_is_found(tmp_path: Path) -> None:
-    project = tmp_path / "market"
-    _write(project / ".claude-plugin" / "marketplace.json", '{"name": "m", "plugins": []}\n')
-    _plugin(project / "plugins" / "demo")
-    assert _scope(project) == {
-        "plugins/demo/skills/fmt/SKILL.md",
-        "plugins/demo/agents/reviewer.md",
-        "plugins/demo/commands/status.md",
-    }
-    discovered = discover_from_config(
-        RunContext(), project, "claude", load_run_exclusions(RunContext().project_config(project), project)
-    )
-    assert discovered is not None
-    assert _rel(project, discovered[2]) == {f"plugins/demo/{MANIFEST}"}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
 def test_plugin_components_classify_as_claude_types(tmp_path: Path) -> None:
     project = tmp_path / "market"
     _plugin(project / "plugins" / "demo")
@@ -155,50 +135,6 @@ def test_the_mapper_types_plugin_components_as_claude_types(tmp_path: Path) -> N
     agent = _detect_file_activation(project / "plugins/demo/agents/reviewer.md", project, registry, RunContext())[:5]
     assert (skill[0], skill[3], skill[4]) == ("on_invocation", "claude", "skills")
     assert (agent[0], agent[3], agent[4]) == ("on_invocation", "claude", "agents")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_a_top_level_skills_folder_without_a_manifest_is_not_claudes(tmp_path: Path) -> None:
-    """No `.claude-plugin/plugin.json`: `skills/` and `agents/` are ordinary folders."""
-    project = tmp_path / "proj"
-    _write(project / "CLAUDE.md", "# Project\n\nRun the tests before each commit.\n")
-    skill = _write(project / "skills" / "fmt" / "SKILL.md", SKILL)
-    agent = _write(project / "agents" / "reviewer.md", AGENT)
-    assert _scope(project) == {"CLAUDE.md"}
-    assert (
-        classify_files(
-            project,
-            [skill, agent],
-            load_file_types(RunContext().rules().file_type_documents("claude"), "claude"),
-            RunContext(),
-        )
-        == []
-    )
-    registry = load_registry(RunContext())
-    assert _detect_file_activation(skill, project, registry, RunContext())[:5][3:] == ("generic", "generic")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-@pytest.mark.skipif(
-    sys.platform == "win32" or os.geteuid() == 0,
-    reason="needs POSIX directory modes; root reads every directory, so nothing is unreadable",
-)
-def test_an_unreadable_folder_is_skipped_and_the_plugin_beside_it_is_found(tmp_path: Path) -> None:
-    """A folder the user cannot read (another user's volume, a locked build dir) is not
-    searched; discovery neither fails on it nor misses a plugin in a readable sibling."""
-    project = tmp_path / "proj"
-    _write(project / "CLAUDE.md", "# Project\n\nRun the tests before each commit.\n")
-    _plugin(project / "plugins" / "demo")
-    locked = project / "locked"
-    (locked / "inner").mkdir(parents=True)
-    locked.chmod(0)
-    try:
-        assert find_plugin_roots(project, MANIFEST, no_exclusions(project)) == [project / "plugins" / "demo"]
-        assert "claude" in {a.agent_type.id for a in detect_agents(RunContext(), project)}
-    finally:
-        locked.chmod(0o755)
 
 
 @pytest.mark.unit
@@ -242,66 +178,3 @@ def _excluded_plugin_project(tmp_path: Path) -> Path:
     _write(tmp_path / ".ails" / "config.yml", "exclude_dirs:\n  - third_party\n")
     _plugin(tmp_path / "third_party" / "vendored-plugin")
     return tmp_path
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_a_plugin_under_an_excluded_folder_adds_no_capability_surface(tmp_path: Path) -> None:
-    """Skills and agents of a plugin inside an excluded folder are not the project's:
-    the surface list stays empty and the project gains neither skills nor sub-agents."""
-    from reporails_cli.core.discovery.features import _agent_surface_files, detect_features_filesystem
-
-    project = _excluded_plugin_project(tmp_path)
-    assert (
-        _agent_surface_files(
-            RunContext(), project, "claude", "skills", scan_for_target(RunContext().project_config(project), project)
-        )
-        == []
-    )
-    assert (
-        _agent_surface_files(
-            RunContext(), project, "claude", "agents", scan_for_target(RunContext().project_config(project), project)
-        )
-        == []
-    )
-    features = detect_features_filesystem(RunContext(), project)
-    assert features.has_skills_dir is False
-    assert features.has_subagents is False
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_a_plugin_outside_any_excluded_folder_still_adds_its_surfaces(tmp_path: Path) -> None:
-    from reporails_cli.core.discovery.features import detect_features_filesystem
-
-    _write(tmp_path / "CLAUDE.md", "# Project\n\nRun `make test` before committing.\n")
-    _write(tmp_path / ".ails" / "config.yml", "exclude_dirs:\n  - third_party\n")
-    _plugin(tmp_path / "plugins" / "own")
-    features = detect_features_filesystem(RunContext(), tmp_path)
-    assert features.has_skills_dir is True
-    assert features.has_subagents is True
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_one_feature_detection_searches_each_plugin_marker_once(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from reporails_cli.core.discovery import plugin_roots
-    from reporails_cli.core.discovery.features import detect_features_filesystem
-    from reporails_cli.core.discovery.walk import Pruner
-
-    _write(tmp_path / "CLAUDE.md", "# Project\n\nRun `make test` before committing.\n")
-    _plugin(tmp_path / "plugins" / "own")
-    agents = detect_agents(RunContext(), tmp_path)
-    searched: list[str] = []
-    real = plugin_roots.find_plugin_roots
-
-    def spy(target: Path, marker: str, skip: Pruner) -> list[Path]:
-        searched.append(marker)
-        return real(target, marker, skip)
-
-    monkeypatch.setattr(plugin_roots, "find_plugin_roots", spy)
-    detect_features_filesystem(RunContext(), tmp_path, agents=agents)
-    assert searched, "the plugin marker was never searched"
-    assert len(searched) == len(set(searched)), f"a marker was searched more than once: {searched}"

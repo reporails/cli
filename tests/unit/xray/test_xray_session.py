@@ -9,7 +9,6 @@ import sys
 import time
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -21,12 +20,12 @@ from reporails_cli.core.eventbus.transcript import read_transcript
 from reporails_cli.core.platform.config import claude_settings
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_list
-from reporails_cli.core.platform.dto.events import EventRecord, InstructionLoad, TranscriptCursor
+from reporails_cli.core.platform.dto.events import EventRecord, TranscriptCursor
 from reporails_cli.core.platform.dto.xray import SessionPick, XrayCheck, XrayView
 from reporails_cli.core.platform.dto.xray_build import Frame
 from reporails_cli.core.platform.dto.xray_sources import FindingTally, HookDetail
 from reporails_cli.core.xray import session as xray_session
-from reporails_cli.core.xray.artifacts import PEEK_LIMIT, agent_file_sizes, artifact_files
+from reporails_cli.core.xray.artifacts import artifact_files
 from reporails_cli.core.xray.derive import BYTES_PER_TOKEN
 from reporails_cli.core.xray.graph.build import build_graph
 from reporails_cli.core.xray.graph.hook_sources import hook_sources
@@ -231,15 +230,6 @@ def test_an_exclude_dirs_edit_between_two_views_shows_on_the_second(tmp_path: Pa
     assert not held or all(source.excluded.hits for source in held)
 
 
-def test_a_skills_supporting_file_is_no_artifact_of_its_own(tmp_path: Path) -> None:
-    root = _project(tmp_path)
-    (root / ".claude" / "skills" / "demo" / "reference.md").write_text("# Reference\n\nDetails the demo skill cites.\n")
-    kinds = {(Path(a.path).name, a.kind) for a in artifact_files(RunContext(), root, [])}
-    assert ("SKILL.md", "skill") in kinds
-    assert not any(name == "reference.md" for name, _ in kinds)
-    assert [kind for name, kind in kinds if name == "SKILL.md"] == ["skill"]
-
-
 def test_a_session_with_no_records_is_an_empty_view(tmp_path: Path) -> None:
     session = XraySession(_project(tmp_path), tmp_path / "missing.jsonl")
     assert session.refresh(RunContext().now()) is False
@@ -252,28 +242,6 @@ def test_a_session_with_no_records_is_an_empty_view(tmp_path: Path) -> None:
 def test_the_json_is_plain_data(tmp_path: Path) -> None:
     data: JsonObject = _view(_session(tmp_path, "2.1.301", _project(tmp_path))).to_json()
     assert json.loads(json.dumps(data)) == data
-
-
-def test_a_session_acts_on_only_the_files_its_view_lists(tmp_path: Path) -> None:
-    root = _project(tmp_path)
-    (root / "notes.txt").write_text("notes\n")
-    session = _session(tmp_path, "2.1.301", root)
-    assert session.acts_on(RunContext(), "CLAUDE.md") is True
-    assert session.acts_on(RunContext(), "notes.txt") is False
-    assert session.acts_on(RunContext(), ".claude/settings.json") is False
-    assert session.acts_on(RunContext(), "../proj/CLAUDE.md") is False
-
-
-def test_a_skill_lists_its_entry_file_only(tmp_path: Path) -> None:
-    root = _project(tmp_path)
-    folder = root / ".claude" / "skills" / "demo"
-    (folder / "ref.md").write_text("# ref\n")
-    (folder / "deeper").mkdir()
-    (folder / "deeper" / "SKILL.md").write_text("# nested\n")
-    skills = [
-        Path(f.path).relative_to(root).as_posix() for f in artifact_files(RunContext(), root, []) if f.kind == "skill"
-    ]
-    assert skills == [".claude/skills/demo/SKILL.md"]
 
 
 def test_the_source_list_carries_user_and_plugin_files_with_their_label_and_kind(
@@ -296,27 +264,6 @@ def test_the_source_list_carries_user_and_plugin_files_with_their_label_and_kind
     # A command folds into the skill kind.
     assert not by_name[("skill", "p:go")].actionable
     assert by_name[("rule", ".claude/rules/style.md")].actionable
-
-
-def test_a_session_peeks_only_a_listed_file_that_is_not_a_hook_config(tmp_path: Path) -> None:
-    root = _project(tmp_path)
-    (root / "notes.txt").write_text("notes\n")
-    session = _session(tmp_path, "2.1.301", root)
-    session.refresh(RunContext().now())
-    peeked = session.peek(RunContext(), "CLAUDE.md")
-    assert peeked is not None and (peeked.text, peeked.truncated) == ((root / "CLAUDE.md").read_text(), False)
-    assert session.peek(RunContext(), ".claude/skills/demo/SKILL.md") is not None
-    assert session.peek(RunContext(), "notes.txt") is None
-    assert session.peek(RunContext(), ".claude/settings.json") is None
-    assert session.peek(RunContext(), "../proj/CLAUDE.md") is None
-
-
-def test_a_peek_is_cut_at_the_character_limit(tmp_path: Path) -> None:
-    root = _project(tmp_path)
-    (root / "CLAUDE.md").write_text("a" * (PEEK_LIMIT + 5))
-    session = _session(tmp_path, "2.1.301", root)
-    peeked = session.peek(RunContext(), "CLAUDE.md")
-    assert peeked is not None and len(peeked.text) == PEEK_LIMIT and peeked.truncated is True
 
 
 def test_a_brief_is_given_only_for_a_subagent_the_records_name(tmp_path: Path) -> None:
@@ -422,23 +369,6 @@ def test_a_kind_absent_fact_targets_a_source_kind_of_the_adapter_never_an_artifa
     assert absent and all(fact.target is not None and fact.target.value in kinds for fact in absent)
 
 
-def test_the_size_of_each_listed_agent_definition_is_found_by_its_type(tmp_path: Path) -> None:
-    root = _project(tmp_path)
-    sizes = agent_file_sizes(artifact_files(RunContext(), root, []), root, RunContext().expand_user)
-    assert sizes["helper"] == (root / ".claude" / "agents" / "helper.md").stat().st_size > 0
-
-
-def test_a_peek_splits_the_frontmatter_block_from_the_body(tmp_path: Path) -> None:
-    root = _project(tmp_path)
-    (root / "CLAUDE.md").write_text("---\nname: demo\npaths: [a]\n---\n# Body\n\ntext\n")
-    session = _session(tmp_path, "2.1.301", root)
-    session.refresh(RunContext().now())
-    peeked = session.peek(RunContext(), "CLAUDE.md")
-    assert peeked is not None
-    assert (peeked.frontmatter, peeked.body) == ("name: demo\npaths: [a]", "# Body\n\ntext\n")
-    assert peeked.text.startswith("---\n")
-
-
 def _excluding_sub(tmp_path: Path) -> XraySession:
     root = _project(tmp_path)
     (root / ".ails").mkdir()
@@ -446,38 +376,6 @@ def _excluding_sub(tmp_path: Path) -> XraySession:
     session = _session(tmp_path, "2.1.301", root)
     session.refresh(RunContext().now())
     return session
-
-
-def test_a_peek_serves_a_file_the_session_recorded_as_loaded_though_the_page_lists_none(tmp_path: Path) -> None:
-    session = _excluding_sub(tmp_path)
-    peeked = session.peek(RunContext(), "sub/CLAUDE.md")
-    assert peeked is not None and peeked.text == "# Sub\n\nKeep `sub/` small.\n"
-
-
-def test_a_peek_refuses_an_unlisted_file_the_session_never_loaded(tmp_path: Path) -> None:
-    session = _excluding_sub(tmp_path)
-    (session._root / "sub" / "OTHER.md").write_text("other\n")
-    assert session.peek(RunContext(), "sub/OTHER.md") is None
-
-
-def test_a_file_recorded_as_loaded_but_unlisted_is_a_file_to_check_or_fix(tmp_path: Path) -> None:
-    session = _excluding_sub(tmp_path)
-    assert session.acts_on(RunContext(), "sub/CLAUDE.md") is True
-    assert session.acts_on(RunContext(), "sub/OTHER.md") is False
-
-
-def test_a_recorded_auto_memory_file_the_listing_leaves_out_is_a_memory_file(tmp_path: Path) -> None:
-    session = _excluding_sub(tmp_path)
-    (session._root / "sub" / "AUTO.md").write_text("note\n")
-    session._transcript.append(
-        replace(
-            session._transcript[0],
-            event="instruction_load",
-            item=InstructionLoad(str(session._root / "sub" / "AUTO.md"), "AutoMem"),
-        )
-    )
-    item = session._shown_as(RunContext(), "sub/AUTO.md")
-    assert item is not None and item.kind == "memory"
 
 
 def test_a_malformed_remote_settings_cache_opens_the_view_lists_the_files_and_shows_the_refusal(

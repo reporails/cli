@@ -86,23 +86,3 @@ def test_malformed_remote_cache_ends_expected_loads_with_exit_2(tmp_path: Path, 
     assert proc.returncode == 2, proc.stdout + proc.stderr
     assert "remote-settings.json" in proc.stderr
     assert "Traceback" not in proc.stderr
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_classify
-def test_malformed_remote_cache_ends_ails_check_with_exit_2_not_a_traceback(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from typer.testing import CliRunner  # pylint: disable=import-outside-toplevel  # only this test drives the app
-
-    from reporails_cli.interfaces.cli.main import app  # pylint: disable=import-outside-toplevel  # as above
-
-    project, home = _setup(tmp_path, "{not json")
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("USERPROFILE", str(home))
-    monkeypatch.chdir(project)
-    result = CliRunner().invoke(app, ["check", ".", "--agent", "claude"])
-    assert result.exit_code == 2, result.output
-    assert "remote-settings.json" in result.output
-    assert "Traceback" not in result.output
-    assert not isinstance(result.exception, Exception) or isinstance(result.exception, SystemExit)

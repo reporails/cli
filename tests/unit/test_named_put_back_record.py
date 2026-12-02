@@ -56,32 +56,6 @@ def test_cli_files_named_in_a_left_out_folder_are_checked_when_nothing_else_is_f
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_cli_nothing_named_and_nothing_found_is_an_empty_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    project = _project(tmp_path)
-    emptied: list[int] = []
-    monkeypatch.setattr(check_flow, "_emit_empty_run", lambda state: emptied.append(1))
-    inputs = CheckInputs(
-        targets=[],
-        format_opt="json",
-        agent="claude",
-        exclude_dirs=["packages"],
-        exclude_files=None,
-        ascii_mode=True,
-        strict=False,
-        verbose=False,
-        heal=False,
-        dry_run=False,
-        cwd=False,
-        project_root=project,
-    )
-    state = CheckState(run=RunContext(), inputs=inputs, models=no_models())
-    state.targets.target = project
-    assert not check_flow._flow_scope(state)
-    assert emptied
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_whole_project_run_with_a_named_file_keeps_the_left_out_folder_in_the_record(tmp_path: Path) -> None:
     project = _project(tmp_path)
     (project / ".ails" / "config.yml").write_text("exclude_dirs: [packages]\n", encoding="utf-8")

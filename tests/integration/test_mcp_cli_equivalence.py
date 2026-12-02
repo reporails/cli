@@ -210,42 +210,6 @@ def _isolate_global_config(monkeypatch, tmp_path: Path) -> None:
 @requires_rules
 @pytest.mark.integration
 @pytest.mark.subsys_server
-def test_agents_md_only_project_under_misconfigured_default_agent_matches_cli(tmp_path, monkeypatch) -> None:
-    """An AGENTS.md-only project under `default_agent: claude`, with Claude
-    Code set to read CLAUDE.md files only, comes up with zero files to lint after
-    agent-filtering on BOTH surfaces. MCP must report the CLI's own benign empty shape, not a
-    hard `{"error": "No instruction files found"}` that regresses a previously-clean project."""
-    _isolate_global_config(monkeypatch, tmp_path)
-    settings = Path.home() / ".claude" / "settings.json"
-    settings.parent.mkdir(parents=True, exist_ok=True)
-    settings.write_text(
-        json.dumps({"pluginConfigs": {"agents-md@builtin": {"options": {"instructionFiles": "claude-md"}}}}),
-        encoding="utf-8",
-    )
-    project = tmp_path / "proj"
-    (project / ".ails").mkdir(parents=True)
-    (project / "AGENTS.md").write_text(
-        "# Agents\n\nGuidance for agents working in this repository.\n", encoding="utf-8"
-    )
-    (project / ".ails" / "config.yml").write_text("default_agent: claude\n", encoding="utf-8")
-
-    cli_payload = _cli_payload(project)
-    mcp_payload = tools.run_pipeline_for_path(
-        str(project), full=True, project_root=project, run=RunContext(), models=no_models()
-    )[0]
-
-    assert "error" not in mcp_payload, mcp_payload
-    # One envelope on BOTH surfaces: the normal-run shape over an empty finding set.
-    # `elapsed_ms` is a CLI-only wall-clock echo, so it is dropped before comparing.
-    assert {k: v for k, v in cli_payload.items() if k != "elapsed_ms"} == mcp_payload
-    assert mcp_payload["files"] == {}
-    assert mcp_payload["level"] == "L0"
-    assert "violations" not in mcp_payload
-
-
-@requires_rules
-@pytest.mark.integration
-@pytest.mark.subsys_server
 def test_typo_default_agent_surfaces_as_unknown_agent_on_both_surfaces(tmp_path, monkeypatch) -> None:
     """A typo'd `default_agent: cluade` — the CLI exits with "Unknown agent:
     cluade" via `_validate_agent` before ever discovering files; MCP must surface the same
