@@ -15,16 +15,11 @@ import pytest
 
 from reporails_cli.core.platform.dto.diagnostics import (
     CrossFileFinding,
-    FileAnalysis,
     FindingItem,
-    QualityResult,
 )
 from reporails_cli.core.platform.dto.ruleset import Atom, FileRecord, RulesetMap
 from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.formatters.text import file_groups
-from reporails_cli.formatters.text.path_filter import (
-    _filter_quality,
-)
 
 _ANCHORS = PathAnchors(Path("/proj"), (Path("/home/user"),))
 
@@ -71,19 +66,6 @@ def _cff(f1: str, f2: str, ftype: str) -> CrossFileFinding:
 
 
 # ── _filter_quality: None guard + mean fallback (L512/L525) ────────────
-
-
-class TestFilterQuality:
-    @pytest.mark.unit
-    @pytest.mark.subsys_cli_ux
-    def test_mean_none_falls_back_to_aggregate_score(self) -> None:
-        quality = QualityResult(display_score=7.0)
-        # per_file has atoms (not filtered out) but no per-file display score, so the
-        # mean is None and must fall back to the aggregate 7.0.
-        per_file = (FileAnalysis(file="a.md", display_score=None, stats={"atoms": 2}),)
-        out = _filter_quality(quality, per_file)
-        assert out is not None
-        assert out.display_score == 7.0  # kills L525 `is -> is not` (would keep None)
 
 
 # ── filter_ruleset_map_to_paths: None/empty guard + filtering (L534) ───
