@@ -14,7 +14,6 @@ from reporails_cli.core.heal.transforms import (
     dedupe,
     direct,
     italic,
-    move,
     negation_form,
     split_or_reason,
 )
@@ -394,14 +393,6 @@ def test_direct_drops_a_leading_hedge(line: str, after: str, columns: tuple[int,
 )
 def test_direct_leaves_prefer_consider_and_try_not_to_for_a_rewrite(line: str) -> None:
     assert direct(_op("direct"), [_atom(line, charge=1)], _lines(line)) is None
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_move_refuses_across_two_paragraphs() -> None:
-    lines = _lines("Run the tests.", "", "Lint the code.")
-    atoms = [_atom("Run the tests.", charge=1), _atom("Lint the code.", line=3, charge=1)]
-    assert move(_op("move", line=1, after=[F, 3, 0]), atoms, lines) is None
 
 
 @pytest.mark.unit

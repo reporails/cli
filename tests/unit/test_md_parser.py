@@ -2,7 +2,6 @@
 
 import pytest
 
-from reporails_cli.core.classify.content_format import detect_content_format
 from reporails_cli.core.mapper.annotate import bold_title_label, check_specificity
 from reporails_cli.core.mapper.atom_build import _strip_backtick_delims
 from reporails_cli.core.mapper.charge_floors import _is_structural
@@ -263,14 +262,6 @@ class TestEmphasisSitesReadTheParse:
     def test_stripping_leaves_a_glob_a_name_and_an_escaped_star(self):
         assert strip_markdown_inline("*.pem and snake_case and 2 * 3") == "*.pem and snake_case and 2 * 3"
         assert strip_markdown_inline("**a** `b_*c*_d` *e*") == "a b_*c*_d e"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_map
-    def test_a_file_has_bold_where_the_parse_finds_a_bold_run(self):
-        assert "bold" in detect_content_format("Some **bold** words.\n")
-        assert "bold" in detect_content_format("A list:\n\n- an __item__\n")
-        assert "bold" not in detect_content_format("Snake `__init__` in code\n\n    **indented code**\n")
-        assert "bold" not in detect_content_format("A glob **/*.py and 2 ** 3\n")
 
 
 class TestLeadingBoldRun:

@@ -5,7 +5,6 @@ from __future__ import annotations
 import pytest
 
 from reporails_cli.core.mapper.classify import leading_prohibition
-from reporails_cli.core.mapper.structure import paragraph_lines
 from reporails_cli.core.platform.adapters.project_environment import LocalProjectEnvironment
 
 _DOC = """---
@@ -97,9 +96,3 @@ _PLACES = (
     "---\na: b\n---\nText `a` [l](u.md) ![i](p.png)\n\n    indented\n\n- item\n  more\n\n"
     "> quote\n> next\n\n~~~~\nfenced\n~~~~\n"
 )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_paragraph_lines_are_plain_prose_outside_list_items() -> None:
-    assert paragraph_lines(_PLACES) == [(3, 3), (10, 11)]

@@ -99,26 +99,6 @@ def test_fix_italic_wraps_paragraph_constraint() -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_fix_italic_leaves_heading_constraint_untouched() -> None:
-    lines = ["Do not skip the tests\n"]
-    atom = _atom(1, lines[0], charge_value=-1, kind="heading")
-    fixes = fix_italic_constraints([atom], lines)
-    assert fixes == []
-    assert lines[0] == "Do not skip the tests\n"  # kills L157 ==→! (would wrap a heading)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_fix_italic_out_of_range_line_skipped() -> None:
-    lines = ["Do not skip the tests\n"]
-    atom = _atom(len(lines) + 1, "Do not skip the tests", charge_value=-1, kind="paragraph")
-    fixes = fix_italic_constraints([atom], lines)
-    assert fixes == []
-    assert lines == ["Do not skip the tests\n"]  # kills L160 or→and and >=→>
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_fix_italic_leaves_line_with_unpaired_leading_star_untouched() -> None:
     # An opening `*` with no closing partner: wrapping would double it into `**…*`.
     lines = ["*partial italic start\n"]

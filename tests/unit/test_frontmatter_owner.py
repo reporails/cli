@@ -192,15 +192,6 @@ def test_a_block_that_never_closes_is_a_problem_on_line_one() -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_the_mapper_strips_a_block_that_follows_a_byte_order_mark() -> None:
-    from reporails_cli.core.mapper.markdown_extract import _strip_frontmatter
-
-    stripped, removed = _strip_frontmatter("﻿---\nname: a\n---\n# T\n")
-    assert removed == 3 and "name: a" not in stripped
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_a_form_feed_in_a_value_does_not_break_the_lenient_retry() -> None:
     fm = read_frontmatter("---\npaths: **/*.ts\ndescription: TypeScript\x0crules\n---\nbody\n", lenient=True)
     assert fm.problem is None

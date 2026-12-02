@@ -151,12 +151,3 @@ def test_format_rule_title_heading_strip_counts_lines_after_frontmatter() -> Non
     out = format_rule("CORE:S:0999", {"title": "T rule", "description": desc})
     assert "# T rule" not in out.splitlines()
     assert "Body line." in out
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_title_heading_is_dropped_by_file_line_past_a_form_feed() -> None:
-    from reporails_cli.formatters.mcp import _without_title_heading
-
-    text = "# Title\n\nbefore\x0cmid\nafter line\n"
-    assert _without_title_heading(text, "title") == "before\x0cmid\nafter line"

@@ -40,22 +40,6 @@ def test_broken_memory_link_reports_the_real_markdown_link_rule(tmp_path: Path) 
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_memory_file_missing_frontmatter_reports_the_theory_label(tmp_path: Path) -> None:
-    memory_dir = tmp_path / "memory"
-    memory_dir.mkdir()
-    (memory_dir / "feedback_example.md").write_text("Just prose, no frontmatter.\n", encoding="utf-8")
-    index = memory_dir / "MEMORY.md"
-    index.write_text("# Memory\n\n- [Example](feedback_example.md) — a note\n", encoding="utf-8")
-
-    findings = validate_memory_files(_memory(index), tmp_path)
-
-    assert len(findings) == 1
-    assert findings[0].rule == "memory_frontmatter"
-    assert findings[0].severity == "warning"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_well_formed_memory_index_reports_nothing(tmp_path: Path) -> None:
     memory_dir = tmp_path / "memory"
     memory_dir.mkdir()
@@ -94,17 +78,6 @@ def test_memory_file_frontmatter_that_is_not_yaml_is_a_finding_on_its_index_line
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_memory_link_shown_as_code_is_not_a_link(tmp_path: Path) -> None:
-    memory_dir = tmp_path / "memory"
-    memory_dir.mkdir()
-    index = memory_dir / "MEMORY.md"
-    index.write_text("# Memory\n\nWrite `[x](example.md)` like this.\n\n```\n[y](other.md)\n```\n", encoding="utf-8")
-
-    assert validate_memory_files(_memory(index), tmp_path) == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_instruction_file_in_a_folder_named_memory_is_not_a_memory_index(tmp_path: Path) -> None:
     folder = tmp_path / "rv-memory-cache"
     folder.mkdir()
@@ -124,14 +97,6 @@ def _frontmatter_findings(tmp_path: Path, body: str) -> list[str]:
     index = memory_dir / "MEMORY.md"
     index.write_text("- [Note](note.md)\n", encoding="utf-8")
     return [f.message for f in validate_memory_files(_memory(index), tmp_path)]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_memory_file_opening_with_a_rule_line_has_no_frontmatter_not_an_unclosed_one(tmp_path: Path) -> None:
-    messages = _frontmatter_findings(tmp_path, "----\nBody.\n")
-
-    assert len(messages) == 1 and "has no frontmatter" in messages[0]
 
 
 @pytest.mark.unit

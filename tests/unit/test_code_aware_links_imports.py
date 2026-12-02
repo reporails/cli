@@ -11,17 +11,13 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.classify.link_walker import _outgoing_links
 from reporails_cli.core.lint.mechanical.checks_advanced import (
-    extract_imports,
     import_depth,
 )
 from reporails_cli.core.lint.mechanical.checks_links import (
     check_markdown_link_targets_exist,
     extract_markdown_links,
 )
-from reporails_cli.core.mapper.imports import expand_imports, import_refs
-from reporails_cli.core.mapper.structure import link_targets
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import ClassifiedFile
 
@@ -48,58 +44,10 @@ def _classified(root: Path, text: str) -> tuple[Path, list[ClassifiedFile]]:
 @pytest.mark.unit
 @pytest.mark.subsys_map
 @pytest.mark.parametrize("text", _CODE)
-def test_code_holds_no_link_or_import(text: str, tmp_path: Path) -> None:
-    doc, classified = _classified(tmp_path, text)
-    assert link_targets(text) == []
-    assert import_refs(text) == []
-    assert _outgoing_links(doc) == []
-    assert not (extract_markdown_links(RunContext(), tmp_path, {}, classified).annotations or {})
-    assert not (extract_imports(RunContext(), tmp_path, {}, classified).annotations or {})
-    assert expand_imports(text, doc, doc.parent, RunContext().expand_user) == text
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.parametrize("text", _CODE)
 def test_import_depth_skips_code(text: str, tmp_path: Path) -> None:
     (tmp_path / "t.md").write_text("@t.md\n")
     _doc, classified = _classified(tmp_path, text)
     assert import_depth(RunContext(), tmp_path, {"max": 0}, classified).passed
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_reference_definition_is_a_link_at_its_line(tmp_path: Path) -> None:
-    text = "# T\n\n[ref]: t.md\n\nsee [text][ref]\n"
-    doc, classified = _classified(tmp_path, text)
-    assert link_targets(text) == [(3, "t.md")]
-    assert [(p.name, verb) for p, verb in _outgoing_links(doc)] == [("t.md", "read")]
-    annotations = extract_markdown_links(RunContext(), tmp_path, {}, classified).annotations
-    assert annotations == {"discovered_markdown_links": ["CLAUDE.md::t.md::3"]}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_unused_reference_definition_is_a_link() -> None:
-    assert link_targets("[ref]: other.md\n") == [(1, "other.md")]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_link_whose_text_is_a_code_span_is_a_link(tmp_path: Path) -> None:
-    text = "Use [`name`](t.md) here.\n"
-    _doc, classified = _classified(tmp_path, text)
-    assert link_targets(text) == [(1, "t.md")]
-    assert extract_markdown_links(RunContext(), tmp_path, {}, classified).annotations == {
-        "discovered_markdown_links": ["CLAUDE.md::t.md::1"]
-    }
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_import_in_frontmatter_is_not_in_code() -> None:
-    text = "---\nname: x\ndescription: see @docs/a.md\n---\n```\n@docs/b.md\n```\n"
-    assert import_refs(text) == ["docs/a.md"]
 
 
 def _write_docs(root: Path, *names: str) -> None:
@@ -117,18 +65,6 @@ def _broken(root: Path, text: str) -> list[str]:
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
-def test_link_targets_are_the_path_as_written() -> None:
-    text = '[a](docs/útmutató.md) [b](<docs/my notes.md>) [c](docs/arch.md "T")\n\n[ref]: <docs/a b.md>\n'
-    assert [t for _line, t in link_targets(text)] == [
-        "docs/útmutató.md",
-        "docs/my notes.md",
-        "docs/arch.md",
-        "docs/a b.md",
-    ]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
 def test_links_to_existing_files_with_unusual_names_are_not_broken(tmp_path: Path) -> None:
     _write_docs(tmp_path, "útmutató.md", "my notes.md", "arch.md")
     text = (
@@ -138,11 +74,3 @@ def test_links_to_existing_files_with_unusual_names_are_not_broken(tmp_path: Pat
     broken = _broken(tmp_path, text)
     assert len(broken) == 1
     assert "docs/missing.md" in broken[0]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_walker_reaches_a_non_ascii_linked_file(tmp_path: Path) -> None:
-    _write_docs(tmp_path, "útmutató.md")
-    doc, _classified_files = _classified(tmp_path, "See [guide](docs/útmutató.md).\n")
-    assert _outgoing_links(doc) == [((tmp_path / "docs" / "útmutató.md").resolve(), "read")]

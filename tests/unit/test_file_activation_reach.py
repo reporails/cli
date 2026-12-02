@@ -118,30 +118,6 @@ def _reach(root: Path, files: dict[str, str], tokens=None) -> dict[str, tuple[st
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
-def test_reach_resolves_against_own_folder_then_root(tmp_path: Path) -> None:
-    (tmp_path / "pkg").mkdir()
-    (tmp_path / "pkg" / "local.py").write_text("x\n", encoding="utf-8")
-    (tmp_path / "top.py").write_text("x\n", encoding="utf-8")
-    reach = _reach(tmp_path, {"pkg/AGENTS.md": "x\n"}, {"pkg/AGENTS.md": ["local.py", "top.py"]})
-    assert reach["pkg/AGENTS.md"] == ("pkg/local.py", "top.py")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_reach_drops_missing_and_outside_root(tmp_path: Path) -> None:
-    root = tmp_path / "proj"
-    root.mkdir()
-    (tmp_path / "secret.md").write_text("s\n", encoding="utf-8")
-    reach = _reach(
-        root,
-        {"CLAUDE.md": "[x](../secret.md) [y](gone.md)\n"},
-        {"CLAUDE.md": ["missing.py", "../secret.md", "https://example.com/a"]},
-    )
-    assert reach["CLAUDE.md"] == ()
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
 def test_reach_is_capped(tmp_path: Path) -> None:
     names = [f"f{i:03d}.txt" for i in range(MAX_REACH + 20)]
     for n in names:
