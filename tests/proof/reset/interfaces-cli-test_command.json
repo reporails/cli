@@ -1,0 +1,8 @@
+{
+ "module": "interfaces/cli/test_command.py",
+ "deleted": [
+  "tests/unit/test_test_command_mut.py::test_test_fetches_the_model_before_running_the_rules"
+ ],
+ "kept": [],
+ "killed_before": []
+}
