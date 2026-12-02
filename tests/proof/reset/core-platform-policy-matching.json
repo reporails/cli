@@ -1,0 +1,15 @@
+{
+ "module": "core/platform/policy/matching.py",
+ "deleted": [
+  "tests/unit/test_classification.py::TestMatchFilesContentFormat::test_content_format_match_overlap",
+  "tests/unit/test_classification.py::TestMatchFilesContentFormat::test_content_format_multi_match",
+  "tests/unit/test_classification.py::TestMatchFilesContentFormat::test_content_format_no_overlap",
+  "tests/unit/test_classification.py::TestMatchFilesContentFormat::test_content_format_wildcard",
+  "tests/unit/test_classification.py::TestMatchFilesContentFormat::test_file_without_content_format_no_match",
+  "tests/unit/test_classify_internals.py::TestPropMatches::test_file_type_mismatch_does_not_match",
+  "tests/unit/test_classify_internals.py::TestPropMatches::test_list_criterion_vs_scalar_actual_uses_membership_not_set_intersection",
+  "tests/unit/test_classify_internals.py::TestPropMatches::test_none_criterion_is_wildcard"
+ ],
+ "kept": [],
+ "killed_before": []
+}
