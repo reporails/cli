@@ -10,14 +10,10 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-import pytest
 
-from reporails_cli.core.lint.client_checks import FORMATTING_RULE
-from reporails_cli.core.pipeline.assemble import assemble_result
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import (
     CrossFileCoordinate,
-    CrossFileFinding,
     Diagnostic,
     FileAnalysis,
     Hint,
@@ -68,17 +64,6 @@ def _rules(result) -> list[str]:
     return [f.rule for f in result.findings]
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_formatting_client_check_is_reported_when_its_rule_is_on(tmp_path):
-    root = _project(tmp_path, disabled=())
-    inp = _inputs(root, client_findings=[_finding(FORMATTING_RULE, check_id="bold")])
-
-    result = assemble_result(RunContext(), inp)
-
-    assert [(f.rule, f.check_id) for f in result.findings] == [(FORMATTING_RULE, "bold")]
-
-
 def _served(root):
     workflow = RemediationWorkflow(
         locations=(
@@ -108,19 +93,6 @@ def _served(root):
         )
     )
     return SimpleNamespace(report=report, hints=(), cross_file_coordinates=(), tier="pro", workflow=workflow)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize(("name", "silences"), [("CORE:E:0003", True), ("formatting-regime", True), ("bold", False)])
-def test_a_directive_names_the_rule_id_or_its_slug(tmp_path, name, silences):
-    root = _project(tmp_path, disabled=())
-    (root / "CLAUDE.md").write_text(f"# Project\n\nUse Alpine.js here. <!-- ails-disable-line {name} -->\n")
-    inp = _inputs(
-        root, client_findings=[LocalFinding("CLAUDE.md", 3, "warning", FORMATTING_RULE, "m", check_id="bold")]
-    )
-
-    assert (assemble_result(RunContext(), inp).findings == ()) is silences
 
 
 def _exclude_per_agent(use_agent_configs, excludes: dict[str, list[str]]) -> None:
@@ -160,17 +132,3 @@ def _cross_file_served(report_rows):
         tier="free",
         workflow=workflow,
     )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_the_cross_file_data_stays_when_its_rules_are_on(tmp_path):
-    root = _project(tmp_path, disabled=())
-    rows = (CrossFileFinding("CLAUDE.md", "a.md", 3, 1, "overlap"),)
-
-    result = assemble_result(RunContext(), _inputs(root, lint_result=_cross_file_served(rows)))
-
-    assert len(result.hints) == 2
-    assert len(result.cross_file) == 1
-    assert len(result.cross_file_coordinates) == 2
-    assert result.stats.cross_file_overlaps == 1

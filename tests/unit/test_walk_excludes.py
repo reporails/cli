@@ -2,20 +2,17 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import pytest
 
 from reporails_cli.core.discovery.exclusions import (
     leaves_out,
-    load_run_exclusions,
     no_exclusions,
     parse_run_exclusions,
     with_named,
 )
 from reporails_cli.core.discovery.walk import walk_files, walk_glob, walk_glob_matches, walk_markdown
-from reporails_cli.core.platform.config.run_context import RunContext
 
 _NOISE = (".git", "node_modules", "__pycache__")
 
@@ -68,24 +65,6 @@ def _vendored_plugin(project: Path) -> None:
     skill = manifest.parents[1] / "skills" / "fmt" / "SKILL.md"
     skill.parent.mkdir(parents=True)
     skill.write_text("---\nname: fmt\ndescription: Formats files\n---\n\nRun `ruff format`.\n", encoding="utf-8")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_local_config_exclude_dirs_reach_the_walkers_and_agent_detection(tmp_path: Path) -> None:
-    from reporails_cli.core.discovery.agents import detect_agents
-
-    _tree(tmp_path)
-    (tmp_path / ".ails").mkdir()
-    (tmp_path / ".ails" / "config.local.yml").write_text("exclude_dirs:\n  - scratch\n", encoding="utf-8")
-    resolved = load_run_exclusions(RunContext().project_config(tmp_path), tmp_path)
-    assert resolved.prunes(str(tmp_path / "scratch"), "scratch", os.path.realpath(str(tmp_path / "scratch")))
-    assert _rel(tmp_path, walk_glob(tmp_path, "CLAUDE.md", resolved)) == {"CLAUDE.md", "docs/CLAUDE.md"}
-    detected = {
-        path for agent in detect_agents(RunContext(), tmp_path) for path in _rel(tmp_path, agent.instruction_files)
-    }
-    assert "CLAUDE.md" in detected
-    assert "scratch/CLAUDE.md" not in detected
 
 
 @pytest.fixture

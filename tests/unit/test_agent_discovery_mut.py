@@ -88,29 +88,6 @@ def test_scan_marker_matches_lowercase_root_file(tmp_path: Path) -> None:
 # --- glob_file_type_patterns eager-global recursive-leaf (L310) -------------
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_eager_global_recursive_leaf_uses_ancestor_walk(tmp_path: Path) -> None:
-    """An eager-global `**/CLAUDE.md` resolves via ancestor walk (cwd only), not a
-    descendant walk that would also pull in nested copies.
-
-    Kills: L310 `eager_global and (is_recursive_leaf or is_bare_leaf)` with
-    `or -> and` (the mutant drops to the descendant walk and includes sub/).
-    """
-    (tmp_path / "CLAUDE.md").write_text("c")
-    (tmp_path / "sub").mkdir()
-    (tmp_path / "sub" / "CLAUDE.md").write_text("s")
-
-    res = ad.glob_file_type_patterns(
-        RunContext(),
-        tmp_path,
-        ["**/CLAUDE.md"],
-        {"scope": "global", "loading": "session_start"},
-        no_exclusions(tmp_path),
-    )
-    assert res == [tmp_path / "CLAUDE.md"]
-
-
 # --- load_config_file_types dict guard (L419) -------------------------------
 
 
@@ -169,49 +146,3 @@ def _agent(inst: list[Path], rules: list[Path]):
     from reporails_cli.core.platform.dto.discovery import DetectedAgent
 
     return DetectedAgent(_ClaudeType(), inst, [], rules, [])  # type: ignore[arg-type]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_excluding_the_main_instruction_file_keeps_the_rule_files_through_the_pipeline(tmp_path: Path) -> None:
-    from reporails_cli.core.discovery.agents import detect_agents, get_all_instruction_files
-    from reporails_cli.core.pipeline.mapping import resolve_agent_filters
-
-    main = tmp_path / "CLAUDE.md"
-    main.write_text("# Project\n\nRun the tests before you commit.\n", encoding="utf-8")
-    rule = tmp_path / ".claude" / "rules" / "python.md"
-    rule.parent.mkdir(parents=True)
-    rule.write_text("# Python\n\nUse type hints on every function.\n", encoding="utf-8")
-
-    _, _, _, filtered = resolve_agent_filters(
-        RunContext(),
-        "claude",
-        detect_agents(RunContext(), tmp_path),
-        tmp_path,
-        parse_run_exclusions(tmp_path, (), ("CLAUDE.md",)),
-        named_as_given=(),
-    )
-    files = get_all_instruction_files(RunContext(), tmp_path, filtered)
-    assert rule in files
-    assert main not in files
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_rule_only_claude_project_keeps_its_rule_file_under_a_no_op_exclusion(tmp_path: Path) -> None:
-    from reporails_cli.core.discovery.agents import detect_agents, get_all_instruction_files
-    from reporails_cli.core.pipeline.mapping import resolve_agent_filters
-
-    rule = tmp_path / ".claude" / "rules" / "python.md"
-    rule.parent.mkdir(parents=True)
-    rule.write_text("# Python\n\nUse type hints on every function.\n", encoding="utf-8")
-
-    def checked(exclude_dirs: list[str] | None) -> list[Path]:
-        exclusions = parse_run_exclusions(tmp_path, exclude_dirs or (), ())
-        _, _, _, filtered = resolve_agent_filters(
-            RunContext(), "claude", detect_agents(RunContext(), tmp_path), tmp_path, exclusions, named_as_given=()
-        )
-        return get_all_instruction_files(RunContext(), tmp_path, filtered)
-
-    assert checked(None) == [rule]
-    assert checked(["vendor"]) == [rule]

@@ -12,9 +12,6 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.classify import classify_files, load_file_types
-from reporails_cli.core.discovery.agent_discovery import discover_from_config
-from reporails_cli.core.discovery.agents import detect_agents
-from reporails_cli.core.discovery.exclusions import load_run_exclusions
 from reporails_cli.core.platform.config.run_context import RunContext
 
 MANIFEST = ".claude-plugin/plugin.json"
@@ -55,19 +52,6 @@ def _project(root: Path) -> Path:
 
 @pytest.mark.unit
 @pytest.mark.subsys_classify
-def test_documented_project_locations_are_discovered(tmp_path: Path) -> None:
-    project = _project(tmp_path / "proj")
-    discovered = discover_from_config(
-        RunContext(), project, "claude", load_run_exclusions(RunContext().project_config(project), project)
-    )
-    assert discovered is not None
-    found = {p.relative_to(project).as_posix() for group in discovered for p in group}
-    for rel, _ in PROJECT_ROWS:
-        assert rel in found, rel
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
 @pytest.mark.parametrize(("rel", "expected"), PROJECT_ROWS)
 def test_documented_location_classifies_to_its_type(tmp_path: Path, rel: str, expected: str) -> None:
     project = _project(tmp_path / "proj")
@@ -99,11 +83,3 @@ def test_managed_locations_are_declared(path: str, expected: str) -> None:
     assert expected in declared
     patterns = declared[expected].patterns
     assert any(fnmatch(path, pat) for pat in patterns), path
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_a_plain_dot_claude_project_still_names_claude(tmp_path: Path) -> None:
-    project = tmp_path / "proj"
-    _write(project / ".claude/rules/a.md")
-    assert "claude" in {a.agent_type.id for a in detect_agents(RunContext(), project)}

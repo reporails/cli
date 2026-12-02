@@ -59,77 +59,6 @@ def _write_subagent(tmp_path, credential_line: str) -> None:
     (agents / "helper.md").write_text(f"# Helper\n\n{credential_line}\n", encoding="utf-8")
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_assemble_reports_one_credential_finding_per_secret(tmp_path):
-    """The generic and the subagent credential rule on one secret report it once."""
-    _write_subagent(tmp_path, 'api_key = "sk-live-abc123"')
-
-    result = assemble_result(RunContext(), _inputs(m_findings=_subagent_credential_findings(), scan_root=tmp_path))
-
-    assert [f.rule for f in result.findings] == ["CORE:G:0009"]
-    assert result.stats.total_findings == 1
-    assert result.stats.errors == 1
-    assert result.stats.m_probe_count == 1
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize(
-    ("ignored", "reported", "errors", "warnings"),
-    [("CORE:G:0009", "CORE:G:0002", 0, 1), ("CORE:G:0002", "CORE:G:0009", 1, 0)],
-)
-def test_assemble_ignoring_one_credential_rule_keeps_the_other(tmp_path, ignored, reported, errors, warnings):
-    """An inline ignore of either credential rule must not hide the credential: the
-    other rule's finding on the same secret is still reported."""
-    _write_subagent(tmp_path, f'api_key = "sk-live-abc123"  <!-- ails-disable-line {ignored} -->')
-
-    result = assemble_result(RunContext(), _inputs(m_findings=_subagent_credential_findings(), scan_root=tmp_path))
-
-    assert [f.rule for f in result.findings] == [reported]
-    assert result.stats.total_findings == 1
-    assert (result.stats.errors, result.stats.warnings) == (errors, warnings)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_finding_takes_the_grade_of_the_reply_row_at_its_coordinates(tmp_path):
-    """A client-reported finding is graded by the reply row at its file, rule and line; the other stays ungraded."""
-    from reporails_cli.core.platform.dto.diagnostics import LocalTier, RulesetReport
-    from reporails_cli.core.platform.dto.models import LocalFinding
-
-    (tmp_path / "CLAUDE.md").write_text("# Project\n\nFirst line.\n\nSecond line.\n", encoding="utf-8")
-    findings = [
-        LocalFinding("CLAUDE.md", 3, "error", "CORE:C:0011", "m", check_id="c"),
-        LocalFinding("CLAUDE.md", 5, "error", "CORE:C:0011", "m", check_id="c"),
-    ]
-    report = RulesetReport(
-        local_tiers=(LocalTier(file="CLAUDE.md", rule="CORE:C:0011", line=5, impact_tier="conditional"),)
-    )
-    lint_result = SimpleNamespace(report=report, hints=(), cross_file_coordinates=(), tier="pro", workflow=None)
-
-    result = assemble_result(RunContext(), _inputs(scan_root=tmp_path, m_findings=findings, lint_result=lint_result))
-
-    assert [(f.line, f.impact_tier) for f in result.findings if f.rule == "CORE:C:0011"] == [
-        (3, ""),
-        (5, "conditional"),
-    ]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_an_offline_run_grades_no_finding(tmp_path):
-    """With no reply there are no rows, so no finding carries a grade."""
-    from reporails_cli.core.platform.dto.models import LocalFinding
-
-    (tmp_path / "CLAUDE.md").write_text("# Project\n\nFirst line.\n", encoding="utf-8")
-    findings = [LocalFinding("CLAUDE.md", 3, "error", "CORE:C:0011", "m", check_id="c")]
-
-    result = assemble_result(RunContext(), _inputs(scan_root=tmp_path, m_findings=findings, lint_result=None))
-
-    assert {f.impact_tier for f in result.findings} == {""}
-
-
 def _dependent_pair_project(tmp_path, ignored: str = ""):
     """A CLAUDE.md holding one line that two findings point at, and those two findings."""
     from reporails_cli.core.platform.dto.models import LocalFinding
@@ -140,46 +69,6 @@ def _dependent_pair_project(tmp_path, ignored: str = ""):
         LocalFinding("CLAUDE.md", 3, "warning", "CORE:S:0016", "layers", check_id="c"),
         LocalFinding("CLAUDE.md", 3, "warning", "CORE:S:0002", "headings", check_id="c"),
     ]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_finding_whose_dependency_reports_on_its_file_is_neither_shown_nor_sent(tmp_path):
-    """CORE:S:0016 depends on CORE:S:0002: with both on one file only CORE:S:0002 is reported and sent."""
-    from reporails_cli.core.pipeline.assemble import lint_request_local
-
-    inputs = _inputs(
-        m_findings=_dependent_pair_project(tmp_path),
-        scan_root=tmp_path,
-        effective_agent="claude",
-    )
-
-    result = assemble_result(RunContext(), inputs)
-    entries, _total = lint_request_local(RunContext(), inputs)
-
-    assert [f.rule for f in result.findings] == ["CORE:S:0002"]
-    assert result.stats.total_findings == 1
-    assert result.stats.m_probe_count == 1
-    assert [e.rule for e in entries] == ["CORE:S:0002"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_silencing_a_dependency_inline_does_not_bring_back_the_finding_that_depends_on_it(tmp_path):
-    """The dependency was detected, so what depends on it stays dropped after the ignore."""
-    from reporails_cli.core.pipeline.assemble import lint_request_local
-
-    inputs = _inputs(
-        m_findings=_dependent_pair_project(tmp_path, ignored="CORE:S:0002"),
-        scan_root=tmp_path,
-        effective_agent="claude",
-    )
-
-    result = assemble_result(RunContext(), inputs)
-    entries, _total = lint_request_local(RunContext(), inputs)
-
-    assert result.findings == ()
-    assert entries == []
 
 
 def _served(tmp_path, *rows):

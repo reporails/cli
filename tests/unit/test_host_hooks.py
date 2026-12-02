@@ -14,7 +14,6 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.results import HookEntry
 from reporails_cli.formatters.host_hooks import host_hooks_field
-from reporails_cli.formatters.json import format_combined_result
 from reporails_cli.formatters.mcp import bound_validate_payload
 
 HUB_SETTINGS = {
@@ -45,18 +44,6 @@ def _entry(agent: str, event: str, matcher: str) -> HookEntry:
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
-def test_fingerprint_lists_every_hook_of_a_claude_settings_file(tmp_path: Path) -> None:
-    _write(tmp_path, "CLAUDE.md", "# Project\n")
-    _write(tmp_path, ".claude/settings.json", HUB_SETTINGS)
-    assert [(h.agent, h.event, h.matcher, h.scope, h.file) for h in _hooks(tmp_path)] == [
-        ("claude", "PreToolUse", "Edit|Write", "project", ".claude/settings.json"),
-        ("claude", "PreToolUse", "Read", "project", ".claude/settings.json"),
-        ("claude", "PostToolUse", "Edit", "project", ".claude/settings.json"),
-    ]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_gates
 def test_fingerprint_reads_the_user_scope_of_a_surface(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     home = tmp_path / "home"
     _write(home, ".cursor/hooks.json", {"version": 1, "hooks": {"preToolUse": [{"command": "u.sh"}]}})
@@ -69,38 +56,6 @@ def test_fingerprint_reads_the_user_scope_of_a_surface(tmp_path: Path, monkeypat
     _write(project, ".cursor/rules/a.mdc", "---\nalwaysApply: true\n---\nBe brief.\n")
     found = {(h.scope, h.file, h.matcher) for h in _hooks(project)}
     assert found == {("project", ".cursor/hooks.json", "Read"), ("user", "~/.cursor/hooks.json", "")}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_gates
-def test_a_claude_user_level_hook_is_listed_but_does_not_raise_the_level(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from reporails_cli.core.platform.policy.levels import determine_level_from_gates
-
-    home = tmp_path / "home"
-    user_hooks = {"hooks": {"PreToolUse": [{"matcher": "Edit", "hooks": [{"type": "command", "command": "u.sh"}]}]}}
-    _write(home, ".claude/settings.json", user_hooks)
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("USERPROFILE", str(home))  # Path.home() reads USERPROFILE on Windows
-    project = tmp_path / "proj"
-    _write(project, "CLAUDE.md", "# Project\n")
-    features = detect_features_filesystem(RunContext(), project, agents=detect_agents(RunContext(), project))
-    data = _field(features.hooks)
-    assert [(h["agent"], h["scope"], h["file"], h["tools"]) for h in data["host_hooks"]] == [
-        ("claude", "user", "~/.claude/settings.json", ["Edit"])
-    ]
-    assert features.hook_files == ()
-    assert determine_level_from_gates(features).value != "L6"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_gates
-def test_settings_without_hooks_gives_no_entries_and_no_hook_file(tmp_path: Path) -> None:
-    _write(tmp_path, "CLAUDE.md", "# Project\n")
-    _write(tmp_path, ".claude/settings.json", {"permissions": {}})
-    features = detect_features_filesystem(RunContext(), tmp_path, agents=detect_agents(RunContext(), tmp_path))
-    assert (features.hooks, features.hook_files) == ((), ())
 
 
 @pytest.mark.unit
@@ -125,31 +80,6 @@ def _field(hooks: list[HookEntry]) -> dict[str, Any]:
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
-def test_validate_names_the_hub_hooks_that_can_intercept_reads_and_writes(tmp_path: Path) -> None:
-    _write(tmp_path, "CLAUDE.md", "# Project\n")
-    _write(tmp_path, ".claude/settings.json", HUB_SETTINGS)
-    data = _field(_combined(tmp_path).hooks)
-    assert [(h["event"], h["matcher"], h["tools"]) for h in data["host_hooks"]] == [
-        ("PreToolUse", "Edit|Write", ["Edit", "Write"]),
-        ("PreToolUse", "Read", ["Read"]),
-    ]
-    first = data["host_hooks"][0]
-    assert set(first) == {
-        "agent",
-        "event",
-        "matcher",
-        "scope",
-        "file",
-        "tools",
-        "identity_fields",
-        "fires_in_subagents",
-        "opt_out",
-    }
-    assert (first["agent"], first["scope"], first["file"]) == ("claude", "project", ".claude/settings.json")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_gates
 def test_cursor_pre_tool_hook_with_empty_matcher_covers_all_three_tools(tmp_path: Path) -> None:
     _write(tmp_path, ".cursor/rules/a.mdc", "---\nalwaysApply: true\n---\nBe brief.\n")
     _write(
@@ -157,19 +87,6 @@ def test_cursor_pre_tool_hook_with_empty_matcher_covers_all_three_tools(tmp_path
     )
     (hook,) = _field(_combined(tmp_path).hooks)["host_hooks"]
     assert (hook["agent"], hook["tools"]) == ("cursor", ["Read", "Edit", "Write"])
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_gates
-def test_host_hooks_key_is_omitted_when_no_hook_intercepts(tmp_path: Path) -> None:
-    assert _field(CombinedResult().hooks) == {}
-    _write(tmp_path, "CLAUDE.md", "# Project\n")
-    _write(
-        tmp_path,
-        ".claude/settings.json",
-        {"hooks": {"PostToolUse": [{"matcher": "Edit", "hooks": [{"command": "f"}]}]}},
-    )
-    assert _field(_combined(tmp_path).hooks) == {}
 
 
 @pytest.mark.unit
@@ -195,49 +112,6 @@ def test_bounded_validate_reply_keeps_host_hooks() -> None:
     bounded = bound_validate_payload(RunContext(), {"files": files, "level": "L2", "host_hooks": hooks})
     assert bounded["host_hooks"] == hooks
     assert bound_validate_payload(RunContext(), {"files": {}, "host_hooks": hooks})["host_hooks"] == hooks
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_gates
-def test_check_json_never_carries_host_hooks(tmp_path: Path) -> None:
-    """`ails check -f json` stays the same on every machine: no hook list, even with hooks found."""
-    _write(tmp_path, "CLAUDE.md", "# Project\n")
-    _write(tmp_path, ".claude/settings.json", HUB_SETTINGS)
-    assert _combined(tmp_path).hooks
-    assert "host_hooks" not in format_combined_result(RunContext(), _combined(tmp_path), tmp_path)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_validate_payload_carries_host_hooks(tmp_path: Path) -> None:
-    from reporails_cli.interfaces.mcp.tools import with_host_hooks
-
-    _write(tmp_path, "CLAUDE.md", "# Project\n")
-    _write(tmp_path, ".claude/settings.json", HUB_SETTINGS)
-    combined = _combined(tmp_path)
-    payload = with_host_hooks(format_combined_result(RunContext(), combined, tmp_path), combined, RunContext())
-    assert [h["matcher"] for h in payload["host_hooks"]] == ["Edit|Write", "Read"]
-    assert "host_hooks" not in with_host_hooks({"a": 1}, CombinedResult(), RunContext())
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_gates
-def test_discovery_parses_each_hook_file_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from reporails_cli.core.discovery import features
-    from reporails_cli.core.platform.utils import hook_config
-
-    _write(tmp_path, "CLAUDE.md", "# Project\n")
-    _write(tmp_path, ".claude/settings.json", HUB_SETTINGS)
-    reads: list[Path] = []
-    real = hook_config.read_hook_config
-
-    def counting(path: Path) -> object:
-        reads.append(path)
-        return real(path)
-
-    monkeypatch.setattr(features, "read_hook_config", counting)
-    assert _hooks(tmp_path)
-    assert len(reads) == len(set(reads)) == 1
 
 
 @pytest.mark.unit

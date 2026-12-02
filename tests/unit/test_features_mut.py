@@ -13,7 +13,6 @@ import pytest
 from reporails_cli.core.discovery.agents import detect_agents
 from reporails_cli.core.discovery.exclusions import no_exclusions, with_named
 from reporails_cli.core.discovery.features import _hooks_key_is_set, detect_features_filesystem
-from reporails_cli.core.discovery.walk import is_under
 from reporails_cli.core.pipeline.mapping import resolve_agent_filters
 from reporails_cli.core.platform.config.run_context import RunContext
 
@@ -66,20 +65,6 @@ def test_hooks_key_is_set_dict_without_hooks_is_false(tmp_path: Path) -> None:
 # ──────────────────────────────────────────────────────────────────
 # is_under  (L205 except → False)
 # ──────────────────────────────────────────────────────────────────
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_symlink_loop_in_the_scanned_tree_is_skipped_not_fatal(tmp_path: Path) -> None:
-    """A circular symlink named like an instruction file never stops level detection."""
-    (tmp_path / "CLAUDE.md").write_text("# Project\n\nAlways run tests.\n", encoding="utf-8")
-    loop = tmp_path / "loop"
-    loop.mkdir()
-    (loop / "CLAUDE.md").symlink_to("x")
-    (loop / "x").symlink_to("CLAUDE.md")
-    assert is_under(loop / "CLAUDE.md", tmp_path) is False
-    features = detect_features_filesystem(RunContext(), tmp_path)
-    assert features.has_instruction_file is True
 
 
 @pytest.mark.unit

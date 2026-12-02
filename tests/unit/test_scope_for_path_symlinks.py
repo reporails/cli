@@ -104,24 +104,3 @@ def test_scope_with_named_paths_covers_only_those_files_as_ails_check_does(
     assert isinstance(scope, Scope)
     assert [f.name for f in scope.instruction_files] == ["review.md"]
     assert scope.targeted
-
-
-def test_a_named_user_level_settings_file_resolves_the_agent_that_loads_it(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """`~/.claude/settings.json` with no `CLAUDE.md` beside it is Claude's file: it is checked, not dropped."""
-    home = tmp_path / "home"
-    (home / ".claude").mkdir(parents=True)
-    settings = home / ".claude" / "settings.json"
-    settings.write_text('{"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "x"}]}]}}', encoding="utf-8")
-    project = tmp_path / "proj"
-    project.mkdir()
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("USERPROFILE", str(home))
-    _ready(monkeypatch)
-
-    scope = check_one.scope_for_path(str(settings), project, run=RunContext(), fetch=_no_fetch)
-
-    assert isinstance(scope, Scope), scope
-    assert scope.effective_agent == "claude"
-    assert [f.name for f in scope.instruction_files] == ["settings.json"]

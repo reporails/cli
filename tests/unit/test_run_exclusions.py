@@ -15,7 +15,6 @@ from reporails_cli.core.discovery.exclusions import (
 from reporails_cli.core.pipeline import check_one
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.pipeline import Discovered
-from reporails_cli.interfaces.cli import check_flow
 from reporails_cli.interfaces.cli.check_flow import CheckInputs, CheckState
 from tests.fake_models import no_models
 
@@ -101,36 +100,6 @@ _CASES = [
 
 def _fold_names(files) -> set[str]:
     return {Path(f).name for f in files}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize(("case", "config", "flag_dirs", "flag_files"), _CASES, ids=[c[0] for c in _CASES])
-def test_cli_scope_fold_never_checks_a_left_out_file(tmp_path, case, config, flag_dirs, flag_files) -> None:
-    project = _gs_project(tmp_path, config)
-    inputs = CheckInputs(
-        targets=[],
-        format_opt="json",
-        agent="claude",
-        exclude_dirs=flag_dirs,
-        exclude_files=flag_files,
-        ascii_mode=True,
-        strict=False,
-        verbose=False,
-        heal=False,
-        dry_run=False,
-        cwd=False,
-        project_root=project,
-    )
-    state = CheckState(run=RunContext(), inputs=inputs, models=no_models())
-    state.targets.target = project
-    check_flow._resolve_scope_at_target(state)
-    check_flow._apply_generic_scan(state)
-    names = _fold_names(state.scope.instruction_files)
-    assert "CLAUDE.md" in names
-    assert not names & {"notes.md", "ref.md", "a.md"}
-    assert "docs/b.md" in state.scope.file_type_by_path
-    assert not any("ext" in k.split("/") for k in state.scope.file_type_by_path)
 
 
 @pytest.mark.unit

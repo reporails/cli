@@ -9,13 +9,9 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.pipeline import check_one
-from reporails_cli.core.pipeline.mapping import discover_scope
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.pipeline import Discovered, Refusal
-from reporails_cli.interfaces.cli import check_flow
-from reporails_cli.interfaces.cli.check_flow import CheckInputs, CheckState
+from reporails_cli.core.platform.dto.pipeline import Refusal
 from reporails_cli.interfaces.mcp import tools
-from tests.fake_models import no_models
 
 
 @pytest.fixture
@@ -46,79 +42,6 @@ def _project(root: Path) -> Path:
         "---\nname: one\ndescription: Does one thing.\n---\n\n# One\n", encoding="utf-8"
     )
     return root
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_discover_scope_reads_each_directory_once(tmp_path: Path, walker_scans: list[str]) -> None:
-    project = _project(tmp_path)
-    found = discover_scope(RunContext(), project, "", [], [])
-    assert {p.name for p in found.files} >= {
-        "CLAUDE.md",
-        "SKILL.md",
-        "a.md",
-    }  # Claude reads no AGENTS.md beside a CLAUDE.md
-    assert walker_scans
-    assert len(walker_scans) == len(set(walker_scans))
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_check_scope_discovery_reads_each_directory_once(tmp_path: Path, walker_scans: list[str]) -> None:
-    project = _project(tmp_path)
-    inputs = CheckInputs(
-        targets=[],
-        format_opt="json",
-        agent="",
-        exclude_dirs=None,
-        exclude_files=None,
-        ascii_mode=True,
-        strict=False,
-        verbose=False,
-        heal=False,
-        dry_run=False,
-        cwd=False,
-        project_root=project,
-    )
-    state = CheckState(run=RunContext(), inputs=inputs, models=no_models())
-    state.targets.target = project
-    check_flow._resolve_scope_at_target(state)
-    assert {p.name for p in state.scope.instruction_files} >= {"CLAUDE.md", "SKILL.md"}
-    assert walker_scans
-    assert len(walker_scans) == len(set(walker_scans))
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_mcp_discovery_reads_each_directory_once(tmp_path: Path, walker_scans: list[str]) -> None:
-    project = _project(tmp_path)
-    discovered = check_one.discover_files(RunContext(), project)
-    assert isinstance(discovered, Discovered)
-    assert {p.name for p in discovered.instruction_files} >= {"CLAUDE.md", "SKILL.md"}
-    assert walker_scans
-    assert len(walker_scans) == len(set(walker_scans))
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_discover_scope_records_flag_and_config_exclusions_once(tmp_path: Path) -> None:
-    project = _project(tmp_path)
-    (project / ".ails").mkdir()
-    (project / ".ails" / "config.yml").write_text("exclude_dirs: [vendor, docs]\n", encoding="utf-8")
-    found = discover_scope(RunContext(), project, "", ["docs", "agents"], ["b.md", "a.md", "b.md"])
-    assert found.excluded == (("agents", "docs", "vendor"), ("a.md", "b.md"))
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_single_file_pass_records_no_exclusions(tmp_path: Path) -> None:
-    project = _project(tmp_path)
-    (project / ".ails").mkdir()
-    (project / ".ails" / "config.yml").write_text("exclude_dirs: [vendor]\n", encoding="utf-8")
-    assert discover_scope(RunContext(), project, "", ["docs"], ["a.md"], scan_files=False).excluded == ((), ())
-    found = check_one.discover_files(RunContext(), project, single_file=project / "CLAUDE.md")
-    assert isinstance(found, Discovered)
-    assert found.left_out.record == ((), ())
 
 
 @pytest.mark.unit

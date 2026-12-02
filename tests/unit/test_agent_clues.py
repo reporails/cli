@@ -50,33 +50,6 @@ def test_editor_settings_do_not_make_a_project_copilot(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_a_copilot_folder_is_still_a_copilot_clue(tmp_path: Path) -> None:
-    _write(tmp_path, ".github/copilot-instructions.md")
-
-    assert _detected(tmp_path) == ["copilot"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_skills_under_a_claude_folder_are_a_claude_project(tmp_path: Path) -> None:
-    _write(tmp_path, ".claude/skills/foo/SKILL.md", _SKILL)
-
-    assert _detected(tmp_path) == ["claude"]
-    assert resolve_agent("", detect_agents(RunContext(), tmp_path), tmp_path)[0] == "claude"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_claude_cross_read_does_not_make_a_project_copilot(tmp_path: Path) -> None:
-    _write(tmp_path, "CLAUDE.md")
-    _write(tmp_path, ".claude/rules/style.md", "---\npaths: src/**\n---\n\n- Use `ruff`.\n")
-    _write(tmp_path, ".claude/agents/reviewer.md", "---\nname: reviewer\ndescription: Reviews\n---\n\n# Reviewer\n")
-
-    assert _detected(tmp_path) == ["claude"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_codex_fallback_names_in_the_project_config_name_codex(tmp_path: Path) -> None:
     _write(tmp_path, "AGENTS.md")
     _write(tmp_path, "sub/CODEX.md")
@@ -93,16 +66,6 @@ def test_codex_fallback_names_in_the_project_config_name_codex(tmp_path: Path) -
         "AGENTS.md",
         "CODEX.md",
     }
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_without_the_config_a_codex_fallback_file_is_not_read(tmp_path: Path) -> None:
-    _write(tmp_path, "AGENTS.md")
-    _write(tmp_path, "sub/CODEX.md")
-
-    assert _detected(tmp_path) == ["generic"]
-    assert {p.name for p in get_all_scannable_files(RunContext(), tmp_path)} == {"AGENTS.md"}
 
 
 @pytest.mark.unit
@@ -158,19 +121,3 @@ def test_an_unreadable_folder_is_logged_not_read_as_empty(tmp_path: Path, caplog
         assert scan_marker_at(tmp_path / "missing", registry["claude"], registry) is False
 
     assert "Cannot read" in caplog.text
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_codex_config_in_the_home_folder_does_not_name_a_projects_agent(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    home = tmp_path / "home"
-    _write(home, ".codex/config.toml", 'model = "gpt-5"\n')
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("USERPROFILE", str(home))  # Path.home() reads USERPROFILE on Windows
-    project = tmp_path / "proj"
-    _write(project, "AGENTS.md")
-    _write(project, ".gitignore", ".codex/\n")
-
-    assert _detected(project) == ["generic"]

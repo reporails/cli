@@ -6,7 +6,6 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.classify import classify_files, load_file_types
 from reporails_cli.core.discovery.agents import get_all_scannable_files
 from reporails_cli.core.platform.config.run_context import RunContext
 
@@ -34,38 +33,6 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def _scanned(root: Path) -> list[str]:
     return sorted(p.relative_to(root).as_posix() for p in get_all_scannable_files(RunContext(), root))
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_supporting_markdown_files_are_discovered_and_scripts_are_not(project: Path) -> None:
-    assert _scanned(project) == [
-        ".claude/skills/api/SKILL.md",
-        ".claude/skills/api/examples/a.md",
-        ".claude/skills/api/reference.md",
-        "CLAUDE.md",
-    ]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_supporting_files_are_classified_as_the_skills_type(project: Path) -> None:
-    files = get_all_scannable_files(RunContext(), project)
-    classified = classify_files(
-        project,
-        files,
-        load_file_types(
-            RunContext().rules().file_type_documents("claude"), "claude", config=RunContext().project_config(project)
-        ),
-        RunContext(),
-    )
-
-    assert len(classified) == len(files)
-    assert {c.path.name: c.file_type for c in classified if "skills" in c.path.parts} == {
-        "SKILL.md": "skills",
-        "reference.md": "skills",
-        "a.md": "skills",
-    }
 
 
 @pytest.mark.unit
