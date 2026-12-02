@@ -1,0 +1,8 @@
+{
+ "module": "core/mapper/heading_labels.py",
+ "deleted": [
+  "tests/unit/test_heading_labels.py::test_a_non_heading_atom_is_no_label"
+ ],
+ "kept": [],
+ "killed_before": []
+}
