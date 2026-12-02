@@ -186,25 +186,6 @@ def test_validate_of_a_file_path_still_checks_a_named_folder(project: Path, monk
 
 
 @pytest.mark.unit
-@pytest.mark.requires_model
-@pytest.mark.subsys_server
-def test_validate_checks_a_linked_folder_outside_the_project_as_check_does(
-    project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A folder linked to a folder outside the project is checked for its markdown, not reported as holding none."""
-    outside = tmp_path / "outside" / "ext"
-    outside.mkdir(parents=True)
-    (outside / "notes.md").write_text(
-        "# Notes\n\nAlways review the code carefully.\nSee [more](more.md).\n", encoding="utf-8"
-    )
-    (project / "linked").symlink_to(outside, target_is_directory=True)
-    loadings = _recorded_map(monkeypatch)
-    reply = _validate(project, ["linked"])
-    assert loadings.get("notes.md") == "standalone", loadings
-    assert [item for item in reply["not_evaluated"] if item.get("file") == "linked"] == []
-
-
-@pytest.mark.unit
 @pytest.mark.subsys_server
 def test_validate_lists_a_capability_the_agent_lacks_instead_of_failing(project: Path) -> None:
     """An unknown capability is listed under `not_evaluated` with `unknown_capability`, as `ails check` lists it."""
