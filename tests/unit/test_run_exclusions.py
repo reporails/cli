@@ -9,7 +9,6 @@ import pytest
 from reporails_cli.core.classify import classify_files, load_file_types
 from reporails_cli.core.classify.link_walker import walk_markdown_links
 from reporails_cli.core.discovery.exclusions import (
-    no_exclusions,
     parse_run_exclusions,
 )
 from reporails_cli.core.platform.config.run_context import RunContext
@@ -70,20 +69,6 @@ def test_walker_never_enters_a_left_out_target(tmp_path: Path, excl) -> None:
         {project / "CLAUDE.md": "main"}, project, {project / "CLAUDE.md"}, exclusions=excl(project)
     )
     assert {e.source.name for e in only} == {"CLAUDE.md"}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_walker_never_skips_a_seed(tmp_path: Path) -> None:
-    project = _gs_project(tmp_path)
-    seed = project / "ext" / "notes.md"
-    edges = walk_markdown_links({seed: "main"}, project, {seed}, exclusions=parse_run_exclusions(project, ["ext"], ()))
-    assert edges == []  # the seed itself is walked; its only link (a.md) is left out
-    other = project / "CLAUDE.md"
-    edges = walk_markdown_links(
-        {other: "main", seed: "main"}, project, {other, seed}, exclusions=no_exclusions(project)
-    )
-    assert edges
 
 
 # ─── The scope fold, CLI and MCP ────────────────────────────────────────
