@@ -17,10 +17,7 @@ from reporails_cli.core.mapper.inspect import (
     _detect_file_activation,
     load_registry,
 )
-from reporails_cli.core.platform.adapters.payload import MAX_FILE_GLOBS, project_payload
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.ruleset import FileRecord, RulesetMap, RulesetSummary
-from reporails_cli.core.platform.dto.run import PathAnchors
 
 
 def _write(root: Path, rel: str, text: str) -> Path:
@@ -130,28 +127,6 @@ def _write(root: Path, rel: str, text: str) -> Path:
 def test_rule_loading_reads_the_declared_path_key(tmp_path, rel, frontmatter, expected):
     path = _write(tmp_path, rel, f"---\n{frontmatter}---\n\n# Rule\n\nUse the shared client.\n")
     assert _detect_file_activation(path, tmp_path, load_registry(RunContext()), RunContext())[:5] == expected
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_payload_caps_file_globs():
-    """A file record carries at most `MAX_FILE_GLOBS` of a rule's patterns, in order."""
-    globs = tuple(f"pkg{i}/**" for i in range(MAX_FILE_GLOBS + 5))
-    ruleset_map = RulesetMap(
-        schema_version="1",
-        embedding_model="m",
-        generated_at="t",
-        files=(
-            FileRecord(
-                path="r.md", content_hash="h", loading="on_demand", scope="path_scoped", globs=globs, type="rules"
-            ),
-        ),
-        atoms=(),
-        summary=RulesetSummary(n_atoms=0, n_charged=0, n_neutral=0, n_topic_clusters=0),
-    )
-    sent = project_payload(ruleset_map, PathAnchors(Path("/p"), (Path("/nonexistent-home"),)))["files"][0]
-    assert sent["globs"] == list(globs[:MAX_FILE_GLOBS])
-    assert sent["type"] == "rules"
 
 
 @pytest.mark.unit

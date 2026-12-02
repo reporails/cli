@@ -1,0 +1,113 @@
+{
+ "module": "core/platform/adapters/payload.py",
+ "deleted": [
+  "tests/unit/test_file_activation_reach.py::test_wire_carries_act_and_reach_but_no_text",
+  "tests/unit/test_inspect_path_key.py::test_payload_caps_file_globs",
+  "tests/unit/test_payload.py::TestEncoding::test_leading_version_byte",
+  "tests/unit/test_payload.py::TestEncoding::test_round_trip_decode",
+  "tests/unit/test_payload.py::TestNegativeSectionKey::test_heading_and_its_list_items_carry_ns",
+  "tests/unit/test_payload.py::TestNegativeSectionKey::test_other_atoms_carry_no_ns",
+  "tests/unit/test_payload.py::TestProjectionShape::test_atom_without_embedding_omits_e[None]",
+  "tests/unit/test_payload.py::TestProjectionShape::test_atom_without_embedding_omits_e[empty1]",
+  "tests/unit/test_payload.py::TestProjectionShape::test_inline_counts_match_source",
+  "tests/unit/test_payload.py::TestProjectionShape::test_inline_tokens_become_counts",
+  "tests/unit/test_payload.py::TestProjectionShape::test_no_cluster_fields_on_wire",
+  "tests/unit/test_payload.py::TestProjectionShape::test_per_atom_embedding_ships",
+  "tests/unit/test_payload.py::TestProjectionShape::test_schema_version_is_the_current_wire_version",
+  "tests/unit/test_payload.py::TestProjectionShape::test_text_fields_dropped",
+  "tests/unit/test_payload.py::TestWirePayloadPrivacy::test_description_never_crosses_the_wire",
+  "tests/unit/test_payload.py::TestWirePayloadPrivacy::test_file_outside_project_root_but_under_home_carries_no_username",
+  "tests/unit/test_payload.py::TestWirePayloadPrivacy::test_file_paths_are_scan_root_relative",
+  "tests/unit/test_payload.py::TestWirePayloadPrivacy::test_local_files_are_relative_and_reuse_a_mapped_files_index",
+  "tests/unit/test_payload.py::TestWirePayloadPrivacy::test_local_finding_matches_the_mapped_file_by_exact_path_not_by_suffix",
+  "tests/unit/test_payload.py::TestWirePayloadPrivacy::test_single_mapped_file_is_still_scan_root_relative",
+  "tests/unit/test_payload.py::test_file_projection_scalar_fields_snapshot",
+  "tests/unit/test_payload_mut.py::test_ambiguous_atom_projects_true_flag",
+  "tests/unit/test_reply_contract.py::test_request_carries_no_summary",
+  "tests/unit/test_request_local.py::TestRequestWire::test_past_the_bound_error_entries_are_kept_first",
+  "tests/unit/test_ruleset_atom_defaults_mut.py::test_default_ambiguous_omits_payload_key",
+  "tests/unit/test_ruleset_atom_defaults_mut.py::test_default_scope_conditional_ships_false"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_local_request.py::test_entries_index_the_mapped_files_then_the_extra_files",
+   "reason": "cover",
+   "u_prime": [
+    "core/platform/adapters/payload.py:{\"col\": 16, \"line\": 210, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/platform/adapters/payload.py:{\"col\": 4, \"line\": 176, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_payload.py::TestWirePayloadPrivacy::test_rules_only_project_files_are_relative_to_the_real_project_root",
+   "reason": "cover",
+   "u_prime": [
+    "core/platform/adapters/payload.py:{\"col\": 4, \"line\": 147, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/platform/adapters/payload.py:{\"col\": 8, \"line\": 138, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_payload_mut.py::test_atom_with_no_slot_coords_omits_so_key",
+   "reason": "cover",
+   "u_prime": [
+    "core/platform/adapters/payload.py:{\"col\": 13, \"line\": 67, \"operator\": \"swap\", \"replacement\": \"is not\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_payload_mut.py::test_atom_with_slot_coords_projects_so_block_never_text",
+   "reason": "cover",
+   "u_prime": [
+    "core/platform/adapters/payload.py:{\"col\": 4, \"line\": 66, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 13,
+   "line": 67,
+   "operator": "swap",
+   "replacement": "is not"
+  },
+  {
+   "col": 16,
+   "line": 210,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 18,
+   "line": 109,
+   "operator": "swap",
+   "replacement": "False"
+  },
+  {
+   "col": 4,
+   "line": 147,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 176,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 66,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 7,
+   "line": 108,
+   "operator": "force-branch",
+   "replacement": "True"
+  },
+  {
+   "col": 8,
+   "line": 138,
+   "operator": "delete-call",
+   "replacement": "pass"
+  }
+ ]
+}

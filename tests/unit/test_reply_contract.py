@@ -10,13 +10,10 @@ from typing import Any
 import pytest
 
 from reporails_cli.core.platform.adapters.api_client import _deserialize_lint_result
-from reporails_cli.core.platform.adapters.payload import project_payload
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FindingItem
 from reporails_cli.core.platform.dto.models import LocalEntry
 from reporails_cli.core.platform.dto.platform import CombinedResult
-from reporails_cli.core.platform.dto.ruleset import RulesetMap
-from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.policy.local_entries import local_entries
 from reporails_cli.core.platform.runtime.merger import merge_results
 from reporails_cli.formatters import json as json_formatter
@@ -176,14 +173,6 @@ def test_dropped_reply_fields_change_no_output(tier: str, tmp_path: Path) -> Non
 
 def _banner(result: CombinedResult, root: Path) -> str:
     return "\n".join(line for line in _text(result, root).splitlines() if "tier" in line.lower() or "Pro" in line)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_request_carries_no_summary() -> None:
-    ruleset_map = RulesetMap(schema_version="4", embedding_model="m", generated_at="t", files=(), atoms=())
-    payload = project_payload(ruleset_map, PathAnchors(Path("/proj"), (Path("/nonexistent-home"),)))
-    assert "summary" not in payload
 
 
 @pytest.mark.unit
