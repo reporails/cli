@@ -1,0 +1,88 @@
+{
+ "module": "core/lint/harness_quality.py",
+ "deleted": [
+  "tests/unit/test_harness.py::TestEnforcementPartnerGap::test_required_without_mechanism_flagged",
+  "tests/unit/test_harness.py::TestLoadFailureLint::test_a_missing_severity_is_flagged"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_harness.py::TestEnforcementPartnerGap::test_a_rule_md_that_is_not_utf8_reports_its_load_error_and_its_recovered_frontmatter_findings",
+   "u_prime": [
+    "core/lint/harness_discovery.py:{\"col\": 24, \"line\": 142, \"operator\": \"swap\", \"replacement\": \"and\"}",
+    "core/lint/harness_discovery.py:{\"col\": 4, \"line\": 163, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/lint/harness_discovery.py:{\"col\": 8, \"line\": 115, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/lint/harness_quality.py:{\"col\": 20, \"line\": 41, \"operator\": \"swap\", \"replacement\": \"is not\"}",
+    "core/lint/harness_quality.py:{\"col\": 4, \"line\": 137, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/lint/harness_quality.py:{\"col\": 4, \"line\": 25, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/lint/harness_quality.py:{\"col\": 4, \"line\": 71, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/lint/harness_quality.py:{\"col\": 8, \"line\": 140, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_harness.py::TestLoadFailureLint::test_a_rule_with_broken_checks_keeps_its_frontmatter_findings",
+   "u_prime": [
+    "core/lint/harness_quality.py:{\"col\": 20, \"line\": 41, \"operator\": \"swap\", \"replacement\": \"is not\"}",
+    "core/lint/harness_quality.py:{\"col\": 4, \"line\": 137, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/lint/harness_quality.py:{\"col\": 4, \"line\": 25, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/lint/harness_quality.py:{\"col\": 8, \"line\": 106, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/lint/harness_quality.py:{\"col\": 9, \"line\": 43, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 20,
+   "line": 41,
+   "operator": "swap",
+   "replacement": "is not"
+  },
+  {
+   "col": 4,
+   "line": 137,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 25,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 71,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 7,
+   "line": 139,
+   "operator": "force-branch",
+   "replacement": "True"
+  },
+  {
+   "col": 7,
+   "line": 25,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 8,
+   "line": 106,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 8,
+   "line": 140,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 9,
+   "line": 43,
+   "operator": "force-branch",
+   "replacement": "False"
+  }
+ ]
+}
