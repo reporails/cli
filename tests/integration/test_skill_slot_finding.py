@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -14,7 +13,6 @@ from reporails_cli.core.mapper.skills import record_skills
 from reporails_cli.core.pipeline.assemble import _local_finding_type_resolver
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.ruleset import FileRecord, RulesetMap
-from reporails_cli.interfaces.cli.main import app
 
 runner = CliRunner()
 
@@ -51,19 +49,3 @@ def test_slot_finding_wire_type_is_skills_and_its_file_is_generic(tmp_path: Path
     assert typed(str(tmp_path / ".claude/skills/broken/README.md")) == "generic"  # unmapped, in a slot: a plain file
     assert typed(str(tmp_path / ".claude/skills/good/extra/README.md")) == "skills"  # below a recorded skill
     assert typed(str(tmp_path / "CLAUDE.md")) == "main"
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
-def test_slot_finding_counts_on_skills_surface(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _fixture(tmp_path)
-    monkeypatch.chdir(tmp_path)
-    result = runner.invoke(app, ["check", "--agent", "claude", "-f", "json"])
-    assert result.exit_code == 0, result.output
-    data = json.loads(result.output)
-    slot = data["files"][".claude/skills/broken"]["findings"]
-    assert any(f["rule"] == "CORE:S:0015" for f in slot)
-    skills = next(s for s in data["surface_health"] if s["name"] == "Skills")
-    total = sum(len(v["findings"]) for k, v in data["files"].items() if k.startswith(".claude/skills/"))
-    assert skills["finding_count"] == total

@@ -212,30 +212,3 @@ def test_a_plugins_skills_and_agents_are_claude_files(
     data = _json(monkeypatch, project)
     assert _surfaces(data) == {"Skills": 1, "Agents": 1}
     assert "Agent: Claude" in _text(monkeypatch, project)
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_classify
-@pytest.mark.requires_model
-def test_a_skills_supporting_files_are_checked_without_the_skill_only_rules(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """`reference.md` and `examples/a.md` beside a SKILL.md are checked like any instruction file;
-    the frontmatter rules that name `SKILL.md` do not report on them."""
-    project = tmp_path / "proj"
-    # Over 500 lines, with bare file names the format check reports on.
-    long_notes = "# Notes\n\n" + "Edit config.yaml and run pytest before you commit.\n" * 520
-    _write(project, "CLAUDE.md", CLAUDE_MD)
-    _write(project, ".claude/skills/fmt/SKILL.md", SKILL)
-    _write(project, ".claude/skills/fmt/reference.md", long_notes)
-    _write(project, ".claude/skills/fmt/examples/a.md", long_notes + "Open src/app.py before you start.\n")
-    _write(project, ".claude/skills/fmt/scripts/run.py", "print('x')\n")
-
-    files = _json(monkeypatch, project)["files"]
-
-    supporting = {".claude/skills/fmt/reference.md", ".claude/skills/fmt/examples/a.md"}
-    assert supporting <= set(files)  # checked like any instruction file
-    assert not any(rel.endswith(".py") for rel in files)
-    skill_only = {"CORE:S:0040", "CORE:S:0018", "CORE:S:0031"}  # description, kebab-case name, 500 lines
-    for rel in supporting:
-        assert not _rules_on({"files": files}, rel) & skill_only

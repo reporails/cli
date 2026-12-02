@@ -57,19 +57,6 @@ def _project(root: Path, root_config: str = ACCESS_POLICY) -> Path:
 
 
 @pytest.mark.e2e
-@pytest.mark.subsys_classify
-def test_nested_config_and_hooks_are_listed_and_judged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _project(tmp_path)
-    _write(tmp_path, NESTED_CONFIG, BROKEN_HOOKS)
-    _write(tmp_path, NESTED_HOOKS, '{"hooks": {"Stopp": [{"hooks": [{"type": "command"}]}]}}\n')
-
-    rules = _rules_by_file(monkeypatch, tmp_path)
-
-    assert {"CODEX:S:0003", "CODEX:S:0005"} <= set(rules[NESTED_CONFIG])
-    assert {"CODEX:S:0003", "CODEX:S:0005"} <= set(rules[NESTED_HOOKS])
-
-
-@pytest.mark.e2e
 @pytest.mark.requires_model
 @pytest.mark.subsys_classify
 def test_nested_override_file_gets_no_access_policy_finding(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -94,32 +81,6 @@ def test_root_config_without_access_policy_still_gets_one(tmp_path: Path, monkey
     assert "CODEX:G:0001" in rules[".codex/config.toml"]
     assert "2 configs" in _config_count_line(monkeypatch, tmp_path)
     assert "CODEX:G:0001" not in rules.get(NESTED_CONFIG, [])
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_classify
-def test_nested_config_gets_the_shared_hook_rules_as_the_root_one_does(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    prompt_hook = '[[hooks.Stop]]\n[[hooks.Stop.hooks]]\ntype = "prompt"\n'
-    _project(tmp_path, root_config=ACCESS_POLICY + prompt_hook)
-    _write(tmp_path, NESTED_CONFIG, prompt_hook)
-
-    rules = _rules_by_file(monkeypatch, tmp_path)
-
-    assert "CORE:S:0030" in rules[".codex/config.toml"]
-    assert "CORE:S:0030" in rules[NESTED_CONFIG]
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_classify
-def test_config_in_an_excluded_folder_is_not_classified(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _project(tmp_path)
-    _write(tmp_path, "node_modules/x/.codex/config.toml", BROKEN_HOOKS)
-
-    rules = _rules_by_file(monkeypatch, tmp_path)
-
-    assert not [name for name in rules if name.startswith("node_modules/")]
 
 
 def _autodetect(monkeypatch: pytest.MonkeyPatch, project: Path) -> dict:

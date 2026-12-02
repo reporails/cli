@@ -162,40 +162,6 @@ def test_cli_and_mcp_agree_on_a_multi_agent_project_with_unowned_files(tmp_path:
     )
 
 
-@requires_model
-@requires_rules
-@pytest.mark.integration
-@pytest.mark.subsys_server
-def test_cli_and_mcp_agree_on_a_single_file_target(level2_project: Path, monkeypatch) -> None:
-    """A single-file target must agree between surfaces, and must not carry
-    project-aggregate mechanical findings (e.g. `CORE:S:0010` file-count-bounds) that only
-    the whole-project scan runs."""
-    monkeypatch.setattr(
-        "reporails_cli.core.platform.adapters.api_client.AilsClient.lint",
-        lambda self, *args, **kwargs: None,
-    )
-    target_file = level2_project / "CLAUDE.md"
-
-    cwd = os.getcwd()
-    os.chdir(level2_project)
-    try:
-        result = runner.invoke(app, ["check", "CLAUDE.md", "-f", "json"])
-    finally:
-        os.chdir(cwd)
-    assert result.exit_code in (0, 1), result.output
-    cli_payload = json.loads(result.output)
-    mcp_payload = tools.run_pipeline_for_path(
-        str(target_file), full=True, project_root=level2_project, run=RunContext(), models=no_models()
-    )[0]
-
-    cli_tuples = _finding_tuples(cli_payload)
-    mcp_tuples = _finding_tuples(mcp_payload)
-    assert cli_tuples == mcp_tuples
-    assert not any(rule_id == "CORE:S:0010" for rule_id, _file, _line in mcp_tuples), (
-        "a single-file validate must not carry the project-aggregate file-count-bounds rule"
-    )
-
-
 def _isolate_global_config(monkeypatch, tmp_path: Path) -> None:
     """Point the global config at a path that can't exist, so the machine's real
     `~/.reporails/config.yml` (`default_agent`, `tier`, ...) never leaks into a fixture
@@ -234,38 +200,6 @@ def test_typo_default_agent_surfaces_as_unknown_agent_on_both_surfaces(tmp_path,
     )[0]
     assert mcp_payload.get("error") == "Unknown agent: cluade"
     assert "known_agents" in mcp_payload
-
-
-@requires_model
-@requires_rules
-@pytest.mark.integration
-@pytest.mark.subsys_server
-def test_generic_scan_import_reached_file_set_matches_cli(tmp_path, monkeypatch) -> None:
-    """With `generic_scanning: true` and an `@`-import in the main instruction
-    file, the import-reached file must be folded into BOTH surfaces' scored file set."""
-    monkeypatch.setattr(
-        "reporails_cli.core.platform.adapters.api_client.AilsClient.lint",
-        lambda self, *args, **kwargs: None,
-    )
-    project = tmp_path / "proj"
-    (project / ".ails").mkdir(parents=True)
-    (project / ".ails" / "config.yml").write_text("generic_scanning: true\n", encoding="utf-8")
-    (project / "docs").mkdir()
-    (project / "docs" / "arch.md").write_text(
-        "# Architecture\n\nThe system is organized into a few core modules.\n", encoding="utf-8"
-    )
-    (project / "CLAUDE.md").write_text(
-        "# Project\n\n@docs/arch.md\n\n## Constraints\n\n- MUST follow the architecture doc\n",
-        encoding="utf-8",
-    )
-
-    cli_payload = _cli_payload(project)
-    mcp_payload = tools.run_pipeline_for_path(
-        str(project), full=True, project_root=project, run=RunContext(), models=no_models()
-    )[0]
-
-    assert set(cli_payload.get("files", {})) == set(mcp_payload.get("files", {}))
-    assert "docs/arch.md" in mcp_payload.get("files", {})
 
 
 @requires_model

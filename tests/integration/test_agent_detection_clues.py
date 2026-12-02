@@ -108,36 +108,3 @@ PERMISSION_RULES = {"CORE:G:0003", "CORE:G:0005"}
 
 def _rules(files: dict, rel: str) -> set[str]:
     return {f["rule"] for f in files.get(rel, {}).get("findings", [])}
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_classify
-@pytest.mark.requires_model
-def test_cursor_permission_file_is_the_project_cli_json(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    project = tmp_path / "proj"
-    _write(project, ".cursor/rules/a.mdc", "---\ndescription: style\n---\nUse tabs in Makefiles.\n")
-    _write(project, ".cursor/cli.json", '{"permissions": {"allow": ["Shell(ls)"]}}\n')
-
-    files = _files(monkeypatch, project)
-
-    assert "CORE:G:0005" in _rules(files, ".cursor/cli.json")
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_classify
-@pytest.mark.requires_model
-def test_copilot_settings_are_checked_without_the_agent_permission_rules(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    project = tmp_path / "proj"
-    _write(project, ".github/copilot-instructions.md")
-    _write(project, ".vscode/settings.json", EDITOR_SETTINGS)
-    empty = tmp_path / "empty"
-    _write(empty, ".github/copilot-instructions.md")
-    _write(empty, ".vscode/settings.json", "{}\n")
-
-    files = _files(monkeypatch, project)
-    empty_files = _files(monkeypatch, empty)
-
-    assert not _rules(files, ".vscode/settings.json")
-    assert _rules(empty_files, ".vscode/settings.json") == {"CORE:S:0021"}

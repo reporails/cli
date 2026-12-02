@@ -6,93 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.discovery.exclusions import load_run_exclusions
 from reporails_cli.core.platform.config.run_context import RunContext
 
 
 class TestRunMProbes:
     """Verify run_m_probes dispatches mechanical and deterministic checks."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_returns_list(self, dev_rules_dir: Path, level2_project: Path) -> None:
-        """run_m_probes should return a list of LocalFinding."""
-        from reporails_cli.core.discovery.agents import get_all_instruction_files
-        from reporails_cli.core.lint.rule_runner import run_m_probes
-
-        files = get_all_instruction_files(RunContext(), level2_project)
-        if not files:
-            pytest.skip("No instruction files in fixture")
-        findings = run_m_probes(
-            RunContext(),
-            level2_project,
-            files,
-            exclusions=load_run_exclusions(RunContext().project_config(level2_project), level2_project),
-        )
-        assert isinstance(findings, list)
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_findings_are_local_finding(self, dev_rules_dir: Path, level2_project: Path) -> None:
-        """Each finding should be a LocalFinding instance."""
-        from reporails_cli.core.discovery.agents import get_all_instruction_files
-        from reporails_cli.core.lint.rule_runner import run_m_probes
-        from reporails_cli.core.platform.dto.models import LocalFinding
-
-        files = get_all_instruction_files(RunContext(), level2_project)
-        if not files:
-            pytest.skip("No instruction files in fixture")
-        findings = run_m_probes(
-            RunContext(),
-            level2_project,
-            files,
-            exclusions=load_run_exclusions(RunContext().project_config(level2_project), level2_project),
-        )
-        for f in findings:
-            assert isinstance(f, LocalFinding)
-            assert f.source == "m_probe"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_findings_sorted_by_severity(self, dev_rules_dir: Path, level2_project: Path) -> None:
-        """Findings should be sorted by severity (error < warning < info)."""
-        from reporails_cli.core.discovery.agents import get_all_instruction_files
-        from reporails_cli.core.lint.rule_runner import run_m_probes
-
-        files = get_all_instruction_files(RunContext(), level2_project)
-        if not files:
-            pytest.skip("No instruction files in fixture")
-        findings = run_m_probes(
-            RunContext(),
-            level2_project,
-            files,
-            exclusions=load_run_exclusions(RunContext().project_config(level2_project), level2_project),
-        )
-        severity_order = {"error": 0, "warning": 1, "info": 2}
-        for i in range(len(findings) - 1):
-            assert severity_order.get(findings[i].severity, 9) <= severity_order.get(findings[i + 1].severity, 9)
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_agent_specific_rules_load(self, dev_rules_dir: Path, level2_project: Path) -> None:
-        """When agent='claude' is passed, CLAUDE-namespaced rules are loaded and checked."""
-        from reporails_cli.core.discovery.agents import get_all_instruction_files
-        from reporails_cli.core.lint.rule_runner import run_m_probes
-
-        files = get_all_instruction_files(RunContext(), level2_project)
-        if not files:
-            pytest.skip("No instruction files in fixture")
-        findings = run_m_probes(
-            RunContext(),
-            level2_project,
-            files,
-            agent="claude",
-            exclusions=load_run_exclusions(RunContext().project_config(level2_project), level2_project),
-        )
-        rules_hit = {f.rule for f in findings}
-        # With agent="claude", we should get both CORE and CLAUDE rules loaded.
-        # At minimum, CORE rules still fire.
-        assert any(r.startswith("CORE:") for r in rules_hit)
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint

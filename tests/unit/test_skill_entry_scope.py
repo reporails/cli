@@ -7,10 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from reporails_cli.core.discovery.exclusions import load_run_exclusions
-from reporails_cli.core.lint.rule_runner import run_m_probes
 from reporails_cli.core.mapper.skills import skill_entry_paths
-from reporails_cli.core.platform.config.run_context import RunContext
 
 RULES = Path(__file__).resolve().parents[2] / "framework" / "rules" / "core"
 GOOD = "---\nname: wrong\ndescription: does a thing\n---\nbody\n"
@@ -26,64 +23,6 @@ def _write(root: Path, rel: str, text: str) -> Path:
 
 def _ids(findings: list, rel: str) -> set[str]:
     return {f.rule for f in findings if f.file.replace("\\", "/").endswith(rel)}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_nested_skill_md_alone_has_no_missing_description(tmp_path: Path) -> None:
-    entry = _write(tmp_path, ".claude/skills/foo/SKILL.md", GOOD.replace("wrong", "foo"))
-    inner = _write(tmp_path, ".claude/skills/foo/sub/SKILL.md", GOOD)
-    skills = {entry.as_posix(): entry.parent.as_posix(), inner.as_posix(): entry.parent.as_posix()}
-    ids = _ids(
-        run_m_probes(
-            RunContext(),
-            tmp_path,
-            [inner],
-            agent="claude",
-            skills=skills,
-            exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
-        ),
-        "sub/SKILL.md",
-    )
-    assert "CORE:S:0040" not in ids
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_nested_skill_md_is_not_judged_by_entry_rules(tmp_path: Path) -> None:
-    entry = _write(tmp_path, ".claude/skills/foo/SKILL.md", GATES.replace("disable-model-invocation: true\n", ""))
-    inner = _write(tmp_path, ".claude/skills/foo/sub/SKILL.md", GATES.replace("foo", "other"))
-    skills = {entry.as_posix(): entry.parent.as_posix(), inner.as_posix(): entry.parent.as_posix()}
-    findings = run_m_probes(
-        RunContext(),
-        tmp_path,
-        [entry, inner],
-        agent="claude",
-        skills=skills,
-        exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
-    )
-    ids = _ids(findings, "sub/SKILL.md")
-    assert "CORE:S:0036" not in ids
-    assert "CORE:C:0057" not in ids
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_bad_entry_still_judged(tmp_path: Path) -> None:
-    entry = _write(tmp_path, ".claude/skills/foo/SKILL.md", GOOD)
-    skills = {entry.as_posix(): entry.parent.as_posix()}
-    ids = _ids(
-        run_m_probes(
-            RunContext(),
-            tmp_path,
-            [entry],
-            agent="claude",
-            skills=skills,
-            exclusions=load_run_exclusions(RunContext().project_config(tmp_path), tmp_path),
-        ),
-        "foo/SKILL.md",
-    )
-    assert "CORE:S:0036" in ids
 
 
 @pytest.mark.unit

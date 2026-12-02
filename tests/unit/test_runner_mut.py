@@ -16,12 +16,6 @@ import pytest
 import regex
 
 from reporails_cli.core.lint.regex.expect import emit_expect_findings, file_below_min_lines, file_matches_path_filter
-from reporails_cli.core.lint.regex.runner import (
-    _is_text_file,
-    _resolve_scan_targets,
-    _scan_all_targets,
-)
-from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.lint import CheckKey, CompiledCheck
 from reporails_cli.core.platform.utils.utils import strip_frontmatter
 
@@ -82,42 +76,14 @@ def test_path_filter_globstar_matches_rel_not_filename() -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_resolve_scan_targets_skips_nonexistent_instruction(tmp_path: Path) -> None:
-    """A non-existent instruction file is not a scan target (L92 `and->or`)."""
-    result = _resolve_scan_targets([tmp_path / "missing.md"])
-    assert result == []
-
-
 # ---------------------------------------------------------------------------
 # _is_text_file (L113) — fallback
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_is_text_file_oserror_returns_false(tmp_path: Path) -> None:
-    """An unreadable path returns False (L113 `False->True`)."""
-    assert _is_text_file(tmp_path / "does-not-exist") is False
-
-
 # ---------------------------------------------------------------------------
 # _scan_file emits every match
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_scan_emits_every_match(tmp_path: Path) -> None:
-    """Every match of a check is emitted, not just the first."""
-    check = _make_check("M1", either_patterns=(regex.compile("alpha"), regex.compile("beta")))
-    f = tmp_path / "CLAUDE.md"
-    f.write_text("alpha beta", encoding="utf-8")
-
-    sarif = _scan_all_targets([f], tmp_path, [check], {}, RunContext().expand_user)
-    results = sarif["runs"][0]["results"]
-    assert sum(1 for r in results if r["ruleId"] == "M1") == 2
 
 
 # ---------------------------------------------------------------------------

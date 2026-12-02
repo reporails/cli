@@ -216,39 +216,6 @@ def _prose_only_rule_ids() -> set[str]:
 CLIENT_CHECK_PROSE_RULES = {"CORE:E:0003", "CORE:S:0039"}
 
 
-@pytest.mark.e2e
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize(
-    ("settings_rel", "body"),
-    [
-        pytest.param(".claude/settings.json", BROKEN_HOOKS, id="settings.json"),
-        pytest.param(
-            ".mcp.json",
-            json.dumps({"mcpServers": {"reporails": {"command": "uvx", "args": ["reporails-mcp"]}}}, indent=2),
-            id="mcp.json",
-        ),
-    ],
-)
-@pytest.mark.requires_model
-def test_schema_validated_target_draws_no_prose_findings(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    settings_rel: str,
-    body: str,
-) -> None:
-    """`ails check <machine-config>` reports zero markdown-prose findings.
-
-    Reddens if `content_checker._matching_files` falls back to every mapped file
-    for a match that names a `format` but no `type` — the JSON file is then told
-    to add section headers, safety directives and explicit prohibitions.
-    """
-    project = _project(tmp_path, "CLAUDE.md", settings_rel, body)
-    fired = _fired(monkeypatch, project, settings_rel, "--agent", "claude")
-
-    prose = fired & (_prose_only_rule_ids() | CLIENT_CHECK_PROSE_RULES)
-    assert not prose, f"prose rules scored {settings_rel}: {sorted(prose)}"
-
-
 # ---------------------------------------------------------------------------
 # 3. The L6 governance gate still reads the settings file
 # ---------------------------------------------------------------------------

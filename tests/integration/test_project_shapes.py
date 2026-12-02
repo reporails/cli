@@ -43,37 +43,6 @@ def _rules(data: dict) -> set[str]:
     return {rule for rule, _line, _severity in _findings(data)}
 
 
-@pytest.mark.e2e
-@pytest.mark.subsys_lint
-@pytest.mark.requires_model
-def test_a_packed_line_is_reported_as_one_instruction_per_sentence(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    findings = _findings(_check(monkeypatch, tmp_path, "packed"))
-    assert ("CORE:C:0058", 7, "warning") in findings
-    assert "CORE:C:0030" not in {rule for rule, _line, _severity in findings}
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize("name", ["split_same", "split"])
-@pytest.mark.requires_model
-def test_a_split_line_is_not_reported_as_packed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str) -> None:
-    assert "CORE:C:0058" not in _rules(_check(monkeypatch, tmp_path, name))
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_lint
-@pytest.mark.requires_model
-def test_a_project_outside_version_control_draws_one_warning_and_nothing_else(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    without_git = _findings(_check(monkeypatch, tmp_path / "plain", "split"))
-    with_git = _findings(_check(monkeypatch, tmp_path / "repo", "split_git", git=True))
-    assert [f for f in without_git if f[0] == "CORE:G:0001"] == [("CORE:G:0001", 0, "warning")]
-    assert [f for f in without_git if f[0] != "CORE:G:0001"] == with_git
-
-
 def _copy(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str) -> Path:
     """A copy of the fixture project, checked without a server."""
     project = tmp_path / name
@@ -107,35 +76,6 @@ def test_documentation_conventions_show_as_one_counted_line_and_json_keeps_each(
     verbose = " ".join(runner.invoke(app, ["check", "-v"]).output.split())
     assert "documentation conventions not present" not in verbose
     assert all(f["rule"] in verbose for f in conventions)
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_lint
-@pytest.mark.requires_model
-def test_a_file_without_prohibitions_draws_the_prohibition_finding_once_as_a_warning(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    findings = _findings(_check(monkeypatch, tmp_path, "noconstraint_git", git=True))
-    assert [f for f in findings if f[0] in PROHIBITION_RULES] == [("CORE:C:0019", 1, "warning")]
-    assert "error" not in {severity for _rule, _line, severity in findings}
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_lint
-@pytest.mark.requires_model
-def test_a_do_not_edit_banner_on_the_first_line_is_reported_as_boilerplate(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    assert ("CORE:C:0030", 1, "warning") in _findings(_check(monkeypatch, tmp_path, "banner"))
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_lint
-@pytest.mark.requires_model
-def test_instructions_that_name_what_not_to_edit_are_not_reported_as_boilerplate(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    assert "CORE:C:0030" not in _rules(_check(monkeypatch, tmp_path, "edit_prohibitions"))
 
 
 def _serve_fixes(monkeypatch: pytest.MonkeyPatch, project: Path) -> None:

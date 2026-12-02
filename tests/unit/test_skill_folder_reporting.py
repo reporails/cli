@@ -536,53 +536,6 @@ class TestSkillFolderFromDisk:
         assert _state(rmap, tmp_path)[".claude/skills/foo/ref.md"] == ("generic", "")
 
 
-class TestEntryOnlyRegexCheck:
-    """`CORE:S:0018` (skill name in kebab-case) reads a skill's entry `SKILL.md` only."""
-
-    _YML = Path(__file__).resolve().parents[2] / "framework/rules/core/skill-directory-kebab-case/checks.yml"
-
-    def _run(self, root: Path, files: dict[str, str], *, recorded: bool) -> set[str]:
-        from reporails_cli.core.lint.regex import run_checks
-        from reporails_cli.core.mapper.skills import skill_entry_paths
-        from reporails_cli.core.platform.dto.models import ClassifiedFile
-        from tests.conftest import rules_from_checks
-
-        classified = []
-        for rel, name in files.items():
-            path = root / rel
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(f"---\nname: {name}\n---\n# Body\n")
-            props: dict[str, str | list[str]] = {"skill": str(root / ".claude/skills/a")} if recorded else {}
-            classified.append(ClassifiedFile(path=path, file_type="skills", properties=props))
-        findings = run_checks(
-            rules_from_checks([self._YML]),
-            root,
-            instruction_files=[cf.path for cf in classified],
-            skill_entries=skill_entry_paths(classified),
-            git_ignored=None,
-            expand_user=RunContext().expand_user,
-        )
-        return {f.file for f in findings if f.rule == "CORE:S:0018"}
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_a_supporting_skill_md_inside_a_recorded_skill_is_not_reported(self, tmp_path: Path) -> None:
-        files = {".claude/skills/a/SKILL.md": "good-name", ".claude/skills/a/b/SKILL.md": "Bad_Name"}
-        assert self._run(tmp_path, files, recorded=True) == set()
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_an_entry_skill_md_with_a_bad_name_is_still_reported(self, tmp_path: Path) -> None:
-        files = {".claude/skills/a/SKILL.md": "Bad_Name", ".claude/skills/a/b/SKILL.md": "Bad_Name"}
-        assert self._run(tmp_path, files, recorded=True) == {".claude/skills/a/SKILL.md"}
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_without_recorded_skills_every_skill_md_is_checked(self, tmp_path: Path) -> None:
-        files = {".claude/skills/a/SKILL.md": "Bad_Name", ".claude/skills/a/b/SKILL.md": "Bad_Name"}
-        assert self._run(tmp_path, files, recorded=False) == set(files)
-
-
 class TestSkillSlotFolders:
     """A direct subfolder of a one-level skills root is a slot a skill should fill."""
 

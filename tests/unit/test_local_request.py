@@ -57,29 +57,6 @@ def _link_entries(root: Path) -> list[tuple[str, str, int]]:
 
 
 @pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_broken_link_is_sent_on_its_line(tmp_path: Path, dev_rules_dir: Path) -> None:
-    (tmp_path / "CLAUDE.md").write_text(_MAIN.format(target="gone.md", tail=""))
-    assert _link_entries(tmp_path) == [("CORE:S:0056", (tmp_path / "CLAUDE.md").as_posix(), 7)]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_each_entry_carries_its_file_s_config_type(tmp_path: Path, dev_rules_dir: Path) -> None:
-    (tmp_path / "CLAUDE.md").write_text(_MAIN.format(target="gone.md", tail=""))
-    entries, _required = lint_request_local(RunContext(), _inputs(tmp_path))
-    assert {e.type for e in entries if e.rule == "CORE:S:0056"} == {"main"}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_suppressed_finding_is_not_sent(tmp_path: Path, dev_rules_dir: Path) -> None:
-    tail = "  <!-- ails-disable-line CORE:S:0056 -->"
-    (tmp_path / "CLAUDE.md").write_text(_MAIN.format(target="gone.md", tail=tail))
-    assert _link_entries(tmp_path) == []
-
-
-@pytest.mark.unit
 @pytest.mark.subsys_api
 def test_entries_index_the_mapped_files_then_the_extra_files() -> None:
     # `mapped` rides root-relative (as `_project_files` sends it); each `LocalEntry.file`

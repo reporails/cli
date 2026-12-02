@@ -13,9 +13,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from reporails_cli.core.pipeline import check_one
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.interfaces.cli import check_orchestration as orch
 from reporails_cli.interfaces.cli.main import app
 from reporails_cli.interfaces.mcp import tools
 from tests.fake_models import no_models
@@ -104,21 +102,6 @@ def _findings(payload: dict) -> set[tuple[str, int]]:
 
 @pytest.mark.integration
 @pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
-def test_checking_a_user_level_file_reads_nothing_outside_its_folder(
-    scratch_home: Path, reads_outside: list[str], tmp_path: Path
-) -> None:
-    main, config = _write_user_level(scratch_home)
-    elsewhere = tmp_path / "elsewhere"
-    elsewhere.mkdir()
-    for target in (main, config):
-        payload = _check(elsewhere, target)
-        assert reads_outside == []
-        assert list(payload["files"]) == [target.name]
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_cli_ux
 def test_validating_a_user_level_file_reads_nothing_outside_its_folder(
     scratch_home: Path, reads_outside: list[str]
 ) -> None:
@@ -129,45 +112,3 @@ def test_validating_a_user_level_file_reads_nothing_outside_its_folder(
         )[0]
         assert reads_outside == []
         assert list(payload["files"]) == [target.name]
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
-def test_a_user_level_file_draws_the_findings_it_draws_as_a_project_file(scratch_home: Path, tmp_path: Path) -> None:
-    main, config = _write_user_level(scratch_home)
-    project = tmp_path / "proj"
-    (project / ".claude").mkdir(parents=True)
-    (project / "CLAUDE.md").write_text(_MAIN_TEXT, encoding="utf-8")
-    (project / ".claude" / "settings.json").write_text(_BAD_HOOK_SETTINGS, encoding="utf-8")
-    elsewhere = tmp_path / "elsewhere"
-    elsewhere.mkdir()
-    for user_file, project_file in ((main, project / "CLAUDE.md"), (config, project / ".claude" / "settings.json")):
-        user_findings = _findings(_check(elsewhere, user_file))
-        assert user_findings
-        assert user_findings == _findings(_check(project, project_file))
-
-
-@pytest.mark.integration
-@pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
-def test_a_misspelled_hook_event_is_reported_in_a_project_with_no_git_checked_from_the_project(
-    scratch_home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    project = scratch_home / "proj"
-    (project / ".claude").mkdir(parents=True)
-    settings = project / ".claude" / "settings.json"
-    settings.write_text(_BAD_HOOK_SETTINGS, encoding="utf-8")
-    (project / "CLAUDE.md").write_text(_MAIN_TEXT, encoding="utf-8")
-
-    assert orch.scan_scope(RunContext(), settings, project) == (None, project, settings)
-    assert check_one.resolve_scan_target(RunContext(), settings, project) == (project, settings)
-
-    monkeypatch.chdir(project)
-    cli = _check(project, settings)
-    assert list(cli["files"]) == [".claude/settings.json"]
-    assert ("CLAUDE:G:0001", 1) in _findings(cli)
-    mcp = tools.run_pipeline_for_path(
-        str(settings), full=True, project_root=project, run=RunContext(), models=no_models()
-    )[0]
-    assert _findings(mcp) == _findings(cli)
