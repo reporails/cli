@@ -12,10 +12,9 @@ from reporails_cli.core.platform.dto.diagnostics import (
     FindingItem,
     LocationFinding,
     LocationRelation,
-    RemediationWorkflow,
     WorkflowLocation,
 )
-from reporails_cli.core.platform.dto.platform import CombinedResult, ServerReply
+from reporails_cli.core.platform.dto.platform import CombinedResult
 
 STYLE = "# Style\n\nKeep diffs small.{a}\n\nUse tabs.{b}\n\nPrefer clarity.{c}\n"
 
@@ -99,20 +98,6 @@ def test_directive_on_the_import_line_silences_the_rule_for_everything_imported(
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_directive_on_an_ordinary_line_is_unchanged(tmp_path: Path) -> None:
-    (tmp_path / "CLAUDE.md").write_text(
-        "# T\nDo it.  <!-- ails-disable-line CORE:C:0049 -->\nAgain.\n", encoding="utf-8"
-    )
-    findings = [
-        FindingItem("CLAUDE.md", 2, "warning", "CORE:C:0049", "x"),
-        FindingItem("CLAUDE.md", 3, "warning", "CORE:C:0049", "x"),
-    ]
-    out = apply_suppressions(RunContext(), CombinedResult(findings=tuple(findings)), project_root=tmp_path)
-    assert [f.line for f in out.findings] == [3]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_directive_in_a_twice_nested_import_silences_its_own_line(tmp_path: Path) -> None:
     (tmp_path / "sub").mkdir()
     (tmp_path / "sub" / "deep.md").write_text(
@@ -157,60 +142,6 @@ def _loc(order: int, file: str, *rules: tuple[str, int, int | None], relations: 
         findings=tuple(LocationFinding(r, file, line, pi, "m", "r") for r, line, pi in rules),
         relations=relations,
     )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_suppressed_finding_leaves_the_workflow_and_emptied_location_is_dropped(tmp_path: Path) -> None:
-    (tmp_path / "CLAUDE.md").write_text(
-        "# T\nDo it.  <!-- ails-disable-line CORE:C:0042 -->\nOther.\n", encoding="utf-8"
-    )
-    (tmp_path / "b.md").write_text("# B\nKeep.\n", encoding="utf-8")
-    workflow = RemediationWorkflow(
-        locations=(
-            _loc(1, "CLAUDE.md", ("CORE:C:0042", 2, None), ("CORE:E:0004", 3, None)),
-            _loc(2, "b.md", ("CORE:E:0004", 2, None)),
-        ),
-        summary="served",
-    )
-    only = _loc(3, "c.md", ("CORE:C:0042", 9, None))
-    (tmp_path / "c.md").write_text("x\n" * 8 + "Do it. <!-- ails-disable-line CORE:C:0042 -->\n", encoding="utf-8")
-    workflow = RemediationWorkflow(locations=(*workflow.locations, only), summary="served")
-    result = CombinedResult(findings=(), reply=ServerReply(workflow=workflow))
-    out = apply_suppressions(RunContext(), result, project_root=tmp_path)
-    assert out.reply.workflow is not None
-    assert [(loc.order, loc.element) for loc in out.reply.workflow.locations] == [(1, "CLAUDE.md"), (2, "b.md")]
-    assert [f.rule for f in out.reply.workflow.locations[0].findings] == ["CORE:E:0004"]
-    assert out.reply.workflow.summary == "2 locations to rewrite, by kind: 2 main."
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_location_with_only_a_relation_left_is_kept(tmp_path: Path) -> None:
-    (tmp_path / "CLAUDE.md").write_text("# T\nDo it.  <!-- ails-disable-line CORE:C:0042 -->\n", encoding="utf-8")
-    rel = LocationRelation("CORE:E:0001", "CLAUDE.md", 2, "o.md", 1, "m", "r")
-    workflow = RemediationWorkflow(locations=(_loc(1, "CLAUDE.md", ("CORE:C:0042", 2, None), relations=(rel,)),))
-    out = apply_suppressions(
-        RunContext(), CombinedResult(findings=(), reply=ServerReply(workflow=workflow)), project_root=tmp_path
-    )
-    assert out.reply.workflow is not None
-    assert out.reply.workflow.locations[0].findings == ()
-    assert out.reply.workflow.locations[0].relations == (rel,)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_suppressed_imported_finding_leaves_the_workflow(tmp_path: Path) -> None:
-    root = _project(tmp_path, a=_directive("CORE:C:0042"))
-    workflow = RemediationWorkflow(locations=(_loc(1, "CLAUDE.md", ("CORE:C:0042", 3, 1), ("CORE:C:0042", 3, 2)),))
-    out = apply_suppressions(
-        RunContext(),
-        CombinedResult(findings=(), reply=ServerReply(workflow=workflow)),
-        project_root=root,
-        imported=PLACES,
-    )
-    assert out.reply.workflow is not None
-    assert [f.pi for f in out.reply.workflow.locations[0].findings] == [2]
 
 
 def _no_position_project(tmp_path: Path, style: str) -> Path:

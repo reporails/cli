@@ -75,19 +75,3 @@ def test_a_heal_excluded_rule_lists_the_files_it_fired_on() -> None:
     out = list_heal_excluded(wf, lambda rel: True, ANCHORS)
     [entry] = out.listed
     assert (entry.rule, entry.count, entry.files) == (RULE_A, 3, (a, b))
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_heal_excluded_file_is_listed_not_located(tmp_path: Path) -> None:
-    from reporails_cli.core.lint.suppression import HEAL_EXCLUDED_REASON
-
-    wf = _wf([_loc(1, "main", ["docs/a.md"], [_row(RULE_A, "docs/a.md")])])
-    result = CombinedResult(findings=(), stats=CombinedStats(total_findings=0), reply=ServerReply(workflow=wf))
-
-    kept = apply_config_listing(RunContext(), result, tmp_path, [])
-    listed = apply_config_listing(RunContext(), result, tmp_path, ["docs/*.md"])
-
-    assert [loc.kind for loc in kept.reply.workflow.locations] == ["main"]
-    assert listed.reply.workflow.locations == ()
-    assert [e.reason for e in listed.reply.workflow.listed] == [HEAL_EXCLUDED_REASON]

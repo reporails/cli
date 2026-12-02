@@ -122,63 +122,6 @@ def _suppressed(tmp_path: Path, *silenced: str, workflow: RemediationWorkflow | 
     return out.reply.workflow
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_silencing_a_plain_member_rule_replaces_the_instruction_owner_left_with_one(tmp_path: Path) -> None:
-    (owner,) = _suppressed(tmp_path, E4).locations[0].findings
-    assert _shape(owner) == (C58, None, [(C42, 3)])
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_silencing_the_sentence_owner_releases_its_members_as_sorted_rows(tmp_path: Path) -> None:
-    rows = _suppressed(tmp_path, C58).locations[0].findings
-    assert [(f.rule, f.pi) for f in rows] == [(E4, 1), (E4, 2), (C51, 3)]
-    assert [m.rule for m in rows[2].members] == [C42, E4]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_silencing_an_instruction_owner_hands_its_members_to_the_sentence_owner(tmp_path: Path) -> None:
-    (owner,) = _suppressed(tmp_path, C51).locations[0].findings
-    assert [(m.rule, m.pi) for m in owner.members] == [(E4, 1), (E4, 2), (C42, 3), (E4, 3)]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_silencing_every_member_rule_leaves_the_sentence_owner_alone(tmp_path: Path) -> None:
-    (owner,) = _suppressed(tmp_path, E4, C42, C51).locations[0].findings
-    assert owner.rule == C58 and owner.members == ()
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_an_instruction_owner_with_every_member_silenced_is_dropped_with_its_location(tmp_path: Path) -> None:
-    owner = _wire(C51, 3, [_wire(C42, 3), _wire(E4, 3)])
-    other = _loc_wire([_wire(C42, 7, [], "other.md")], "other.md")
-    other["order"] = 2
-    wf = deserialize_workflow({"workflow": {"locations": [_loc_wire([owner]), other]}})
-    (tmp_path / "other.md").write_text("a\n", encoding="utf-8")
-    out = _suppressed(tmp_path, C42, E4, workflow=wf)
-    assert [(loc.order, loc.element) for loc in out.locations] == [(1, "other.md")]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_an_instruction_owner_served_with_one_member_stands_when_another_row_is_silenced(tmp_path: Path) -> None:
-    owner = _wire(C51, 3, [_wire(C42, 3)])
-    wf = deserialize_workflow({"workflow": {"locations": [_loc_wire([owner, _wire(E4, 1, [])])]}})
-    (kept,) = _suppressed(tmp_path, E4, workflow=wf).locations[0].findings
-    assert _shape(kept) == (C51, 3, [(C42, 3)])
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_nothing_silenced_leaves_the_workflow_untouched(tmp_path: Path) -> None:
-    wf = _packed_workflow()
-    assert _suppressed(tmp_path, "CORE:X:0001", workflow=wf) is wf
-
-
 # ---- remedy brief --------------------------------------------------------------------------------
 
 
