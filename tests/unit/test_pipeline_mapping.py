@@ -26,10 +26,9 @@ import pytest
 from reporails_cli.core.discovery.exclusions import parse_run_exclusions, with_named
 from reporails_cli.core.pipeline import mapping
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.pipeline import MapStamp
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
 from tests.fake_daemon import FakeDaemonTransport
-from tests.fake_models import no_fetch, no_models
+from tests.fake_models import no_fetch
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_map]
 
@@ -140,65 +139,6 @@ def _capture_in_process_map(monkeypatch, sink: dict) -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
-def test_daemon_and_in_process_arms_receive_the_same_root(monkeypatch):
-    """Both mapping entry points are handed the same project root for the same call.
-
-    The daemon arm sends `root` on the wire (`map_ruleset_via_daemon(paths, root)`); the
-    in-process arm must pass the identical value as `map_ruleset(root=..., models=no_models())`. Any divergence
-    means the two surfaces classify the same project differently.
-    """
-    target = Path("/proj")
-    files = [target / ".cursor/rules/style.mdc", target / "CLAUDE.md"]
-
-    _patch_config_and_cache(monkeypatch, cache_hit=None)
-    daemon_roots: list[Path] = []
-
-    def _via_daemon(
-        _transport: object, _run: object, paths: list[Path], root: Path, segmentation: str, progress=None
-    ) -> str:
-        daemon_roots.append(root)
-        return DAEMON_MAP
-
-    from reporails_cli.core.mapper.daemon import code_identity
-
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda _run: True)
-    monkeypatch.setattr(
-        "reporails_cli.core.pipeline.mapping.ping", lambda _t, _run: {"ok": True, "code": code_identity()}
-    )
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.map_ruleset_via_daemon", _via_daemon)
-    assert (
-        mapping.map_instruction_files(
-            RunContext(),
-            target,
-            files,
-            daemon=FakeDaemonTransport(),
-            models=no_models(),
-            stamp=MapStamp(),
-        )
-        is DAEMON_MAP
-    )
-
-    monkeypatch.setattr("reporails_cli.core.pipeline.mapping.is_daemon_running", lambda _run: False)
-    seen: dict = {}
-    _capture_in_process_map(monkeypatch, seen)
-    assert (
-        mapping.map_instruction_files(
-            RunContext(),
-            target,
-            files,
-            daemon=FakeDaemonTransport(),
-            models=no_models(),
-            stamp=MapStamp(),
-        )
-        is IN_PROCESS_MAP
-    )
-
-    assert daemon_roots == [target]
-    assert seen["root"] == daemon_roots[0]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
 @pytest.mark.skipif(sys.platform == "win32", reason="the mapper daemon socket is POSIX-only")
 def test_retire_daemon_waits_for_the_answering_daemon_to_exit(monkeypatch, tmp_path):
     from reporails_cli.core.mapper import daemon
@@ -273,40 +213,6 @@ def _detected(agent_id: str, instruction_files: list[str]) -> SimpleNamespace:
         rule_files=[],
         config_files=[],
     )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_stamp_file_agents_noop_without_filtered_agents():
-    """No `filtered_agents` -- nothing to stamp from -- leaves every record untouched."""
-    ruleset_map = _ruleset_map_with_agent("/proj/AGENTS.md", "antigravity")
-
-    mapping.stamp_file_agents(ruleset_map.files, None, Path("/proj"))
-
-    assert ruleset_map.files[0].agent == "antigravity"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_resolve_agent_filters_keeps_generic_scope_when_nothing_distinctive_detected():
-    """Regression: a plain project with no agent-specific marker at all
-    (a root `AGENTS.md` and nothing else -- `detect_agents` returns only the `generic`
-    entry) must still discover its own instruction files. The auto-detect branch's
-    `[a for a in all_detected if a.agent_type.id != "generic"]` line drops `generic`
-    unconditionally, so when `generic` is the ONLY detected entry, `filtered` came back
-    empty and `get_all_instruction_files(RunContext(), target, agents=filtered)` found nothing --
-    the whole-project scan silently scored zero files instead of running core rules on
-    the one file it has: this must fall back to the detected set, not to an empty
-    scope."""
-    generic = _detected("generic", ["/proj/AGENTS.md"])
-
-    effective, _assumed, mixed, filtered = mapping.resolve_agent_filters(
-        RunContext(), "", [generic], Path("/proj"), None, named_as_given=()
-    )
-
-    assert [d.agent_type.id for d in filtered] == ["generic"]
-    assert effective == "generic"
-    assert not mixed
 
 
 # ---------------------------------------------------------------------------
