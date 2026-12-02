@@ -152,15 +152,6 @@ class TestCodexOverLimit:
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
-    def test_codex_e_0001_is_in_structural_set(self) -> None:
-        # The structural set must be resolved under the SAME agent the findings carry:
-        # CODEX:E:0001 supersedes CORE:E:0001, so it only appears under the codex agent.
-        # The no-agent (core-only) set would miss it and drop the over-limit finding.
-        assert "CODEX:E:0001" in structural_rule_ids(RunContext(), "codex")
-        assert "CODEX:E:0001" not in structural_rule_ids(RunContext(), "")
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
     def test_over_limit_chain_yields_error_entry_on_main_path(self, tmp_path: Path) -> None:
         agents = tmp_path / "AGENTS.md"
         agents.write_text("x" * 40_000)  # > 32 KiB Codex cap

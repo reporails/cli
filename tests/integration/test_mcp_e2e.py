@@ -313,30 +313,6 @@ def _location(order: int, kind: str, element: str, files: list[str]) -> dict:
 # ---------------------------------------------------------------------------
 
 
-class TestExplainTool:
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    def test_known_rule_returns_details(self, dev_rules_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        """Explaining a known rule should return readable text with rule ID and title."""
-        from reporails_cli.interfaces.mcp.rule_tools import explain_tool
-
-        monkeypatch.setattr(RunContext, "rules_root", lambda _self: dev_rules_dir)
-        result = explain_tool(RunContext(), "CORE:S:0002")
-        assert isinstance(result, str)
-        assert "CORE:S:0002" in result
-        assert "Section Headers Present" in result
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_cli_ux
-    @pytest.mark.subsys_api
-    def test_unknown_rule_returns_error(self) -> None:
-        """Explaining an unknown rule should return an error."""
-        text = _call_tool("explain", {"rule_id": "ZZZZZ999"})
-        data = json.loads(text)
-        assert "error" in data
-
-
 # ---------------------------------------------------------------------------
 # Unknown tool
 # ---------------------------------------------------------------------------

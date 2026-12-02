@@ -1,0 +1,128 @@
+{
+ "module": "core/platform/rules/registry.py",
+ "deleted": [
+  "tests/integration/test_mcp_e2e.py::TestExplainTool::test_known_rule_returns_details",
+  "tests/integration/test_mcp_e2e.py::TestExplainTool::test_unknown_rule_returns_error",
+  "tests/unit/test_agent_config.py::TestApplyAgentOverrides::test_all_checks_disabled_leaves_empty_list",
+  "tests/unit/test_agent_config.py::TestApplyAgentOverrides::test_check_disabled",
+  "tests/unit/test_agent_config.py::TestApplyAgentOverrides::test_invalid_severity_skipped",
+  "tests/unit/test_agent_config.py::TestApplyAgentOverrides::test_multiple_rules_overridden",
+  "tests/unit/test_agent_config.py::TestApplyAgentOverrides::test_nonexistent_check_is_noop",
+  "tests/unit/test_agent_config.py::TestApplyAgentOverrides::test_severity_changed",
+  "tests/unit/test_agent_config.py::TestLoadRulesExcludes::test_exact_and_glob_excludes_coexist",
+  "tests/unit/test_agent_config.py::TestLoadRulesExcludes::test_excludes_nonexistent_rule_is_noop",
+  "tests/unit/test_agent_config.py::TestLoadRulesExcludes::test_excludes_removes_rules",
+  "tests/unit/test_agent_config.py::TestLoadRulesExcludes::test_glob_excludes_match_namespaced_rules",
+  "tests/unit/test_agent_config.py::TestLoadRulesExcludes::test_no_agent_skips_processing",
+  "tests/unit/test_agent_config.py::TestPrefixNamespaceFiltering::test_fallback_to_agent_upper_without_prefix",
+  "tests/unit/test_agent_config.py::TestPrefixNamespaceFiltering::test_is_other_agent_rule[core_always_kept]",
+  "tests/unit/test_agent_config.py::TestPrefixNamespaceFiltering::test_is_other_agent_rule[other_namespace_filtered]",
+  "tests/unit/test_agent_config.py::TestPrefixNamespaceFiltering::test_is_other_agent_rule[own_namespace_kept]",
+  "tests/unit/test_agent_config.py::TestPrefixNamespaceFiltering::test_is_other_agent_rule[rrails_agent_kept]",
+  "tests/unit/test_agent_config.py::TestPrefixNamespaceFiltering::test_is_other_agent_rule[rrails_always_kept]",
+  "tests/unit/test_agent_config.py::TestPrefixNamespaceFiltering::test_is_other_agent_rule[rrails_other_filtered]",
+  "tests/unit/test_agent_config.py::TestPrefixNamespaceFiltering::test_prefix_from_config_used",
+  "tests/unit/test_capability_gating.py::TestLoadRulesGating::test_agent_agnostic_scan_keeps_rule",
+  "tests/unit/test_capability_gating.py::TestLoadRulesGating::test_memory_capable_agent_keeps_rule[claude]",
+  "tests/unit/test_capability_gating.py::TestLoadRulesGating::test_memory_capable_agent_keeps_rule[codex]",
+  "tests/unit/test_capability_gating.py::TestLoadRulesGating::test_memory_capable_agent_keeps_rule[cursor]",
+  "tests/unit/test_capability_gating.py::TestLoadRulesGating::test_memory_lacking_agent_drops_rule[aider]",
+  "tests/unit/test_capability_gating.py::TestLoadRulesGating::test_memory_lacking_agent_drops_rule[warp]",
+  "tests/unit/test_content_checker.py::test_shipped_heading_rule_reports_a_mapped_file_no_file_type_claims",
+  "tests/unit/test_main_mut.py::TestExplainDescription::test_description_body_is_rendered",
+  "tests/unit/test_main_mut.py::TestExplainDescription::test_long_description_is_shown_whole",
+  "tests/unit/test_main_mut.py::TestExplainDescription::test_pass_fail_section_is_not_repeated_in_the_description",
+  "tests/unit/test_main_mut.py::TestExplainSeverity::test_check_severity_inherits_the_rule_not_a_hardcoded_medium",
+  "tests/unit/test_main_mut.py::TestExplainSeverity::test_rule_level_severity_is_shown",
+  "tests/unit/test_mcp_formatter_mut.py::test_explain_tool_returns_the_whole_rule_body_without_repeating_examples",
+  "tests/unit/test_project_config.py::TestExplainIgnoresProjectDisabledRules::test_cli_explain_shows_disabled_rule",
+  "tests/unit/test_project_config.py::TestExplainIgnoresProjectDisabledRules::test_mcp_explain_shows_disabled_rule",
+  "tests/unit/test_project_config.py::TestLoadRulesWithPackages::test_additional_path_overrides_framework",
+  "tests/unit/test_project_config.py::TestLoadRulesWithPackages::test_no_project_root_backward_compat",
+  "tests/unit/test_regex_engine.py::TestCompilerEdgeCases::test_binary_yml_file",
+  "tests/unit/test_registry.py::TestApplyInheritance::test_inheritance_merges_checks",
+  "tests/unit/test_registry.py::TestApplyInheritance::test_inheritance_missing_parent_is_noop",
+  "tests/unit/test_registry.py::TestInferAgentFromRuleId::test_infer[CLAUDE:S:0004-claude]",
+  "tests/unit/test_registry.py::TestInferAgentFromRuleId::test_infer[CODEX:S:0001-codex]",
+  "tests/unit/test_registry.py::TestInferAgentFromRuleId::test_infer[COPILOT:S:0001-copilot]",
+  "tests/unit/test_registry.py::TestInferAgentFromRuleId::test_infer[CORE:S:0001-]",
+  "tests/unit/test_registry.py::TestInferAgentFromRuleId::test_infer[RRAILS:C:0003-]",
+  "tests/unit/test_registry.py::TestInferAgentFromRuleId::test_infer[no-colon-]",
+  "tests/unit/test_registry.py::TestProjectScopeModes::test_both_modes_stand_for_the_run_as_a_whole",
+  "tests/unit/test_registry.py::TestProjectScopeModes::test_the_shipped_checks_declare_their_mode",
+  "tests/unit/test_registry.py::TestReadChecksDocument::test_empty_file_is_an_empty_mapping",
+  "tests/unit/test_registry.py::TestReadChecksDocument::test_missing_file_cannot_be_read",
+  "tests/unit/test_registry.py::TestReadChecksDocument::test_raises_naming_file_and_problem[- a\\n- b\\n-must be a mapping with a `checks` list, not a list]",
+  "tests/unit/test_registry.py::TestReadChecksDocument::test_raises_naming_file_and_problem[checks: [unclosed\\n-is not valid YAML]",
+  "tests/unit/test_registry.py::TestReadChecksDocument::test_raises_naming_file_and_problem[checks: \\xff\\xfe\\n-is not UTF-8 text]",
+  "tests/unit/test_registry.py::TestRuleDependencies::test_a_dependency_on_a_superseded_core_rule_names_the_superseding_agent_rule",
+  "tests/unit/test_registry.py::TestScanRulesNonMappingCheck::test_a_string_check_entry_skips_the_rule_and_names_the_problem",
+  "tests/unit/test_registry.py::TestValidateDependsOn::test_copilot_load_keeps_dependent_rule_without_warning",
+  "tests/unit/test_registry.py::TestValidateDependsOn::test_cycle_logs_warning",
+  "tests/unit/test_registry.py::TestValidateDependsOn::test_dependency_left_out_by_agent_config_is_silent",
+  "tests/unit/test_registry.py::TestValidateDependsOn::test_dependency_unknown_to_every_source_warns",
+  "tests/unit/test_registry.py::TestValidateDependsOn::test_no_cycle_passes_silently",
+  "tests/unit/test_registry_mut.py::test_diamond_acyclic_graph_logs_no_cycle",
+  "tests/unit/test_registry_mut.py::test_linear_acyclic_chain_logs_no_cycle",
+  "tests/unit/test_registry_mut.py::test_normal_rule_is_loaded",
+  "tests/unit/test_registry_mut.py::test_supersession_skips_rule_pointing_at_missing_parent",
+  "tests/unit/test_registry_mut.py::test_unreadable_rule_md_is_skipped_with_warning",
+  "tests/unit/test_registry_mut.py::test_validate_depends_on_missing_dep_not_in_redirects_does_not_crash",
+  "tests/unit/test_registry_mut.py::test_validate_depends_on_none_superseded_by_does_not_crash",
+  "tests/unit/test_request_local.py::TestCodexOverLimit::test_codex_e_0001_is_in_structural_set",
+  "tests/unit/test_rule_pattern_refusal.py::test_a_tests_or_deferred_folder_below_the_root_is_still_skipped",
+  "tests/unit/test_rule_pattern_refusal.py::test_rules_load_when_the_scanned_root_sits_inside_a_folder_named_tests",
+  "tests/unit/test_rule_runner.py::TestRunMProbes::test_no_agent_loads_only_core",
+  "tests/unit/xray/test_xray_server.py::test_file_level_is_the_whole_file_sentinel_line_zero_never_line_one",
+  "tests/unit/xray/test_xray_server.py::test_findings_fields_reads_the_rule_set_once_per_file"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_hook_handler_rules.py::test_handler_rules_are_not_structural_rules",
+   "reason": "cover",
+   "u_prime": [
+    "core/platform/rules/registry.py:{\"col\": 56, \"line\": 44, \"operator\": \"swap\", \"replacement\": \"!=\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_main_mut.py::TestExplainDescription::test_check_annotations_printed_literally",
+   "reason": "cover",
+   "u_prime": [
+    "formatters/text/rules.py:{\"col\": 4, \"line\": 31, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "interfaces/cli/check_command.py:{\"col\": 4, \"line\": 158, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 12,
+   "line": 100,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 4,
+   "line": 144,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 362,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 42,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 56,
+   "line": 44,
+   "operator": "swap",
+   "replacement": "!="
+  }
+ ]
+}

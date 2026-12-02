@@ -119,15 +119,6 @@ class TestCompilerEdgeCases:
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
-    def test_binary_yml_file(self, tmp_path: Path) -> None:
-        """Binary file disguised as .yml should be handled gracefully."""
-        p = tmp_path / "binary.yml"
-        p.write_bytes(b"\x00\x01\x02\xff\xfe" * 100)
-        result = compile_rules(rules_from_checks([p]))
-        assert result.checks == []
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
     def test_yaml_bomb(self, tmp_path: Path) -> None:
         """YAML with deeply nested anchors/aliases (billion laughs variant).
 

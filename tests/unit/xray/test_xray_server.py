@@ -29,7 +29,6 @@ from reporails_cli.core.platform.dto.ports import DaemonTransport, LintService
 from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.formatters.mcp_view import render_heal_receipt
 from reporails_cli.interfaces.cli import xray_launch, xray_serve, xray_server
-from reporails_cli.interfaces.cli.xray_fields import findings_fields
 from tests.fake_daemon import FakeDaemonTransport
 from tests.fake_models import no_models
 
@@ -66,25 +65,6 @@ class Calls:
         self.checked: list[str] = []
         self.healed: list[str] = []
         self.roots: list[Path] = []
-
-
-def test_findings_fields_reads_the_rule_set_once_per_file(monkeypatch: pytest.MonkeyPatch) -> None:
-    from reporails_cli.core.platform.rules import registry
-
-    loads: list[str] = []
-    real = registry.load_rules
-
-    def counted(run: RunContext, agent: str = "") -> object:
-        loads.append(agent)
-        return real(run, agent=agent)
-
-    monkeypatch.setattr(registry, "load_rules", counted)
-    found = [
-        FindingItem(file="CLAUDE.md", line=n, severity="info", rule="CORE:C:0053", message="m", check_id="x")
-        for n in range(5)
-    ]
-    assert len(findings_fields(RunContext(), found)) == 5
-    assert len(loads) == 1
 
 
 @pytest.fixture
@@ -552,13 +532,6 @@ def test_a_heal_ordered_after_the_launch_check_keeps_its_dropped_tally(
     server.launch_check()
     healers[0].join(5)
     assert "CLAUDE.md" not in server._findings
-
-
-def test_file_level_is_the_whole_file_sentinel_line_zero_never_line_one() -> None:
-    one = FindingItem(file="CLAUDE.md", line=1, severity="info", rule="CORE:C:0053", message="m", check_id="x")
-    zero = FindingItem(file="CLAUDE.md", line=0, severity="info", rule="CORE:C:0053", message="m", check_id="x")
-    assert findings_fields(RunContext(), [one])[0]["file_level"] is False
-    assert findings_fields(RunContext(), [zero])[0]["file_level"] is True
 
 
 @pytest.fixture

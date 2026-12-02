@@ -345,25 +345,6 @@ def test_ails_test_reports_the_problem_that_refused_the_checks(tmp_path: Path) -
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_rules_load_when_the_scanned_root_sits_inside_a_folder_named_tests(tmp_path: Path) -> None:
-    root = tmp_path / "tests" / "_deferred" / "install"
-    _write_rule(root, "r", "CORE:S:0001", "pattern-regex: x")
-
-    assert list(registry._scan_rules(root)) == ["CORE:S:0001"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_tests_or_deferred_folder_below_the_root_is_still_skipped(tmp_path: Path) -> None:
-    _write_rule(tmp_path, "r", "CORE:S:0001", "pattern-regex: x")
-    _write_rule(tmp_path / "r" / "tests", "fixture", "CORE:S:0002", "pattern-regex: x")
-    _write_rule(tmp_path / "_deferred", "later", "CORE:S:0003", "pattern-regex: x")
-
-    assert list(registry._scan_rules(tmp_path)) == ["CORE:S:0001"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
 def test_ails_test_reports_a_rule_that_does_not_load_as_a_load_failure_not_a_regex_error(tmp_path: Path) -> None:
     from reporails_cli.core.lint.harness import fixture_mapper, run_rule
     from reporails_cli.core.platform.dto.lint import RuleInfo

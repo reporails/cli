@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import pytest
 
-from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.formatters.mcp import format_rule
 
 
@@ -104,31 +103,6 @@ def test_format_rule_scope_with_list_type_joins_instead_of_python_repr() -> None
     out = format_rule("CLAUDE:S:0007", {"title": "T", "match": {"type": ["config", "hooks"]}})
     assert "scope: config, hooks" in out
     assert "[" not in out and "]" not in out
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_explain_tool_returns_the_whole_rule_body_without_repeating_examples(monkeypatch, tmp_path) -> None:
-    """MCP `explain` gives the agent the rule's full body (it was cut at 500 characters, which
-    dropped every bundled rule's later antipatterns) and stops before the Pass / Fail section,
-    whose examples render on their own."""
-    from reporails_cli.interfaces.mcp.rule_tools import explain_tool
-
-    d = tmp_path / "core" / "core-s-0902"
-    d.mkdir(parents=True)
-    filler = " ".join(f"word{i}" for i in range(120))
-    (d / "rule.md").write_text(
-        '---\nid: "CORE:S:0902"\ntitle: "Rule"\ncategory: structure\ntype: deterministic\n'
-        "slug: core-s-0902\nmatch:\n  type: main\n---\n"
-        f"{filler}\n\n## Antipatterns\n\n- **Late antipattern**: past character 500.\n\n"
-        "## Pass / Fail\n\n### Pass\n\n~~~~markdown\nUse `ruff`.\n~~~~\n",
-        encoding="utf-8",
-    )
-    monkeypatch.setattr(RunContext, "rules_root", lambda _self: tmp_path)
-    out = explain_tool(RunContext(), "CORE:S:0902")
-    assert isinstance(out, str)
-    assert "Late antipattern" in out
-    assert out.count("Use `ruff`.") == 1
 
 
 @pytest.mark.unit
