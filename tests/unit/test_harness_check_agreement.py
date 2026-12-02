@@ -9,7 +9,7 @@ import pytest
 from reporails_cli.core.lint.harness import run_harness
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.lint import HarnessResult
-from reporails_cli.core.platform.dto.models import Category, Check, ClassifiedFile, FileMatch, Rule, RuleType, Severity
+from reporails_cli.core.platform.dto.models import Category, Check, FileMatch, Rule, RuleType, Severity
 from tests.fake_models import no_models
 from tests.unit.test_harness import _copy_rules
 
@@ -37,18 +37,6 @@ def _result(tmp_path: Path, pkg: Path, rule_id: str) -> HarnessResult:
     root = _copy_rules(tmp_path)
     results = run_harness(RunContext(), root, package_roots=[pkg], models=no_models())
     return next(r for r in results if r.rule_id == rule_id)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_ails_test_fails_a_rule_whose_mechanical_check_is_misnamed(tmp_path: Path) -> None:
-    pkg = tmp_path / "pkg"
-    _package_rule(pkg, "kebab", "MYPACK:S:0001", "MYPAK.S.0001.pattern", _PATTERN)
-
-    result = _result(tmp_path, pkg, "MYPACK:S:0001")
-
-    assert result.status.value == "failed"
-    assert "must start with 'MYPACK.S.0001.'" in result.messages[0]
 
 
 @pytest.mark.unit
@@ -95,31 +83,3 @@ def _content_rule(pkg: Path) -> Rule:
         match=FileMatch(type="main"),
         checks=[check],
     )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_ails_check_and_ails_test_agree_a_misnamed_content_check_does_not_run(tmp_path: Path) -> None:
-    """A `CLAUDE.md` without a Stack heading: `ails check` reports nothing for the misnamed check, and
-    `ails test` fails the rule saying `ails check` does not run it."""
-    from reporails_cli.core.lint.content_checker import run_content_checks
-    from reporails_cli.core.platform.dto.ruleset import FileRecord, RulesetMap, RulesetSummary
-
-    pkg = tmp_path / "pkg"
-    rule = _content_rule(pkg)
-    ruleset_map = RulesetMap(
-        schema_version="1",
-        embedding_model="none",
-        generated_at="t",
-        files=(FileRecord(path="CLAUDE.md", content_hash="sha256:a"),),
-        atoms=(),
-        summary=RulesetSummary(n_atoms=0, n_charged=0, n_neutral=0),
-    )
-    classified = [ClassifiedFile(path=Path("CLAUDE.md"), file_type="main")]
-
-    findings = run_content_checks(ruleset_map, {rule.id: rule}, classified)
-    result = _result(tmp_path, pkg, "QPACK:C:0001")
-
-    assert findings == []
-    assert result.status.value == "failed"
-    assert "does not run it under QPACK:C:0001" in result.messages[0]

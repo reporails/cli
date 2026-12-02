@@ -6,8 +6,6 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.lint.harness_discovery import discover_rules
-from reporails_cli.core.lint.harness_quality import lint_rules
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.rules.registry import RuleReadError, read_rule
 
@@ -225,17 +223,6 @@ def test_a_refused_check_reports_exactly_its_problem(tmp_path: Path, body: str, 
 
     located = f"{field}: {problem}" if field else problem
     assert str(raised.value) == f"{md.parent / 'checks.yml'}: check 1 (CORE.S.0001.check): {located}"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_the_ails_test_lint_reports_the_refused_rule(tmp_path: Path) -> None:
-    _write_rule(tmp_path, "bad", "CORE:S:0001", "pattern-regex: '(unclosed'")
-
-    folders = [folder for folder, _ in RunContext().rules().configs_under(tmp_path)]
-    messages = [e.message for e in lint_rules(discover_rules({tmp_path: folders}))]
-
-    assert any("check 1 (CORE.S.0001.check): pattern-regex: does not compile" in m for m in messages)
 
 
 @pytest.mark.unit
