@@ -6,7 +6,6 @@ import importlib.util
 import sys
 from pathlib import Path
 
-
 # Load summary.py as a module since action/ is not a package; the action runs it from its own
 # directory, so that directory is on the import path.
 _action_dir = Path(__file__).resolve().parents[2] / "action"

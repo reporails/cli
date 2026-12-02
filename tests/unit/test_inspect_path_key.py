@@ -12,8 +12,6 @@ from __future__ import annotations
 from pathlib import Path
 
 
-
-
 def _write(root: Path, rel: str, text: str) -> Path:
     path = root / rel
     path.parent.mkdir(parents=True, exist_ok=True)

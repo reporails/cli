@@ -6,8 +6,6 @@ scripts/mutation_probe.py). See test_harness.py for the broader behavioral suite
 
 from __future__ import annotations
 
-
-
 from reporails_cli.core.platform.dto.models import Check
 
 

@@ -14,7 +14,6 @@ damage that appears later is still repaired.
 
 from __future__ import annotations
 
-
 import pytest
 
 from reporails_cli.core.mapper import model_fetch, model_manifest, model_store

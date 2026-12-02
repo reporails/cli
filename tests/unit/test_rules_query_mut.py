@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-
-
 from reporails_cli.core.platform.dto.models import Category, Rule, RuleType, Severity
 
 

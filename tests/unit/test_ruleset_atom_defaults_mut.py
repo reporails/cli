@@ -17,8 +17,6 @@ clause-split in `split_over_merged_atoms`).
 
 from __future__ import annotations
 
-
-
 from reporails_cli.core.platform.dto.ruleset import (
     EMBEDDING_MODEL,
     SCHEMA_VERSION,

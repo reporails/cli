@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from typing import Any
 
-
 from reporails_cli.core.heal.preservation import compare, take_snapshot
 from reporails_cli.core.mapper.asides import aside_spans
 from reporails_cli.core.mapper.classify import restrictor_clause

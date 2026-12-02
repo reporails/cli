@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-
-
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.utils.utils import config_pattern_matches
 

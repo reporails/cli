@@ -6,7 +6,6 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-
 from reporails_cli.core.platform.adapters.payload import project_payload
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.run import PathAnchors

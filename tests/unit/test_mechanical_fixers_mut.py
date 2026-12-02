@@ -7,7 +7,6 @@ Also the dry-run write gate.
 
 from __future__ import annotations
 
-
 from reporails_cli.core.mapper.annotate import check_specificity
 from reporails_cli.core.platform.dto.ruleset import Atom
 

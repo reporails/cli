@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 
 
-
 def _project_with_loop(root: Path) -> Path:
     (root / "CLAUDE.md").write_text("# Project\n\nRun the tests before every commit.\n", encoding="utf-8")
     loop = root / "loop"

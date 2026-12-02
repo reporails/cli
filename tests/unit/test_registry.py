@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-
-
 MINIMAL_FRONTMATTER = {
     "id": "CORE:S:0001",
     "title": "Test Rule",

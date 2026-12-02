@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-
 from reporails_cli.core.mapper import pipeline as pl
 from reporails_cli.core.mapper.map_cache import MapCache
 from reporails_cli.core.platform.config.run_context import RunContext

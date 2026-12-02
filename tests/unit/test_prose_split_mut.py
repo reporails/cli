@@ -8,7 +8,6 @@ All expected values were taken from the real (unmutated) functions.
 
 from __future__ import annotations
 
-
 from reporails_cli.core.mapper.prose_split import (
     _mask_protected_shapes,
 )

@@ -7,7 +7,6 @@ framework/capabilities_matrix.yml, and the end-to-end effect through load_rules.
 
 from __future__ import annotations
 
-
 from reporails_cli.core.platform.config.capabilities import (
     load_capability_matrix,
 )

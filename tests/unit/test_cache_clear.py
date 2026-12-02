@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_caching]
 
 runner = CliRunner(env={"COLUMNS": "200"})

@@ -7,7 +7,6 @@ edges do not, and every row — header included — is read rather than skipped.
 
 from __future__ import annotations
 
-
 from reporails_cli.core.mapper.parse import tokenize
 from reporails_cli.core.platform.config.run_context import RunContext
 

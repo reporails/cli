@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 import yaml
 
-
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_lint]
 
 _ALT = r"\b(?:x|y)\b"

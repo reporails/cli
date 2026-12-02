@@ -10,7 +10,6 @@ import importlib.util
 import sys
 from pathlib import Path
 
-
 _action_dir = Path(__file__).resolve().parents[2] / "action"
 sys.path.insert(0, str(_action_dir))  # the gate imports parse_result from its own folder, as on a runner
 try:

@@ -19,10 +19,7 @@ Killed survivors (module line → mutation):
 
 from __future__ import annotations
 
-
-
 from reporails_cli.core.platform.dto.models import FileTypeDeclaration
-
 
 # ═══════════════════════════════════════════════════════════════════════
 # is_loose_leaf_pattern — location-ambiguous glob detection (L223, L225)

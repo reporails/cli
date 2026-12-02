@@ -5,7 +5,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-
 from reporails_cli.core.mapper.inspect import _detect_file_activation, load_registry
 from reporails_cli.core.platform.config.run_context import RunContext
 

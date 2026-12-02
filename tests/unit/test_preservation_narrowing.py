@@ -4,8 +4,6 @@ dangling, and a construct added to a rule without narrowing it is listed."""
 
 from __future__ import annotations
 
-
-
 _PLAN_1 = "Plan the change, then act on sensible defaults and present finished work; do not re-ask at every gate."
 _PLAN_2 = "Once a direction is approved, carry it to completion. Collapse multi-step approvals into one."
 

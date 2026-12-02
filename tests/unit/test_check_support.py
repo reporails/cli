@@ -8,12 +8,10 @@ the one already on `_pause_check_timeout`.
 
 from __future__ import annotations
 
-
 import pytest
 
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.interfaces.cli import check_support
-
 
 # ── AILS_MODEL_OFFLINE + a partial/absent model set is not silent ──
 

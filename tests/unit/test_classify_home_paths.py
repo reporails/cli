@@ -18,7 +18,6 @@ from pathlib import Path
 import pytest
 
 
-
 @pytest.fixture
 def home(monkeypatch, tmp_path) -> Path:
     home_dir = tmp_path / "home"

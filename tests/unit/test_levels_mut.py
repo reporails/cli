@@ -6,7 +6,6 @@ scripts/mutation_probe.py). Covers the capability gates.
 
 from __future__ import annotations
 
-
 import pytest
 
 from reporails_cli.core.platform.dto.models import Level

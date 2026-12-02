@@ -8,7 +8,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-
 from reporails_cli.core.heal.transforms import split_or_reason
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.heal_plan import Edit, PlanOp

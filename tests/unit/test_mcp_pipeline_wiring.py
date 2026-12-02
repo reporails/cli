@@ -8,9 +8,7 @@ covered by `tests/integration/test_mcp_cli_equivalence.py`.
 
 from __future__ import annotations
 
-
 import pytest
-
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_server]
 

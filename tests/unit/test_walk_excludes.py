@@ -6,7 +6,6 @@ from pathlib import Path
 
 import pytest
 
-
 _NOISE = (".git", "node_modules", "__pycache__")
 
 

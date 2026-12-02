@@ -6,8 +6,6 @@ import base64
 import json
 
 
-
-
 def _header(payload: object, *, pad: bool = True) -> str:
     encoded = base64.urlsafe_b64encode(json.dumps(payload).encode("utf-8")).decode("ascii")
     return encoded if pad else encoded.rstrip("=")

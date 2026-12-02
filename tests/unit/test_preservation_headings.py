@@ -4,8 +4,6 @@ it, in any markdown style."""
 
 from __future__ import annotations
 
-
-
 _NEVER = "# Service\n\n## Never Push Directly to Main\n\nOpen a pull request from a feature branch.\n"
 _ALWAYS = "# Service\n\n## Always Run Tests Before Pushing\n\nOpen a pull request from a feature branch.\n"
 _STEP = "# Skill\n\n### Step 2: Evaluate each check entry\n\nRead the entry and note what it needs.\n"

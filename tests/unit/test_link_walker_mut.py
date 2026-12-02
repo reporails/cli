@@ -17,8 +17,6 @@ from __future__ import annotations
 from pathlib import Path
 
 
-
-
 def _targets(edges: list) -> set[Path]:
     return {edge.target for edge in edges}
 

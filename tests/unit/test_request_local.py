@@ -7,8 +7,6 @@ sent, the keys on the wire, and which entries survive the per-request bound.
 
 from __future__ import annotations
 
-
-
 from reporails_cli.core.platform.dto.diagnostics import FindingItem
 from reporails_cli.core.platform.policy.local_entries import local_entries
 

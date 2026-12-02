@@ -9,8 +9,6 @@ Two seams:
 
 from __future__ import annotations
 
-
-
 from reporails_cli.core.mapper.serialize import (
     validate_atoms,
 )

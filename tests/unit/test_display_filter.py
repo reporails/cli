@@ -11,7 +11,5 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 
-
-
 def _atom(file_path: str, charge: int, ambiguous: bool = False) -> SimpleNamespace:
     return SimpleNamespace(file_path=file_path, charge_value=charge, ambiguous=ambiguous)

@@ -16,7 +16,6 @@ already carrying an asymmetric mixed-emphasis wrap (a prior heal pass left a
 
 from __future__ import annotations
 
-
 from reporails_cli.core.platform.dto.ruleset import Atom
 
 

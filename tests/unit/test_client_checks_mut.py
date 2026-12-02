@@ -6,7 +6,6 @@ heading is left to the heading rule's own check.
 
 from __future__ import annotations
 
-
 from reporails_cli.core.mapper.annotate import check_specificity
 from reporails_cli.core.platform.dto.ruleset import Atom, FileRecord, RulesetMap, RulesetSummary
 

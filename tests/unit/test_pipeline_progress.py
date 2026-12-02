@@ -9,7 +9,6 @@ coarsening, or the None-guard breaks.
 
 from __future__ import annotations
 
-
 import pytest
 
 from reporails_cli.core.mapper import pipeline

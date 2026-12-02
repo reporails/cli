@@ -1,6 +1,5 @@
 """The code spans and links of one inline text are read from the markdown parse, in one place."""
 
-
 from reporails_cli.core.mapper.md_parser import (
     emphasis_runs,
 )

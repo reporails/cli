@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 
-
-
 def _reference_match(parts: tuple[str, ...], pattern: tuple[str, ...]) -> bool:
     """The plain recursive reading of a glob: `**` spans zero or more segments, a trailing one at least one."""
     from fnmatch import fnmatchcase

@@ -8,8 +8,6 @@ it stands. A list that gives commands is left alone: each command is an instruct
 
 from __future__ import annotations
 
-
-
 from reporails_cli.core.platform.dto.ruleset import Atom
 
 _CHARGE = {1: "DIRECTIVE", -1: "CONSTRAINT", 0: "NEUTRAL"}

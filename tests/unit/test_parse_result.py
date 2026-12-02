@@ -15,7 +15,6 @@ import json
 from pathlib import Path
 from typing import ClassVar
 
-
 # Load parse_result.py as a module since action/ is not a package.
 _parse_result_path = Path(__file__).resolve().parents[2] / "action" / "parse_result.py"
 _spec = importlib.util.spec_from_file_location("parse_result", _parse_result_path)

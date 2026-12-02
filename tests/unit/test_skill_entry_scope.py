@@ -6,7 +6,6 @@ from pathlib import Path
 
 import yaml
 
-
 RULES = Path(__file__).resolve().parents[2] / "framework" / "rules" / "core"
 GOOD = "---\nname: wrong\ndescription: does a thing\n---\nbody\n"
 GATES = "---\nname: foo\ndescription: d\ndisable-model-invocation: true\nuser-invocable: false\n---\nbody\n"

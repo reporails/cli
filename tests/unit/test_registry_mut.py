@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-
 from reporails_cli.core.platform.dto.models import Category, Rule, RuleType
 
 

@@ -11,7 +11,6 @@ mutated — and applies at heading→list-item scope only.
 
 from __future__ import annotations
 
-
 from reporails_cli.core.mapper.negative_headings import read_negative_headings
 from reporails_cli.core.platform.dto.ruleset import Atom
 

@@ -5,8 +5,6 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-
-
 NOW = 1_000_000.0
 DAY = 86400.0
 

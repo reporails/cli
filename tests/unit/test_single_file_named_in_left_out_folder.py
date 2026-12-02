@@ -5,8 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 
 
-
-
 def _project(tmp_path: Path) -> tuple[Path, Path]:
     project = tmp_path / "proj"
     (project / ".ails").mkdir(parents=True)

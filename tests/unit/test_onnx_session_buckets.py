@@ -5,7 +5,6 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
-
 from reporails_cli.core.mapper.onnx_session import _OnnxEncoderSession
 
 

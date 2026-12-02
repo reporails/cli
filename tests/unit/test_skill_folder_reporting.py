@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-
 from reporails_cli.core.discovery.file_tags import agent_surface_tables
 from reporails_cli.core.mapper.skills import record_skills
 from reporails_cli.core.platform.config.run_context import RunContext

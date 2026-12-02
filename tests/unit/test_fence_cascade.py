@@ -9,8 +9,6 @@ text fence with no instruction stays a neutral block.
 from __future__ import annotations
 
 
-
-
 def _fence_atoms(atoms):
     return [a for a in atoms if a.format == "code_block"]
 

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-
 from reporails_cli.core.mapper import bio_pipeline
 from reporails_cli.core.mapper.instructions import instruction_texts
 from reporails_cli.core.mapper.parse import tokenize

@@ -7,9 +7,7 @@ the pure serialize/deserialize helpers and the client's fallback wiring.
 
 from __future__ import annotations
 
-
 import pytest
-
 
 pytestmark = pytest.mark.usefixtures("server_reachable")
 

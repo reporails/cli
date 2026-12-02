@@ -15,7 +15,6 @@ from reporails_cli.core.platform.contract.rule_pattern import compile_rule_patte
 from reporails_cli.core.platform.dto.lint import CompiledCheck
 from reporails_cli.core.platform.dto.models import Rule
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------

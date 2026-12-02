@@ -5,7 +5,6 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-
 from reporails_cli.core.heal.preservation.conditions import added_conditions
 from reporails_cli.core.mapper.classify_lexicon import CONDITION_OPENERS
 from reporails_cli.core.platform.dto.heal import Pair, SnapshotAtom

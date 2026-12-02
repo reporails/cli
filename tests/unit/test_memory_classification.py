@@ -10,7 +10,6 @@ from pathlib import Path
 import pytest
 
 
-
 @pytest.fixture
 def memory_fixture(tmp_path: Path) -> Path:
     """Project with .claude/agent-memory/<agent>/MEMORY.md + local variant + CLAUDE.md."""

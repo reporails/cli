@@ -5,8 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 
 
-
-
 def _two_agent_project(root: Path) -> list[tuple[str, list[Path]]]:
     claude = root / "CLAUDE.md"
     codex = root / "AGENTS.md"

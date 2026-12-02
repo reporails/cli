@@ -5,8 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 
 
-
-
 def _rules_dir(tmp_path: Path) -> Path:
     for name, text in (
         ("alpha", "agent: alpha\nfile_types: {}\n"),

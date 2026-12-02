@@ -6,7 +6,6 @@ import base64
 
 import pytest
 
-
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_eventbus]
 
 

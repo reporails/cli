@@ -12,8 +12,6 @@ from __future__ import annotations
 from pathlib import Path
 
 
-
-
 def _write_fixture(tmp_path: Path) -> Path:
     (tmp_path / "b.md").write_text(
         "Imported line one.\nImported line two.\nImported line three.",

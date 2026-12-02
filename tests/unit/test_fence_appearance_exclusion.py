@@ -10,7 +10,6 @@ directive win) must still see it. These drive the REAL tokenizer end-to-end.
 
 from __future__ import annotations
 
-
 from reporails_cli.core.mapper.parse import tokenize
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.ruleset import RulesetMap

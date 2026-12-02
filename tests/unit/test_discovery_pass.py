@@ -9,7 +9,6 @@ from pathlib import Path
 import pytest
 
 
-
 @pytest.fixture
 def walker_scans(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Every directory the file walkers read from disk, in order."""

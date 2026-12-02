@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-
 from reporails_cli.core.mapper import encode_pool
 from reporails_cli.core.platform.config.run_context import RunContext
 

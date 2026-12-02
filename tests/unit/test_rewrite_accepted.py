@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-
 from reporails_cli.core.platform.contract.json_value import JsonObject
 
 

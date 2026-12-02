@@ -9,7 +9,6 @@ that flips when the operator under it is mutated (verified against the probe).
 
 from __future__ import annotations
 
-
 import regex
 
 from reporails_cli.core.platform.dto.lint import CompiledCheck

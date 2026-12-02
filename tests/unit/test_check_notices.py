@@ -9,7 +9,6 @@ from pathlib import Path
 import pytest
 
 
-
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 def test_github_credential_refusal_last_line_reads_as_credential_not_sent(capsys, monkeypatch) -> None:

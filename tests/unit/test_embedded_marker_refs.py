@@ -1,6 +1,5 @@
 """Link/citation/code-span charge words must not promote a neutral atom to AMBIGUOUS."""
 
-
 from reporails_cli.core.platform.dto.ruleset import Atom
 
 

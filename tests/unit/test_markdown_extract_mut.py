@@ -10,8 +10,6 @@ so a mutated operator produces the wrong structure and reddens the test.
 from __future__ import annotations
 
 
-
-
 class _Child:
     """Minimal markdown-it inline child stand-in (has .type and .content)."""
 

@@ -7,8 +7,6 @@ Targets the pure location-filter helpers the higher-level tests don't reach.
 
 from __future__ import annotations
 
-
-
 from reporails_cli.core.platform.dto.models import FileTypeDeclaration
 
 

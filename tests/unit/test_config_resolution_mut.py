@@ -13,7 +13,6 @@ from pathlib import Path
 import pytest
 
 
-
 def _patch_reporails_home(monkeypatch: pytest.MonkeyPatch, home: Path) -> None:
     monkeypatch.setattr(
         "reporails_cli.core.platform.config.bootstrap.REPORAILS_HOME",

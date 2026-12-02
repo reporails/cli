@@ -9,7 +9,6 @@ workflow findings/relations, and `workflow.listed` — never once per finding.
 
 from __future__ import annotations
 
-
 import pytest
 
 from reporails_cli.core.platform.config.run_context import RunContext

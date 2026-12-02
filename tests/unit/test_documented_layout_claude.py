@@ -8,8 +8,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-
-
 MANIFEST = ".claude-plugin/plugin.json"
 BODY = "---\nname: demo\ndescription: Demo file\n---\n\nRun the tests before each commit.\n"
 

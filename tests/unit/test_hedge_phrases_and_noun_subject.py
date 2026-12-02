@@ -9,7 +9,6 @@
 
 from __future__ import annotations
 
-
 from reporails_cli.core.platform.dto.ruleset import Atom
 
 

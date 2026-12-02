@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-
 from reporails_cli.core.lint.regex.not_evaluated import rule_id_of
 from reporails_cli.core.platform.dto.lint import CompiledCheck
 

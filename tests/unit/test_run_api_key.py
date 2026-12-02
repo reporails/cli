@@ -5,8 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 
 
-
-
 def _sign_in(home: Path, key: str) -> None:
     credentials = home / ".reporails" / "credentials.yml"
     credentials.parent.mkdir(parents=True, exist_ok=True)

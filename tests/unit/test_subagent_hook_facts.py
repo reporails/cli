@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-
 from reporails_cli.core.platform.utils.utils import load_yaml_file
 
 AGENTS = ("claude", "codex", "copilot", "cursor", "antigravity")

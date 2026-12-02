@@ -7,7 +7,6 @@ from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
-
 from reporails_cli.core.mapper import skills as skills_module
 from reporails_cli.core.mapper.skills import record_skills
 from reporails_cli.core.platform.config.run_context import RunContext

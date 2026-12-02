@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-
-
 from reporails_cli.core.platform.dto.diagnostics import FindingItem
 from reporails_cli.formatters.triage import (
     Regime,

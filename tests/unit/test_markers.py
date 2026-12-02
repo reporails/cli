@@ -9,7 +9,6 @@ import pytest
 from reporails_cli.core.mapper import md_parser
 from reporails_cli.core.mapper.markers import project_markers, strip_markdown_inline
 
-
 # ── red-first regressions ────────────────────
 
 

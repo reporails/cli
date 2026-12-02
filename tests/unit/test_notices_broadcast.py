@@ -6,7 +6,6 @@ import base64
 import json
 from pathlib import Path
 
-
 from reporails_cli.core.platform.dto.diagnostics import Notice
 
 FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "notices_broadcast.json"

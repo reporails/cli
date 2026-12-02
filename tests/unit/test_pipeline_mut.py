@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-
 from reporails_cli.core.platform.config.run_context import RunContext
 
 # --- L121/L123/L125: _validate_and_log severity routing ---

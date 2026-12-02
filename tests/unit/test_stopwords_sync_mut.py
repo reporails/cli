@@ -13,7 +13,6 @@ from pathlib import Path
 import yaml
 
 
-
 def _setup(rule_dir: Path, checks: list[dict], vocab: object) -> None:
     (rule_dir / "checks.yml").write_text(yaml.dump({"checks": checks}), encoding="utf-8")
     (rule_dir / "vocab.yml").write_text(yaml.dump(vocab), encoding="utf-8")
