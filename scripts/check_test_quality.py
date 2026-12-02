@@ -2,10 +2,11 @@
 """Floor against test bodies that cannot fail, over `tests/**/*.py`.
 
 AST rules (a "test body" is a `test_*` function or one decorated with behave
-`given` / `when` / `then` / `step`):
+`given` / `when` / `then` / `step`, in any case):
 
 - `if-guarded-assert`: an `assert` nested inside an `if`/`elif`/`else` (passes when the branch is skipped),
-  or an `assert` over a conditional expression with a constant-true arm.
+  or an `assert` over a conditional expression with a constant-true arm. `if bad: raise AssertionError(...)`
+  is not reported: its condition always runs, so it fails like `assert not bad`.
 - `loop-guarded-assert`: an `assert` under a `while`, or in the `else` of a `for` (may never run).
 - `try-guarded-assert`: an `assert` in a `try`'s `except`/`else`/`finally` (an assert in the plain `try:` body is fine).
 - `match-guarded-assert`: an `assert` inside a `match` `case`.
@@ -16,10 +17,14 @@ AST rules (a "test body" is a `test_*` function or one decorated with behave
   does not. A Call result cannot be proven, so a Call target is always reported: bind it to a name and assert
   that. Non-empty literal tuples/lists/sets, `range(<constants>)`, and iterables built from a loop variable
   (`for g in f.items`, which no earlier assert can name) are exempt.
-- `bare-skip`: a `pytest.skip(...)` call inside a test body (hides a broken prerequisite), through
-  `pytest`, any `import pytest as <alias>`, or `from pytest import skip [as <alias>]`.
+- `bare-skip`: a skip call inside a test body (hides a broken prerequisite): `pytest.skip` /
+  `pytest.importorskip` / `pytest.xfail` through `pytest`, any `import pytest as <alias>`,
+  `from pytest import <name> [as <alias>]` or a name assigned one of those (`skip = pytest.skip`);
+  a unittest `self.skipTest(...)`. A behave `scenario.skip(...)` is not reported: behave has no skip marker,
+  so a step skips loudly with a banner reason.
 - `contaminated-fixture`: a module/class-level UPPER_CASE string constant holding a relative markdown
-  link, in a file whose path does not contain `link` (the link finding satisfies a loose assertion). The
+  link, in a file whose path does not contain `link` other than as part of `symlink` (the link finding
+  satisfies a loose assertion). The
   constant is evaluated statically: literals, other module-level string constants, `+`, `%`, f-strings,
   `.format`, `.join`, `.strip()` family, `textwrap.dedent(...)` and `inspect.cleandoc(...)`; a part that is not
   statically known counts as empty.
@@ -42,12 +47,14 @@ import sys
 import textwrap
 from collections.abc import Sequence
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, TypeGuard
 
 ROOT = Path(__file__).resolve().parent.parent
 BASELINE_NAME = "test_quality_baseline.json"
 
 BEHAVE_DECORATORS = {"given", "when", "then", "step"}
+PYTEST_SKIP_FUNCS = {"skip", "importorskip", "xfail"}
+LINK_PATH = re.compile(r"(?<!sym)link")
 CONSTANT_NAME = re.compile(r"^_?[A-Z][A-Z0-9_]*$")
 RELATIVE_LINK = re.compile(r"\]\((?!https?://|#)[^)\s]+\)")
 
@@ -79,7 +86,9 @@ def _decorator_name(dec: ast.expr) -> str:
 def _is_test_body(node: ast.AST) -> bool:
     if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
         return False
-    return node.name.startswith("test_") or any(_decorator_name(d) in BEHAVE_DECORATORS for d in node.decorator_list)
+    return node.name.startswith("test_") or any(
+        _decorator_name(d).lower() in BEHAVE_DECORATORS for d in node.decorator_list
+    )
 
 
 def _call_name(call: ast.Call) -> str:
@@ -261,34 +270,48 @@ def _unguarded_all(func: FuncNode) -> list[Hit]:
 # --- bare skip ----------------------------------------------------------------------------------------
 
 
+def _is_pytest_skip_ref(node: ast.expr, modules: set[str], skips: set[str]) -> bool:
+    """`pytest.skip` / `.importorskip` / `.xfail` through any module alias, or a name bound to one."""
+    if isinstance(node, ast.Name):
+        return node.id in skips
+    return (
+        isinstance(node, ast.Attribute)
+        and node.attr in PYTEST_SKIP_FUNCS
+        and isinstance(node.value, ast.Name)
+        and node.value.id in modules
+    )
+
+
 def _pytest_names(tree: ast.Module) -> tuple[set[str], set[str]]:
-    """Return (names bound to the pytest module, names bound to pytest's skip function)."""
+    """Return (names bound to the pytest module, names bound to a pytest skip/importorskip/xfail function)."""
     modules, skips = {"pytest"}, set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             modules.update(a.asname or a.name for a in node.names if a.name == "pytest")
         elif isinstance(node, ast.ImportFrom) and node.module == "pytest":
-            skips.update(a.asname or a.name for a in node.names if a.name == "skip")
+            skips.update(a.asname or a.name for a in node.names if a.name in PYTEST_SKIP_FUNCS)
+    aliases = [n for n in ast.walk(tree) if isinstance(n, ast.Assign)]
+    grew = True
+    while grew:  # `skip = pytest.skip`, then `bail = skip`, ...
+        before = len(skips)
+        for node in aliases:
+            if _is_pytest_skip_ref(node.value, modules, skips):
+                skips.update(t.id for t in node.targets if isinstance(t, ast.Name))
+        grew = len(skips) > before
     return modules, skips
 
 
-def _is_skip_call(n: ast.AST, modules: set[str], skips: set[str]) -> bool:
+def _is_skip_call(n: ast.AST, modules: set[str], skips: set[str]) -> TypeGuard[ast.Call]:
+    """A pytest skip/importorskip/xfail call or a unittest `skipTest` call."""
     if not isinstance(n, ast.Call):
         return False
     func = n.func
-    if isinstance(func, ast.Name):
-        return func.id in skips
-    return (
-        isinstance(func, ast.Attribute)
-        and func.attr == "skip"
-        and isinstance(func.value, ast.Name)
-        and func.value.id in modules
-    )
+    return _is_pytest_skip_ref(func, modules, skips) or (isinstance(func, ast.Attribute) and func.attr == "skipTest")
 
 
 def _bare_skip(func: FuncNode, modules: set[str], skips: set[str]) -> list[Hit]:
     return [
-        (n.lineno, "bare-skip", "pytest.skip inside a test body hides a broken prerequisite")
+        (n.lineno, "bare-skip", f"`{ast.unparse(n.func)}(...)` inside a test body hides a broken prerequisite")
         for stmt in func.body
         for n in ast.walk(stmt)
         if _is_skip_call(n, modules, skips)
@@ -370,7 +393,7 @@ def _scan_constants(body: list[ast.stmt], env: dict[str, str], out: list[tuple[i
 
 
 def _contaminated(tree: ast.Module, rel: str) -> list[tuple[int, str]]:
-    if "link" in rel:
+    if LINK_PATH.search(rel) is not None:
         return []
     found: list[tuple[int, str, str]] = []
     _scan_constants(tree.body, {}, found)

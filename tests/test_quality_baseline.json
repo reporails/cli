@@ -52,6 +52,7 @@
   "tests/smoke/test_smoke.py::unguarded-all": 3,
   "tests/unit/architecture/test_fault_translation.py::bare-skip": 1,
   "tests/unit/eventbus/test_eventbus.py::unguarded-all": 1,
+  "tests/unit/eventbus/test_hook_entry.py::bare-skip": 1,
   "tests/unit/eventbus/test_transcript.py::if-guarded-assert": 2,
   "tests/unit/eventbus/test_transcript.py::unguarded-all": 4,
   "tests/unit/test_agent_config_reader.py::unguarded-all": 1,

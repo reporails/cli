@@ -120,6 +120,31 @@ def test_contaminated_fixture_allowed_in_link_file(tmp_path):
     assert _rules(tmp_path, "test_dead_link.py", source) == []
 
 
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+@pytest.mark.parametrize(
+    ("name", "rules"),
+    [
+        ("unit/test_symlink_detection.py", ["contaminated-fixture"]),
+        ("integration/test_symlinks.py", ["contaminated-fixture"]),
+        ("dead_link_trigger.py", []),
+        ("unit/test_link_validation.py", []),
+        ("links/test_symlink_inside_link_folder.py", []),
+    ],
+    ids=["symlink-file", "symlinks-file", "dead-link-trigger", "link-test", "link-folder"],
+)
+def test_link_path_exemption_does_not_cover_symlink(tmp_path, name, rules):
+    source = "_PROMPT = 'See [the notes](notes.md) here'\n"
+    assert _rules(tmp_path, name, source) == rules
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_capitalized_behave_decorator_marks_a_step_body(tmp_path):
+    source = "from behave import Then\n\n\n@Then('ok')\ndef step_ok(ctx):\n    if ctx:\n        assert ctx.x\n"
+    assert _rules(tmp_path, "steps.py", source) == ["if-guarded-assert"]
+
+
 # (shape id, planted violation, expected rule, clean twin)
 BRANCH_SHAPES = [
     (
@@ -289,7 +314,60 @@ SKIP_SHAPES = [
         "import pytest as pt\n\n\ndef test_a(x):\n    pt.skip('later')\n    assert x\n",
         "import pytest as pt\n\n\n@pt.mark.skip(reason='later')\ndef test_a(x):\n    assert x\n",
     ),
+    (
+        "importorskip",
+        "import pytest\n\n\ndef test_a():\n    mod = pytest.importorskip('pty')\n    assert mod\n",
+        "import pytest\n\npty = pytest.importorskip('pty')\n\n\ndef test_a():\n    assert pty\n",
+    ),
+    (
+        "from-import-importorskip",
+        "from pytest import importorskip\n\n\ndef test_a():\n    assert importorskip('pty')\n",
+        "from pytest import importorskip\n\npty = importorskip('pty')\n\n\ndef test_a():\n    assert pty\n",
+    ),
+    (
+        "xfail",
+        "import pytest\n\n\ndef test_a(x):\n    pytest.xfail('later')\n    assert x\n",
+        "import pytest\n\n\n@pytest.mark.xfail(reason='later')\ndef test_a(x):\n    assert x\n",
+    ),
+    (
+        "skip-alias",
+        "import pytest\n\n\ndef test_a(x):\n    skip = pytest.skip\n    skip('later')\n    assert x\n",
+        "import pytest\n\n\ndef test_a(x):\n    skip = print\n    skip('later')\n    assert x\n",
+    ),
+    (
+        "unittest-skiptest",
+        "import unittest\n\n\nclass T(unittest.TestCase):\n    def test_a(self):\n        self.skipTest('later')\n",
+        "import unittest\n\n\n@unittest.skip('later')\nclass T(unittest.TestCase):\n    def test_a(self):\n        self.assertTrue(1)\n",  # noqa: E501
+    ),
 ]
+
+
+# Real checks or sanctioned loud skips that the floor must leave alone.
+NOT_REPORTED = [
+    (
+        "raise-assertion-error-in-if",
+        "def test_a(x):\n    if x:\n        raise AssertionError('x')\n",
+    ),
+    (
+        "raise-bare-assertion-error-in-else",
+        "def test_a(x):\n    if x:\n        pass\n    else:\n        raise AssertionError\n",
+    ),
+    (
+        "behave-context-scenario-skip",
+        "from behave import given\n\n\n@given('x')\ndef step_x(context):\n    context.scenario.skip('LOUD')\n",
+    ),
+    (
+        "behave-scenario-skip",
+        "from behave import Given\n\n\n@Given('x')\ndef step_x(context):\n    scenario = context.scenario\n    scenario.skip('loud')\n",  # noqa: E501
+    ),
+]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+@pytest.mark.parametrize("source", [s for _, s in NOT_REPORTED], ids=[n for n, _ in NOT_REPORTED])
+def test_real_check_or_loud_behave_skip_is_not_reported(tmp_path, source):
+    assert _rules(tmp_path, "test_a.py", source) == []
 
 
 @pytest.mark.unit
