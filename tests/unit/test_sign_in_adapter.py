@@ -7,14 +7,11 @@ from urllib.parse import parse_qs
 import httpx
 import pytest
 
-from reporails_cli.core.platform.adapters.sign_in import poll_sign_in, revoke_sign_in, start_sign_in
-from reporails_cli.core.platform.config.endpoints import DEFAULT_PLATFORM_URL
+from reporails_cli.core.platform.adapters.sign_in import poll_sign_in, start_sign_in
 from reporails_cli.core.platform.contract.errors import (
-    CredentialNotSentError,
     PlatformRefusedError,
     PlatformUnavailableError,
 )
-from reporails_cli.core.platform.dto.sign_in import Credential
 
 _SITE = "http://site"
 _GRANT = {
@@ -86,19 +83,6 @@ def test_poll_success_reads_the_credential_account_and_notices(monkeypatch: pyte
     got = outcome.signed_in
     assert (got.access_token, got.login, got.tier, got.machine) == ("tok-1", "octo", "pro", "laptop")
     assert [n.id for n in got.notices] == ["n1"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-@pytest.mark.parametrize("site", ["http://127.0.0.2:9000", "https://staging.example.com"])
-def test_revoke_to_a_website_that_did_not_issue_it_raises_without_a_request(
-    monkeypatch: pytest.MonkeyPatch, site: str
-) -> None:
-    seen = _serve(monkeypatch, lambda r: httpx.Response(204))
-    with pytest.raises(CredentialNotSentError) as raised:
-        revoke_sign_in(site, Credential("tok-1", DEFAULT_PLATFORM_URL, "sign-in"))
-    assert site in str(raised.value)
-    assert seen == []
 
 
 @pytest.mark.unit

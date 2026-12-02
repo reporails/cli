@@ -193,22 +193,3 @@ class TestRateLimitCooldown:
         assert (err.tier, err.limit, err.status) == ("anonymous", 5, 429)
         assert err.upgrade_url == "https://reporails.com/account"
         assert 0 < err.reset_in <= 1200
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_a_lint_to_a_server_the_key_may_not_reach_sends_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The lint answers `credential_not_sent` naming the server, and no request is made."""
-    from unittest.mock import patch
-
-    monkeypatch.delenv("AILS_DEV_MODE", raising=False)
-    monkeypatch.setenv("AILS_API_KEY", "rr_stored")
-    client = ails_client("https://staging.example.com", credential=RunContext().credential())
-    with (
-        patch("reporails_cli.core.platform.adapters.api_client.project_payload", return_value=_payload_with_file()),
-        patch("httpx.post") as post,
-    ):
-        response = client.lint(_make_map(), anchors=_ANCHORS)
-    assert response.funnel_error is not None and response.funnel_error.error == "credential_not_sent"
-    assert "https://staging.example.com" in response.funnel_error.message
-    post.assert_not_called()

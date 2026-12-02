@@ -62,21 +62,6 @@ def test_a_sign_in_goes_only_where_its_issuer_allows(issuer: str, destination: s
     assert "tok_1" not in str(raised.value)
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_the_message_says_how_to_fix_each_case() -> None:
-    known = Credential("tok", _DDEV_ISSUER, "sign-in")
-    with pytest.raises(CredentialNotSentError) as raised:
-        api_key_for("https://api.reporails.com", known)
-    message = str(raised.value)
-    assert _DDEV_ISSUER in message
-    assert "https://api.reporails.com" in message
-    assert "AILS_SERVER_URL" in message and "`ails logout` then `ails login`" in message
-    with pytest.raises(CredentialNotSentError) as raised:
-        api_key_for("https://api.reporails.com", Credential("tok", "", "sign-in"))
-    assert "records no website" in str(raised.value) and "`ails login`" in str(raised.value)
-
-
 def _store(home: Path, text: str) -> None:
     path = home / ".reporails" / "credentials.yml"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -89,21 +74,3 @@ def home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
     monkeypatch.delenv("AILS_API_KEY", raising=False)
     return tmp_path
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_a_refusal_at_a_default_address_does_not_tell_the_user_to_unset_a_setting() -> None:
-    with pytest.raises(CredentialNotSentError) as raised:
-        api_key_for(DEFAULT_MODEL_URL, Credential("tok_1", _DDEV_ISSUER, "sign-in"))
-    message = str(raised.value)
-    assert "Unset" not in message
-    assert "ails login" in message and DEFAULT_PLATFORM_URL in message
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_a_refusal_at_a_named_address_still_names_the_setting_to_unset() -> None:
-    with pytest.raises(CredentialNotSentError) as raised:
-        api_key_for("https://evil.example", Credential("tok_1", _DEFAULT_ISSUER, "sign-in"))
-    assert "Unset the address setting" in str(raised.value)

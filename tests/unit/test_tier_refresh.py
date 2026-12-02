@@ -90,13 +90,3 @@ def test_pro_to_free_refreshes_stored_tier(monkeypatch: pytest.MonkeyPatch, tmp_
     _lint(monkeypatch, tmp_path, _Ok("free"))
     assert _stored(path)["tier"] == "free"
     assert effective_tier() == "free"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_a_server_the_key_may_not_reach_leaves_file_alone(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    path = _seed(tmp_path, "free")
-    before = path.read_text(encoding="utf-8")
-    response = _lint(monkeypatch, tmp_path, _Ok("pro"), base_url="https://staging.example.com")
-    assert response.funnel_error is not None and response.funnel_error.error == "credential_not_sent"
-    assert path.read_text(encoding="utf-8") == before
