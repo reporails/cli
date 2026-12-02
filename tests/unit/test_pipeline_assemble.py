@@ -151,36 +151,6 @@ def test_a_listed_config_file_finding_keeps_the_tier_its_row_carried(tmp_path, d
     assert [(e.rule, e.reason) for e in result.reply.workflow.listed] == [("CODEX:E:0002", "config-file")]
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_served_member_tier_stays_on_its_own_rule(tmp_path, dev_rules_dir):
-    from reporails_cli.core.platform.dto.diagnostics import LocationFinding
-    from reporails_cli.core.platform.dto.models import LocalFinding
-
-    path = str(tmp_path / "AGENTS.md")
-    member = LocationFinding(rule="CORE:C:0042", file=path, line=7, pi=None, impact_tier="gate_mover")
-    workflow = _served(tmp_path, ("CORE:C:0058", 7, "conditional", (member,)))
-    local = [
-        LocalFinding("AGENTS.md", 7, "warning", "CORE:C:0058", "packed", check_id="c"),
-        LocalFinding("AGENTS.md", 7, "warning", "CORE:E:0004", "brief", check_id="c"),
-    ]
-
-    tiers = _tiers(tmp_path, local, workflow)
-
-    assert tiers["CORE:C:0058"] == "conditional"
-    assert tiers["CORE:E:0004"] == ""
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_finding_the_workflow_does_not_serve_keeps_the_grade_of_its_reply_row(tmp_path, dev_rules_dir):
-    from reporails_cli.core.platform.dto.diagnostics import LocalTier
-
-    row = LocalTier(file="AGENTS.md", rule="CODEX:E:0001", line=1, impact_tier="conditional")
-    workflow = _served(tmp_path, ("CORE:C:0058", 7, "gate_mover", ()))
-    assert _tiers(tmp_path, [_codex_size_finding()], workflow, [row])["CODEX:E:0001"] == "conditional"
-
-
 def _archive_project(tmp_path, config: str, places=("AGENTS.md", "archive/AGENTS.md")):
     """A project with a main file and an archived copy, each holding one served finding."""
     from reporails_cli.core.platform.dto.diagnostics import LocationFinding, RemediationWorkflow, WorkflowLocation

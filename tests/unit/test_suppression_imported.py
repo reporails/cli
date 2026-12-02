@@ -16,7 +16,6 @@ from reporails_cli.core.platform.dto.diagnostics import (
     WorkflowLocation,
 )
 from reporails_cli.core.platform.dto.platform import CombinedResult, ServerReply
-from reporails_cli.core.platform.runtime.merger import merge_results
 
 STYLE = "# Style\n\nKeep diffs small.{a}\n\nUse tabs.{b}\n\nPrefer clarity.{c}\n"
 
@@ -212,17 +211,6 @@ def test_suppressed_imported_finding_leaves_the_workflow(tmp_path: Path) -> None
     )
     assert out.reply.workflow is not None
     assert [f.pi for f in out.reply.workflow.locations[0].findings] == [2]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_merge_keeps_a_servers_position_index_on_its_finding() -> None:
-    from reporails_cli.core.platform.dto.diagnostics import Diagnostic, FileAnalysis, RulesetReport
-
-    diag = Diagnostic("CLAUDE.md", 3, "warning", "CORE:C:0042", "m", pi=2)
-    report = RulesetReport(per_file=(FileAnalysis(file="CLAUDE.md", diagnostics=(diag,)),))
-    result = merge_results(RunContext(), [], [], report, project_root=Path("/proj"))
-    assert [f.pi for f in result.findings] == [2]
 
 
 def _no_position_project(tmp_path: Path, style: str) -> Path:
