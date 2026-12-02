@@ -15,8 +15,7 @@ from reporails_cli.core.platform.dto.diagnostics import (
     LocationFinding,
     RemediationWorkflow,
 )
-from reporails_cli.core.platform.dto.platform import CombinedResult, CombinedStats, ServerReply
-from reporails_cli.formatters.json import format_combined_result
+from reporails_cli.core.platform.dto.platform import CombinedResult, ServerReply
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_diagnostic]
 
@@ -66,34 +65,6 @@ def _packed_workflow() -> RemediationWorkflow:
 
 def _shape(f: LocationFinding) -> Any:
     return (f.rule, f.pi, [_shape(m) for m in f.members]) if f.members else (f.rule, f.pi)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_json_nests_members_with_relative_paths_and_their_operation() -> None:
-    root = Path("/home/u/proj")
-    wire = _packed_wire("/home/u/proj/CLAUDE.md")
-    wire["members"][0]["op"] = "move"
-    wire["members"][0]["expect"] = {"after": ["/home/u/proj/CLAUDE.md", 1, 0]}
-    wf = deserialize_workflow({"workflow": {"locations": [_loc_wire([wire], "/home/u/proj/CLAUDE.md")]}})
-    result = CombinedResult(
-        findings=(),
-        cross_file=(),
-        quality=None,
-        per_file_analysis=(),
-        stats=CombinedStats(),
-        reply=ServerReply(workflow=wf),
-    )
-    (row,) = format_combined_result(RunContext(), result, root)["workflow"]["locations"][0]["findings"]
-    assert row["file"] == "CLAUDE.md"
-    assert [m["rule"] for m in row["members"]] == [E4, E4, C51]
-    assert row["members"][0]["op"] == "move"
-    assert row["members"][0]["expect"] == {"after": ["CLAUDE.md", 1, 0]}
-    assert "message" not in row["members"][0] and "remedy" not in row["members"][0]
-    assert row["members"][0]["members"] == []
-    nested = row["members"][2]["members"]
-    assert [m["rule"] for m in nested] == [C42, E4]
-    assert {m["file"] for m in nested} == {"CLAUDE.md"}
 
 
 # ---- suppression ---------------------------------------------------------------------------------

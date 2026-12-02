@@ -13,8 +13,6 @@ from reporails_cli.core.lint.regex.not_evaluated import (
     PatternTimeoutError,
 )
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.platform import CombinedResult, Omissions
-from reporails_cli.formatters import json as json_formatter
 from reporails_cli.formatters.text.not_evaluated import print_not_evaluated
 from tests.conftest import rules_from_checks
 
@@ -50,18 +48,6 @@ def _run(yml: Path, root: Path) -> list[object]:
         git_ignored=None,
         expand_user=RunContext().expand_user,
     )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_json_envelope_lists_not_evaluated(tmp_path: Path) -> None:
-    empty = json_formatter.format_combined_result(RunContext(), CombinedResult(), tmp_path)
-    assert empty["not_evaluated"] == []
-    result = CombinedResult(omissions=Omissions(not_evaluated=(("CORE:C:0037", "docs/big.md"),)))
-    data = json_formatter.format_combined_result(RunContext(), result, tmp_path)
-    assert data["not_evaluated"] == [
-        {"kind": "check", "rule": "CORE:C:0037", "file": "docs/big.md", "reason": "timeout"}
-    ]
 
 
 @pytest.mark.unit

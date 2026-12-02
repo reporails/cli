@@ -1,0 +1,157 @@
+{
+ "module": "formatters/json.py",
+ "deleted": [
+  "tests/unit/test_excluded_imported_text.py::test_json_excluded_object_carries_the_flag",
+  "tests/unit/test_github_formatter.py::TestCombinedAnnotationsJsonSummary::test_trailing_json_equals_json_formatter_output",
+  "tests/unit/test_github_formatter.py::TestCombinedAnnotationsNotices::test_notices_are_workflow_commands",
+  "tests/unit/test_github_formatter.py::TestCombinedAnnotationsServerError::test_annotation_message_carries_no_terminal_rich_markup",
+  "tests/unit/test_github_formatter.py::TestCombinedAnnotationsServerError::test_no_server_error_no_warning_line",
+  "tests/unit/test_github_formatter.py::TestCombinedAnnotationsServerError::test_transport_failure_emits_warning",
+  "tests/unit/test_github_formatter.py::TestFileLevelAnnotationLine::test_normal_line_finding_still_carries_its_line",
+  "tests/unit/test_github_formatter.py::TestInfoSeverityAnnotation::test_info_renders_as_notice",
+  "tests/unit/test_github_formatter.py::TestTrailingJsonElapsedMs::test_elapsed_ms_rides_the_trailer_when_the_caller_has_one",
+  "tests/unit/test_github_formatter.py::TestTrailingJsonElapsedMs::test_no_elapsed_ms_key_when_the_caller_passes_none",
+  "tests/unit/test_json_canonical_rule_ids.py::test_a_content_check_finding_has_no_label_and_a_client_format_finding_has_one",
+  "tests/unit/test_json_canonical_rule_ids.py::test_canonical_id_passes_through_without_label",
+  "tests/unit/test_json_canonical_rule_ids.py::test_only_a_client_check_finding_carries_a_label",
+  "tests/unit/test_json_canonical_rule_ids.py::test_top_rules_uses_canonical_ids",
+  "tests/unit/test_json_formatter.py::TestContentChecksSkippedFlag::test_flag_false_when_classification_models_available",
+  "tests/unit/test_json_formatter.py::TestContentChecksSkippedFlag::test_flag_true_when_classification_models_unavailable",
+  "tests/unit/test_json_formatter.py::TestContentChecksSkippedWhenMappingFailed::test_flag_false_for_a_project_with_no_instruction_files",
+  "tests/unit/test_json_formatter.py::TestContentChecksSkippedWhenMappingFailed::test_flag_false_when_the_run_mapped_its_files",
+  "tests/unit/test_json_formatter.py::TestContentChecksSkippedWhenMappingFailed::test_flag_true_when_the_run_could_not_map_its_files",
+  "tests/unit/test_json_formatter.py::TestConventionMarker::test_convention_findings_are_kept_and_marked",
+  "tests/unit/test_json_formatter.py::TestCrossFileCoordinatesSection::test_coordinates_serialized",
+  "tests/unit/test_json_formatter.py::TestCrossFileCoordinatesSection::test_no_coordinates_section_when_empty",
+  "tests/unit/test_json_formatter.py::TestExcludedBlock::test_an_empty_run_carries_the_exclusions",
+  "tests/unit/test_json_formatter.py::TestExcludedBlock::test_lists_what_the_user_left_out",
+  "tests/unit/test_json_formatter.py::TestExcludedBlock::test_present_and_empty_when_nothing_was_excluded",
+  "tests/unit/test_json_formatter.py::TestExcludedBlock::test_survives_the_bounded_mcp_payload",
+  "tests/unit/test_json_formatter.py::TestFormatVersion::test_every_not_evaluated_item_has_one_typed_shape",
+  "tests/unit/test_json_formatter.py::TestFormatVersion::test_format_version_is_pinned_at_two",
+  "tests/unit/test_json_formatter.py::TestLeverageAndRegime::test_graded_finding_keeps_leverage_without_touching_severity",
+  "tests/unit/test_json_formatter.py::TestLeverageAndRegime::test_no_regime_key_when_offline",
+  "tests/unit/test_json_formatter.py::TestLeverageAndRegime::test_per_file_regime_added_when_analysis_present",
+  "tests/unit/test_json_formatter.py::TestLeverageAndRegime::test_regime_keyed_against_passed_project_root",
+  "tests/unit/test_json_formatter.py::TestLeverageAndRegime::test_retired_strict_token_drops_the_regime_key",
+  "tests/unit/test_json_formatter.py::TestLeverageAndRegime::test_surface_health_keyed_against_passed_project_root",
+  "tests/unit/test_json_formatter.py::TestLeverageAndRegime::test_surface_health_routes_generic_to_imported",
+  "tests/unit/test_json_formatter.py::TestLeverageAndRegime::test_ungraded_finding_has_no_leverage_key",
+  "tests/unit/test_json_formatter.py::TestOverlapPartner::test_finding_without_a_partner_carries_no_partner_keys",
+  "tests/unit/test_json_formatter.py::TestOverlapPartner::test_overlap_finding_names_its_partner_file",
+  "tests/unit/test_json_formatter.py::TestPerFindingCategory::test_client_check_finding_carries_category_and_label",
+  "tests/unit/test_json_formatter.py::TestProSection::test_no_pro_section_without_hints",
+  "tests/unit/test_json_formatter.py::TestProSection::test_pro_section_present_with_hints",
+  "tests/unit/test_json_formatter.py::TestQualityNullDisplayScore::test_unscored_project_emits_null_not_fabricated_floor",
+  "tests/unit/test_json_formatter.py::TestServerErrorSection::test_401_invalid_api_key_populates_server_error",
+  "tests/unit/test_json_formatter.py::TestServerErrorSection::test_413_payload_too_large_carries_upgrade_url",
+  "tests/unit/test_json_formatter.py::TestServerErrorSection::test_message_carries_no_terminal_rich_markup",
+  "tests/unit/test_json_formatter.py::TestServerErrorSection::test_offline_by_design_serializes_server_error_null",
+  "tests/unit/test_json_formatter.py::TestServerErrorSection::test_server_supplied_emoji_shortcode_stays_literal",
+  "tests/unit/test_json_formatter.py::TestServerErrorSection::test_server_supplied_message_with_unmatched_closing_tag_does_not_crash",
+  "tests/unit/test_json_formatter.py::TestServerErrorSection::test_successful_result_serializes_server_error_null",
+  "tests/unit/test_json_formatter.py::TestServerErrorSection::test_timeout_has_no_http_status",
+  "tests/unit/test_json_formatter.py::TestSurfaceCategoryBreakdown::test_breakdown_includes_client_check_findings",
+  "tests/unit/test_json_formatter.py::TestSurfaceCategoryBreakdown::test_breakdown_sums_to_finding_count_for_well_formed_rules",
+  "tests/unit/test_json_formatter.py::TestTierExposure::test_tier_empty_when_offline",
+  "tests/unit/test_json_formatter.py::TestTierExposure::test_tier_pass_through_for_anonymous",
+  "tests/unit/test_json_formatter.py::TestTierExposure::test_tier_present_at_top_level",
+  "tests/unit/test_json_formatter.py::TestTopRulesSeverityBreakdown::test_top_rules_all_warnings_reads_zero_errors",
+  "tests/unit/test_json_formatter.py::TestTopRulesSeverityBreakdown::test_top_rules_entry_carries_its_own_error_and_warning_counts",
+  "tests/unit/test_json_formatter.py::test_a_listed_excluded_entry_names_its_files_relative_to_the_root",
+  "tests/unit/test_json_formatter.py::test_github_annotates_a_target_nothing_was_checked_for",
+  "tests/unit/test_notices_carry.py::test_json_carries_every_notice_and_an_empty_list_when_none",
+  "tests/unit/test_regex_not_evaluated.py::test_json_envelope_lists_not_evaluated",
+  "tests/unit/test_remediation_render.py::test_render_carries_finding_impact_tier",
+  "tests/unit/test_remediation_render.py::test_render_carries_listed_reason_code",
+  "tests/unit/test_remediation_render.py::test_render_carries_relations_with_relative_paths",
+  "tests/unit/test_remediation_render.py::test_render_empty_workflow_still_renders",
+  "tests/unit/test_remediation_render.py::test_render_normalizes_absolute_location_paths",
+  "tests/unit/test_remediation_render.py::test_render_workflow_omitted_when_absent",
+  "tests/unit/test_remediation_render.py::test_render_workflow_present_in_json",
+  "tests/unit/test_remediation_render.py::test_render_workflow_present_via_listed_alone",
+  "tests/unit/test_workflow_members.py::test_json_nests_members_with_relative_paths_and_their_operation"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_github_formatter.py::TestCombinedAnnotationsNotices::test_a_promo_gets_no_annotation_and_the_rest_are_unchanged",
+   "u_prime": [
+    "formatters/github.py:{\"col\": 34, \"line\": 49, \"operator\": \"swap\", \"replacement\": \"!=\"}",
+    "formatters/github.py:{\"col\": 7, \"line\": 111, \"operator\": \"force-branch\", \"replacement\": \"True\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_github_formatter.py::TestCombinedAnnotationsServerError::test_rejection_emits_named_warning_and_json_field",
+   "u_prime": [
+    "formatters/github.py:{\"col\": 4, \"line\": 34, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "formatters/github.py:{\"col\": 8, \"line\": 114, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_github_formatter.py::TestFileLevelAnnotationLine::test_line_zero_finding_omits_the_line_property",
+   "u_prime": [
+    "formatters/github.py:{\"col\": 4, \"line\": 34, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "formatters/github.py:{\"col\": 7, \"line\": 111, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
+    "formatters/github.py:{\"col\": 7, \"line\": 58, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_json_formatter.py::TestPerFindingCategory::test_category_derived_from_rule_id",
+   "u_prime": [
+    "formatters/json.py:{\"col\": 4, \"line\": 257, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "formatters/json.py:{\"col\": 4, \"line\": 59, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "formatters/json.py:{\"col\": 8, \"line\": 354, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_remediation_render.py::test_render_carries_a_move_s_expected_coordinates_relative",
+   "u_prime": [
+    "formatters/json.py:{\"col\": 8, \"line\": 122, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 12,
+   "line": 343,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 18,
+   "line": 342,
+   "operator": "swap",
+   "replacement": "!="
+  },
+  {
+   "col": 4,
+   "line": 257,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 59,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 7,
+   "line": 199,
+   "operator": "force-branch",
+   "replacement": "True"
+  },
+  {
+   "col": 8,
+   "line": 122,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 8,
+   "line": 354,
+   "operator": "delete-call",
+   "replacement": "pass"
+  }
+ ]
+}
