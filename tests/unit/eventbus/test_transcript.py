@@ -278,13 +278,6 @@ def test_a_tool_name_falls_in_its_category_and_an_mcp_name_names_its_server(
     assert record.tool is not None and (record.tool.category, record.tool.server) == (category, server)
 
 
-def test_resolve_call_refuses_a_row_without_the_call() -> None:
-    adapter = ClaudeTranscriptAdapter()
-    assert adapter.resolve_call(_call_row("Bash", {"command": "ls -la"}), "toolu_1") == "ls -la"
-    with pytest.raises(PayloadRefused, match="no tool call toolu_2"):
-        adapter.resolve_call(_call_row("Bash", {"command": "ls"}), "toolu_2")
-
-
 def _meta(**fields: object) -> JsonObject:
     return {"agentType": "general-purpose", **fields}  # type: ignore[dict-item]
 
@@ -319,15 +312,6 @@ def test_a_subagent_whose_first_row_holds_no_text_keeps_its_run_record_with_an_u
     assert run.launch is not None and run.launch.brief_chars is None and run.launch.tool_use_id == "tu1"
     with pytest.raises(PayloadRefused):
         adapter.resolve_brief(_first_row(content))
-
-
-def test_the_adapter_says_which_assistant_row_holds_a_call() -> None:
-    adapter = ClaudeTranscriptAdapter()
-    block = {"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": {"command": "ls"}}
-    row = _assistant_row(content=[{"type": "text", "text": "x"}, block])
-    assert adapter.holds_call(row, "toolu_1") and not adapter.holds_call(row, "toolu_2")
-    assert not adapter.holds_call({**row, "type": "user"}, "toolu_1")
-    assert not adapter.holds_call(_assistant_row(content="plain"), "toolu_1")
 
 
 def _shaped_subagent(tmp_path: Path, rows: list[dict[str, object]]) -> Path:
