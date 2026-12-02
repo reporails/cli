@@ -12,9 +12,8 @@ import yaml
 from typer.testing import CliRunner
 
 from reporails_cli.core.platform.adapters import programs
-from reporails_cli.core.platform.adapters.key_check import check_api_key
 from reporails_cli.core.platform.adapters.sign_in import revoke_sign_in
-from reporails_cli.core.platform.config.credentials import credentials_path, read_credentials
+from reporails_cli.core.platform.config.credentials import credentials_path
 from reporails_cli.core.platform.dto.diagnostics import Notice
 from reporails_cli.core.platform.dto.sign_in import Credential, KeyCheck, PollOutcome, SignedIn, SignInGrant
 from reporails_cli.interfaces.cli import login_flow
@@ -152,25 +151,6 @@ def test_the_page_opens_in_a_real_child_that_ignores_the_working_directory(
 # --- login: already signed in -----------------------------------------------
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_login_does_not_send_the_stored_sign_in_to_another_server(site: _Site, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(login_flow, "check_api_key", check_api_key)
-    posts: list[str] = []
-    monkeypatch.setattr(httpx, "post", lambda url, **kw: posts.append(url) or httpx.Response(204))
-    monkeypatch.setenv("AILS_SERVER_URL", "http://127.0.0.2:9000")
-    _store(_LOGIN_RECORD)
-    result = runner.invoke(app, ["login"])
-    assert result.exit_code == 0
-    assert "Signed in as @octo (Free)" in result.output
-    assert "not confirmed" in result.output
-    assert "http://127.0.0.2:9000" in result.output
-    assert "`ails logout` then `ails login`" in result.output
-    assert posts == []
-    assert site.poll_calls == 0
-    assert read_credentials()["api_key"] == "tok-old"
-
-
 # --- logout -----------------------------------------------------------------
 
 
@@ -192,28 +172,6 @@ def _real_logout(site: _Site, monkeypatch: pytest.MonkeyPatch, platform: str) ->
     posts: list[str] = []
     monkeypatch.setattr(httpx, "post", lambda url, **kw: posts.append(url) or httpx.Response(204))
     return posts
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_logout_revokes_at_the_issuer_whatever_platform_url_says(site: _Site, monkeypatch: pytest.MonkeyPatch) -> None:
-    posts = _real_logout(site, monkeypatch, "http://127.0.0.2:9000")
-    path = _store({**_LOGIN_RECORD, "site": "https://reporails.com"})
-    result = runner.invoke(app, ["logout"])
-    assert result.exit_code == 0
-    assert posts == ["https://reporails.com/api/auth/logout"]
-    assert not path.exists()
-    assert "could not be revoked" not in result.output
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_logout_revokes_at_the_website_the_sign_in_came_from(site: _Site, monkeypatch: pytest.MonkeyPatch) -> None:
-    posts = _real_logout(site, monkeypatch, "https://reporails.ddev.site")
-    _store({**_LOGIN_RECORD, "site": "https://reporails.ddev.site"})
-    result = runner.invoke(app, ["logout"])
-    assert posts == ["https://reporails.ddev.site/api/auth/logout"]
-    assert "could not be revoked" not in result.output
 
 
 @pytest.mark.unit

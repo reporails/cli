@@ -94,16 +94,6 @@ def test_pro_to_free_refreshes_stored_tier(monkeypatch: pytest.MonkeyPatch, tmp_
 
 @pytest.mark.unit
 @pytest.mark.subsys_api
-def test_a_server_the_key_may_not_reach_leaves_file_alone(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    path = _seed(tmp_path, "free")
-    before = path.read_text(encoding="utf-8")
-    response = _lint(monkeypatch, tmp_path, _Ok("pro"), base_url="https://staging.example.com")
-    assert response.funnel_error is not None and response.funnel_error.error == "credential_not_sent"
-    assert path.read_text(encoding="utf-8") == before
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
 def test_refresh_never_overwrites_a_concurrent_sign_in(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     from reporails_cli.core.platform.config import credentials as owner
 

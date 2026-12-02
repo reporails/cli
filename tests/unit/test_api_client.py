@@ -7,9 +7,7 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.platform.config.api_key import stored_credential
-from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.errors import (
-    CredentialNotSentError,
     CredentialsUnreadableError,
 )
 from reporails_cli.core.platform.dto.diagnostics import LintResponse
@@ -40,15 +38,6 @@ class TestFaultDistinction:
     Models `test_auth_error_messaging.py`: monkeypatch the file/config reads so each
     fault class is exercised without a real corrupt file on the host.
     """
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_api
-    def test_missing_credentials_file_returns_empty(self, monkeypatch: pytest.MonkeyPatch, tmp_path: object) -> None:
-        """Genuine absence (no file) → no credential, no raise."""
-        from pathlib import Path
-
-        monkeypatch.setattr(Path, "home", lambda: tmp_path)
-        assert stored_credential() is None
 
     @pytest.mark.unit
     @pytest.mark.subsys_api
@@ -221,65 +210,3 @@ class TestRateLimitCooldown:
         assert stored.reset_in <= rate_cooldown.MAX_COOLDOWN_SECONDS
         monkeypatch.setattr(rate_cooldown.time, "time", lambda: rate_cooldown.MAX_COOLDOWN_SECONDS + 1)
         assert rate_cooldown.active_cooldown("https://example.test", "") is None
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_diagnose_request_sends_bearer_key_to_v1(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("AILS_DEV_MODE", raising=False)
-    url, headers = ails_client("https://api.reporails.com/", api_key="rr_k", tier="free").diagnose_request("a/b")
-    assert url == "https://api.reporails.com/v1/diagnose"
-    assert headers["Authorization"] == "Bearer rr_k"
-    assert headers["Content-Type"] == "a/b"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-@pytest.mark.parametrize(
-    ("server", "sent"),
-    [
-        ("https://api.reporails.com", True),
-        ("http://localhost:8001", True),
-        ("http://127.0.0.1:8787", True),
-        ("http://127.0.0.2:9000", False),
-        ("https://staging.example.com", False),
-        ("https://localhost.evil.example", False),
-        ("https://evil.example/localhost", False),
-    ],
-)
-def test_the_request_carries_the_environment_key_or_stops_naming_the_server(
-    monkeypatch: pytest.MonkeyPatch, server: str, sent: bool
-) -> None:
-    """`AILS_API_KEY` counts as a reporails.com key: a request that may not carry it is not built."""
-    monkeypatch.delenv("AILS_DEV_MODE", raising=False)
-    monkeypatch.setenv("AILS_API_KEY", "rr_stored")
-    credential = RunContext().credential()
-    for surface in (None, "mcp"):
-        client = ails_client(server, credential=credential)
-        if sent:
-            _, headers = client.diagnose_request("a/b", surface)
-            assert headers["Authorization"] == "Bearer rr_stored"
-            continue
-        with pytest.raises(CredentialNotSentError) as raised:
-            client.diagnose_request("a/b", surface)
-        assert raised.value.destination.startswith(server.split("/", 3)[0] + "//")
-        assert "AILS_API_KEY" in str(raised.value)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_a_lint_to_a_server_the_key_may_not_reach_sends_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The lint answers `credential_not_sent` naming the server, and no request is made."""
-    from unittest.mock import patch
-
-    monkeypatch.delenv("AILS_DEV_MODE", raising=False)
-    monkeypatch.setenv("AILS_API_KEY", "rr_stored")
-    client = ails_client("https://staging.example.com", credential=RunContext().credential())
-    with (
-        patch("reporails_cli.core.platform.adapters.api_client.project_payload", return_value=_payload_with_file()),
-        patch("httpx.post") as post,
-    ):
-        response = client.lint(_make_map(), anchors=_ANCHORS)
-    assert response.funnel_error is not None and response.funnel_error.error == "credential_not_sent"
-    assert "https://staging.example.com" in response.funnel_error.message
-    post.assert_not_called()

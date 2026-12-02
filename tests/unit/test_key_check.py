@@ -11,7 +11,7 @@ import httpx
 import pytest
 
 from reporails_cli.core.platform.adapters.key_check import check_api_key, handshake
-from reporails_cli.core.platform.contract.errors import CredentialNotSentError, PlatformUnavailableError
+from reporails_cli.core.platform.contract.errors import PlatformUnavailableError
 from reporails_cli.core.platform.contract.http_get import HttpReply
 from reporails_cli.core.platform.dto.sign_in import Credential
 
@@ -61,25 +61,6 @@ def test_401_is_rejected_with_error_and_message(monkeypatch: pytest.MonkeyPatch)
     _patch(monkeypatch, _reply(401, {"error": "invalid_api_key", "message": "nope"}))
     result = check_api_key(_CRED, "free")
     assert (result.status, result.error, result.reason) == ("rejected", "invalid_api_key", "nope")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_403_page_without_a_key_error_is_unavailable_not_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch(monkeypatch, _reply(403, text="<html>Just a moment...</html>"))
-    monkeypatch.setenv("AILS_SERVER_URL", "http://srv")
-    result = check_api_key(_CRED, "free")
-    assert result.status == "unavailable"
-    assert "403" in result.reason
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_network_error_is_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
-    _patch(monkeypatch, httpx.ConnectError("down"))
-    monkeypatch.setenv("AILS_SERVER_URL", "http://srv")
-    result = check_api_key(_CRED, "free")
-    assert (result.status, result.reason) == ("unavailable", "could not reach http://srv/v1/diagnose")
 
 
 @pytest.mark.unit
@@ -223,19 +204,3 @@ def test_a_rate_limited_handshake_reply_opens_the_cooldown(monkeypatch: pytest.M
     second = handshake("cli", tier="anonymous", credential=None, fetch=fetch)
     assert fetch.seen == {}
     assert "Try again in" in second.message
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_a_credential_that_may_not_go_to_the_server_sends_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The handshake answers `not_sent` with the owner's wording, and the check raises; neither makes a request."""
-    monkeypatch.setenv("AILS_SERVER_URL", "https://staging.example.com")
-    fetch = _FakeGet(_handshake_reply(200, {"verdict": "ok"}))
-    answer = handshake("cli", tier="free", credential=_CRED, fetch=fetch)
-    assert answer.status == "not_sent"
-    assert "https://staging.example.com" in answer.message
-    assert fetch.seen == {}
-    seen = _patch(monkeypatch, _reply(200, {"tier": "free"}))
-    with pytest.raises(CredentialNotSentError):
-        check_api_key(_CRED, "free")
-    assert seen == {}

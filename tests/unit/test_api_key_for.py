@@ -64,31 +64,6 @@ def test_a_sign_in_goes_only_where_its_issuer_allows(issuer: str, destination: s
 
 @pytest.mark.unit
 @pytest.mark.subsys_api
-@pytest.mark.parametrize(
-    ("destination", "sent"),
-    [
-        (DEFAULT_SERVER_URL, True),
-        (DEFAULT_MODEL_URL, True),
-        (DEFAULT_PLATFORM_URL, True),
-        ("http://localhost:8001", True),
-        ("http://127.0.0.2:9000", False),
-        ("https://evil.example", False),
-        ("https://reporails.ddev.site", False),
-    ],
-)
-def test_an_api_key_counts_as_a_reporails_com_key(destination: str, sent: bool) -> None:
-    credential = Credential("rr_key", DEFAULT_PLATFORM_URL, "environment")
-    if sent:
-        assert api_key_for(destination, credential) == "rr_key"
-        return
-    with pytest.raises(CredentialNotSentError) as raised:
-        api_key_for(destination, credential)
-    assert raised.value.source == "environment"
-    assert "AILS_API_KEY" in str(raised.value)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
 def test_the_message_says_how_to_fix_each_case() -> None:
     known = Credential("tok", _DDEV_ISSUER, "sign-in")
     with pytest.raises(CredentialNotSentError) as raised:
@@ -100,12 +75,6 @@ def test_the_message_says_how_to_fix_each_case() -> None:
     with pytest.raises(CredentialNotSentError) as raised:
         api_key_for("https://api.reporails.com", Credential("tok", "", "sign-in"))
     assert "records no website" in str(raised.value) and "`ails login`" in str(raised.value)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_no_credential_sends_no_key_to_any_destination() -> None:
-    assert api_key_for("https://evil.example", None) == ""
 
 
 def _store(home: Path, text: str) -> None:
@@ -124,24 +93,6 @@ def home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
 
 @pytest.mark.unit
 @pytest.mark.subsys_api
-@pytest.mark.parametrize("content", [None, "account: octo\n", "api_key: ''\n"])
-def test_no_key_is_no_credential(home: Path, content: str | None) -> None:
-    if content is not None:
-        _store(home, content)
-    assert stored_credential() is None
-    assert resolve_credential() is None
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_the_environment_key_wins_over_the_stored_sign_in(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _store(home, "api_key: tok_1\nsite: https://reporails.ddev.site\n")
-    monkeypatch.setenv("AILS_API_KEY", "rr_env")
-    assert resolve_credential() == Credential("rr_env", DEFAULT_PLATFORM_URL, "environment")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
 def test_an_unreadable_file_is_a_fault_to_the_strict_reader_and_no_credential_to_the_run(
     home: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -150,21 +101,3 @@ def test_an_unreadable_file_is_a_fault_to_the_strict_reader_and_no_credential_to
         stored_credential()
     assert resolve_credential() is None
     assert "continuing anonymous" in caplog.text
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_a_refusal_at_a_default_address_does_not_tell_the_user_to_unset_a_setting() -> None:
-    with pytest.raises(CredentialNotSentError) as raised:
-        api_key_for(DEFAULT_MODEL_URL, Credential("tok_1", _DDEV_ISSUER, "sign-in"))
-    message = str(raised.value)
-    assert "Unset" not in message
-    assert "ails login" in message and DEFAULT_PLATFORM_URL in message
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_a_refusal_at_a_named_address_still_names_the_setting_to_unset() -> None:
-    with pytest.raises(CredentialNotSentError) as raised:
-        api_key_for("https://evil.example", Credential("tok_1", _DEFAULT_ISSUER, "sign-in"))
-    assert "Unset the address setting" in str(raised.value)

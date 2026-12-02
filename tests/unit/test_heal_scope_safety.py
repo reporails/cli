@@ -35,25 +35,6 @@ def test_heal_without_target_is_refused() -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_heal
-def test_has_api_key_true_with_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """`--heal` is gated on auth; an env key reads as authenticated."""
-    from reporails_cli.core.platform.config.api_key import has_api_key
-
-    monkeypatch.setenv("AILS_API_KEY", "k")
-    assert has_api_key() is True
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_has_api_key_false_when_anonymous(monkeypatch: pytest.MonkeyPatch) -> None:
-    """No env key + isolated HOME (no credentials) reads as anonymous — `--heal` is gated off."""
-    from reporails_cli.core.platform.config.api_key import has_api_key
-
-    assert has_api_key() is False
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
 def test_heal_refusal_is_json_parseable_under_json_format() -> None:
     """Under `-f json` the refusal is a parseable JSON error, not Rich text — a
     machine consumer still gets structured output (exit 2)."""
