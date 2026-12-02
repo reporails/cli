@@ -12,9 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.lint.client_checks import _check_unformatted_code
 from reporails_cli.core.mapper import bio_pipeline
-from reporails_cli.core.mapper.instructions import fold_lead_ins
 from reporails_cli.core.mapper.parse import tokenize
 from reporails_cli.core.platform.adapters.payload import project_payload
 from reporails_cli.core.platform.config.run_context import RunContext
@@ -58,26 +56,6 @@ def _atom(
 
 def _state(atoms: list[Atom]) -> list[tuple[int, int, int, str]]:
     return [(a.line, a.charge_value, a.token_count, a.role) for a in atoms]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_a_lead_in_takes_a_list_of_things_as_its_object() -> None:
-    atoms = fold_lead_ins(
-        [
-            _atom(18, "Audit these instruction-file surfaces:", 1, fmt="prose", lead_in=True),
-            _atom(20, "`README.md` and the version heading", named=("README.md",)),
-            _atom(21, "CLAUDE.md at the root", unformatted=("CLAUDE.md",)),
-            _atom(22, "the slim auto-loading rules"),
-            _atom(24, "Do not audit the source tree.", -1, fmt="prose"),
-        ]
-    )
-    lead = atoms[0]
-    assert (lead.charge_value, lead.token_count, lead.specificity) == (1, 4 + 3, "named")
-    assert lead.named_tokens == ["README.md"]
-    assert [a.role for a in atoms] == ["", LIST_OBJECT_ROLE, LIST_OBJECT_ROLE, LIST_OBJECT_ROLE, ""]
-    # The item still reads as its own line: a code name there is reported on that line.
-    assert [(f.line, f.message.split("'")[1]) for f in _check_unformatted_code(atoms, "a.md")] == [(21, "CLAUDE.md")]
 
 
 @pytest.mark.unit

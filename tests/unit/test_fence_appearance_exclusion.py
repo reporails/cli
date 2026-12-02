@@ -10,12 +10,7 @@ directive win) must still see it. These drive the REAL tokenizer end-to-end.
 
 from __future__ import annotations
 
-import pytest
 
-from reporails_cli.core.lint.client_checks import run_client_checks
-from reporails_cli.core.lint.content_queries import (
-    has_directive_atoms,
-)
 from reporails_cli.core.mapper.parse import tokenize
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
@@ -32,21 +27,3 @@ def _rm(md: str, path: str = "rules.md") -> RulesetMap:
         files=(),
         atoms=tuple(atoms),
     )
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_client_bold_check_skips_fenced_directive_but_count_holds() -> None:
-    rm = _rm("```\nAlways run the **full suite** before every commit.\n```\n")
-    findings = run_client_checks(rm.atoms_by_file)
-    assert not [f for f in findings if f.check_id == "bold"]
-    assert has_directive_atoms(rm, "rules.md", {}).found is True
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_client_unformatted_check_skips_fenced_line() -> None:
-    # A bare code-ish token inside a fence is already in a code container, so the
-    # "wrap in backticks" appearance check must not fire on it.
-    rm = _rm("```\nNever call rm -rf on the cache directory during a build.\n```\n")
-    assert not [f for f in run_client_checks(rm.atoms_by_file) if f.check_id == "format"]

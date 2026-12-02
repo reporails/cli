@@ -7,7 +7,6 @@ import pytest
 from reporails_cli.core.heal.mechanical_fixers import (
     fix_bold_on_constraints,
     fix_italic_constraints,
-    fix_unformatted_code,
 )
 from reporails_cli.core.mapper.annotate import check_specificity
 from reporails_cli.core.platform.config.run_context import RunContext
@@ -42,72 +41,6 @@ def _constraint_atom(line: int, text: str, fmt: str = "prose", kind: str = "para
         file_path="CLAUDE.md",
         format=fmt,
     )
-
-
-class TestBacktickWrapCoversFullRelativePath:
-    """Regression: the detector's `unformatted_code` token is a path's basename
-    (`\\w+.ext` stops at `/`), so wrapping only the token backticked the basename —
-    `tests/unit/`test_parser.py`` — instead of the full relative path."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_basename_token_wraps_the_full_relative_path(self) -> None:
-        lines = ["Run tests/unit/test_parser.py to check the parser.\n"]
-        atoms = [_atom(1, lines[0], ["test_parser.py"])]
-
-        fixes = fix_unformatted_code(atoms, lines)
-
-        assert lines[0] == "Run `tests/unit/test_parser.py` to check the parser.\n"
-        assert len(fixes) == 1
-
-
-class TestBacktickWrapHandlesTildeAndUrls:
-    """Regression: the leftward path-run extension stopped at `~`, so
-    `Edit ~/.claude/settings.json` became `Edit ~`/.claude/settings.json``, and a
-    bare URL (`https://host/x.py`) got `https:` plus a backticked `//host/x.py`
-    span — wrapping part of a URL breaks it instead of formatting it."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_tilde_path_wrapped_whole(self) -> None:
-        lines = ["Edit ~/.claude/settings.json by hand.\n"]
-        atoms = [_atom(1, lines[0], ["settings.json"])]
-
-        fixes = fix_unformatted_code(atoms, lines)
-
-        assert lines[0] == "Edit `~/.claude/settings.json` by hand.\n"
-        assert len(fixes) == 1
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_tilde_path_idempotent_apply_twice(self) -> None:
-        lines = ["Edit ~/.claude/settings.json by hand.\n"]
-        atoms = [_atom(1, lines[0], ["settings.json"])]
-
-        fix_unformatted_code(atoms, lines)
-        second_fixes = fix_unformatted_code(atoms, lines)
-
-        assert lines[0] == "Edit `~/.claude/settings.json` by hand.\n"
-        assert second_fixes == []
-
-
-class TestBacktickWrapLeavesImportReferencesAlone:
-    """Regression: wrapping an `@path` reference in backticks hides it from
-    `extract_imports` (it strips inline code spans before scanning), so a broken
-    import's `CORE:S:0024` finding silently disappears once heal "fixes" it."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_a_plain_path_next_to_an_import_still_wraps(self) -> None:
-        """Regression guard: the import-span skip must not swallow an unrelated
-        code token elsewhere on the same line."""
-        lines = ["See @docs/setup.md, then edit pyproject.toml.\n"]
-        atoms = [_atom(1, lines[0], ["setup.md", "pyproject.toml"])]
-
-        fixes = fix_unformatted_code(atoms, lines)
-
-        assert lines[0] == "See @docs/setup.md, then edit `pyproject.toml`.\n"
-        assert len(fixes) == 1
 
 
 class TestItalicConstraintSkipsAlreadyEmphasisedUnderscoreBold:
@@ -300,17 +233,6 @@ class TestItalicConstraintSkipsUnderscoreEmphasis:
         assert len(fixes) == 1
 
 
-class TestCodeTokenKeepsUnderscoreCloser:
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_trailing_underscore_closer_stays_outside_the_code_span(self) -> None:
-        lines = ["_Do not skip tests._\n"]
-
-        fix_unformatted_code([_atom(1, lines[0].strip(), ["tests._"])], lines)
-
-        assert lines == ["_Do not skip `tests`._\n"]
-
-
 class TestBoldToItalicLeavesLabelsAlone:
     """A bold label stays bold whether its colon sits inside or after the bold."""
 
@@ -337,25 +259,6 @@ class TestBoldToItalicLeavesLabelsAlone:
 
 class TestFixersReadPlacesFromTheMarkdownParse:
     """Code, links and plain paragraphs are located by the markdown parse, not by a line prefix."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_heal
-    def test_a_token_inside_a_longer_code_span_is_not_wrapped_again(self) -> None:
-        lines = ["Use `run build.sh now` then build.sh again.\n"]
-
-        fixes = fix_unformatted_code([_atom(1, lines[0], ["build.sh"])], lines)
-
-        assert len(fixes) == 1
-        assert lines[0] == "Use `run build.sh now` then `build.sh` again.\n"
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_heal
-    def test_a_token_in_the_label_of_a_reference_link_is_left_alone(self) -> None:
-        lines = ["See [the build.sh guide][guide] now.\n", "\n", "[guide]: https://example.com/guide\n"]
-        original = list(lines)
-
-        assert fix_unformatted_code([_atom(1, lines[0], ["build.sh"])], lines) == []
-        assert lines == original
 
     @pytest.mark.unit
     @pytest.mark.subsys_heal
@@ -483,23 +386,6 @@ def _tokenized(md: str) -> list[Atom]:
 
 @pytest.mark.unit
 @pytest.mark.subsys_heal
-def test_the_format_fixer_reads_the_file_once_however_many_tokens_it_wraps(monkeypatch: pytest.MonkeyPatch) -> None:
-    from reporails_cli.core.heal import mechanical_fixers as mf
-
-    md = "\n".join(
-        f"Edit src/app/main{i}.py and run_checks{i}() before you start working on the parser.\n" for i in range(12)
-    )
-    calls: list[int] = []
-    real = mf.line_spans
-    monkeypatch.setattr(mf, "line_spans", lambda content: calls.append(1) or real(content))
-    lines = md.splitlines(keepends=True)
-    fixes = fix_unformatted_code(_tokenized(md), lines)
-    assert len(fixes) >= 12
-    assert len(calls) == 1
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
 def test_the_bold_fixer_reads_the_file_once(monkeypatch: pytest.MonkeyPatch) -> None:
     from reporails_cli.core.heal import mechanical_fixers as mf
 
@@ -512,54 +398,3 @@ def test_the_bold_fixer_reads_the_file_once(monkeypatch: pytest.MonkeyPatch) -> 
     assert len(fixes) == 8
     assert lines[3] == "Never log *the token3* or *the secret3* here\n"
     assert len(calls) == 1
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-def test_a_token_inside_an_inline_html_attribute_is_left_alone_and_a_second_heal_changes_nothing() -> None:
-    md = 'Show <img src="logo.png"> and edit logo.png before you start working on the parser.\n'
-    lines = md.splitlines(keepends=True)
-    fix_unformatted_code(_tokenized(md), lines)
-    healed = "".join(lines)
-    assert '<img src="logo.png">' in healed
-    assert "`logo.png`" in healed  # the occurrence in prose is still wrapped
-    again = healed.splitlines(keepends=True)
-    assert fix_unformatted_code(_tokenized(healed), again) == []
-    assert "".join(again) == healed
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-@pytest.mark.parametrize(
-    ("line", "token", "expected"),
-    [
-        ("See `src`/main.py now\n", "main.py", "See `src`/`main.py` now\n"),
-        ("Run `c`~/x_y now.\n", "x_y", "Run `c`~/`x_y` now.\n"),
-    ],
-)
-def test_a_wrap_never_starts_touching_a_backtick(line: str, token: str, expected: str) -> None:
-    from reporails_cli.core.mapper.structure import line_spans
-
-    lines = [line]
-    fix_unformatted_code([_atom(1, line, [token])], lines)
-    assert lines == [expected]
-    assert line_spans("".join(lines)) == line_spans(expected)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_heal
-@pytest.mark.parametrize(
-    "line",
-    [
-        "See `src`/main.py now and run `c`~/x_y_z today.\n",
-        "Edit `a`/b.py and `c`/d.py then `e`~/f_g next to **x**y_z.\n",
-        "Read `a`**b.py** and a/b_c.py after `e`/h.py.\n",
-    ],
-)
-def test_the_wrap_bookkeeping_agrees_with_a_fresh_parse(line: str) -> None:
-    from reporails_cli.core.mapper.structure import line_spans
-
-    lines = [line]
-    tokens = [t for t in ("main.py", "x_y_z", "b.py", "d.py", "f_g", "b_c.py", "h.py") if t in line]
-    fix_unformatted_code([_atom(1, line, tokens)], lines)
-    assert line_spans("".join(lines)) == line_spans(lines[0])

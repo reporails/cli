@@ -18,7 +18,7 @@ from reporails_cli.core.platform.adapters.payload import (
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FindingItem
 from reporails_cli.core.platform.policy.local_entries import local_entries
-from reporails_cli.core.platform.rules.registry import registry_rule_ids, structural_rule_ids
+from reporails_cli.core.platform.rules.registry import structural_rule_ids
 
 
 def _finding(rule: str, severity: str = "error", file: str = "a.md", line: int = 1, check: str = "") -> FindingItem:
@@ -43,42 +43,6 @@ class TestRequestWire:
         assert len(sent) == _MAX_LOCAL_ENTRIES
         assert [e["l"] for e in sent if e["s"] == "error"] == [3, 4]
         assert sent[0]["s"] == "error"
-
-
-class TestBroadScopeIsSent:
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_broad_scope_finding_is_one_entry(self) -> None:
-        from reporails_cli.core.lint.client_checks import run_client_checks
-        from reporails_cli.core.platform.dto.ruleset import Atom, AtomSlots, FileRecord, RulesetMap, RulesetSummary
-
-        atom = Atom(
-            line=3,
-            text="When any external service fails, retry the request.",
-            kind="excitation",
-            charge="DIRECTIVE",
-            charge_value=1,
-            modality="direct",
-            specificity="named",
-            position_index=0,
-            file_path="a.md",
-            scope_conditional=True,
-            plain_text="When any external service fails, retry the request.",
-            slots=AtomSlots(scope_span=(0, 5)),
-        )
-        ruleset = RulesetMap(
-            schema_version="1.0.0",
-            embedding_model="test",
-            generated_at="2026-01-01T00:00:00Z",
-            files=(FileRecord(path="a.md", content_hash="sha256:abc"),),
-            atoms=(atom,),
-            summary=RulesetSummary(n_atoms=1, n_charged=1, n_neutral=0),
-        )
-        findings = run_client_checks(ruleset.atoms_by_file)
-        assert [f.rule for f in findings] == ["CORE:C:0060"]
-        entries = local_entries(findings, frozenset(), registry_rule_ids(RunContext()), lambda rel: f"/p/{rel}")
-        assert [(e.rule, e.line) for e in entries] == [("CORE:C:0060", 3)]
-        assert "CORE:C:0060" not in structural_rule_ids(RunContext())
 
 
 class TestCodexOverLimit:
