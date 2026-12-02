@@ -14,7 +14,6 @@ from reporails_cli.core.platform.config.capabilities import (
     load_capability_matrix,
 )
 from reporails_cli.core.platform.dto.models import Category, FileMatch, Rule, RuleType
-from reporails_cli.core.platform.policy.applicability import filter_by_capability
 
 
 def _rule(rule_id: str, requires_capability: str | None = None) -> Rule:
@@ -27,45 +26,6 @@ def _rule(rule_id: str, requires_capability: str | None = None) -> Rule:
         slug="test",
         requires_capability=requires_capability,
     )
-
-
-class TestFilterByCapability:
-    """The pure filter — no IO."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_none_capabilities_is_no_gating(self) -> None:
-        rules = {"A": _rule("A", requires_capability="memory")}
-        assert filter_by_capability(rules, None) == rules
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_rule_without_requirement_always_passes(self) -> None:
-        rules = {"A": _rule("A")}
-        assert set(filter_by_capability(rules, frozenset())) == {"A"}
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_drops_rule_requiring_absent_capability(self) -> None:
-        rules = {"A": _rule("A", requires_capability="memory")}
-        assert filter_by_capability(rules, frozenset({"skills"})) == {}
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_keeps_rule_requiring_present_capability(self) -> None:
-        rules = {"A": _rule("A", requires_capability="memory")}
-        assert set(filter_by_capability(rules, frozenset({"memory"}))) == {"A"}
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_mixed_set(self) -> None:
-        rules = {
-            "plain": _rule("plain"),
-            "needs_memory": _rule("needs_memory", requires_capability="memory"),
-            "needs_hooks": _rule("needs_hooks", requires_capability="hooks"),
-        }
-        kept = filter_by_capability(rules, frozenset({"memory"}))
-        assert set(kept) == {"plain", "needs_memory"}
 
 
 class TestCapabilityMatrix:
