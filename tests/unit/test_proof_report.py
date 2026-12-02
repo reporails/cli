@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -226,12 +227,31 @@ def test_refuses_to_run_in_the_main_working_tree(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _project(tmp_path)
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(proof_report, "MAIN_TREE", tmp_path)
+    _git(tmp_path, "init", "-q")
+    monkeypatch.chdir(tmp_path / "src")
     code = proof_report.main(["run", "--modules", "calc.py", "--test-map", "map.json"])
     assert code != 0
     assert "main working tree" in capsys.readouterr().err
     assert not (tmp_path / "tests/proof").exists()
+
+
+def _git(root: Path, *args: str) -> None:
+    ident = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
+    subprocess.run(["git", "-C", str(root), *ident, *args], check=True, capture_output=True)
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_a_linked_worktree_is_allowed_and_its_main_tree_refused(tmp_path: Path) -> None:
+    main = tmp_path / "main"
+    main.mkdir()
+    _git(main, "init", "-q")
+    _git(main, "commit", "-q", "--allow-empty", "-m", "c")
+    _git(main, "worktree", "add", "-q", "--detach", str(tmp_path / "linked"))
+    assert proof_report.main_tree_error(tmp_path / "linked") is None
+    error = proof_report.main_tree_error(main)
+    assert error is not None
+    assert "main working tree" in error
 
 
 @pytest.mark.unit
@@ -579,6 +599,60 @@ def test_mutant_record_keeps_the_full_covering_count_and_is_capped(
     assert records
     assert {(m["tiers"]["unit"]["covering"], m["tiers"]["unit"]["ran"]) for m in records} == {(8, 2)}
     assert {m["capped"] for m in records} == {True}
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_a_timed_out_mutant_records_the_ids_that_ran(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _project(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(proof_report, "SRC_PREFIX", f"src/{_PKG}")
+
+    def fake_run_tier(tier: str, ids: list[str], settings: Any, timeout: int) -> dict[str, Any]:
+        verdict = "hang" if timeout == 11 else "survived"
+        return {"verdict": verdict, "failed": [], "seconds": 0}
+
+    monkeypatch.setattr(proof_report, "run_tier", fake_run_tier)
+    settings = proof_report.Settings(("unit",), 3, 11, 22, 0, lambda line: None, max_covering=2)
+    cover = {"pytest": {str(n): list(_WIDE_IDS) for n in range(1, 5)}}
+    entry = proof_report.probe_module("calc.py", cover, settings, {})
+    records = [m for m in entry["mutants"] if m["verdict"] != "invalid"]
+    assert records
+    assert {m["verdict"] for m in records} == {"hang"}
+    assert [m["killed_by"]["unit"] for m in records] == [[] for _ in records]
+    ran = [m["tiers"]["unit"]["ran_ids"] for m in records]
+    assert {len(ids) for ids in ran} == {2}
+    assert {i for ids in ran for i in ids} <= set(_WIDE_IDS)
+
+
+# --- `--modules guarantees` ----------------------------------------------------------------------
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_a_guarantee_folder_expands_to_its_modules(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _project(tmp_path)
+    for rel in ("sub/__init__.py", "sub/a.py", "sub/deep/b.py", "sub/notes.txt"):
+        (tmp_path / "src" / _PKG / rel).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / "src" / _PKG / rel).write_text("", encoding="utf-8")
+    guarantees = tmp_path / "g.yml"
+    guarantees.write_text("guarantees:\n  - id: G\n    modules: [sub, calc.py]\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(proof_report, "SRC_PREFIX", f"src/{_PKG}")
+    expanded = (["sub/a.py", "sub/deep/b.py", "calc.py"], None)
+    assert proof_report.resolve_modules("guarantees", guarantees) == expanded
+    assert proof_report.resolve_modules("sub,calc.py", guarantees) == expanded
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_the_shipped_guarantees_file_resolves(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(_SCRIPTS.parent)
+    monkeypatch.setattr(proof_report, "SRC_PREFIX", "src/reporails_cli")
+    modules, error = proof_report.resolve_modules("guarantees", proof_report._DEFAULT_GUARANTEES)
+    assert error is None
+    assert "core/xray/session.py" in modules
+    assert "core/eventbus/dispatcher.py" in modules
 
 
 @pytest.mark.unit

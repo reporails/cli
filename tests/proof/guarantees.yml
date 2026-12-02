@@ -6,15 +6,15 @@ guarantees:
   - id: G01-checked-set
     promise: "ails check checks every instruction file each agent loads, and every file or folder you name"
     modules: [core/discovery/agents.py, core/discovery/agent_discovery.py, core/discovery/walk.py, core/discovery/exclusions.py, core/pipeline/named_targets.py, core/classify/generic_type.py, core/classify/link_walker.py, interfaces/cli/check_pipeline.py]
-    guards: [properties.feature P5, check.feature, check_targets.feature, discovery.feature]
+    guards: [properties.feature Every file of <fixture> had its content checked, properties.feature <shape> named on the command line has its content checked, check.feature, check_targets.feature, discovery.feature]
   - id: G02-content-stage-runs
     promise: "every checked file's content is mapped and content-checked"
     modules: [core/pipeline/check_one.py, core/pipeline/mapping.py, core/mapper/pipeline.py, core/lint/client_checks.py, core/lint/content_checker.py, core/lint/content_queries.py]
-    guards: [properties.feature P5, check.feature named-file scenarios]
+    guards: [properties.feature Every file of <fixture> had its content checked, properties.feature <shape> named on the command line has its content checked, check.feature named-file scenarios]
   - id: G03-server-findings
     promise: "a run with content sends one diagnose request and shows the server's findings"
     modules: [core/platform/adapters/api_client.py, core/platform/adapters/payload.py, core/platform/adapters/server_lint.py, core/pipeline/server_gate.py, core/platform/runtime/merger.py]
-    guards: [properties.feature P6, P7, server_gate.feature]
+    guards: [properties.feature Every file of <fixture> had its content checked (one request and the service's findings shown), properties.feature <shape> named on the command line has its content checked (one request and the service's findings shown), server_gate.feature]
   - id: G04-one-finding-set
     promise: "text, JSON, github and MCP carry the same findings for one run"
     modules: [formatters/json.py, formatters/github.py, formatters/mcp.py, formatters/mcp_view.py, formatters/text/display.py, formatters/text/rules.py, interfaces/cli/output_formats.py]
@@ -54,7 +54,7 @@ guarantees:
   - id: G13-not-evaluated
     promise: "a file that is not checked is listed with its reason"
     modules: [formatters/listed_reasons.py, formatters/text/not_evaluated.py, core/pipeline/named_targets.py]
-    guards: [properties.feature P5, check_targets.feature]
+    guards: [properties.feature <shape> named on the command line has its content checked, check_targets.feature]
   - id: G14-model-availability
     promise: "the model set is present or downloaded before content checks run"
     modules: [core/mapper/model_fetch.py, core/mapper/model_store.py, core/mapper/models.py, core/mapper/model_manifest.py]

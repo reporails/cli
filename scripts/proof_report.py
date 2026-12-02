@@ -10,9 +10,10 @@
     uv run python scripts/proof_report.py lookup --map <map.json> --module <rel path> --line N
 
 A test counts as proven only with a recorded kill of a mutant planted in the code it guards. For each
-module (a path under `src/reporails_cli/`, or `guarantees` for every module `tests/proof/guarantees.yml`
-names) the run samples `--max-mutants` sites evenly within each operator class (`mutation_probe.py`'s
-classes, split across them in turn), then per mutant runs the tests that execute the mutated statement:
+module (a path under `src/reporails_cli/`, a folder there standing for every module under it, or
+`guarantees` for every module `tests/proof/guarantees.yml` names) the run samples `--max-mutants` sites
+evenly within each operator class (`mutation_probe.py`'s classes, split across them in turn), then per
+mutant runs the tests that execute the mutated statement:
 
   unit / integration  the pytest node ids of the map built by `scripts/test_coverage_map.py build`
                       (a `tests/unit/` id is unit, any other is integration); no `-x`, failing ids
@@ -27,7 +28,7 @@ verdict (pass or fail) keyed by the git trees of `src/` and `tests/` plus the un
 separate runs over other modules run only the tests not yet judged; a different code state starts a fresh
 cache, and a whole-run timeout or error is never cached. The module is restored after every mutant and on
 exit or signal. A mutant killed by a timeout is counted as killed but credits no test, since no test
-failed by name.
+failed by name; each tier of a mutant record keeps the ids it ran (`ran_ids`).
 
 `--confirm-kills N` (default 2): a test is credited with a kill only when it also fails on N re-runs of
 the mutant and passes on the unmutated source; a failure that does not confirm is a `flaky` test-mutant
@@ -69,7 +70,6 @@ from types import ModuleType
 from typing import Any
 
 SRC_PREFIX = "src/reporails_cli"
-MAIN_TREE = Path("/home/cleverhoods/Projects/ai/reporails/cli")
 TIERS = ("unit", "integration", "behave")
 _PYTEST_TIERS = ("unit", "integration")
 _DEFAULT_GUARANTEES = Path("tests/proof/guarantees.yml")
@@ -111,26 +111,36 @@ probe = _load_sibling("mutation_probe")
 # --- refusals ---------------------------------------------------------------------------------
 
 
-def _tree_root(cwd: Path) -> Path:
-    proc = subprocess.run(
-        ["git", "-C", str(cwd), "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False
-    )
-    top = proc.stdout.strip()
-    return Path(top).resolve() if proc.returncode == 0 and top else cwd.resolve()
-
-
-def main_tree_error(cwd: Path, main_tree: Path) -> str | None:
-    """A refusal message when `cwd` sits in the main working tree, else None."""
-    if _tree_root(cwd) == main_tree.resolve():
+def main_tree_error(cwd: Path) -> str | None:
+    """A refusal message when `cwd` sits in a repository's main working tree, else None (a linked
+    worktree, or no repository)."""
+    cmd = ["git", "-C", str(cwd), "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir"]
+    proc = subprocess.run([*cmd, "--git-common-dir"], capture_output=True, text=True, check=False)
+    lines = proc.stdout.splitlines()
+    if proc.returncode != 0 or len(lines) != 3:
+        return None
+    top, git_dir, common = lines
+    if Path(git_dir).resolve() == Path(common).resolve():
         return (
-            f"refusing to run in the main working tree ({main_tree}): the probe mutates source in place and "
+            f"refusing to run in the main working tree ({top}): the probe mutates source in place and "
             "`ails` is an editable install of the tree it runs from; run from a dedicated git worktree"
         )
     return None
 
 
+def _expand(name: str) -> list[str]:
+    """`name`, or the `.py` modules under it (recursively, sorted, `__init__.py` left out) when it is a
+    folder under `SRC_PREFIX` (a folder with none stays as named, so it is refused as unknown)."""
+    folder = Path(SRC_PREFIX) / name
+    if not folder.is_dir():
+        return [name]
+    found = sorted(p.relative_to(SRC_PREFIX).as_posix() for p in folder.rglob("*.py") if p.name != "__init__.py")
+    return found or [name]
+
+
 def resolve_modules(spec: str, guarantees: Path) -> tuple[list[str], str | None]:
-    """The module paths (relative to `src/reporails_cli/`) `spec` names, or a refusal message."""
+    """The module paths (relative to `src/reporails_cli/`) `spec` names, a folder standing for every module
+    under it, or a refusal message."""
     if spec == "guarantees":
         if not guarantees.is_file():
             return [], f"guarantees file {guarantees} does not exist"
@@ -140,7 +150,8 @@ def resolve_modules(spec: str, guarantees: Path) -> tuple[list[str], str | None]
         names = [m for g in doc.get("guarantees", []) for m in g.get("modules", [])]
     else:
         names = [m.strip() for m in spec.split(",") if m.strip()]
-    modules = list(dict.fromkeys(n.removeprefix(f"{SRC_PREFIX}/") for n in names))
+    expanded = [m for n in names for m in _expand(n.removeprefix(f"{SRC_PREFIX}/").rstrip("/"))]
+    modules = list(dict.fromkeys(expanded))
     if not modules:
         return [], "no modules named"
     missing = [m for m in modules if not (Path(SRC_PREFIX) / m).is_file()]
@@ -595,6 +606,7 @@ def probe_mutant(
                 "ran": len(ids),
                 "capped": len(ids) < len(every[tier]),
                 "seconds": result["seconds"],
+                "ran_ids": ids,
             }
     finally:
         path.write_text(original)
@@ -892,7 +904,7 @@ def _replay_keys(path: Path | None, modules: list[str]) -> tuple[dict[str, list[
 
 
 def cmd_run(args: argparse.Namespace) -> int:
-    error = main_tree_error(Path.cwd(), MAIN_TREE)
+    error = main_tree_error(Path.cwd())
     if error is not None:
         return _refuse(error)
     tiers = tuple(t.strip() for t in args.tiers.split(",") if t.strip())

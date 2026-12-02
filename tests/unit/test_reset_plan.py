@@ -290,3 +290,85 @@ def test_plan_writes_killed_before_as_raw_key_dicts(tmp_path: Path) -> None:
     recorded = {"line": 5, "col": 2, "operator": "swap", "replacement": "q"}
     plan = _plan_for(tmp_path, {_A: [{**_mutant(_A, 5, [f"{_T}::t"]), "key": recorded}]}, {_A: {"5": [f"{_T}::t"]}})
     assert plan["modules"][_A]["killed_before"] == [recorded]
+
+
+# --- a mutant killed by a whole-run timeout ----------------------------------------------------
+
+
+def _hung(module: str, line: int, ran: list[str], tier: str = "unit") -> dict[str, Any]:
+    """A mutant whose `tier` run timed out: killed, but by no test named, with the ids that ran recorded."""
+    record = _mutant(module, line, [])
+    record["verdict"] = "hang"
+    record["tiers"] = {tier: {"verdict": "hang", "ran": len(ran), "ran_ids": ran}}
+    return record
+
+
+def test_a_hang_killed_mutant_keeps_the_tests_that_ran_on_it(tmp_path: Path) -> None:
+    hung_test, idle = f"{_T}::test_hung", f"{_T}::test_idle"
+    plan = _plan_for(tmp_path, {_A: [_hung(_A, 1, [hung_test]), _mutant(_A, 2, [])]}, {_A: {"1": [hung_test, idle]}})
+    module = plan["modules"][_A]
+    assert _kept(plan, _A) == [hung_test]
+    assert module["delete"] == [idle]
+    assert module["killed_before"] == [reset_plan.key_dict(_hung(_A, 1, [hung_test]))]
+
+
+def test_a_hang_killed_mutant_also_killed_by_name_keeps_only_the_named_cover(tmp_path: Path) -> None:
+    hung_test, namer = f"{_T}::test_hung", f"{_T}::test_namer"
+    named = _write(tmp_path / "named.json", _report({_A: [_mutant(_A, 1, [namer])]}))
+    hung = _write(tmp_path / "hung.json", _report({_A: [_hung(_A, 1, [hung_test])]}))
+    test_map = _write(tmp_path / "map.json", {f"{_SRC}/{_A}": {"1": [hung_test, namer]}})
+    out = tmp_path / "plan.json"
+    argv = ["plan", "--ui", f"{named},{hung}", "--test-map", str(test_map), "--out", str(out)]
+    assert reset_plan.main(argv) == 0
+    plan = json.loads(out.read_text(encoding="utf-8"))
+    assert _kept(plan, _A) == [namer]
+    assert plan["modules"][_A]["delete"] == [hung_test]
+
+
+def test_a_hang_in_a_surviving_tier_keeps_no_unit_test(tmp_path: Path) -> None:
+    unit_test = f"{_T}::test_u"
+    plan = _plan_for(
+        tmp_path,
+        {_A: [_hung(_A, 1, ["tests/integration/test_i.py::test_i"], tier="integration")]},
+        {_A: {"1": [unit_test]}},
+    )
+    assert plan["modules"][_A]["delete"] == [unit_test]
+    assert len(plan["modules"][_A]["killed_before"]) == 1
+
+
+def test_plan_refuses_a_unit_hang_without_the_ids_that_ran(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    record = _hung(_A, 1, [])
+    del record["tiers"]["unit"]["ran_ids"]
+    report = _write(tmp_path / "ui.json", _report({_A: [record]}))
+    test_map = _write(tmp_path / "map.json", {f"{_SRC}/{_A}": {"1": [f"{_T}::test_u"]}})
+    out = tmp_path / "plan.json"
+    assert reset_plan.main(["plan", "--ui", str(report), "--test-map", str(test_map), "--out", str(out)]) == 2
+    assert not out.exists()
+    assert reset_plan.mutant_key(record) in capsys.readouterr().err
+
+
+def test_check_counts_a_hang_as_killed_and_fails_when_the_hung_mutant_survives(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    hung_test = f"{_T}::test_hung"
+    before = _plan_for(tmp_path, {_A: [_hung(_A, 1, [hung_test])]}, {_A: {"1": [hung_test]}})
+    plan = _write(tmp_path / "plan.json", before)
+    still = _write(tmp_path / "still.json", _report({_A: [_hung(_A, 1, [hung_test])]}))
+    assert reset_plan.main(["check", "--plan", str(plan), "--module", _A, "--after", str(still)]) == 0
+    capsys.readouterr()
+    gone = _write(tmp_path / "gone.json", _report({_A: [_mutant(_A, 1, [])]}))
+    assert reset_plan.main(["check", "--plan", str(plan), "--module", _A, "--after", str(gone)]) == 1
+    assert json.loads(capsys.readouterr().out)["newly_surviving"] == [reset_plan.mutant_key(_mutant(_A, 1, []))]
+
+
+# --- capped survivors --------------------------------------------------------------------------
+
+
+def test_plan_reports_the_capped_survivors_per_module_and_in_total(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    capped = {**_mutant(_A, 1, []), "capped": True}
+    killed_capped = {**_mutant(_A, 2, [f"{_T}::t"]), "capped": True}
+    plan = _plan_for(tmp_path, {_A: [capped, killed_capped, _mutant(_A, 3, [])]}, {_A: {"1": [f"{_T}::t"]}})
+    assert plan["modules"][_A]["capped_survivors"] == {"count": 1, "keys": [reset_plan.key_dict(capped)]}
+    assert "1 capped survivors" in capsys.readouterr().out
