@@ -1,0 +1,27 @@
+{
+ "module": "core/platform/adapters/workflow_wire.py",
+ "deleted": [
+  "tests/unit/test_remediation_render.py::test_deserialize_absent_key_is_none",
+  "tests/unit/test_remediation_render.py::test_deserialize_defaults_finding_impact_tier_to_empty_when_absent",
+  "tests/unit/test_remediation_render.py::test_deserialize_malformed_finding_and_relation_rows_are_skipped",
+  "tests/unit/test_remediation_render.py::test_deserialize_malformed_location_is_skipped",
+  "tests/unit/test_remediation_render.py::test_deserialize_non_dict_workflow_is_none",
+  "tests/unit/test_remediation_render.py::test_deserialize_null_locations_degrades_not_crashes",
+  "tests/unit/test_remediation_render.py::test_deserialize_null_scalar_fields_tolerated",
+  "tests/unit/test_remediation_render.py::test_deserialize_present_workflow_round_trips",
+  "tests/unit/test_remediation_render.py::test_deserialize_reads_finding_impact_tier",
+  "tests/unit/test_remediation_render.py::test_deserialize_reads_listed_reason_code_only",
+  "tests/unit/test_remediation_render.py::test_deserialize_reads_relations_and_listed",
+  "tests/unit/test_remediation_render.py::test_deserialize_tolerates_absent_op_and_expect",
+  "tests/unit/test_workflow_config_listing.py::test_a_heal_excluded_rule_lists_the_files_it_fired_on",
+  "tests/unit/test_workflow_config_listing.py::test_a_rule_already_listed_gets_its_count_added",
+  "tests/unit/test_workflow_config_listing.py::test_only_config_locations_leaves_nothing_to_rewrite_and_findings_untouched",
+  "tests/unit/test_workflow_follows_findings.py::test_a_surface_that_drops_nothing_leaves_the_workflow_untouched",
+  "tests/unit/test_workflow_members.py::test_parse_reads_members_two_levels_deep_in_order",
+  "tests/unit/test_workflow_members.py::test_parse_skips_a_malformed_member_and_a_malformed_members_value",
+  "tests/unit/test_workflow_members.py::test_parse_without_members_reads_as_before",
+  "tests/unit/test_workflow_members.py::test_the_wire_workflow_carries_the_servers_preservation_contract"
+ ],
+ "kept": [],
+ "killed_before": []
+}

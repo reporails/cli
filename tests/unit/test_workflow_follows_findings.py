@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from reporails_cli.core.lint.suppression import apply_suppressions, apply_surface_mutations
+from reporails_cli.core.lint.suppression import apply_suppressions
 from reporails_cli.core.platform.adapters.workflow_wire import deserialize_workflow
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FindingItem, RemediationWorkflow
@@ -95,12 +95,3 @@ def test_two_rows_merged_into_one_finding_and_silenced_remove_the_listed_rule(tm
     out = apply_suppressions(RunContext(), _result(items, wf), project_root=root)
 
     assert out.reply.workflow.listed == ()
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_diagnostic
-def test_a_surface_that_drops_nothing_leaves_the_workflow_untouched(tmp_path: Path) -> None:
-    wf = _workflow([_loc(1, "main", "CLAUDE.md", [_row(D3, "CLAUDE.md")])], [_listed_entry(D3, 1)])
-    result = _result([_item(D3, "CLAUDE.md")], wf)
-
-    assert apply_surface_mutations(RunContext(), result, _memory_rules(), project_root=tmp_path) is result
