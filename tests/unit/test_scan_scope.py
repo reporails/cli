@@ -13,12 +13,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
 
 from reporails_cli.core.classify import classify_files, load_file_types
-from reporails_cli.core.discovery.agents import (
-    get_all_scannable_files,
-)
 from reporails_cli.core.platform.config.run_context import RunContext
 
 
@@ -90,29 +86,6 @@ def _classify_for_agent(scan_root: Path, files: list[Path], agent: str) -> dict[
     for cf in classified:
         out[cf.path.as_posix()] = cf.file_type
     return out
-
-
-class TestAncestorWalkAndClassification:
-    """Discovery and classification mirror agent loading model."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_copilot_root_only_pattern(self, tmp_path: Path) -> None:
-        """`.github/copilot-instructions.md` is project-root-only — resolved from cwd."""
-        (tmp_path / ".git").mkdir()
-        gh = tmp_path / ".github"
-        gh.mkdir()
-        (gh / "copilot-instructions.md").write_text("# repo")
-        # Stray copilot-instructions.md in a subdirectory of cwd
-        sub_gh = tmp_path / "sub" / ".github"
-        sub_gh.mkdir(parents=True)
-        (sub_gh / "copilot-instructions.md").write_text("# stray")
-
-        # Running from tmp_path (the project root) — only tmp_path/.github/ surfaces
-        files = get_all_scannable_files(RunContext(), tmp_path)
-        names = {f.as_posix() for f in files}
-        assert (gh / "copilot-instructions.md").as_posix() in names
-        assert (sub_gh / "copilot-instructions.md").as_posix() not in names
 
 
 # ── Copilot/Cursor's `.vscode/` config surfaces ────

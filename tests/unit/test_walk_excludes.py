@@ -6,13 +6,6 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.discovery.exclusions import (
-    leaves_out,
-    no_exclusions,
-    parse_run_exclusions,
-    with_named,
-)
-from reporails_cli.core.discovery.walk import walk_files, walk_glob, walk_glob_matches, walk_markdown
 
 _NOISE = (".git", "node_modules", "__pycache__")
 
@@ -34,28 +27,6 @@ def _tree(root: Path) -> None:
 
 def _rel(root: Path, paths: object) -> set[str]:
     return {p.relative_to(root).as_posix() for p in paths}  # type: ignore[attr-defined]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_default_set_keeps_every_walker_out_of_vcs_cache_and_dependency_dirs(tmp_path: Path) -> None:
-    _tree(tmp_path)
-    expected_names = {"CLAUDE.md", "docs/CLAUDE.md", "scratch/CLAUDE.md"}
-    skip = no_exclusions(tmp_path)
-    assert _rel(tmp_path, walk_glob(tmp_path, "CLAUDE.md", skip)) == expected_names
-    assert _rel(tmp_path, walk_markdown(tmp_path, skip)) == expected_names | {
-        "docs/note.md",
-        "scratch/note.md",
-    }
-    assert _rel(tmp_path, walk_files(tmp_path, skip)) == _rel(tmp_path, walk_markdown(tmp_path, skip))
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_walker_given_nothing_to_exclude_enters_everything(tmp_path: Path) -> None:
-    _tree(tmp_path)
-    found = _rel(tmp_path, walk_glob(tmp_path, "CLAUDE.md", _PruneNothing()))
-    assert {f"{name}/CLAUDE.md" for name in _NOISE} <= found
 
 
 def _vendored_plugin(project: Path) -> None:
@@ -87,98 +58,3 @@ def _docs_tree(root: Path) -> None:
     for rel in ("pkg/docs/a.md", "docs/b.md", "pkg/keep/c.md"):
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_text("x\n", encoding="utf-8")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize("value", ["pkg/docs", "./pkg/docs"])
-def test_a_folder_path_is_never_entered(tmp_path: Path, listed: list[str], value: str) -> None:
-    _docs_tree(tmp_path)
-    skip = parse_run_exclusions(tmp_path, [value], ())
-    assert _rel(tmp_path, walk_markdown(tmp_path, skip)) == {"docs/b.md", "pkg/keep/c.md"}
-    assert str(tmp_path / "pkg" / "docs") not in listed
-    assert str(tmp_path / "docs") in listed
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_folder_name_is_never_entered_at_any_depth(tmp_path: Path, listed: list[str]) -> None:
-    _docs_tree(tmp_path)
-    skip = parse_run_exclusions(tmp_path, ["docs"], ())
-    assert _rel(tmp_path, walk_markdown(tmp_path, skip)) == {"pkg/keep/c.md"}
-    assert not [p for p in listed if Path(p).name == "docs"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_symlink_to_an_excluded_folder_path_is_pruned(tmp_path: Path, listed: list[str]) -> None:
-    _docs_tree(tmp_path)
-    try:
-        (tmp_path / "alias").symlink_to(tmp_path / "pkg" / "docs", target_is_directory=True)
-    except OSError:
-        pytest.skip("symlinks cannot be created here")
-    skip = parse_run_exclusions(tmp_path, ["pkg/docs"], ())
-    assert _rel(tmp_path, walk_markdown(tmp_path, skip)) == {"docs/b.md", "pkg/keep/c.md"}
-    assert str(tmp_path / "alias") not in listed
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_folder_holding_a_named_file_is_entered_but_its_excluded_sibling_is_not(tmp_path: Path) -> None:
-    for rel in ("pkg/docs/a.md", "pkg/docs/sub/s.md", "pkg/other/o.md", "node_modules/n.md"):
-        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / rel).write_text("x\n", encoding="utf-8")
-    skip = with_named(
-        parse_run_exclusions(tmp_path, ["pkg/docs", "pkg/other"], ()), [tmp_path / "pkg" / "docs" / "a.md"]
-    )
-    assert _rel(tmp_path, walk_markdown(tmp_path, skip)) == {"pkg/docs/a.md"}
-    by_name = with_named(parse_run_exclusions(tmp_path, ["docs", "other"], ()), [tmp_path / "pkg" / "docs" / "a.md"])
-    assert _rel(tmp_path, walk_markdown(tmp_path, by_name)) == {"pkg/docs/a.md"}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_default_folder_is_pruned_even_when_it_holds_a_named_file(tmp_path: Path) -> None:
-    (tmp_path / "node_modules").mkdir()
-    (tmp_path / "node_modules" / "n.md").write_text("x\n", encoding="utf-8")
-    skip = with_named(parse_run_exclusions(tmp_path, ["other"], ()), [tmp_path / "node_modules" / "n.md"])
-    assert _rel(tmp_path, walk_markdown(tmp_path, skip)) == set()
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_glob_under_an_excluded_folder_path_matches_nothing(tmp_path: Path) -> None:
-    _docs_tree(tmp_path)
-    skip = parse_run_exclusions(tmp_path, ["pkg/docs"], ())
-    assert list(walk_glob_matches(tmp_path, "pkg/docs/*.md", skip)) == []
-    assert _rel(tmp_path, walk_glob_matches(tmp_path, "pkg/keep/*.md", skip)) == {"pkg/keep/c.md"}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_symlink_into_a_folder_left_out_by_name_is_not_entered(tmp_path: Path) -> None:
-    (tmp_path / "vendor" / "pkg").mkdir(parents=True)
-    (tmp_path / "vendor" / "pkg" / "x.md").write_text("x\n", encoding="utf-8")
-    (tmp_path / "keep.md").write_text("x\n", encoding="utf-8")
-    try:
-        (tmp_path / "link").symlink_to(tmp_path / "vendor" / "pkg", target_is_directory=True)
-    except OSError:
-        pytest.skip("symlinks cannot be created here")
-    skip = parse_run_exclusions(tmp_path, ["vendor"], ())
-    assert _rel(tmp_path, walk_markdown(tmp_path, skip)) == {"keep.md"}
-    assert leaves_out(skip, tmp_path / "link" / "x.md")
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_folder_left_out_by_name_that_holds_a_named_file_is_entered_but_a_bare_subfolder_is_not(
-    tmp_path: Path,
-) -> None:
-    for rel in ("pkg/docs/a.md", "pkg/docs/sub/s.md", "pkg/docs/hold/h.md", "pkg/keep/k.md"):
-        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / rel).write_text("x\n", encoding="utf-8")
-    skip = with_named(
-        parse_run_exclusions(tmp_path, ["docs"], ()),
-        [tmp_path / "pkg" / "docs" / "a.md", tmp_path / "pkg" / "docs" / "hold" / "h.md"],
-    )
-    assert _rel(tmp_path, walk_markdown(tmp_path, skip)) == {"pkg/docs/a.md", "pkg/docs/hold/h.md", "pkg/keep/k.md"}

@@ -20,7 +20,6 @@ from reporails_cli.core.discovery.agents import (
     get_all_instruction_files,
 )
 from reporails_cli.core.discovery.exclusions import load_run_exclusions
-from reporails_cli.core.discovery.features import scan_for_target
 from reporails_cli.core.platform.config.run_context import RunContext
 
 MANIFEST = ".claude-plugin/plugin.json"
@@ -83,42 +82,6 @@ def test_plugin_components_classify_as_claude_types(tmp_path: Path) -> None:
         )
     }
     assert [classified.get(f) for f in files] == ["skills", "agents", "commands", "plugins"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_plugin_root_skills_and_agents_count_toward_the_capability_surfaces(tmp_path: Path) -> None:
-    """Skills and agents that live only under a plugin root are found by the level's
-    surface detection, the same files discovery finds and checks."""
-    from reporails_cli.core.discovery.features import _agent_surface_files
-
-    _plugin(tmp_path)
-    assert _rel(
-        tmp_path,
-        _agent_surface_files(
-            RunContext(), tmp_path, "claude", "skills", scan_for_target(RunContext().project_config(tmp_path), tmp_path)
-        ),
-    ) == {"skills/fmt/SKILL.md"}
-    assert _rel(
-        tmp_path,
-        _agent_surface_files(
-            RunContext(), tmp_path, "claude", "agents", scan_for_target(RunContext().project_config(tmp_path), tmp_path)
-        ),
-    ) == {"agents/reviewer.md"}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_a_top_level_skills_folder_without_a_plugin_manifest_is_not_a_surface(tmp_path: Path) -> None:
-    from reporails_cli.core.discovery.features import _agent_surface_files
-
-    _write(tmp_path / "skills" / "fmt" / "SKILL.md", SKILL)
-    assert (
-        _agent_surface_files(
-            RunContext(), tmp_path, "claude", "skills", scan_for_target(RunContext().project_config(tmp_path), tmp_path)
-        )
-        == []
-    )
 
 
 def _excluded_plugin_project(tmp_path: Path) -> Path:

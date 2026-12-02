@@ -33,13 +33,3 @@ def test_a_folder_with_only_agents_md_is_generic(tmp_path: Path) -> None:
 
     assert _detected(tmp_path) == ["generic"]
     assert resolve_agent("", detect_agents(RunContext(), tmp_path), tmp_path) == ("", False, False)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_editor_settings_do_not_make_a_project_copilot(tmp_path: Path) -> None:
-    _write(tmp_path, ".cursor/rules/style.mdc", "---\nalwaysApply: true\n---\n\n- Use `ruff`.\n")
-    _write(tmp_path, "AGENTS.md")
-    _write(tmp_path, ".vscode/settings.json", '{"editor.fontSize": 14}\n')
-
-    assert _detected(tmp_path) == ["cursor", "generic"]

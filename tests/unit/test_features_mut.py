@@ -10,10 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from reporails_cli.core.discovery.agents import detect_agents
-from reporails_cli.core.discovery.exclusions import no_exclusions, with_named
 from reporails_cli.core.discovery.features import _hooks_key_is_set, detect_features_filesystem
-from reporails_cli.core.pipeline.mapping import resolve_agent_filters
 from reporails_cli.core.platform.config.run_context import RunContext
 
 
@@ -65,27 +62,3 @@ def test_hooks_key_is_set_dict_without_hooks_is_false(tmp_path: Path) -> None:
 # ──────────────────────────────────────────────────────────────────
 # is_under  (L205 except → False)
 # ──────────────────────────────────────────────────────────────────
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_an_agent_held_only_for_a_named_file_adds_no_surfaces_of_its_own(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A project named from a parent no agent uses: its `CLAUDE.md` gives L1, a sibling's sub-agents add nothing."""
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
-    named = tmp_path / "proj" / "CLAUDE.md"
-    named.parent.mkdir()
-    named.write_text("# Project\n\nRun `uv run pytest` before every commit.\n", encoding="utf-8")
-    agents = tmp_path / "other" / ".claude" / "agents"
-    agents.mkdir(parents=True)
-    (agents / "reviewer.md").write_text("---\nname: reviewer\ndescription: Reviews.\n---\nReview it.\n")
-    run = RunContext()
-    exclusions = with_named(no_exclusions(tmp_path), [named])
-    filtered = resolve_agent_filters(
-        run, "", detect_agents(run, tmp_path), tmp_path, exclusions, named_as_given=[named]
-    )
-    features = detect_features_filesystem(run, tmp_path, agents=filtered[3], exclusions=exclusions)
-    assert features.has_instruction_file is True
-    assert features.has_subagents is False

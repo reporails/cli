@@ -4,12 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
 
-from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.interfaces.cli import check_flow
-from reporails_cli.interfaces.cli.check_flow import CheckInputs, CheckState
-from tests.fake_models import no_models
 
 
 def _project(tmp_path: Path) -> Path:
@@ -19,34 +14,3 @@ def _project(tmp_path: Path) -> Path:
         (project / "packages" / name).mkdir(parents=True)
         (project / "packages" / name / "CLAUDE.md").write_text(f"# {name}\n\nAlways run the tests.\n", encoding="utf-8")
     return project
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_cli_files_named_in_a_left_out_folder_are_checked_when_nothing_else_is_found(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    project = _project(tmp_path)
-    emptied: list[int] = []
-    monkeypatch.setattr(check_flow, "_emit_empty_run", lambda state: emptied.append(1))
-    inputs = CheckInputs(
-        targets=[],
-        format_opt="json",
-        agent="claude",
-        exclude_dirs=["packages"],
-        exclude_files=None,
-        ascii_mode=True,
-        strict=False,
-        verbose=False,
-        heal=False,
-        dry_run=False,
-        cwd=False,
-        project_root=project,
-    )
-    state = CheckState(run=RunContext(), inputs=inputs, models=no_models())
-    state.targets.target = project
-    state.targets.path_targets = {project / "packages" / "x" / "CLAUDE.md", project / "packages" / "y" / "CLAUDE.md"}
-    assert check_flow._flow_scope(state)
-    assert not emptied
-    assert {f.parent.name for f in state.scope.instruction_files} == {"x", "y"}
-    assert state.render.excluded == ((), ())

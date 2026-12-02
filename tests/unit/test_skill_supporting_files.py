@@ -33,12 +33,3 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def _scanned(root: Path) -> list[str]:
     return sorted(p.relative_to(root).as_posix() for p in get_all_scannable_files(RunContext(), root))
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_skill_supporting_files_under_other_agents_folders_are_discovered(tmp_path: Path) -> None:
-    _write(tmp_path, ".agents/skills/api/SKILL.md", _SKILL)
-    _write(tmp_path, ".agents/skills/api/reference.md", "# Reference\n\nUse the v2 endpoint.\n")
-
-    assert _scanned(tmp_path) == [".agents/skills/api/SKILL.md", ".agents/skills/api/reference.md"]

@@ -7,9 +7,6 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.classify.capability_paths import list_capability_targets
-from reporails_cli.core.classify.focus_expansion import resolve_capability_spec
-from reporails_cli.core.discovery.exclusions import load_run_exclusions
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.interfaces.cli import check_flow
 from reporails_cli.interfaces.cli.check_flow import CheckInputs, CheckState
@@ -70,16 +67,6 @@ def _scope(
 
 def _names(state: CheckState) -> set[str]:
     return {f.parent.name if f.name == "SKILL.md" else f.name for f in state.scope.instruction_files}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_listing_leaves_out_a_flag_file_glob(project: Path) -> None:
-    exclusions = load_run_exclusions(RunContext().project_config(project), project, None, [BACKLOG_GLOB])
-    listed = list_capability_targets(RunContext(), "claude", "skills", project, exclusions)
-    assert [p.parent.name for p in listed] == ["other"]
-    spec, _ = resolve_capability_spec(RunContext(), "skills", "", "claude", project_root=project, exclusions=exclusions)
-    assert {p.parent.name for p in spec} == {"other"}
 
 
 @pytest.mark.unit

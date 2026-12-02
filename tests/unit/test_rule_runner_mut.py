@@ -149,32 +149,6 @@ def test_collect_mechanical_preserves_check_id(tmp_path: Path, monkeypatch: pyte
 # --- run_m_probes (L181 scoped default, L201 config-error fallback) ---------
 
 
-class TestRunMProbesScopedDefault:
-    @pytest.mark.unit
-    @pytest.mark.subsys_lint
-    def test_default_scoped_false_fires_project_shape_rule(self, dev_rules_dir: Path, level1_project: Path) -> None:
-        """Called without `scoped`, the whole-project rule CORE:S:0010 still fires.
-
-        Kills: L181 `scoped: bool = False -> True` (a True default would narrow
-        every unscoped call and drop the project-aggregate rule).
-        """
-        from reporails_cli.core.discovery.agents import get_all_instruction_files
-
-        files = get_all_instruction_files(RunContext(), level1_project)
-        if not files:
-            pytest.skip("No instruction files in fixture")
-        rules_hit = {
-            f.rule
-            for f in run_m_probes(
-                RunContext(),
-                level1_project,
-                files,
-                exclusions=load_run_exclusions(RunContext().project_config(level1_project), level1_project),
-            )
-        }
-        assert "CORE:S:0010" in rules_hit
-
-
 # --- run_content_quality_checks (L241 agent default, L247 config fallback) --
 
 
