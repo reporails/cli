@@ -1,0 +1,11 @@
+{
+ "module": "core/heal/preservation/coverage.py",
+ "deleted": [
+  "tests/unit/test_preservation_conditions.py::test_a_code_token_never_opens_a_condition_or_narrows[Deploy with `deploy.sh staging`.-old_named3-Deploy with `deploy.sh staging` in staging.-new_named3-False-True-slots3]",
+  "tests/unit/test_preservation_conditions.py::test_a_code_token_never_opens_a_condition_or_narrows[Run the linter, configured in `src/lint.toml`.-old_named2-Run the linter on src, configured in `src/lint.toml`.-new_named2-False-True-slots2]",
+  "tests/unit/test_preservation_conditions.py::test_a_code_token_never_opens_a_condition_or_narrows[Wrap file reads in `try`/`except`.-old_named0-Catch errors on file reads.-new_named0-False-False-slots0]",
+  "tests/unit/test_preservation_conditions.py::test_a_code_token_never_opens_a_condition_or_narrows[Wrap file reads in `try`/`except`.-old_named1-Wrap file reads in try/except.-new_named1-False-False-slots1]"
+ ],
+ "kept": [],
+ "killed_before": []
+}
