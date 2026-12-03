@@ -18,22 +18,8 @@ ok()   { echo -e "${GREEN}✓ $1${RESET}"; }
 
 cd "$(git rev-parse --show-toplevel)"
 
-# 1. Lint + type check
-step "Ruff lint"
-uv run ruff check src/ tests/ || fail "ruff check failed"
-ok "Lint clean"
-
-step "Mypy (host + win32)"
-# Separate cache dirs so each platform stays warm across runs.
-# Cold: ~50s combined. Warm: ~3s combined.
-uv run mypy src/ || fail "mypy failed (host)"
-uv run mypy --platform=win32 --cache-dir=.mypy_cache_win32 src/ || fail "mypy failed (win32) — Windows type-stub gap will break Windows CI"
-ok "Types clean (host + win32)"
-
-# 2. Unit tests
-step "Unit tests"
-uv run pytest tests/unit/ -q || fail "Unit tests failed"
-ok "Unit tests passed"
+# Lint, types and the test suites run once, as legs of scripts/release-gates.sh;
+# this script holds the wheel and release checks only.
 
 # 3. Build wheel (directly, not via sdist)
 step "Build wheel"
@@ -185,6 +171,12 @@ if echo "$BRANCH" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
 else
   echo -e "  ${DIM}skipped (branch '$BRANCH' is not a release branch)${RESET}"
 fi
+
+# 8b. CHANGELOG section — an untagged version needs its `## X.Y.Z` section
+step "CHANGELOG section"
+bash "$(dirname "${BASH_SOURCE[0]}")/check_changelog_section.sh" "$PYPROJECT_VERSION" \
+  || fail "CHANGELOG.md has no section for $PYPROJECT_VERSION"
+ok "CHANGELOG section present for $PYPROJECT_VERSION"
 
 # 9. Config + README sync — pyproject.toml ↔ packages/npm/package.json + READMEs
 step "Config + README sync"
