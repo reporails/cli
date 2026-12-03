@@ -261,6 +261,17 @@ def test_a_floor_file_and_a_scripts_test_are_kept_with_their_reasons(tmp_path: P
     assert plan["modules"][_A]["delete"] == [plain]
 
 
+def test_the_guard_that_a_hook_run_leaves_the_host_repo_alone_is_kept_as_a_floor(tmp_path: Path) -> None:
+    guard = (
+        "tests/integration/test_suite_leaves_host_repo_alone.py"
+        "::test_behave_run_under_hook_git_dir_leaves_host_config_unchanged"
+    )
+    unproven = "tests/integration/test_other.py::test_other"
+    plan = _plan_for(tmp_path, {_A: [_mutant(_A, 1, [], ran=[f"{_T}::test_plain"])]}, {}, collected=[guard, unproven])
+    assert _reasons(plan) == {guard: "floor"}
+    assert plan["modules"][reset_plan.UNOWNED]["delete"] == [unproven]
+
+
 def test_a_scripts_test_is_recognised_by_a_path_load_of_the_scripts_folder() -> None:
     source = (
         "import importlib.util\nfrom pathlib import Path\n\n"

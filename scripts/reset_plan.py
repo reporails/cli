@@ -15,8 +15,8 @@ module probed in one of them is a probed module). Its candidates are every `test
 `tests/integration/` function the map build collected (`<map stem>.tests.json`). Every candidate is deleted
 unless one keep reason holds, recorded as the kept function's `reason`:
 
-  floor         a structural floor (`FLOORS`: layer, import and boundary rules), which a planted behaviour bug
-                can never prove;
+  floor         a structural floor (`FLOORS`: layer, import and boundary rules, and guards of the suite's own
+                behaviour), which a planted behaviour bug can never prove;
   tooling       a test of the maintainer scripts: its file imports a module of the repo's `scripts/`, or loads
                 one by path from the `scripts` folder;
   cover         the greedy keep cover of U', the mutants a unit or integration test killed by name (in a run
@@ -88,8 +88,10 @@ _TIERS = ("unit", "integration")
 _TIER_DIRS = ("tests/unit/", "tests/integration/")
 _RESET_DIR = Path("tests/proof/reset")
 UNOWNED = "(unowned)"
-# structural floors: layer, import and boundary rules that a planted behaviour bug can never prove
+# structural floors: layer, import and boundary rules, and guards of the suite's own behaviour (they reach
+# no source line), that a planted behaviour bug can never prove
 FLOORS = (
+    "tests/integration/test_suite_leaves_host_repo_alone.py",
     "tests/unit/architecture/",
     "tests/unit/test_client_holds_no_grading.py",
     "tests/unit/test_import_boundary.py",
