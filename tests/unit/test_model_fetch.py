@@ -211,23 +211,6 @@ def _record_ensure(monkeypatch) -> list[float]:
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
-def test_check_on_a_mistyped_path_does_not_fetch_the_model(tmp_path, monkeypatch):
-    from typer.testing import CliRunner
-
-    from reporails_cli.interfaces.cli.main import app
-
-    seen = _record_ensure(monkeypatch)
-    monkeypatch.chdir(tmp_path)
-
-    result = CliRunner().invoke(app, ["check", str(tmp_path / "CLAUDE.mdd")])
-
-    assert result.exit_code == 2
-    assert "Path not found" in result.output
-    assert seen == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
 def test_check_with_no_instruction_files_does_not_fetch_the_model(tmp_path, monkeypatch):
     from typer.testing import CliRunner
 

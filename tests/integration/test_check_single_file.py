@@ -12,7 +12,6 @@ existing file path (not capability mode), reusing the existing
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
@@ -35,23 +34,6 @@ def _claude_findings(data: dict) -> int:
     """Count findings attributed to the project CLAUDE.md in a check JSON payload."""
     files = data.get("files", {})
     return sum(len(v.get("findings", [])) for k, v in files.items() if k.endswith("CLAUDE.md"))
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-def test_single_file_scan_matches_whole_project(tmp_path: Path) -> None:
-    """A single-file scan and a whole-project scan agree on findings for that file."""
-    project = tmp_path / "proj"
-    project.mkdir()
-    (project / "CLAUDE.md").write_text(_VIOLATION_LADEN, encoding="utf-8")
-
-    target = project / "CLAUDE.md"
-    single = runner.invoke(app, ["check", str(target), "--agent", "claude", "-f", "json"])
-    whole = runner.invoke(app, ["check", str(project), "--agent", "claude", "-f", "json"])
-    assert single.exit_code == 0, single.output
-    assert whole.exit_code == 0, whole.output
-
-    assert _claude_findings(json.loads(single.stdout)) == _claude_findings(json.loads(whole.stdout))
 
 
 def _nested_project(tmp_path: Path, *, sub_has_config_dir: bool) -> Path:

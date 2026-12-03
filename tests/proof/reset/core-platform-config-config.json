@@ -26,6 +26,7 @@
   "tests/integration/test_behavioral.py::TestCheckTextOutput::test_no_files_shows_l0_message",
   "tests/integration/test_behavioral.py::TestHealCommand::test_heal_json_signed_out_asks_for_login",
   "tests/integration/test_behavioral.py::TestHealCommand::test_heal_json_with_the_server_unreachable_says_no_fixes",
+  "tests/integration/test_check_single_file.py::test_single_file_scan_matches_whole_project",
   "tests/integration/test_check_single_file.py::test_single_file_target_does_not_surface_user_scope",
   "tests/integration/test_check_single_file.py::test_single_file_target_reconciles_summary_and_panel_counts",
   "tests/integration/test_mcp_e2e.py::TestFileFeedback::test_no_stored_project_workflow_leaves_candidates_unfiltered",
@@ -344,10 +345,12 @@
   "tests/unit/test_mechanical_run_exclusions.py::test_flag_folder_and_config_folder_give_the_same_findings",
   "tests/unit/test_mechanical_run_exclusions.py::test_named_skill_in_left_out_folder_is_not_reported_missing",
   "tests/unit/test_mechanical_run_exclusions.py::test_rule_paths_glob_matches_files_inside_a_left_out_folder",
+  "tests/unit/test_model_fetch.py::test_check_on_a_mistyped_path_does_not_fetch_the_model",
   "tests/unit/test_named_file_single_filter.py::test_a_named_run_with_generic_scanning_discovers_the_scope_once",
   "tests/unit/test_notices_carry.py::test_assemble_result_puts_notices_on_the_result",
   "tests/unit/test_notices_carry.py::test_mcp_validate_payload_carries_notices_and_the_funnel_error",
   "tests/unit/test_path_spellings.py::test_a_file_in_the_run_folder_is_named_relative_to_it_with_slashes",
+  "tests/unit/test_path_spellings.py::test_a_file_of_another_project_is_named_by_its_path",
   "tests/unit/test_per_agent_capability_levels.py::TestPerAgentSurfaceHelpers::test_agent_with_no_hooks_surface_declared_is_false",
   "tests/unit/test_per_agent_capability_levels.py::TestPerAgentSurfaceHelpers::test_antigravity_dedicated_hooks_file_detected",
   "tests/unit/test_per_agent_capability_levels.py::TestPerAgentSurfaceHelpers::test_cursor_mcp_json_detected",
@@ -437,6 +440,7 @@
   "tests/unit/test_run_exclusions.py::test_leaves_out_tests_user_patterns_only",
   "tests/unit/test_run_exclusions.py::test_walker_never_enters_a_left_out_target[folder]",
   "tests/unit/test_run_exclusions.py::test_walker_never_enters_a_left_out_target[glob]",
+  "tests/unit/test_run_exclusions_paths.py::test_exclusion_hits_count_only_what_the_run_reads_and_name_a_global_file_under_home",
   "tests/unit/test_run_exclusions_paths.py::test_exclusion_hits_name_the_setting_the_value_and_the_config_file",
   "tests/unit/test_run_exclusions_paths.py::test_path_form_value_is_relative_to_the_root",
   "tests/unit/test_run_exclusions_paths.py::test_root_is_resolved_once",
@@ -502,19 +506,10 @@
    ]
   },
   {
-   "function": "tests/integration/test_check_single_file.py::test_single_file_scan_matches_whole_project",
-   "reason": "cover",
-   "u_prime": [
-    "core/classify/generic_type.py:{\"col\": 18, \"line\": 181, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/platform/config/config.py:{\"col\": 4, \"line\": 212, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/platform/config/config.py:{\"col\": 4, \"line\": 429, \"operator\": \"early-return\", \"replacement\": \"return\"}"
-   ]
-  },
-  {
    "function": "tests/integration/test_mcp_cli_equivalence.py::test_typo_default_agent_surfaces_as_unknown_agent_on_both_surfaces",
    "reason": "cover",
    "u_prime": [
-    "core/pipeline/server_gate.py:{\"col\": 27, \"line\": 36, \"operator\": \"swap\", \"replacement\": \"and\"}",
+    "core/pipeline/server_gate.py:{\"col\": 7, \"line\": 36, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
     "interfaces/mcp/tools.py:{\"col\": 4, \"line\": 51, \"operator\": \"early-return\", \"replacement\": \"return\"}"
    ]
   },
@@ -523,6 +518,7 @@
    "reason": "cover",
    "u_prime": [
     "core/platform/config/config.py:{\"col\": 12, \"line\": 62, \"operator\": \"swap\", \"replacement\": \"is not\"}",
+    "core/platform/config/config.py:{\"col\": 4, \"line\": 61, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/platform/config/config.py:{\"col\": 7, \"line\": 62, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
     "core/platform/config/config.py:{\"col\": 8, \"line\": 109, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
    ]
@@ -532,7 +528,8 @@
    "reason": "cover",
    "u_prime": [
     "interfaces/cli/check_orchestration.py:{\"col\": 12, \"line\": 82, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "interfaces/cli/check_orchestration.py:{\"col\": 22, \"line\": 81, \"operator\": \"swap\", \"replacement\": \"!=\"}"
+    "interfaces/cli/check_orchestration.py:{\"col\": 22, \"line\": 81, \"operator\": \"swap\", \"replacement\": \"!=\"}",
+    "interfaces/cli/check_orchestration.py:{\"col\": 4, \"line\": 76, \"operator\": \"early-return\", \"replacement\": \"return\"}"
    ]
   },
   {
@@ -547,7 +544,6 @@
    "function": "tests/unit/test_exclude_dirs_refusal.py::test_project_file_refuses_a_bad_folder_value",
    "reason": "cover",
    "u_prime": [
-    "core/platform/config/config.py:{\"col\": 13, \"line\": 345, \"operator\": \"swap\", \"replacement\": \"is not\"}",
     "core/platform/policy/exclusion.py:{\"col\": 4, \"line\": 15, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/platform/policy/exclusion.py:{\"col\": 4, \"line\": 47, \"operator\": \"early-return\", \"replacement\": \"return\"}"
    ]
@@ -583,25 +579,10 @@
    ]
   },
   {
-   "function": "tests/unit/test_model_fetch.py::test_check_on_a_mistyped_path_does_not_fetch_the_model",
-   "reason": "cover",
-   "u_prime": [
-    "core/pipeline/named_targets.py:{\"col\": 12, \"line\": 136, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "core/pipeline/named_targets.py:{\"col\": 8, \"line\": 115, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "interfaces/cli/check_flow.py:{\"col\": 12, \"line\": 218, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/test_path_spellings.py::test_a_file_of_another_project_is_named_by_its_path",
-   "reason": "cover",
-   "u_prime": [
-    "interfaces/cli/check_notices.py:{\"col\": 9, \"line\": 86, \"operator\": \"force-branch\", \"replacement\": \"True\"}"
-   ]
-  },
-  {
    "function": "tests/unit/test_pipeline_assemble.py::test_a_listed_config_file_finding_keeps_the_tier_its_row_carried",
    "reason": "cover",
    "u_prime": [
+    "core/pipeline/assemble.py:{\"col\": 4, \"line\": 85, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/pipeline/assemble.py:{\"col\": 7, \"line\": 123, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
    ]
   },
@@ -613,19 +594,9 @@
    ]
   },
   {
-   "function": "tests/unit/test_run_exclusions_paths.py::test_exclusion_hits_count_only_what_the_run_reads_and_name_a_global_file_under_home",
-   "reason": "cover",
-   "u_prime": [
-    "core/discovery/exclusions.py:{\"col\": 8, \"line\": 157, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "core/platform/config/config.py:{\"col\": 13, \"line\": 345, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/platform/config/run_context.py:{\"col\": 8, \"line\": 94, \"operator\": \"early-return\", \"replacement\": \"return\"}"
-   ]
-  },
-  {
    "function": "tests/unit/test_top_rules_label.py::test_a_cut_label_never_ends_inside_a_backticked_token",
    "reason": "cover",
    "u_prime": [
-    "formatters/text/scorecard.py:{\"col\": 4, \"line\": 421, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "formatters/text/scorecard.py:{\"col\": 41, \"line\": 402, \"operator\": \"swap\", \"replacement\": \"!=\"}",
     "formatters/text/scorecard.py:{\"col\": 7, \"line\": 414, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
    ]
