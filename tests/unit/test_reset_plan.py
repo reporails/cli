@@ -946,12 +946,13 @@ def test_check_accepts_a_behave_top_up_report_as_after_input(
 # --- per-module kill rates before and after the cut ----------------------------------------------
 
 
-def _rated(modules: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
-    """A report whose every module carries the `kill_rate` the proof report computes from its mutants."""
+def _rated(modules: dict[str, list[dict[str, Any]]], sampled: int | None = None) -> dict[str, Any]:
+    """A report whose every module carries the `kill_rate` the proof report computes from its mutants, and
+    `sampled` (its mutant count unless given)."""
     report = _report(modules)
     for entry in report["modules"].values():
         entry["kill_rate"] = proof_report.kill_rates(entry["mutants"], proof_report.TIERS)
-        entry["sampled"] = len(entry["mutants"])
+        entry["sampled"] = len(entry["mutants"]) if sampled is None else sampled
     return report
 
 
@@ -999,6 +1000,22 @@ def test_rates_count_a_tier_kill_after_only_over_the_mutants_that_tier_planted_b
     assert reset_plan.main(args) == 0
     row = _rates_row(out.read_text(encoding="utf-8"), _A)
     assert row == [_A, "2", "1/1", "1/1", "1/1", "0/1", "-", "2/2", "2/2"]
+
+
+def test_rates_any_after_drops_a_kill_lost_on_every_tier_and_keeps_a_behave_kill_before(tmp_path: Path) -> None:
+    unit = f"{_T}::test_u"
+    behave = {**_mutant(_A, 2, []), "verdict": "caught", "killed_by": {"behave": ["tests/behave/x.feature:3"]}}
+    behave["tiers"] = {"behave": {"verdict": "caught", "capped": False, "ran": 1}}
+    before = _write(tmp_path / "before.json", _rated({_A: [_mutant(_A, 1, [unit]), behave]}, sampled=5))
+    after = _write(tmp_path / "after.json", _report({_A: [_mutant(_A, 1, [], ran=[unit]), _mutant(_A, 2, [])]}))
+    plan = _write(tmp_path / "plan.json", {"modules": {}, "check_modules": [_A]})
+    out = tmp_path / "rates.md"
+    args = ["rates", "--plan", str(plan), "--before", str(before), "--after", str(after), "--out", str(out)]
+    assert reset_plan.main(args) == 0
+    row = _rates_row(out.read_text(encoding="utf-8"), _A)
+    # sampled comes from the report (5, not its 2 mutants); any after is 1/2: the unit kill is lost on every
+    # tier after while any before stays 2/2, and the behave kill before still counts
+    assert row == [_A, "5", "1/1", "0/1", "-", "-", "1/1", "2/2", "1/2"]
 
 
 def test_rates_refuse_after_reports_without_a_check_module(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
