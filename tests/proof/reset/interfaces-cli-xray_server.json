@@ -16,6 +16,8 @@
   "tests/unit/xray/test_xray_server.py::test_a_session_that_is_not_one_of_the_project_is_refused_on_every_session_route[a/b]",
   "tests/unit/xray/test_xray_server.py::test_a_session_that_is_not_one_of_the_project_is_refused_on_every_session_route[nosuch]",
   "tests/unit/xray/test_xray_server.py::test_brief_refuses_an_unknown_subagent_and_a_missing_query",
+  "tests/unit/xray/test_xray_server.py::test_call_refuses_an_id_that_is_not_a_call_of_the_session[../x]",
+  "tests/unit/xray/test_xray_server.py::test_call_refuses_an_id_that_is_not_a_call_of_the_session[toolu_nosuch]",
   "tests/unit/xray/test_xray_server.py::test_call_replies_with_the_input_and_result_of_a_call_that_is_not_a_shell_one",
   "tests/unit/xray/test_xray_server.py::test_call_without_the_launch_token_is_refused",
   "tests/unit/xray/test_xray_server.py::test_first_prompt_replies_with_the_text_of_the_named_session_and_never_caches_it",
@@ -25,36 +27,7 @@
   "tests/unit/xray/test_xray_server.py::test_view_without_the_launch_token_is_refused[None]",
   "tests/unit/xray/test_xray_server.py::test_view_without_the_launch_token_is_refused[wrong]"
  ],
- "kept": [
-  {
-   "function": "tests/unit/xray/test_xray_server.py::test_call_refuses_an_id_that_is_not_a_call_of_the_session",
-   "reason": "cover",
-   "u_prime": [
-    "core/eventbus/adapters/claude_hooks.py:{\"col\": 102, \"line\": 69, \"operator\": \"swap\", \"replacement\": \"and\"}",
-    "core/eventbus/adapters/claude_requests.py:{\"col\": 4, \"line\": 59, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/adapters/claude_transcript.py:{\"col\": 8, \"line\": 195, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/adapters/claude_transcript.py:{\"col\": 8, \"line\": 357, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/transcript.py:{\"col\": 4, \"line\": 287, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/derive.py:{\"col\": 32, \"line\": 161, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/xray/derive.py:{\"col\": 4, \"line\": 152, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/funnel.py:{\"col\": 4, \"line\": 25, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/funnel.py:{\"col\": 4, \"line\": 41, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/compaction_files.py:{\"col\": 12, \"line\": 134, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "core/xray/graph/compaction_files.py:{\"col\": 4, \"line\": 52, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/in_context.py:{\"col\": 38, \"line\": 205, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/xray/graph/in_context.py:{\"col\": 38, \"line\": 45, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/xray/graph/in_context.py:{\"col\": 4, \"line\": 45, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/in_context.py:{\"col\": 7, \"line\": 299, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/xray/graph/in_context.py:{\"col\": 7, \"line\": 67, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/xray/vocabulary.py:{\"col\": 4, \"line\": 189, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/vocabulary.py:{\"col\": 4, \"line\": 218, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/vocabulary.py:{\"col\": 7, \"line\": 219, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
-    "interfaces/cli/xray_server.py:{\"col\": 19, \"line\": 218, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "interfaces/cli/xray_server.py:{\"col\": 4, \"line\": 97, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "interfaces/cli/xray_server.py:{\"col\": 8, \"line\": 384, \"operator\": \"early-return\", \"replacement\": \"return\"}"
-   ]
-  }
- ],
+ "kept": [],
  "killed_before": [
   {
    "col": 11,

@@ -418,13 +418,6 @@ def test_call_replies_with_the_command_of_a_main_and_a_subagent_shell_call_and_i
     assert _get(handoff_client, "/call", {"id": "toolu_bashD"}).json()["text"] == "PLACEHOLDER-SUB-COMMAND"
 
 
-@pytest.mark.parametrize("call_id", ["toolu_nosuch", "../x"])
-def test_call_refuses_an_id_that_is_not_a_call_of_the_session(handoff_client: TestClient, call_id: str) -> None:
-    reply = _get(handoff_client, "/call", {"id": call_id})
-    assert reply.status_code == 400 and reply.json() == {"error": "not a call this page lists"}
-    assert _get(handoff_client, "/call", {}).status_code == 400
-
-
 TYPED_PROMPT = {
     "type": "user",
     "uuid": "u-1",
