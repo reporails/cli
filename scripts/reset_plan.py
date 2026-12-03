@@ -7,7 +7,8 @@
     uv run python scripts/reset_plan.py check --plan plan.json --after <report>[,...] [--module <rel path>]
     uv run python scripts/reset_plan.py prune [--root <repo>]
     uv run python scripts/reset_plan.py rates --plan plan.json --before <report> --after <report>[,...] --out rates.md
-    uv run python scripts/reset_plan.py attribution --plan plan.json [--extra <report>[,...]] --out attribution.json
+    uv run python scripts/reset_plan.py attribution --plan plan.json [--extra <report>[,...]] \\
+        [--topup <behave report>[,...] --tree REV [--report-tree PATH=REV ...]] --out attribution.json
 
 `plan` merges the `proof_report.py` reports (union of modules and of kill lists; any number of reports, each
 module probed in one of them is a probed module). Its candidates are every `tests/unit/` and
@@ -55,7 +56,14 @@ rates before the cut (the report the plan was cut from) and after it (the merged
 after count is what the after reports measured for the planted mutants, a mutant they do not hold counts as
 surviving, and the behave rate carries over. It exits 2 naming a module the after reports lack.
 `attribution` writes, per kept function, its group, keep reason, U' keys and the kills the `--extra` reports
-record for its ids.
+record for its ids. With `--topup` (behave reports over the U' mutants) and `--tree` (the git revision they
+ran on; `--report-tree PATH=REV` sets one report's own revision; an unresolvable one is refused), each
+function also gets `behave`: per U' key, in order, the behave verdict, `ran` and `covering` the top-up
+reports record and the tree they ran on, or `pending` with nulls when no top-up report holds the key. A
+`caught` or timed-out run on any report wins, else the run with the larger `ran`; the `--tree` reports'
+run wins over any other tree's. The printed line then tallies the cover functions: with a recorded miss (a
+key `survived` or `uncovered`, on any tree), else pending, else every key caught on `--tree`, else every
+key caught with one on another tree.
 
 This script runs no mutation and no test.
 """
@@ -114,14 +122,14 @@ def mutant_key(record: dict[str, Any]) -> str:
 
 
 def merge_reports(paths: list[Path]) -> dict[str, dict[str, Any]]:
-    """`{module: {"kill_rate", "mutants", "hung", "capped", "raw"}}` over the reports.
+    """`{module: {"kill_rate", "mutants", "hung", "capped", "raw", "runs"}}` over the reports.
 
     `mutants` is `{key: {tier: set of killing test ids}}`, a tier's ids read only from a run whose verdict is
     in `MEASURED_VERDICTS` (a run that broke or timed out names no killer); `hung` is `{key: {tier: set of
     the ids that ran, or None when the report does not say}}` for the tiers whose run timed out (a kill no
-    test is named for); `capped` holds the keys some report ran under a covering cap. A module that is not
-    `probed` (or has no mutant list) is left out. The lists of one mutant that several reports name are
-    unioned.
+    test is named for); `capped` holds the keys some report ran under a covering cap; `runs` is `{key:
+    {tier: {"verdict", "ran", "covering"}}}`, one run per tier (`_merge_run`). A module that is not `probed`
+    (or has no mutant list) is left out. The lists of one mutant that several reports name are unioned.
     """
     merged: dict[str, dict[str, Any]] = {}
     for path in paths:
@@ -131,7 +139,14 @@ def merge_reports(paths: list[Path]) -> dict[str, dict[str, Any]]:
                 continue
             slot = merged.setdefault(
                 module,
-                {"kill_rate": entry.get("kill_rate", {}), "mutants": {}, "hung": {}, "capped": set(), "raw": {}},
+                {
+                    "kill_rate": entry.get("kill_rate", {}),
+                    "mutants": {},
+                    "hung": {},
+                    "capped": set(),
+                    "raw": {},
+                    "runs": {},
+                },
             )
             for record in entry["mutants"]:
                 key = canon_key(module, key_dict(record))
@@ -142,9 +157,26 @@ def merge_reports(paths: list[Path]) -> dict[str, dict[str, Any]]:
                 for tier, result in record.get("tiers", {}).items():
                     if result.get("verdict") == "hang":
                         _merge_hang(slot["hung"].setdefault(key, {}), tier, result.get("ran_ids"))
+                    _merge_run(slot["runs"].setdefault(key, {}), tier, result)
                 if record.get("capped"):
                     slot["capped"].add(key)
     return merged
+
+
+# the run verdicts that kill a mutant: a named failure, or a timeout
+_KILL_VERDICTS = ("caught", "hang")
+
+
+def _run_rank(run: dict[str, Any]) -> tuple[bool, int]:
+    """A run's merge rank: a killing run (`_KILL_VERDICTS`) over any other, then the larger `ran`."""
+    return run["verdict"] in _KILL_VERDICTS, run["ran"] or 0
+
+
+def _merge_run(runs: dict[str, dict[str, Any]], tier: str, result: dict[str, Any]) -> None:
+    """Keep one run of `tier` in `runs`: the higher `_run_rank` (the first one read on a tie)."""
+    run = {"verdict": result.get("verdict"), "ran": result.get("ran"), "covering": result.get("covering")}
+    if tier not in runs or _run_rank(run) > _run_rank(runs[tier]):
+        runs[tier] = run
 
 
 def _merge_hang(hung: dict[str, set[str] | None], tier: str, ran: list[str] | None) -> None:
@@ -736,9 +768,48 @@ def cmd_rates(args: argparse.Namespace) -> int:
 # --- attribution ------------------------------------------------------------------------------
 
 
-def attribution(plan: dict[str, Any], extras: list[dict[str, Any]]) -> list[dict[str, Any]]:
+_MISS_VERDICTS = ("survived", "uncovered")
+
+
+def _behave_runs(merged: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """`{key: behave run}` over merged reports (`merge_reports`)."""
+    return {
+        key: tiers["behave"] for entry in merged.values() for key, tiers in entry["runs"].items() if "behave" in tiers
+    }
+
+
+def behave_rows(u_prime: list[str], by_tree: list[tuple[str, dict[str, dict[str, Any]]]]) -> list[dict[str, Any]]:
+    """One row per key of `u_prime`, in order: its behave run (`verdict`, `ran`, `covering`) and the tree it
+    ran on, or `pending` with nulls when no top-up report holds one.
+
+    `by_tree` is `(tree, merged reports)` per tree, the default tree first. A key the default tree's reports
+    hold takes their run; any other key takes the highest `_run_rank` run over the other trees (the earlier
+    tree on a tie), named with that run's tree.
+    """
+    (head_tree, head), *rest = [(tree, _behave_runs(merged)) for tree, merged in by_tree]
+    rows: list[dict[str, Any]] = []
+    for key in u_prime:
+        best: tuple[str, dict[str, Any]] | None = (head_tree, head[key]) if key in head else None
+        for tree, runs in rest if best is None else ():
+            run = runs.get(key)
+            if run is not None and (best is None or _run_rank(run) > _run_rank(best[1])):
+                best = (tree, run)
+        if best is None:
+            rows.append({"key": key, "verdict": "pending", "ran": None, "covering": None, "tree": None})
+        else:
+            rows.append({"key": key, **best[1], "tree": best[0]})
+    return rows
+
+
+def attribution(
+    plan: dict[str, Any],
+    extras: list[dict[str, Any]],
+    by_tree: list[tuple[str, dict[str, dict[str, Any]]]] | None = None,
+) -> list[dict[str, Any]]:
     """One record per kept function of `plan`, sorted by function: its group, reason, U' keys, and the kills
-    the `extras` reports record for any of its ids (deduplicated, sorted)."""
+    the `extras` reports record for any of its ids (deduplicated, sorted). With the merged top-up reports per
+    tree (`by_tree`, the default tree first), each record also carries `behave`, its U' keys' rows
+    (`behave_rows`)."""
     recorded: dict[str, list[dict[str, Any]]] = {}
     for report in extras:
         for test_id, entry in report.get("tests", {}).items():
@@ -747,27 +818,93 @@ def attribution(plan: dict[str, Any], extras: list[dict[str, Any]]) -> list[dict
     for module, entry in plan["modules"].items():
         for keep in entry["keep"]:
             kills = {json.dumps(k, sort_keys=True): k for i in keep["ids"] for k in recorded.get(i, [])}
-            records.append(
-                {
-                    "function": keep["function"],
-                    "module": module,
-                    "reason": keep["reason"],
-                    "u_prime": keep["u_prime"],
-                    "kills": [kills[k] for k in sorted(kills)],
-                }
-            )
+            record = {
+                "function": keep["function"],
+                "module": module,
+                "reason": keep["reason"],
+                "u_prime": keep["u_prime"],
+                "kills": [kills[k] for k in sorted(kills)],
+            }
+            if by_tree is not None:
+                record["behave"] = behave_rows(keep["u_prime"], by_tree)
+            records.append(record)
     return sorted(records, key=lambda r: r["function"])
 
 
+def behave_tally(records: list[dict[str, Any]], default_tree: str) -> str:
+    """The cover records' behave tally: with a recorded miss (any row survived or uncovered, on any tree),
+    else with a pending row, else every row killed (`_KILL_VERDICTS`) on `default_tree`, else every row
+    killed with one on another tree (no deletion credit)."""
+    miss = pending = caught = elsewhere = 0
+    for record in records:
+        rows = record.get("behave", []) if record["reason"] == "cover" else []
+        verdicts = [row["verdict"] for row in rows]
+        if any(v in _MISS_VERDICTS for v in verdicts):
+            miss += 1
+        elif "pending" in verdicts:
+            pending += 1
+        elif rows and all(v in _KILL_VERDICTS for v in verdicts):
+            if all(row["tree"] == default_tree for row in rows):
+                caught += 1
+            else:
+                elsewhere += 1
+    return (
+        f"cover behave: {miss} with a recorded miss, {pending} pending, {caught} every key caught, "
+        f"{elsewhere} caught with a row on another tree"
+    )
+
+
+def resolve_tree(rev: str, flag: str = "--tree") -> str:
+    """`rev` as `git rev-parse --short` names it in this repo; raises `ValueError` naming `flag` when git
+    cannot resolve it."""
+    cmd = ["git", "rev-parse", "--verify", "--short", "--end-of-options", rev]
+    done = subprocess.run(cmd, cwd=Path(__file__).resolve().parent, capture_output=True, text=True, check=False)
+    if done.returncode != 0 or not done.stdout.strip():
+        raise ValueError(f"cannot resolve {flag} {rev}: {done.stderr.strip() or 'no revision'}")
+    return done.stdout.strip()
+
+
+def topup_by_tree(topup: str, default_rev: str, report_trees: list[str]) -> list[tuple[str, dict[str, Any]]]:
+    """`(tree, merged reports)` per tree the `topup` reports ran on, the default tree first, then the other
+    trees in the order their first report is listed.
+
+    `report_trees` are `PATH=REV` overrides of single reports (PATH as given in `topup`); every other report
+    ran on `default_rev`. Raises `ValueError` on a malformed override, a PATH that is not a top-up report, or
+    an unresolvable revision.
+    """
+    paths = [p for p in topup.split(",") if p]
+    default = resolve_tree(default_rev)
+    tree_of: dict[str, str] = {}
+    for spec in report_trees:
+        path, sep, rev = spec.rpartition("=")
+        if not sep or not path or not rev:
+            raise ValueError(f"--report-tree {spec} is not PATH=REV")
+        if path not in paths:
+            raise ValueError(f"--report-tree {path} is not a --topup report")
+        tree_of[path] = resolve_tree(rev, "--report-tree")
+    trees = list(dict.fromkeys([default, *(tree_of.get(p, default) for p in paths)]))
+    return [(t, merge_reports([Path(p) for p in paths if tree_of.get(p, default) == t])) for t in trees]
+
+
 def cmd_attribution(args: argparse.Namespace) -> int:
+    try:
+        if args.report_tree and not args.topup:
+            raise ValueError("--report-tree needs --topup")
+        if args.topup and not args.tree:
+            raise ValueError("--topup needs --tree, the git revision the top-up reports ran on")
+        by_tree = topup_by_tree(args.topup, args.tree, args.report_tree) if args.topup else None
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
     plan = json.loads(args.plan.read_text(encoding="utf-8"))
     extras = [json.loads(p.read_text(encoding="utf-8")) for p in _paths(args.extra or "")]
-    records = attribution(plan, extras)
+    records = attribution(plan, extras, by_tree)
     args.out.write_text(json.dumps(records, indent=1) + "\n", encoding="utf-8")
     reasons = [r["reason"] for r in records]
     by_reason = ", ".join(f"{r} {reasons.count(r)}" for r in sorted(set(reasons)))
     with_kills = sum(bool(r["kills"]) for r in records)
-    print(f"attribution: {len(records)} kept functions ({by_reason}), {with_kills} with recorded kills")
+    tally = f"; {behave_tally(records, by_tree[0][0])}" if by_tree is not None else ""
+    print(f"attribution: {len(records)} kept functions ({by_reason}), {with_kills} with recorded kills{tally}")
     return 0
 
 
@@ -807,6 +944,15 @@ def build_parser() -> argparse.ArgumentParser:
     attrib = sub.add_parser("attribution", help="per kept function, its keep reason and recorded kills")
     attrib.add_argument("--plan", required=True, type=Path)
     attrib.add_argument("--extra", help="comma-separated proof reports whose per-test kills to attach")
+    attrib.add_argument("--topup", help="comma-separated behave proof reports over the U' mutants")
+    attrib.add_argument("--tree", help="the git revision the --topup reports ran on (required with --topup)")
+    attrib.add_argument(
+        "--report-tree",
+        action="append",
+        default=[],
+        metavar="PATH=REV",
+        help="the git revision one --topup report (PATH as given there) ran on instead of --tree; repeatable",
+    )
     attrib.add_argument("--out", required=True, type=Path, help="the JSON list to write")
     attrib.set_defaults(func=cmd_attribution)
     return parser

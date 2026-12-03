@@ -12,7 +12,8 @@ Tiny synthetic reports, pytest maps and test files in a temp folder stand in for
 - check exits 1 naming a newly surviving key, 0 when none, 2 when the after report lacks a key;
 - rates show a lost unit kill on the unit tier only while another tier still kills, and refuse after
   reports that lack a check module;
-- attribution lists each kept function once with its reason and the kills an extra report records.
+- attribution lists each kept function once with its reason and the kills an extra report records, and
+  with top-up reports each U' key's behave verdict (pending when no report holds it).
 """
 
 from __future__ import annotations
@@ -1058,3 +1059,107 @@ def test_attribution_lists_every_kept_function_once_with_its_reason_and_recorded
         {"function": tool, "module": _B, "reason": "tooling", "u_prime": ["k2"], "kills": []},
         {"function": cover, "module": _A, "reason": "cover", "u_prime": ["k1"], "kills": [kill]},
     ]
+
+
+def _behave(line: int, verdict: str, ran: int, covering: int) -> dict[str, Any]:
+    """A behave top-up mutant record of module `_A`, trimmed from a real top-up record."""
+    ran_ids = [f"tests/behave/x.feature:{n}" for n in range(ran)]
+    killed = ran_ids[:1] if verdict == "caught" else []
+    result = {"capped": ran < covering, "covering": covering, "ran": ran, "ran_ids": ran_ids, "verdict": verdict}
+    return {
+        "tiers": {"behave": result},
+        "module": _A,
+        "line": line,
+        "col": 4,
+        "operator": "swap",
+        "replacement": f"r{line}",
+        "verdict": verdict,
+        "killed_by": {"behave": killed},
+    }
+
+
+def _attribution_args(tmp_path: Path) -> list[str]:
+    """`attribution` over a plan whose cover entries hold U' keys 1 to 7 of `_A`, and three top-up reports.
+
+    `t1.json` and `t2.json` (the default tree): key 1 caught (4 of 4); key 2 survived capped (6 of 22) in one
+    and caught (3 of 22) in the other; key 4 uncovered; key 5 survived (6 of 6) in one and hung (2 of 6) in
+    the other. `old.json` (another tree once `--report-tree` names it): key 3 survived (5 of 9), key 4 caught
+    (3 of 3, outranking the default tree's run but not replacing it), key 6 caught. Key 7 is in no report.
+    """
+    key = {n: reset_plan.mutant_key(_behave(n, "caught", 1, 1)) for n in range(1, 8)}
+
+    def cover(name: str, keys: list[int]) -> dict[str, Any]:
+        function = f"{_T}::{name}"
+        return {"function": function, "ids": [function], "reason": "cover", "u_prime": [key[n] for n in keys]}
+
+    entries = [
+        cover("test_a", [1, 2, 3]),
+        cover("test_b", [3, 4]),
+        cover("test_c", [1]),
+        cover("test_d", [2]),
+        cover("test_e", [5]),
+        cover("test_f", [6]),
+        cover("test_g", [7]),
+    ]
+    plan = _write(tmp_path / "plan.json", {"modules": {_A: {"keep": entries}}, "check_modules": []})
+    first = [_behave(1, "caught", 4, 4), _behave(2, "survived", 6, 22), _behave(4, "uncovered", 0, 0)]
+    second = [_behave(2, "caught", 3, 22), _behave(5, "hang", 2, 6)]
+    old = [_behave(3, "survived", 5, 9), _behave(4, "caught", 3, 3), _behave(6, "caught", 1, 1)]
+    paths = [
+        _write(tmp_path / "t1.json", _report({_A: [*first, _behave(5, "survived", 6, 6)]})),
+        _write(tmp_path / "t2.json", _report({_A: second})),
+        _write(tmp_path / "old.json", _report({_A: old})),
+    ]
+    topup = ",".join(map(str, paths))
+    return ["attribution", "--plan", str(plan), "--topup", topup, "--out", str(tmp_path / "attribution.json")]
+
+
+def _short(rev: str) -> str:
+    return subprocess.run(
+        ["git", "rev-parse", "--short", rev], cwd=_SCRIPTS, capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
+def test_attribution_records_each_cover_keys_behave_verdict_head_first_then_an_older_tree_then_pending(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    head, older = _short("HEAD"), _short("HEAD^{tree}")
+    override = f"{tmp_path / 'old.json'}=HEAD^{{tree}}"
+    assert reset_plan.main([*_attribution_args(tmp_path), "--tree", "HEAD", "--report-tree", override]) == 0
+    records = {r["function"]: r for r in json.loads((tmp_path / "attribution.json").read_text(encoding="utf-8"))}
+    rows = [{k: v for k, v in row.items() if k != "key"} for row in records[f"{_T}::test_a"]["behave"]]
+    assert [row["key"] for row in records[f"{_T}::test_a"]["behave"]] == records[f"{_T}::test_a"]["u_prime"]
+    assert rows == [
+        {"verdict": "caught", "ran": 4, "covering": 4, "tree": head},
+        {"verdict": "caught", "ran": 3, "covering": 22, "tree": head},
+        {"verdict": "survived", "ran": 5, "covering": 9, "tree": older},
+    ]
+    verdicts = {
+        f.rsplit("::", 1)[1]: [(r["verdict"], r["ran"], r["tree"]) for r in rec["behave"]] for f, rec in records.items()
+    }
+    assert verdicts["test_b"] == [("survived", 5, older), ("uncovered", 0, head)]
+    assert verdicts["test_e"] == [("hang", 2, head)]
+    assert verdicts["test_f"] == [("caught", 1, older)]
+    assert verdicts["test_g"] == [("pending", None, None)]
+    out = capsys.readouterr().out
+    assert (
+        "cover behave: 2 with a recorded miss, 1 pending, 3 every key caught, 1 caught with a row on another tree"
+    ) in out
+
+
+@pytest.mark.parametrize(
+    ("extra", "reason"),
+    [
+        ([], "--topup needs --tree"),
+        (["--tree", "no-such-rev-0"], "cannot resolve --tree no-such-rev-0"),
+        (["--tree", "HEAD", "--report-tree", "elsewhere.json=HEAD"], "--report-tree elsewhere.json is not a --topup"),
+        (["--tree", "HEAD", "--report-tree", "{old}=no-such-rev-0"], "cannot resolve --report-tree no-such-rev-0"),
+    ],
+)
+def test_attribution_refuses_a_topup_without_a_resolvable_tree(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], extra: list[str], reason: str
+) -> None:
+    args = _attribution_args(tmp_path) + [a.format(old=tmp_path / "old.json") for a in extra]
+    assert reset_plan.main(args) == 2
+    assert f"ERROR: {reason}" in capsys.readouterr().err
+    assert not (tmp_path / "attribution.json").exists()
