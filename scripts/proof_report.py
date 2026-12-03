@@ -7,7 +7,7 @@
         [--confirm-kills N] [--max-covering K] [--behave-tags <expr>] [--baseline-cache <file>] \\
         [--mutants-from <keys.json>] [--exclude-tests <ids.txt>]
     uv run python scripts/proof_report.py report --in <lane report.json ...> --out tests/proof/report.json \\
-        [--live <node ids.txt>]
+        [--live <node ids.txt>] [--live-behave <dry-run.json> --probe-tree REV [--tree <input>=REV ...]]
     uv run python scripts/proof_report.py render --in tests/proof/report.json --out tests/proof/summary.md
     uv run python scripts/proof_report.py lookup --map <map.json> --module <rel path> --line N
 
@@ -51,7 +51,14 @@ it there, each tier's rate and the overall rate are read again from the merged m
 marked as measured without the model when any lane was. One stderr line per module and tier more than one lane
 measured names the lanes and the merged killed of planted. `--live FILE` (`pytest --collect-only -q` output)
 keeps only the listed pytest ids and the behave scenarios; a listed id no lane names is `unproven: not
-reached`.
+reached`. `--live-behave FILE` (the JSON of `behave --dry-run --no-summary --format json -o FILE tests/behave`
+on this tree) moves each recorded behave id (`feature:line`) onto the live scenario it names: the id is read at
+the git tree its lane ran on (`--probe-tree REV` for every input, `--tree INPUT=REV` for one) as the feature
+path, the scenario name and, for an outline, the examples row's cell values, and takes the line that scenario
+has now, in the test entries and in every mutant's killers alike; two ids landing on one scenario merge as two
+lanes do. A recorded scenario the live collection lacks is dropped (one stderr line names it), a live scenario no
+lane names is `unproven: not reached`, and an id that is no scenario or examples row at its tree, a tree git
+cannot resolve, or an input with behave ids and no tree stops the merge.
 
 `--mutants-from FILE` replays a recorded sample: FILE maps a module to the `key` of each mutant record
 (`{"line", "col", "operator", "replacement"}`), and the module plans exactly those mutants instead of
@@ -1146,6 +1153,16 @@ def _fold_modules(reports: list[_Rec], names: list[str]) -> _Rec:
     return modules
 
 
+def _fold_entry(tests: _Rec, test_id: str, entry: _Rec) -> None:
+    """Add `entry` to the entry `tests` holds for `test_id`: reach and caps summed, kills, flaky pairs and red
+    baselines unioned."""
+    merged = _test_entry(tests, test_id, entry["tier"])
+    merged["reached"] += entry["reached"]
+    merged["capped_out"] += entry.get("capped_out", 0)
+    for key in ("kills", "flaky", "baseline_red"):
+        merged[key] += [item for item in entry.get(key, []) if item not in merged[key]]
+
+
 def merge_reports(reports: list[_Rec], names: list[str] | None = None) -> _Rec:
     """One report from several runs' outputs (`names` label the inputs in the stderr notes). A module several
     inputs probed is one record over the union of their mutants, a mutant killed on a tier when any input's run
@@ -1156,11 +1173,7 @@ def merge_reports(reports: list[_Rec], names: list[str] | None = None) -> _Rec:
     tests: _Rec = {}
     for report in reports:
         for test_id, entry in report["tests"].items():
-            merged = _test_entry(tests, test_id, entry["tier"])
-            merged["reached"] += entry["reached"]
-            merged["capped_out"] += entry.get("capped_out", 0)
-            for key in ("kills", "flaky", "baseline_red"):
-                merged[key] += [item for item in entry.get(key, []) if item not in merged[key]]
+            _fold_entry(tests, test_id, entry)
     tiers = sorted({t for r in reports for t in r.get("tiers", TIERS)}, key=TIERS.index)
     most = max((r.get("max_mutants", 0) for r in reports), default=0)
     stamp = time.strftime("%Y-%m-%d %H:%M:%S")
@@ -1173,6 +1186,215 @@ def _live_ids(path: Path) -> tuple[frozenset[str] | None, str | None]:
         return None, f"missing live id file: {path}"
     ids = frozenset(i for i in read_id_list(path) if "::" in i)
     return (ids, None) if ids else (None, f"no pytest node id (a line with '::') in {path}")
+
+
+# --- behave ids recorded on an older tree, moved onto the live behave collection ----------------------
+
+# a scenario's identity: feature path, scenario name (an outline's own name), the examples row's cell values
+# (empty for a plain scenario), and its place among the scenarios of that feature sharing the first three
+_Identity = tuple[str, str, tuple[str, ...], int]
+_BEHAVE_ID = re.compile(r"^(.+\.feature):(\d+)$")
+
+
+class UnresolvedError(Exception):
+    """A tree, a recorded behave id or a live collection that cannot be read; the message names it."""
+
+
+def _split_behave_id(test_id: str) -> tuple[str, int]:
+    match = _BEHAVE_ID.match(test_id)
+    if match is None:
+        raise UnresolvedError(f"{test_id}: not a behave scenario id (feature:line)")
+    return match.group(1), int(match.group(2))
+
+
+def scenario_identities(text: str, feature: str) -> dict[int, tuple[_Identity, str]]:
+    """Per runnable scenario of the feature `text` (an outline counts once per examples row, at the row's
+    line): its identity and the name behave runs it under."""
+    from behave.model import ScenarioOutline
+    from behave.parser import ParserError, parse_feature
+
+    try:
+        parsed = parse_feature(text, filename=feature)
+    except ParserError as exc:
+        raise UnresolvedError(f"{feature}: not a feature file ({exc})") from exc
+    found: dict[int, tuple[_Identity, str]] = {}
+    if parsed is None:
+        return found
+    seen: dict[tuple[str, str, tuple[str, ...]], int] = {}
+    outline = ""
+    for item in parsed.walk_scenarios(with_outlines=True):
+        if isinstance(item, ScenarioOutline):
+            outline = item.name
+            continue
+        row = getattr(item, "_row", None)
+        base = (feature, outline, tuple(row.cells)) if row is not None else (feature, item.name, ())
+        found[item.line] = ((*base, seen.get(base, 0)), item.name)
+        seen[base] = seen.get(base, 0) + 1
+    return found
+
+
+def _describe(identity: _Identity) -> str:
+    feature, name, cells, place = identity
+    row = f" row |{' | '.join(cells)}|" if cells else ""
+    nth = f" (occurrence {place + 1})" if place else ""
+    return f"{feature} '{name}'{row}{nth}"
+
+
+def resolve_rev(rev: str) -> str:
+    """The commit id `rev` names in this repository."""
+    proc = subprocess.run(
+        ["git", "rev-parse", "--verify", "-q", f"{rev}^{{commit}}"], capture_output=True, text=True, check=False
+    )
+    if proc.returncode != 0 or not proc.stdout.strip():
+        raise UnresolvedError(f"git cannot resolve the tree {rev}")
+    return proc.stdout.strip()
+
+
+class _TreeFeatures:
+    """The scenario identities of feature files as one commit holds them, read once per file."""
+
+    def __init__(self) -> None:
+        self._read: dict[tuple[str, str], dict[int, tuple[_Identity, str]]] = {}
+
+    def identity(self, test_id: str, rev: str, commit: str) -> _Identity:
+        feature, line = _split_behave_id(test_id)
+        if (commit, feature) not in self._read:
+            proc = subprocess.run(["git", "show", f"{commit}:./{feature}"], capture_output=True, check=False)
+            if proc.returncode != 0:
+                raise UnresolvedError(f"{test_id}: the tree {rev} holds no file {feature}")
+            self._read[(commit, feature)] = scenario_identities(proc.stdout.decode("utf-8"), feature)
+        found = self._read[(commit, feature)].get(line)
+        if found is None:
+            raise UnresolvedError(
+                f"{test_id}: line {line} of {feature} at the tree {rev} is not a scenario or an examples row"
+            )
+        return found[0]
+
+
+def live_behave(path: Path) -> dict[_Identity, str]:
+    """`{identity: feature:line}` for every scenario of the live collection at `path` (the JSON of `behave
+    --dry-run --format json`), each identity read from the feature file in this working tree."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise UnresolvedError(f"cannot read the live behave collection {path}: {exc}") from exc
+    named = [
+        (str(e.get("location", "")), str(e.get("name", "")))
+        for feature in (data if isinstance(data, list) else [])
+        if isinstance(feature, dict)
+        for e in feature.get("elements", [])
+        if isinstance(e, dict) and e.get("type") == "scenario"
+    ]
+    if not named:
+        raise UnresolvedError(f"no scenario in the live behave collection {path}")
+    on_disk: dict[str, dict[int, tuple[_Identity, str]]] = {}
+    live: dict[_Identity, str] = {}
+    for location, name in named:
+        feature, line = _split_behave_id(location)
+        if feature not in on_disk:
+            try:
+                on_disk[feature] = scenario_identities(Path(feature).read_text(encoding="utf-8"), feature)
+            except OSError as exc:
+                raise UnresolvedError(f"{location}: cannot read {feature} in this tree ({exc})") from exc
+        found = on_disk[feature].get(line)
+        if found is None or found[1] != name:
+            raise UnresolvedError(
+                f"the live behave collection {path} names {location} ({name!r}), which {feature} in this tree "
+                "does not hold there; collect it again on this tree"
+            )
+        live[found[0]] = location
+    return live
+
+
+def _behave_ids_of(report: _Rec) -> set[str]:
+    """Every behave scenario id `report` names: its test entries and every mutant's and module's references."""
+    ids = {test_id for test_id, entry in report["tests"].items() if entry["tier"] == "behave"}
+    for mod in report["modules"].values():
+        ids.update(mod.get("baseline_red", {}).get("behave", []))
+        for mutant in mod.get("mutants", []):
+            ids.update(mutant.get("killed_by", {}).get("behave", []))
+            ids.update(mutant.get("flaky_by", {}).get("behave", []))
+            ids.update(mutant.get("tiers", {}).get("behave", {}).get("ran_ids", []))
+    return ids
+
+
+def _move_behave_ids(report: _Rec, moved: dict[str, str | None]) -> _Rec:
+    """`report` with every behave id replaced by its live location (`moved`), a dropped one (None) left out;
+    test entries that land on one location are folded into one."""
+
+    def move(ids: list[str]) -> list[str]:
+        return list(dict.fromkeys(m for m in (moved[i] for i in ids) if m is not None))
+
+    def by_tier(per_tier: dict[str, list[str]]) -> dict[str, list[str]]:
+        return {t: move(ids) if t == "behave" else ids for t, ids in per_tier.items()}
+
+    modules: _Rec = {}
+    for rel, mod in report["modules"].items():
+        mutants = []
+        for m in mod.get("mutants", []):
+            tiers = dict(m.get("tiers", {}))
+            if "ran_ids" in tiers.get("behave", {}):
+                tiers["behave"] = {**tiers["behave"], "ran_ids": move(tiers["behave"]["ran_ids"])}
+            killed, flaky = by_tier(m.get("killed_by", {})), by_tier(m.get("flaky_by", {}))
+            mutants.append({**m, "killed_by": killed, "flaky_by": flaky, "tiers": tiers})
+        modules[rel] = {**mod, "mutants": mutants} if "mutants" in mod else dict(mod)
+        if "baseline_red" in mod:
+            modules[rel]["baseline_red"] = by_tier(mod["baseline_red"])
+    tests: _Rec = {}
+    for test_id, entry in report["tests"].items():
+        target = moved[test_id] if entry["tier"] == "behave" else test_id
+        if target is not None:
+            _fold_entry(tests, target, entry)
+    return {**report, "modules": modules, "tests": tests}
+
+
+def reconcile_behave(
+    reports: list[_Rec], names: list[str], trees: dict[str, tuple[str, str]], live: dict[_Identity, str]
+) -> list[_Rec]:
+    """Each report with its behave ids moved onto the `live` collection: a recorded id is read as its scenario's
+    identity at its input's tree (`trees`: `{name: (rev as given, commit)}`) and takes the live location of that
+    identity. A recorded id whose scenario the live collection lacks is dropped, one stderr line naming it."""
+    features = _TreeFeatures()
+    told: set[tuple[str, _Identity]] = set()
+    out = []
+    for report, name in zip(reports, names, strict=True):
+        ids = _behave_ids_of(report)
+        if not ids:
+            out.append(report)
+            continue
+        if name not in trees:
+            raise UnresolvedError(
+                f"{name} names behave scenarios ({min(ids)}, ...) and has no tree: "
+                f"pass --probe-tree or --tree {name}=REV"
+            )
+        rev, commit = trees[name]
+        moved: dict[str, str | None] = {}
+        for test_id in sorted(ids):
+            identity = features.identity(test_id, rev, commit)
+            moved[test_id] = live.get(identity)
+            if moved[test_id] is None and (test_id, identity) not in told:
+                told.add((test_id, identity))
+                print(
+                    f"dropped {test_id} (recorded at {rev}): no live scenario is {_describe(identity)}",
+                    file=sys.stderr,
+                )
+        out.append(_move_behave_ids(report, moved))
+    return out
+
+
+def input_trees(args: argparse.Namespace) -> dict[str, tuple[str, str]]:
+    """`{input name: (rev as given, commit)}`: `--probe-tree` for every input, a `--tree INPUT=REV` for its one."""
+    names = {Path(p).resolve(): str(p) for p in args.inputs}
+    given: dict[str, str] = dict.fromkeys(names.values(), args.probe_tree) if args.probe_tree else {}
+    for pair in args.tree:
+        target, sep, rev = pair.rpartition("=")
+        if not sep or not target or not rev:
+            raise UnresolvedError(f"--tree {pair}: expected INPUT=REV")
+        name = names.get(Path(target).resolve())
+        if name is None:
+            raise UnresolvedError(f"--tree {pair}: {target} is not an --in input")
+        given[name] = rev
+    return {name: (rev, resolve_rev(rev)) for name, rev in given.items()}
 
 
 def cmd_report(args: argparse.Namespace) -> int:
@@ -1188,11 +1410,22 @@ def cmd_report(args: argparse.Namespace) -> int:
         if ids is None:
             return _refuse(error or "unreadable live id file")
         live = ids
-    merged = merge_reports(reports, [str(p) for p in args.inputs])
+    names = [str(p) for p in args.inputs]
+    live_scenarios: dict[_Identity, str] = {}
+    if args.live_behave is None and (args.probe_tree or args.tree):
+        return _refuse("--probe-tree and --tree map behave ids onto --live-behave, which is missing")
+    if args.live_behave is not None:
+        try:
+            live_scenarios = live_behave(args.live_behave)
+            reports = reconcile_behave(reports, names, input_trees(args), live_scenarios)
+        except UnresolvedError as exc:
+            return _refuse(str(exc))
+    merged = merge_reports(reports, names)
     universe: dict[str, str] = {}
     if args.live is not None:
         merged["tests"] = {i: e for i, e in merged["tests"].items() if i in live or e["tier"] == "behave"}
         universe = {i: tier_of(i) for i in live}
+    universe.update(dict.fromkeys(live_scenarios.values(), "behave"))
     write_report(args.out, merged, universe)
     return 0
 
@@ -1359,6 +1592,20 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="newline list of pytest node ids (`pytest --collect-only -q`): keep only those tests and the "
         "behave ones; an id no input names is listed as not reached",
+    )
+    merge.add_argument(
+        "--live-behave",
+        type=Path,
+        help="the JSON of `behave --dry-run --no-summary --format json -o FILE tests/behave` on this tree: move "
+        "each recorded behave id onto the live scenario it names; a live scenario no input names is not reached",
+    )
+    merge.add_argument("--probe-tree", help="the git rev every input's behave ids were recorded on")
+    merge.add_argument(
+        "--tree",
+        action="append",
+        default=[],
+        metavar="INPUT=REV",
+        help="the git rev one input's behave ids were recorded on, over --probe-tree (repeatable)",
     )
     merge.set_defaults(func=cmd_report)
 

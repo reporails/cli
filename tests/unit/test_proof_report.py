@@ -1095,6 +1095,166 @@ def test_live_ids_restrict_the_report_to_the_collected_tests_and_label_the_unsee
     }
 
 
+# --- behave ids recorded on one tree, reconciled onto the live collection of a later tree --------------
+
+_FEATURE = "tests/behave/thing.feature"
+# the probe tree: `kept one` at line 3, `deleted later` at 6, the outline rows `1` and `2` at 14 and 15
+_FEATURE_AT_PROBE = """Feature: thing
+
+  Scenario: kept one
+    Given a step
+
+  Scenario: deleted later
+    Given a step
+
+  Scenario Outline: row <n>
+    Given a step <n>
+
+    Examples:
+      | n |
+      | 1 |
+      | 2 |
+"""
+# the live tree: lines inserted above, `deleted later` gone, `brand new` at 5, `kept one` at 8, the rows
+# `0`, `1` and `2` at 16, 17 and 18
+_FEATURE_LIVE = """Feature: thing
+  A description line.
+  Another description line.
+
+  Scenario: brand new
+    Given a step
+
+  Scenario: kept one
+    Given a step
+
+  Scenario Outline: row <n>
+    Given a step <n>
+
+    Examples:
+      | n |
+      | 0 |
+      | 1 |
+      | 2 |
+"""
+_STEPS = """from behave import given
+
+@given("a step")
+def step_plain(context):
+    pass
+
+@given("a step {n}")
+def step_n(context, n):
+    pass
+"""
+
+
+def _behave_id(line: int) -> str:
+    return f"{_FEATURE}:{line}"
+
+
+def _behave_mutant(line: int, scenario: int, outcome: str) -> dict[str, Any]:
+    """A behave-tier mutant record on `line` whose one covering scenario is the one at `scenario`."""
+    record = _mutant(line, {"behave": outcome})
+    record["killed_by"] = {"behave": [_behave_id(scenario)] if outcome == "caught" else []}
+    record["covering"] = {"behave": [_behave_id(scenario)]}
+    return record
+
+
+def _commit_feature(root: Path, text: str) -> str:
+    (root / _FEATURE).write_text(text, encoding="utf-8")
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "feature")
+    head = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True, check=True)
+    return head.stdout.strip()
+
+
+@pytest.fixture
+def feature_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, str, str]:
+    """A git repo holding the feature at the probe tree, then at the live tree (checked out), with the live
+    collection `behave --dry-run --format json` writes for it in `live.json`; the two commit ids."""
+    root = tmp_path / "repo"
+    (root / "tests/behave/steps").mkdir(parents=True)
+    (root / "tests/behave/steps/steps.py").write_text(_STEPS, encoding="utf-8")
+    _git(root, "init", "-q")
+    probe_rev = _commit_feature(root, _FEATURE_AT_PROBE)
+    live_rev = _commit_feature(root, _FEATURE_LIVE)
+    behave = Path(sys.executable).parent / "behave"
+    cmd = [str(behave), "--dry-run", "--no-summary", "--format", "json", "-o", "live.json", "tests/behave"]
+    subprocess.run(cmd, cwd=root, check=True, capture_output=True)
+    monkeypatch.chdir(root)
+    return root, probe_rev, live_rev
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_recorded_behave_ids_move_to_their_live_scenarios_and_keep_their_kills(
+    feature_repo: tuple[Path, str, str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root, probe_rev, live_rev = feature_repo
+    old = _write_lane(
+        tmp_path / "old.json",
+        [
+            _behave_mutant(1, 3, "caught"),  # `kept one`
+            _behave_mutant(2, 6, "caught"),  # `deleted later`
+            _behave_mutant(3, 14, "caught"),  # outline row `1`
+            _behave_mutant(4, 15, "survived"),  # outline row `2`
+        ],
+        ("behave",),
+    )
+    new = _write_lane(tmp_path / "new.json", [_behave_mutant(5, 8, "caught")], ("behave",))  # `kept one`, live
+    extra = ("--probe-tree", probe_rev, "--tree", f"{new}={live_rev}", "--live-behave", str(root / "live.json"))
+    merged = _merge(tmp_path, old, new, extra=extra)
+    tests = merged["tests"]
+    labels = {test_id: (e["tier"], e["label"]) for test_id, e in tests.items()}
+    assert labels == {
+        _behave_id(5): ("behave", "unproven: not reached"),
+        _behave_id(8): ("behave", "proven"),
+        _behave_id(16): ("behave", "unproven: not reached"),
+        _behave_id(17): ("behave", "proven"),
+        _behave_id(18): ("behave", "unproven"),
+    }
+    assert sorted(k["line"] for k in tests[_behave_id(8)]["kills"]) == [1, 5]
+    assert [k["line"] for k in tests[_behave_id(17)]["kills"]] == [3]
+    killed_by = {m["line"]: m["killed_by"]["behave"] for m in merged["modules"][_LANE_MODULE]["mutants"]}
+    assert killed_by == {1: [_behave_id(8)], 2: [], 3: [_behave_id(17)], 4: [], 5: [_behave_id(8)]}
+    dropped = [line for line in capsys.readouterr().err.splitlines() if _behave_id(6) in line]
+    assert len(dropped) == 1
+    assert "deleted later" in dropped[0]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+@pytest.mark.parametrize(
+    ("recorded", "rev", "named"),
+    [
+        (_behave_id(4), "probe", "thing.feature:4"),  # a step line, not a scenario or an examples row
+        (_behave_id(13), "probe", "thing.feature:13"),  # the examples header row
+        ("tests/behave/gone.feature:3", "probe", "gone.feature:3"),  # no such file at that tree
+        (_behave_id(3), "no-such-rev", "no-such-rev"),  # a rev git cannot resolve
+        (_behave_id(3), None, "old.json"),  # behave ids, and no tree for the input
+    ],
+)
+def test_a_recorded_behave_id_that_does_not_resolve_at_its_tree_is_refused(
+    feature_repo: tuple[Path, str, str],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    recorded: str,
+    rev: str | None,
+    named: str,
+) -> None:
+    root, probe_rev, _ = feature_repo
+    record = _mutant(1, {"behave": "caught"})
+    record["killed_by"] = {"behave": [recorded]}
+    record["covering"] = {"behave": [recorded]}
+    lane = _write_lane(tmp_path / "old.json", [record], ("behave",))
+    tree = [] if rev is None else ["--probe-tree", probe_rev if rev == "probe" else rev]
+    out = tmp_path / "r.json"
+    argv = ["report", "--in", str(lane), "--out", str(out), "--live-behave", str(root / "live.json"), *tree]
+    assert proof_report.main(argv) != 0
+    assert named in capsys.readouterr().err
+    assert not out.exists()
+
+
 def _unit_lane(path: Path) -> Path:
     """Three planted mutants on the unit tier: lines 1 and 2 killed, line 3 survived."""
     return _write_lane(
