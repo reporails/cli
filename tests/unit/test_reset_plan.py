@@ -1147,6 +1147,13 @@ def test_attribution_records_each_cover_keys_behave_verdict_head_first_then_an_o
     ) in out
 
 
+def test_attribution_report_tree_names_a_topup_report_by_any_spelling_of_its_path(tmp_path: Path) -> None:
+    override = f"{tmp_path}/./old.json=HEAD^{{tree}}"
+    assert reset_plan.main([*_attribution_args(tmp_path), "--tree", "HEAD", "--report-tree", override]) == 0
+    records = {r["function"]: r for r in json.loads((tmp_path / "attribution.json").read_text(encoding="utf-8"))}
+    assert [row["tree"] for row in records[f"{_T}::test_f"]["behave"]] == [_short("HEAD^{tree}")]
+
+
 @pytest.mark.parametrize(
     ("extra", "reason"),
     [

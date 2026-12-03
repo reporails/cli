@@ -33,6 +33,5 @@
   "tests/unit/test_local_request.py::contaminated-fixture": 1,
   "tests/unit/test_mcp_rule_labels.py::unguarded-all": 1,
   "tests/unit/test_no_public_fix_gate.py::bare-skip": 1,
-  "tests/unit/test_sign_in_adapter.py::if-guarded-assert": 1,
   "tests/unit/xray/test_xray_graph.py::unguarded-all": 1
 }

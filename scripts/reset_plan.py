@@ -81,7 +81,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from proof_report import SRC_PREFIX, _load_sibling, _planted, _rate, killers_by_tier
+from proof_report import SRC_PREFIX, _load_sibling, _planted, _rate, killers_by_tier, resolve_rev, tree_overrides
 
 test_coverage_map = _load_sibling("test_coverage_map")
 _TIERS = ("unit", "integration")
@@ -854,34 +854,19 @@ def behave_tally(records: list[dict[str, Any]], default_tree: str) -> str:
     )
 
 
-def resolve_tree(rev: str, flag: str = "--tree") -> str:
-    """`rev` as `git rev-parse --short` names it in this repo; raises `ValueError` naming `flag` when git
-    cannot resolve it."""
-    cmd = ["git", "rev-parse", "--verify", "--short", "--end-of-options", rev]
-    done = subprocess.run(cmd, cwd=Path(__file__).resolve().parent, capture_output=True, text=True, check=False)
-    if done.returncode != 0 or not done.stdout.strip():
-        raise ValueError(f"cannot resolve {flag} {rev}: {done.stderr.strip() or 'no revision'}")
-    return done.stdout.strip()
-
-
 def topup_by_tree(topup: str, default_rev: str, report_trees: list[str]) -> list[tuple[str, dict[str, Any]]]:
-    """`(tree, merged reports)` per tree the `topup` reports ran on, the default tree first, then the other
-    trees in the order their first report is listed.
+    """`(tree, merged reports)` per tree the `topup` reports ran on (the tree as its short commit id), the
+    default tree first, then the other trees in the order their first report is listed.
 
-    `report_trees` are `PATH=REV` overrides of single reports (PATH as given in `topup`); every other report
-    ran on `default_rev`. Raises `ValueError` on a malformed override, a PATH that is not a top-up report, or
-    an unresolvable revision.
+    `report_trees` are `PATH=REV` overrides of single reports (PATH any spelling of a path in `topup`); every
+    other report ran on `default_rev`. Raises `ValueError` on a malformed override, a PATH that is not a
+    top-up report, or an unresolvable revision.
     """
     paths = [p for p in topup.split(",") if p]
-    default = resolve_tree(default_rev)
-    tree_of: dict[str, str] = {}
-    for spec in report_trees:
-        path, sep, rev = spec.rpartition("=")
-        if not sep or not path or not rev:
-            raise ValueError(f"--report-tree {spec} is not PATH=REV")
-        if path not in paths:
-            raise ValueError(f"--report-tree {path} is not a --topup report")
-        tree_of[path] = resolve_tree(rev, "--report-tree")
+    repo = Path(__file__).resolve().parent
+    default = resolve_rev(default_rev, "--tree", repo).short
+    overrides = tree_overrides(report_trees, paths, "--report-tree", "a --topup report")
+    tree_of = {path: resolve_rev(rev, "--report-tree", repo).short for path, rev in overrides.items()}
     trees = list(dict.fromkeys([default, *(tree_of.get(p, default) for p in paths)]))
     return [(t, merge_reports([Path(p) for p in paths if tree_of.get(p, default) == t])) for t in trees]
 
@@ -951,7 +936,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         metavar="PATH=REV",
-        help="the git revision one --topup report (PATH as given there) ran on instead of --tree; repeatable",
+        help="the git revision one --topup report (PATH any spelling of its path) ran on instead of --tree; repeatable",
     )
     attrib.add_argument("--out", required=True, type=Path, help="the JSON list to write")
     attrib.set_defaults(func=cmd_attribution)

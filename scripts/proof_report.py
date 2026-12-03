@@ -87,7 +87,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
-from typing import Any
+from typing import Any, NamedTuple
 
 SRC_PREFIX = "src/reporails_cli"
 TIERS = ("unit", "integration", "behave")
@@ -1196,8 +1196,9 @@ _Identity = tuple[str, str, tuple[str, ...], int]
 _BEHAVE_ID = re.compile(r"^(.+\.feature):(\d+)$")
 
 
-class UnresolvedError(Exception):
-    """A tree, a recorded behave id or a live collection that cannot be read; the message names it."""
+class UnresolvedError(ValueError):
+    """A tree, a tree override, a recorded behave id or a live collection that cannot be read; the message
+    names it."""
 
 
 def _split_behave_id(test_id: str) -> tuple[str, int]:
@@ -1240,14 +1241,44 @@ def _describe(identity: _Identity) -> str:
     return f"{feature} '{name}'{row}{nth}"
 
 
-def resolve_rev(rev: str) -> str:
-    """The commit id `rev` names in this repository."""
-    proc = subprocess.run(
-        ["git", "rev-parse", "--verify", "-q", f"{rev}^{{commit}}"], capture_output=True, text=True, check=False
-    )
-    if proc.returncode != 0 or not proc.stdout.strip():
-        raise UnresolvedError(f"git cannot resolve the tree {rev}")
-    return proc.stdout.strip()
+class Rev(NamedTuple):
+    """A git revision: as given, the full object id it names (a tag peeled to its commit) and that id's
+    `git rev-parse --short` form."""
+
+    given: str
+    commit: str
+    short: str
+
+
+def resolve_rev(rev: str, flag: str, cwd: Path | None = None) -> Rev:
+    """`rev` resolved in the repository at `cwd` (default: the working directory); raises `UnresolvedError`
+    naming `flag` when git cannot resolve it."""
+
+    def git(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(["git", "rev-parse", *args], cwd=cwd, capture_output=True, text=True, check=False)
+
+    full = git("--verify", "--end-of-options", f"{rev}^{{}}")
+    commit = full.stdout.strip()
+    if full.returncode != 0 or not commit:
+        raise UnresolvedError(f"cannot resolve {flag} {rev}: {full.stderr.strip() or 'no revision'}")
+    return Rev(rev, commit, git("--short", commit).stdout.strip())
+
+
+def tree_overrides(specs: list[str], inputs: list[str], flag: str, input_noun: str) -> dict[str, str]:
+    """`{input as given in inputs: rev}` from the `flag` overrides `PATH=REV`, a PATH matched to an input after
+    `Path.resolve()`, so any spelling of an input's path names it. Raises `UnresolvedError` on an override
+    that is not PATH=REV or whose PATH is no input (`input_noun` names what an input is)."""
+    by_path = {Path(p).resolve(): p for p in inputs}
+    given: dict[str, str] = {}
+    for spec in specs:
+        path, sep, rev = spec.rpartition("=")
+        if not sep or not path or not rev:
+            raise UnresolvedError(f"{flag} {spec} is not PATH=REV")
+        name = by_path.get(Path(path).resolve())
+        if name is None:
+            raise UnresolvedError(f"{flag} {path} is not {input_noun}")
+        given[name] = rev
+    return given
 
 
 class _TreeFeatures:
@@ -1349,11 +1380,11 @@ def _move_behave_ids(report: _Rec, moved: dict[str, str | None]) -> _Rec:
 
 
 def reconcile_behave(
-    reports: list[_Rec], names: list[str], trees: dict[str, tuple[str, str]], live: dict[_Identity, str]
+    reports: list[_Rec], names: list[str], trees: dict[str, Rev], live: dict[_Identity, str]
 ) -> list[_Rec]:
     """Each report with its behave ids moved onto the `live` collection: a recorded id is read as its scenario's
-    identity at its input's tree (`trees`: `{name: (rev as given, commit)}`) and takes the live location of that
-    identity. A recorded id whose scenario the live collection lacks is dropped, one stderr line naming it."""
+    identity at its input's tree (`trees`: `{name: tree}`) and takes the live location of that identity. A
+    recorded id whose scenario the live collection lacks is dropped, one stderr line naming it."""
     features = _TreeFeatures()
     told: set[tuple[str, _Identity]] = set()
     out = []
@@ -1367,7 +1398,7 @@ def reconcile_behave(
                 f"{name} names behave scenarios ({min(ids)}, ...) and has no tree: "
                 f"pass --probe-tree or --tree {name}=REV"
             )
-        rev, commit = trees[name]
+        rev, commit, _ = trees[name]
         moved: dict[str, str | None] = {}
         for test_id in sorted(ids):
             identity = features.identity(test_id, rev, commit)
@@ -1382,19 +1413,13 @@ def reconcile_behave(
     return out
 
 
-def input_trees(args: argparse.Namespace) -> dict[str, tuple[str, str]]:
-    """`{input name: (rev as given, commit)}`: `--probe-tree` for every input, a `--tree INPUT=REV` for its one."""
-    names = {Path(p).resolve(): str(p) for p in args.inputs}
-    given: dict[str, str] = dict.fromkeys(names.values(), args.probe_tree) if args.probe_tree else {}
-    for pair in args.tree:
-        target, sep, rev = pair.rpartition("=")
-        if not sep or not target or not rev:
-            raise UnresolvedError(f"--tree {pair}: expected INPUT=REV")
-        name = names.get(Path(target).resolve())
-        if name is None:
-            raise UnresolvedError(f"--tree {pair}: {target} is not an --in input")
-        given[name] = rev
-    return {name: (rev, resolve_rev(rev)) for name, rev in given.items()}
+def input_trees(args: argparse.Namespace) -> dict[str, Rev]:
+    """`{input name: tree}`: `--probe-tree` for every input, a `--tree INPUT=REV` for its one."""
+    names = [str(p) for p in args.inputs]
+    overrides = tree_overrides(args.tree, names, "--tree", "an --in input")
+    trees = dict.fromkeys(names, resolve_rev(args.probe_tree, "--probe-tree")) if args.probe_tree else {}
+    trees.update({name: resolve_rev(rev, "--tree") for name, rev in overrides.items()})
+    return trees
 
 
 def cmd_report(args: argparse.Namespace) -> int:
