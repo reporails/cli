@@ -1,17 +1,10 @@
 {
  "module": "core/mapper/models.py",
  "deleted": [
-  "tests/unit/test_mapper_idle_unload.py::test_unload_resets_loaded_model"
+  "tests/unit/test_mapper_idle_unload.py::test_unload_resets_loaded_model",
+  "tests/unit/test_mapper_models_mut.py::test_st_loads_embedder_on_first_access"
  ],
- "kept": [
-  {
-   "function": "tests/unit/test_mapper_models_mut.py::test_st_loads_embedder_on_first_access",
-   "reason": "cover",
-   "u_prime": [
-    "core/mapper/models.py:{\"col\": 28, \"line\": 47, \"operator\": \"swap\", \"replacement\": \"is not\"}"
-   ]
-  }
- ],
+ "kept": [],
  "killed_before": [
   {
    "col": 11,
