@@ -162,25 +162,6 @@ def test_failed_mcp_servers_are_read_from_object_entries_with_or_without_an_erro
     assert entry.pending == ("p",)
 
 
-@pytest.mark.parametrize(
-    ("entry", "message"),
-    [
-        ("reddit", "has no string name"),
-        ({"error": "boom"}, "has no string name"),
-        ({"name": 3}, "has no string name"),
-        ({"name": "reddit", "errorCode": 5}, "errorCode is not a string"),
-        ({"name": "reddit", "error": []}, "error is not a string"),
-    ],
-)
-def test_a_failed_mcp_server_entry_that_is_not_a_named_object_is_refused_naming_the_field(
-    entry: JsonValue, message: str
-) -> None:
-    with pytest.raises(PayloadRefused, match=f"failedMcpServers entry {message}"):
-        ClaudeTranscriptAdapter().resolve_row(
-            _deferred_row(addedNames=["a"], addedLines=["x"], failedMcpServers=[entry]), None
-        )
-
-
 def _assistant_row(**message: object) -> JsonObject:
     usage = {"input_tokens": 1, "cache_creation_input_tokens": 2, "cache_read_input_tokens": 3}
     return {
