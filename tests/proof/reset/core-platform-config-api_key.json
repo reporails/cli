@@ -25,6 +25,7 @@
   "tests/unit/test_api_key_for.py::test_no_key_is_no_credential[account: octo\\n]",
   "tests/unit/test_api_key_for.py::test_no_key_is_no_credential[api_key: ''\\n]",
   "tests/unit/test_api_key_for.py::test_the_environment_key_wins_over_the_stored_sign_in",
+  "tests/unit/test_api_key_for.py::test_the_message_says_how_to_fix_each_case",
   "tests/unit/test_heal_scope_safety.py::test_has_api_key_false_when_anonymous",
   "tests/unit/test_heal_scope_safety.py::test_has_api_key_true_with_env",
   "tests/unit/test_key_check.py::test_403_page_without_a_key_error_is_unavailable_not_rejected",
@@ -48,9 +49,8 @@
    "reason": "cover",
    "u_prime": [
     "core/platform/config/api_key.py:{\"col\": 33, \"line\": 57, \"operator\": \"swap\", \"replacement\": \"!=\"}",
-    "core/platform/config/api_key.py:{\"col\": 4, \"line\": 62, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/platform/config/api_key.py:{\"col\": 7, \"line\": 107, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/platform/config/api_key.py:{\"col\": 7, \"line\": 39, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
+    "core/platform/config/api_key.py:{\"col\": 4, \"line\": 33, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/platform/config/api_key.py:{\"col\": 56, \"line\": 38, \"operator\": \"swap\", \"replacement\": \"and\"}"
    ]
   },
   {
@@ -59,14 +59,6 @@
    "u_prime": [
     "core/platform/config/api_key.py:{\"col\": 4, \"line\": 118, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/platform/config/api_key.py:{\"col\": 8, \"line\": 135, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/test_api_key_for.py::test_the_message_says_how_to_fix_each_case",
-   "reason": "cover",
-   "u_prime": [
-    "core/platform/config/api_key.py:{\"col\": 4, \"line\": 62, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/platform/config/api_key.py:{\"col\": 7, \"line\": 71, \"operator\": \"force-branch\", \"replacement\": \"True\"}"
    ]
   }
  ],

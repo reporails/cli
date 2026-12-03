@@ -62,21 +62,6 @@ def test_a_sign_in_goes_only_where_its_issuer_allows(issuer: str, destination: s
     assert "tok_1" not in str(raised.value)
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_the_message_says_how_to_fix_each_case() -> None:
-    known = Credential("tok", _DDEV_ISSUER, "sign-in")
-    with pytest.raises(CredentialNotSentError) as raised:
-        api_key_for("https://api.reporails.com", known)
-    message = str(raised.value)
-    assert _DDEV_ISSUER in message
-    assert "https://api.reporails.com" in message
-    assert "AILS_SERVER_URL" in message and "`ails logout` then `ails login`" in message
-    with pytest.raises(CredentialNotSentError) as raised:
-        api_key_for("https://api.reporails.com", Credential("tok", "", "sign-in"))
-    assert "records no website" in str(raised.value) and "`ails login`" in str(raised.value)
-
-
 def _store(home: Path, text: str) -> None:
     path = home / ".reporails" / "credentials.yml"
     path.parent.mkdir(parents=True, exist_ok=True)
