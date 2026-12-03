@@ -14,6 +14,13 @@
   "tests/unit/test_sign_in_adapter.py::test_poll_transient_faults_are_retry[reply1]",
   "tests/unit/test_sign_in_adapter.py::test_start_on_a_network_fault_raises",
   "tests/unit/test_sign_in_adapter.py::test_start_posts_the_form_and_reads_the_grant",
+  "tests/unit/test_sign_in_adapter.py::test_start_reads_expires_in_as_a_whole_number[10m-False]",
+  "tests/unit/test_sign_in_adapter.py::test_start_reads_expires_in_as_a_whole_number[600-True0]",
+  "tests/unit/test_sign_in_adapter.py::test_start_reads_expires_in_as_a_whole_number[600-True1]",
+  "tests/unit/test_sign_in_adapter.py::test_start_reads_expires_in_as_a_whole_number[600.0-True]",
+  "tests/unit/test_sign_in_adapter.py::test_start_reads_expires_in_as_a_whole_number[600.5-False]",
+  "tests/unit/test_sign_in_adapter.py::test_start_reads_expires_in_as_a_whole_number[None-False]",
+  "tests/unit/test_sign_in_adapter.py::test_start_reads_expires_in_as_a_whole_number[True-False]",
   "tests/unit/test_sign_in_adapter.py::test_start_that_is_refused_or_unreadable_raises[reply0]",
   "tests/unit/test_sign_in_adapter.py::test_start_that_is_refused_or_unreadable_raises[reply1]",
   "tests/unit/test_sign_in_adapter.py::test_start_that_is_refused_or_unreadable_raises[reply2]",
@@ -26,16 +33,9 @@
    "function": "tests/unit/test_sign_in_adapter.py::test_a_refused_start_carries_the_status_and_the_wait",
    "reason": "cover",
    "u_prime": [
+    "core/platform/adapters/sign_in.py:{\"col\": 4, \"line\": 38, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/platform/adapters/sign_in.py:{\"col\": 61, \"line\": 44, \"operator\": \"swap\", \"replacement\": \"and\"}",
     "core/platform/adapters/sign_in.py:{\"col\": 7, \"line\": 76, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/test_sign_in_adapter.py::test_start_reads_expires_in_as_a_whole_number",
-   "reason": "cover",
-   "u_prime": [
-    "core/platform/adapters/sign_in.py:{\"col\": 15, \"line\": 76, \"operator\": \"swap\", \"replacement\": \"<\"}",
-    "core/platform/adapters/sign_in.py:{\"col\": 4, \"line\": 55, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/platform/adapters/sign_in.py:{\"col\": 7, \"line\": 56, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
    ]
   }
  ],

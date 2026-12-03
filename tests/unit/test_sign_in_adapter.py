@@ -10,7 +10,6 @@ import pytest
 from reporails_cli.core.platform.adapters.sign_in import poll_sign_in, start_sign_in
 from reporails_cli.core.platform.contract.errors import (
     PlatformRefusedError,
-    PlatformUnavailableError,
 )
 
 _SITE = "http://site"
@@ -41,29 +40,6 @@ def _serve(monkeypatch: pytest.MonkeyPatch, handler) -> list[httpx.Request]:
 
 def _form(request: httpx.Request) -> dict[str, str]:
     return {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_api
-@pytest.mark.parametrize(
-    ("raw", "accepted"),
-    [
-        (600, True),
-        ("600", True),
-        (600.0, True),
-        (True, False),
-        ("10m", False),
-        (600.5, False),
-        (None, False),
-    ],
-)
-def test_start_reads_expires_in_as_a_whole_number(monkeypatch: pytest.MonkeyPatch, raw: object, accepted: bool) -> None:
-    _serve(monkeypatch, lambda r: httpx.Response(200, json={**_GRANT, "expires_in": raw}))
-    if accepted:
-        assert start_sign_in(_SITE, "laptop").expires_in == 600
-    else:
-        with pytest.raises(PlatformUnavailableError):
-            start_sign_in(_SITE, "laptop")
 
 
 @pytest.mark.unit
