@@ -42,6 +42,7 @@ def _load(name: str) -> Any:
     return module
 
 
+proof_report = _load("proof_report")
 reset_plan = _load("reset_plan")
 
 _SRC = "src/reporails_cli"
@@ -945,12 +946,12 @@ def test_check_accepts_a_behave_top_up_report_as_after_input(
 # --- per-module kill rates before and after the cut ----------------------------------------------
 
 
-def _rated(modules: dict[str, list[dict[str, Any]]], rates: dict[str, tuple[int, int]]) -> dict[str, Any]:
-    """A report whose every module carries the given `kill_rate` (tier: killed, planted) and a sample of 2."""
+def _rated(modules: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
+    """A report whose every module carries the `kill_rate` the proof report computes from its mutants."""
     report = _report(modules)
     for entry in report["modules"].values():
-        entry["kill_rate"] = {t: {"killed": k, "planted": p} for t, (k, p) in rates.items()}
-        entry["sampled"] = 2
+        entry["kill_rate"] = proof_report.kill_rates(entry["mutants"], proof_report.TIERS)
+        entry["sampled"] = len(entry["mutants"])
     return report
 
 
@@ -962,16 +963,15 @@ def _rates_row(text: str, module: str) -> list[str]:
 def test_rates_drop_a_lost_unit_kill_and_keep_any_when_integration_still_kills(tmp_path: Path) -> None:
     unit, integration = f"{_T}::test_u", "tests/integration/test_i.py::test_i"
     before_mutants = [_mutant(m, 1, [unit], [integration]) for m in (_A, _B)]
-    rates = {"unit": (1, 2), "integration": (1, 2), "behave": (0, 0), "any": (1, 2)}
-    before = _write(tmp_path / "before.json", _rated({m["module"]: [m] for m in before_mutants}, rates))
+    before = _write(tmp_path / "before.json", _rated({m["module"]: [m] for m in before_mutants}))
     after = _write(tmp_path / "after.json", _report({_A: [_mutant(_A, 1, [], [integration])], _B: [before_mutants[1]]}))
     plan = _write(tmp_path / "plan.json", {"modules": {}, "check_modules": [_B, _A]})
     out = tmp_path / "rates.md"
     args = ["rates", "--plan", str(plan), "--before", str(before), "--after", str(after), "--out", str(out)]
     assert reset_plan.main(args) == 0
     text = out.read_text(encoding="utf-8")
-    assert _rates_row(text, _A) == [_A, "2", "1/2", "0/2", "1/2", "1/2", "-", "1/2", "1/2"]
-    assert _rates_row(text, _B) == [_B, "2", "1/2", "1/2", "1/2", "1/2", "-", "1/2", "1/2"]
+    assert _rates_row(text, _A) == [_A, "1", "1/1", "0/1", "1/1", "1/1", "-", "1/1", "1/1"]
+    assert _rates_row(text, _B) == [_B, "1", "1/1", "1/1", "1/1", "1/1", "-", "1/1", "1/1"]
     assert text.index(f"| {_A} |") < text.index(f"| {_B} |")
 
 
@@ -979,21 +979,31 @@ def test_rates_count_an_integration_kill_after_whose_before_run_broke(tmp_path: 
     unit, integration = f"{_T}::test_u", "tests/integration/test_i.py::test_i"
     record = _mutant(_A, 1, [unit], [integration])
     record["tiers"]["integration"]["verdict"] = "error"
-    rates = {"unit": (1, 1), "integration": (0, 1), "behave": (0, 0), "any": (1, 1)}
-    before = _write(tmp_path / "before.json", _rated({_A: [record]}, rates))
+    before = _write(tmp_path / "before.json", _rated({_A: [record]}))
     after = _write(tmp_path / "after.json", _report({_A: [_mutant(_A, 1, [], [integration])]}))
     plan = _write(tmp_path / "plan.json", {"modules": {}, "check_modules": [_A]})
     out = tmp_path / "rates.md"
     args = ["rates", "--plan", str(plan), "--before", str(before), "--after", str(after), "--out", str(out)]
     assert reset_plan.main(args) == 0
     row = _rates_row(out.read_text(encoding="utf-8"), _A)
-    assert row == [_A, "2", "1/1", "0/1", "0/1", "1/1", "-", "1/1", "1/1"]
+    assert row == [_A, "1", "1/1", "0/1", "0/1", "1/1", "-", "1/1", "1/1"]
+
+
+def test_rates_count_a_tier_kill_after_only_over_the_mutants_that_tier_planted_before(tmp_path: Path) -> None:
+    unit, integration = f"{_T}::test_u", "tests/integration/test_i.py::test_i"
+    before = _write(tmp_path / "before.json", _rated({_A: [_mutant(_A, 1, [unit]), _mutant(_A, 2, [], [integration])]}))
+    after = _write(tmp_path / "after.json", _report({_A: [_mutant(_A, 1, [unit]), _mutant(_A, 2, [unit])]}))
+    plan = _write(tmp_path / "plan.json", {"modules": {}, "check_modules": [_A]})
+    out = tmp_path / "rates.md"
+    args = ["rates", "--plan", str(plan), "--before", str(before), "--after", str(after), "--out", str(out)]
+    assert reset_plan.main(args) == 0
+    row = _rates_row(out.read_text(encoding="utf-8"), _A)
+    assert row == [_A, "2", "1/1", "1/1", "1/1", "0/1", "-", "2/2", "2/2"]
 
 
 def test_rates_refuse_after_reports_without_a_check_module(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     record = _mutant(_A, 1, [f"{_T}::test_u"])
-    rates = {"unit": (1, 1), "any": (1, 1)}
-    before = _write(tmp_path / "before.json", _rated({_A: [record], _B: [{**record, "module": _B}]}, rates))
+    before = _write(tmp_path / "before.json", _rated({_A: [record], _B: [{**record, "module": _B}]}))
     after = _write(tmp_path / "after.json", _report({_A: [record]}))
     plan = _write(tmp_path / "plan.json", {"modules": {}, "check_modules": [_A, _B]})
     out = tmp_path / "rates.md"

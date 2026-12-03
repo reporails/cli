@@ -73,7 +73,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from proof_report import _KILLED, SRC_PREFIX, _load_sibling, _rate, killers_by_tier
+from proof_report import SRC_PREFIX, _load_sibling, _planted, _rate, killers_by_tier
 
 test_coverage_map = _load_sibling("test_coverage_map")
 _TIERS = ("unit", "integration")
@@ -669,8 +669,8 @@ def cmd_check(args: argparse.Namespace) -> int:
 _RATES_HEADER = (
     "Rows: every module of the plan's `check_modules`, sorted.",
     "Before: the before report's kill rate per tier, killed of planted (`-` when the tier planted none).",
-    "Unit and integration after: the before report's planted mutants the merged after reports kill on that "
-    "tier, whatever that tier's verdict before, of the tier's planted count before.",
+    "Unit and integration after: of the mutants a tier planted before, those the merged after reports kill "
+    "on that tier, whatever that tier's verdict before, over the tier's planted count before.",
     "A planted mutant the merged after reports do not hold counts as surviving after on every tier.",
     "Behave: the before report's behave rate, unchanged by the cut, since the behave inputs did not change.",
     "Any after: the planted mutants killed on any tier of the merged after reports, or by behave before, "
@@ -692,17 +692,19 @@ _RATES_COLUMNS = (
 def rates_row(module: str, raw: dict[str, Any], before: dict[str, Any], after: dict[str, Any]) -> list[str]:
     """One table row for `module`: `raw` is its before report entry, `before` and `after` its merged entries.
 
-    A planted mutant counts killed after on a tier when the after entry holds it and that tier killed it
-    there, whatever that tier's verdict before; a mutant the after entry lacks counts as surviving.
+    A tier's after count covers only the mutants that tier planted before; one of them counts killed after
+    when the after entry holds it and that tier killed it there, whatever that tier's verdict before; a
+    mutant the after entry lacks counts as surviving.
     """
-    planted = [canon_key(module, key_dict(r)) for r in raw["mutants"] if r["verdict"] in (*_KILLED, "survived")]
+    tiers_of = {canon_key(module, key_dict(r)): r["tiers"] for r in _planted(raw["mutants"])}
+    planted = list(tiers_of)
     measured = [k for k in planted if k in after["mutants"]]
     rate = raw["kill_rate"]
     none = {"killed": 0, "planted": 0}
     cells = [module, str(raw.get("sampled", len(raw["mutants"])))]
     for tier in _TIERS:
         before_rate = rate.get(tier, none)
-        killed = sum(_killed(after, k, tier) for k in measured)
+        killed = sum(_killed(after, k, tier) for k in measured if tier in tiers_of[k])
         cells += [_rate(before_rate), _rate({"killed": killed, "planted": before_rate["planted"]})]
     behave = {k for k in planted if _killed(before, k, "behave")}
     any_after = len({k for k in measured if _killed(after, k)} | behave)
