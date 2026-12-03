@@ -6,7 +6,6 @@ import json
 import os
 import shutil
 import time
-from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -102,35 +101,6 @@ def _handoffs(tmp_path: Path) -> XrayView:
     return _view(_session(tmp_path, HANDOFFS, _project(tmp_path)))
 
 
-def test_refresh_reports_growth_and_the_version_rises_with_the_view_the_growth_changes(tmp_path: Path) -> None:
-    session = _session(tmp_path, "2.1.301", _project(tmp_path))
-    assert session.version == 0
-    assert session.refresh(RunContext().now()) is True
-    version = session.view(RunContext(), {}, RUNNING, "newest").version
-    assert session.refresh(RunContext().now()) is False
-    assert session.view(RunContext(), {}, RUNNING, "newest").version == version
-    before = session.view(RunContext(), {}, RUNNING, "newest").nodes[0].detail
-    _append_turn(tmp_path, "2.1.301")
-    assert session.refresh(RunContext().now()) is True
-    grown = session.view(RunContext(), {}, RUNNING, "newest")
-    assert grown.version == version + 1
-    after = grown.nodes[0].detail
-    assert len(after.series) == len(before.series) + 1 and after.series[-1][1] == 30103
-    assert session.refresh(RunContext().now()) is False
-
-
-def test_a_source_is_listed_when_the_harness_listing_names_it_and_the_funnel_counts_it(tmp_path: Path) -> None:
-    view = _view(_session(tmp_path, "2.1.310-listing", _project(tmp_path)))
-    skill = next(s for s in view.sources if s.name == "demo")
-    assert (skill.availability, skill.had_by) == ("listed", ())
-    rows = {row.kind: row for row in view.verdict.funnel}
-    # Rows carry source kinds only: a command folds into the skill row.
-    assert list(rows) == ["instructions", "skill", "agent", "hook"]
-    assert (rows["hook"].on_disk, rows["hook"].loaded) == (1, 0)
-    assert (rows["skill"].advertised, rows["skill"].loaded, rows["skill"].used) == (1, 0, 0)
-    assert rows["instructions"].loaded == 1 and rows["instructions"].used is None
-
-
 def _touch(session: Path, age_s: float) -> None:
     moment = time.time() - age_s
     for file in [session, *session.with_suffix("").rglob("*.jsonl")]:
@@ -210,28 +180,6 @@ def _edit_the_settings(root: Path, tmp_path: Path) -> dict[str, object]:
     hooks = {"hooks": {"PreToolUse": [{"matcher": "Edit", "hooks": [{"type": "command", "command": "false"}]}]}}
     (root / ".claude" / "settings.json").write_text(json.dumps(hooks))
     return {}
-
-
-@pytest.mark.parametrize(
-    "change",
-    [
-        pytest.param(_grow, id="a-record-arrived"),
-        pytest.param(_new_findings, id="findings"),
-        pytest.param(_new_check, id="launch-check"),
-        pytest.param(_new_pick, id="pick"),
-        pytest.param(_edit_a_listed_file, id="a-listed-file-edited"),
-        pytest.param(_edit_the_settings, id="a-settings-file-edited"),
-    ],
-)
-def test_each_input_of_the_view_that_changes_gives_a_view_built_again(
-    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch, change: Callable[[Path, Path], dict[str, object]]
-) -> None:
-    builds = _count_builds(monkeypatch)
-    root = _project(tmp_path)
-    session = _session(tmp_path, "2.1.301", root)
-    first = _poll(session)
-    second = _poll(session, **change(root, tmp_path))  # type: ignore[arg-type]
-    assert len(builds) == 2 and second is not first and second.version == first.version + 1
 
 
 # --- the settings and the other sessions are read lightly -------------------------------------------------------

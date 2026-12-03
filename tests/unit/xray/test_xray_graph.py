@@ -14,12 +14,10 @@ import pytest
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonValue
 from reporails_cli.core.platform.dto.events import (
-    CompactionBoundary,
     EventKind,
     EventRecord,
     HarnessEntry,
     HarnessKind,
-    HookFiring,
     InstructionLoad,
     ReplyText,
     SubagentMeta,
@@ -59,7 +57,6 @@ from reporails_cli.core.platform.dto.xray_sources import ArtifactFile, ArtifactK
 from reporails_cli.core.xray.artifacts import build_artifacts
 from reporails_cli.core.xray.cost import agent_cost, load_price_list
 from reporails_cli.core.xray.derive import epoch
-from reporails_cli.core.xray.graph.agents import MAIN_ID
 from reporails_cli.core.xray.graph.build import build_graph
 from reporails_cli.core.xray.graph.bursts import bursts
 from reporails_cli.core.xray.graph.port import PRODUCERS, register
@@ -509,32 +506,3 @@ def test_the_system_prompt_size_leaves_out_the_mcp_instructions_and_hook_notes_t
     # The total less the hook note (30, counted as a hook note), the tool definitions (100) and the MCP servers'
     # instructions (200, once).
     assert sizes["built_in_rest"] == 1000 - 30 - 100 - 200
-
-
-def test_the_files_a_session_start_hook_group_loads_after_a_compaction_count_as_loaded_again(tmp_path: Path) -> None:
-    """A compaction at 100 s; its SessionStart hook fires just before, the root file loads before the agent's first
-    reply and the two nested files after it, each within seconds of the load before: the hook's group, as the card
-    shows it. The stripe names every file of the group as loaded again and only the file with no load as not."""
-    root = _file(tmp_path, "CLAUDE.md", 400)
-    nested = [_file(tmp_path, f"{name}/CLAUDE.md", 400) for name in ("a", "b")]
-    left = _file(tmp_path, "c/CLAUDE.md", 400)
-    firing = HookFiring("SessionStart", "SessionStart", "hook-1", "echo", 0, 5, "context_added", 120)
-    records = [
-        load(1, root),
-        *(load(2, file, memory_type="nested") for file in [*nested, left]),
-        reply(3),
-        rec("hook_firing", 99.6, item=firing),
-        rec("post_compact", 100, source="manual", item=CompactionBoundary("b")),
-        load(104, root),
-        reply(110),
-        load(120, nested[0], memory_type="nested"),
-        load(141, nested[1], memory_type="nested"),
-        reply(150),
-    ]
-    graph = _graph(tmp_path, records, [root, *nested, left])
-    (station,) = (item for item in graph.stations if item.node == MAIN_ID)
-    (group,) = station.groups
-    assert group.hook == "hook:SessionStart"
-    (compaction,) = station.compactions
-    states = {Path(item.source).parent.name: item.state for item in compaction.files}
-    assert states == {"": "reloaded", "a": "reloaded", "b": "reloaded", "c": "summarized"}

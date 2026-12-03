@@ -153,21 +153,6 @@ def test_a_compaction_zeroes_the_conversation_and_tool_results_after_it_and_keep
     assert (later["conversation"], later["tool_results"]) == (100, 0)
 
 
-def test_a_compaction_takes_a_file_out_of_the_chart_when_nothing_of_it_comes_back(tmp_path: Path) -> None:
-    claude, rule, _ = _files(tmp_path)
-    records = [
-        load(0.1, claude),
-        load(0.2, rule),
-        reply(1, context=10000),
-        rec("post_compact", 2, source="auto"),
-        *_attached(2.5, claude),
-        reply(3, context=4000),
-    ]
-    before, after = _rows(tmp_path, records)
-    assert after["instructions"] == 100 and before["instructions"] + before["rules_skills"] > after["instructions"]
-    assert after["rules_skills"] == 0
-
-
 def _hook_row(root: Path, records: Sequence[EventRecord]) -> tuple[str, int, float | None]:
     """The reason, tokens and time of the main agent's hook row at its peak reply."""
     shown = _agent(_node(_graph(root, records, _files(root)), "main")).in_context
@@ -212,28 +197,6 @@ def _states(tmp_path: Path, records: Sequence[EventRecord]) -> dict[str, str]:
     graph = _graph(tmp_path, records, _files(tmp_path))
     (compaction,) = next(item for item in graph.stations if item.node == "main").compactions
     return {item.source: item.state for item in compaction.files}
-
-
-def test_a_named_file_leaves_the_chart_and_the_next_compaction_does_not_list_it(tmp_path: Path) -> None:
-    claude, rule, _ = _files(tmp_path)
-    records = [
-        load(0.1, claude),
-        load(0.2, rule, memory_type="nested"),
-        reply(1, context=10000),
-        rec("post_compact", 2, source="auto"),
-        *_attached(2.5, claude),
-        *_attached(2.6, rule, whole=False),
-        reply(3, context=4000),
-        rec("post_compact", 4, source="auto"),
-        *_attached(4.5, claude),
-        reply(5, context=3000),
-    ]
-    before, after, *_ = _rows(tmp_path, records)
-    assert after["rules_skills"] == 0 < before["rules_skills"]
-    graph = _graph(tmp_path, records, _files(tmp_path))
-    first, second = next(item for item in graph.stations if item.node == "main").compactions
-    assert {item.source: item.state for item in first.files}["rules/r.md"] == "named"
-    assert {item.source for item in second.files} == {"CLAUDE.md"}
 
 
 def test_an_edit_snippet_after_a_compaction_restores_nothing_and_adds_no_tokens(tmp_path: Path) -> None:

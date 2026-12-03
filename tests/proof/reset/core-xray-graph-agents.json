@@ -6,11 +6,13 @@
   "tests/unit/xray/test_xray_agent_shape.py::test_the_serialized_source_holds_sizes_and_names_only",
   "tests/unit/xray/test_xray_attribution.py::test_an_unpriced_agents_replies_add_nothing_and_leave_the_source_to_the_priced_agent",
   "tests/unit/xray/test_xray_attribution.py::test_the_view_carries_both_estimates_under_their_est_names",
+  "tests/unit/xray/test_xray_composition.py::test_a_compaction_takes_a_file_out_of_the_chart_when_nothing_of_it_comes_back",
   "tests/unit/xray/test_xray_composition.py::test_a_file_first_loaded_after_a_compaction_is_listed_by_the_next_compaction",
   "tests/unit/xray/test_xray_composition.py::test_a_file_is_reloaded_restored_named_or_only_in_the_summary",
   "tests/unit/xray/test_xray_composition.py::test_a_file_loaded_twice_counts_once_and_a_hook_firing_three_times_counts_three_times",
   "tests/unit/xray/test_xray_composition.py::test_a_file_read_in_a_message_the_compaction_kept_is_restored",
   "tests/unit/xray/test_xray_composition.py::test_a_hook_note_after_a_compaction_and_before_the_next_reply_stays_in_the_context",
+  "tests/unit/xray/test_xray_composition.py::test_a_named_file_leaves_the_chart_and_the_next_compaction_does_not_list_it",
   "tests/unit/xray/test_xray_composition.py::test_a_recall_after_the_first_compaction_carries_the_note_to_the_second",
   "tests/unit/xray/test_xray_composition.py::test_a_recalled_note_after_a_compaction_is_restored_and_back_in_the_chart",
   "tests/unit/xray/test_xray_composition.py::test_a_subagents_brief_counts_in_its_own_conversation_and_not_the_parents",
@@ -22,6 +24,7 @@
   "tests/unit/xray/test_xray_context_at.py::test_a_source_says_why_in_the_wording_of_the_rows_and_a_dropped_hook_in_the_wording_of_its_firings",
   "tests/unit/xray/test_xray_context_at.py::test_the_agents_in_context_is_its_latest_reply_counted_from_the_last_compaction",
   "tests/unit/xray/test_xray_context_at.py::test_the_latest_list_reports_the_same_loads_as_the_list_at_that_reply",
+  "tests/unit/xray/test_xray_facts.py::test_a_view_carries_only_the_fact_kinds_the_page_annotates",
   "tests/unit/xray/test_xray_facts.py::test_kind_absent_names_each_source_kind_of_the_adapter_with_no_source_at_all",
   "tests/unit/xray/test_xray_graph.py::test_a_call_lasts_from_the_call_to_its_result_and_without_a_result_has_no_duration_or_size",
   "tests/unit/xray/test_xray_graph.py::test_a_call_whose_time_is_unknown_has_no_duration",
@@ -67,6 +70,7 @@
   "tests/unit/xray/test_xray_graph.py::test_the_agents_form_a_tree_by_the_launching_subagent_and_a_stranger_hangs_under_main",
   "tests/unit/xray/test_xray_graph.py::test_the_agents_funnel_row_counts_the_built_in_agent_types_a_session_launched",
   "tests/unit/xray/test_xray_graph.py::test_the_built_views_key_structure_matches_the_sample_the_page_is_built_against",
+  "tests/unit/xray/test_xray_graph.py::test_the_files_a_session_start_hook_group_loads_after_a_compaction_count_as_loaded_again",
   "tests/unit/xray/test_xray_graph.py::test_the_launch_of_a_subagent_says_how_big_its_parents_conversation_was_not_the_whole_context",
   "tests/unit/xray/test_xray_graph.py::test_the_node_names_the_source_its_hand_back_was_sized_from[records0-True-handback]",
   "tests/unit/xray/test_xray_graph.py::test_the_node_names_the_source_its_hand_back_was_sized_from[records1-False-reply]",
@@ -83,6 +87,8 @@
   "tests/unit/xray/test_xray_graph.py::test_three_failing_runs_of_one_command_in_a_row_are_a_failure_run[shape3-expected3]",
   "tests/unit/xray/test_xray_graph.py::test_three_failing_runs_of_one_command_in_a_row_are_a_failure_run[shape4-expected4]",
   "tests/unit/xray/test_xray_graph.py::test_two_launches_are_never_a_burst",
+  "tests/unit/xray/test_xray_guard_health.py::test_a_declared_hook_that_never_fired_and_cannot_is_listed_with_its_reason[missing]",
+  "tests/unit/xray/test_xray_guard_health.py::test_a_declared_hook_that_never_fired_and_cannot_is_listed_with_its_reason[not-executable]",
   "tests/unit/xray/test_xray_guard_health.py::test_a_firing_marks_every_declaration_of_its_command_it_matches",
   "tests/unit/xray/test_xray_guard_health.py::test_a_hook_no_earlier_session_fired_reads_never_fired_once_the_read_is_done",
   "tests/unit/xray/test_xray_guard_health.py::test_a_hook_reports_when_it_last_fired_in_seconds_from_the_session_start_with_its_time_left_to_the_page",
@@ -128,8 +134,16 @@
   "tests/unit/xray/test_xray_session.py::test_a_session_read_in_the_background_after_a_view_gives_the_next_view_built_again",
   "tests/unit/xray/test_xray_session.py::test_a_session_that_stops_being_live_by_the_clock_alone_is_built_again",
   "tests/unit/xray/test_xray_session.py::test_a_session_written_a_minute_ago_has_its_unanswered_agent_running_and_one_written_an_hour_ago_does_not",
+  "tests/unit/xray/test_xray_session.py::test_a_source_is_listed_when_the_harness_listing_names_it_and_the_funnel_counts_it",
   "tests/unit/xray/test_xray_session.py::test_a_source_lists_what_could_load_with_its_size_findings_and_the_nodes_that_had_it",
   "tests/unit/xray/test_xray_session.py::test_an_exclude_dirs_edit_between_two_views_shows_on_the_second",
+  "tests/unit/xray/test_xray_session.py::test_each_input_of_the_view_that_changes_gives_a_view_built_again[a-listed-file-edited]",
+  "tests/unit/xray/test_xray_session.py::test_each_input_of_the_view_that_changes_gives_a_view_built_again[a-record-arrived]",
+  "tests/unit/xray/test_xray_session.py::test_each_input_of_the_view_that_changes_gives_a_view_built_again[a-settings-file-edited]",
+  "tests/unit/xray/test_xray_session.py::test_each_input_of_the_view_that_changes_gives_a_view_built_again[findings]",
+  "tests/unit/xray/test_xray_session.py::test_each_input_of_the_view_that_changes_gives_a_view_built_again[launch-check]",
+  "tests/unit/xray/test_xray_session.py::test_each_input_of_the_view_that_changes_gives_a_view_built_again[pick]",
+  "tests/unit/xray/test_xray_session.py::test_refresh_reports_growth_and_the_version_rises_with_the_view_the_growth_changes",
   "tests/unit/xray/test_xray_session.py::test_the_handoffs_session_background_acknowledgements_are_no_size_coming_back",
   "tests/unit/xray/test_xray_session.py::test_the_handoffs_session_holds_no_transcript_text",
   "tests/unit/xray/test_xray_session.py::test_the_handoffs_session_reads_as_a_tree_of_agents_with_how_each_ended",
@@ -141,8 +155,10 @@
   "tests/unit/xray/test_xray_session.py::test_the_vocabulary_lists_the_agent_types_found_on_disk_after_the_built_in_ones",
   "tests/unit/xray/test_xray_session.py::test_the_vocabulary_words_the_triggers_and_the_fact_notes_for_the_page",
   "tests/unit/xray/test_xray_session.py::test_two_views_with_nothing_changed_walk_the_project_once_and_a_config_edit_walks_again",
+  "tests/unit/xray/test_xray_workflow_runs.py::test_a_record_file_that_is_not_json_shows_the_run_as_not_readable_not_as_running",
   "tests/unit/xray/test_xray_workflow_runs.py::test_a_record_with_status_killed_shows_the_run_as_stopped_not_as_not_readable",
   "tests/unit/xray/test_xray_workflow_runs.py::test_a_run_finishing_raises_the_version_so_the_page_draws_it_again",
+  "tests/unit/xray/test_xray_workflow_runs.py::test_a_workflow_agent_hands_back_the_result_its_run_accepted",
   "tests/unit/xray/test_xray_workflow_runs.py::test_an_agent_whose_phase_the_run_does_not_hold_is_listed_apart_and_counted",
   "tests/unit/xray/test_xray_workflow_runs.py::test_each_agent_is_listed_under_the_phase_its_record_numbers_from_one",
   "tests/unit/xray/test_xray_workflow_runs.py::test_the_agent_a_killed_run_left_without_an_accepted_result_reads_stopped",
@@ -153,26 +169,10 @@
    "function": "tests/unit/xray/test_xray_agent_shape.py::test_a_second_request_of_a_launch_does_not_count_its_tools_again",
    "reason": "cover",
    "u_prime": [
-    "core/xray/artifacts.py:{\"col\": 4, \"line\": 125, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/agents.py:{\"col\": 11, \"line\": 91, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/xray/graph/agents.py:{\"col\": 12, \"line\": 480, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "core/xray/graph/agents.py:{\"col\": 4, \"line\": 247, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/agents.py:{\"col\": 4, \"line\": 374, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/agents.py:{\"col\": 4, \"line\": 75, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/xray/graph/build.py:{\"col\": 12, \"line\": 248, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "core/xray/graph/build.py:{\"col\": 4, \"line\": 227, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/build.py:{\"col\": 4, \"line\": 53, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/compaction_files.py:{\"col\": 4, \"line\": 108, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/xray/graph/composition.py:{\"col\": 4, \"line\": 130, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/mcp_sources.py:{\"col\": 11, \"line\": 62, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
     "core/xray/graph/shapes.py:{\"col\": 11, \"line\": 16, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/xray/graph/shapes.py:{\"col\": 12, \"line\": 17, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "core/xray/graph/shapes.py:{\"col\": 4, \"line\": 14, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/sources.py:{\"col\": 4, \"line\": 88, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/spine.py:{\"col\": 4, \"line\": 57, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/vocabulary.py:{\"col\": 4, \"line\": 189, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/vocabulary.py:{\"col\": 4, \"line\": 218, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/vocabulary.py:{\"col\": 7, \"line\": 219, \"operator\": \"force-branch\", \"replacement\": \"True\"}"
+    "core/xray/graph/shapes.py:{\"col\": 12, \"line\": 17, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
    ]
   },
   {
@@ -180,17 +180,8 @@
    "reason": "cover",
    "u_prime": [
     "core/xray/graph/agents.py:{\"col\": 13, \"line\": 180, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/xray/graph/builtin.py:{\"col\": 11, \"line\": 35, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/xray/graph/builtin.py:{\"col\": 4, \"line\": 69, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/xray/graph/composition.py:{\"col\": 26, \"line\": 221, \"operator\": \"swap\", \"replacement\": \"or\"}",
-    "core/xray/graph/composition.py:{\"col\": 8, \"line\": 86, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "core/xray/graph/in_context.py:{\"col\": 38, \"line\": 205, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/xray/graph/in_context.py:{\"col\": 38, \"line\": 45, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/xray/graph/in_context.py:{\"col\": 4, \"line\": 45, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/in_context.py:{\"col\": 7, \"line\": 299, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/xray/graph/in_context.py:{\"col\": 7, \"line\": 67, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/xray/graph/spine.py:{\"col\": 16, \"line\": 162, \"operator\": \"swap\", \"replacement\": \"or\"}",
-    "core/xray/graph/spine.py:{\"col\": 18, \"line\": 266, \"operator\": \"swap\", \"replacement\": \"is not\"}"
+    "core/xray/graph/composition.py:{\"col\": 8, \"line\": 86, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
    ]
   },
   {
@@ -199,28 +190,13 @@
    "u_prime": [
     "core/xray/cost.py:{\"col\": 4, \"line\": 96, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/xray/cost.py:{\"col\": 63, \"line\": 141, \"operator\": \"swap\", \"replacement\": \"and\"}",
-    "core/xray/derive.py:{\"col\": 32, \"line\": 161, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/xray/derive.py:{\"col\": 4, \"line\": 152, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/composition.py:{\"col\": 39, \"line\": 70, \"operator\": \"swap\", \"replacement\": \"or\"}",
-    "core/xray/graph/composition.py:{\"col\": 4, \"line\": 65, \"operator\": \"early-return\", \"replacement\": \"return\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/xray/test_xray_composition.py::test_a_compaction_takes_a_file_out_of_the_chart_when_nothing_of_it_comes_back",
-   "reason": "cover",
-   "u_prime": [
-    "core/xray/graph/compaction_files.py:{\"col\": 4, \"line\": 108, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/compaction_files.py:{\"col\": 7, \"line\": 33, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
+    "core/xray/graph/composition.py:{\"col\": 39, \"line\": 70, \"operator\": \"swap\", \"replacement\": \"or\"}"
    ]
   },
   {
    "function": "tests/unit/xray/test_xray_composition.py::test_a_compaction_zeroes_the_conversation_and_tool_results_after_it_and_keeps_the_loads",
    "reason": "cover",
    "u_prime": [
-    "core/platform/config/run_context.py:{\"col\": 11, \"line\": 167, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/platform/config/run_context.py:{\"col\": 24, \"line\": 167, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/platform/config/run_context.py:{\"col\": 8, \"line\": 167, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/platform/config/run_context.py:{\"col\": 8, \"line\": 94, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/xray/graph/composition.py:{\"col\": 12, \"line\": 142, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
    ]
   },
@@ -228,84 +204,26 @@
    "function": "tests/unit/xray/test_xray_composition.py::test_a_hook_note_stamped_with_a_compactions_instant_builds_the_view_and_is_the_rows_firing",
    "reason": "cover",
    "u_prime": [
-    "core/platform/config/config.py:{\"col\": 4, \"line\": 212, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/compaction_files.py:{\"col\": 4, \"line\": 108, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/xray/graph/composition.py:{\"col\": 18, \"line\": 137, \"operator\": \"swap\", \"replacement\": \"is not\"}",
     "core/xray/graph/composition.py:{\"col\": 4, \"line\": 130, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/composition.py:{\"col\": 8, \"line\": 86, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "core/xray/graph/spine.py:{\"col\": 16, \"line\": 162, \"operator\": \"swap\", \"replacement\": \"or\"}",
-    "core/xray/graph/spine.py:{\"col\": 18, \"line\": 266, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/xray/graph/spine.py:{\"col\": 4, \"line\": 57, \"operator\": \"early-return\", \"replacement\": \"return\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/xray/test_xray_composition.py::test_a_named_file_leaves_the_chart_and_the_next_compaction_does_not_list_it",
-   "reason": "cover",
-   "u_prime": [
-    "core/xray/graph/compaction_files.py:{\"col\": 4, \"line\": 25, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/compaction_files.py:{\"col\": 7, \"line\": 85, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
-    "core/xray/graph/compaction_files.py:{\"col\": 8, \"line\": 86, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "core/xray/graph/composition.py:{\"col\": 4, \"line\": 65, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+    "core/xray/graph/composition.py:{\"col\": 8, \"line\": 86, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
    ]
   },
   {
    "function": "tests/unit/xray/test_xray_composition.py::test_an_edit_snippet_after_a_compaction_restores_nothing_and_adds_no_tokens",
    "reason": "cover",
    "u_prime": [
-    "core/xray/graph/compaction_files.py:{\"col\": 12, \"line\": 134, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "core/xray/graph/compaction_files.py:{\"col\": 26, \"line\": 44, \"operator\": \"swap\", \"replacement\": \"and\"}",
-    "core/xray/graph/compaction_files.py:{\"col\": 4, \"line\": 25, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/compaction_files.py:{\"col\": 4, \"line\": 52, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/in_context.py:{\"col\": 38, \"line\": 205, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/xray/graph/in_context.py:{\"col\": 7, \"line\": 299, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/xray/test_xray_facts.py::test_a_view_carries_only_the_fact_kinds_the_page_annotates",
-   "reason": "cover",
-   "u_prime": [
-    "core/eventbus/tail.py:{\"col\": 4, \"line\": 14, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/tail.py:{\"col\": 42, \"line\": 19, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/eventbus/tail.py:{\"col\": 7, \"line\": 14, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
-    "core/eventbus/transcript.py:{\"col\": 15, \"line\": 53, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/eventbus/transcript.py:{\"col\": 4, \"line\": 287, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/transcript.py:{\"col\": 4, \"line\": 52, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/artifacts.py:{\"col\": 4, \"line\": 169, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/cost.py:{\"col\": 7, \"line\": 149, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/xray/facts.py:{\"col\": 4, \"line\": 14, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/facts.py:{\"col\": 4, \"line\": 21, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/facts.py:{\"col\": 4, \"line\": 27, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/facts.py:{\"col\": 4, \"line\": 44, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/facts.py:{\"col\": 7, \"line\": 15, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/xray/facts.py:{\"col\": 7, \"line\": 31, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/xray/funnel.py:{\"col\": 4, \"line\": 25, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/funnel.py:{\"col\": 4, \"line\": 41, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/funnel.py:{\"col\": 55, \"line\": 46, \"operator\": \"swap\", \"replacement\": \"!=\"}",
-    "core/xray/graph/mcp_sources.py:{\"col\": 11, \"line\": 62, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
-    "core/xray/graph/shapes.py:{\"col\": 4, \"line\": 50, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/vocabulary.py:{\"col\": 4, \"line\": 189, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/vocabulary.py:{\"col\": 4, \"line\": 218, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/vocabulary.py:{\"col\": 7, \"line\": 219, \"operator\": \"force-branch\", \"replacement\": \"True\"}"
+    "core/xray/graph/compaction_files.py:{\"col\": 26, \"line\": 44, \"operator\": \"swap\", \"replacement\": \"and\"}"
    ]
   },
   {
    "function": "tests/unit/xray/test_xray_graph.py::test_a_subagent_that_ends_on_a_text_reply_returns_it_and_one_that_ends_on_a_call_does_not",
    "reason": "cover",
    "u_prime": [
-    "core/platform/config/run_context.py:{\"col\": 8, \"line\": 94, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/xray/derive.py:{\"col\": 26, \"line\": 69, \"operator\": \"swap\", \"replacement\": \"is not\"}",
     "core/xray/derive.py:{\"col\": 4, \"line\": 27, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/agents.py:{\"col\": 11, \"line\": 91, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/xray/graph/agents.py:{\"col\": 12, \"line\": 480, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "core/xray/graph/agents.py:{\"col\": 4, \"line\": 247, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/agents.py:{\"col\": 4, \"line\": 374, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/agents.py:{\"col\": 4, \"line\": 75, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/xray/graph/agents.py:{\"col\": 51, \"line\": 339, \"operator\": \"swap\", \"replacement\": \"or\"}",
-    "core/xray/graph/agents.py:{\"col\": 7, \"line\": 197, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
-    "core/xray/graph/builtin.py:{\"col\": 4, \"line\": 69, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/vocabulary.py:{\"col\": 4, \"line\": 189, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/vocabulary.py:{\"col\": 4, \"line\": 218, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/vocabulary.py:{\"col\": 7, \"line\": 219, \"operator\": \"force-branch\", \"replacement\": \"True\"}"
+    "core/xray/graph/agents.py:{\"col\": 7, \"line\": 197, \"operator\": \"force-branch\", \"replacement\": \"True\"}"
    ]
   },
   {
@@ -319,7 +237,6 @@
    "function": "tests/unit/xray/test_xray_graph.py::test_four_launches_within_a_minute_of_a_ten_minute_agent_are_one_burst",
    "reason": "cover",
    "u_prime": [
-    "core/xray/graph/agents.py:{\"col\": 4, \"line\": 247, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/xray/graph/bursts.py:{\"col\": 12, \"line\": 52, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
     "core/xray/graph/bursts.py:{\"col\": 4, \"line\": 23, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/xray/graph/bursts.py:{\"col\": 4, \"line\": 43, \"operator\": \"early-return\", \"replacement\": \"return\"}"
@@ -329,47 +246,7 @@
    "function": "tests/unit/xray/test_xray_graph.py::test_in_context_adds_up_to_the_peak_on_every_node_and_orders_the_rows",
    "reason": "cover",
    "u_prime": [
-    "core/xray/graph/agents.py:{\"col\": 11, \"line\": 91, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/xray/graph/agents.py:{\"col\": 4, \"line\": 374, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/agents.py:{\"col\": 4, \"line\": 75, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/sources.py:{\"col\": 4, \"line\": 44, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/xray/graph/sources.py:{\"col\": 7, \"line\": 44, \"operator\": \"force-branch\", \"replacement\": \"True\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/xray/test_xray_graph.py::test_the_files_a_session_start_hook_group_loads_after_a_compaction_count_as_loaded_again",
-   "reason": "cover",
-   "u_prime": [
-    "core/platform/config/run_context.py:{\"col\": 8, \"line\": 94, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/spine.py:{\"col\": 11, \"line\": 289, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/xray/test_xray_guard_health.py::test_a_declared_hook_that_never_fired_and_cannot_is_listed_with_its_reason",
-   "reason": "cover",
-   "u_prime": [
-    "core/eventbus/adapters/claude_transcript.py:{\"col\": 8, \"line\": 357, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/derive.py:{\"col\": 32, \"line\": 161, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/xray/derive.py:{\"col\": 4, \"line\": 152, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/facts.py:{\"col\": 4, \"line\": 14, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/facts.py:{\"col\": 4, \"line\": 21, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/facts.py:{\"col\": 4, \"line\": 27, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/facts.py:{\"col\": 4, \"line\": 44, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/facts.py:{\"col\": 7, \"line\": 15, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/xray/funnel.py:{\"col\": 12, \"line\": 31, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "core/xray/graph/compaction_files.py:{\"col\": 12, \"line\": 134, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "core/xray/graph/compaction_files.py:{\"col\": 4, \"line\": 108, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/compaction_files.py:{\"col\": 4, \"line\": 52, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/composition.py:{\"col\": 4, \"line\": 65, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/hook_sources.py:{\"col\": 12, \"line\": 272, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "core/xray/graph/hook_sources.py:{\"col\": 23, \"line\": 183, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/xray/graph/hook_sources.py:{\"col\": 4, \"line\": 134, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/hook_sources.py:{\"col\": 7, \"line\": 181, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
-    "core/xray/graph/hook_sources.py:{\"col\": 8, \"line\": 210, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/mcp_sources.py:{\"col\": 11, \"line\": 62, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
-    "core/xray/vocabulary.py:{\"col\": 4, \"line\": 189, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/vocabulary.py:{\"col\": 4, \"line\": 218, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/vocabulary.py:{\"col\": 7, \"line\": 219, \"operator\": \"force-branch\", \"replacement\": \"True\"}"
    ]
   },
   {
@@ -377,38 +254,22 @@
    "reason": "cover",
    "u_prime": [
     "core/xray/graph/build.py:{\"col\": 7, \"line\": 105, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/xray/graph/compaction_files.py:{\"col\": 4, \"line\": 108, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/hook_sources.py:{\"col\": 12, \"line\": 272, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "core/xray/graph/hook_sources.py:{\"col\": 4, \"line\": 47, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/hook_sources.py:{\"col\": 8, \"line\": 210, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/sources.py:{\"col\": 4, \"line\": 88, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+    "core/xray/graph/hook_sources.py:{\"col\": 4, \"line\": 47, \"operator\": \"early-return\", \"replacement\": \"return\"}"
    ]
   },
   {
    "function": "tests/unit/xray/test_xray_guard_health.py::test_disable_all_hooks_in_a_settings_file_gives_every_declared_hook_the_reason",
    "reason": "cover",
    "u_prime": [
-    "core/eventbus/port.py:{\"col\": 4, \"line\": 177, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/derive.py:{\"col\": 32, \"line\": 161, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/xray/derive.py:{\"col\": 4, \"line\": 152, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/compaction_files.py:{\"col\": 12, \"line\": 134, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "core/xray/graph/compaction_files.py:{\"col\": 4, \"line\": 52, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/composition.py:{\"col\": 11, \"line\": 80, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
     "core/xray/graph/composition.py:{\"col\": 26, \"line\": 221, \"operator\": \"swap\", \"replacement\": \"or\"}",
-    "core/xray/graph/hook_sources.py:{\"col\": 7, \"line\": 151, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/xray/graph/in_context.py:{\"col\": 38, \"line\": 205, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/xray/graph/in_context.py:{\"col\": 38, \"line\": 45, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/xray/graph/in_context.py:{\"col\": 4, \"line\": 45, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/in_context.py:{\"col\": 7, \"line\": 299, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/xray/graph/in_context.py:{\"col\": 7, \"line\": 67, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
+    "core/xray/graph/hook_sources.py:{\"col\": 7, \"line\": 151, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
    ]
   },
   {
    "function": "tests/unit/xray/test_xray_server.py::test_a_launch_check_that_fails_unexpectedly_lands_as_refused_with_the_error_text",
    "reason": "cover",
    "u_prime": [
-    "core/pipeline/server_gate.py:{\"col\": 27, \"line\": 36, \"operator\": \"swap\", \"replacement\": \"and\"}",
-    "core/xray/artifacts.py:{\"col\": 4, \"line\": 169, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/pipeline/server_gate.py:{\"col\": 7, \"line\": 36, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
     "interfaces/cli/xray_server.py:{\"col\": 12, \"line\": 484, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
    ]
   },
@@ -417,8 +278,7 @@
    "reason": "cover",
    "u_prime": [
     "core/eventbus/stop_firings.py:{\"col\": 4, \"line\": 14, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/pipeline/server_gate.py:{\"col\": 27, \"line\": 36, \"operator\": \"swap\", \"replacement\": \"and\"}",
-    "core/xray/graph/sources.py:{\"col\": 4, \"line\": 88, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/pipeline/server_gate.py:{\"col\": 7, \"line\": 36, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
     "core/xray/tally.py:{\"col\": 4, \"line\": 17, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/xray/tally.py:{\"col\": 4, \"line\": 23, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/xray/tally.py:{\"col\": 8, \"line\": 25, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
@@ -429,102 +289,7 @@
    "function": "tests/unit/xray/test_xray_server.py::test_the_launch_check_starts_only_after_the_first_view_is_answered",
    "reason": "cover",
    "u_prime": [
-    "core/eventbus/adapters/claude_requests.py:{\"col\": 4, \"line\": 59, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/port.py:{\"col\": 4, \"line\": 177, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/artifacts.py:{\"col\": 4, \"line\": 169, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/facts.py:{\"col\": 4, \"line\": 21, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "interfaces/cli/xray_server.py:{\"col\": 26, \"line\": 127, \"operator\": \"swap\", \"replacement\": \"!=\"}",
     "interfaces/cli/xray_server.py:{\"col\": 8, \"line\": 454, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/xray/test_xray_session.py::test_a_source_is_listed_when_the_harness_listing_names_it_and_the_funnel_counts_it",
-   "reason": "cover",
-   "u_prime": [
-    "core/eventbus/adapters/claude_transcript.py:{\"col\": 12, \"line\": 465, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "core/xray/graph/hook_sources.py:{\"col\": 23, \"line\": 183, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/xray/graph/hook_sources.py:{\"col\": 7, \"line\": 181, \"operator\": \"force-branch\", \"replacement\": \"True\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/xray/test_xray_session.py::test_each_input_of_the_view_that_changes_gives_a_view_built_again",
-   "reason": "cover",
-   "u_prime": [
-    "core/eventbus/adapters/claude_calls.py:{\"col\": 4, \"line\": 31, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/adapters/claude_harness.py:{\"col\": 29, \"line\": 151, \"operator\": \"swap\", \"replacement\": \"or\"}",
-    "core/eventbus/adapters/claude_requests.py:{\"col\": 4, \"line\": 59, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/port.py:{\"col\": 4, \"line\": 177, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/artifacts.py:{\"col\": 4, \"line\": 169, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/cost.py:{\"col\": 7, \"line\": 149, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/xray/cost.py:{\"col\": 7, \"line\": 96, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/xray/facts.py:{\"col\": 4, \"line\": 14, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/facts.py:{\"col\": 4, \"line\": 21, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/facts.py:{\"col\": 4, \"line\": 27, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/facts.py:{\"col\": 4, \"line\": 44, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/facts.py:{\"col\": 7, \"line\": 15, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/xray/funnel.py:{\"col\": 4, \"line\": 25, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/agents.py:{\"col\": 11, \"line\": 91, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/xray/graph/agents.py:{\"col\": 4, \"line\": 247, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/agents.py:{\"col\": 4, \"line\": 374, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/agents.py:{\"col\": 4, \"line\": 75, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/build.py:{\"col\": 4, \"line\": 114, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/build.py:{\"col\": 4, \"line\": 227, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/build.py:{\"col\": 4, \"line\": 53, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/builtin.py:{\"col\": 11, \"line\": 35, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/xray/graph/builtin.py:{\"col\": 4, \"line\": 69, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/in_context.py:{\"col\": 38, \"line\": 205, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/xray/graph/in_context.py:{\"col\": 38, \"line\": 45, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/xray/graph/in_context.py:{\"col\": 4, \"line\": 45, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/in_context.py:{\"col\": 7, \"line\": 299, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/xray/graph/in_context.py:{\"col\": 7, \"line\": 67, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/xray/graph/mcp_sources.py:{\"col\": 11, \"line\": 62, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
-    "core/xray/graph/shapes.py:{\"col\": 4, \"line\": 14, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/sources.py:{\"col\": 4, \"line\": 88, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/spine.py:{\"col\": 16, \"line\": 162, \"operator\": \"swap\", \"replacement\": \"or\"}",
-    "core/xray/graph/spine.py:{\"col\": 18, \"line\": 266, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/xray/graph/spine.py:{\"col\": 4, \"line\": 57, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/session.py:{\"col\": 8, \"line\": 242, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/vocabulary.py:{\"col\": 4, \"line\": 189, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/vocabulary.py:{\"col\": 4, \"line\": 218, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/vocabulary.py:{\"col\": 7, \"line\": 219, \"operator\": \"force-branch\", \"replacement\": \"True\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/xray/test_xray_session.py::test_refresh_reports_growth_and_the_version_rises_with_the_view_the_growth_changes",
-   "reason": "cover",
-   "u_prime": [
-    "core/eventbus/adapters/claude_transcript.py:{\"col\": 8, \"line\": 195, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/tail.py:{\"col\": 12, \"line\": 18, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "core/eventbus/tail.py:{\"col\": 4, \"line\": 14, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/tail.py:{\"col\": 42, \"line\": 19, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/eventbus/tail.py:{\"col\": 7, \"line\": 14, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
-    "core/eventbus/tail.py:{\"col\": 7, \"line\": 23, \"operator\": \"force-branch\", \"replacement\": \"True\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/xray/test_xray_workflow_runs.py::test_a_record_file_that_is_not_json_shows_the_run_as_not_readable_not_as_running",
-   "reason": "cover",
-   "u_prime": [
-    "core/xray/graph/workflows.py:{\"col\": 4, \"line\": 28, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/workflows.py:{\"col\": 4, \"line\": 76, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/workflows.py:{\"col\": 8, \"line\": 81, \"operator\": \"swap\", \"replacement\": \"or\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/xray/test_xray_workflow_runs.py::test_a_workflow_agent_hands_back_the_result_its_run_accepted",
-   "reason": "cover",
-   "u_prime": [
-    "core/eventbus/adapters/claude_workflows.py:{\"col\": 12, \"line\": 77, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "core/eventbus/adapters/claude_workflows.py:{\"col\": 13, \"line\": 28, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/eventbus/adapters/claude_workflows.py:{\"col\": 4, \"line\": 27, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/adapters/claude_workflows.py:{\"col\": 4, \"line\": 54, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/adapters/claude_workflows.py:{\"col\": 4, \"line\": 88, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/adapters/claude_workflows.py:{\"col\": 7, \"line\": 100, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
-    "core/eventbus/adapters/claude_workflows.py:{\"col\": 7, \"line\": 54, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/eventbus/transcript.py:{\"col\": 7, \"line\": 234, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/xray/graph/workflows.py:{\"col\": 4, \"line\": 28, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/workflows.py:{\"col\": 4, \"line\": 50, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/session.py:{\"col\": 11, \"line\": 327, \"operator\": \"force-branch\", \"replacement\": \"True\"}"
    ]
   }
  ],
