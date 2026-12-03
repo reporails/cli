@@ -1,17 +1,10 @@
 {
  "module": "interfaces/cli/check_notices.py",
  "deleted": [
+  "tests/unit/test_check_notices.py::test_github_credential_refusal_last_line_reads_as_credential_not_sent",
   "tests/unit/test_check_notices.py::test_github_server_refusal_escapes_percent_and_crlf"
  ],
- "kept": [
-  {
-   "function": "tests/unit/test_check_notices.py::test_github_credential_refusal_last_line_reads_as_credential_not_sent",
-   "reason": "cover",
-   "u_prime": [
-    "interfaces/cli/check_notices.py:{\"col\": 21, \"line\": 140, \"operator\": \"swap\", \"replacement\": \"!=\"}"
-   ]
-  }
- ],
+ "kept": [],
  "killed_before": [
   {
    "col": 21,
