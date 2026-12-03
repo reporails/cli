@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Server diagnostics now require reporails 0.6.10 or newer. An older version gets a message asking you to run `ails update`, and its local checks still report.
+
 ### Fixed
 
 ### Removed
