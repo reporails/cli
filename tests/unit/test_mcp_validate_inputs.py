@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import shutil
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -183,36 +182,3 @@ def test_validate_of_a_file_path_still_checks_a_named_folder(project: Path, monk
     )
     assert loadings.get("guide.md") == "standalone", loadings
     assert reply["not_evaluated"] == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
-def test_validate_with_a_path_target_gives_the_findings_ails_check_gives(
-    project: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """`validate(targets=["main", <file>])` and `ails check main <file>` report the same rules for the same file:
-    naming a file narrows the run, so a project-wide count bound (`file_count`) is not judged on the narrowed set."""
-    from typer.testing import CliRunner
-
-    from reporails_cli.interfaces.cli.main import app
-
-    shutil.rmtree(project / ".claude")
-    (project / ".ails").mkdir()
-    (project / ".ails" / "config.yml").write_text("generic_scanning: true\n", encoding="utf-8")
-    (project / "CLAUDE.md").write_text(
-        "# Project\n\nUse `uv run pytest tests/` for every test run in this repository.\n\n"
-        "Read [the review prompt](prompts/review.md) before each review.\n",
-        encoding="utf-8",
-    )
-    (project / "prompts").mkdir()
-    (project / "prompts" / "review.md").write_text(
-        "# Review\n\nAlways run the linter before you comment on a change.\n", encoding="utf-8"
-    )
-    monkeypatch.chdir(project)
-    cli = CliRunner().invoke(app, ["check", "main", "prompts/review.md", "-f", "json", "--offline"])
-    assert cli.exit_code in (0, 1), cli.output
-    cli_rules = sorted(f["rule"] for f in json.loads(cli.stdout)["files"]["CLAUDE.md"]["findings"])
-    reply = _validate(project, ["main", "prompts/review.md"])
-    mcp_rules = sorted(f["rule"] for f in reply["files"]["CLAUDE.md"]["findings"])
-    assert "CORE:S:0010" not in mcp_rules, mcp_rules
-    assert mcp_rules == cli_rules

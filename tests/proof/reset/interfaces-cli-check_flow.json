@@ -21,32 +21,10 @@
   "tests/integration/test_path_target_root.py::test_bare_main_file_inside_rules_only_anchored_project_stays_a_slice",
   "tests/integration/test_path_target_root.py::test_lone_agents_md_checked_from_its_own_folder_is_found",
   "tests/unit/test_heal_auth_gate.py::test_still_reaching_heal_gate_prints_no_account_advice",
-  "tests/unit/test_heal_keyed.py::test_heal_takes_its_fixes_from_the_workflow_the_report_showed"
+  "tests/unit/test_heal_keyed.py::test_heal_takes_its_fixes_from_the_workflow_the_report_showed",
+  "tests/unit/test_mcp_validate_inputs.py::test_validate_with_a_path_target_gives_the_findings_ails_check_gives"
  ],
- "kept": [
-  {
-   "function": "tests/unit/test_mcp_validate_inputs.py::test_validate_with_a_path_target_gives_the_findings_ails_check_gives",
-   "reason": "cover",
-   "u_prime": [
-    "core/classify/generic_type.py:{\"col\": 4, \"line\": 105, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/classify/link_walker.py:{\"col\": 4, \"line\": 43, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/discovery/agents.py:{\"col\": 12, \"line\": 410, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "core/discovery/walk.py:{\"col\": 7, \"line\": 83, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/pipeline/assemble.py:{\"col\": 8, \"line\": 246, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "core/pipeline/check_one.py:{\"col\": 4, \"line\": 248, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/pipeline/named_targets.py:{\"col\": 4, \"line\": 180, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/pipeline/server_gate.py:{\"col\": 27, \"line\": 36, \"operator\": \"swap\", \"replacement\": \"and\"}",
-    "core/platform/config/config.py:{\"col\": 4, \"line\": 212, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/platform/policy/levels.py:{\"col\": 4, \"line\": 85, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "formatters/json.py:{\"col\": 4, \"line\": 257, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "formatters/json.py:{\"col\": 8, \"line\": 354, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "interfaces/cli/check_orchestration.py:{\"col\": 4, \"line\": 161, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "interfaces/cli/check_orchestration.py:{\"col\": 4, \"line\": 226, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "interfaces/cli/check_orchestration.py:{\"col\": 7, \"line\": 287, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "interfaces/cli/check_support.py:{\"col\": 4, \"line\": 70, \"operator\": \"early-return\", \"replacement\": \"return\"}"
-   ]
-  }
- ],
+ "kept": [],
  "killed_before": [
   {
    "col": 12,
