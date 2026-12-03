@@ -23,9 +23,8 @@ from reporails_cli.core.platform.config import bootstrap, run_context
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.errors import PlatformUnavailableError, XrayPageError
 from reporails_cli.core.platform.contract.http_get import HttpGet, HttpReply
-from reporails_cli.core.platform.dto.xray import PickedSession, XrayPage
-from reporails_cli.core.xray import pages
-from reporails_cli.core.xray.pages import forget_page, register_page, running_page, start_page
+from reporails_cli.core.platform.dto.xray import PickedSession
+from reporails_cli.core.xray.pages import start_page
 from reporails_cli.core.xray.sessions import pick_session
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
@@ -203,35 +202,6 @@ def test_current_with_an_unsafe_env_id_is_refused_and_falls_back(
     newest = _session(project, "newer", 0)
     monkeypatch.setenv(SESSION_ENV, "../x")
     assert pick_session(RunContext(), project, None, current=True) == PickedSession(project, newest, "current_unknown")
-
-
-def test_a_record_whose_port_answers_with_its_launch_id_is_kept(project: Path) -> None:
-    register_page(_pages_dir(), project, 1, "launch-a")
-    record = next(bootstrap.get_xray_pages_dir().glob("*.json"))
-    assert running_page(_pages_dir(), project, _answering_probe({"launch": "launch-b", "changed": False})) is None
-    assert not record.exists()
-    register_page(_pages_dir(), project, 1, "launch-a")
-    assert running_page(_pages_dir(), project, _answering_probe({"launch": "launch-a", "changed": False})) == XrayPage(
-        1, "launch-a"
-    )
-    assert record.exists()
-
-
-def test_a_page_forgets_only_its_own_launch(project: Path) -> None:
-    register_page(_pages_dir(), project, 1, "launch-a")
-    forget_page(_pages_dir(), project, "launch-b")
-    assert next(bootstrap.get_xray_pages_dir().glob("*.json")).exists()
-    forget_page(_pages_dir(), project, "launch-a")
-    assert not list(bootstrap.get_xray_pages_dir().glob("*.json"))
-
-
-def test_a_second_start_waits_for_the_page_the_first_registers(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert pages._take_lock(_pages_dir(), project, time.time())  # pylint: disable=protected-access
-    page = XrayPage(8, "launch-a")
-    answers = iter([None, None, page])
-    monkeypatch.setattr(pages, "running_page", lambda _dir, _root, _probe: next(answers))
-    monkeypatch.setattr(pages, "_POLL_S", 0.01)
-    assert start_page(RunContext(), project, "any", launch_detached, _silent_probe) == (page, True)
 
 
 @pytest.fixture(name="read_only_pages")

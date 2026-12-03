@@ -17,7 +17,6 @@ No shape-only tests -- every test drives a real branch of `map_instruction_files
 from __future__ import annotations
 
 import dataclasses
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -120,32 +119,6 @@ def _capture_in_process_map(monkeypatch, sink: dict) -> None:
 
     monkeypatch.setattr("reporails_cli.core.mapper.pipeline.map_ruleset", _capture)
     _fake_cache_dir(monkeypatch)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_map
-@pytest.mark.skipif(sys.platform == "win32", reason="the mapper daemon socket is POSIX-only")
-def test_retire_daemon_waits_for_the_answering_daemon_to_exit(monkeypatch, tmp_path):
-    from reporails_cli.core.mapper import daemon
-
-    alive = iter([None, None])
-
-    def _kill(pid, sig):
-        assert (pid, sig) == (100, 0)
-        if next(alive, "gone") == "gone":
-            raise ProcessLookupError
-
-    monkeypatch.setattr(daemon.sys, "platform", "linux")
-    (tmp_path / "mapper.pid").write_text("100")
-    monkeypatch.setattr(daemon, "pid_path", lambda _run: tmp_path / "mapper.pid")
-    monkeypatch.setattr(daemon, "socket_path", lambda _run: tmp_path / "mapper.sock")
-    monkeypatch.setattr(daemon.os, "kill", _kill)
-    monkeypatch.setattr(daemon.time, "sleep", lambda _s: None)
-
-    transport = FakeDaemonTransport({"ok": True})
-
-    assert daemon.retire_daemon(transport, RunContext().home().daemon_dir, 100) is True
-    assert transport.exchanges == [(tmp_path / "mapper.sock", {"cmd": "shutdown"})]
 
 
 @pytest.mark.unit

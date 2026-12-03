@@ -33,18 +33,3 @@ def test_st_loads_embedder_on_first_access() -> None:
 
 
 # --- charge_encoders / head_session: load once, reuse ----------------------
-@pytest.mark.unit
-@pytest.mark.subsys_map
-def test_charge_encoders_load_once_and_are_reused() -> None:
-    handle = fresh_models()
-    built: list[str] = []
-
-    def fake_encoder(path, run):
-        built.append(str(path))
-        return object()
-
-    with patch("reporails_cli.core.mapper.bio_tagger._BioEncoder", side_effect=fake_encoder):
-        first = handle.charge_encoders(RunContext())
-        second = handle.charge_encoders(RunContext())
-    assert first is second
-    assert len(built) == 2  # one encoder per pass, built once

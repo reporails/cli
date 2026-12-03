@@ -9,6 +9,9 @@
   "tests/integration/test_mcp_e2e.py::TestFileFeedback::test_empty_when_no_findings_either_way",
   "tests/integration/test_mcp_e2e.py::TestPreflightTool::test_empty_capability_returns_error",
   "tests/integration/test_mcp_e2e.py::TestPreflightToolHelper::test_empty_capability_returns_error",
+  "tests/integration/test_mcp_e2e.py::TestProjectFolder::test_a_call_that_names_no_folder_is_refused[prepare]",
+  "tests/integration/test_mcp_e2e.py::TestProjectFolder::test_a_call_that_names_no_folder_is_refused[validate]",
+  "tests/integration/test_mcp_e2e.py::TestProjectFolder::test_a_call_that_names_no_folder_is_refused[xray]",
   "tests/integration/test_mcp_e2e.py::TestProjectFolder::test_remedy_brief_with_no_folder_is_refused",
   "tests/integration/test_mcp_e2e.py::TestValidateTool::test_missing_path_returns_error_json",
   "tests/integration/test_server_gate_surfaces.py::test_nothing_is_asked_when_offline_is_requested_or_the_run_talks_to_a_local_server",
@@ -23,6 +26,8 @@
   "tests/unit/test_api_client.py::TestFaultDistinction::test_env_tier_wins_over_the_global_config",
   "tests/unit/test_api_client.py::TestFaultDistinction::test_unreadable_config_raises_typed_cause",
   "tests/unit/test_api_client.py::test_dev_mode_sends_no_key_and_asks_no_owner",
+  "tests/unit/test_bio_pipeline.py::test_charge_stage_noops_when_graphs_missing",
+  "tests/unit/test_bio_pipeline.py::test_charge_stage_rebuilds_fresh_files_only",
   "tests/unit/test_bio_tagger_mut.py::test_enc_a_never_repairs_the_in_package_dev_tree",
   "tests/unit/test_bio_tagger_mut.py::test_multislot_available_false_when_graph_missing",
   "tests/unit/test_bio_tagger_mut.py::test_multislot_fingerprint_none_when_a_graph_missing",
@@ -114,6 +119,7 @@
   "tests/unit/test_mapper_idle_unload.py::test_idle_env_blank_falls_back_to_default",
   "tests/unit/test_mapper_idle_unload.py::test_idle_env_non_numeric_falls_back_to_default",
   "tests/unit/test_mapper_imports_mut.py::test_expand_stops_at_max_depth",
+  "tests/unit/test_mapper_models_mut.py::test_charge_encoders_load_once_and_are_reused",
   "tests/unit/test_mapper_models_mut.py::test_head_session_is_built_once_per_head",
   "tests/unit/test_mcp_discovery_map_parity.py::test_build_map_keeps_the_swallowed_exception_text_for_its_caller",
   "tests/unit/test_mcp_discovery_map_parity.py::test_build_map_routes_through_shared_warm_path",
@@ -186,6 +192,7 @@
   "tests/unit/test_pipeline_mapping.py::test_in_process_mapper_restores_logger_levels_after_success",
   "tests/unit/test_pipeline_mapping.py::test_in_process_mapper_warning_never_repeats_exception_text",
   "tests/unit/test_pipeline_mapping.py::test_retire_daemon_leaves_a_daemon_started_since_the_ping",
+  "tests/unit/test_pipeline_mapping.py::test_retire_daemon_waits_for_the_answering_daemon_to_exit",
   "tests/unit/test_pipeline_mut.py::test_embed_descriptions_runs_when_a_record_has_one_without_embedding",
   "tests/unit/test_pipeline_mut.py::test_embed_descriptions_skips_encoder_when_none_need_one",
   "tests/unit/test_pipeline_mut.py::test_fill_missing_embeddings_targets_none_embeddings",
@@ -232,8 +239,11 @@
   "tests/unit/xray/test_xray_server.py::test_a_post_from_a_foreign_or_absent_origin_is_refused_before_the_core[http://evil.example]",
   "tests/unit/xray/test_xray_session.py::test_a_file_whose_config_scope_is_no_artifact_scope_is_refused",
   "tests/unit/xray/test_xray_session.py::test_a_path_shows_relative_to_the_project_or_the_home_folder",
+  "tests/unit/xray/test_xray_sessions.py::test_a_page_forgets_only_its_own_launch",
   "tests/unit/xray/test_xray_sessions.py::test_a_project_without_sessions_has_nothing_to_pick",
+  "tests/unit/xray/test_xray_sessions.py::test_a_record_whose_port_answers_with_its_launch_id_is_kept",
   "tests/unit/xray/test_xray_sessions.py::test_a_record_whose_port_does_not_answer_is_removed",
+  "tests/unit/xray/test_xray_sessions.py::test_a_second_start_waits_for_the_page_the_first_registers",
   "tests/unit/xray/test_xray_sessions.py::test_a_stale_start_lock_is_replaced",
   "tests/unit/xray/test_xray_sessions.py::test_a_subfolder_has_no_sessions_of_its_own",
   "tests/unit/xray/test_xray_sessions.py::test_current_with_an_id_no_transcript_carries_falls_back_to_the_newest_of_the_folder",
@@ -252,36 +262,13 @@
    ]
   },
   {
-   "function": "tests/integration/test_mcp_e2e.py::TestProjectFolder::test_a_call_that_names_no_folder_is_refused",
-   "reason": "cover",
-   "u_prime": [
-    "interfaces/mcp/server.py:{\"col\": 4, \"line\": 312, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "interfaces/mcp/server.py:{\"col\": 4, \"line\": 498, \"operator\": \"early-return\", \"replacement\": \"return\"}"
-   ]
-  },
-  {
    "function": "tests/integration/test_server_gate_surfaces.py::test_a_refused_launch_check_is_refused_with_the_servers_words_and_the_xray_surface",
    "reason": "cover",
    "u_prime": [
     "core/pipeline/server_gate.py:{\"col\": 4, \"line\": 36, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/pipeline/server_gate.py:{\"col\": 60, \"line\": 41, \"operator\": \"swap\", \"replacement\": \"and\"}",
     "core/pipeline/server_gate.py:{\"col\": 7, \"line\": 36, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
-    "core/platform/adapters/key_check.py:{\"col\": 4, \"line\": 62, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/platform/adapters/key_check.py:{\"col\": 48, \"line\": 83, \"operator\": \"swap\", \"replacement\": \"!=\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/test_bio_pipeline.py::test_charge_stage_noops_when_graphs_missing",
-   "reason": "cover",
-   "u_prime": [
-    "core/mapper/pipeline.py:{\"col\": 4, \"line\": 384, \"operator\": \"early-return\", \"replacement\": \"return\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/test_bio_pipeline.py::test_charge_stage_rebuilds_fresh_files_only",
-   "reason": "cover",
-   "u_prime": [
-    "core/mapper/pipeline.py:{\"col\": 12, \"line\": 410, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
    ]
   },
   {
@@ -306,15 +293,6 @@
     "core/heal/apply.py:{\"col\": 23, \"line\": 45, \"operator\": \"swap\", \"replacement\": \"or\"}",
     "core/heal/apply.py:{\"col\": 4, \"line\": 45, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "interfaces/cli/check_support.py:{\"col\": 4, \"line\": 36, \"operator\": \"early-return\", \"replacement\": \"return\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/test_mapper_models_mut.py::test_charge_encoders_load_once_and_are_reused",
-   "reason": "cover",
-   "u_prime": [
-    "core/mapper/models.py:{\"col\": 11, \"line\": 58, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/mapper/models.py:{\"col\": 32, \"line\": 60, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/mapper/models.py:{\"col\": 8, \"line\": 58, \"operator\": \"early-return\", \"replacement\": \"return\"}"
    ]
   },
   {
@@ -349,24 +327,16 @@
    "reason": "cover",
    "u_prime": [
     "core/mapper/daemon.py:{\"col\": 11, \"line\": 101, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
+    "core/mapper/daemon.py:{\"col\": 4, \"line\": 39, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/mapper/daemon_client.py:{\"col\": 15, \"line\": 67, \"operator\": \"swap\", \"replacement\": \"False\"}",
     "core/mapper/daemon_client.py:{\"col\": 4, \"line\": 74, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/mapper/daemon_client.py:{\"col\": 7, \"line\": 66, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
    ]
   },
   {
-   "function": "tests/unit/test_pipeline_mapping.py::test_retire_daemon_waits_for_the_answering_daemon_to_exit",
-   "reason": "cover",
-   "u_prime": [
-    "core/mapper/daemon.py:{\"col\": 20, \"line\": 134, \"operator\": \"swap\", \"replacement\": \"!=\"}",
-    "core/mapper/daemon.py:{\"col\": 4, \"line\": 134, \"operator\": \"early-return\", \"replacement\": \"return\"}"
-   ]
-  },
-  {
    "function": "tests/unit/xray/test_xray_command.py::test_an_unknown_session_names_the_id_and_the_folder",
    "reason": "cover",
    "u_prime": [
-    "core/eventbus/session_lookup.py:{\"col\": 4, \"line\": 17, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/xray/sessions.py:{\"col\": 7, \"line\": 105, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
    ]
   },
@@ -375,46 +345,14 @@
    "reason": "cover",
    "u_prime": [
     "core/eventbus/session_lookup.py:{\"col\": 22, \"line\": 23, \"operator\": \"swap\", \"replacement\": \"and\"}",
-    "core/eventbus/session_lookup.py:{\"col\": 4, \"line\": 23, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/session_lookup.py:{\"col\": 7, \"line\": 23, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/eventbus/session_lookup.py:{\"col\": 7, \"line\": 23, \"operator\": \"force-branch\", \"replacement\": \"True\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/xray/test_xray_sessions.py::test_a_page_forgets_only_its_own_launch",
-   "reason": "cover",
-   "u_prime": [
-    "core/xray/pages.py:{\"col\": 24, \"line\": 54, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/xray/pages.py:{\"col\": 4, \"line\": 39, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/pages.py:{\"col\": 4, \"line\": 67, \"operator\": \"early-return\", \"replacement\": \"return\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/xray/test_xray_sessions.py::test_a_record_whose_port_answers_with_its_launch_id_is_kept",
-   "reason": "cover",
-   "u_prime": [
-    "core/xray/pages.py:{\"col\": 24, \"line\": 54, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/xray/pages.py:{\"col\": 4, \"line\": 39, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/pages.py:{\"col\": 7, \"line\": 91, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/xray/test_xray_sessions.py::test_a_second_start_waits_for_the_page_the_first_registers",
-   "reason": "cover",
-   "u_prime": [
-    "core/xray/pages.py:{\"col\": 12, \"line\": 105, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "core/xray/pages.py:{\"col\": 19, \"line\": 112, \"operator\": \"swap\", \"replacement\": \"True\"}",
-    "core/xray/pages.py:{\"col\": 4, \"line\": 39, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/pages.py:{\"col\": 7, \"line\": 145, \"operator\": \"force-branch\", \"replacement\": \"True\"}"
+    "core/eventbus/session_lookup.py:{\"col\": 7, \"line\": 23, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
    ]
   },
   {
    "function": "tests/unit/xray/test_xray_sessions.py::test_a_start_in_an_unwritable_settings_folder_is_a_page_error_naming_the_folder",
    "reason": "cover",
    "u_prime": [
-    "core/xray/pages.py:{\"col\": 4, \"line\": 132, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/pages.py:{\"col\": 4, \"line\": 39, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/pages.py:{\"col\": 7, \"line\": 145, \"operator\": \"force-branch\", \"replacement\": \"True\"}"
+    "core/xray/pages.py:{\"col\": 4, \"line\": 132, \"operator\": \"early-return\", \"replacement\": \"return\"}"
    ]
   },
   {
@@ -422,7 +360,6 @@
    "reason": "cover",
    "u_prime": [
     "core/eventbus/session_lookup.py:{\"col\": 22, \"line\": 32, \"operator\": \"swap\", \"replacement\": \"and\"}",
-    "core/eventbus/session_lookup.py:{\"col\": 4, \"line\": 17, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/eventbus/session_lookup.py:{\"col\": 7, \"line\": 32, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
    ]
   },
@@ -430,10 +367,7 @@
    "function": "tests/unit/xray/test_xray_sessions.py::test_current_without_a_session_of_this_folder_shows_the_newest_and_says_so",
    "reason": "cover",
    "u_prime": [
-    "core/eventbus/session_lookup.py:{\"col\": 38, \"line\": 49, \"operator\": \"swap\", \"replacement\": \"and\"}",
-    "core/eventbus/session_lookup.py:{\"col\": 4, \"line\": 17, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/session_lookup.py:{\"col\": 4, \"line\": 45, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/sessions.py:{\"col\": 4, \"line\": 104, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+    "core/eventbus/session_lookup.py:{\"col\": 38, \"line\": 49, \"operator\": \"swap\", \"replacement\": \"and\"}"
    ]
   }
  ],

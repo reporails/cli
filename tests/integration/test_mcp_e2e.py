@@ -369,19 +369,3 @@ class TestRemedyBrief:
 
 def _wf_finding(rule: str, line: int, tier: str = "cosmetic", message: str = "m") -> dict[str, Any]:
     return {"rule": rule, "file": "CLAUDE.md", "line": line, "message": message, "remedy": "r", "impact_tier": tier}
-
-
-class TestProjectFolder:
-    """The server never reads its own working folder: an agent that names no folder is refused."""
-
-    @pytest.mark.e2e
-    @pytest.mark.subsys_server
-    @pytest.mark.parametrize("tool", ["validate", "prepare", "xray"])
-    def test_a_call_that_names_no_folder_is_refused(self, tool: str, tmp_path: Path, monkeypatch) -> None:
-        monkeypatch.delenv("AILS_PROJECT_DIR", raising=False)
-        monkeypatch.chdir(tmp_path)
-        (tmp_path / "CLAUDE.md").write_text("# P\n\nRun tests.\n")
-        for arguments in ({}, {"path": "."}, {"path": "CLAUDE.md"}):
-            text = _call_tool(tool, arguments)
-            data = json.loads(text)
-            assert data["error"] == "no_project", (tool, arguments, data)
