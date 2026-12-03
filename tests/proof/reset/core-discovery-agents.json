@@ -124,6 +124,7 @@
   "tests/unit/test_agent_config.py::TestCodexGenericDisambiguation::test_tier3_override_in_gitignore",
   "tests/unit/test_agent_discovery_mut.py::test_scan_marker_matches_lowercase_root_file",
   "tests/unit/test_agents_mut.py::test_agent_kept_by_rule_files_alone",
+  "tests/unit/test_agents_mut.py::test_agent_with_distinctive_file_survives",
   "tests/unit/test_agents_mut.py::test_copilots_own_github_directory_is_native_despite_the_namespace_name_mismatch",
   "tests/unit/test_agents_mut.py::test_cross_read_only_agent_not_distinctive",
   "tests/unit/test_agents_mut.py::test_cross_reader_of_claude_and_a_shared_standard_still_excluded",
@@ -147,8 +148,10 @@
   "tests/unit/test_agents_mut.py::test_rule_pattern_without_dir_prefix_adds_no_none",
   "tests/unit/test_applicability.py::TestDetectFeaturesFilesystem::test_empty_directory_no_features",
   "tests/unit/test_capability_exclusions.py::test_auto_detect_gives_a_named_config_excluded_skill_to_its_native_owner",
+  "tests/unit/test_capability_exclusions.py::test_mcp_and_cli_name_the_same_files_under_the_same_tokens",
   "tests/unit/test_check_one_refusals.py::test_empty_project_refusal_names_the_folder",
   "tests/unit/test_check_one_refusals.py::test_failed_refusal_is_never_empty",
+  "tests/unit/test_checks_read_once.py::test_one_check_run_reads_each_checks_yml_once",
   "tests/unit/test_config_unreadable.py::test_a_tab_before_an_inline_comment_gets_one_outcome_from_check_and_config",
   "tests/unit/test_discovery_pass.py::test_mcp_discovery_that_excludes_everything_still_names_the_exclusions",
   "tests/unit/test_display_constants_mut.py::test_classify_file_skill_md_in_skills_dir",
@@ -166,6 +169,7 @@
   "tests/unit/test_mcp_prepare.py::test_prepare_answers_the_number_of_mapped_files",
   "tests/unit/test_mcp_prepare.py::test_prepare_builds_no_api_client_and_leaves_the_validate_state_alone",
   "tests/unit/test_mcp_prepare.py::test_prepare_maps_a_file_added_since_the_last_call",
+  "tests/unit/test_mcp_prepare.py::test_prepare_maps_only_the_files_the_targets_name_as_validate_checks_them",
   "tests/unit/test_mcp_prepare.py::test_prepare_on_a_project_with_nothing_to_map_answers_zero",
   "tests/unit/test_mcp_prepare.py::test_prepare_passes_model_downloading_through_without_mapping",
   "tests/unit/test_mcp_scan_fingerprint.py::test_a_changed_server_address_changes_the_fingerprint",
@@ -252,8 +256,6 @@
    "function": "tests/integration/test_check_single_file.py::test_mixed_agent_capability_target_errors_clearly",
    "reason": "cover",
    "u_prime": [
-    "core/discovery/walk.py:{\"col\": 4, \"line\": 254, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/pipeline/named_targets.py:{\"col\": 8, \"line\": 115, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "interfaces/cli/check_flow.py:{\"col\": 98, \"line\": 347, \"operator\": \"swap\", \"replacement\": \"False\"}"
    ]
   },
@@ -262,31 +264,20 @@
    "reason": "cover",
    "u_prime": [
     "core/discovery/agent_surfaces.py:{\"col\": 4, \"line\": 30, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/discovery/agent_surfaces.py:{\"col\": 4, \"line\": 54, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/discovery/agent_surfaces.py:{\"col\": 4, \"line\": 83, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/discovery/surface_config.py:{\"col\": 4, \"line\": 50, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/discovery/surface_config.py:{\"col\": 4, \"line\": 28, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/pipeline/mapping.py:{\"col\": 12, \"line\": 412, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "core/pipeline/mapping.py:{\"col\": 4, \"line\": 337, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/platform/config/run_context.py:{\"col\": 11, \"line\": 167, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/platform/config/run_context.py:{\"col\": 24, \"line\": 167, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/platform/config/run_context.py:{\"col\": 8, \"line\": 145, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/platform/config/run_context.py:{\"col\": 8, \"line\": 167, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/platform/runtime/merger.py:{\"col\": 4, \"line\": 197, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/platform/runtime/merger.py:{\"col\": 50, \"line\": 115, \"operator\": \"swap\", \"replacement\": \"and\"}",
-    "formatters/text/display.py:{\"col\": 4, \"line\": 216, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+    "core/pipeline/mapping.py:{\"col\": 4, \"line\": 337, \"operator\": \"early-return\", \"replacement\": \"return\"}"
    ]
   },
   {
    "function": "tests/integration/test_exclusions_lint_consumers.py::test_left_out_files_are_not_checked",
    "reason": "cover",
    "u_prime": [
-    "core/discovery/agent_config.py:{\"col\": 60, \"line\": 50, \"operator\": \"swap\", \"replacement\": \"!=\"}",
-    "core/discovery/exclusions.py:{\"col\": 12, \"line\": 113, \"operator\": \"swap\", \"replacement\": \"or\"}",
     "core/discovery/exclusions.py:{\"col\": 4, \"line\": 113, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/discovery/exclusions.py:{\"col\": 7, \"line\": 113, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/mapper/model_manifest.py:{\"col\": 7, \"line\": 118, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/platform/config/run_context.py:{\"col\": 11, \"line\": 98, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/platform/config/run_context.py:{\"col\": 29, \"line\": 98, \"operator\": \"swap\", \"replacement\": \"is not\"}"
+    "core/lint/rule_runner.py:{\"col\": 4, \"line\": 50, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/mapper/map_cache.py:{\"col\": 4, \"line\": 74, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/mapper/model_manifest.py:{\"col\": 7, \"line\": 118, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
    ]
   },
   {
@@ -295,7 +286,6 @@
    "u_prime": [
     "core/pipeline/check_one.py:{\"col\": 4, \"line\": 66, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "formatters/mcp.py:{\"col\": 4, \"line\": 322, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "interfaces/mcp/server.py:{\"col\": 4, \"line\": 312, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "interfaces/mcp/tools.py:{\"col\": 29, \"line\": 57, \"operator\": \"swap\", \"replacement\": \"False\"}"
    ]
   },
@@ -304,54 +294,6 @@
    "reason": "cover",
    "u_prime": [
     "core/discovery/agents.py:{\"col\": 4, \"line\": 271, \"operator\": \"early-return\", \"replacement\": \"return\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/test_agents_mut.py::test_agent_with_distinctive_file_survives",
-   "reason": "cover",
-   "u_prime": [
-    "core/discovery/agents.py:{\"col\": 28, \"line\": 316, \"operator\": \"swap\", \"replacement\": \"and\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/test_capability_exclusions.py::test_mcp_and_cli_name_the_same_files_under_the_same_tokens",
-   "reason": "cover",
-   "u_prime": [
-    "core/discovery/exclusions.py:{\"col\": 12, \"line\": 113, \"operator\": \"swap\", \"replacement\": \"or\"}",
-    "core/pipeline/named_targets.py:{\"col\": 4, \"line\": 180, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/pipeline/named_targets.py:{\"col\": 8, \"line\": 115, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/platform/policy/exclusion.py:{\"col\": 11, \"line\": 38, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
-    "core/platform/policy/exclusion.py:{\"col\": 4, \"line\": 31, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/platform/policy/exclusion.py:{\"col\": 7, \"line\": 19, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/platform/policy/exclusion.py:{\"col\": 7, \"line\": 33, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
-    "interfaces/cli/check_flow.py:{\"col\": 4, \"line\": 407, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "interfaces/mcp/validate_targets.py:{\"col\": 4, \"line\": 71, \"operator\": \"early-return\", \"replacement\": \"return\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/test_checks_read_once.py::test_one_check_run_reads_each_checks_yml_once",
-   "reason": "cover",
-   "u_prime": [
-    "core/discovery/agents.py:{\"col\": 4, \"line\": 449, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/discovery/walk.py:{\"col\": 4, \"line\": 254, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/pipeline/server_gate.py:{\"col\": 27, \"line\": 36, \"operator\": \"swap\", \"replacement\": \"and\"}",
-    "interfaces/cli/check_command.py:{\"col\": 4, \"line\": 92, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "interfaces/cli/check_command.py:{\"col\": 8, \"line\": 140, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "interfaces/cli/check_support.py:{\"col\": 4, \"line\": 88, \"operator\": \"early-return\", \"replacement\": \"return\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/test_mcp_prepare.py::test_prepare_maps_only_the_files_the_targets_name_as_validate_checks_them",
-   "reason": "cover",
-   "u_prime": [
-    "core/classify/generic_type.py:{\"col\": 4, \"line\": 105, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/discovery/agent_discovery.py:{\"col\": 4, \"line\": 371, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/pipeline/check_one.py:{\"col\": 4, \"line\": 248, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/pipeline/check_one.py:{\"col\": 8, \"line\": 297, \"operator\": \"swap\", \"replacement\": \"or\"}",
-    "core/pipeline/named_targets.py:{\"col\": 4, \"line\": 180, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "interfaces/mcp/validate_targets.py:{\"col\": 11, \"line\": 152, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
-    "interfaces/mcp/validate_targets.py:{\"col\": 12, \"line\": 155, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "interfaces/mcp/validate_targets.py:{\"col\": 4, \"line\": 71, \"operator\": \"early-return\", \"replacement\": \"return\"}"
    ]
   },
   {
@@ -375,34 +317,31 @@
    "u_prime": [
     "core/lint/content_checker.py:{\"col\": 13, \"line\": 36, \"operator\": \"swap\", \"replacement\": \"is not\"}",
     "core/lint/content_checker.py:{\"col\": 4, \"line\": 60, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/lint/content_checker.py:{\"col\": 7, \"line\": 36, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
     "core/pipeline/assemble.py:{\"col\": 4, \"line\": 288, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "formatters/text/display.py:{\"col\": 4, \"line\": 216, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/platform/rules/registry.py:{\"col\": 4, \"line\": 42, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "formatters/text/display.py:{\"col\": 4, \"line\": 318, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "formatters/text/notices.py:{\"col\": 4, \"line\": 57, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "interfaces/cli/check_orchestration.py:{\"col\": 4, \"line\": 161, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "interfaces/cli/check_orchestration.py:{\"col\": 4, \"line\": 245, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "interfaces/cli/check_pipeline.py:{\"col\": 4, \"line\": 156, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "interfaces/cli/check_support.py:{\"col\": 4, \"line\": 88, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+    "interfaces/cli/check_pipeline.py:{\"col\": 4, \"line\": 49, \"operator\": \"early-return\", \"replacement\": \"return\"}"
    ]
   },
   {
    "function": "tests/unit/test_notices_carry.py::test_text_run_shows_a_promo_on_every_run",
    "reason": "cover",
    "u_prime": [
-    "core/discovery/surface_config.py:{\"col\": 4, \"line\": 50, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/discovery/surface_config.py:{\"col\": 4, \"line\": 28, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/lint/content_checker.py:{\"col\": 13, \"line\": 36, \"operator\": \"swap\", \"replacement\": \"is not\"}",
     "core/lint/content_checker.py:{\"col\": 4, \"line\": 60, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/lint/content_checker.py:{\"col\": 7, \"line\": 36, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
     "core/lint/memory_checks.py:{\"col\": 4, \"line\": 156, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/pipeline/assemble.py:{\"col\": 4, \"line\": 183, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/pipeline/assemble.py:{\"col\": 4, \"line\": 288, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/platform/runtime/merger.py:{\"col\": 4, \"line\": 197, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "formatters/text/display.py:{\"col\": 4, \"line\": 216, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "formatters/text/display.py:{\"col\": 4, \"line\": 318, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "formatters/text/notices.py:{\"col\": 4, \"line\": 39, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "formatters/text/notices.py:{\"col\": 4, \"line\": 57, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "interfaces/cli/check_orchestration.py:{\"col\": 4, \"line\": 245, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "interfaces/cli/check_support.py:{\"col\": 4, \"line\": 70, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "interfaces/cli/check_support.py:{\"col\": 4, \"line\": 88, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+    "interfaces/cli/check_orchestration.py:{\"col\": 4, \"line\": 245, \"operator\": \"early-return\", \"replacement\": \"return\"}"
    ]
   }
  ],
@@ -427,12 +366,6 @@
   },
   {
    "line": 271,
-   "col": 4,
-   "operator": "early-return",
-   "replacement": "return"
-  },
-  {
-   "line": 40,
    "col": 4,
    "operator": "early-return",
    "replacement": "return"
