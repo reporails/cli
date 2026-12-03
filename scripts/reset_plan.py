@@ -6,6 +6,8 @@
     uv run python scripts/reset_plan.py apply --plan plan.json --module <rel path> [--root <repo>] [--no-fix-imports]
     uv run python scripts/reset_plan.py check --plan plan.json --after <report>[,...] [--module <rel path>]
     uv run python scripts/reset_plan.py prune [--root <repo>]
+    uv run python scripts/reset_plan.py rates --plan plan.json --before <report> --after <report>[,...] --out rates.md
+    uv run python scripts/reset_plan.py attribution --plan plan.json [--extra <report>[,...]] --out attribution.json
 
 `plan` merges the `proof_report.py` reports (union of modules and of kill lists; any number of reports, each
 module probed in one of them is a probed module). Its candidates are every `tests/unit/` and
@@ -48,6 +50,13 @@ plan's `check_modules`.
 deleted is left with no reader. It deletes every `tests/**/test_*.py` file holding no test that no other
 `tests/` file imports, round by round until nothing changes, and prints each deleted file with its round.
 
+`rates` writes a markdown table of every `check_modules` module's unit, integration, behave and any-tier kill
+rates before the cut (the report the plan was cut from) and after it (the merged after reports); a tier's
+after count is what the after reports measured for the planted mutants, a mutant they do not hold counts as
+surviving, and the behave rate carries over. It exits 2 naming a module the after reports lack.
+`attribution` writes, per kept function, its group, keep reason, U' keys and the kills the `--extra` reports
+record for its ids.
+
 This script runs no mutation and no test.
 """
 
@@ -64,7 +73,7 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from proof_report import SRC_PREFIX, _load_sibling, killers_by_tier
+from proof_report import _KILLED, SRC_PREFIX, _load_sibling, _rate, killers_by_tier
 
 test_coverage_map = _load_sibling("test_coverage_map")
 _TIERS = ("unit", "integration")
@@ -152,9 +161,12 @@ def _paths(spec: str) -> list[Path]:
     return [Path(p) for p in spec.split(",") if p]
 
 
-def _killed(entry: dict[str, Any], key: str) -> bool:
-    """Whether some tier killed `key`: a test failed by name, or a run timed out."""
-    return any(entry["mutants"][key].values()) or key in entry["hung"]
+def _killed(entry: dict[str, Any], key: str, tier: str | None = None) -> bool:
+    """Whether `tier` (any tier when None) killed `key`: a test failed by name, or a run timed out."""
+    kills, hung = entry["mutants"][key], entry["hung"].get(key, {})
+    if tier is None:
+        return any(kills.values()) or bool(hung)
+    return bool(kills.get(tier)) or tier in hung
 
 
 def function_id(test_id: str) -> str:
@@ -652,6 +664,111 @@ def cmd_check(args: argparse.Namespace) -> int:
     return 2 if 2 in codes else int(1 in codes)
 
 
+# --- rates ------------------------------------------------------------------------------------
+
+_RATES_HEADER = (
+    "Rows: every module of the plan's `check_modules`, sorted.",
+    "Before: the before report's kill rate per tier, killed of planted (`-` when the tier planted none).",
+    "Unit and integration after: the before report's planted mutants the merged after reports kill on that "
+    "tier, whatever that tier's verdict before, of the tier's planted count before.",
+    "A planted mutant the merged after reports do not hold counts as surviving after on every tier.",
+    "Behave: the before report's behave rate, unchanged by the cut, since the behave inputs did not change.",
+    "Any after: the planted mutants killed on any tier of the merged after reports, or by behave before, "
+    "of every planted mutant.",
+)
+_RATES_COLUMNS = (
+    "module",
+    "sampled",
+    "unit before",
+    "unit after",
+    "integration before",
+    "integration after",
+    "behave",
+    "any before",
+    "any after",
+)
+
+
+def rates_row(module: str, raw: dict[str, Any], before: dict[str, Any], after: dict[str, Any]) -> list[str]:
+    """One table row for `module`: `raw` is its before report entry, `before` and `after` its merged entries.
+
+    A planted mutant counts killed after on a tier when the after entry holds it and that tier killed it
+    there, whatever that tier's verdict before; a mutant the after entry lacks counts as surviving.
+    """
+    planted = [canon_key(module, key_dict(r)) for r in raw["mutants"] if r["verdict"] in (*_KILLED, "survived")]
+    measured = [k for k in planted if k in after["mutants"]]
+    rate = raw["kill_rate"]
+    none = {"killed": 0, "planted": 0}
+    cells = [module, str(raw.get("sampled", len(raw["mutants"])))]
+    for tier in _TIERS:
+        before_rate = rate.get(tier, none)
+        killed = sum(_killed(after, k, tier) for k in measured)
+        cells += [_rate(before_rate), _rate({"killed": killed, "planted": before_rate["planted"]})]
+    behave = {k for k in planted if _killed(before, k, "behave")}
+    any_after = len({k for k in measured if _killed(after, k)} | behave)
+    cells += [_rate(rate.get("behave", none)), _rate(rate["any"]), _rate({**rate["any"], "killed": any_after})]
+    return cells
+
+
+def cmd_rates(args: argparse.Namespace) -> int:
+    plan = json.loads(args.plan.read_text(encoding="utf-8"))
+    raw = json.loads(args.before.read_text(encoding="utf-8")).get("modules", {})
+    try:
+        before, after = merge_reports([args.before]), merge_reports(_paths(args.after))
+        rows: list[list[str]] = []
+        for module in sorted(plan["check_modules"]):
+            for name, merged in (("before", before), ("after", after)):
+                if module not in merged:
+                    raise ValueError(f"the {name} reports have no probed entry for {module}")
+            rows.append(rates_row(module, raw[module], before[module], after[module]))
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    lines = [*_RATES_HEADER, "", f"| {' | '.join(_RATES_COLUMNS)} |", f"|{'---|' * len(_RATES_COLUMNS)}"]
+    lines += [f"| {' | '.join(row)} |" for row in rows]
+    args.out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print(f"rates: {len(rows)} modules, table {args.out}")
+    return 0
+
+
+# --- attribution ------------------------------------------------------------------------------
+
+
+def attribution(plan: dict[str, Any], extras: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One record per kept function of `plan`, sorted by function: its group, reason, U' keys, and the kills
+    the `extras` reports record for any of its ids (deduplicated, sorted)."""
+    recorded: dict[str, list[dict[str, Any]]] = {}
+    for report in extras:
+        for test_id, entry in report.get("tests", {}).items():
+            recorded.setdefault(test_id, []).extend(entry.get("kills", []))
+    records: list[dict[str, Any]] = []
+    for module, entry in plan["modules"].items():
+        for keep in entry["keep"]:
+            kills = {json.dumps(k, sort_keys=True): k for i in keep["ids"] for k in recorded.get(i, [])}
+            records.append(
+                {
+                    "function": keep["function"],
+                    "module": module,
+                    "reason": keep["reason"],
+                    "u_prime": keep["u_prime"],
+                    "kills": [kills[k] for k in sorted(kills)],
+                }
+            )
+    return sorted(records, key=lambda r: r["function"])
+
+
+def cmd_attribution(args: argparse.Namespace) -> int:
+    plan = json.loads(args.plan.read_text(encoding="utf-8"))
+    extras = [json.loads(p.read_text(encoding="utf-8")) for p in _paths(args.extra or "")]
+    records = attribution(plan, extras)
+    args.out.write_text(json.dumps(records, indent=1) + "\n", encoding="utf-8")
+    reasons = [r["reason"] for r in records]
+    by_reason = ", ".join(f"{r} {reasons.count(r)}" for r in sorted(set(reasons)))
+    with_kills = sum(bool(r["kills"]) for r in records)
+    print(f"attribution: {len(records)} kept functions ({by_reason}), {with_kills} with recorded kills")
+    return 0
+
+
 # --- cli --------------------------------------------------------------------------------------
 
 
@@ -679,6 +796,17 @@ def build_parser() -> argparse.ArgumentParser:
     prune = sub.add_parser("prune", help="delete the test files left with only helpers that no test file imports")
     prune.add_argument("--root", type=Path, default=Path.cwd())
     prune.set_defaults(func=cmd_prune)
+    rates = sub.add_parser("rates", help="per check module, the kill rates before and after the cut")
+    rates.add_argument("--plan", required=True, type=Path)
+    rates.add_argument("--before", required=True, type=Path, help="the proof report the plan was cut from")
+    rates.add_argument("--after", required=True, help="comma-separated after reports, behave top-up reports included")
+    rates.add_argument("--out", required=True, type=Path, help="the markdown table to write")
+    rates.set_defaults(func=cmd_rates)
+    attrib = sub.add_parser("attribution", help="per kept function, its keep reason and recorded kills")
+    attrib.add_argument("--plan", required=True, type=Path)
+    attrib.add_argument("--extra", help="comma-separated proof reports whose per-test kills to attach")
+    attrib.add_argument("--out", required=True, type=Path, help="the JSON list to write")
+    attrib.set_defaults(func=cmd_attribution)
     return parser
 
 

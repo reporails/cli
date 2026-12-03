@@ -9,7 +9,10 @@ Tiny synthetic reports, pytest maps and test files in a temp folder stand in for
 - U' (killed by a unit or integration test, by no behave top-up scenario) and the greedy keep cover;
 - apply removes a decorated function, an emptied class and an emptied file, and leaves the rest
   of each file byte-identical;
-- check exits 1 naming a newly surviving key, 0 when none, 2 when the after report lacks a key.
+- check exits 1 naming a newly surviving key, 0 when none, 2 when the after report lacks a key;
+- rates show a lost unit kill on the unit tier only while another tier still kills, and refuse after
+  reports that lack a check module;
+- attribution lists each kept function once with its reason and the kills an extra report records.
 """
 
 from __future__ import annotations
@@ -937,3 +940,94 @@ def test_check_accepts_a_behave_top_up_report_as_after_input(
     args = ["check", "--plan", str(_check_plan(tmp_path)), "--module", _A, "--after", f"{after},{topup}"]
     assert reset_plan.main(args) == 0
     assert json.loads(capsys.readouterr().out) == {"module": _A, "newly_surviving": []}
+
+
+# --- per-module kill rates before and after the cut ----------------------------------------------
+
+
+def _rated(modules: dict[str, list[dict[str, Any]]], rates: dict[str, tuple[int, int]]) -> dict[str, Any]:
+    """A report whose every module carries the given `kill_rate` (tier: killed, planted) and a sample of 2."""
+    report = _report(modules)
+    for entry in report["modules"].values():
+        entry["kill_rate"] = {t: {"killed": k, "planted": p} for t, (k, p) in rates.items()}
+        entry["sampled"] = 2
+    return report
+
+
+def _rates_row(text: str, module: str) -> list[str]:
+    row = next(line for line in text.splitlines() if line.startswith(f"| {module} |"))
+    return [cell.strip() for cell in row.strip("|").split("|")]
+
+
+def test_rates_drop_a_lost_unit_kill_and_keep_any_when_integration_still_kills(tmp_path: Path) -> None:
+    unit, integration = f"{_T}::test_u", "tests/integration/test_i.py::test_i"
+    before_mutants = [_mutant(m, 1, [unit], [integration]) for m in (_A, _B)]
+    rates = {"unit": (1, 2), "integration": (1, 2), "behave": (0, 0), "any": (1, 2)}
+    before = _write(tmp_path / "before.json", _rated({m["module"]: [m] for m in before_mutants}, rates))
+    after = _write(tmp_path / "after.json", _report({_A: [_mutant(_A, 1, [], [integration])], _B: [before_mutants[1]]}))
+    plan = _write(tmp_path / "plan.json", {"modules": {}, "check_modules": [_B, _A]})
+    out = tmp_path / "rates.md"
+    args = ["rates", "--plan", str(plan), "--before", str(before), "--after", str(after), "--out", str(out)]
+    assert reset_plan.main(args) == 0
+    text = out.read_text(encoding="utf-8")
+    assert _rates_row(text, _A) == [_A, "2", "1/2", "0/2", "1/2", "1/2", "-", "1/2", "1/2"]
+    assert _rates_row(text, _B) == [_B, "2", "1/2", "1/2", "1/2", "1/2", "-", "1/2", "1/2"]
+    assert text.index(f"| {_A} |") < text.index(f"| {_B} |")
+
+
+def test_rates_count_an_integration_kill_after_whose_before_run_broke(tmp_path: Path) -> None:
+    unit, integration = f"{_T}::test_u", "tests/integration/test_i.py::test_i"
+    record = _mutant(_A, 1, [unit], [integration])
+    record["tiers"]["integration"]["verdict"] = "error"
+    rates = {"unit": (1, 1), "integration": (0, 1), "behave": (0, 0), "any": (1, 1)}
+    before = _write(tmp_path / "before.json", _rated({_A: [record]}, rates))
+    after = _write(tmp_path / "after.json", _report({_A: [_mutant(_A, 1, [], [integration])]}))
+    plan = _write(tmp_path / "plan.json", {"modules": {}, "check_modules": [_A]})
+    out = tmp_path / "rates.md"
+    args = ["rates", "--plan", str(plan), "--before", str(before), "--after", str(after), "--out", str(out)]
+    assert reset_plan.main(args) == 0
+    row = _rates_row(out.read_text(encoding="utf-8"), _A)
+    assert row == [_A, "2", "1/1", "0/1", "0/1", "1/1", "-", "1/1", "1/1"]
+
+
+def test_rates_refuse_after_reports_without_a_check_module(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    record = _mutant(_A, 1, [f"{_T}::test_u"])
+    rates = {"unit": (1, 1), "any": (1, 1)}
+    before = _write(tmp_path / "before.json", _rated({_A: [record], _B: [{**record, "module": _B}]}, rates))
+    after = _write(tmp_path / "after.json", _report({_A: [record]}))
+    plan = _write(tmp_path / "plan.json", {"modules": {}, "check_modules": [_A, _B]})
+    out = tmp_path / "rates.md"
+    args = ["rates", "--plan", str(plan), "--before", str(before), "--after", str(after), "--out", str(out)]
+    assert reset_plan.main(args) == 2
+    assert _B in capsys.readouterr().err
+    assert not out.exists()
+
+
+# --- why each kept test stays --------------------------------------------------------------------
+
+
+def test_attribution_lists_every_kept_function_once_with_its_reason_and_recorded_kills(tmp_path: Path) -> None:
+    cover, floor = f"{_T}::test_cover", "tests/unit/test_import_boundary.py::test_layers"
+    tool = "tests/unit/test_tool.py::test_tool"
+
+    def keep(function: str, reason: str, u_prime: list[str], ids: list[str] | None = None) -> dict[str, Any]:
+        return {"function": function, "ids": ids or [function], "reason": reason, "u_prime": u_prime, "hung": []}
+
+    plan = {
+        "modules": {
+            _A: {"keep": [keep(cover, "cover", ["k1"], [f"{cover}[x]", f"{cover}[y]"]), keep(floor, "floor", [])]},
+            _B: {"keep": [keep(tool, "tooling", ["k2"])]},
+        },
+        "check_modules": [],
+    }
+    kill = {"line": 3, "module": _A, "operator": "swap", "replacement": "r3"}
+    extra = _report({})
+    extra["tests"] = {f"{cover}[y]": {"tier": "unit", "kills": [kill]}, tool: {"tier": "unit", "kills": []}}
+    out = tmp_path / "attribution.json"
+    args = ["attribution", "--plan", str(_write(tmp_path / "plan.json", plan)), "--out", str(out)]
+    assert reset_plan.main([*args, "--extra", str(_write(tmp_path / "extra.json", extra))]) == 0
+    assert json.loads(out.read_text(encoding="utf-8")) == [
+        {"function": floor, "module": _A, "reason": "floor", "u_prime": [], "kills": []},
+        {"function": tool, "module": _B, "reason": "tooling", "u_prime": ["k2"], "kills": []},
+        {"function": cover, "module": _A, "reason": "cover", "u_prime": ["k1"], "kills": [kill]},
+    ]
