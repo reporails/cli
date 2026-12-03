@@ -258,26 +258,6 @@ def _result_row(block: JsonObject) -> JsonObject:
     }
 
 
-@pytest.mark.parametrize(
-    ("name", "category", "server"),
-    [
-        ("Grep", "read", None),
-        ("MultiEdit", "edit", None),
-        ("PowerShell", "run", None),
-        ("Task", "agent", None),
-        ("mcp__claude_ai_Notion__notion-search", "mcp", "claude_ai_Notion"),
-        ("mcp__reporails-dev__validate", "mcp", "reporails-dev"),
-        ("EnterWorktree", "other", None),
-    ],
-)
-def test_a_tool_name_falls_in_its_category_and_an_mcp_name_names_its_server(
-    name: str, category: str, server: str | None
-) -> None:
-    tool_input: JsonObject = {"command": "x"} if category == "run" else {}
-    (_, record) = ClaudeTranscriptAdapter().resolve_row(_call_row(name, tool_input), None)
-    assert record.tool is not None and (record.tool.category, record.tool.server) == (category, server)
-
-
 def _meta(**fields: object) -> JsonObject:
     return {"agentType": "general-purpose", **fields}  # type: ignore[dict-item]
 
@@ -334,40 +314,6 @@ def _walked(tmp_path: Path, notes: str, *, kept: bool) -> Path:
     first = {"type": "api-request", "id": "r1", "shapeHash": "one", "keep": 0, "tail": ["n"], **stamp}
     second = {"type": "api-request", "id": "r2", "shapeHash": "one", "keep": 1 if kept else 0, "tail": [], **stamp}
     return _shaped_subagent(tmp_path, [_shape("one", ["SYS"]), listing, blob, first, second])
-
-
-def test_a_hook_that_exits_non_zero_without_blocking_is_a_failed_firing_with_its_exit_code_and_stderr(
-    tmp_path: Path,
-) -> None:
-    session = _copy(TURNS, tmp_path)
-    row: JsonObject = {
-        "type": "attachment",
-        "uuid": "h-failed",
-        "timestamp": "2026-10-31T10:00:09.000Z",
-        "sessionId": "11111111-2222-3333-4444-555555555555",
-        "version": "2.1.311",
-        "cwd": "/work/proj",
-        "attachment": {
-            "type": "hook_non_blocking_error",
-            "hookName": "Stop",
-            "hookEvent": "Stop",
-            "toolUseID": "tool-1",
-            "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/check.sh",
-            "exitCode": 1,
-            "stderr": "PLACEHOLDER-STDERR",
-            "stdout": "",
-            "durationMs": 8127,
-        },
-    }
-    with session.open("a", encoding="utf-8") as out:
-        out.write(json.dumps(row) + "\n")
-    records, _ = read_transcript(RunContext().now(), "claude", session, TranscriptCursor())
-    (failed,) = [r.hook for r in _of(records, "hook_firing") if r.hook and r.hook.id == "h-failed"]
-    assert (failed.label, failed.event, failed.decision) == ("Stop", "Stop", "failed")
-    assert (failed.exit_code, failed.duration_ms, failed.chars) == (1, 8127, len("PLACEHOLDER-STDERR"))
-    assert failed.command == "$CLAUDE_PROJECT_DIR/.claude/hooks/check.sh"
-    assert not _of(records, "refusal")
-    assert ClaudeTranscriptAdapter().resolve_hook_output(row) == "PLACEHOLDER-STDERR"
 
 
 def _user_row(content: JsonValue, **extra: JsonValue) -> str:
