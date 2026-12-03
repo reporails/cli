@@ -20,6 +20,7 @@
   "tests/unit/test_payload.py::TestWirePayloadPrivacy::test_file_paths_are_scan_root_relative",
   "tests/unit/test_payload.py::TestWirePayloadPrivacy::test_local_files_are_relative_and_reuse_a_mapped_files_index",
   "tests/unit/test_payload.py::TestWirePayloadPrivacy::test_local_finding_matches_the_mapped_file_by_exact_path_not_by_suffix",
+  "tests/unit/test_payload.py::TestWirePayloadPrivacy::test_rules_only_project_files_are_relative_to_the_real_project_root",
   "tests/unit/test_payload.py::TestWirePayloadPrivacy::test_single_mapped_file_is_still_scan_root_relative",
   "tests/unit/test_payload.py::test_file_projection_scalar_fields_snapshot",
   "tests/unit/test_payload_mut.py::test_ambiguous_atom_projects_true_flag",
@@ -35,14 +36,6 @@
    "u_prime": [
     "core/platform/adapters/payload.py:{\"col\": 16, \"line\": 210, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
     "core/platform/adapters/payload.py:{\"col\": 4, \"line\": 176, \"operator\": \"early-return\", \"replacement\": \"return\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/test_payload.py::TestWirePayloadPrivacy::test_rules_only_project_files_are_relative_to_the_real_project_root",
-   "reason": "cover",
-   "u_prime": [
-    "core/platform/adapters/payload.py:{\"col\": 4, \"line\": 147, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/platform/adapters/payload.py:{\"col\": 8, \"line\": 138, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
    ]
   },
   {

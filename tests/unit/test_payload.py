@@ -79,43 +79,6 @@ def _ruleset(n_atoms: int = 10, n_files: int = 1) -> RulesetMap:
     )
 
 
-class TestWirePayloadPrivacy:
-    """The frontmatter `description` prose never crosses the wire, and file / local-file
-    paths ride relative to the scan root rather than as absolute local filesystem paths
-    that disclose the user's directory layout."""
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_server
-    def test_rules_only_project_files_are_relative_to_the_real_project_root(self) -> None:
-        # A `.claude/rules/`-only project — every mapped file sits under `.claude/rules/`,
-        # so a root guessed from the mapped files' own common ancestor lands one directory
-        # too deep (`.claude/rules`, not the project root) and the response can't map back.
-        files = tuple(
-            FileRecord(
-                path=p,
-                content_hash="sha256:" + "a" * 64,
-                loading="session_start",
-                scope="global",
-                agent="claude",
-            )
-            for p in (
-                "/home/user/project/.claude/rules/a.md",
-                "/home/user/project/.claude/rules/b.md",
-            )
-        )
-        rm = RulesetMap(
-            schema_version="2",
-            embedding_model="test-embedder",
-            generated_at="2026-05-06T00:00:00+00:00",
-            files=files,
-            atoms=(),
-            summary=RulesetSummary(n_atoms=0, n_charged=0, n_neutral=0),
-        )
-        proj = project_payload(rm, PathAnchors(Path("/home/user/project"), (Path("/home/user"),)))
-        paths = [fd["path"] for fd in proj["files"]]
-        assert paths == [".claude/rules/a.md", ".claude/rules/b.md"]
-
-
 class TestLeadInKey:
     """`li` marks a line ending with a colon that introduces the list, code block or table after it."""
 
