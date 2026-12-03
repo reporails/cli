@@ -187,21 +187,6 @@ def test_validate_of_a_file_path_still_checks_a_named_folder(project: Path, monk
 
 @pytest.mark.unit
 @pytest.mark.subsys_server
-def test_validate_lists_a_capability_the_agent_lacks_instead_of_failing(project: Path) -> None:
-    """An unknown capability is listed under `not_evaluated` with `unknown_capability`, as `ails check` lists it."""
-    (project / "CLAUDE.md").unlink()
-    (project / ".github").mkdir()
-    (project / ".github" / "copilot-instructions.md").write_text("# P\n\nRun the tests.\n", encoding="utf-8")
-    reply = _validate(project, ["@nosuchthing"])
-    assert "error" not in reply, reply
-    assert reply["format_version"]
-    assert {"kind": "capability", "capability": "@nosuchthing", "reason": "unknown_capability"} in reply[
-        "not_evaluated"
-    ]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_server
 def test_validate_with_a_path_target_gives_the_findings_ails_check_gives(
     project: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

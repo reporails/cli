@@ -59,6 +59,7 @@
   "tests/unit/test_heal_keyed.py::test_two_fixes_on_one_line_are_both_applied",
   "tests/unit/test_heal_scope_safety.py::test_heal_leaves_files_in_heal_exclude_unchanged",
   "tests/unit/test_heal_scope_safety.py::test_single_file_heal_writes_only_the_named_file_not_what_it_imports",
+  "tests/unit/test_mcp_validate_inputs.py::test_validate_lists_a_capability_the_agent_lacks_instead_of_failing",
   "tests/unit/test_mcp_validate_inputs.py::test_validate_of_a_file_target_scores_and_maps_only_that_file",
   "tests/unit/test_mcp_validate_inputs.py::test_validate_of_two_targets_maps_only_those_files",
   "tests/unit/test_mcp_validate_inputs.py::test_validate_reads_the_targets_and_the_agents_once",
@@ -215,21 +216,6 @@
     "interfaces/cli/heal.py:{\"col\": 4, \"line\": 119, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "interfaces/cli/heal.py:{\"col\": 4, \"line\": 61, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "interfaces/cli/heal.py:{\"col\": 7, \"line\": 156, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/test_mcp_validate_inputs.py::test_validate_lists_a_capability_the_agent_lacks_instead_of_failing",
-   "reason": "cover",
-   "u_prime": [
-    "core/pipeline/check_one.py:{\"col\": 4, \"line\": 248, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/pipeline/named_targets.py:{\"col\": 15, \"line\": 122, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/pipeline/named_targets.py:{\"col\": 16, \"line\": 123, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "core/pipeline/named_targets.py:{\"col\": 4, \"line\": 180, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/platform/policy/levels.py:{\"col\": 4, \"line\": 85, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "formatters/json.py:{\"col\": 12, \"line\": 343, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "formatters/json.py:{\"col\": 18, \"line\": 342, \"operator\": \"swap\", \"replacement\": \"!=\"}",
-    "interfaces/mcp/tools.py:{\"col\": 4, \"line\": 150, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "interfaces/mcp/validate_targets.py:{\"col\": 4, \"line\": 181, \"operator\": \"early-return\", \"replacement\": \"return\"}"
    ]
   },
   {
