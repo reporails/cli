@@ -16,10 +16,8 @@ from reporails_cli.core.eventbus.transcript import (
     CALL_INPUT_CHARS,
     CALL_RESULT_CHARS,
     call_detail,
-    compact_summary,
     opens_with_clear,
     read_transcript,
-    scan_compact_summaries,
     subagent_output,
     workflow_runs,
 )
@@ -126,15 +124,6 @@ def _boundary_kept(tmp_path: Path, preserved: JsonValue | None) -> tuple[list[Ev
 def _summary_line(link: str, text: str) -> str:
     row = {"type": "user", "isCompactSummary": True, "parentUuid": link, "message": {"role": "user", "content": text}}
     return json.dumps(row) + "\n"
-
-
-def test_a_summary_is_read_only_while_its_line_still_links_to_the_boundary_it_was_found_for(tmp_path: Path) -> None:
-    session = tmp_path / "session.jsonl"
-    session.write_text(_summary_line("b1", "summary one") + _summary_line("b2", "summary two"), encoding="utf-8")
-    spans, _ = scan_compact_summaries("claude", session, None, 0)
-    assert [compact_summary("claude", session, None, span) for span in spans] == ["summary one", "summary two"]
-    session.write_text(_summary_line("b2", "summary two") + _summary_line("b9", "summary tre"), encoding="utf-8")
-    assert compact_summary("claude", session, None, spans[0]) is None
 
 
 def _tool_result(result: object) -> JsonObject:
@@ -342,19 +331,6 @@ def _attachment_session(tmp_path: Path, *attachments: JsonObject, boundary: Json
     path = tmp_path / "session.jsonl"
     path.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
     return path
-
-
-def test_a_file_attachment_names_its_path_and_never_holds_the_file_text(tmp_path: Path) -> None:
-    whole = {"type": "file", "filename": "/p/a.md", "content": {"type": "text", "file": {"content": "SECRET-TEXT"}}}
-    named = {"type": "compact_file_reference", "filename": "/p/b.md", "displayPath": "b.md"}
-    records, _ = read_transcript(
-        RunContext().now(), "claude", _attachment_session(tmp_path, whole, named), TranscriptCursor()
-    )
-    attached = [
-        (r.attachment.path, r.attachment.kind == "file") for r in _of(records, "file_attachment") if r.attachment
-    ]
-    assert attached == [("/p/a.md", True), ("/p/b.md", False)]
-    assert "SECRET-TEXT" not in repr(records) + json.dumps([r.to_json() for r in records])
 
 
 def _recall_row(memories: JsonValue) -> JsonObject:

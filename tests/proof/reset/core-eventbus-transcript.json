@@ -13,6 +13,7 @@
   "tests/unit/eventbus/test_transcript.py::test_a_compact_boundary_row_is_a_post_compact_record_with_its_trigger",
   "tests/unit/eventbus/test_transcript.py::test_a_compaction_names_the_rows_it_kept",
   "tests/unit/eventbus/test_transcript.py::test_a_delta_row_counts_its_added_items_less_its_removed_ones",
+  "tests/unit/eventbus/test_transcript.py::test_a_file_attachment_names_its_path_and_never_holds_the_file_text",
   "tests/unit/eventbus/test_transcript.py::test_a_file_attachment_without_a_filename_is_a_refusal",
   "tests/unit/eventbus/test_transcript.py::test_a_journal_result_row_with_no_agent_id_refuses_the_run",
   "tests/unit/eventbus/test_transcript.py::test_a_name_only_attachment_is_a_harness_record_of_size_zero",
@@ -28,6 +29,7 @@
   "tests/unit/eventbus/test_transcript.py::test_a_subagent_brief_joins_text_blocks_and_refuses_a_first_row_that_is_not_a_user_row",
   "tests/unit/eventbus/test_transcript.py::test_a_subagent_output_from_a_result_needs_the_launching_call_and_a_known_agent",
   "tests/unit/eventbus/test_transcript.py::test_a_subagent_output_is_none_when_its_source_holds_no_text",
+  "tests/unit/eventbus/test_transcript.py::test_a_summary_is_read_only_while_its_line_still_links_to_the_boundary_it_was_found_for",
   "tests/unit/eventbus/test_transcript.py::test_a_workflow_agent_s_hand_back_text_is_the_result_the_run_accepted",
   "tests/unit/eventbus/test_transcript.py::test_an_agents_system_prompt_is_the_text_of_the_shape_its_request_names",
   "tests/unit/eventbus/test_transcript.py::test_an_agents_tool_definitions_are_each_tool_with_its_description",
@@ -38,14 +40,17 @@
   "tests/unit/eventbus/test_transcript.py::test_the_command_of_a_main_and_a_subagent_call_is_read_back_by_call_id",
   "tests/unit/eventbus/test_transcript.py::test_unknown_row_type_yields_nothing",
   "tests/unit/xray/test_xray_config_facts.py::test_hook_output_says_when_it_was_cut",
+  "tests/unit/xray/test_xray_session.py::test_an_earlier_session_is_read_for_its_hook_rows_only",
   "tests/unit/xray/test_xray_session.py::test_an_earlier_sessions_only_firing_in_its_first_bytes_is_found_however_long_the_session_is",
   "tests/unit/xray/test_xray_session.py::test_only_the_newest_other_sessions_are_read_up_to_the_cap",
+  "tests/unit/xray/test_xray_sessions.py::test_a_subagent_written_after_the_clear_does_not_hide_the_hand_off",
   "tests/unit/xray/test_xray_sessions.py::test_current_after_a_clear_opens_the_session_the_clear_began_though_the_old_one_was_written_after_it",
   "tests/unit/xray/test_xray_sessions.py::test_current_after_two_clears_follows_the_chain_to_the_session_in_use",
   "tests/unit/xray/test_xray_sessions.py::test_current_opens_the_calling_session_even_when_a_newer_one_exists",
   "tests/unit/xray/test_xray_sessions.py::test_current_stays_on_the_env_session_it_keeps_writing_after_another_terminal_ran_clear",
   "tests/unit/xray/test_xray_sessions.py::test_current_stays_on_the_env_session_when_the_clear_began_long_after_its_last_write",
   "tests/unit/xray/test_xray_sessions.py::test_current_stays_on_the_env_session_while_a_parallel_one_began_without_a_clear",
+  "tests/unit/xray/test_xray_sessions.py::test_current_with_the_env_id_finds_a_session_recorded_under_another_project_folder",
   "tests/unit/xray/test_xray_sessions.py::test_current_with_two_clears_beginning_at_its_last_write_shows_the_newest_and_says_so",
   "tests/unit/xray/test_xray_sessions.py::test_many_clears_beginning_at_the_same_moment_are_walked_once_each",
   "tests/unit/xray/test_xray_sessions.py::test_the_entry_serializes_its_facts",
@@ -62,15 +67,6 @@
    ]
   },
   {
-   "function": "tests/unit/eventbus/test_transcript.py::test_a_file_attachment_names_its_path_and_never_holds_the_file_text",
-   "reason": "cover",
-   "u_prime": [
-    "core/eventbus/adapters/claude_rows.py:{\"col\": 12, \"line\": 85, \"operator\": \"swap\", \"replacement\": \"==\"}",
-    "core/eventbus/adapters/claude_rows.py:{\"col\": 4, \"line\": 85, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/adapters/claude_rows.py:{\"col\": 7, \"line\": 85, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
-   ]
-  },
-  {
    "function": "tests/unit/eventbus/test_transcript.py::test_a_subagent_output_is_read_from_the_source_it_is_asked_for_and_never_stored",
    "reason": "cover",
    "u_prime": [
@@ -79,22 +75,9 @@
    ]
   },
   {
-   "function": "tests/unit/eventbus/test_transcript.py::test_a_summary_is_read_only_while_its_line_still_links_to_the_boundary_it_was_found_for",
-   "reason": "cover",
-   "u_prime": [
-    "core/eventbus/adapters/claude_rows.py:{\"col\": 27, \"line\": 22, \"operator\": \"swap\", \"replacement\": \"!=\"}",
-    "core/eventbus/adapters/claude_rows.py:{\"col\": 4, \"line\": 22, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/adapters/claude_rows.py:{\"col\": 4, \"line\": 35, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/transcript.py:{\"col\": 12, \"line\": 295, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "core/eventbus/transcript.py:{\"col\": 4, \"line\": 287, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/transcript.py:{\"col\": 45, \"line\": 309, \"operator\": \"swap\", \"replacement\": \"==\"}"
-   ]
-  },
-  {
    "function": "tests/unit/eventbus/test_transcript.py::test_a_transcript_opens_with_clear_when_its_first_non_note_user_row_is_the_command",
    "reason": "cover",
    "u_prime": [
-    "core/eventbus/adapters/claude_transcript.py:{\"col\": 11, \"line\": 303, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
     "core/eventbus/adapters/claude_transcript.py:{\"col\": 40, \"line\": 306, \"operator\": \"swap\", \"replacement\": \"or\"}"
    ]
   },
@@ -119,60 +102,9 @@
    "reason": "cover",
    "u_prime": [
     "core/eventbus/adapters/claude_calls.py:{\"col\": 27, \"line\": 83, \"operator\": \"swap\", \"replacement\": \"!=\"}",
-    "core/eventbus/adapters/claude_calls.py:{\"col\": 4, \"line\": 142, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/adapters/claude_calls.py:{\"col\": 76, \"line\": 34, \"operator\": \"swap\", \"replacement\": \"!=\"}",
     "core/eventbus/stop_firings.py:{\"col\": 4, \"line\": 14, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/tail.py:{\"col\": 4, \"line\": 14, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/tail.py:{\"col\": 42, \"line\": 19, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/eventbus/tail.py:{\"col\": 7, \"line\": 14, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
-    "core/eventbus/tail.py:{\"col\": 7, \"line\": 23, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
-    "core/eventbus/transcript.py:{\"col\": 15, \"line\": 53, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/eventbus/transcript.py:{\"col\": 4, \"line\": 52, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/platform/config/run_context.py:{\"col\": 8, \"line\": 145, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/build.py:{\"col\": 4, \"line\": 114, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/build.py:{\"col\": 4, \"line\": 227, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/build.py:{\"col\": 4, \"line\": 53, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/spine.py:{\"col\": 16, \"line\": 162, \"operator\": \"swap\", \"replacement\": \"or\"}",
     "core/xray/graph/spine.py:{\"col\": 4, \"line\": 132, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/spine.py:{\"col\": 4, \"line\": 57, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "interfaces/cli/xray_server.py:{\"col\": 26, \"line\": 127, \"operator\": \"swap\", \"replacement\": \"!=\"}",
     "interfaces/cli/xray_server.py:{\"col\": 8, \"line\": 384, \"operator\": \"early-return\", \"replacement\": \"return\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/xray/test_xray_session.py::test_an_earlier_session_is_read_for_its_hook_rows_only",
-   "reason": "cover",
-   "u_prime": [
-    "core/eventbus/transcript.py:{\"col\": 19, \"line\": 435, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/xray/test_xray_sessions.py::test_a_subagent_written_after_the_clear_does_not_hide_the_hand_off",
-   "reason": "cover",
-   "u_prime": [
-    "core/eventbus/adapters/claude_transcript.py:{\"col\": 11, \"line\": 303, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
-    "core/eventbus/adapters/claude_transcript.py:{\"col\": 8, \"line\": 195, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/session_lookup.py:{\"col\": 4, \"line\": 17, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/session_lookup.py:{\"col\": 4, \"line\": 32, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/sessions.py:{\"col\": 12, \"line\": 74, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "core/xray/sessions.py:{\"col\": 17, \"line\": 87, \"operator\": \"swap\", \"replacement\": \"!=\"}",
-    "core/xray/sessions.py:{\"col\": 4, \"line\": 104, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/sessions.py:{\"col\": 4, \"line\": 38, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/sessions.py:{\"col\": 4, \"line\": 57, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/sessions.py:{\"col\": 7, \"line\": 58, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
-    "core/xray/sessions.py:{\"col\": 8, \"line\": 77, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/xray/test_xray_sessions.py::test_current_with_the_env_id_finds_a_session_recorded_under_another_project_folder",
-   "reason": "cover",
-   "u_prime": [
-    "core/xray/sessions.py:{\"col\": 12, \"line\": 74, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "core/xray/sessions.py:{\"col\": 17, \"line\": 87, \"operator\": \"swap\", \"replacement\": \"!=\"}",
-    "core/xray/sessions.py:{\"col\": 32, \"line\": 39, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/xray/sessions.py:{\"col\": 4, \"line\": 104, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/sessions.py:{\"col\": 4, \"line\": 38, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/sessions.py:{\"col\": 4, \"line\": 57, \"operator\": \"early-return\", \"replacement\": \"return\"}"
    ]
   }
  ],

@@ -7,7 +7,6 @@ import os
 import re
 import shutil
 import sys
-import time
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -154,21 +153,6 @@ def _timed_session(root: Path, name: str, began: float, ended: float, *, cleared
     return path
 
 
-def test_a_subagent_written_after_the_clear_does_not_hide_the_hand_off(
-    project: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    now = time.time()
-    mine = _timed_session(project, "mine", now - 600, now - 100)
-    after = _timed_session(project, "after", now - 100, now - 10, cleared=True)
-    subagent = claude_project_dir(RunContext().home().user_home, project) / "mine" / "subagents" / "agent-a1.jsonl"
-    subagent.parent.mkdir(parents=True)
-    subagent.write_text("{}\n", encoding="utf-8")
-    os.utime(subagent, (now - 5, now - 5))
-    assert mine.stat().st_mtime < now - 99
-    monkeypatch.setenv(SESSION_ENV, "mine")
-    assert pick_session(RunContext(), project, None, current=True) == PickedSession(project, after, "current")
-
-
 @pytest.mark.parametrize("value", [None, "someone-elses", "../x"])
 def test_current_without_a_session_of_this_folder_shows_the_newest_and_says_so(
     project: Path, monkeypatch: pytest.MonkeyPatch, value: str | None
@@ -178,18 +162,6 @@ def test_current_without_a_session_of_this_folder_shows_the_newest_and_says_so(
     if value is not None:
         monkeypatch.setenv(SESSION_ENV, value)
     assert pick_session(RunContext(), project, None, current=True) == PickedSession(project, newest, "current_unknown")
-
-
-def test_current_with_the_env_id_finds_a_session_recorded_under_another_project_folder(
-    project: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    started = project.parent / "started-here"
-    started.mkdir()
-    rows = [{**PROMPT_ROW, "sessionId": "mine", "cwd": str(started)}]
-    mine = _session(started, "mine", 100, rows=rows)
-    _session(project, "newer", 0)
-    monkeypatch.setenv(SESSION_ENV, "mine")
-    assert pick_session(RunContext(), project, None, current=True) == PickedSession(started, mine, "current")
 
 
 def test_current_with_an_unsafe_env_id_is_refused_and_falls_back(

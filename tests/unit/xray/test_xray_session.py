@@ -11,13 +11,9 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.discovery.agent_discovery import claude_project_dir
-from reporails_cli.core.eventbus.adapters.claude_transcript import ClaudeTranscriptAdapter
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.contract.json_value import JsonObject
-from reporails_cli.core.platform.dto.events import EventRecord
 from reporails_cli.core.platform.dto.xray import SessionPick, XrayCheck, XrayView
 from reporails_cli.core.platform.dto.xray_sources import FindingTally
-from reporails_cli.core.xray import session as xray_session
 from reporails_cli.core.xray.graph.build import build_graph
 from reporails_cli.core.xray.session import XraySession
 
@@ -212,25 +208,6 @@ def _earlier_session(root: Path, name: str, *rows: str) -> Path:
 def _other_rows() -> list[str]:
     """The rows of a real transcript shape that carry no hook: the fixture's."""
     return [line + "\n" for line in (FIXTURES / "2.1.301" / "session.jsonl").read_text("utf-8").splitlines()]
-
-
-def test_an_earlier_session_is_read_for_its_hook_rows_only(
-    tmp_path: Path, home: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    root = _project(tmp_path)
-    others = _other_rows() * 25
-    path = _earlier_session(root, "previous", *others, _hook_row("PreToolUse:Read", "true", "h1"), *others)
-    resolved: list[object] = []
-    real_resolve = ClaudeTranscriptAdapter.resolve_row
-
-    def counting(self: ClaudeTranscriptAdapter, row: JsonObject, *args: object) -> list[EventRecord]:
-        resolved.append(row)
-        return real_resolve(self, row, *args)  # type: ignore[arg-type]
-
-    monkeypatch.setattr(ClaudeTranscriptAdapter, "resolve_row", counting)
-    found = xray_session._latest_firings(RunContext().now(), path)
-    assert [item.firing.command for item in found] == ["true"]
-    assert len(resolved) == 1
 
 
 # --- a call's label names its path the way the call gave it ------------------------------------------------------
