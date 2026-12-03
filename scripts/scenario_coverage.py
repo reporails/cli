@@ -7,9 +7,10 @@ Every scenario runs on its own (`behave <feature>:<line>`) under coverage. The `
 `reporails-mcp` processes the steps launch are measured through coverage's subprocess support: the
 venv's coverage `.pth` hook starts measurement in each child when `COVERAGE_PROCESS_START` names an
 rcfile, and the rcfile's `patch = subprocess, _exit, fork` also measures the forked mapper daemon
-(which leaves through `os._exit`). The map is `{ "<relpath>": { "<line>": ["<feature>:<line>", ...] } }`
-and feeds `mutation_probe.py --scenarios-from`: a scenario that never executes a mutated line cannot
-kill that mutant.
+(which leaves through `os._exit`); its `sigterm = True` saves the data of a process stopped by SIGTERM,
+such as the x-ray page server a scenario stops at its end. The map is
+`{ "<relpath>": { "<line>": ["<feature>:<line>", ...] } }` and feeds `mutation_probe.py --scenarios-from`:
+a scenario that never executes a mutated line cannot kill that mutant.
 """
 
 from __future__ import annotations
@@ -53,7 +54,7 @@ def scenario_ids(tags: str | None) -> list[str]:
 def _rcfile(work: Path) -> Path:
     rc = work / "coveragerc"
     rc.write_text(
-        f"[run]\nparallel = True\nsource = {SOURCE}\npatch = subprocess, _exit, fork\n",
+        f"[run]\nparallel = True\nsource = {SOURCE}\npatch = subprocess, _exit, fork\nsigterm = True\n",
         encoding="utf-8",
     )
     return rc

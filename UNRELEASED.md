@@ -29,3 +29,4 @@
 - The release gate and the release workflow refuse a release whose version has no section in `CHANGELOG.md`.
 - New maintainer tooling splits a release branch into review parts that each fit one review pass, stages any part as a worktree's uncommitted diff, marks a part whose single file is over the size limit, and prints how many of the branch's commits the parts cover.
 - The proof report shows the unit tier's kill rate over the same planted bugs the behave tier ran, beside the behave rate.
+- The scenario coverage map now records the lines the x-ray page server runs: a test scenario stops its x-ray page server gracefully, and forces it only if it is still running after ten seconds.

@@ -19,6 +19,7 @@ import shutil
 import signal
 import subprocess
 import threading
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterable, Iterator, Mapping
@@ -75,13 +76,43 @@ def scenario_home(tmpdir: Path, real_models: Path) -> Path:
     return home
 
 
+_XRAY_STOP_GRACE_S = 10.0
+
+
+def _process_exited(pid: int) -> bool:
+    """True when ``pid`` is gone or a zombie (exited, not yet reaped by its parent)."""
+    try:
+        os.kill(pid, 0)
+    except OSError:
+        return True
+    with contextlib.suppress(OSError, ValueError):
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+        return stat[stat.rindex(")") + 2 :].startswith("Z")
+    return False
+
+
 def stop_xray_pages(home: Path) -> None:
-    """Kill every x-ray page process the scenario's own home records, so no server outlives its scenario."""
+    """Stop every x-ray page process the scenario's own home records, so no server outlives its scenario.
+
+    SIGTERM first so the server exits cleanly (and saves its coverage data under the scenario-coverage
+    map build); one still running after the grace period is killed.
+    """
+    pids: list[int] = []
     for record in (home / ".reporails" / "xray-pages").glob("*.json"):
         with contextlib.suppress(OSError, ValueError, KeyError):
-            os.kill(
-                int(json.loads(record.read_text(encoding="utf-8"))["pid"]), getattr(signal, "SIGKILL", signal.SIGTERM)
-            )  # Windows has no SIGKILL; SIGTERM ends the process there
+            pid = int(json.loads(record.read_text(encoding="utf-8"))["pid"])
+            os.kill(pid, signal.SIGTERM)
+            pids.append(pid)
+    kill = getattr(signal, "SIGKILL", None)  # Windows has no SIGKILL; SIGTERM ends the process there
+    if kill is None or not pids:
+        return
+    deadline = time.monotonic() + _XRAY_STOP_GRACE_S
+    while time.monotonic() < deadline and not all(_process_exited(pid) for pid in pids):
+        time.sleep(0.05)
+    for pid in pids:
+        if not _process_exited(pid):
+            with contextlib.suppress(OSError):
+                os.kill(pid, kill)
 
 
 def daemon_started(home: Path) -> bool:
