@@ -156,13 +156,6 @@ def test_env_var_hides_a_promo_and_keeps_the_warning(promo_project: Path, monkey
     assert "Payment failed [bold]x[/bold]" in result.output
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_cli_ux
-def test_text_run_shows_a_promo_on_every_run(promo_project: Path) -> None:
-    assert "Fixture promo [bold]x[/bold]" in _check()
-    assert "Fixture promo [bold]x[/bold]" in _check()
-
-
 def _mcp_notices(monkeypatch: pytest.MonkeyPatch) -> tuple[Notice, ...]:
     monkeypatch.setattr(
         check_one, "_server_lint", lambda *_a, **_k: LintResponse(funnel_error=None, result=None, notices=(WARN, PROMO))

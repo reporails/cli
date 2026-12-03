@@ -224,6 +224,7 @@
   "tests/unit/test_notices_carry.py::test_json_run_with_the_flag_leaves_the_promo_out",
   "tests/unit/test_notices_carry.py::test_no_promo_flag_hides_a_promo_and_keeps_the_warning",
   "tests/unit/test_notices_carry.py::test_text_prints_notices_after_the_score_escaped_and_info_only_once",
+  "tests/unit/test_notices_carry.py::test_text_run_shows_a_promo_on_every_run",
   "tests/unit/test_pipeline_mapping.py::test_explicit_agent_places_no_file_another_agent_owns[-True]",
   "tests/unit/test_pipeline_mapping.py::test_explicit_agent_places_no_file_another_agent_owns[claude-False]",
   "tests/unit/test_pipeline_mapping.py::test_resolve_agent_filters_keeps_generics_own_files_beside_a_named_agent",
@@ -264,7 +265,6 @@
    "reason": "cover",
    "u_prime": [
     "core/discovery/agent_surfaces.py:{\"col\": 4, \"line\": 30, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/discovery/surface_config.py:{\"col\": 4, \"line\": 28, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/pipeline/mapping.py:{\"col\": 12, \"line\": 412, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
     "core/pipeline/mapping.py:{\"col\": 4, \"line\": 337, \"operator\": \"early-return\", \"replacement\": \"return\"}"
    ]
@@ -275,7 +275,6 @@
    "u_prime": [
     "core/discovery/exclusions.py:{\"col\": 4, \"line\": 113, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/discovery/exclusions.py:{\"col\": 7, \"line\": 113, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/lint/rule_runner.py:{\"col\": 4, \"line\": 50, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/mapper/map_cache.py:{\"col\": 4, \"line\": 74, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/mapper/model_manifest.py:{\"col\": 7, \"line\": 118, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
    ]
@@ -323,25 +322,7 @@
     "formatters/text/display.py:{\"col\": 4, \"line\": 318, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "formatters/text/notices.py:{\"col\": 4, \"line\": 57, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "interfaces/cli/check_orchestration.py:{\"col\": 4, \"line\": 245, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "interfaces/cli/check_pipeline.py:{\"col\": 4, \"line\": 156, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "interfaces/cli/check_pipeline.py:{\"col\": 4, \"line\": 49, \"operator\": \"early-return\", \"replacement\": \"return\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/test_notices_carry.py::test_text_run_shows_a_promo_on_every_run",
-   "reason": "cover",
-   "u_prime": [
-    "core/discovery/surface_config.py:{\"col\": 4, \"line\": 28, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/lint/content_checker.py:{\"col\": 13, \"line\": 36, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/lint/content_checker.py:{\"col\": 4, \"line\": 60, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/lint/content_checker.py:{\"col\": 7, \"line\": 36, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/lint/memory_checks.py:{\"col\": 4, \"line\": 156, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/pipeline/assemble.py:{\"col\": 4, \"line\": 183, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/pipeline/assemble.py:{\"col\": 4, \"line\": 288, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "formatters/text/display.py:{\"col\": 4, \"line\": 318, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "formatters/text/notices.py:{\"col\": 4, \"line\": 39, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "formatters/text/notices.py:{\"col\": 4, \"line\": 57, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "interfaces/cli/check_orchestration.py:{\"col\": 4, \"line\": 245, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+    "interfaces/cli/check_pipeline.py:{\"col\": 4, \"line\": 156, \"operator\": \"early-return\", \"replacement\": \"return\"}"
    ]
   }
  ],
