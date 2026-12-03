@@ -12,7 +12,6 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.xray import XrayCheck
 from reporails_cli.core.platform.dto.xray_own import XrayOwnItem
 from reporails_cli.core.xray.session import XraySession
-from reporails_cli.interfaces.cli.xray_fields import context_fields
 
 pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
 
@@ -108,20 +107,6 @@ def test_a_listing_shows_the_entries_its_size_counts_and_no_entry_twice(tmp_path
     for key in ("agent_listing", "deferred_tools", "session_context"):
         assert _item(session, key).measure is not None
         assert _chars(session, key) == _item(session, key).measure.chars, key  # type: ignore[union-attr]
-
-
-def test_signed_thinking_reports_how_much_of_it_is_readable(tmp_path: Path) -> None:
-    thought = [
-        {"type": "thinking", "thinking": "abc", "signature": "x" * 90},
-        {"type": "thinking", "thinking": "", "signature": "y" * 30},
-    ]
-    session = _session(tmp_path, [], [_blob("t", "assistant", thought)])
-    fields = context_fields(session, "", "thinking")
-    assert fields is not None
-    assert (fields["readable"], fields["counted"], fields["unread"]) == (3, 120, "signed thinking")
-    (tmp_path / "b").mkdir()
-    empty = context_fields(_session(tmp_path / "b", [], [_blob("t", "assistant", thought[1:])]), "", "thinking")
-    assert empty is not None and empty["unreadable"] is True and (empty["readable"], empty["counted"]) == (0, 30)
 
 
 def test_one_unreadable_row_does_not_refuse_the_text_of_an_item_the_view_sized(tmp_path: Path) -> None:

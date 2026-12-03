@@ -4,6 +4,7 @@
   "tests/unit/xray/test_xray_facts.py::test_no_repeated_instructions_when_no_file_entered_two_contexts",
   "tests/unit/xray/test_xray_own_text.py::test_an_item_is_labelled_measured_only_when_its_share_was_measured",
   "tests/unit/xray/test_xray_own_text.py::test_other_messages_leave_out_the_notes_a_source_and_a_hook_count_in_their_own_rows",
+  "tests/unit/xray/test_xray_own_text.py::test_signed_thinking_reports_how_much_of_it_is_readable",
   "tests/unit/xray/test_xray_own_text.py::test_tool_definitions_report_how_much_of_their_characters_are_readable",
   "tests/unit/xray/test_xray_own_text.py::test_with_no_recorded_request_the_remainder_is_not_called_the_system_prompt",
   "tests/unit/xray/test_xray_server.py::test_an_unreadable_project_config_is_answered_in_words_not_a_500[get-/view]",
@@ -34,7 +35,6 @@
     "core/eventbus/adapters/claude_requests.py:{\"col\": 4, \"line\": 293, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/eventbus/adapters/claude_rows.py:{\"col\": 4, \"line\": 69, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/eventbus/adapters/claude_rows.py:{\"col\": 7, \"line\": 55, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
-    "core/eventbus/context_text.py:{\"col\": 14, \"line\": 91, \"operator\": \"swap\", \"replacement\": \"is not\"}",
     "core/eventbus/context_text.py:{\"col\": 15, \"line\": 38, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
     "core/eventbus/context_text.py:{\"col\": 20, \"line\": 38, \"operator\": \"swap\", \"replacement\": \"is not\"}",
     "core/eventbus/context_text.py:{\"col\": 7, \"line\": 95, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
@@ -43,10 +43,7 @@
     "core/eventbus/context_text.py:{\"col\": 8, \"line\": 33, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
     "core/eventbus/context_text.py:{\"col\": 8, \"line\": 45, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
     "core/eventbus/context_text.py:{\"col\": 8, \"line\": 50, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/session_lookup.py:{\"col\": 4, \"line\": 45, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/composition.py:{\"col\": 4, \"line\": 266, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/composition.py:{\"col\": 4, \"line\": 65, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/mcp_sources.py:{\"col\": 11, \"line\": 62, \"operator\": \"force-branch\", \"replacement\": \"True\"}"
+    "core/xray/graph/composition.py:{\"col\": 4, \"line\": 266, \"operator\": \"early-return\", \"replacement\": \"return\"}"
    ]
   },
   {
@@ -55,7 +52,6 @@
    "u_prime": [
     "core/eventbus/adapters/claude_harness.py:{\"col\": 8, \"line\": 162, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/eventbus/adapters/claude_requests.py:{\"col\": 4, \"line\": 293, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/context_text.py:{\"col\": 14, \"line\": 91, \"operator\": \"swap\", \"replacement\": \"is not\"}",
     "core/eventbus/context_text.py:{\"col\": 15, \"line\": 38, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
     "core/eventbus/context_text.py:{\"col\": 20, \"line\": 38, \"operator\": \"swap\", \"replacement\": \"is not\"}",
     "core/eventbus/context_text.py:{\"col\": 7, \"line\": 95, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
@@ -63,9 +59,7 @@
     "core/eventbus/context_text.py:{\"col\": 8, \"line\": 33, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
     "core/eventbus/context_text.py:{\"col\": 8, \"line\": 50, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/xray/graph/composition.py:{\"col\": 4, \"line\": 266, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/in_context.py:{\"col\": 38, \"line\": 205, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/xray/graph/in_context.py:{\"col\": 4, \"line\": 298, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/in_context.py:{\"col\": 7, \"line\": 67, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
+    "core/xray/graph/in_context.py:{\"col\": 4, \"line\": 298, \"operator\": \"early-return\", \"replacement\": \"return\"}"
    ]
   },
   {
@@ -73,41 +67,9 @@
    "reason": "cover",
    "u_prime": [
     "core/eventbus/adapters/claude_requests.py:{\"col\": 12, \"line\": 165, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "core/eventbus/adapters/claude_requests.py:{\"col\": 24, \"line\": 316, \"operator\": \"swap\", \"replacement\": \"and\"}",
-    "core/eventbus/adapters/claude_requests.py:{\"col\": 4, \"line\": 152, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/eventbus/adapters/claude_requests.py:{\"col\": 4, \"line\": 293, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/adapters/claude_requests.py:{\"col\": 52, \"line\": 164, \"operator\": \"swap\", \"replacement\": \"or\"}",
     "core/eventbus/adapters/claude_transcript.py:{\"col\": 11, \"line\": 196, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/eventbus/adapters/claude_transcript.py:{\"col\": 8, \"line\": 195, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/adapters/claude_transcript.py:{\"col\": 8, \"line\": 277, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/context_text.py:{\"col\": 14, \"line\": 91, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/eventbus/context_text.py:{\"col\": 4, \"line\": 75, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/transcript.py:{\"col\": 15, \"line\": 53, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/eventbus/transcript.py:{\"col\": 4, \"line\": 52, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/funnel.py:{\"col\": 4, \"line\": 41, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/build.py:{\"col\": 4, \"line\": 114, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/build.py:{\"col\": 4, \"line\": 227, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/build.py:{\"col\": 4, \"line\": 53, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/composition.py:{\"col\": 4, \"line\": 266, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/graph/spine.py:{\"col\": 16, \"line\": 162, \"operator\": \"swap\", \"replacement\": \"or\"}",
-    "core/xray/graph/spine.py:{\"col\": 18, \"line\": 266, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/xray/graph/spine.py:{\"col\": 4, \"line\": 57, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/session.py:{\"col\": 8, \"line\": 242, \"operator\": \"early-return\", \"replacement\": \"return\"}"
-   ]
-  },
-  {
-   "function": "tests/unit/xray/test_xray_own_text.py::test_signed_thinking_reports_how_much_of_it_is_readable",
-   "reason": "cover",
-   "u_prime": [
-    "core/eventbus/adapters/claude_requests.py:{\"col\": 24, \"line\": 316, \"operator\": \"swap\", \"replacement\": \"and\"}",
-    "core/eventbus/adapters/claude_requests.py:{\"col\": 4, \"line\": 152, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/adapters/claude_requests.py:{\"col\": 52, \"line\": 164, \"operator\": \"swap\", \"replacement\": \"or\"}",
-    "core/eventbus/adapters/claude_transcript.py:{\"col\": 8, \"line\": 277, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/eventbus/context_text.py:{\"col\": 14, \"line\": 91, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/eventbus/context_text.py:{\"col\": 4, \"line\": 75, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/artifacts.py:{\"col\": 4, \"line\": 125, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/session.py:{\"col\": 8, \"line\": 242, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/xray/session.py:{\"col\": 81, \"line\": 357, \"operator\": \"swap\", \"replacement\": \"!=\"}"
+    "core/xray/graph/composition.py:{\"col\": 4, \"line\": 266, \"operator\": \"early-return\", \"replacement\": \"return\"}"
    ]
   }
  ],
