@@ -19,7 +19,7 @@ Count a test as earned only after it went red on a planted bug in the code it gu
 3. **Partial red-proof**: break only the guarded stage (skip the content stage for one file), keep every other producer live, watch the guard go red, then restore.
 4. **No vacuous pass**: assert a collection non-empty before `all()` or a loop over it, and declare a missing prerequisite with `@pytest.mark.skipif(..., reason=...)`.
 
-*Never assert inside an `if`, never call `pytest.skip` inside a test body, and never assert a proxy another producer satisfies, such as presence in the `files` map.* `scripts/check_test_quality.py` in `uv run poe qa_fast` fails each of these; its baseline only shrinks.
+*Never assert inside an `if`, never call `pytest.skip` inside a test body, and never assert a proxy another producer satisfies, such as presence in the `files` map.* `scripts/check_test_quality.py` in `uv run poe qa_fast` fails an assert inside an `if` (`if-guarded-assert`) and a `pytest.skip` in a test body (`bare-skip`); its baseline only shrinks. No check catches a proxy assertion: the reviewer names the producer behind each asserted value.
 
 ## Running
 
