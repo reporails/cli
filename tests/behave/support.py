@@ -79,18 +79,6 @@ def scenario_home(tmpdir: Path, real_models: Path) -> Path:
 _XRAY_STOP_GRACE_S = 10.0
 
 
-def _process_exited(pid: int) -> bool:
-    """True when ``pid`` is gone or a zombie (exited, not yet reaped by its parent)."""
-    try:
-        os.kill(pid, 0)
-    except OSError:
-        return True
-    with contextlib.suppress(OSError, ValueError):
-        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
-        return stat[stat.rindex(")") + 2 :].startswith("Z")
-    return False
-
-
 def stop_xray_pages(home: Path) -> None:
     """Stop every x-ray page process the scenario's own home records, so no server outlives its scenario.
 
@@ -107,10 +95,10 @@ def stop_xray_pages(home: Path) -> None:
     if kill is None or not pids:
         return
     deadline = time.monotonic() + _XRAY_STOP_GRACE_S
-    while time.monotonic() < deadline and not all(_process_exited(pid) for pid in pids):
+    while time.monotonic() < deadline and any(process_alive(pid) for pid in pids):
         time.sleep(0.05)
     for pid in pids:
-        if not _process_exited(pid):
+        if process_alive(pid):
             with contextlib.suppress(OSError):
                 os.kill(pid, kill)
 
@@ -257,13 +245,17 @@ def local_api_skip_reason() -> str | None:
 
 
 def process_alive(pid: int) -> bool:
-    """True when a process with ``pid`` exists."""
+    """True when a process with ``pid`` is running: one that is gone or a zombie (exited, not yet reaped
+    by its parent) is not."""
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
     except PermissionError:
-        return True
+        pass
+    with contextlib.suppress(OSError, ValueError):
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+        return not stat[stat.rindex(")") + 2 :].startswith("Z")
     return True
 
 
