@@ -1,6 +1,7 @@
 {
  "module": "formatters/text/display.py",
  "deleted": [
+  "tests/integration/test_agent_detection_clues.py::test_a_claude_skills_folder_names_claude_and_a_bare_skills_folder_does_not",
   "tests/integration/test_agent_detection_clues.py::test_a_codex_folder_beside_agents_md_names_codex",
   "tests/integration/test_agent_detection_clues.py::test_a_folder_with_only_agents_md_is_checked_without_naming_an_agent",
   "tests/integration/test_agent_detection_clues.py::test_editor_settings_beside_agents_md_do_not_name_an_agent",
@@ -67,28 +68,14 @@
  ],
  "kept": [
   {
-   "function": "tests/integration/test_agent_detection_clues.py::test_a_claude_skills_folder_names_claude_and_a_bare_skills_folder_does_not",
-   "reason": "cover",
-   "u_prime": [
-    "core/discovery/surface_config.py:{\"col\": 4, \"line\": 28, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/lint/rule_runner.py:{\"col\": 4, \"line\": 50, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/mapper/daemon.py:{\"col\": 4, \"line\": 39, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/pipeline/mapping.py:{\"col\": 4, \"line\": 92, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/pipeline/server_gate.py:{\"col\": 7, \"line\": 36, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "interfaces/cli/check_command.py:{\"col\": 48, \"line\": 20, \"operator\": \"swap\", \"replacement\": \"and\"}"
-   ]
-  },
-  {
    "function": "tests/unit/test_heal_keyed.py::test_heal_with_the_server_unreachable_says_no_fixes_arrived_not_pro",
    "reason": "cover",
    "u_prime": [
     "core/heal/apply.py:{\"col\": 4, \"line\": 75, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/mapper/daemon.py:{\"col\": 4, \"line\": 39, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/mapper/full_map_cache.py:{\"col\": 8, \"line\": 130, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "formatters/text/scorecard.py:{\"col\": 4, \"line\": 64, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "interfaces/cli/check_flow.py:{\"col\": 4, \"line\": 209, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "interfaces/cli/check_flow.py:{\"col\": 54, \"line\": 243, \"operator\": \"swap\", \"replacement\": \"or\"}",
-    "interfaces/cli/check_pipeline.py:{\"col\": 4, \"line\": 49, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+    "interfaces/cli/check_flow.py:{\"col\": 54, \"line\": 243, \"operator\": \"swap\", \"replacement\": \"or\"}"
    ]
   },
   {
