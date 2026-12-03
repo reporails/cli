@@ -9,6 +9,7 @@
   "tests/integration/test_behavioral.py::TestHealCommand::test_heal_nothing_to_heal",
   "tests/integration/test_behavioral.py::TestHealCommand::test_heal_shows_remaining_violations",
   "tests/integration/test_behavioral.py::TestHealCommand::test_heal_works_without_tty",
+  "tests/integration/test_check_target_and_envelope.py::test_known_formats_are_accepted",
   "tests/integration/test_claude_agents_md_and_plugin_layout.py::test_a_plugins_skills_and_agents_are_claude_files[.]",
   "tests/integration/test_claude_agents_md_and_plugin_layout.py::test_a_plugins_skills_and_agents_are_claude_files[plugins/demo]",
   "tests/integration/test_claude_agents_md_and_plugin_layout.py::test_claude_md_mode_never_reads_agents_md[claude-md]",
@@ -69,40 +70,12 @@
    "function": "tests/integration/test_agent_detection_clues.py::test_a_claude_skills_folder_names_claude_and_a_bare_skills_folder_does_not",
    "reason": "cover",
    "u_prime": [
-    "core/discovery/agent_config.py:{\"col\": 32, \"line\": 111, \"operator\": \"swap\", \"replacement\": \"!=\"}",
-    "core/discovery/agent_config.py:{\"col\": 4, \"line\": 108, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/discovery/agent_config.py:{\"col\": 4, \"line\": 68, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/discovery/agent_config.py:{\"col\": 60, \"line\": 50, \"operator\": \"swap\", \"replacement\": \"!=\"}",
-    "core/discovery/agent_config.py:{\"col\": 7, \"line\": 108, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
-    "core/discovery/agent_surfaces.py:{\"col\": 4, \"line\": 54, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/discovery/agent_surfaces.py:{\"col\": 4, \"line\": 83, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/discovery/surface_config.py:{\"col\": 4, \"line\": 50, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/pipeline/mapping.py:{\"col\": 4, \"line\": 178, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/pipeline/server_gate.py:{\"col\": 27, \"line\": 36, \"operator\": \"swap\", \"replacement\": \"and\"}",
-    "core/platform/config/run_context.py:{\"col\": 11, \"line\": 167, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/platform/config/run_context.py:{\"col\": 11, \"line\": 98, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/platform/config/run_context.py:{\"col\": 24, \"line\": 167, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/platform/config/run_context.py:{\"col\": 29, \"line\": 98, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/platform/config/run_context.py:{\"col\": 8, \"line\": 145, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/platform/config/run_context.py:{\"col\": 8, \"line\": 167, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/platform/runtime/merger.py:{\"col\": 4, \"line\": 197, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/platform/runtime/merger.py:{\"col\": 50, \"line\": 115, \"operator\": \"swap\", \"replacement\": \"and\"}",
-    "formatters/text/display.py:{\"col\": 4, \"line\": 216, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "interfaces/cli/check_command.py:{\"col\": 4, \"line\": 92, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "interfaces/cli/check_command.py:{\"col\": 8, \"line\": 140, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
-   ]
-  },
-  {
-   "function": "tests/integration/test_check_target_and_envelope.py::test_known_formats_are_accepted",
-   "reason": "cover",
-   "u_prime": [
-    "core/discovery/agent_config.py:{\"col\": 4, \"line\": 108, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/discovery/agent_config.py:{\"col\": 7, \"line\": 108, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
-    "core/discovery/agents.py:{\"col\": 12, \"line\": 60, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
-    "formatters/github.py:{\"col\": 4, \"line\": 48, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "formatters/github.py:{\"col\": 4, \"line\": 73, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "formatters/text/display.py:{\"col\": 4, \"line\": 216, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "formatters/text/scorecard.py:{\"col\": 4, \"line\": 421, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+    "core/discovery/surface_config.py:{\"col\": 4, \"line\": 28, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/lint/rule_runner.py:{\"col\": 4, \"line\": 50, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/mapper/daemon.py:{\"col\": 4, \"line\": 39, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/pipeline/mapping.py:{\"col\": 4, \"line\": 92, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/pipeline/server_gate.py:{\"col\": 7, \"line\": 36, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
+    "interfaces/cli/check_command.py:{\"col\": 48, \"line\": 20, \"operator\": \"swap\", \"replacement\": \"and\"}"
    ]
   },
   {
@@ -110,21 +83,18 @@
    "reason": "cover",
    "u_prime": [
     "core/heal/apply.py:{\"col\": 4, \"line\": 75, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/mapper/daemon.py:{\"col\": 4, \"line\": 39, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/mapper/full_map_cache.py:{\"col\": 8, \"line\": 130, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/platform/config/run_context.py:{\"col\": 11, \"line\": 98, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
-    "core/platform/config/run_context.py:{\"col\": 29, \"line\": 98, \"operator\": \"swap\", \"replacement\": \"is not\"}",
-    "core/platform/config/run_context.py:{\"col\": 8, \"line\": 145, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "formatters/text/scorecard.py:{\"col\": 4, \"line\": 421, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "formatters/text/scorecard.py:{\"col\": 4, \"line\": 64, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "interfaces/cli/check_flow.py:{\"col\": 4, \"line\": 209, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "interfaces/cli/check_flow.py:{\"col\": 54, \"line\": 243, \"operator\": \"swap\", \"replacement\": \"or\"}",
-    "interfaces/cli/check_support.py:{\"col\": 4, \"line\": 88, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+    "interfaces/cli/check_pipeline.py:{\"col\": 4, \"line\": 49, \"operator\": \"early-return\", \"replacement\": \"return\"}"
    ]
   },
   {
    "function": "tests/unit/test_refusal_label.py::test_paid_tier_refusal_shows_pro_banner",
    "reason": "cover",
    "u_prime": [
-    "formatters/text/display.py:{\"col\": 4, \"line\": 216, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "formatters/text/display.py:{\"col\": 65, \"line\": 309, \"operator\": \"swap\", \"replacement\": \"==\"}",
     "formatters/text/display.py:{\"col\": 7, \"line\": 295, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
    ]
@@ -133,13 +103,12 @@
    "function": "tests/unit/test_reply_contract.py::test_dropped_reply_fields_change_no_output",
    "reason": "cover",
    "u_prime": [
-    "core/discovery/agent_surfaces.py:{\"col\": 4, \"line\": 54, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "core/discovery/agent_surfaces.py:{\"col\": 4, \"line\": 83, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "core/platform/runtime/merger.py:{\"col\": 4, \"line\": 317, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "formatters/text/display.py:{\"col\": 4, \"line\": 216, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/platform/runtime/merger.py:{\"col\": 4, \"line\": 53, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "formatters/text/display.py:{\"col\": 88, \"line\": 451, \"operator\": \"swap\", \"replacement\": \"or\"}",
+    "formatters/text/not_evaluated.py:{\"col\": 4, \"line\": 27, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "formatters/text/score.py:{\"col\": 4, \"line\": 15, \"operator\": \"early-return\", \"replacement\": \"return\"}",
-    "formatters/text/scorecard.py:{\"col\": 4, \"line\": 421, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+    "formatters/text/scorecard.py:{\"col\": 4, \"line\": 64, \"operator\": \"early-return\", \"replacement\": \"return\"}"
    ]
   }
  ],
