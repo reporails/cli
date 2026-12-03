@@ -19,6 +19,19 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     echo "Run: uv run poe release_gates (about 15 minutes), then push again." >&2
     status=1
   fi
+  # Only the release itself (a push to main) needs the CHANGELOG.md section;
+  # the pushed commit's own files are read, not the working tree.
+  if [ "$remote_ref" = "refs/heads/main" ]; then
+    root=$(git rev-parse --show-toplevel)
+    version=$(git show "$local_sha:pyproject.toml" 2>/dev/null | sed -n 's/^version *= *"\(.*\)".*/\1/p' | head -1)
+    changelog=$(mktemp)
+    git show "$local_sha:CHANGELOG.md" >"$changelog" 2>/dev/null || true
+    if ! (cd "$root" && bash scripts/check_changelog_section.sh "$version" "$changelog") >/dev/null 2>"$changelog.err"; then
+      cat "$changelog.err" >&2
+      status=1
+    fi
+    rm -f "$changelog" "$changelog.err"
+  fi
 done
 
 exit "$status"

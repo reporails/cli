@@ -65,6 +65,55 @@ def test_parity_flags_a_ci_step_the_gate_does_not_run(tmp_path: Path) -> None:
     assert check_gate_parity.missing_checks(root) == [".github/workflows/ci.yml: poe:test_foo"]
 
 
+MOVED_SMOKE = "  must in_free uv run poe test_smoke || return 1\n"
+LANE_1 = "( lane lane-1 static release )"
+LANE_2 = "( lane lane-2 model-free model-backed )"
+
+
+def _edit_gate(root: Path, old: str, new: str) -> None:
+    gate = root / "scripts/release-gates.sh"
+    text = gate.read_text()
+    assert old in text
+    gate.write_text(text.replace(old, new, 1))
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_parity_flags_a_leg_no_lane_launches(tmp_path: Path) -> None:
+    root = _copy_tree(tmp_path)
+    _edit_gate(root, LANE_2, "( lane lane-2 model-free )")
+    assert check_gate_parity.missing_checks(root) == [".github/workflows/ci.yml: pytest:model-backed"]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_parity_flags_a_check_that_only_a_non_launched_function_runs(tmp_path: Path) -> None:
+    root = _copy_tree(tmp_path)
+    _edit_gate(root, MOVED_SMOKE, "")
+    gate = root / "scripts/release-gates.sh"
+    gate.write_text(gate.read_text() + "\nleg_unused() {\n" + MOVED_SMOKE + "}\n")
+    assert check_gate_parity.missing_checks(root) == [".github/workflows/ci.yml: poe:test_smoke"]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_parity_reports_a_lane_naming_an_undefined_leg(tmp_path: Path) -> None:
+    root = _copy_tree(tmp_path)
+    _edit_gate(root, LANE_2, "( lane lane-2 model-free model-backed ghost-leg )")
+    assert check_gate_parity.missing_checks(root) == [
+        "scripts/release-gates.sh: lane names leg 'ghost-leg' with no leg_ghost_leg function"
+    ]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_parity_main_exits_non_zero_when_the_gate_has_no_lane_line(tmp_path: Path) -> None:
+    root = _copy_tree(tmp_path)
+    _edit_gate(root, LANE_1, "")
+    _edit_gate(root, LANE_2, "")
+    assert check_gate_parity.main([str(root)]) == 1
+
+
 UNRECOGNISED_STEPS = (
     "uv run pytest tests/contract",
     "uv run behave tests/behave",

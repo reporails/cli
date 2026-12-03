@@ -35,6 +35,8 @@ def repo(tmp_path: Path) -> Path:
     (root / ".githooks").mkdir()
     shutil.copy(REPO / ".githooks" / "pre-push", root / ".githooks" / "pre-push")
     shutil.copy(REPO / "scripts" / "release-gates.sh", root / "scripts" / "release-gates.sh")
+    shutil.copy(REPO / "scripts" / "check_changelog_section.sh", root / "scripts" / "check_changelog_section.sh")
+    (root / "pyproject.toml").write_text('[project]\nname = "x"\nversion = "0.6.4"\n')
     _git(root, "add", "-A")
     _git(root, "commit", "-q", "-m", "init")
     _git(root, "branch", "0.6.4")
@@ -121,6 +123,56 @@ def test_record_is_shared_with_linked_worktree(repo: Path, tmp_path: Path) -> No
     linked = tmp_path / "linked"
     _git(repo, "worktree", "add", "-q", str(linked), "feature")
     assert _hook(linked, _push_line("0.6.4", sha)).returncode == 0
+
+
+def _commit_changelog_on_main(repo: Path) -> str:
+    (repo / "CHANGELOG.md").write_text("# Changelog\n\n## 0.6.4\n\n- change\n")
+    _git(repo, "add", "CHANGELOG.md")
+    _git(repo, "commit", "-q", "-m", "changelog")
+    return _git(repo, "rev-parse", "main")
+
+
+@pytest.mark.integration
+@pytest.mark.subsys_gates
+def test_version_branch_push_needs_no_changelog_section(repo: Path) -> None:
+    sha = _git(repo, "rev-parse", "0.6.4")
+    _record(repo, sha)
+    assert _hook(repo, _push_line("0.6.4", sha)).returncode == 0
+
+
+@pytest.mark.integration
+@pytest.mark.subsys_gates
+def test_main_push_without_changelog_section_is_refused(repo: Path) -> None:
+    sha = _git(repo, "rev-parse", "main")
+    _record(repo, sha)
+    result = _hook(repo, _push_line("main", sha))
+    assert (result.returncode, "0.6.4" in result.stderr, "CHANGELOG.md" in result.stderr) == (1, True, True)
+
+
+@pytest.mark.integration
+@pytest.mark.subsys_gates
+def test_main_push_with_changelog_section_goes_through(repo: Path) -> None:
+    sha = _commit_changelog_on_main(repo)
+    _record(repo, sha)
+    assert _hook(repo, _push_line("main", sha)).returncode == 0
+
+
+@pytest.mark.integration
+@pytest.mark.subsys_gates
+def test_main_push_of_a_tagged_version_goes_through(repo: Path) -> None:
+    _git(repo, "tag", "0.6.4")
+    sha = _git(repo, "rev-parse", "main")
+    _record(repo, sha)
+    assert _hook(repo, _push_line("main", sha)).returncode == 0
+
+
+@pytest.mark.integration
+@pytest.mark.subsys_gates
+def test_main_push_reads_the_pushed_commit_not_the_working_tree(repo: Path) -> None:
+    sha = _git(repo, "rev-parse", "main")
+    _record(repo, sha)
+    (repo / "CHANGELOG.md").write_text("# Changelog\n\n## 0.6.4\n")
+    assert _hook(repo, _push_line("main", sha)).returncode == 1
 
 
 @pytest.mark.integration

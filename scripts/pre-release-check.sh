@@ -172,12 +172,6 @@ else
   echo -e "  ${DIM}skipped (branch '$BRANCH' is not a release branch)${RESET}"
 fi
 
-# 8b. CHANGELOG section — an untagged version needs its `## X.Y.Z` section
-step "CHANGELOG section"
-bash "$(dirname "${BASH_SOURCE[0]}")/check_changelog_section.sh" "$PYPROJECT_VERSION" \
-  || fail "CHANGELOG.md has no section for $PYPROJECT_VERSION"
-ok "CHANGELOG section present for $PYPROJECT_VERSION"
-
 # 9. Config + README sync — pyproject.toml ↔ packages/npm/package.json + READMEs
 step "Config + README sync"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

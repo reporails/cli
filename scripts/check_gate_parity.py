@@ -73,13 +73,54 @@ def ci_checks(workflow: Workflow, jobs: tuple[str, ...]) -> list[str]:
     return found
 
 
+LANE_LAUNCH = re.compile(r"^\(\s*lane\s+(\S+)\s+([^)]*?)\s*\)")
+
+
+def _code_lines(path: Path) -> list[str]:
+    """A script's lines, comment lines dropped so a comment never counts as a run."""
+    return [ln for ln in path.read_text(encoding="utf-8").splitlines() if not ln.lstrip().startswith("#")]
+
+
+def _leg_function(leg: str) -> str:
+    return f"leg_{leg.replace('-', '_')}"
+
+
+def _leg_body(lines: list[str], leg: str) -> list[str] | None:
+    """The body of `leg_<name>() {` up to the closing `}` at column 0; None when the function is absent."""
+    header = f"{_leg_function(leg)}() {{"
+    for start, line in enumerate(lines):
+        if line.rstrip() == header:
+            end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("}")), len(lines))
+            return lines[start + 1 : end]
+    return None
+
+
+def gate_text_and_problems(root: Path) -> tuple[str, list[str]]:
+    """The code of every leg a gate lane launches, and the shape problems that stop the gate being read.
+
+    Only a leg named on a `( lane lane-N <leg> ... )` launch line counts. A script that launches no lane, or a
+    lane naming a leg with no `leg_<name>` function, is a problem. `pre-release-check.sh` counts only when a
+    launched leg body invokes it.
+    """
+    gate_script, release_script = GATE_SCRIPTS
+    lines = _code_lines(root / gate_script)
+    legs = [leg for ln in lines if (launch := LANE_LAUNCH.match(ln)) for leg in launch.group(2).split()]
+    problems = [] if legs else [f"{gate_script}: no lane launch line"]
+    body: list[str] = []
+    for leg in legs:
+        leg_lines = _leg_body(lines, leg)
+        if leg_lines is None:
+            problems.append(f"{gate_script}: lane names leg '{leg}' with no {_leg_function(leg)} function")
+        else:
+            body += leg_lines
+    if any(Path(release_script).name in ln for ln in body):
+        body += _code_lines(root / release_script)
+    return "\n".join(body), problems
+
+
 def gate_text(root: Path) -> str:
-    """The gate scripts' code, comment lines dropped so a comment never counts as a run."""
-    lines: list[str] = []
-    for name in GATE_SCRIPTS:
-        text = (root / name).read_text(encoding="utf-8")
-        lines += [ln for ln in text.splitlines() if not ln.lstrip().startswith("#")]
-    return "\n".join(lines)
+    """The code a launched gate leg runs."""
+    return gate_text_and_problems(root)[0]
 
 
 def gate_runs(check: str, text: str) -> bool:
@@ -98,9 +139,8 @@ def gate_runs(check: str, text: str) -> bool:
 
 
 def missing_checks(root: Path) -> list[str]:
-    """Each CI check, as `<workflow>: <check>`, that the gate does not run."""
-    text = gate_text(root)
-    missing: list[str] = []
+    """Each gate shape problem, then each CI check, as `<workflow>: <check>`, that the launched gate legs do not run."""
+    text, missing = gate_text_and_problems(root)
     for path, jobs in WORKFLOWS:
         workflow: Workflow = yaml.safe_load((root / path).read_text(encoding="utf-8"))
         checks = dict.fromkeys(ci_checks(workflow, jobs))
@@ -112,9 +152,9 @@ def main(argv: list[str]) -> int:
     root = Path(argv[0]).resolve() if argv else ROOT
     missing = missing_checks(root)
     for item in missing:
-        print(f"release gate does not run CI check {item}", file=sys.stderr)
+        print(f"release gate parity failure: {item}", file=sys.stderr)
     if missing:
-        print(f"{len(missing)} CI check(s) missing from release-gates.sh / pre-release-check.sh", file=sys.stderr)
+        print(f"{len(missing)} parity failure(s) in release-gates.sh / pre-release-check.sh", file=sys.stderr)
         return 1
     print("release gate runs every CI QA check")
     return 0

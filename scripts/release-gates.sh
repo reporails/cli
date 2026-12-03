@@ -50,6 +50,8 @@ export UV_PYTHON_INSTALL_DIR="${UV_PYTHON_INSTALL_DIR:-$(uv python dir)}"
 TIMES=()
 FAIL_LEG=""
 FAIL_STEP=""
+RUN=""
+RETRY_LEG=""
 
 # must CMD... — run a step; on failure remember it and fail the leg.
 must() { "$@" || { FAIL_STEP="$*"; return 1; }; }
@@ -130,49 +132,109 @@ leg_model_backed() {
 
 # --- failure record and retry ---------------------------------------------------------------------
 
-# failing_items TREE — pytest node ids that failed last in TREE, and behave feature files that failed.
+# begin_leg NAME — start a leg's own result directory: the junit report its pytest runs write (the xunit1
+# family carries each test's file, which failing_items turns back into a node id; a leg stops at its first
+# failing step, so the last report written is the failing step's) and the start time that tells this run's
+# behave reports from older ones.
+begin_leg() {
+  RUN="$STATE/run-$1"
+  rm -rf "$RUN"
+  mkdir -p "$RUN"
+  : >"$RUN/start"
+  export PYTEST_ADDOPTS="-o junit_family=xunit1 --junitxml=$RUN/pytest.xml"
+}
+
+# failing_items TREE RUN — the pytest node ids that failed in this leg's own junit reports under RUN, and
+# the behave feature files that failed in reports TREE wrote since RUN/start.
 failing_items() {
-  local tree="$1"
-  python3 - "$tree" "$ROOT/scripts" <<'PY'
-import json, sys
+  local tree="$1" run="$2"
+  python3 - "$tree" "$run" "$ROOT/scripts" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
-tree = Path(sys.argv[1])
-sys.path.insert(0, sys.argv[2])
+tree, run = Path(sys.argv[1]), Path(sys.argv[2])
+sys.path.insert(0, sys.argv[3])
 from behave_parallel import read_cases
 
-cache = tree / ".pytest_cache/v/cache/lastfailed"
-if cache.is_file():
-    for node in sorted(json.loads(cache.read_text())):
-        print(node)
-cases = read_cases(sorted((tree / "tmp/behave-junit").glob("TESTS-*.xml")))
-for stem in sorted({stem for (stem, _), (_, status) in cases.items() if status in ("failed", "error")}):
-    print(f"tests/behave/{stem}.feature")
+nodes = set()
+for report in run.glob("*.xml"):
+    try:
+        root = ET.parse(report).getroot()
+    except ET.ParseError:
+        continue
+    for case in root.iter("testcase"):
+        file = case.get("file", "")
+        if not file or (case.find("failure") is None and case.find("error") is None):
+            continue
+        module = file.removesuffix(".py").replace("/", ".")
+        classname = case.get("classname", "")
+        scopes = classname.removeprefix(module).strip(".").split(".") if classname.startswith(module) else []
+        nodes.add("::".join([file, *[s for s in scopes if s], case.get("name", "")]))
+start = (run / "start").stat().st_mtime
+fresh = [p for p in (tree / "tmp/behave-junit").glob("TESTS-*.xml") if p.stat().st_mtime >= start]
+cases = read_cases(sorted(fresh))
+features = {f"tests/behave/{stem}.feature" for (stem, _), (_, status) in cases.items() if status in ("failed", "error")}
+print("\n".join(sorted(nodes | features)))
 PY
 }
 
+# record_failure LEG RUN — record LEG's failure at HEAD: its failing step and the failing items of the run named RUN.
 record_failure() {
-  local tree="$ROOT"
-  [ "$FAIL_LEG" = "model-free" ] && tree="$WT"
+  local leg="$1" run="$STATE/run-$2" tree="$ROOT"
+  [ "$leg" = "model-free" ] && tree="$WT"
   {
     echo "sha $sha"
-    echo "leg $FAIL_LEG"
+    echo "leg $leg"
     echo "step $FAIL_STEP"
-    case "$FAIL_LEG" in
-      model-free | model-backed) failing_items "$tree" | sed 's/^/item /' ;;
+    case "$leg" in
+      model-free | model-backed) failing_items "$tree" "$run" | grep . | sed 's/^/item /' || true ;;
     esac
-  } >"$LAST"
+  } >"$LAST.new"
+  mv "$LAST.new" "$LAST"
 }
 
-# retry_items TREE LEG — recorded failing items still present, plus test files changed since the record.
+# collected_ids TREE LEG FILE... — the node ids FILE... collect at HEAD under LEG's marker expression.
+collected_ids() {
+  local tree="$1" leg="$2" marks=()
+  shift 2
+  [ "$leg" = "model-backed" ] && marks=(-m "requires_model and not slow")
+  if [ "$leg" = "model-free" ]; then
+    in_free uv run pytest --collect-only -q -p no:cacheprovider --no-header ${marks[@]+"${marks[@]}"} "$@" 2>/dev/null || true
+  else
+    uv run pytest --collect-only -q -p no:cacheprovider --no-header ${marks[@]+"${marks[@]}"} "$@" 2>/dev/null || true
+  fi
+}
+
+# retry_items TREE PREV LEG — recorded failing items that still exist and still collect at HEAD, plus test
+# files changed since the record; an item that no longer collects (renamed, deselected) is dropped.
 retry_items() {
-  local tree="$1" prev="$2" item f
-  {
-    grep '^item ' "$LAST" | sed 's/^item //' || true
-    git diff --name-only "$prev" HEAD -- tests/ 2>/dev/null | grep -E '^tests/(unit|integration|smoke)/.*\.py$|^tests/behave/.*\.feature$' || true
-  } | sort -u | while IFS= read -r item; do
-    f="${item%%::*}"
-    [ -f "$tree/$f" ] && echo "$item"
+  local tree="$1" prev="$2" leg="$3" item f cands py=() files=() collected
+  cands=$(
+    {
+      grep '^item ' "$LAST" | sed 's/^item //' || true
+      git diff --name-only "$prev" HEAD -- tests/ 2>/dev/null | grep -E '^tests/(unit|integration|smoke)/.*\.py$|^tests/behave/.*\.feature$' || true
+    } | sort -u | while IFS= read -r item; do
+      f="${item%%::*}"
+      [ -f "$tree/$f" ] && echo "$item"
+    done
+  )
+  [ -n "$cands" ] || return 0
+  while IFS= read -r item; do
+    case "$item" in
+      *.feature) echo "$item" ;;
+      *) py+=("$item") ;;
+    esac
+  done <<<"$cands"
+  [ "${#py[@]}" -gt 0 ] || return 0
+  mapfile -t files < <(printf '%s\n' "${py[@]%%::*}" | sort -u)
+  collected=$(collected_ids "$tree" "$leg" "${files[@]}")
+  for item in "${py[@]}"; do
+    if awk -v it="$item" 'index($0, it) == 1 && (length($0) == length(it) || substr($0, length(it) + 1, 2) == "::") { found = 1 } END { exit !found }' <<<"$collected"; then
+      echo "$item"
+    else
+      echo "retry: dropping $item; it does not collect at HEAD (${leg})." >&2
+    fi
   done
 }
 
@@ -181,6 +243,7 @@ leg_retry() {
   prev=$(sed -n 's/^sha //p' "$LAST")
   leg=$(sed -n 's/^leg //p' "$LAST")
   step=$(sed -n 's/^step //p' "$LAST")
+  RETRY_LEG="$leg"
   case "$leg" in
     static | release)
       echo "retry: re-running the failed step: $step"
@@ -193,9 +256,9 @@ leg_retry() {
     tree="$WT"
     prepare_free_tree || return 1
   fi
-  items=$(retry_items "$tree" "$prev")
+  items=$(retry_items "$tree" "$prev" "$leg")
   if [ -z "$items" ]; then
-    echo "retry: nothing recorded to re-run; going on to the full run."
+    echo "retry: nothing recorded still collects; going on to the full run."
     return 0
   fi
   while IFS= read -r item; do
@@ -209,7 +272,7 @@ leg_retry() {
     if [ "$leg" = "model-free" ]; then
       must in_free uv run pytest "${py[@]}" -q -p no:cacheprovider --no-header || return 1
     else
-      must uv run pytest "${py[@]}" -m "requires_model and not slow" -q --no-header || return 1
+      must uv run pytest "${py[@]}" -m "requires_model and not slow" -q -p no:cacheprovider --no-header || return 1
     fi
   fi
   if [ "${#feat[@]}" -gt 0 ]; then
@@ -227,14 +290,19 @@ run_leg() {
   echo
   echo "=== leg: $name ==="
   FAIL_STEP=""
+  begin_leg "$name"
   if "$fn"; then
     TIMES+=("$name|$((SECONDS - start))|ok")
     return 0
   fi
   TIMES+=("$name|$((SECONDS - start))|FAILED")
   FAIL_LEG="$name"
-  if [ "$name" != "retry" ]; then
-    record_failure
+  # A failing retry rewrites the record at HEAD with the retry's own failing items, so the next run
+  # re-runs what still fails instead of the old record.
+  if [ "$name" = "retry" ]; then
+    record_failure "$RETRY_LEG" retry
+  else
+    record_failure "$name" "$name"
   fi
   table
   echo "release-gates: leg '$name' failed at: ${FAIL_STEP:-unknown step}. Nothing recorded." >&2
@@ -254,6 +322,7 @@ lane() {
     echo
     echo "=== leg: $leg ==="
     FAIL_STEP=""
+    begin_leg "$leg"
     if "leg_${leg//-/_}"; then
       echo "$leg|$((SECONDS - start))|ok" >>"$STATE/$name.rows"
     else
@@ -315,7 +384,7 @@ for n in 1 2; do
   if [ "${!rc}" != 0 ] && [ "${!rc}" != stopped ]; then
     FAIL_LEG=$(awk -F'|' '$3=="FAILED"{print $1}' "$STATE/lane-$n.rows")
     FAIL_STEP=$(cat "$STATE/lane-$n.step" 2>/dev/null || true)
-    record_failure
+    record_failure "$FAIL_LEG" "$FAIL_LEG"
     table
     echo "release-gates: leg '$FAIL_LEG' failed at: ${FAIL_STEP:-unknown step}. The other lane was stopped; nothing recorded as passed." >&2
     exit 1
