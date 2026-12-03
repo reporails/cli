@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-03 14:57:08",
+ "generated": "2026-12-03 18:50:26",
  "max_mutants": 10,
  "modules": {
   "core/classify/generic_type.py": {
@@ -117647,6 +117647,15 @@
    "reached": 21,
    "tier": "integration"
   },
+  "tests/integration/test_suite_leaves_host_repo_alone.py::test_behave_run_under_hook_git_dir_leaves_host_config_unchanged": {
+   "baseline_red": [],
+   "capped_out": 4,
+   "flaky": [],
+   "kills": [],
+   "label": "unproven: not run (capped)",
+   "reached": 0,
+   "tier": "integration"
+  },
   "tests/smoke/test_offline_server.py::test_smoke_client_targets_closed_local_port": {
    "baseline_red": [],
    "capped_out": 0,
@@ -139576,6 +139585,15 @@
    "kills": [],
    "label": "unproven",
    "reached": 2,
+   "tier": "unit"
+  },
+  "tests/unit/test_reset_plan.py::test_the_guard_that_a_hook_run_leaves_the_host_repo_alone_is_kept_as_a_floor": {
+   "baseline_red": [],
+   "capped_out": 0,
+   "flaky": [],
+   "kills": [],
+   "label": "unproven: not reached",
+   "reached": 0,
    "tier": "unit"
   },
   "tests/unit/test_reset_plan.py::test_the_only_killer_is_kept": {

@@ -1,13 +1,13 @@
 # Proof report
 
-Generated 2026-12-03 14:57:08; tiers unit, integration, behave; 10 mutants per module.
+Generated 2026-12-03 18:50:26; tiers unit, integration, behave; 10 mutants per module.
 
 ## Tests
 
 | tier | proven | unproven | unproven: not reached | unproven: baseline red | unproven: not run (capped) |
 |---|---|---|---|---|---|
-| unit | 385 | 758 | 89 | 22 | 0 |
-| integration | 39 | 0 | 97 | 0 | 0 |
+| unit | 385 | 758 | 90 | 22 | 0 |
+| integration | 39 | 0 | 97 | 0 | 1 |
 | behave | 149 | 23 | 13 | 0 | 152 |
 
 ## Modules
