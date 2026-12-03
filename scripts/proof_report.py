@@ -695,6 +695,18 @@ def killers_by_tier(record: _Rec) -> dict[str, list[str]]:
     }
 
 
+def _planted(mutants: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The mutants that went in and ran: killed or survived (not invalid, uncovered or broken)."""
+    return [m for m in mutants if m["verdict"] in (*_KILLED, "survived")]
+
+
+def same_sample_rate(mutants: list[dict[str, Any]], tier: str, sample_tier: str = "behave") -> dict[str, int]:
+    """`tier`'s killed of planted over only the planted mutants `sample_tier` also ran, so the two tiers' rates
+    compare over one sample."""
+    shared = [m for m in _planted(mutants) if tier in m["tiers"] and sample_tier in m["tiers"]]
+    return {"killed": sum(m["tiers"][tier]["verdict"] in _KILLED for m in shared), "planted": len(shared)}
+
+
 def kill_rates(mutants: list[dict[str, Any]], tiers: tuple[str, ...]) -> dict[str, dict[str, int]]:
     """Per tier and overall: mutants killed of the mutants planted, over the one sample (a tier counts the
     planted mutants it ran, which is all of them unless the tier ran on a subset).
@@ -702,7 +714,7 @@ def kill_rates(mutants: list[dict[str, Any]], tiers: tuple[str, ...]) -> dict[st
     `survived_capped` counts the survivors whose covering set was capped, so a reader can see how many of
     them are survivors of a subset only.
     """
-    planted = [m for m in mutants if m["verdict"] in (*_KILLED, "survived")]
+    planted = _planted(mutants)
     rates = {
         "any": {
             "killed": sum(m["verdict"] in _KILLED for m in planted),
@@ -728,7 +740,7 @@ def _survivor(m: dict[str, Any], tier_verdict: str | None = None) -> dict[str, A
 
 def survivors_by_tier(mutants: list[dict[str, Any]], tiers: tuple[str, ...]) -> dict[str, list[dict[str, Any]]]:
     """Per tier: the planted mutants it did not kill (`survived`, or `uncovered` when it covers no test)."""
-    planted = [m for m in mutants if m["verdict"] in (*_KILLED, "survived")]
+    planted = _planted(mutants)
     return {
         t: [
             _survivor(m, m["tiers"][t]["verdict"])
@@ -915,16 +927,18 @@ def render_summary(report: dict[str, Any]) -> str:
         "",
         "## Modules",
         "",
-        "| module | sampled | " + " | ".join(tiers) + " | any |",
-        "|---|---|" + "---|" * (len(tiers) + 1),
+        "| module | sampled | " + " | ".join(tiers) + " | unit on behave's sample | any |",
+        "|---|---|" + "---|" * (len(tiers) + 2),
     ]
     for rel, mod in sorted(modules.items()):
         if mod["status"] != "probed":
-            out.append(f"| {rel} | skipped | " + " | ".join("-" for _ in tiers) + " | - |")
+            out.append(f"| {rel} | skipped | " + " | ".join("-" for _ in tiers) + " | - | - |")
             continue
         star = "" if mod["model"] else "*"
         rates = " | ".join(_rate(mod["kill_rate"][t]) + star if t in mod["kill_rate"] else "-" for t in tiers)
-        out.append(f"| {rel} | {mod['sampled']} | {rates} | {_rate(mod['kill_rate']['any'])}{star} |")
+        same = same_sample_rate(mod.get("mutants", []), "unit")
+        same_shown = _rate(same) + star if same["planted"] else "-"
+        out.append(f"| {rel} | {mod['sampled']} | {rates} | {same_shown} | {_rate(mod['kill_rate']['any'])}{star} |")
     skipped = {rel: m["reason"] for rel, m in modules.items() if m["status"] != "probed"}
     if skipped:
         out += ["", "## Skipped modules", ""] + [f"- {rel}: {reason}" for rel, reason in sorted(skipped.items())]
@@ -948,7 +962,13 @@ def render_summary(report: dict[str, Any]) -> str:
 
 def write_report(out: Path, report: dict[str, Any], universe: dict[str, str]) -> None:
     """Write `report` (labels from `tests` + `universe`) and the summary beside it, atomically."""
-    final = {**report, "tests": label_tests(report["tests"], universe)}
+    modules = {
+        rel: {**mod, "unit_on_behave_sample": same_sample_rate(mod.get("mutants", []), "unit")}
+        if mod["status"] == "probed"
+        else mod
+        for rel, mod in report["modules"].items()
+    }
+    final = {**report, "modules": modules, "tests": label_tests(report["tests"], universe)}
     text = json.dumps(final, indent=1, sort_keys=True)
     tmp = out.with_name(out.name + ".tmp")
     tmp.write_text(text, encoding="utf-8")

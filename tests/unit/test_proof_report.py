@@ -1095,6 +1095,39 @@ def test_live_ids_restrict_the_report_to_the_collected_tests_and_label_the_unsee
     }
 
 
+def _unit_lane(path: Path) -> Path:
+    """Three planted mutants on the unit tier: lines 1 and 2 killed, line 3 survived."""
+    return _write_lane(
+        path,
+        [_mutant(1, {"unit": "caught"}), _mutant(2, {"unit": "caught"}), _mutant(3, {"unit": "survived"})],
+        ("unit",),
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_unit_rate_on_behaves_sample_counts_only_the_mutants_behave_ran(tmp_path: Path) -> None:
+    ui = _unit_lane(tmp_path / "ui.json")
+    bh = _write_lane(
+        tmp_path / "bh.json", [_mutant(2, {"behave": "caught"}), _mutant(3, {"behave": "caught"})], ("behave",)
+    )
+    merged = _merge(tmp_path, ui, bh)
+    module = merged["modules"][_LANE_MODULE]
+    assert module["unit_on_behave_sample"] == {"killed": 1, "planted": 2}
+    summary = (tmp_path / "summary.md").read_text(encoding="utf-8")
+    assert "| module | sampled | unit | behave | unit on behave's sample | any |" in summary
+    assert f"| {_LANE_MODULE} | 3 | 2/3 | 2/2 | 1/2 | 3/3 |" in summary
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_unit_rate_on_behaves_sample_is_a_dash_when_behave_ran_nothing(tmp_path: Path) -> None:
+    merged = _merge(tmp_path, _unit_lane(tmp_path / "ui.json"))
+    assert merged["modules"][_LANE_MODULE]["unit_on_behave_sample"] == {"killed": 0, "planted": 0}
+    summary = (tmp_path / "summary.md").read_text(encoding="utf-8")
+    assert f"| {_LANE_MODULE} | 3 | 2/3 | - | 2/3 |" in summary
+
+
 @pytest.mark.unit
 @pytest.mark.subsys_gates
 def test_a_live_file_naming_no_test_id_is_refused(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
