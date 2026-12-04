@@ -23,6 +23,8 @@ from pathlib import Path
 import pytest
 from call_shape import module_names
 
+from tests.unit.architecture.source_trees import parse_tree
+
 pytestmark = pytest.mark.architecture
 
 ROOT = Path(__file__).resolve().parent.parent.parent.parent
@@ -48,7 +50,7 @@ def _outside_owner(sources: list[Path], root: Path) -> list[tuple[str, ast.Modul
         rel = py.relative_to(root).as_posix()
         if rel.startswith(OWNER_DIR):
             continue
-        out.append((rel, ast.parse(py.read_text(encoding="utf-8"))))
+        out.append((rel, parse_tree(py)))
     return out
 
 

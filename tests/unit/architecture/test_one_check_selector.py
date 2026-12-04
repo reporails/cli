@@ -34,10 +34,11 @@ from __future__ import annotations
 
 import ast
 from dataclasses import dataclass
-from functools import cache
 from pathlib import Path
 
 import pytest
+
+from tests.unit.architecture.source_trees import parse_tree
 
 pytestmark = pytest.mark.architecture
 
@@ -68,15 +69,6 @@ class Violation:
 
 def _rel(path: Path, root: Path) -> str:
     return path.relative_to(root).as_posix()
-
-
-@cache
-def _parse_cached(path: Path, mtime_ns: int) -> ast.Module:
-    return ast.parse(path.read_text(encoding="utf-8"))
-
-
-def _parse(path: Path) -> ast.Module:
-    return _parse_cached(path, path.stat().st_mtime_ns)
 
 
 def _local_names(tree: ast.Module) -> dict[str, str]:
@@ -154,7 +146,7 @@ def selection_sites(sources: list[Path], root: Path) -> list[tuple[str, str, int
     """Every place a check is selected outside the selector module, as `(rule, "<path>::<function>", line, what)`."""
     out: list[tuple[str, str, int, str]] = []
     for py, rel in _scanned(sources, root):
-        tree = _parse(py)
+        tree = parse_tree(py)
         local = _local_names(tree)
         for node, owner in _nodes_with_owner(tree):
             where = f"{rel}::{owner}"

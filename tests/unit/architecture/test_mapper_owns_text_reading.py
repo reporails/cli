@@ -38,10 +38,11 @@ import ast
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
-from functools import cache
 from pathlib import Path
 
 import pytest
+
+from tests.unit.architecture.source_trees import parse_tree
 
 ROOT = Path(__file__).resolve().parent.parent.parent.parent
 SRC = ROOT / "src" / "reporails_cli"
@@ -236,17 +237,8 @@ class Violation:
     detail: str
 
 
-@cache
-def _parse_cached(path: Path, mtime_ns: int) -> ast.Module:
-    return ast.parse(path.read_text(encoding="utf-8"))
-
-
-def _parse(path: Path) -> ast.Module:
-    return _parse_cached(path, path.stat().st_mtime_ns)
-
-
 def _modules(sources: list[Path], root: Path) -> dict[str, ast.Module]:
-    return {p.relative_to(root).as_posix(): _parse(p) for p in sources}
+    return {p.relative_to(root).as_posix(): parse_tree(p) for p in sources}
 
 
 def _module_name(rel: str) -> str:

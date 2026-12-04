@@ -124,8 +124,19 @@ leg_model_free() {
   must in_free uv run poe test_smoke || return 1
 }
 
+# require_model — refuse when the checkout holds no complete model set: without it every requires_model
+# test skips and the leg would pass vacuously. The check is the one CI's model-backed job runs.
+require_model() {
+  local models=src/reporails_cli/bundled/models
+  uv run python -c "import sys; from pathlib import Path; from reporails_cli.core.mapper.model_manifest import models_present; sys.exit(0 if models_present(Path(sys.argv[1])) else 1)" "$models" && return 0
+  echo "release-gates: the model-backed leg needs the model, and $models holds no complete model set." >&2
+  echo "  Link your model folder there, or run: uv run poe fetch_bundled_model" >&2
+  return 1
+}
+
 # Each worker loads the model (about 1.6 GB) while the other lane runs, so the default is one.
 leg_model_backed() {
+  must require_model || return 1
   must uv run pytest tests/unit tests/integration -m "requires_model and not slow" \
     -n "${GATE_MODEL_WORKERS:-1}" -q
 }

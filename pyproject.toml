@@ -337,7 +337,10 @@ testpaths = ["tests"]
 # ~80s); a hang — a blocked subprocess/network call, a deadlocked daemon, an
 # infinite loop — fails that test at 5 min with a traceback naming where it hung,
 # instead of freezing the machine. Override per-test with `@pytest.mark.timeout(N)`.
-addopts = "--strict-markers --timeout=300"
+# `--dist loadgroup`: xdist honours `xdist_group` marks, so the tests that share one large session
+# fixture (the typed mypy build, `tests/unit/architecture/conftest.py`) run on one worker. The hook that
+# adds the mark is `tryfirst`: xdist reads `xdist_group` marks in its own collection hook, so a mark added later groups nothing.
+addopts = "--strict-markers --timeout=300 --dist loadgroup"
 markers = [
     # Lane — mutually exclusive within a test
     "unit: Fast, isolated, no I/O outside repo, no ML models",

@@ -15,7 +15,10 @@ from pathlib import Path
 
 import pytest
 
+from reporails_cli.core.mapper.model_manifest import REQUIRED_RELPATHS
+
 ROOT = Path(__file__).resolve().parents[2]
+MODELS_DIR = Path("src/reporails_cli/bundled/models")
 
 STUB_UV = f"""#!/usr/bin/env bash
 case "$1 $2" in
@@ -24,6 +27,10 @@ esac
 if [ "$1" = run ] && [ "$2" = pytest ]; then
   shift 2
   exec {sys.executable} -m pytest "$@"
+fi
+if [ "$1" = run ] && [ "$2" = python ] && [ "$3" = -c ]; then
+  shift 2
+  exec {sys.executable} "$@"
 fi
 if [ "$1" = run ] && [ "$2" = poe ] && [ "$3" = test_unit ]; then
   shift 3
@@ -75,7 +82,13 @@ def repo(tmp_path: Path) -> Path:
         shutil.copy(ROOT / "scripts" / name, root / "scripts" / name)
     (root / "scripts/pre-release-check.sh").write_text("exit 0\n")
     (root / "pytest.ini").write_text(PYTEST_INI)
-    (root / ".gitignore").write_text("tmp/\n.pytest_cache/\n__pycache__/\nmodel_fail.flag\n")
+    (root / ".gitignore").write_text(
+        "tmp/\n.pytest_cache/\n__pycache__/\nmodel_fail.flag\nsrc/reporails_cli/bundled/models\n"
+    )
+    # The model folder the model-backed leg requires; ignored like the real one, so the tree stays clean.
+    for rel in REQUIRED_RELPATHS:
+        (root / MODELS_DIR / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / MODELS_DIR / rel).write_text("weights")
     (root / "tests/unit/test_model.py").write_text(MODEL_TEST)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
@@ -191,3 +204,20 @@ def test_d_the_record_holds_only_the_failing_legs_own_items_not_hand_run_leftove
     assert done.returncode == 1
     assert _record_lines(repo)[:2] == [f"sha {head}", "leg model-backed"]
     assert _record_items(repo) == ["item tests/unit/test_model.py::test_needs_model"]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_the_model_backed_leg_refuses_a_checkout_without_the_model_instead_of_passing_vacuously(repo: Path) -> None:
+    _write_tests(repo, "def test_plain():\n    pass\n")
+    head = _commit(repo, "a plain test")
+    shutil.rmtree(repo / MODELS_DIR)
+
+    done = _gate(repo)
+
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "leg 'model-backed' failed at" in done.stderr
+    assert str(MODELS_DIR) in done.stdout + done.stderr
+    assert "fetch_bundled_model" in done.stdout + done.stderr
+    assert _record_lines(repo)[:2] == [f"sha {head}", "leg model-backed"]
+    assert not (repo / ".git/ails-release-gates-passed").exists()

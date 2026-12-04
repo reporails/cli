@@ -27,10 +27,11 @@ from __future__ import annotations
 import ast
 from collections.abc import Mapping
 from dataclasses import dataclass
-from functools import cache
 from pathlib import Path
 
 import pytest
+
+from tests.unit.architecture.source_trees import parse_tree
 
 pytestmark = pytest.mark.architecture
 
@@ -77,15 +78,6 @@ class Violation:
 
 def _rel(path: Path, root: Path) -> str:
     return path.relative_to(root).as_posix()
-
-
-@cache
-def _parse_cached(path: Path, mtime_ns: int) -> ast.Module:
-    return ast.parse(path.read_text(encoding="utf-8"))
-
-
-def _parse(path: Path) -> ast.Module:
-    return _parse_cached(path, path.stat().st_mtime_ns)
 
 
 def _aliases(tree: ast.Module, names: set[str], module: str | None = None) -> dict[str, str]:
@@ -149,7 +141,7 @@ def stray_reader_violations(sources: list[Path], root: Path, readers: Mapping[st
         rel = _rel(py, root)
         if rel == YAML_UTILS:
             continue
-        tree = _parse(py)
+        tree = parse_tree(py)
         local = _aliases(tree, _READER_FUNCS)
         for ref, owner in _references_with_owner(tree):
             if isinstance(ref, ast.Name):
@@ -179,7 +171,7 @@ def raw_parser_violations(sources: list[Path], root: Path) -> list[Violation]:
         rel = _rel(py, root)
         if rel == YAML_UTILS:
             continue
-        tree = _parse(py)
+        tree = parse_tree(py)
         local = _aliases(tree, _RAW_PARSERS, module="yaml")
         modules = _yaml_module_names(tree)
         for call, owner in _calls_with_owner(tree):
