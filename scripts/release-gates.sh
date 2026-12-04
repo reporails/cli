@@ -181,7 +181,13 @@ for report in run.glob("*.xml"):
         module = file.removesuffix(".py").replace("/", ".")
         classname = case.get("classname", "")
         scopes = classname.removeprefix(module).strip(".").split(".") if classname.startswith(module) else []
-        nodes.add("::".join([file, *[s for s in scopes if s], case.get("name", "")]))
+        # xdist reports a grouped test as `name@group`; collection lists it as `name`. An `@` inside a
+        # parametrize id sits before the closing `]`, so only a trailing `@...` with no `]` is the suffix.
+        name = case.get("name", "")
+        head, at, tail = name.rpartition("@")
+        if at and "]" not in tail:
+            name = head
+        nodes.add("::".join([file, *[s for s in scopes if s], name]))
 start = (run / "start").stat().st_mtime
 fresh = [p for p in (tree / "tmp/behave-junit").glob("TESTS-*.xml") if p.stat().st_mtime >= start]
 cases = read_cases(sorted(fresh))
@@ -190,7 +196,8 @@ print("\n".join(sorted(nodes | features)))
 PY
 }
 
-# record_failure LEG RUN — record LEG's failure at HEAD: its failing step and the failing items of the run named RUN.
+# record_failure LEG RUN — record LEG's failure at HEAD: its failing step, the failing items of the run named
+# RUN, and the items that run listed in RUN/unrun because it stopped before reaching them.
 record_failure() {
   local leg="$1" run="$STATE/run-$2" tree="$ROOT"
   [ "$leg" = "model-free" ] && tree="$WT"
@@ -199,7 +206,12 @@ record_failure() {
     echo "leg $leg"
     echo "step $FAIL_STEP"
     case "$leg" in
-      model-free | model-backed) failing_items "$tree" "$run" | grep . | sed 's/^/item /' || true ;;
+      model-free | model-backed)
+        {
+          failing_items "$tree" "$run"
+          cat "$run/unrun" 2>/dev/null || true
+        } | grep . | sort -u | sed 's/^/item /' || true
+        ;;
     esac
   } >"$LAST.new"
   mv "$LAST.new" "$LAST"
@@ -280,11 +292,16 @@ leg_retry() {
   done <<<"$items"
   echo "retry ($leg): ${#py[@]} pytest item(s), ${#feat[@]} feature file(s)"
   if [ "${#py[@]}" -gt 0 ]; then
+    # The features run only after the pytest items pass; until then they stay owed to the next retry.
+    if [ "${#feat[@]}" -gt 0 ]; then
+      printf '%s\n' "${feat[@]}" >"$RUN/unrun"
+    fi
     if [ "$leg" = "model-free" ]; then
       must in_free uv run pytest "${py[@]}" -q -p no:cacheprovider --no-header || return 1
     else
       must uv run pytest "${py[@]}" -m "requires_model and not slow" -q -p no:cacheprovider --no-header || return 1
     fi
+    rm -f "$RUN/unrun"
   fi
   if [ "${#feat[@]}" -gt 0 ]; then
     if [ "$leg" = "model-free" ]; then
@@ -308,8 +325,8 @@ run_leg() {
   fi
   TIMES+=("$name|$((SECONDS - start))|FAILED")
   FAIL_LEG="$name"
-  # A failing retry rewrites the record at HEAD with the retry's own failing items, so the next run
-  # re-runs what still fails instead of the old record.
+  # A failing retry rewrites the record at HEAD with the retry's own failing items and the items it
+  # never reached, so the next run re-runs what still fails or is still unproven instead of the old record.
   if [ "$name" = "retry" ]; then
     record_failure "$RETRY_LEG" retry
   else

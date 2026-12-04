@@ -34,7 +34,7 @@ if [ "$1" = run ] && [ "$2" = python ] && [ "$3" = -c ]; then
 fi
 if [ "$1" = run ] && [ "$2" = poe ] && [ "$3" = test_unit ]; then
   shift 3
-  exec {sys.executable} -m pytest tests/unit "$@"
+  exec {sys.executable} -m pytest tests/unit $STUB_UNIT_ARGS "$@"
 fi
 exit 0
 """
@@ -99,10 +99,12 @@ def repo(tmp_path: Path) -> Path:
     return root
 
 
-def _gate(repo: Path) -> subprocess.CompletedProcess[str]:
+def _gate(repo: Path, unit_args: str = "") -> subprocess.CompletedProcess[str]:
+    """Run the gate; `unit_args` go to the model-free leg's unit-suite run only."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     env["PATH"] = f"{repo.parent / 'bin'}:{env['PATH']}"
     env["STUB_HOME"] = str(repo.parent / "uvdir")
+    env["STUB_UNIT_ARGS"] = unit_args
     return subprocess.run(
         ["bash", "scripts/release-gates.sh"], cwd=repo, env=env, capture_output=True, text=True, check=False
     )
@@ -182,6 +184,58 @@ def test_a_failing_parametrized_test_in_a_class_is_recorded_under_its_node_id(re
     assert done.returncode == 1
     assert _record_lines(repo)[:2] == [f"sha {head}", "leg model-free"]
     assert _record_items(repo) == ["item tests/unit/test_x.py::TestGroup::test_param[a.b]"]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_a_failing_grouped_test_is_recorded_under_the_id_its_retry_collects_and_reruns(repo: Path) -> None:
+    # Under `--dist loadgroup` xdist reports a grouped test as `<id>@<group>`; collection lists it as `<id>`.
+    _write_tests(
+        repo,
+        "import pytest\n\n\n"
+        '@pytest.mark.xdist_group("grp")\n'
+        "def test_grouped():\n    assert False\n\n\n"
+        '@pytest.mark.xdist_group("grp")\n'
+        '@pytest.mark.parametrize("value", ["a@b"])\n'
+        "def test_grouped_param(value):\n    assert False\n\n\n"
+        '@pytest.mark.parametrize("value", ["c@d"])\n'
+        "def test_plain_param(value):\n    assert False\n",
+    )
+    head = _commit(repo, "a grouped test fails")
+
+    first = _gate(repo, unit_args="-n 1 --dist loadgroup")
+
+    assert first.returncode == 1, first.stdout + first.stderr
+    assert _record_lines(repo)[:2] == [f"sha {head}", "leg model-free"]
+    assert _record_items(repo) == [
+        "item tests/unit/test_x.py::test_grouped",
+        "item tests/unit/test_x.py::test_grouped_param[a@b]",
+        "item tests/unit/test_x.py::test_plain_param[c@d]",
+    ]
+
+    second = _gate(repo)
+
+    assert "does not collect" not in second.stderr
+    assert "retry (model-free): 3 pytest item(s), 0 feature file(s)" in second.stdout
+    assert "leg 'retry' failed at" in second.stderr
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_gates
+def test_a_retry_that_fails_before_its_features_run_keeps_them_in_the_record(repo: Path) -> None:
+    _write_tests(repo, "def test_broken():\n    assert False\n")
+    (repo / "tests/behave").mkdir()
+    (repo / "tests/behave/flow.feature").write_text("Feature: flow\n")
+    head = _commit(repo, "a test and a feature")
+    _record(repo, head, "model-free", "tests/unit/test_x.py::test_broken", "tests/behave/flow.feature")
+
+    done = _gate(repo)
+
+    assert done.returncode == 1
+    assert "retry (model-free): 1 pytest item(s), 1 feature file(s)" in done.stdout
+    assert "leg 'retry' failed at" in done.stderr
+    assert _record_lines(repo)[:2] == [f"sha {head}", "leg model-free"]
+    assert _record_items(repo) == ["item tests/behave/flow.feature", "item tests/unit/test_x.py::test_broken"]
 
 
 @pytest.mark.unit
