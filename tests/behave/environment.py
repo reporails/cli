@@ -29,12 +29,17 @@ from support import (
 
 from reporails_cli.core.mapper.model_manifest import get_models_path, models_present
 from reporails_cli.core.platform.config.run_context import RunContext
-from tests.suite_env import GIT_LOCATION_VARS
+from tests.suite_env import apply_suite_env
 
-# Set at import, before any step runs `git`: a scenario's project is its own repository, never the
-# one a git hook ran this suite for.
-for _name in GIT_LOCATION_VARS:
-    os.environ.pop(_name, None)
+# Read before the suite environment replaces every ambient `AILS_*` setting below. `support` is
+# imported above on purpose: it reads `AILS_LOCAL_API_URL` at import, so an import-time read of an
+# ambient `AILS_*` setting belongs above this line, and every other read below it.
+_RUN_WINDOWS_UNVERIFIED = os.environ.get("AILS_RUN_WINDOWS_UNVERIFIED")
+
+# Set at import, before any step runs: an `ails` a step starts with this process's own environment
+# reaches no real server and no developer's sign-in, and a scenario's `git` touches its own
+# repository, never the one a git hook ran this suite for.
+apply_suite_env()
 
 # Why the `@api` scenarios skip (None while the api answers), asked once per run. Module state: a `context`
 # attribute set inside a scenario hook goes out of scope with that scenario.
@@ -74,7 +79,7 @@ def before_scenario(context, scenario) -> None:
         context.model_skipped.append(scenario.name)
         scenario.skip("the mapper model is not on disk — model-backed scenario NOT run")
         return
-    run_anyway = os.environ.get("AILS_RUN_WINDOWS_UNVERIFIED")
+    run_anyway = _RUN_WINDOWS_UNVERIFIED
     if "windows_unverified" in scenario.tags and sys.platform == "win32" and not run_anyway:
         scenario.skip("not yet verified on Windows: this scenario fails there and is tracked for a fix")
         return

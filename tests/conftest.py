@@ -12,17 +12,14 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from tests.suite_env import suite_env
+from tests.suite_env import apply_suite_env, suite_env
 
 if TYPE_CHECKING:
     from reporails_cli.core.platform.dto.models import Rule
 
 # Set at import so import-time reads and `ails` subprocesses see the suite environment too. The CI
 # markers stay: they are how pytest itself detects a CI run, and each test drops them below.
-_SUITE_ENV = suite_env(os.environ, drop_ci=False)
-for _name in set(os.environ) - set(_SUITE_ENV):
-    del os.environ[_name]
-os.environ.update(_SUITE_ENV)
+apply_suite_env()
 
 
 @pytest.fixture(autouse=True)

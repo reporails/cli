@@ -7,6 +7,7 @@ defaults are the only `AILS_*` values left; a test that needs another sets its o
 
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping
 
 CI_ENV_VARS = ("CI", "GITHUB_ACTIONS", "GITLAB_CI", "JENKINS_URL", "CIRCLECI")  # mirrors running_in_ci
@@ -52,3 +53,15 @@ def suite_env(base: Mapping[str, str], *, drop_ci: bool = True) -> dict[str, str
         and not (drop_ci and k.upper() in CI_ENV_VARS)
     }
     return {**kept, **SUITE_DEFAULTS}
+
+
+def apply_suite_env() -> None:
+    """Replace this process's own environment with the suite environment, keeping the CI markers.
+
+    The markers stay because they are how the test runner itself detects a CI run; each `ails` a
+    test starts gets `suite_env`, which drops them.
+    """
+    applied = suite_env(os.environ, drop_ci=False)
+    for name in set(os.environ) - set(applied):
+        del os.environ[name]
+    os.environ.update(applied)
