@@ -1,7 +1,12 @@
 """Records live in `core/platform/dto/` — no data-shape class is declared anywhere else under `core/`.
 
 A record is a `@dataclass`, a `NamedTuple`, a `TypedDict` or a pydantic `BaseModel` subclass, in class or
-call form. `core/platform/contract/` keeps its own typed contracts. No allowlist.
+call form (`namedtuple(...)`, `make_dataclass(...)`), function-level declarations included.
+`core/platform/contract/` keeps its own typed contracts. No allowlist.
+
+A plain class, an enum and a `Protocol` are not records. A record method that does I/O or calls subsystem code
+is a function in the module that owns the concern (`parse_run_exclusions`, `fragment_line_spans`); a record
+holding live coordination state (a `threading.Event`) is a plain class beside its one user.
 """
 
 from __future__ import annotations

@@ -19,6 +19,12 @@ Three rules:
 - B3 parameters: a defaulted parameter of a reached function or method that is only ever called
   directly (never passed as a value, never with `*args` / `**kwargs`) and that no reached call
   passes by keyword or position. A default nobody overrides is a constant dressed as a parameter.
+  A written `__init__` counts: a call of its class is the call of `__init__`.
+
+Release and maintainer scripts in `scripts/` count as reach: a script is a caller, never itself scanned.
+Registries, command and tool callbacks, entry points and string dispatch count as reach too. B2 and B3 run over
+one `mypy` build of the package plus the scripts (`scripts/call_shape.typed_build`, shared with
+`test_core_leaves_take_values.py`). Known limit: a field read only to copy it into another record counts as read.
 
 Why: a function, field or parameter kept alive by a test is code the product never runs, yet it
 passes review because it has a passing test. Each scanner takes the package root, so the planted

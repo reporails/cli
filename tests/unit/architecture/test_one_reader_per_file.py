@@ -13,7 +13,8 @@ all pure `ast`:
   (or their `_all` forms), as an attribute of `yaml` or of an alias of it, or as a name imported
   from `yaml`, anywhere in `src/reporails_cli/` outside `core/platform/utils/utils.py`.
   `yaml.dump` writes are fine.
-- R3 shared file: no two `_READERS` entries name the same file.
+- R3 shared file: no two `_READERS` entries name the same file. Known limit: R3 compares the declared
+  file labels, so a second reader listed under a differently worded label passes.
 
 Why: a file read in two places is parsed, validated and defaulted two ways, and the copies drift
 apart. One reader per file keeps a file's shape in one function.

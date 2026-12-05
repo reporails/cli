@@ -145,8 +145,8 @@ def build_aliases_by_file(
     (symlinks to one inode). `compute_same_dir_content_aliases` runs against
     the union of files referenced by findings — catches manual AGENTS.md /
     CLAUDE.md pairs that classify under different agents but should render as
-    one row. Both alias sources are returned as project-relative posix strings
-    so `_print_file_card` can do a plain dict lookup.
+    one row. Returns a dict keyed by each file's path key, whose value lists the
+    path keys of that file's aliases from both sources.
     """
 
     out: dict[str, list[str]] = {}

@@ -1,16 +1,19 @@
 """The mapper owns reading instruction text: no copy at its address, no re-derivation beside it.
 
 The mapper parses each file once and records what it read on every `Atom` (`plain_text`,
-`named_tokens`, `lead_in`, `format`, `list_depth`, `heading_context`, `charge`, `modality`,
-`scope_conditional`). A consumer reads those fields. Three rules, all pure `ast`:
+`named_tokens`, `slots` (with `aside_spans`), `lead_in`, `format`, `list_depth`, `heading_context`,
+`charge`, `modality`, `scope_conditional`, `joint` and `joint_mark`). A consumer reads those fields.
+Three rules, all pure `ast`:
 
 - T1 copy at the mapper's address: a module-level word or punctuation definition in
   `core/mapper/` that the map itself never reaches. Reach starts at every definition of
-  `MAP_ENTRY` and follows each name a reached definition reads, across modules. A word list,
+  `MAP_ENTRY` (`core/mapper/pipeline.py` and `daemon_server.py`) and follows each name a reached
+  definition reads, across modules. A word list,
   a prose regex or a punctuation string the map never reads is another subsystem's reading
   housed under the mapper's name. Delete it and read the `Atom` field, or make the map read it.
   The modules whose readers exist for every consumer (`READER_MODULES`: the markdown parser
-  and the sentence splitter) are not held to reach.
+  and the sentence splitter, `md_parser`, `markdown_extract`, `markers`, `parse`, `structure` and
+  `prose_split`) are not held to reach.
 - T2 markup handled outside the parser: a markdown markup literal (a backtick, or `*` together
   with `_`) passed to a strip, split, replace or translate call, or a module-level string
   constant holding one passed by name, outside `READER_MODULES`. `Atom.plain_text`,
@@ -23,7 +26,9 @@ The mapper parses each file once and records what it read on every `Atom` (`plai
 
 Why: a consumer that reads the words again reaches its own verdict on text the score read
 differently, and every new case grows another arm. Known limits: a prose split on `,`, `;` or
-`:` is not read (configuration values and rule ids split on the same marks); a word set with
+`:` is not read (configuration values and rule ids split on the same marks), so a comma or
+parenthesis reading outside the mapper passes and review catches it; T1 reads data, not
+functions, so a relocated helper function with no caller inside `core/mapper/` passes; a word set with
 no function word (`{"example", "instance"}`) reads as an identifier vocabulary; a pattern held
 outside a module-level string constant is not resolved; `formatters/` and `interfaces/`, which
 word the cli's own messages, are not read by T3; T1 counts any map reader as reach, so a mapper

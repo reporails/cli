@@ -2,7 +2,9 @@
 
 A module under `interfaces/<a>/` imports nothing from `interfaces/<b>/`: each interface composes `core/` and
 `formatters/` on its own, so what two interfaces share lives there. The interfaces are the subfolders of
-`interfaces/`, read from the tree; the detector lives once, in `scripts/import_graph.py`.
+`interfaces/`, read from the tree (`interface_nodes`), so a new `interfaces/<x>/` package joins this check
+with no list to edit; the layer rows of `test_layer_rules.py` hold platform layers and subsystems, not
+interfaces. The detector (`interface_cross_imports`) lives once, in `scripts/import_graph.py`.
 """
 
 from __future__ import annotations

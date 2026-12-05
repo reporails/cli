@@ -24,6 +24,10 @@ Four rules, all pure `ast`:
 Why: a concept spelled out twice drifts apart, and the copy that is not updated silently
 disagrees with its owner.
 
+Known limit: A3 and A4 read only calls written `re.<func>(...)` (`_regex_calls`), so a pattern passed
+to the `regex` module (`regex.compile`) or through an aliased `re` import passes unseen. Several `src/`
+modules import `regex`, so this gap is not theoretical.
+
 Each scanner takes the source files and their root, so the planted tests below run the same code
 on tmp files. `_ALLOWLIST` is keyed by violation key and carries the reason a violation is
 accepted; it starts empty.

@@ -8,7 +8,8 @@ One rule, pure `ast`, over every `src/reporails_cli/**/*.py` outside `core/platf
   `os.environ[...]` loads and passing `os.environ` along all count. The one exception is a write:
   `os.environ[...] = value` and `del os.environ[...]` set or remove a variable and read nothing.
   That is a write through a subscript store or delete; a method write (`.update`, `.clear`, `|=`) and
-  `os.environ[...] += ...` count as a read.
+  `os.environ[...] += ...` count as a read, so a write outside `config/` goes through a subscript store.
+  Known limit: a read through `getattr(os, ...)`, `importlib` or `from os import *` passes unseen.
 
 Why: a variable read in many places is trimmed, defaulted and validated many ways. One folder owns
 the reads, so each variable has one meaning.
