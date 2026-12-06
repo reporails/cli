@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -14,11 +15,54 @@ from steps.xray_panels_steps import PANELS_VIEW, _earlier_basis, _long_name
 
 SCRIPT = Path(__file__).resolve().parents[1] / "xray_layout_floor.mjs"
 WIDTHS = (1280, 1920)
-KINDS = ("card", "station", "pill", "own_item", "call_row")
+JS = Path(__file__).resolve().parents[3] / "src" / "reporails_cli" / "bundled" / "xray" / "js"
 DENSE = (
     "the served view is dense: both source columns full, eight tracked tools, "
     "a long own context label and a long agent name"
 )
+
+
+def _registered_kinds() -> set[str]:
+    """The details kinds the page registers, read from the page's own source."""
+    found = {m for f in JS.rglob("*.js") for m in re.findall(r"registerPeek\('(\w+)'", f.read_text(encoding="utf-8"))}
+    assert len(found) >= 11, found
+    return found
+
+
+def _hook_group_and_workflow(view: dict) -> None:
+    """A hook's group of loads on the main agent's station and one workflow run of two agents, so both open details."""
+    station = next(s for s in view["stations"] if s["node"] == "main")
+    files = [("CLAUDE.md", 2500), ("~/.claude/CLAUDE.md", 1640)]
+    station["groups"] = [
+        {
+            "id": "main@CLAUDE.md@2001.0",
+            "segment": 0,
+            "hook": "hook:PreToolUse:Edit",
+            "first": 2001.0,
+            "last": 2002.0,
+            "count": 2,
+            "tokens_est": sum(t for _, t in files),
+            "files": [
+                {"source": src, "first": 2001.0 + i, "count": 1, "tokens_est": t} for i, (src, t) in enumerate(files)
+            ],
+        }
+    ]
+    view["workflows"] = [
+        {
+            "run_id": "wf_dense01",
+            "name": "dense-check",
+            "status": "completed",
+            "status_text": "completed",
+            "agent_count": 2,
+            "total_tokens": 4200,
+            "start": 2400.0,
+            "duration_ms": 90000,
+            "segment": 0,
+            "refusal": None,
+            "phases": [{"title": "Build", "agents": ["a2"]}, {"title": "Verify", "agents": ["a3"]}],
+            "unphased": [],
+        }
+    ]
 
 
 @given(DENSE)
@@ -27,6 +71,7 @@ def step_dense_view(context):
     for edit in (_long_name, _earlier_basis, _eight_tracks):
         edit(view)
     _eight_more_files(view, 5.0, 6.0, 0)
+    _hook_group_and_workflow(view)
     context.view_overrides = {**getattr(context, "view_overrides", {}), **view}
 
 
@@ -54,11 +99,23 @@ def _floor(context, width: int) -> dict | None:
     return seen
 
 
-def _states(seen: dict) -> dict[str, dict]:
+def _opened(seen: dict) -> dict[str, dict]:
     states = seen["states"]
-    assert len(states) >= len(KINDS) + 2, list(states)
-    assert all(states[kind]["found"] for kind in KINDS), (seen["width"], "a details kind could not be opened", states)
-    return {name: state["measured"] for name, state in states.items()}
+    openers = {name: state for name, state in states.items() if "found" in state}
+    assert openers, list(states)
+    assert all(s["found"] and s["shown"] for s in openers.values()), (
+        seen["width"],
+        "a details kind did not open",
+        openers,
+    )
+    kinds = {s["kind"] for s in openers.values()}
+    assert kinds == _registered_kinds(), (seen["width"], "opened kinds differ from the registered ones", sorted(kinds))
+    return openers
+
+
+def _states(seen: dict) -> dict[str, dict]:
+    _opened(seen)
+    return {name: state["measured"] for name, state in seen["states"].items()}
 
 
 def _each_width(context) -> list[dict] | None:
@@ -102,7 +159,7 @@ def step_no_broken_words(context):
     assert runs
     for seen in runs:
         states = _states(seen)
-        counts = {kind: states[kind]["words"] for kind in KINDS}
+        counts = {name: states[name]["words"] for name in _opened(seen)}
         figures = list(counts.values())
         assert figures
         assert all(figures), (seen["width"], "a details kind holds no prose to check", counts)

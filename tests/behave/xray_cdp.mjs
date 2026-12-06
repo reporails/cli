@@ -68,7 +68,7 @@ export async function openPage(url, width = 925, height = 1000, view = null) {
   const close = async () => {
     ws.close();
     await fetch(`${base}/json/close/${targetId}`);
-    if (chrome) { chrome.kill(); await sleep(100); rmSync(profile, { recursive: true, force: true }); }
+    if (chrome) { chrome.kill(); await sleep(100); rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
   };
   // Lets every held /view request through, and the ones after it.
   const release = async () => { releasing = true; await Promise.all(held.splice(0).map(requestId => send('Fetch.continueRequest', { requestId }))); };

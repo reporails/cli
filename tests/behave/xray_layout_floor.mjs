@@ -49,10 +49,13 @@ const MEASURE = `(roots => {
 })(ROOTS)`;
 const measure = (roots = '.pk-dialog, #side-calls') => page.ev(MEASURE.replace('ROOTS', JSON.stringify(roots)));
 const closePeek = async () => { await click('[data-close-peek].pk-x'); await sleep(120); };
-const opened = async (kind, sel, wait) => {
-  out.states[kind] = { found: await click(sel) };
-  await page.until(wait);
-  out.states[kind].measured = await measure();
+// The kind a clicked element opens, as the page names it: the head of its data-peek, or `src` for a source card.
+const kindOf = sel => page.ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const p = e.dataset.peek;
+  return p ? p.slice(0, p.indexOf(':')) : e.dataset.source ? 'src' : null; })()`);
+const opened = async (name, sel, wait) => {
+  const kind = await kindOf(sel);
+  out.states[name] = { found: await click(sel), kind, shown: !!await page.until(wait) };
+  out.states[name].measured = await measure();
 };
 
 // the canvas, before anything is opened
@@ -81,6 +84,8 @@ await click('.card[data-node="a4"]');
 await page.until(`!!document.querySelector('.pill-arch[data-peek]')`);
 await opened('pill', '.pill-arch[data-peek]', `!!document.querySelector('.pk-dialog')`);
 await closePeek();
+await opened('output', '[data-peek^="output:"]', `!!document.querySelector('.pk-dialog')`);
+await closePeek();
 await click('.card[data-node="main"]');
 await page.until(`!!document.querySelector('[data-own-group]')`);
 if (!await page.ev(`!!document.querySelector('[data-own-item]')`)) await click('[data-own-group]');
@@ -90,6 +95,16 @@ out.states.own_row = { measured: await measure('#inspector') };
 out.ownName = await nameBox(page, '[data-own-group] .ic-n');
 await opened('own_item', '[data-own-item][data-peek]', `!!document.querySelector('.pk-dialog')`);
 await closePeek();
+// The details of the other kinds, opened from the selected agent's tiles, its compaction list and the canvas.
+const DIALOG = `!!document.querySelector('.pk-dialog')`;
+for (const [name, sel] of [
+  ['peak', '.ix-tile.peak [data-peek]'], ['cost', '.ix-tile.cost [data-peek]'], ['compaction', '[data-peek^="compaction:"]'],
+  ['reply', '.ic[data-peek^="reply:"]'], ['loadgroup', '[data-peek^="loadgroup:"]'],
+  ['workflow', '.card.workflow[data-peek]'],
+]) {
+  await opened(name, sel, DIALOG);
+  await closePeek();
+}
 await click('.tab[data-tab="calls"]');
 await page.until(`!!document.querySelector('#view-calls .vl-row[data-peek]')`);
 await opened('call_row', '#view-calls .vl-row[data-peek]', `!!document.querySelector('#side-calls .pk-title')`);

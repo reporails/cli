@@ -62,7 +62,7 @@ Feature: The x-ray graph draws agents right of the spine, what entered context l
 
   @page @browser
   Scenario: A no-activity stripe's label sits clear of the instruction cards and the tool lanes
-    Given the bundled page is served over the "view_sample" fixture view changed so the main agent idled at the start and loaded eight more files in its long idle stretch
+    Given the bundled page is served over the "view_sample" fixture view changed so the main agent idled while subagents launched and eight more files loaded
     Then every no-activity label sits clear of the cards, pills, spine and side track in its stripe
 
   @page @browser @regression
