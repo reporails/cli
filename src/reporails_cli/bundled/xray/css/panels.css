@@ -41,7 +41,7 @@
 .ic{display:flex;align-items:center;gap:8px;width:100%;min-height:34px;padding:3px 6px;border:0;border-radius:8px;background:none;color:var(--t1);font:inherit;text-align:left;cursor:pointer}
 .ic:hover,.ic.on{background:var(--chip)}
 .ic .chip{flex:none}
-.ic-t{display:flex;flex-direction:column;min-width:0;flex:1}
+.ic-t{display:flex;flex-direction:column;min-width:0;flex:1 1 auto}
 .ic-n{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ic-w{font-size:10.5px;color:var(--t3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ic-f{font-size:10.5px;color:var(--find2)} .ic-k{font-size:11px;flex:none} .ic-s{font-size:10.5px;color:var(--t3);flex:none;min-width:34px;text-align:right}

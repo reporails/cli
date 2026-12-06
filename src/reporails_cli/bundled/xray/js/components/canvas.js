@@ -4,8 +4,8 @@ import { el, svg, sync } from '../dom.js';
 import { clock, k1, range, tk } from '../format.js';
 import { callDetail } from '../api.js';
 import {
-  BAND_OPACITY, BOT_H, FOLD_H, SCOLX, BOT_W, CH, COLX, CW, GROUP_TILES, SH, SPINE_HALF_MAX, SPINE_HALF_MIN, SPX, STATION_EDGE, STRIPE_HALF, SW, TOP_W, TOP_Y, TRACK_STEP, TRACK_X0, W, Y0,
-  bandColour, layoutTime, labelLeft, lengthFor, mergeStations, placeSources, replyAt, stationSide, tickMarks,
+  BAND_OPACITY, BOT_H, FOLD_H, SCOLX, BOT_W, CH, COLX, CW, GROUP_TILES, SH, SPINE_HALF_MAX, SPINE_HALF_MIN, SPX, STATION_EDGE, STATION_HIT, STRIPE_HALF, SW, TOP_W, TOP_Y, TRACK_STEP, TRACK_X0, W, Y0,
+  bandColour, fitZoom, layoutTime, labelSlot, lengthFor, mergeStations, placeSources, replyAt, setTracks, stationSide, tickMarks, trackRight,
 } from '../geometry.js';
 import { foldKey, groupOpen } from '../state.js';
 import { FILE_STATE_WORDS } from './compaction.js';
@@ -129,11 +129,37 @@ function stretches(scale) {
   return [...out, note, link];
 }
 
+// A stripe or failure-run label has its whole text and a short form (a duration, a count): with little room it shows the
+// short form, with none it shows no text.
+function labelOf(e, full, short) {
+  e.textContent = full;
+  e.dataset.full = full;
+  e.dataset.short = short;
+  return e;
+}
+
+const ruler = document.createElement('canvas').getContext('2d');
+const textWidth = (e, text) => { ruler.font = getComputedStyle(e).font; return ruler.measureText(text).width; };
+
+// A label that shows less than its whole text gives the whole text on hover and to screen readers, from the label itself
+// or, with no text left to point at, from its stripe or bracket.
+function showForm(label, marker, form) {
+  const { full, short } = label.dataset;
+  label.textContent = form === 'full' ? full : form === 'short' ? short : '';
+  const reach = form === 'short' ? label : form === 'none' ? marker : null;
+  for (const e of [label, marker]) {
+    e.classList.toggle('cut', e === reach);
+    if (e === reach) { e.title = full; e.setAttribute('role', 'img'); e.setAttribute('aria-label', full); }
+    else for (const a of ['title', 'role', 'aria-label']) e.removeAttribute(a);
+  }
+}
+
 function breaks(scale) {
   return scale.marks.map(b => {
     const e = abs('brk', 0, b.y0);
     e.style.height = `${Math.max(6, b.y1 - b.y0)}px`;
-    e.append(el('span', null, `no activity · ${Math.round((b.end - b.start) / 60)} min`));
+    const minutes = `${Math.round((b.end - b.start) / 60)} min`;
+    e.append(labelOf(el('span'), `no activity · ${minutes}`, minutes));
     return e;
   });
 }
@@ -300,8 +326,10 @@ function selectedPills(env, c, p, edge, ys, ye, outcome) {
   return out;
 }
 
-// Room a station pill (a dot at its widest) needs beyond a stripe's edge.
-const STATION_CLEAR = 12;
+// Room a station pill needs beyond a stripe's edge: half of a dot's click area, which stays the same on screen as the
+// graph zooms out.
+let drawnZoom = 1;
+const stationClear = () => STATION_HIT / 2 / drawnZoom;
 const shownSource = (env, sid) => { const k = kindOfSource(env.ix, sid); return !k || env.state.layers[k.key]; };
 
 // A kind's label in lower case and singular ("Hooks" is "hook"): what a pill's members are.
@@ -330,11 +358,12 @@ function stationItems(env, cur, scale, folded) {
   const stripes = [...scale.cuts.values()].map(c => c.y);
   // A pill keeps clear of a compaction stripe's band: it sits just above or just below it, and one of the segment after a
   // compaction never above that compaction's stripe.
+  const room = STRIPE_HALF + stationClear();
   const clear = (yy, seg) => {
     const sy0 = seg > 0 ? scale.cuts.get(`cut:${seg - 1}`).y : null;
-    if (sy0 !== null && yy < sy0 + STRIPE_HALF + STATION_CLEAR) yy = sy0 + STRIPE_HALF + STATION_CLEAR;
-    const s = stripes.find(sy => Math.abs(yy - sy) < STRIPE_HALF + STATION_CLEAR);
-    return s === undefined ? yy : s + (yy < s ? -1 : 1) * (STRIPE_HALF + STATION_CLEAR);
+    if (sy0 !== null && yy < sy0 + room) yy = sy0 + room;
+    const s = stripes.find(sy => Math.abs(yy - sy) < room);
+    return s === undefined ? yy : s + (yy < s ? -1 : 1) * room;
   };
   const items = [];
   for (const l of st.loads) {
@@ -565,16 +594,39 @@ function settleBreaks(cv) {
     const r = e.getBoundingClientRect();
     return { left: (r.left - at.left) / zoom, right: (r.right - at.left) / zoom, top: (r.top - at.top) / zoom, bottom: (r.bottom - at.top) / zoom };
   };
-  const boxes = [...cv.querySelectorAll(BRK_BLOCKS)].map(rel);
+  const blocks = [...cv.querySelectorAll(BRK_BLOCKS)];
+  const boxes = blocks.map(rel);
   const lanes = cv.querySelector(':scope > .trackg');
   const from = lanes ? lanes.width.baseVal.value : 0;
   const spine = { left: SPX - SPINE_HALF_MAX, right: SPX + SPINE_HALF_MAX, top: -Infinity, bottom: Infinity };
   const placed = [...cv.querySelectorAll(':scope > .brk')].map(band => {
     const label = band.firstElementChild, row = rel(band);
     const here = [spine, ...boxes].filter(b => b.top < row.bottom && b.bottom > row.top);
-    return [label, labelLeft(from, label.getBoundingClientRect().width / zoom, here)];
+    return [band, label, labelSlot(from, textWidth(label, label.dataset.full), textWidth(label, label.dataset.short), here)];
   });
-  for (const [label, x] of placed) label.style.marginLeft = `${x}px`;
+  for (const [band, label, { x, form }] of placed) {
+    label.style.marginLeft = `${x}px`;
+    showForm(label, band, form);
+  }
+  settleFailureLabels(cv, rel, boxes.filter((_, i) => !blocks[i].matches('.blabel')), spine, from);
+}
+
+// A failure run's label sits in the first free spot in its row, never over a card or another label. Where the row has none it
+// shows its count beside the track, or no text with its whole text on hover. Labels are placed top to bottom, each avoiding
+// the ones already placed.
+function settleFailureLabels(cv, rel, boxes, spine, from) {
+  const reads = [...cv.querySelectorAll(':scope > .blabel')].map(lab => ({ lab, me: rel(lab), full: textWidth(lab, lab.dataset.full), short: textWidth(lab, lab.dataset.short) }));
+  const taken = [];
+  const writes = reads.map(({ lab, me, full, short }) => {
+    const here = [spine, ...boxes, ...taken].filter(b => b.top < me.bottom && b.bottom > me.top);
+    const { x, form } = labelSlot(from, full, short, here);
+    if (form !== 'none') taken.push({ left: x, right: x + (form === 'full' ? full : short), top: me.top, bottom: me.bottom });
+    return { lab, x, form };
+  });
+  for (const { lab, x, form } of writes) {
+    lab.style.left = `${x}px`;
+    showForm(lab, lab.previousElementSibling, form);
+  }
 }
 
 // Places each drawn station pill by `stationSide` among the cards, once the page has measured its width.
@@ -600,14 +652,13 @@ const TICK_W = 11;
 
 // The side track: per tracked category a label, a faint line and ONE path holding every tick; the ticks that belong to a
 // failure run, to a source or to the focused source are drawn once more in their own path so they stand out.
-function sideTrack(env, cur, scale, sel, height) {
+function sideTrack(env, cur, scale, sel, height, cols) {
   const { ix, focus } = env;
   const tr = ix.track.get(cur.id) || { calls: [], failure_runs: [], breaks: [] };
-  const cols = ix.view.adapter.categories.filter(c => c.track);
   const colX = new Map(cols.map((c, i) => [c.key, TRACK_X0 + i * TRACK_STEP]));
   const out = [];
   const len = scale.end - Y0;
-  const ticks = svg('svg', { width: TRACK_X0 + cols.length * TRACK_STEP + 4, height, class: 'trackg' });
+  const ticks = svg('svg', { width: trackRight(cols.length), height, class: 'trackg' });
   cols.forEach(c => {
     const x = colX.get(c.key);
     const lab = abs('tlabel', x + 7, Y0 - 12);
@@ -618,7 +669,7 @@ function sideTrack(env, cur, scale, sel, height) {
   });
   if (sel) {
     const band = abs('selband', TRACK_X0 - 6, scale.y(sel.start));
-    band.style.width = `${cols.length * TRACK_STEP + 10}px`;
+    band.style.width = `${trackRight(cols.length) - (TRACK_X0 - 6)}px`;
     band.style.height = `${scale.y(sel.end) - scale.y(sel.start)}px`;
     out.push(band);
   }
@@ -651,9 +702,9 @@ function sideTrack(env, cur, scale, sel, height) {
     const y0 = scale.y(r.first);
     const br = abs('bracket', runX - 5, y0);
     br.style.height = `${Math.max(6, scale.y(r.last) - y0)}px`;
-    const lab = abs('blabel', TRACK_X0 + cols.length * TRACK_STEP + 8, y0 - 2);
+    const lab = abs('blabel', trackRight(cols.length) + 4, y0 - 2);
     lab.dataset.call = r.call_id;
-    lab.textContent = failureLabel(r);
+    labelOf(lab, failureLabel(r), `×${r.count}`);
     out.push(br, lab);
   }
   return out;
@@ -741,6 +792,14 @@ function foldClose(f, scale) {
 
 export function render(box, env) {
   const { ix, state, focus } = env;
+  const tracked = ix.view.adapter.categories.filter(c => c.track);
+  setTracks(tracked.length);
+  const zoom = fitZoom((box.closest('.canvaswrap') || box.parentElement).clientWidth || W);
+  drawnZoom = zoom;
+  box.style.setProperty('--hit', `${STATION_HIT / zoom}px`);
+  box.style.zoom = zoom;
+  box.style.setProperty('--z', zoom);
+  box.style.setProperty('--cvw', `${W}px`);
   const cur = ix.nodes.get(state.path[state.path.length - 1]);
   const isRoot = cur.parent === null;
   const kids = childrenOf(ix, cur);
@@ -802,7 +861,7 @@ export function render(box, env) {
   s.append(svg('line', { x1: SPX, x2: SPX, y1: Y0, y2: scale.end, class: 'spine' }));
   const drawn = arches(env, shownKids, placedMap, scale, matchOf, groups);
   s.append(sourceEdges(env, items, placedSources, scale), drawn.arches, drawn.marks);
-  cv.append(s, ...ticks(cur, scale), ...stretches(scale), ...breaks(scale), ...sideTrack(env, cur, scale, sel, height), topNode(env, cur, focus));
+  cv.append(s, ...ticks(cur, scale), ...stretches(scale), ...breaks(scale), ...sideTrack(env, cur, scale, sel, height, tracked), topNode(env, cur, focus));
   for (const grp of groups) {
     const p = placedMap.get(grp.key);
     if (grp.expanded) cv.append(...groupBox(grp, p));

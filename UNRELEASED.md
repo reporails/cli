@@ -8,6 +8,15 @@
 
 ### Fixed
 
+- In the x-ray graph, file cards no longer cover the tool lanes or their labels, whatever number of tool kinds are tracked, and the graph shrinks to fit its column and scrolls sideways inside it only when there are too many tool kinds to fit.
+- In the x-ray graph, the labels of repeated failures stay clear of the cards.
+- In the x-ray right column, the own-context row shows its whole name, with how its size was measured on the line below it.
+- In the x-ray details, text wraps between words instead of breaking inside one.
+- In the x-ray header, a long agent name ends with an ellipsis instead of being cut off.
+- In the x-ray details, the close button stays visible on narrower windows.
+- In the x-ray graph, station dots stay easy to click when the graph is zoomed out to fit.
+- In the x-ray graph, a no-activity or failure label with no room shows a short form or nothing, and its full text on hover, instead of covering a card.
+
 ### Removed
 
 ### Internal
