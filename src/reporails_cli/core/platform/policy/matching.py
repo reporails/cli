@@ -9,7 +9,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from reporails_cli.core.platform.dto.classify import STANDALONE_TYPE_NAME
 from reporails_cli.core.platform.dto.models import ClassifiedFile, FileMatch
+
+# The file type every agent declares for its main instruction file.
+MAIN_TYPE_NAME = "main"
+# The cardinality a main instruction file has: one per project.
+MAIN_CARDINALITY = "singleton"
 
 
 def prop_matches(match_val: list[str] | str | None, actual: list[str] | str | None) -> bool:
@@ -71,33 +77,49 @@ def is_wildcard_match(match: FileMatch) -> bool:
     return match.type is None and all(getattr(match, prop) is None for prop in MATCH_PROPERTIES)
 
 
-def file_matches(cf: ClassifiedFile, match: FileMatch) -> bool:
-    """Check if a classified file matches the given criteria."""
+def file_matches(cf: ClassifiedFile, match: FileMatch, *, agnostic: bool = False) -> bool:
+    """Check if a classified file matches the given criteria.
+
+    A rule every agent shares (`agnostic`) that names the `main` type also covers a `standalone`
+    file: a named file no agent loads is read as a main instruction file, with a main file's
+    cardinality. Its `loading` stays `standalone`, so a rule that names a loading still skips it.
+    An agent's own rule keeps matching the real type, so it skips the file.
+    """
+    props = cf.properties
     if not prop_matches(match.type, cf.file_type):
-        return False
-    return all(prop_matches(getattr(match, prop), cf.properties.get(prop)) for prop in MATCH_PROPERTIES)
+        if not (agnostic and cf.file_type == STANDALONE_TYPE_NAME and prop_matches(match.type, MAIN_TYPE_NAME)):
+            return False
+        props = {**props, "cardinality": MAIN_CARDINALITY}
+    return all(prop_matches(getattr(match, prop), props.get(prop)) for prop in MATCH_PROPERTIES)
 
 
 def match_files(
     classified: list[ClassifiedFile],
     match: FileMatch,
+    *,
+    agnostic: bool = False,
 ) -> list[ClassifiedFile]:
     """Filter classified files by property match. None properties are wildcards.
 
     Args:
         classified: Previously classified files
         match: Match criteria (None fields match everything)
+        agnostic: Whether the matching rule is shared by every agent (see `file_matches`)
 
     Returns:
         Filtered list of ClassifiedFile
     """
-    return [cf for cf in classified if file_matches(cf, match)]
+    return [cf for cf in classified if file_matches(cf, match, agnostic=agnostic)]
 
 
 def deterministic_targets(
-    match: FileMatch | None, instruction_files: list[Path], classified: list[ClassifiedFile]
+    match: FileMatch | None,
+    instruction_files: list[Path],
+    classified: list[ClassifiedFile],
+    *,
+    agnostic: bool = False,
 ) -> list[Path]:
     """The files a deterministic rule runs on: those its `match` criteria select, else every instruction file."""
     if match:
-        return [cf.path for cf in match_files(classified, match)]
+        return [cf.path for cf in match_files(classified, match, agnostic=agnostic)]
     return instruction_files

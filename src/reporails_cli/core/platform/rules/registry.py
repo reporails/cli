@@ -300,7 +300,8 @@ def load_rules(
     if disabled:
         rules = {k: v for k, v in rules.items() if k not in disabled}
 
-    return rules
+    known = _agent_prefixes(run.rules().configs())
+    return {k: v.model_copy(update={"agent_agnostic": _is_agent_agnostic(k, known)}) for k, v in rules.items()}
 
 
 def apply_agent_excludes(rules: dict[str, Rule], excludes: list[str]) -> dict[str, Rule]:
@@ -352,17 +353,23 @@ def _agent_prefixes(configs: tuple[tuple[Path, Mapping[str, JsonValue]], ...]) -
     return frozenset(p for _, data in configs if (p := as_str(data.get("prefix"))))
 
 
+def _is_agent_agnostic(rule_id: str, known_prefixes: frozenset[str]) -> bool:
+    """Check if a rule belongs to no agent's own rule set.
+
+    The agent-agnostic namespaces (CORE, RRAILS) and namespaces no agent config declares
+    (a rule package's own prefix) are agnostic.
+    """
+    namespace = rule_id.split(":")[0]
+    return namespace in _AGNOSTIC_PREFIXES or not any(prefix in namespace for prefix in known_prefixes)
+
+
 def _is_other_agent_rule(rule_id: str, agent_prefix: str, known_prefixes: frozenset[str]) -> bool:
     """Check if a rule belongs to a different known agent.
 
-    Agent-agnostic namespaces (CORE, RRAILS) and namespaces no agent config declares
-    (a rule package's own prefix) are always kept. A namespace naming another agent's
+    Agent-agnostic rules are always kept. A namespace naming another agent's
     prefix is kept only if it also contains the selected agent's prefix.
     """
-    namespace = rule_id.split(":")[0]
-    if namespace in _AGNOSTIC_PREFIXES or agent_prefix in namespace:
-        return False
-    return any(prefix in namespace for prefix in known_prefixes)
+    return not (_is_agent_agnostic(rule_id, known_prefixes) or agent_prefix in rule_id.split(":")[0])
 
 
 def _apply_supersession(rules: dict[str, Rule]) -> dict[str, str]:

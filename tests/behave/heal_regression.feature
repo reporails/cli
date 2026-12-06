@@ -13,6 +13,18 @@ Feature: `ails check` flags a healed file that has slipped since the heal
     When I run "ails check --offline --format json"
     Then the JSON "heal_regressions" names only "CLAUDE.md" with the rules that grew
 
+  @e2e @regression @requires_model
+  Scenario: A missing-section suggestion for a named file no agent loads names that file
+    Given a git project with a "prompts/copy.md" that no agent loads and a service that signs the caller in
+    When I run "ails check" on "prompts/copy.md" with the heal preview
+    Then every missing-section suggestion names "prompts/copy.md"
+
+  @e2e @regression @requires_model
+  Scenario: Each file named with another main file gets its own missing-section suggestions
+    Given a git project with a "prompts/copy.md" that no agent loads and a service that signs the caller in
+    When I preview the heal of the two files "prompts/copy.md" and "CLAUDE.md"
+    Then each missing-section suggestion is named once for "prompts/copy.md" and once for "CLAUDE.md"
+
   @e2e
   Scenario: A project with no heal record shows nothing
     Given a git project with two files that have findings

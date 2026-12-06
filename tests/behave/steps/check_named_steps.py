@@ -17,6 +17,10 @@ from tests.dead_link_trigger import DEAD_LINK_PROMPT as _DEAD_LINK_PROMPT
 
 _PROSE = "# Review\n\nAlways review the code carefully before you approve a change.\n"
 _CLAUDE = "# Project\n\n- Always run the tests before you commit.\n"
+# A main instruction file body that several core content rules report on and no link, hedge or path reaches.
+# It has one heading and no prohibition, so the rules that require layered headings or explicit prohibitions
+# (`CORE:C:0019`, `CORE:C:0037`, `CORE:S:0016`, which select a main file by its `singleton` cardinality) report on it.
+_MAIN_BODY = "# Notes\n\n" + "".join(f"- Always run `make check{n}` before you merge a change.\n" for n in range(1, 13))
 _PNG = b"\x89PNG\r\n\x1a\n"
 _PATH_SCOPED_RULES = ("CLAUDE:S:0012", "CORE:S:0038", "CORE:S:0026")
 
@@ -38,6 +42,46 @@ def step_unloaded_prompt(context):
     write_claude(context.project, _CLAUDE)
     (context.project / "prompts").mkdir()
     (context.project / "prompts" / "review.md").write_text(_PROMPT, encoding="utf-8")
+
+
+@given('a git project whose CLAUDE.md and "prompts/copy.md", a file no agent loads, hold the same instructions')
+def step_copy_of_main(context):
+    context.project = build_project(context.tmpdir)
+    write_claude(context.project, _MAIN_BODY)
+    (context.project / "prompts").mkdir()
+    (context.project / "prompts" / "copy.md").write_text(_MAIN_BODY, encoding="utf-8")
+
+
+@given(
+    'a git project whose CLAUDE.md and the "prompts" folder files "copy.md" and "copy2.md", files no agent loads, hold'
+    " the same instructions"
+)
+def step_two_copies_of_main(context):
+    context.project = build_project(context.tmpdir)
+    write_claude(context.project, _MAIN_BODY)
+    (context.project / "prompts").mkdir()
+    for name in ("copy.md", "copy2.md"):
+        (context.project / "prompts" / name).write_text(_MAIN_BODY, encoding="utf-8")
+
+
+@when("I keep the client check count")
+def step_keep_client_checks(context):
+    context.kept_client_checks = document(context.result)["stats"]["client_check_count"]
+
+
+@then("the json client check count is {times:d} times the kept one, which is above zero")
+def step_client_checks_equal(context, times):
+    # Each file's content-rule checks add to the count, so a run over N copies holds N times the kept run's.
+    assert context.kept_client_checks > 0, context.kept_client_checks
+    stats = document(context.result)["stats"]
+    assert stats["client_check_count"] == times * context.kept_client_checks, (stats, context.kept_client_checks)
+
+
+@then('"{name}" carries findings of "{first}", "{second}" and "{third}"')
+def step_carries_three_rules(context, name, first, second, third):
+    rules = _rules_of(context, name, first)
+    missing = {first, second, third} - rules
+    assert not missing, f"{name} carries no {sorted(missing)} finding; its rules: {sorted(rules)}"
 
 
 @given('a git project whose CLAUDE.md links "prompts/review.md" under generic_scanning')
@@ -120,7 +164,10 @@ def step_linked_scanned(context):
 @then('"{name}" is called standalone in the text run')
 def step_is_standalone(context, name):
     output = _output(context)
-    said = f"{name} is not loaded by any agent in this project; checked on its own, without cross-file findings."
+    said = (
+        f"{name} is not loaded by any agent in this project; "
+        "checked on its own, without a score or cross-file findings."
+    )
     assert said in output, output
 
 

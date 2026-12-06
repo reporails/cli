@@ -12,13 +12,13 @@ from collections.abc import Callable, Collection, Iterable, Mapping
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
-from reporails_cli.core.classify.generic_type import STANDALONE_TYPE_NAME
 from reporails_cli.core.discovery.agent_discovery import MEMORY_INDEX_FILENAME, MEMORY_SURFACES
 from reporails_cli.core.discovery.file_tags import classify_file
 from reporails_cli.core.lint.suppression import SHORT_TOKEN
 from reporails_cli.core.mapper.labels import skill_name
 from reporails_cli.core.mapper.skills import skill_membership, skill_slot_membership
 from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.dto.classify import STANDALONE_TYPE_NAME
 from reporails_cli.core.platform.dto.diagnostics import BOLD_CHECK, CLIENT_CHECK_KINDS, FORMAT_CHECK, FindingItem
 from reporails_cli.core.platform.dto.discovery import AgentSurfaceTables
 from reporails_cli.core.platform.dto.platform import CombinedResult

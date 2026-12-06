@@ -6,7 +6,7 @@ category: structure
 type: mechanical
 severity: high
 backed_by: [developer-context-cursor-study]
-match: {format: [freeform, frontmatter]}
+match: {format: [freeform, frontmatter], loading: [session_start, on_demand, on_invocation, discoverable]}
 ---
 
 # Import Targets Resolve

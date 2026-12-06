@@ -138,6 +138,31 @@ Feature: `ails check` scores and validates instruction files end-to-end
     And the text run of "prompts/review.md" shows it in the Standalone panel
 
   @e2e @regression @requires_model
+  Scenario: A named file no agent loads gets the content findings of the same text in CLAUDE.md
+    Given a git project whose CLAUDE.md and "prompts/copy.md", a file no agent loads, hold the same instructions
+    When I run "ails check" on the named target "CLAUDE.md" as json
+    And I keep the finding set of "CLAUDE.md"
+    And I keep the client check count
+    And I run "ails check" on the named target "prompts/copy.md" as json
+    Then the check exits 0
+    And the json client check count is 1 times the kept one, which is above zero
+    And "prompts/copy.md" carries findings of "CORE:C:0005", "CORE:C:0027" and "CORE:C:0019"
+    And the finding set of "prompts/copy.md" equals the kept one
+
+  @e2e @regression @requires_model
+  Scenario: Each file of a folder of no-agent files gets the content findings of the same text in CLAUDE.md
+    Given a git project whose CLAUDE.md and the "prompts" folder files "copy.md" and "copy2.md", files no agent loads, hold the same instructions
+    When I run "ails check" on the named target "CLAUDE.md" as json
+    And I keep the finding set of "CLAUDE.md"
+    And I keep the client check count
+    And I run "ails check" on the named target "prompts" as json
+    Then the check exits 0
+    And the json client check count is 2 times the kept one, which is above zero
+    And "prompts/copy2.md" carries findings of "CORE:C:0005", "CORE:C:0027" and "CORE:C:0019"
+    And the finding set of "prompts/copy.md" equals the kept one
+    And the finding set of "prompts/copy2.md" equals the kept one
+
+  @e2e @regression @requires_model
   Scenario: A named file carries no format-matched rule and a file reached only by a link keeps the Referenced panel
     Given a git project with a "prompts/review.md" that no agent loads
     When I run "ails check" on the named target "prompts/review.md" as json

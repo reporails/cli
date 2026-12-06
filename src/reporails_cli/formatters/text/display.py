@@ -14,9 +14,9 @@ from typing import NamedTuple
 
 from rich.console import Console
 
-from reporails_cli.core.classify.generic_type import STANDALONE_TYPE_NAME
 from reporails_cli.core.discovery.file_tags import agent_surface_tables
 from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.dto.classify import STANDALONE_TYPE_NAME
 from reporails_cli.core.platform.dto.diagnostics import (
     KNOWN_ERRORS,
     OFFLINE_REQUESTED,

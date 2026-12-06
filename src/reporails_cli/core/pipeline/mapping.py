@@ -19,7 +19,6 @@ from pathlib import Path
 from reporails_cli.core.classify import classify_files, load_file_types
 from reporails_cli.core.classify.generic_type import (
     GENERIC_TYPE_NAME,
-    STANDALONE_TYPE_NAME,
     classify_named_unlisted,
     named_classes,
 )
@@ -56,6 +55,7 @@ from reporails_cli.core.mapper.skills import record_skills
 from reporails_cli.core.pipeline.agent_listing import by_resolved_path, is_listed_file, place_named
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.http_get import HttpGet
+from reporails_cli.core.platform.dto.classify import STANDALONE_TYPE_NAME
 from reporails_cli.core.platform.dto.discovery import DetectedAgent, RunExclusions
 from reporails_cli.core.platform.dto.pipeline import NO_NAMED_PATHS, MapStamp, NamedPaths, ScopeDiscovery
 from reporails_cli.core.platform.dto.ports import DaemonTransport

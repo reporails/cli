@@ -23,19 +23,18 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 
+from reporails_cli.core.classify.content_format import read_content_format
 from reporails_cli.core.classify.link_walker import walk_markdown_links
 from reporails_cli.core.classify.vcs import ignored_paths, with_default_vcs
 from reporails_cli.core.discovery.agent_discovery import MEMORY_SURFACES
 from reporails_cli.core.discovery.walk import is_markdown_file, safe_resolve
-from reporails_cli.core.platform.dto.classify import LinkEdge
+from reporails_cli.core.platform.dto.classify import STANDALONE_TYPE_NAME, LinkEdge
 from reporails_cli.core.platform.dto.discovery import RunExclusions
 from reporails_cli.core.platform.dto.models import ClassifiedFile
 from reporails_cli.core.platform.dto.ports import GitIgnored
 
 GENERIC_TYPE_NAME = "generic"
 REFERENCED_TYPE_NAME = "referenced"
-# The class, and the loading, of a named file no agent loads.
-STANDALONE_TYPE_NAME = "standalone"
 
 # Source surfaces whose files load eagerly when in context. A generic
 # file pointed at by any of these inherits `loading: session_start`.
@@ -103,11 +102,14 @@ def _rel_or_str(source: Path, project_root: Path) -> str:
 def make_standalone_classified(path: Path, project_root: Path, ignored: frozenset[Path]) -> ClassifiedFile:
     """The `ClassifiedFile` of a named file no agent loads and no `@` import reaches."""
     properties: dict[str, str | list[str]] = {
+        "format": "freeform",
         "scope": "global",
         "loading": STANDALONE_TYPE_NAME,
         "lifecycle": "static",
         "maintainer": "human",
     }
+    if content_format := read_content_format(path):
+        properties["content_format"] = content_format
     return ClassifiedFile(
         path=path,
         file_type=STANDALONE_TYPE_NAME,

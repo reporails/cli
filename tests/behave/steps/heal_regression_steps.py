@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 
-from behave import given, then  # type: ignore[import-untyped]
-from support import build_project, document, run_ails
+from behave import given, then, when  # type: ignore[import-untyped]
+from support import ServiceStandIn, build_project, document, handshake_body, run_ails, service_env
 
 _LINE = "Since the last heal:"
 _BROKEN = "# Rules\n\n- Always run tests before commit.\n\nSee [guide](missing/guide.md) and @nothere.md\n"
@@ -78,3 +78,79 @@ def step_json_names(context, name):
 @then('the JSON "heal_regressions" is empty')
 def step_json_empty(context):
     assert document(context.result)["heal_regressions"] == []
+
+
+# A notes file with no commands, testing or layout sections, so the missing-section findings fire on it.
+_NOTES = "# Notes\n\nThis service handles orders for the shop.\n\nIt talks to the billing system.\n"
+
+
+@given('a git project with a "prompts/copy.md" that no agent loads and a service that signs the caller in')
+def step_copy_and_service(context):
+    context.project = build_project(context.tmpdir)
+    (context.project / "CLAUDE.md").write_text(_NOTES, encoding="utf-8")
+    (context.project / "prompts").mkdir()
+    (context.project / "prompts" / "copy.md").write_text(_NOTES, encoding="utf-8")
+    # A reply that carries a workflow with no fixes: the heal pass runs and writes nothing.
+    reply = (200, {"tier": "pro", "report": {"per_file": []}, "workflow": {"locations": [], "listed": []}})
+    server = ServiceStandIn((200, handshake_body("ok")), reply)
+    context.service = server
+    context.add_cleanup(server.shutdown)
+    context.add_cleanup(server.server_close)
+
+
+@when('I run "ails check" on "{target}" with the heal preview')
+def step_run_heal_preview(context, target):
+    context.result = run_ails(
+        context.project,
+        "check",
+        target,
+        "--heal",
+        "--dry-run",
+        home=context.home,
+        env={**service_env(context.service.url), "AILS_API_KEY": "rai_not_a_real_key"},
+    )
+
+
+@when('I preview the heal of the two files "{first}" and "{second}"')
+def step_run_heal_preview_two(context, first, second):
+    context.result = run_ails(
+        context.project,
+        "check",
+        first,
+        second,
+        "--heal",
+        "--dry-run",
+        home=context.home,
+        env={**service_env(context.service.url), "AILS_API_KEY": "rai_not_a_real_key"},
+    )
+
+
+@then('each missing-section suggestion is named once for "{first}" and once for "{second}"')
+def step_suggestions_named_per_file(context, first, second):
+    text = context.result.stdout + context.result.stderr
+    lines = [line.strip() for line in text.splitlines()]
+    suggestions = [line for line in lines if " — add " in line and not line.startswith("│")]
+    assert suggestions, text
+    assert any("— add ## Commands" in line for line in suggestions), text
+    for name in (first, second):
+        assert any(line.startswith(f"{name} — add ") for line in suggestions), (name, suggestions)
+    assert all(line.startswith((f"{first} — add ", f"{second} — add ")) for line in suggestions), suggestions
+    # The text wraps at a width the file name shifts, so a section is keyed by its first words.
+    named_by_section: dict[str, list[str]] = {}
+    for line in suggestions:
+        name, _, rest = line.partition(" — add ")
+        named_by_section.setdefault(rest[:30], []).append(name)
+    per_section = list(named_by_section.items())
+    assert per_section, suggestions
+    for section, named in per_section:
+        assert sorted(named) == sorted([first, second]), (section, named)
+
+
+@then('every missing-section suggestion names "{name}"')
+def step_suggestions_name(context, name):
+    text = context.result.stdout + context.result.stderr
+    lines = [line.strip() for line in text.splitlines()]
+    suggestions = [line for line in lines if " — add " in line and not line.startswith("│")]
+    assert suggestions, text
+    assert any("— add ## Commands" in line for line in suggestions), text
+    assert all(line.startswith(f"{name} — add ") for line in suggestions), suggestions

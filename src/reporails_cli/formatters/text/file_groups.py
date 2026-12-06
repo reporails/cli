@@ -6,8 +6,9 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
-from reporails_cli.core.classify.generic_type import GENERIC_TYPE_NAME, REFERENCED_TYPE_NAME, STANDALONE_TYPE_NAME
+from reporails_cli.core.classify.generic_type import GENERIC_TYPE_NAME, REFERENCED_TYPE_NAME
 from reporails_cli.core.discovery.file_aliases import compute_same_dir_content_aliases
+from reporails_cli.core.platform.dto.classify import STANDALONE_TYPE_NAME
 from reporails_cli.core.platform.dto.diagnostics import SEVERITY_RANK, FileAnalysis, FindingItem, Hint
 from reporails_cli.core.platform.dto.discovery import AgentSurfaceTables
 from reporails_cli.core.platform.dto.run import PathAnchors

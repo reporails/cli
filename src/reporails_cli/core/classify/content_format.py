@@ -8,10 +8,13 @@ false-positive. This is markdown analysis, not agent-specific file classificatio
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from markdown_it.token import Token
 
 from reporails_cli.core.mapper.md_parser import LINK_TOKENS
 from reporails_cli.core.mapper.parse import parse_blocks
+from reporails_cli.core.platform.utils.file_read import read_file_text
 
 _DATA_LANGS = frozenset({"mermaid", "yaml", "yml", "json", "toml", "xml", "csv"})
 
@@ -80,3 +83,11 @@ def detect_content_format(text: str) -> list[str]:
                 formats.add("bold")
 
     return sorted(formats)
+
+
+def read_content_format(path: Path) -> list[str]:
+    """The content formats of the file at `path`, or none when the file cannot be read."""
+    try:
+        return detect_content_format(read_file_text(path, errors="replace"))
+    except OSError:
+        return []

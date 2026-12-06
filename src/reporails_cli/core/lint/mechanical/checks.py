@@ -14,8 +14,8 @@ from reporails_cli.core.platform.contract.json_value import JsonValue, str_list
 from reporails_cli.core.platform.contract.rule_pattern import compile_rule_pattern
 from reporails_cli.core.platform.dto.checks import CheckResult
 from reporails_cli.core.platform.dto.discovery import RunExclusions
-from reporails_cli.core.platform.dto.models import ClassifiedFile
-from reporails_cli.core.platform.policy.matching import prop_matches
+from reporails_cli.core.platform.dto.models import ClassifiedFile, FileMatch
+from reporails_cli.core.platform.policy.matching import file_matches
 from reporails_cli.core.platform.utils.file_read import read_file_text
 from reporails_cli.core.platform.utils.utils import read_frontmatter_file
 
@@ -25,6 +25,9 @@ if TYPE_CHECKING:
 # What a check reads: the check's own arguments (parsed `checks.yml` values), upstream annotations
 # and the run's exclusions.
 type CheckArgs = Mapping[str, JsonValue | RunExclusions]
+
+# The argument that says the check belongs to a rule every agent shares (see `file_matches`).
+AGNOSTIC_RULE_ARG = "_agnostic_rule"
 
 
 def arg_value(args: CheckArgs, key: str, default: JsonValue = None) -> JsonValue:
@@ -150,7 +153,9 @@ def _select_targets(
         # `match.type` may be a list (`{type: [config, hooks]}`) — compare through
         # the shared matching predicate, never `==`, or a list-valued type matches
         # nothing and the check reports "No matching files found" on a file it owns.
-        matched = [cf.path for cf in classified_files if prop_matches(match_type, cf.file_type)]
+        by_type = FileMatch(type=match_type)
+        agnostic = arg_value(args, AGNOSTIC_RULE_ARG, False) is True
+        matched = [cf.path for cf in classified_files if file_matches(cf, by_type, agnostic=agnostic)]
         if matched:
             return matched
         # No files of this type — return empty, don't fall back to all files.

@@ -407,8 +407,10 @@ class Rule(BaseModel):  # type: ignore[explicit-any]  # pydantic: BaseModel.__in
     # References
     see_also: list[str] = Field(default_factory=list)
 
-    # Paths (set after loading)
+    # Set after loading
     md_path: Path | None = None
+    # True when the rule belongs to no agent's own rule set (a bundled shared rule or a project rule package's).
+    agent_agnostic: bool = False
 
 
 # ---------------------------------------------------------------------------

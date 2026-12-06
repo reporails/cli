@@ -30,6 +30,7 @@ from reporails_cli.core.platform.dto.platform import CombinedResult, Omissions
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
 from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.dto.targets import TargetReport, UnevaluatedTarget
+from reporails_cli.core.platform.policy.content_checks import content_checks_ran
 from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.formatters.text.display_constants import skill_lookup
 from reporails_cli.formatters.text.funnel_cta import plain_cta
@@ -416,7 +417,9 @@ def format_combined_result(
         # mapped, or the bundled models were unavailable. A machine
         # consumer (CI, a coding agent) would otherwise read a smaller finding count
         # from a degraded run as a cleaner project than a full run produced.
-        "content_checks_skipped": map_failed or not multislot_available(run.home().cache_dir),
+        "content_checks_skipped": not content_checks_ran(
+            map_produced=not map_failed, model_available=multislot_available(run.home().cache_dir)
+        ),
         "heal_regressions": [
             {"file": r.file, "score_before": r.score_before, "score_after": r.score_after, "rules": dict(r.rules)}
             for r in heal_regressions

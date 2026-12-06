@@ -8,6 +8,10 @@
 
 ### Fixed
 
+- A named file no agent loads now gets the content findings an instruction file gets on its own, whether it is named alone or in a folder, on `ails check` and on the MCP `validate` tool; findings that depend on other files, such as broken links, stay off it. A project's own rule packages that apply to every agent also report on it.
+- The notice on a named file no agent loads says "checked" only when that file's content checks ran, and otherwise says its content checks did not run.
+- The notice on a named file no agent loads now says it was scored only when the run received a score, and otherwise says the file was checked without a score.
+- With `ails check <file> --heal`, the missing-section suggestions for a named file no agent loads name that file, instead of another project file or "no main instruction file".
 - In the x-ray graph, file cards no longer cover the tool lanes or their labels, whatever number of tool kinds are tracked, and the graph shrinks to fit its column and scrolls sideways inside it only when there are too many tool kinds to fit.
 - In the x-ray graph, the labels of repeated failures stay clear of the cards.
 - In the x-ray right column, the own-context row shows its whole name, with how its size was measured on the line below it.

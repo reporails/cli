@@ -8,7 +8,7 @@ severity: low
 backed_by: [advanced-context-engineering, agents-md-impact-efficiency, developer-context-cursor-study,
   fowler-context-engineering-agents, lost-in-the-middle-long-contexts, osmani-ai-coding-workflow,
   spec-writing-for-agents]
-match: {format: freeform}
+match: {format: freeform, loading: [session_start, on_demand, on_invocation, discoverable]}
 ---
 
 # Total Instruction Size Limit

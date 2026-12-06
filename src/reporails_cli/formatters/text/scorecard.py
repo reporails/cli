@@ -13,8 +13,9 @@ from pathlib import Path
 
 from rich.text import Text
 
-from reporails_cli.core.classify.generic_type import GENERIC_TYPE_NAME, STANDALONE_TYPE_NAME
+from reporails_cli.core.classify.generic_type import GENERIC_TYPE_NAME
 from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.dto.classify import STANDALONE_TYPE_NAME
 from reporails_cli.core.platform.dto.diagnostics import FileAnalysis, FindingItem, FindingSeverity, FunnelError, Hint
 from reporails_cli.core.platform.dto.discovery import AgentSurfaceTables
 from reporails_cli.core.platform.dto.models import CATEGORY_CODES, Level
