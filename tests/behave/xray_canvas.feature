@@ -45,10 +45,47 @@ Feature: The x-ray graph draws agents right of the spine, what entered context l
     Given the bundled page is served over the "view_sample" fixture view
     Then the link to Tool calls opens it for the agent on screen only
 
+  @page @browser @regression
+  Scenario: File cards in both source columns stay clear of the tool tracks, their labels and the failure runs
+    Given the bundled page is served over the "view_sample" fixture view changed so the main agent loaded eight more files in its first minute
+    Then no file card overlaps the side track, its labels or the failure runs
+
+  @page @browser @regression
+  Scenario: Rail markers and station dots keep a 24 pixel hit area when the graph is zoomed out to fit
+    Given the bundled page is served over the "view_sample" fixture view changed so the adapter tracks eight tool categories
+    Then every rail marker and station dot still measures at least 24 pixels each way with the graph zoomed out
+
+  @page @browser @regression
+  Scenario: With eight tool categories tracked at 1280 px the graph stops at its smallest zoom and scrolls inside its own box
+    Given the bundled page is served over the "view_sample" fixture view changed so the adapter tracks eight tool categories
+    Then at 1280 px the graph is at its smallest zoom and scrolls sideways only inside its own box
+
   @page @browser
   Scenario: A no-activity stripe's label sits clear of the instruction cards and the tool lanes
-    Given the bundled page is served over the "view_sample" fixture view changed so the main agent was idle for its first minute
+    Given the bundled page is served over the "view_sample" fixture view changed so the main agent idled at the start and loaded eight more files in its long idle stretch
     Then every no-activity label sits clear of the cards, pills, spine and side track in its stripe
+
+  @page @browser @regression
+  Scenario: With no free slot a no-activity label shows no text and a failure label shows only its count, each with its full text on hover
+    Given the bundled page is served over the "view_sample" fixture view changed so the main agent idled while subagents launched and eight more files loaded
+    Then no label is cut mid-text, drawn over a card, or showing text that is not its own
+    And at 1440 pixels the label "no activity · 3 min" shows no text
+    And at 1440 pixels the label "npm test -- --runInBand ×9 · failed every time" shows only its short form
+
+  @page @browser @regression
+  Scenario Outline: Two overlapping failure runs each keep a label of their own that touches neither a card nor the other label
+    Given the bundled page is served over the "view_sample" fixture view changed so <change>
+    Then the failure labels show text without overlapping each other or a card
+
+    Examples:
+      | change                                                                          |
+      | a second failed run overlaps the first with the same command and count          |
+      | a second failed run overlaps the first with the same command and another count  |
+
+  @page @browser @regression
+  Scenario: At 1101 px with eight tool categories tracked the graph is at its smallest zoom without a vertical scrollbar
+    Given the bundled page is served over the "view_sample" fixture view changed so the adapter tracks eight tool categories
+    Then at 1101 px the graph is at its smallest zoom, has no vertical scrollbar and the page does not scroll sideways
 
   @page @browser
   Scenario: Every segment before the newest compaction is folded and the newest is open

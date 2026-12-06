@@ -163,3 +163,27 @@ Feature: The x-ray Sources panel and right column list everything and describe o
     When "ails xray --no-open" is started in the project
     Then the printed address is on 127.0.0.1
     And every own context item opens a description and says no request was recorded and the size is an estimate
+
+  @page @browser
+  Scenario: The own context row shows its whole name and carries a long basis label on its second line
+    Given the served view sizes the own context from an earlier request, with a long basis label
+    And the bundled page is served over the "view_panels" fixture view
+    Then the own context row at 1280 and 1920 px shows its whole name and its second line holds the long basis label
+
+  @page @browser
+  Scenario: No in-context time and no short basis label is cut off on a session past a day
+    Given the served view times its in-context rows like a session past a day, with a short own context basis label
+    And the bundled page is served over the "view_panels" fixture view
+    Then no in-context time and no short basis label is clipped at 1280 and 1920 px
+
+  @page @browser
+  Scenario: A header crumb too long for the header ends in an ellipsis
+    Given the served view names its main agent with a name too long for the header
+    And the bundled page is served over the "view_panels" fixture view
+    Then the header crumb of the long agent name at 1280 px ends in an ellipsis
+
+  @page @browser
+  Scenario: Details values wrap at word boundaries and a long path wraps inside the panel
+    Given the served view gives CLAUDE.md a long path of no spaces
+    And the bundled page is served over the "view_panels" fixture view
+    Then no word of a details value is split across lines and the long path wraps inside the panel

@@ -326,6 +326,7 @@ if (mode === 'hit-areas' && ready) {
   await toGraph(page);
   await page.until(`!!document.querySelector('.rail-mark')`);
   out.targets = await page.ev(`[...document.querySelectorAll('.rail-mark, .station.dot')].map(e => { const r = e.getBoundingClientRect(); return { cls: String(e.className), w: r.width, h: r.height }; })`);
+  out.zoom = await page.ev(`Number(getComputedStyle(document.querySelector('#canvas')).zoom)`);
 }
 
 if (mode === 'reflow' && ready) {

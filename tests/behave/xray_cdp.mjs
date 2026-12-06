@@ -88,3 +88,18 @@ export async function toGraph(page) {
   await page.until(`!!document.querySelector('.tab[data-tab="graph"]')`);
   await page.ev(`document.querySelector('.tab[data-tab="graph"]').click(); 0`);
 }
+
+// The box of an element's first two words: the own context row's name is a fold arrow and then its first word, so the first word is the second token.
+// One measure for every scenario that checks a name keeps its first word. A clipped name has the ellipsis painted over its end, so its
+// first word is kept only when it ends before the ellipsis starts (`keepsFirstWord`); a name that is not clipped has no ellipsis.
+export const nameBox = (page, sel) => page.ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const w = document.createRange();
+  w.setStart(e.firstChild, 0); const m = /^\\S+\\s+\\S+/.exec(e.textContent); w.setEnd(e.firstChild, m ? m[0].length : e.textContent.length);
+  const right = e.getBoundingClientRect().right, firstWordRight = w.getBoundingClientRect().right, clipped = e.scrollWidth > e.clientWidth;
+  const probe = document.createElement('span'); probe.textContent = '\\u2026'; probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;margin:0;padding:0';
+  e.parentElement.appendChild(probe); probe.style.font = getComputedStyle(e).font; const ellipsis = probe.getBoundingClientRect().width; probe.remove();
+  return { text: e.textContent, right, firstWordRight, width: e.getBoundingClientRect().width, clipped, ellipsis, keepsFirstWord: firstWordRight <= right - (clipped ? ellipsis : 0) + 0.5 }; })()`);
+
+// In-page function source, embedded in a page expression and called with a text node: the words of a text node whose own box spans two lines, as match objects.
+export const SPLIT_WORDS = `((node) => [...node.textContent.matchAll(/\\S+/g)].filter(w => {
+  const r = document.createRange(); r.setStart(node, w.index); r.setEnd(node, w.index + w[0].length);
+  return new Set([...r.getClientRects()].map(q => Math.round(q.top))).size > 1; }))`;

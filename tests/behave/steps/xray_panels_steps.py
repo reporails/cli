@@ -9,7 +9,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from behave import then  # type: ignore[import-untyped]
+from behave import given, then  # type: ignore[import-untyped]
 
 from reporails_cli.core.discovery.agent_discovery import claude_project_folder_name
 
@@ -317,3 +317,124 @@ def step_open_more(context):
     assert seen["away"] is None, ("the row must have left the page while scrolled away", seen)
     assert seen["back"] == {"expanded": "true", "on": True}, seen
     assert seen["strip"] == {"expanded": None, "open": False}, seen
+
+
+# ---- text that does not fit its box: views derived from the panels fixture, so no fixture file is edited ----
+
+PANELS_VIEW = Path(__file__).resolve().parents[2] / "fixtures" / "xray" / "view_panels.json"
+LONG_NAME = "main agent of a long running session that carries a very long working name which cannot fit the header"
+LONG_BASIS = "measured from an earlier request of the session, not the latest one"
+LONG_PATH = "packages/" + "deeply-nested-directory-name-" * 6 + "CLAUDE.md"
+
+
+def _derived(context, edit) -> None:
+    view = json.loads(PANELS_VIEW.read_text(encoding="utf-8"))
+    edit(view)
+    context.view_overrides = {**getattr(context, "view_overrides", {}), **view}
+
+
+def _long_name(view: dict) -> None:
+    view["nodes"][0]["name"] = LONG_NAME
+
+
+def _earlier_basis(view: dict) -> None:
+    for node in view["nodes"]:
+        node["detail"]["in_context"]["own"]["basis"] = "measured_earlier"
+    for basis in view["adapter"]["context"]["basis"]:
+        if basis["key"] == "measured_earlier":
+            basis["label"] = LONG_BASIS
+
+
+def _long_session_times(view: dict) -> None:
+    """Time every in-context row like a session past a day (`25:22:48`) and give the own context a short basis label."""
+    for node in view["nodes"]:
+        context = node["detail"]["in_context"]
+        for index, row in enumerate(context["rows"]):
+            if row.get("t") is not None:
+                row["t"] = 91368.0 + index
+        context["own"]["basis"] = "measured"
+
+
+def _long_path(view: dict) -> None:
+    next(s for s in view["sources"] if s["id"] == "CLAUDE.md")["path"] = LONG_PATH
+
+
+@given("the served view names its main agent with a name too long for the header")
+def step_long_name(context):
+    _derived(context, _long_name)
+
+
+@given("the served view sizes the own context from an earlier request, with a long basis label")
+def step_earlier_basis(context):
+    _derived(context, _earlier_basis)
+
+
+@given("the served view times its in-context rows like a session past a day, with a short own context basis label")
+def step_long_session_times(context):
+    _derived(context, _long_session_times)
+
+
+@given("the served view gives CLAUDE.md a long path of no spaces")
+def step_long_path(context):
+    _derived(context, _long_path)
+
+
+@then("the own context row at 1280 and 1920 px shows its whole name and its second line holds the long basis label")
+def step_own_row_fits(context):
+    seen = _panels(context, "own_row")
+    if seen is None:
+        return
+    runs = list(seen["widths"].items())
+    assert runs and [width for width, _ in runs] == ["1280", "1920"], runs
+    for width, row in runs:
+        name, detail, size = row["name"], row["detail"], row["size"]
+        assert name and detail and size, (width, "the own context row drew no name, second line or size", row)
+        assert not name["clipped"] and name["keepsFirstWord"], (width, "the name is cut off", name)
+        assert LONG_BASIS in detail["text"] and "item" in detail["text"], (width, "no basis on line two", detail)
+        assert not size["clipped"], (width, "the size is cut off", size)
+
+
+@then("no in-context time and no short basis label is clipped at 1280 and 1920 px")
+def step_no_clipped_times(context):
+    seen = _panels(context, "row_clips")
+    if seen is None:
+        return
+    runs = list(seen["widths"].items())
+    assert runs, "the page drew no width"
+    assert [width for width, _ in runs] == ["1280", "1920"], runs
+    for width, cells in runs:
+        times = [c for c in cells if c["kind"] == "time" and re.fullmatch(r"\d+:\d\d:\d\d", c["text"])]
+        bases = [c for c in cells if c["kind"] == "basis"]
+        assert times, (width, "no in-context time of a long session was drawn", cells)
+        for cell in times:
+            assert not cell["clipped"] and cell["width"] >= cell["whole"] - 0.5, (width, "a time is cut off", cell)
+        assert bases, (width, "no own context basis label was drawn", cells)
+        for cell in bases:
+            assert not cell["clipped"] and cell["width"] >= cell["whole"] - 0.5, (width, "a basis is cut off", cell)
+        name = seen["names"][width]
+        assert name["keepsFirstWord"], (width, "the name is cut inside its first word", name)
+
+
+@then("the header crumb of the long agent name at 1280 px ends in an ellipsis")
+def step_crumb_ellipsis(context):
+    seen = _panels(context, "crumb")
+    if seen is None:
+        return
+    crumb = seen["crumb"]
+    assert crumb["clipped"] and crumb["textOverflow"] == "ellipsis", ("the crumb is cut off without an ellipsis", crumb)
+    assert crumb["right"] <= seen["crumbs"] + 0.5, ("the crumb runs past the header's crumbs", crumb, seen["crumbs"])
+
+
+@then("no word of a details value is split across lines and the long path wraps inside the panel")
+def step_values_wrap(context):
+    seen = _panels(context, "kv_words")
+    if seen is None:
+        return
+    values = seen["values"]
+    prose = [v for v in values if v["words"] > 1]
+    paths = [v for v in values if v["text"] == LONG_PATH]
+    assert prose and len(paths) == 1, values
+    for value in prose:
+        assert not value["split"], ("a word is broken across lines", value)
+    assert not paths[0]["over"] and not paths[0]["outside"], ("the long path leaves the panel", paths[0])
+    assert not seen["dialog"]["over"] and not seen["dialog"]["body"], seen["dialog"]
