@@ -1,12 +1,16 @@
 """Run the behave feature files in concurrent processes and print one summary.
 
-Usage: uv run python scripts/behave_parallel.py [tests/behave/<name>.feature ...] [extra behave args, e.g. --tags=-api]
+Usage: uv run python scripts/behave_parallel.py [tests/behave/<name>.feature[:<line>] ...]
+       [extra behave args, e.g. --tags=-api]
 
 Existing `.feature` paths (absolute, or relative to the cwd or the repo root) select the feature files to
-run; every other argument goes to behave. With no path, every feature file runs.
+run; every other argument goes to behave. With no path, every feature file runs. A path followed by
+`:<line>` selects the scenario that starts on that line or holds it among its steps (an outline example counts
+as one scenario; a step line of an outline selects every example); only the selected scenarios run, balanced
+across the processes like a whole feature's. A feature named both whole and with a line runs whole.
 
-Each process runs its own subset of feature files with its own JUnit output; the
-features are balanced longest-first from the previous run's JUnit times when present.
+Each process runs its own subset of scenarios with its own JUnit output; the
+scenarios are balanced longest-first from the previous run's JUnit times when present.
 Exits non-zero when any process fails.
 """
 
@@ -29,15 +33,34 @@ WORKERS = max(1, min(4, (os.cpu_count() or 2) // 2))
 Unit = tuple[str, int, str]  # (feature file name, scenario line, scenario name)
 
 
-def scenario_units(features: list[Path]) -> list[Unit]:
-    """Every runnable scenario (an outline example counts once) as (file, line, name)."""
+def scenario_units(features: list[Path], lines: dict[Path, frozenset[int]] | None = None) -> list[Unit]:
+    """Every runnable scenario (an outline example counts once) as (file, line, name).
+
+    A feature that `lines` names contributes only the scenarios holding those lines (the line a scenario starts
+    on, or a line of its steps); a line no scenario holds is refused.
+    """
     from behave.parser import parse_file
 
+    wanted = lines or {}
     units: list[Unit] = []
     for path in features:
-        feature = parse_file(str(path))
-        units += [(path.name, scenario.line, scenario.name) for scenario in feature.walk_scenarios()]
+        scenarios = list(parse_file(str(path)).walk_scenarios())
+        if path not in wanted:
+            units += [(path.name, scenario.line, scenario.name) for scenario in scenarios]
+            continue
+        held = [(s, [step.line for step in s.steps]) for s in scenarios]
+        missing = [n for n in sorted(wanted[path]) if not any(holds_line(s.line, steps, n) for s, steps in held)]
+        if missing:
+            raise SystemExit(f"{path.name}:{missing[0]}: no scenario holds that line")
+        units += [
+            (path.name, s.line, s.name) for s, steps in held if any(holds_line(s.line, steps, n) for n in wanted[path])
+        ]
     return units
+
+
+def holds_line(start: int, steps: list[int], line: int) -> bool:
+    """Whether `line` is where a scenario starts or on its steps (an outline's steps are shared by its examples)."""
+    return line == start or line in steps or bool(steps and start <= line <= max(steps))
 
 
 def previous_times() -> dict[tuple[str, str], float]:
@@ -119,9 +142,13 @@ def read_cases(reports: list[Path]) -> dict[tuple[str, str], tuple[float, str]]:
     return cases
 
 
-def collect(out_dir: Path) -> tuple[list[tuple[str, str, float, int]], list[tuple[float, str, str]]]:
-    """Per-feature (stem, status, seconds, scenarios) and every scenario's (seconds, feature, name)."""
-    cases = read_cases(sorted(out_dir.glob("worker-*/TESTS-*.xml")))
+def collect(out_dir: Path, units: list[Unit]) -> tuple[list[tuple[str, str, float, int]], list[tuple[float, str, str]]]:
+    """Per-feature (stem, status, seconds, scenarios) and every scenario's (seconds, feature, name).
+
+    Only the scenarios in `units` count: a process lists the rest of its features as skipped.
+    """
+    selected = {(Path(name).stem, scenario) for name, _, scenario in units}
+    cases = {k: v for k, v in read_cases(sorted(out_dir.glob("worker-*/TESTS-*.xml"))).items() if k in selected}
     merged: dict[str, tuple[str, float, int]] = {}
     for (stem, _), (seconds, status) in cases.items():
         bad, total, count = merged.get(stem, ("ok", 0.0, 0))
@@ -130,21 +157,38 @@ def collect(out_dir: Path) -> tuple[list[tuple[str, str, float, int]], list[tupl
     return rows, [(seconds, stem, name) for (stem, name), (seconds, _) in cases.items()]
 
 
-def split_args(args: list[str]) -> tuple[list[Path], list[str]]:
-    """Split argv into the feature files it names and the extra behave args."""
-    chosen: list[Path] = []
+def feature_arg(arg: str) -> tuple[Path, int | None] | None:
+    """The existing feature file and the scenario line (None: the whole file) a `<path>.feature[:<line>]` names."""
+    name, sep, tail = arg.rpartition(":")
+    path_text, line = (name, int(tail)) if sep and tail.isdigit() else (arg, None)
+    if not path_text.endswith(".feature"):
+        return None
+    found = next((p for p in (Path(path_text), ROOT / path_text) if p.is_file()), None)
+    return None if found is None else (found.resolve(), line)
+
+
+def split_args(args: list[str]) -> tuple[list[Path], dict[Path, frozenset[int]], list[str]]:
+    """Split argv into the feature files it names, the scenario lines picked in some, and the extra behave args.
+
+    A feature named without a line runs whole and carries no entry in the lines.
+    """
+    whole: set[Path] = set()
+    picked: dict[Path, set[int]] = {}
     extra: list[str] = []
     for arg in args:
-        found = next((p for p in (Path(arg), ROOT / arg) if arg.endswith(".feature") and p.is_file()), None)
-        if found is None:
+        named = feature_arg(arg)
+        if named is None:
             extra.append(arg)
             continue
-        path = found.resolve()
+        path, line = named
         if path.parent != FEATURES:
             raise SystemExit(f"{arg}: feature files must live in {FEATURES}")
-        if path not in chosen:
-            chosen.append(path)
-    return sorted(chosen), extra
+        if line is None:
+            whole.add(path)
+            continue
+        picked.setdefault(path, set()).add(line)
+    lines = {path: frozenset(found) for path, found in picked.items() if path not in whole}
+    return sorted(whole | set(picked)), lines, extra
 
 
 def hold_performance() -> None:
@@ -169,8 +213,8 @@ def hold_performance() -> None:
 
 def main() -> int:
     hold_performance()
-    chosen, extra = split_args(sys.argv[1:])
-    units = scenario_units(chosen or sorted(FEATURES.glob("*.feature")))
+    chosen, lines, extra = split_args(sys.argv[1:])
+    units = scenario_units(chosen or sorted(FEATURES.glob("*.feature")), lines)
     times = previous_times()
     work_dir = JUNIT.parent / "behave-junit-run"
     shutil.rmtree(work_dir, ignore_errors=True)
@@ -180,11 +224,13 @@ def main() -> int:
     procs = [run_bucket(i, files, extra, work_dir) for i, files in enumerate(buckets)]
     codes = [p.wait() for p in procs]
     wall = time.monotonic() - start
-    rows, scenarios = collect(work_dir)
+    rows, scenarios = collect(work_dir, units)
     JUNIT.mkdir(parents=True, exist_ok=True)
+    whole = {p.stem for p in chosen if p not in lines}
     for stale in JUNIT.glob("*"):
-        # A subset run keeps the stored times of the features it did not run.
-        if not chosen or stem_of(stale) in {p.stem for p in chosen}:
+        # A subset run keeps the stored times of the features it did not run, and of the scenarios it did
+        # not run in a feature it ran in part (the new pieces replace only the files they share a name with).
+        if not chosen or stem_of(stale) in whole:
             stale.unlink()
     for report in work_dir.glob("worker-*/TESTS-*.xml"):
         # A feature split over processes keeps one report per piece; the next run reads every scenario time

@@ -205,7 +205,12 @@ test_behave = "python scripts/behave_parallel.py"
 test_mutation = "python scripts/mutation_probe.py"
 # Label every test proven/unproven by the mutants it kills (needs a pytest map and a behave map; see scripts/proof_report.py).
 proof = "python scripts/proof_report.py"
-qa_fast = ["fmt", "lint_fix", "lint", "pylint_struct", "arch", "type", "test_markers", "test_quality", "test_lint", "test_unit"]
+# Change-scoped gate: the pytest ids and behave scenarios the working tree's diff reaches (see scripts/test_select.py).
+test_changed = "python scripts/test_select.py run"
+# Refresh the coverage maps `test_changed` reads.
+test_map = "python scripts/test_coverage_map.py build --out tmp/test-maps/pytest.json tests/unit tests/integration -m 'not slow' -n auto"
+scenario_map = "python scripts/scenario_coverage.py build --out tmp/test-maps/behave.json --tags=-api"
+qa_fast = ["fmt", "lint_fix", "lint", "pylint_struct", "arch", "type", "test_markers", "test_quality", "test_lint", "test_changed"]
 qa = ["fmt", "lint_fix", "lint", "pylint_struct", "arch", "type", "test_markers", "test_quality", "test_lint", "test_unit", "test_integration", "test_smoke", "test_behave"]
 mcp_dev = "python -m reporails_cli.interfaces.mcp.server"
 fetch_bundled_model = "python scripts/fetch_bundled_model.py"

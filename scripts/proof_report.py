@@ -872,10 +872,25 @@ def label_tests(tests: dict[str, Any], universe: dict[str, str]) -> dict[str, An
 # --- the maps ---------------------------------------------------------------------------------
 
 
-def read_cover(map_path: Path, keys: list[str]) -> dict[str, dict[str, list[str]]]:
-    """The entries of the map at `map_path` for `keys` (`{src relpath: {line: [ids]}}`)."""
+class MapError(ValueError):
+    """A coverage map whose shape is not `{src relpath: {line: [ids]}}`; the message names the file."""
+
+
+def read_cover(map_path: Path, keys: list[str] | None = None) -> dict[str, dict[str, list[str]]]:
+    """The entries of the map at `map_path` for `keys`, all when `keys` is None (`{src relpath: {line: [ids]}}`).
+
+    A map that is not an object keyed by source file, or an entry that is not a table of id lists, raises `MapError`.
+    """
     data = json.loads(map_path.read_text(encoding="utf-8"))
-    return {k: data.get(k, {}) for k in keys}
+    if not isinstance(data, dict):
+        raise MapError(f"{map_path}: malformed map (expected an object keyed by source file)")
+    entries = {k: data.get(k, {}) for k in (data if keys is None else keys)}
+    for rel, rows in entries.items():
+        if not isinstance(rows, dict):
+            raise MapError(f"{map_path}: malformed map ({rel!r} is not a table of lines)")
+        if not all(isinstance(ids, list) and all(isinstance(i, str) for i in ids) for ids in rows.values()):
+            raise MapError(f"{map_path}: malformed map (a line of {rel!r} does not list test ids)")
+    return entries
 
 
 def pytest_universe(test_map: Path) -> dict[str, str]:
