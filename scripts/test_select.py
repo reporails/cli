@@ -17,33 +17,63 @@ markers or to a named fallback. So does an absent `.ails/backbone.yml` (a fresh 
 covers any file, one `backbone absent` line is printed, and rules 2, 3 and 10 take their named fallbacks. A
 backbone that is present but unreadable or malformed is refused with exit 2.
 
-Rules, the first match wins, each printed by name:
+The first rule whose path matches is the file's rule, printed by name. A rule selects the union of every edge it
+names, never only the first that holds; a named fallback stands in only where no edge of its tier is known.
 
  1. A Python file under `src/reporails_cli/` with rows in a map selects the pytest ids and behave scenarios whose
-    rows cover any line of it.
+    rows cover any line of it, plus what rule 2 selects (its subsystem fallbacks aside).
  2. A Python file there with no rows (a new file, or no map) selects the `subsys_<name>` marker of every backbone
     subsystem (`.ails/backbone.yml`) whose module path equals it or is a parent folder of it, and the behave
-    scenarios the behave map shows reaching that subsystem's modules.
+    scenarios that reach that subsystem's modules: by the behave map when it is present, else by the static reach.
+    Rules 1 and 2 also select every `tests/{unit,integration,smoke}/**/test_*.py` file that imports the module
+    itself: the map records no line a module runs when it is imported (constants, `Literal`s, dataclass fields).
  3. Any other file under `src/reporails_cli/` (script, style, page, data) selects what reaches the Python modules
-    of its subsystems, else markers as in rule 2.
+    of its subsystems (the behave scenarios by the map, else by the static reach), plus the markers of rule 2.
  4. A `tests/{unit,integration,smoke}/**/test_*.py` file selects itself.
  5. A `tests/behave/*.feature` file selects its whole feature.
- 6. A `tests/behave/steps/*.py` file selects the scenarios that use any step it defines, and what its importers
-    reach.
- 7. A helper `tests/behave/*.{mjs,js,py}` selects the feature named after it, else everything under
-    `tests/behave/` that names it, followed through rules 5 to 7.
+ 6. A `tests/behave/steps/*.py` file selects the scenarios that use any step it defines or any step of a step module
+    that hands work to it through `context.execute_steps` (followed back to the end; a module whose hand-off is not
+    written in the call or matches no step definition counts for every steps file, and the plan counts them), and
+    what its importers reach. A background step is used by every scenario of its feature.
+ 7. A helper `tests/behave/*.{mjs,js,py}` selects the feature named after it and everything under `tests/behave/`
+    that names it, followed through rules 5 to 7; every feature when neither exists.
  8. `tests/behave/environment.py`, `tests/behave/support.py` and `tests/behave/steps/__init__.py` select every
     feature (the `behave-all` fallback).
- 9. `pyproject.toml`, `uv.lock`, `tests/conftest.py`, `tests/fixtures/**` and every other file under `tests/`
-    select the whole unit suite (the `unit-suite` fallback); a `tests/<name>.py` helper also selects what the
-    behave files naming it reach.
+ 9. A shared file selects the whole suite of every tier that can read it: `pyproject.toml` and `uv.lock` the
+    `unit-suite`, `integration-suite`, `smoke-suite` and `behave-all` fallbacks; `tests/fixtures/**` the same four;
+    `tests/conftest.py` the three pytest suites; any other file under `tests/unit/`, `tests/integration/` or
+    `tests/smoke/` (a conftest, a helper) that tier's suite; a `tests/<name>.py` helper the three pytest suites;
+    every other file under `tests/` the `unit-suite`. Each of them (a package `__init__.py` and a file whose sets
+    already hold `behave-all` aside) also selects what the behave files naming it, or naming a `tests/<name>.py`
+    helper that names it, reach.
 10. `framework/rules/**` selects the marker of the subsystem that covers it.
-11. `scripts/*` selects the test files that name the script.
+11. `scripts/*` selects what every code file under `tests/` (fixture data aside) that names the script selects
+    by rules 4 to 9: a test file itself, a conftest or helper its tier's suite, a behave file what it reaches.
 12. Anything else (docs, workflows, markdown) reaches no test.
 
+A changed file under `src/` or `framework/` also runs the `architecture-floors` leg, `pytest tests/unit/architecture`,
+printed as `LEG architecture-floors` in the totals: those tests read the source as text, so no map row or marker
+reaches them. The `unit-suite` fallback holds it.
+
+The static reach stands in for an absent behave map. It is derived without running a scenario: each scenario's
+step definition modules (one `behave --dry-run`), the `reporails_cli` modules those modules import (the behave
+helpers they import, followed one level), the subcommand each launches (`"xray"` in a step module, `ails check` in
+a step text, resolved to its command module through the registrations `interfaces/cli/main.py` imports;
+`reporails-mcp` to `interfaces/mcp/`), and the import graph of `src/reporails_cli` from there. A step module that
+hands work to another step through `context.execute_steps(...)` also reaches what the step module defining that
+step reaches, followed to the end: the text written in the call (an f-string hole matched as a word, then as a
+number) is matched against every step definition the dry run lists, with behave's own step matcher. A scenario
+reaches a subsystem when any module in that closure is covered by it. A scenario that launches `ails` with no
+subcommand to resolve, or hands off a step text that matches no step definition (or is not written in the call), is
+selected for every covered change, and the plan counts each kind. A subsystem no scenario reaches selects
+`behave-all`. `static behave reach: <N> scenarios, <M> step modules, <t>s` is printed when the reach is built. With
+a behave map, the map narrows and the static reach is not built.
+
 A selected fallback replaces the narrower selections of its tier: `unit-suite` is `pytest tests/unit`,
-`behave-all` is every feature through `scripts/behave_parallel.py`. Each prints `FALLBACK <name>: <file> (<reason>)`.
-A map id whose test file or scenario line no longer exists is dropped and counted. A pytest id of a live file
+`integration-suite` `pytest tests/integration`, `smoke-suite` `pytest tests/smoke`, and `behave-all` every feature
+through `scripts/behave_parallel.py`. Each prints `FALLBACK <name>: <file> (<reason>)`. A pytest id whose test file
+no longer exists, or a scenario id whose line no scenario of its feature holds (the rule `behave_parallel.py` selects
+by), is dropped and counted. A pytest id of a live file
 that the map's collected-test list (`pytest.tests.json`) no longer holds is widened to its test file and counted,
 with a note to rebuild the map. A `run` whose selected pytest ids collect no test fails (exit 5) with that reason.
 A relative `--files` path is read from the working folder; one outside the repository is refused with exit 2.
@@ -52,6 +82,7 @@ A relative `--files` path is read from the working folder; one outside the repos
 from __future__ import annotations
 
 import argparse
+import ast
 import importlib.metadata
 import os
 import re
@@ -60,14 +91,17 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, replace
 from itertools import batched
 from pathlib import Path
+from types import ModuleType
+from typing import Protocol
 
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from import_graph import build_graph, module_name, resolve
 from proof_report import MapError, _load_sibling, pytest_universe, read_cover
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -79,16 +113,35 @@ BACKBONE = Path(".ails/backbone.yml")
 PYTEST_TIERS = ("tests/unit/", "tests/integration/", "tests/smoke/")
 DEFAULT_TEST_MAP = Path("tmp/test-maps/pytest.json")
 DEFAULT_SCENARIO_MAP = Path("tmp/test-maps/behave.json")
-SUITE_FILES = {
-    "pyproject.toml": "every test reads the project config",
-    "uv.lock": "it pins every dependency the tests run on",
-    "tests/conftest.py": "its fixtures reach every test",
+UNIT_SUITE = "unit-suite"
+INTEGRATION_SUITE = "integration-suite"
+SMOKE_SUITE = "smoke-suite"
+BEHAVE_ALL = "behave-all"
+SUITE_FOLDERS = {UNIT_SUITE: "tests/unit", INTEGRATION_SUITE: "tests/integration", SMOKE_SUITE: "tests/smoke"}
+PYTEST_SUITES = tuple(SUITE_FOLDERS)
+EVERY_SUITE = (*PYTEST_SUITES, BEHAVE_ALL)
+SHARED_FILES: dict[str, tuple[tuple[str, ...], str]] = {  # file -> (the named sets it selects, why)
+    "pyproject.toml": (EVERY_SUITE, "every test reads the project config"),
+    "uv.lock": (EVERY_SUITE, "it pins every dependency the tests run on"),
+    "tests/conftest.py": (PYTEST_SUITES, "its fixtures reach every pytest test"),
 }
+SHARED_FOLDERS: dict[str, tuple[tuple[str, ...], str]] = {  # folder -> (the named sets a file under it selects, why)
+    "tests/fixtures/": (EVERY_SUITE, "fixture data; the tests that read it are not tracked"),
+    "tests/unit/": ((UNIT_SUITE,), "a shared unit-test file; the tests that use it are not tracked"),
+    "tests/integration/": (
+        (INTEGRATION_SUITE,),
+        "a shared integration-test file; the tests that use it are not tracked",
+    ),
+    "tests/smoke/": ((SMOKE_SUITE,), "a shared smoke-test file; the tests that use it are not tracked"),
+}
+TEST_HELPER = (PYTEST_SUITES, "a shared test helper; the tests that import it are not tracked")
+OTHER_TEST_FILE = ((UNIT_SUITE,), "a shared test file; the tests that use it are not tracked")
+FLOORS = "architecture-floors"
+FLOORS_FOLDER = "tests/unit/architecture"
+FLOORS_READ = (SRC, "framework/")
 BEHAVE_WIDE = frozenset({"tests/behave/environment.py", "tests/behave/support.py", "tests/behave/steps/__init__.py"})
 HELPER_SUFFIXES = frozenset({".mjs", ".js", ".py"})
 SCRIPT_SUFFIXES = frozenset({".mjs", ".js"})
-UNIT_SUITE = "unit-suite"
-BEHAVE_ALL = "behave-all"
 PYTEST_FLAGS = ("-n", "auto", "-p", "no:randomly")
 ARGFILE = "@<argfile>"
 ARGFILE_FROM = (8, 2)
@@ -160,22 +213,39 @@ def registered_markers() -> frozenset[str]:
     return frozenset(found)
 
 
-def parse_usage(text: str) -> dict[str, list[tuple[str, int]]]:
-    """`{steps file: [(feature, step line)]}` from `behave -f steps.usage` output."""
-    definition = re.compile(r"^@\w+\(.*\)\s*#\s*(\S+\.py):\d+\s*$")
+@dataclass(frozen=True)
+class StepDefinition:
+    step_type: str  # `given`, `when`, `then`, or `step` (any)
+    pattern: str | None  # the matcher pattern; None when the listing does not quote it
+    file: str
+
+
+@dataclass(frozen=True)
+class StepUsage:
+    uses: dict[str, list[tuple[str, int]]]  # steps file -> [(feature, step line)]
+    definitions: tuple[StepDefinition, ...]  # every definition listed, the unused ones included
+
+
+def parse_usage(text: str) -> StepUsage:
+    """The step uses per steps file, and every step definition, from `behave -f steps.usage` output."""
+    definition = re.compile(r"^(\s*)@(\w+)\((.*)\)\s*#\s*(\S+\.py):\d+\s*$")
     use = re.compile(r"^\s+\S.*#\s*(\S+\.feature):(\d+)\s*$")
     uses: dict[str, list[tuple[str, int]]] = {}
+    definitions: list[StepDefinition] = []
     current: str | None = None
     for line in text.splitlines():
         defined = definition.match(line)
         if defined:
-            current = defined.group(1)
+            indent, step_type, quoted, current = defined.groups()
+            pattern = quoted[1:-1] if len(quoted) >= 2 and quoted[0] == quoted[-1] and quoted[0] in "'\"" else None
+            definitions.append(StepDefinition(step_type, pattern, current))
             uses.setdefault(current, [])
+            current = None if indent else current
             continue
         used = use.match(line)
         if used and current is not None:
             uses[current].append((used.group(1), int(used.group(2))))
-    return uses
+    return StepUsage(uses, tuple(definitions))
 
 
 class UsageIndex:
@@ -183,12 +253,21 @@ class UsageIndex:
 
     def __init__(self, root: Path) -> None:
         self._root = root
-        self._uses: dict[str, list[tuple[str, int]]] | None = None
+        self._usage: StepUsage | None = None
+
+    def _parsed(self) -> StepUsage:
+        if self._usage is None:
+            self._usage = parse_usage(self._dry_run())
+        return self._usage
+
+    def all(self) -> dict[str, list[tuple[str, int]]]:
+        return self._parsed().uses
 
     def uses(self, steps_file: str) -> list[tuple[str, int]]:
-        if self._uses is None:
-            self._uses = parse_usage(self._dry_run())
-        return self._uses.get(steps_file, [])
+        return self.all().get(steps_file, [])
+
+    def definitions(self) -> tuple[StepDefinition, ...]:
+        return self._parsed().definitions
 
     def _dry_run(self) -> str:
         cmd = [sys.executable, "-m", "behave", "--dry-run", "-f", "steps.usage", "--no-summary", BEHAVE]
@@ -206,6 +285,479 @@ class Inputs:
     subsystems: Subsystems
     markers: frozenset[str]
     usage: UsageIndex
+    handoffs: Handoffs
+    reach: StaticReach
+    importers: TestImporters
+
+
+# --- static behave reach ----------------------------------------------------------------------
+
+CLI_PACKAGE = "reporails_cli"
+CLI_MAIN = f"{CLI_PACKAGE}.interfaces.cli.main"
+MCP_FOLDER = f"{SRC}interfaces/mcp/"
+PURE_RING = tuple(f"{SRC}core/platform/{layer}/" for layer in ("contract", "dto", "policy"))
+LAUNCH_NAMES = frozenset({"AILS_BIN", "run_ails"})
+MCP_NAMES = frozenset({"MCP_BIN"})
+MCP_SCRIPT = "reporails-mcp"
+ASKS_AILS = re.compile(r"(?<![\w-])ails\s+([a-z][\w-]*)")
+HANDOFF = "execute_steps"
+STEP_KEYWORDS = {"Given": "given", "When": "when", "Then": "then"}
+CONTINUATIONS = frozenset({"And", "But", "*"})
+OPEN_LAUNCH_NOTE = "scenario(s) launch ails with no subcommand to resolve, selected for every change"
+OPEN_HANDOFF_NOTE = "scenario(s) hand work to a step text that matches no step definition, selected for every change"
+UNKNOWN_HANDOFF_NOTE = (
+    "step module(s) hand work to a step text that matches no step definition; their scenarios are selected for "
+    "every steps change"
+)
+HOLE_FILLS = ("x", "1")  # what an f-string hole of a handed-off step text is matched as: a word, then a number
+
+
+def parse_module(path: Path) -> ast.Module:
+    return ast.parse(path.read_text(encoding="utf-8"))
+
+
+def command_names(tree: ast.Module) -> set[str]:
+    """The subcommands a module registers: `@x.command("n")` (else the function name) and `Typer(name="n")`."""
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef):
+            for deco in node.decorator_list:
+                if isinstance(deco, ast.Call) and isinstance(deco.func, ast.Attribute) and deco.func.attr == "command":
+                    first = deco.args[0] if deco.args else None
+                    given = first.value if isinstance(first, ast.Constant) and isinstance(first.value, str) else None
+                    names.add(given or node.name.replace("_", "-"))
+        elif isinstance(node, ast.Call) and getattr(node.func, "attr", getattr(node.func, "id", "")) == "Typer":
+            names.update(
+                kw.value.value
+                for kw in node.keywords
+                if kw.arg == "name" and isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str)
+            )
+    return names
+
+
+@dataclass(frozen=True)
+class SrcGraph:
+    """The runtime import graph of `src/reporails_cli`, and the module each `ails` subcommand lives in."""
+
+    files: dict[str, str]  # dotted module -> repo-relative path
+    deps: dict[str, frozenset[str]]  # dotted module -> dotted modules it imports at runtime
+    commands: dict[str, str]  # subcommand -> dotted module registering it
+
+    def closure(self, seeds: Iterable[str]) -> frozenset[str]:
+        """The modules reached from `seeds`, with the package `__init__` files their imports run."""
+        reached: set[str] = set()
+        todo = list(seeds)
+        while todo:
+            mod = todo.pop()
+            if mod in reached or mod not in self.files:
+                continue
+            reached.add(mod)
+            parents = (".".join(mod.split(".")[:n]) for n in range(1, mod.count(".") + 1))
+            todo += [*self.deps.get(mod, ()), *parents]
+        return frozenset(reached)
+
+
+def load_src_graph(root: Path) -> SrcGraph:
+    """Parse `src/reporails_cli` once: the import graph (`import_graph.build_graph`) and the registered commands."""
+    src = root / SRC.rstrip("/")
+    files = src_files(root)
+    deps: dict[str, set[str]] = {}
+    for imp in build_graph(src).imports:
+        if imp.runtime:
+            deps.setdefault(imp.src_mod, set()).add(imp.target)
+    commands: dict[str, str] = {}
+    for node in ast.walk(parse_module(root / files[CLI_MAIN])):
+        if isinstance(node, ast.ImportFrom) and not node.level and (node.module or "").startswith(CLI_PACKAGE):
+            for alias in node.names:
+                mod = f"{node.module}.{alias.name}"
+                if mod in files and mod != CLI_MAIN:
+                    commands.update(dict.fromkeys(command_names(parse_module(root / files[mod])), mod))
+    return SrcGraph(files, {mod: frozenset(targets) for mod, targets in deps.items()}, commands)
+
+
+@dataclass(frozen=True)
+class StepReach:
+    """What one step definition module, with the behave helpers it imports, reaches in `src`."""
+
+    modules: frozenset[str]  # dotted `reporails_cli` modules imported
+    commands: frozenset[str]  # subcommands its string literals launch
+    mcp: bool  # starts the MCP server
+    launches: bool  # starts `ails`, whatever the subcommand
+    unresolved: bool = False  # hands off a step text that resolves to no step definition
+
+
+def helper_files(root: Path, path: Path, tree: ast.Module) -> list[Path]:
+    """The files under `tests/` that `path` imports: relative, `tests.<x>` and bare behave-folder modules."""
+    found: list[Path] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ImportFrom):
+            continue
+        parts = (node.module or "").split(".") if node.module else []
+        bases = [path.parents[node.level - 1]] if node.level else [root / BEHAVE, root]
+        for base in bases:
+            targets = [base.joinpath(*parts), *(base.joinpath(*parts, alias.name) for alias in node.names)]
+            found += [t.with_suffix(".py") for t in targets if t.with_suffix(".py").is_file()]
+    return [f for f in found if f != path and f.is_relative_to(root / "tests")]
+
+
+def defines_launchers(tree: ast.Module) -> bool:
+    """Whether a module defines the launch helpers (it owns them, so naming one there is not a launch)."""
+    defined = {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
+    defined |= {t.id for n in ast.walk(tree) if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)}
+    return bool(defined & (LAUNCH_NAMES | MCP_NAMES))
+
+
+def launch_literals(tree: ast.Module) -> set[str]:
+    """The string constants passed as a call argument or listed in a list or tuple."""
+    found: set[str] = set()
+    for node in ast.walk(tree):
+        items = (
+            node.args if isinstance(node, ast.Call) else node.elts if isinstance(node, (ast.List, ast.Tuple)) else []
+        )
+        found.update(i.value for i in items if isinstance(i, ast.Constant) and isinstance(i.value, str))
+    return found
+
+
+def handoff_text(node: ast.expr | None) -> tuple[str | None, ...] | None:
+    """A step text written in the module: a string, or an f-string with None for each hole; else None."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return (node.value,)
+    if isinstance(node, ast.JoinedStr):
+        return tuple(v.value if isinstance(v, ast.Constant) and isinstance(v.value, str) else None for v in node.values)
+    return None
+
+
+def step_bodies(root: Path, rel: str) -> list[tuple[Path, ast.Module]]:
+    """A step module's parsed body, then the parsed body of each behave helper it imports."""
+    path = root / rel
+    tree = parse_module(path)
+    return [(path, tree), *((h, parse_module(h)) for h in helper_files(root, path, tree))]
+
+
+def cli_imports(tree: ast.Module, known: set[str]) -> set[str]:
+    """The dotted `reporails_cli` modules a module outside the package imports (`import_graph.resolve`)."""
+    modules: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and not node.level and (node.module or "").startswith(CLI_PACKAGE):
+            modules.update(target for target, _ in resolve("", False, node, known))
+        elif isinstance(node, ast.Import):
+            modules.update(a.name for a in node.names if a.name.split(".")[0] == CLI_PACKAGE)
+    return modules
+
+
+def src_files(root: Path) -> dict[str, str]:
+    """Every `src/reporails_cli` module: dotted name -> repo-relative path."""
+    src = root / SRC.rstrip("/")
+    paths = [p for p in sorted(src.rglob("*.py")) if "__pycache__" not in p.parts]
+    return {module_name(src, p): p.relative_to(root).as_posix() for p in paths}
+
+
+class TestImporters:
+    """Which pytest test files import each `src/reporails_cli` module directly; read by AST on first use.
+
+    The coverage map records only the lines a test runs, not those a module runs when it is imported (constants,
+    `Literal`s, dataclass fields), so a test that imports a module is reached by it whatever the map holds.
+    """
+
+    __test__ = False  # not a pytest class, whatever its name
+
+    def __init__(self, root: Path) -> None:
+        self._root = root
+        self._index: dict[str, frozenset[str]] | None = None
+
+    def of(self, path: str) -> frozenset[str]:
+        """The test files under `tests/{unit,integration,smoke}/` that import the module at `path`."""
+        if self._index is None:
+            self._index = self._build()
+        return self._index.get(path, frozenset())
+
+    def _build(self) -> dict[str, frozenset[str]]:
+        files = src_files(self._root)
+        known = set(files)
+        found: dict[str, set[str]] = {}
+        for tier in PYTEST_TIERS:
+            for test in sorted((self._root / tier).rglob("test_*.py")):
+                rel = test.relative_to(self._root).as_posix()
+                for mod in cli_imports(parse_module(test), known) & known:
+                    found.setdefault(files[mod], set()).add(rel)
+        return {path: frozenset(tests) for path, tests in found.items()}
+
+
+def step_module_reach(root: Path, rel: str, graph: SrcGraph) -> StepReach:
+    """The `src` modules, launched subcommands and launch kind a step module reaches, by AST (nothing is run)."""
+    modules: set[str] = set()
+    commands: set[str] = set()
+    mcp = launches = False
+    known = set(graph.files)
+    path = root / rel
+    for file, body in step_bodies(root, rel):
+        modules |= cli_imports(body, known)
+        if file != path and defines_launchers(body):
+            continue
+        used = {n.id for n in ast.walk(body) if isinstance(n, ast.Name)}
+        literals = launch_literals(body)
+        launches |= bool(used & LAUNCH_NAMES)
+        mcp |= bool(used & MCP_NAMES) or MCP_SCRIPT in literals
+        commands |= literals & set(graph.commands) if used & LAUNCH_NAMES else set()
+    return StepReach(frozenset(modules), frozenset(commands), mcp, launches)
+
+
+def handoff_steps(text: str) -> list[tuple[str, str]] | None:
+    """`(step type, step text)` per step line of a handed-off text; None when a line is no step."""
+    steps: list[tuple[str, str]] = []
+    kind: str | None = None
+    in_doc = False
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line.startswith(('"""', "```")):
+            in_doc = not in_doc
+            continue
+        if in_doc or not line or line.startswith(("|", "#")):
+            continue
+        word, _, rest = line.partition(" ")
+        if word in STEP_KEYWORDS:
+            kind = STEP_KEYWORDS[word]
+        elif word not in CONTINUATIONS or kind is None:
+            return None
+        steps.append((kind, rest.strip()))
+    return steps or None
+
+
+class StepMatcher(Protocol):
+    def match(self, step: str) -> object | None: ...
+
+
+class StepResolver:
+    """The step definition files a handed-off step text runs, matched by behave's own step matcher."""
+
+    def __init__(self, definitions: Iterable[StepDefinition]) -> None:
+        self._definitions = tuple(d for d in definitions if d.pattern is not None)
+        self._matchers: list[tuple[str, StepMatcher, str]] | None = None
+        self._found: dict[tuple[str | None, ...], frozenset[str] | None] = {}
+
+    def files(self, handoff: tuple[str | None, ...]) -> frozenset[str] | None:
+        """The definition files every step of `handoff` matches; None when any step matches none."""
+        if handoff not in self._found:
+            self._found[handoff] = next(
+                (found for hole in HOLE_FILLS if (found := self._match(handoff, hole)) is not None), None
+            )
+        return self._found[handoff]
+
+    def _match(self, handoff: tuple[str | None, ...], hole: str) -> frozenset[str] | None:
+        steps = handoff_steps("".join(hole if part is None else part for part in handoff))
+        if steps is None:
+            return None
+        found: set[str] = set()
+        for kind, text in steps:
+            hits = {
+                file
+                for step_type, matcher, file in self._matching()
+                if step_type in (kind, "step") and matcher.match(text) is not None
+            }
+            if not hits:
+                return None
+            found |= hits
+        return frozenset(found)
+
+    def _matching(self) -> list[tuple[str, StepMatcher, str]]:
+        if self._matchers is None:
+            from behave.matchers import ParseMatcher
+
+            self._matchers = [(d.step_type, ParseMatcher(_no_step, d.pattern), d.file) for d in self._definitions]
+        return self._matchers
+
+
+def _no_step(*_args: object, **_kwargs: object) -> None:
+    """The function a matcher is built around; matching never calls it."""
+
+
+def handoff_texts(bodies: Iterable[tuple[Path, ast.Module]]) -> tuple[frozenset[tuple[str | None, ...]], bool]:
+    """The step texts the bodies hand off through `context.execute_steps`, and whether one is not written there."""
+    texts: set[tuple[str | None, ...]] = set()
+    unwritten = False
+    for _, body in bodies:
+        for node in ast.walk(body):
+            if isinstance(node, ast.Call) and getattr(node.func, "attr", "") == HANDOFF:
+                text = handoff_text(node.args[0] if node.args else None)
+                unwritten |= text is None
+                texts.update([text] if text is not None else [])
+    return frozenset(texts), unwritten
+
+
+class Handoffs:
+    """Which step modules each step module hands work to through `context.execute_steps`; read by AST on first use.
+
+    A hand-off's text is matched against every step definition the dry run lists (`StepResolver`). A module with a
+    hand-off that is not written in the call, or that matches no step definition, has unknown targets (None).
+    """
+
+    def __init__(self, root: Path, usage: UsageIndex) -> None:
+        self._root = root
+        self._usage = usage
+        self._resolver: StepResolver | None = None
+        self._targets: dict[str, frozenset[str] | None] = {}
+
+    def targets(self, rel: str) -> frozenset[str] | None:
+        """The step modules `rel`'s hand-offs run; None when any of them is unknown."""
+        if rel not in self._targets:
+            self._targets[rel] = self._resolve(rel)
+        return self._targets[rel]
+
+    def forward(self, rel: str) -> tuple[frozenset[str], bool]:
+        """`rel` and every step module its hand-offs run, followed to the end; and whether one target is unknown."""
+        seen, todo, unknown = {rel}, [rel], False
+        while todo:
+            found = self.targets(todo.pop())
+            unknown |= found is None
+            todo += sorted((found or frozenset()) - seen)
+            seen |= found or frozenset()
+        return frozenset(seen), unknown
+
+    def backward(self, rel: str) -> tuple[frozenset[str], frozenset[str]]:
+        """`rel` and every step module whose hand-offs, followed to the end, may run a step `rel` defines; and those
+        among them with an unknown hand-off target (each may run any step, so it is counted for every steps file)."""
+        modules = [m for m in self._usage.all() if (self._root / m).is_file()]
+        unknown = frozenset(m for m in modules if self.targets(m) is None)
+        reached = {rel} | unknown
+        grew = True
+        while grew:
+            callers = {m for m in modules if m not in reached and (self.targets(m) or frozenset()) & reached}
+            reached |= callers
+            grew = bool(callers)
+        return frozenset(reached), unknown - {rel}
+
+    def _resolve(self, rel: str) -> frozenset[str] | None:
+        texts, unwritten = handoff_texts(step_bodies(self._root, rel))
+        if unwritten:
+            return None
+        if self._resolver is None:
+            self._resolver = StepResolver(self._usage.definitions())
+        found: set[str] = set()
+        for text in texts:
+            files = self._resolver.files(text)
+            if files is None:
+                return None
+            found |= files
+        return frozenset(found)
+
+
+@dataclass(frozen=True)
+class ReachIndex:
+    closures: dict[str, frozenset[str]]  # scenario id -> the `src` files its import closure holds
+    open_launch: frozenset[str]  # scenarios that launch `ails` with no subcommand to resolve
+    open_handoff: frozenset[str]  # scenarios that hand off a step text resolving to no step definition
+    step_modules: int
+    seconds: float
+
+
+@dataclass(frozen=True)
+class Reached:
+    """The scenarios reaching a change, and how many of them are selected for every change, by cause."""
+
+    ids: frozenset[str]
+    open_launch: int
+    open_handoff: int
+
+
+class StaticReach:
+    """Which scenarios reach which subsystems, derived by AST on first use: no map, no scenario run."""
+
+    def __init__(self, root: Path, usage: UsageIndex, subsystems: Subsystems, handoffs: Handoffs) -> None:
+        self._root = root
+        self._usage = usage
+        self._subsystems = subsystems
+        self._handoffs = handoffs
+        self._index: ReachIndex | None = None
+
+    def header(self) -> str | None:
+        """The one line printed once the reach is built; None while no decision has needed it."""
+        built = self._index
+        if built is None:
+            return None
+        counts = f"{len(built.closures)} scenarios, {built.step_modules} step modules"
+        return f"static behave reach: {counts}, {built.seconds:.1f}s"
+
+    def reaching(self, names: Iterable[str], *, python: bool) -> Reached:
+        """The scenarios reaching any subsystem of `names`, and how many of those reach every subsystem.
+
+        An open launch or an unresolved hand-off reaches every subsystem, so it is selected for every change.
+
+        A changed Python module is reached through any file of its subsystem. A changed asset is no module: it is
+        read by its subsystem's own code, so the shared records of the pure ring (`PURE_RING`) another subsystem's
+        import happens to touch do not count as reaching it.
+        """
+        if self._index is None:
+            self._index = self._derive()
+        index = self._index
+        wanted, everywhere = frozenset(names), index.open_launch | index.open_handoff
+
+        def reaches(files: Iterable[str]) -> bool:
+            return any(
+                wanted & set(subsystems_covering(f, self._subsystems))
+                for f in files
+                if python or not f.startswith(PURE_RING)
+            )
+
+        ids = frozenset(s for s, files in index.closures.items() if s in everywhere or reaches(files))
+        return Reached(ids, len(ids & index.open_launch), len(ids & index.open_handoff))
+
+    def _derive(self) -> ReachIndex:
+        started = time.perf_counter()
+        graph = load_src_graph(self._root)
+        step_files: dict[tuple[str, int], list[str]] = {}
+        for steps_file, lines in self._usage.all().items():
+            for feature, line in lines:
+                step_files.setdefault((feature, line), []).append(steps_file)
+        own: dict[str, StepReach] = {}
+
+        def own_reach(rel: str) -> StepReach:
+            if rel not in own:
+                own[rel] = step_module_reach(self._root, rel, graph)
+            return own[rel]
+
+        reaches = {f: handed_reach(f, own_reach, self._handoffs) for f, lines in self._usage.all().items() if lines}
+        reached: dict[str, frozenset[str]] = {}
+        open_launch: set[str] = set()
+        open_handoff: set[str] = set()
+        for rel in sorted({feature for feature, _ in step_files}):
+            for scenario, steps in scenario_owner().feature_scenarios(self._root / rel):
+                uses = [reaches[f] for step in steps for f in step_files.get((rel, step.line), ())]
+                asked = {c for step in steps for c in ASKS_AILS.findall(step.name) if c in graph.commands}
+                commands = {c for use in uses for c in use.commands} | asked
+                seeds = {m for use in uses for m in use.modules} | {graph.commands[c] for c in commands}
+                mcp = any(use.mcp for use in uses)
+                if mcp:
+                    seeds |= {mod for mod, file in graph.files.items() if file.startswith(MCP_FOLDER)}
+                sid = f"{rel}:{scenario.line}"
+                if any(use.launches for use in uses) and not commands and not mcp:
+                    open_launch.add(sid)
+                if any(use.unresolved for use in uses):
+                    open_handoff.add(sid)
+                reached[sid] = frozenset(graph.files[mod] for mod in graph.closure(seeds))
+        seconds = time.perf_counter() - started
+        return ReachIndex(reached, frozenset(open_launch), frozenset(open_handoff), len(own), seconds)
+
+
+def handed_reach(rel: str, own_reach: Callable[[str], StepReach], handoffs: Handoffs) -> StepReach:
+    """A step module's reach joined with the reach of every step module its hand-offs run, followed to the end.
+
+    A hand-off whose target is unknown marks the result `unresolved`.
+    """
+    modules, unresolved = handoffs.forward(rel)
+    parts = [own_reach(m) for m in sorted(modules)]
+    return StepReach(
+        frozenset(m for p in parts for m in p.modules),
+        frozenset(c for p in parts for c in p.commands),
+        any(p.mcp for p in parts),
+        any(p.launches for p in parts),
+        unresolved=unresolved,
+    )
+
+
+def scenario_owner() -> ModuleType:
+    """`behave_parallel.py`, which owns which scenario of a feature holds a line."""
+    owner: ModuleType = _load_sibling("behave_parallel")
+    return owner
 
 
 # --- decisions --------------------------------------------------------------------------------
@@ -280,28 +832,45 @@ def pytest_by_subsystem(path: str, names: tuple[str, ...], inp: Inputs) -> Decis
 
 
 def behave_by_subsystem(path: str, names: tuple[str, ...], inp: Inputs) -> Decision:
-    """The scenarios the behave map shows reaching the covering subsystems' modules; all when it cannot say."""
+    """The scenarios the behave map (else the static reach) shows reaching the covering subsystems; all when none."""
     if not names:
         return fallback(path, BEHAVE_ALL, "no backbone subsystem covers it")
-    if inp.scenarios is None:
-        return fallback(path, BEHAVE_ALL, "behave map absent, so scenarios cannot be scoped")
-    return Decision(path, behave=ids_reaching(inp.scenarios, modules_of(names, inp.subsystems)))
+    if inp.scenarios is not None:
+        return Decision(path, behave=ids_reaching(inp.scenarios, modules_of(names, inp.subsystems)))
+    reached = inp.reach.reaching(names, python=path.endswith(".py"))
+    if not reached.ids:
+        return fallback(path, BEHAVE_ALL, f"behave map absent and no scenario statically reaches {', '.join(names)}")
+    notes = [f"{reached.open_launch} {OPEN_LAUNCH_NOTE}"] if reached.open_launch else []
+    notes += [f"{reached.open_handoff} {OPEN_HANDOFF_NOTE}"] if reached.open_handoff else []
+    return Decision(path, behave=reached.ids, notes=tuple(notes))
+
+
+def known_or_fallback(path: str, rows: Decision, by_subsystem: Decision) -> Decision:
+    """The map rows joined with the subsystem edge; the subsystem's fallback only when there are no rows.
+
+    A fallback stands in for an edge nobody knows; rows are a known edge, so they replace the fallback, never the
+    subsystem's own selection.
+    """
+    if rows.selects and by_subsystem.fallbacks:
+        return combine(path, "", rows, replace(by_subsystem, fallbacks=()))
+    return combine(path, "", rows, by_subsystem)
 
 
 def rule_source_python(path: str, inp: Inputs) -> Decision:
     names = subsystems_covering(path, inp.subsystems)
-    test_rows = inp.tests.get(path) if inp.tests is not None else None
-    scenario_rows = inp.scenarios.get(path) if inp.scenarios is not None else None
-    pytest_part = Decision(path, pytest=test_rows) if test_rows else pytest_by_subsystem(path, names, inp)
-    behave_part = Decision(path, behave=scenario_rows) if scenario_rows else behave_by_subsystem(path, names, inp)
+    test_rows = (inp.tests.get(path) if inp.tests is not None else None) or frozenset()
+    scenario_rows = (inp.scenarios.get(path) if inp.scenarios is not None else None) or frozenset()
+    pytest_part = known_or_fallback(path, Decision(path, pytest=test_rows), pytest_by_subsystem(path, names, inp))
+    behave_part = known_or_fallback(path, Decision(path, behave=scenario_rows), behave_by_subsystem(path, names, inp))
+    importers = Decision(path, pytest=inp.importers.of(path))
     rule = "1 (map rows)" if test_rows or scenario_rows else "2 (subsystem marker)"
-    return combine(path, rule, pytest_part, behave_part)
+    return combine(path, rule, pytest_part, behave_part, importers)
 
 
 def rule_source_asset(path: str, inp: Inputs) -> Decision:
     names = subsystems_covering(path, inp.subsystems)
     ids = ids_reaching(inp.tests, modules_of(names, inp.subsystems)) if inp.tests is not None else frozenset()
-    pytest_part = Decision(path, pytest=ids) if ids else pytest_by_subsystem(path, names, inp)
+    pytest_part = known_or_fallback(path, Decision(path, pytest=ids), pytest_by_subsystem(path, names, inp))
     return combine(path, "3 (source asset)", pytest_part, behave_by_subsystem(path, names, inp))
 
 
@@ -335,25 +904,21 @@ def behave_importers(path: str, inp: Inputs) -> list[str]:
     return named_in(name_pattern(name), files, inp.root, path)
 
 
-def scenarios_using(uses: Iterable[tuple[str, int]], root: Path) -> frozenset[str]:
-    """The scenarios whose steps sit on the given feature step lines; a background step selects its feature."""
-    from behave.parser import parse_file
+def by_feature(lines: Iterable[tuple[str, int]]) -> dict[str, set[int]]:
+    found: dict[str, set[int]] = {}
+    for feature, line in lines:
+        found.setdefault(feature, set()).add(line)
+    return found
 
-    step_lines: dict[str, set[int]] = {}
-    for feature, line in uses:
-        step_lines.setdefault(feature, set()).add(line)
-    picked: set[str] = set()
-    for rel, lines in step_lines.items():
-        feature = parse_file(str(root / rel))
-        if feature.background is not None and any(step.line in lines for step in feature.background.steps):
-            picked.add(rel)
-            continue
-        picked.update(
-            f"{rel}:{scenario.line}"
-            for scenario in feature.walk_scenarios()
-            if any(step.line in lines for step in scenario.steps)
-        )
-    return frozenset(picked)
+
+def scenarios_using(uses: Iterable[tuple[str, int]], root: Path) -> frozenset[str]:
+    """The scenarios holding the given feature step lines; every scenario of its feature holds a background step."""
+    owner = scenario_owner()
+    return frozenset(
+        f"{rel}:{scenario.line}"
+        for rel, lines in by_feature(uses).items()
+        for scenario in owner.scenarios_holding(root / rel, lines)[0]
+    )
 
 
 def behave_reach(path: str, inp: Inputs, seen: set[str]) -> Decision:
@@ -371,21 +936,26 @@ def behave_reach(path: str, inp: Inputs, seen: set[str]) -> Decision:
 
 
 def steps_reach(path: str, inp: Inputs, seen: set[str]) -> Decision:
-    if not (inp.root / path).is_file():
-        return fallback(path, BEHAVE_ALL, "deleted, so the scenarios that used its steps are unknown")
-    own = Decision(path, behave=scenarios_using(inp.usage.uses(path), inp.root))
+    """The scenarios using its steps (or every feature when it is deleted), and what the files naming it reach."""
+    if (inp.root / path).is_file():
+        modules, unknown = inp.handoffs.backward(path)
+        uses = [use for module in sorted(modules) for use in inp.usage.uses(module)]
+        notes = (f"{len(unknown)} {UNKNOWN_HANDOFF_NOTE}",) if unknown else ()
+        own = Decision(path, behave=scenarios_using(uses, inp.root), notes=notes)
+    else:
+        own = fallback(path, BEHAVE_ALL, "deleted, so the scenarios that used its steps are unknown")
     users = [behave_reach(user, inp, seen) for user in behave_importers(path, inp)]
     return combine(path, "", own, *users)
 
 
 def helper_reach(path: str, inp: Inputs, seen: set[str]) -> Decision:
+    """The feature named after the helper, and what every behave file naming it reaches; all features when neither."""
     feature = f"{BEHAVE}/{Path(path).stem}.feature"
-    if (inp.root / feature).is_file():
-        return behave_reach(feature, inp, seen)
+    sibling = [behave_reach(feature, inp, seen)] if (inp.root / feature).is_file() else []
     users = behave_importers(path, inp)
-    if not users:
+    if not sibling and not users:
         return fallback(path, BEHAVE_ALL, "no feature or behave file names it")
-    return combine(path, "", *(behave_reach(user, inp, seen) for user in users))
+    return combine(path, "", *sibling, *(behave_reach(user, inp, seen) for user in users))
 
 
 def behave_rule(path: str) -> str:
@@ -400,24 +970,57 @@ def rule_behave_tree(path: str, inp: Inputs) -> Decision:
     if Path(path).suffix not in HELPER_SUFFIXES | {".feature"} or (path.endswith(".feature") and path.count("/") != 2):
         return Decision(path, "12 (no test reaches it)")
     reached = behave_reach(path, inp, set())
-    return replace(reached, rule=behave_rule(path))
+    return replace(reached, file=path, rule=behave_rule(path))
+
+
+def shared_sets(path: str) -> tuple[tuple[str, ...], str]:
+    """The named sets a shared file selects (every tier that can read it), and why."""
+    if path in SHARED_FILES:
+        return SHARED_FILES[path]
+    folder = next((f for f in SHARED_FOLDERS if path.startswith(f)), None)
+    if folder is not None:
+        return SHARED_FOLDERS[folder]
+    return TEST_HELPER if is_test_helper(path) else OTHER_TEST_FILE
+
+
+def is_test_helper(path: str) -> bool:
+    """A `tests/<name>.py` module (the package `__init__.py` included): any tier may import it."""
+    return path.startswith("tests/") and path.count("/") == 1 and path.endswith(".py") and path != "tests/conftest.py"
+
+
+def helpers_naming(path: str, inp: Inputs) -> list[str]:
+    """`path` and every `tests/<name>.py` helper that names it, or names one that does, followed to the end."""
+    found, todo = [path], [path]
+    while todo:
+        helpers = (f for f in sorted((inp.root / "tests").glob("*.py")) if f.name not in {"conftest.py", "__init__.py"})
+        named = [
+            rel for rel in named_in(name_pattern(Path(todo.pop()).stem), helpers, inp.root, "") if rel not in found
+        ]
+        found += named
+        todo += named
+    return found
 
 
 def rule_suite_wide(path: str, inp: Inputs) -> Decision:
-    reason = SUITE_FILES.get(path, "a shared test file; the tests that use it are not tracked")
-    parts = [fallback(path, UNIT_SUITE, reason)]
-    helper = path.startswith("tests/") and path.count("/") == 1 and path.endswith(".py")
-    if helper and Path(path).name not in {"conftest.py", "__init__.py"}:
-        seen = {path}
-        parts += [behave_reach(user, inp, seen) for user in behave_importers(path, inp)]
-    return combine(path, "9 (suite-wide file)", *parts)
+    names, reason = shared_sets(path)
+    parts = [fallback(path, name, reason) for name in names]
+    if BEHAVE_ALL not in names and Path(path).name != "__init__.py":
+        seen = set(helpers_naming(path, inp))
+        parts += [behave_reach(user, inp, seen) for helper in sorted(seen) for user in behave_importers(helper, inp)]
+    return combine(path, "9 (shared file)", *parts)
 
 
 def rule_script(path: str, inp: Inputs) -> Decision:
-    """The test files under `tests/` that name the script."""
-    tests = (f for tier in PYTEST_TIERS for f in sorted((inp.root / tier).rglob("test_*.py")))
-    named = named_in(name_pattern(Path(path).stem), tests, inp.root, path)
-    return Decision(path, "11 (script)", pytest=frozenset(named))
+    """What every code file under `tests/` naming the script selects: a test file itself, a helper or conftest its
+    tier's suite, a behave file what it reaches (rules 4 to 9). Fixture data is not code, so it is not read."""
+    code = HELPER_SUFFIXES | {".feature"}
+    files = (
+        f
+        for f in sorted((inp.root / "tests").rglob("*"))
+        if f.is_file() and f.suffix in code and not f.is_relative_to(inp.root / "tests/fixtures")
+    )
+    named = named_in(name_pattern(Path(path).stem), files, inp.root, path)
+    return combine(path, "11 (script)", *(rule_tests_tree(rel, inp) for rel in named))
 
 
 def rule_tests_tree(path: str, inp: Inputs) -> Decision:
@@ -445,7 +1048,7 @@ def rule_for(path: str, inp: Inputs) -> Decision:
         return rule_source_python(path, inp) if path.endswith(".py") else rule_source_asset(path, inp)
     if path.startswith("tests/"):
         return rule_tests_tree(path, inp)
-    if path in SUITE_FILES:
+    if path in SHARED_FILES:
         return rule_suite_wide(path, inp)
     if path.startswith(RULE_PACK):
         return rule_pack(path, inp)
@@ -465,24 +1068,39 @@ class Plan:
     behave: tuple[str, ...]
     fallbacks: frozenset[str]
     dropped: tuple[str, ...]
+    floors: bool = False  # a changed file under `FLOORS_READ`: the architecture floors run
 
     @property
     def empty(self) -> bool:
-        return not (self.pytest or self.markers or self.behave or self.fallbacks)
+        return not (self.pytest or self.markers or self.behave or self.fallbacks or self.floors)
 
 
-def current_scenarios() -> frozenset[str]:
-    ids: list[str] = _load_sibling("scenario_coverage").scenario_ids(None)
-    return frozenset(ids)
+def whole_folders(fallbacks: set[str] | frozenset[str], floors: bool) -> tuple[str, ...]:
+    """The pytest folders run whole: those of the selected suite fallbacks, and the floors folder with the leg."""
+    folders = tuple(folder for name, folder in SUITE_FOLDERS.items() if name in fallbacks)
+    return folders + ((FLOORS_FOLDER,) if floors and UNIT_SUITE not in fallbacks else ())
+
+
+def live_scenarios(picked: set[str], root: Path) -> set[str]:
+    """The `<feature>:<line>` ids whose feature still exists and still has a scenario holding that line."""
+    owner = scenario_owner()
+    lines = by_feature(
+        (rel, int(line)) for rel, _, line in (s.rpartition(":") for s in picked) if line.isdigit() and rel
+    )
+    live: set[str] = set()
+    for rel, wanted in lines.items():
+        if (root / rel).is_file():
+            live |= {f"{rel}:{n}" for n in wanted - set(owner.scenarios_holding(root / rel, wanted)[1])}
+    return live
 
 
 def narrow_pytest(
-    selected: set[str], fallbacks: set[str], root: Path, universe: frozenset[str] | None = None
+    selected: set[str], whole: tuple[str, ...], root: Path, universe: frozenset[str] | None = None
 ) -> tuple[list[str], list[str]]:
     """The pytest args to run and the notes on what was dropped or widened.
 
-    An id whose test file is gone is dropped. With `universe` (every id collected when the map was built), an id
-    of a live file that is not in it is widened to its test file.
+    An id whose test file is gone is dropped, and so is one under a folder that runs `whole`. With `universe`
+    (every id collected when the map was built), an id of a live file that is not in it is widened to its test file.
     """
     dropped: list[str] = []
     live = {arg for arg in selected if (root / arg.split("::", 1)[0]).exists()}
@@ -498,12 +1116,11 @@ def narrow_pytest(
             )
     files = {arg for arg in live if "::" not in arg}
     live = {arg for arg in live if "::" not in arg or arg.split("::", 1)[0] not in files}
-    if UNIT_SUITE in fallbacks:
-        live = {arg for arg in live if not arg.startswith("tests/unit/")}
+    live = {arg for arg in live if not any(covers(folder, arg.split("::", 1)[0]) for folder in whole)}
     return sorted(live), dropped
 
 
-def narrow_behave(selected: set[str], fallbacks: set[str]) -> tuple[list[str], list[str]]:
+def narrow_behave(selected: set[str], fallbacks: set[str], root: Path) -> tuple[list[str], list[str]]:
     """The behave selectors to run and the notes on what was dropped."""
     if BEHAVE_ALL in fallbacks:
         return [], []
@@ -511,17 +1128,18 @@ def narrow_behave(selected: set[str], fallbacks: set[str]) -> tuple[list[str], l
     picked = {s for s in selected if ":" in s and s.split(":", 1)[0] not in whole}
     if not picked:
         return sorted(whole), []
-    valid = current_scenarios()
-    live = {s for s in picked if s in valid}
+    live = live_scenarios(picked, root)
     gone = len(picked) - len(live)
-    notes = [f"dropped {gone} scenario id(s) that no longer start a scenario"] if gone else []
+    notes = [f"dropped {gone} scenario id(s) whose line no scenario holds any more"] if gone else []
     return sorted(whole | live), notes
 
 
 def build_plan(decisions: list[Decision], root: Path, universe: frozenset[str] | None = None) -> Plan:
     fallbacks = {name for d in decisions for name, _ in d.fallbacks}
-    pytest, pytest_notes = narrow_pytest({i for d in decisions for i in d.pytest}, fallbacks, root, universe)
-    behave, behave_notes = narrow_behave({s for d in decisions for s in d.behave}, fallbacks)
+    floors = any(d.file.startswith(FLOORS_READ) for d in decisions)
+    selected = {i for d in decisions for i in d.pytest}
+    pytest, pytest_notes = narrow_pytest(selected, whole_folders(fallbacks, floors), root, universe)
+    behave, behave_notes = narrow_behave({s for d in decisions for s in d.behave}, fallbacks, root)
     markers = sorted({m for d in decisions for m in d.markers})
     return Plan(
         tuple(decisions),
@@ -530,6 +1148,7 @@ def build_plan(decisions: list[Decision], root: Path, universe: frozenset[str] |
         tuple(behave),
         frozenset(fallbacks),
         tuple(pytest_notes + behave_notes),
+        floors,
     )
 
 
@@ -555,16 +1174,16 @@ def supports_argfile() -> bool:
 
 
 def commands(plan: Plan, extra: list[str], argfile: bool) -> list[Command]:
-    """The commands `run` executes: pytest first, then behave."""
-    out: list[Command] = []
-    if UNIT_SUITE in plan.fallbacks:
-        out.append(pytest_command(["tests/unit"]))
+    """The commands `run` executes: each whole pytest folder (named suites, the floors leg), the selected ids and
+    markers, then behave."""
+    whole = whole_folders(plan.fallbacks, plan.floors)
+    out = [pytest_command([folder]) for folder in whole]
     if plan.pytest and argfile:
         out.append(pytest_command([ARGFILE], plan.pytest, strict=True))
     if plan.pytest and not argfile:
         out += [pytest_command(chunk, strict=True) for chunk in batched(plan.pytest, CHUNK)]
-    if plan.markers:
-        folders = ["tests/integration"] if UNIT_SUITE in plan.fallbacks else ["tests/unit", "tests/integration"]
+    folders = [f for f in ("tests/unit", "tests/integration") if f not in whole]
+    if plan.markers and folders:
         out.append(pytest_command([*folders, "-m", f"({' or '.join(plan.markers)}) and not slow"]))
     if BEHAVE_ALL in plan.fallbacks or plan.behave:
         selectors = [] if BEHAVE_ALL in plan.fallbacks else list(plan.behave)
@@ -602,6 +1221,9 @@ def render(plan: Plan, cmds: list[Command]) -> list[str]:
     counts = (len(plan.pytest), len(plan.markers), len(plan.behave))
     lines += ["", "totals: pytest {} id(s) or file(s), markers {}, behave {} selector(s)".format(*counts)]
     lines += [f"  fallbacks: {', '.join(sorted(plan.fallbacks))}"] if plan.fallbacks else []
+    if plan.floors:
+        where = "inside the unit-suite fallback" if UNIT_SUITE in plan.fallbacks else f"pytest {FLOORS_FOLDER}"
+        lines.append(f"  LEG {FLOORS}: {where} (a changed file under src/ or framework/; the floors read them as text)")
     lines += [f"  {note}" for note in plan.dropped]
     if plan.empty:
         lines.append("no tests reach this diff; static legs only")
@@ -691,7 +1313,19 @@ def select(args: argparse.Namespace, extra: list[str]) -> tuple[list[str], list[
     tests = load_coverage(args.test_map)
     scenarios = load_coverage(args.scenario_map)
     subsystems = load_subsystems(ROOT)
-    inp = Inputs(ROOT, tests, scenarios, subsystems or {}, registered_markers(), UsageIndex(ROOT))
+    usage = UsageIndex(ROOT)
+    handoffs = Handoffs(ROOT, usage)
+    inp = Inputs(
+        ROOT,
+        tests,
+        scenarios,
+        subsystems or {},
+        registered_markers(),
+        usage,
+        handoffs,
+        StaticReach(ROOT, usage, subsystems or {}, handoffs),
+        TestImporters(ROOT),
+    )
     files = changed_files(ROOT, args.base, args.files)
     source = "--files" if args.files is not None else f"git diff {args.base} plus untracked"
     now = time.time()
@@ -703,6 +1337,7 @@ def select(args: argparse.Namespace, extra: list[str]) -> tuple[list[str], list[
     if subsystems is None:
         header.append(f"backbone absent: {BACKBONE} — subsystem markers unavailable")
     plan = build_plan([decide(path, inp) for path in files], ROOT, collected_ids(args.test_map, tests))
+    header += [line] if (line := inp.reach.header()) else []
     cmds = commands(plan, extra, supports_argfile())
     return [*header, *render(plan, cmds)], cmds
 

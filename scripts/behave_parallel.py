@@ -6,8 +6,9 @@ Usage: uv run python scripts/behave_parallel.py [tests/behave/<name>.feature[:<l
 Existing `.feature` paths (absolute, or relative to the cwd or the repo root) select the feature files to
 run; every other argument goes to behave. With no path, every feature file runs. A path followed by
 `:<line>` selects the scenario that starts on that line or holds it among its steps (an outline example counts
-as one scenario; a step line of an outline selects every example); only the selected scenarios run, balanced
-across the processes like a whole feature's. A feature named both whole and with a line runs whole.
+as one scenario; a step line of an outline selects every example, a background step line every scenario of its
+feature); only the selected scenarios run, balanced across the processes like a whole feature's. A feature
+named both whole and with a line runs whole.
 
 Each process runs its own subset of scenarios with its own JUnit output; the
 scenarios are balanced longest-first from the previous run's JUnit times when present.
@@ -22,7 +23,9 @@ import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
+from collections.abc import Iterable
 from pathlib import Path
+from typing import Protocol
 
 ROOT = Path(__file__).resolve().parents[1]
 FEATURES = ROOT / "tests" / "behave"
@@ -36,31 +39,65 @@ Unit = tuple[str, int, str]  # (feature file name, scenario line, scenario name)
 def scenario_units(features: list[Path], lines: dict[Path, frozenset[int]] | None = None) -> list[Unit]:
     """Every runnable scenario (an outline example counts once) as (file, line, name).
 
-    A feature that `lines` names contributes only the scenarios holding those lines (the line a scenario starts
-    on, or a line of its steps); a line no scenario holds is refused.
+    A feature that `lines` names contributes only the scenarios holding those lines (`scenarios_holding`); a line
+    no scenario holds is refused.
     """
-    from behave.parser import parse_file
-
     wanted = lines or {}
     units: list[Unit] = []
     for path in features:
-        scenarios = list(parse_file(str(path)).walk_scenarios())
         if path not in wanted:
-            units += [(path.name, scenario.line, scenario.name) for scenario in scenarios]
+            units += [(path.name, scenario.line, scenario.name) for scenario, _ in feature_scenarios(path)]
             continue
-        held = [(s, [step.line for step in s.steps]) for s in scenarios]
-        missing = [n for n in sorted(wanted[path]) if not any(holds_line(s.line, steps, n) for s, steps in held)]
+        held, missing = scenarios_holding(path, wanted[path])
         if missing:
             raise SystemExit(f"{path.name}:{missing[0]}: no scenario holds that line")
-        units += [
-            (path.name, s.line, s.name) for s, steps in held if any(holds_line(s.line, steps, n) for n in wanted[path])
-        ]
+        units += [(path.name, scenario.line, scenario.name) for scenario in held]
     return units
 
 
+class Step(Protocol):
+    """What these scripts read of a parsed behave step."""
+
+    line: int
+    name: str
+
+
+class Scenario(Protocol):
+    """What these scripts read of a parsed behave scenario (an outline example counts as one)."""
+
+    line: int
+    name: str
+
+
+def feature_scenarios(path: Path) -> list[tuple[Scenario, list[Step]]]:
+    """Every runnable scenario of the feature at `path` (an outline example counts once) with every step it runs:
+    the background steps of its feature (or rule), then its own."""
+    from behave.parser import parse_file
+
+    return [(scenario, list(scenario.all_steps)) for scenario in parse_file(str(path)).walk_scenarios()]
+
+
 def holds_line(start: int, steps: list[int], line: int) -> bool:
-    """Whether `line` is where a scenario starts or on its steps (an outline's steps are shared by its examples)."""
+    """Whether a scenario starting on `start` and running steps on `steps` holds `line`: its start, one of its
+    steps, or a line between its start and its last step."""
     return line == start or line in steps or bool(steps and start <= line <= max(steps))
+
+
+def scenarios_holding(path: Path, lines: Iterable[int]) -> tuple[list[Scenario], list[int]]:
+    """The scenarios of the feature at `path` that hold any of `lines` (`holds_line`), and the lines none holds.
+
+    A background step is run by every scenario of its feature, so its line selects them all; an outline's steps
+    are run by each of its examples.
+    """
+    wanted = sorted(set(lines))
+    held: list[Scenario] = []
+    found: set[int] = set()
+    for scenario, steps in feature_scenarios(path):
+        mine = {n for n in wanted if holds_line(scenario.line, [step.line for step in steps], n)}
+        if mine:
+            held.append(scenario)
+            found |= mine
+    return held, [n for n in wanted if n not in found]
 
 
 def previous_times() -> dict[tuple[str, str], float]:

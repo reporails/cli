@@ -6,6 +6,7 @@ launcher replaced by a recorder that writes the JUnit a behave process would. No
 
 - a `feature:line` selector schedules only the scenario that starts on, or holds a step on, that line;
 - a whole-feature selector (and a feature named both whole and with a line) schedules every scenario of it;
+- a background step line schedules every scenario of its feature;
 - a line no scenario holds is refused naming the file and line;
 - no selector at all schedules every scenario of every feature (the release path);
 - the collect filter drops the scenarios a process lists as skipped because they were not scheduled.
@@ -128,6 +129,32 @@ def test_non_feature_arguments_go_to_behave(runner: ModuleType) -> None:
     chosen, _, extra = runner.split_args(["--tags=-api", f"{a}:{TWO}", "notes.txt:5"])
     assert chosen == [a.resolve()]
     assert extra == ["--tags=-api", "notes.txt:5"]
+
+
+# Lines: background step=4, first=6 (step 7), second=9 (step 10).
+C_FEATURE = textwrap.dedent(
+    """\
+    Feature: Gamma
+
+      Background:
+        Given a shared step
+
+      Scenario: first
+        Given a step
+
+      Scenario: second
+        Given a step
+    """
+)
+
+
+def test_a_background_step_line_selects_every_scenario_of_its_feature(runner: ModuleType) -> None:
+    c = feature_path(runner, "c.feature")
+    c.write_text(C_FEATURE)
+
+    chosen, lines, _ = runner.split_args([f"{c}:4"])
+
+    assert scheduled(runner.scenario_units(chosen, lines)) == {("c.feature", 6), ("c.feature", 9)}
 
 
 def test_line_no_scenario_holds_is_refused(runner: ModuleType) -> None:
