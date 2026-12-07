@@ -1,0 +1,7 @@
+{
+  "gate": {
+    "posttooluse": [
+      { "matcher": "run_command", "hooks": [ { "type": "command", "command": "npm run lint" } ] }
+    ]
+  }
+}

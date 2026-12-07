@@ -242,7 +242,7 @@ file_types:
         vcs: external
         maintainer: human
         cardinality: singleton
-      system:
+      managed:
         # https://learn.chatgpt.com/docs/enterprise/managed-configuration#locations: "Linux/macOS (Unix): `/etc/codex/managed_config.toml`"
         patterns: ["/etc/codex/managed_config.toml"]
         precedence: managed

@@ -59,4 +59,4 @@ Hook event keys in `.agents/hooks.json` (or the global `~/.gemini/config/hooks.j
 
 One structural check reads the named hook groups of `.agents/hooks.json`. It reports each event name Antigravity does not recognise once, as an error, on the line where that event's first hook starts, however many hooks sit under it. Names are matched exactly, so `posttooluse` and `BeforeTool` are reported, and a typo next to a valid event is still caught.
 
-It does not see an event with no hooks under it, or a hooks file that does not parse. Hook content outside the named hook groups is reported by the `hooks` key check this rule inherits. It does not evaluate matcher or handler contents.
+It does not see an event with no hooks under it, or a hooks file that does not parse. An event written at the top level of the file, outside any named hook, is reported by this rule's own `event-under-named-hook` check, as an error, since Antigravity ignores it. It does not evaluate matcher or handler contents.
