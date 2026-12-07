@@ -2,13 +2,30 @@ checks:
 - id: ANTIGRAVITY.S.0001.config-file-exists
   type: mechanical
   check: file_exists
-- id: ANTIGRAVITY.S.0001.valid-event-types
-  type: deterministic
-  expect: present
-  pattern-regex: (?:SessionStart|PreToolUse|PostToolUse|PreInvocation|PostInvocation|Stop)
-  message: No recognized hook event type names found in hook configuration
-- id: ANTIGRAVITY.S.0001.no-unrecognized-event-key
-  type: deterministic
-  expect: absent
-  pattern-regex: '"(?!(?:SessionStart|PreToolUse|PostToolUse|PreInvocation|PostInvocation|Stop)")[A-Z][A-Za-z]*"\s*:\s*\['
-  message: An event-shaped key next to a recognized event name is not a recognized hook event type
+- id: ANTIGRAVITY.S.0001.event-recognized
+  type: mechanical
+  check: hook_handlers
+  args:
+    message: A hook sits under an event name Antigravity does not recognise, so Antigravity ignores it
+    named_hooks: true
+    handlers: grouped
+    require:
+      event:
+      - SessionStart
+      - PreToolUse
+      - PostToolUse
+      - PreInvocation
+      - PostInvocation
+      - Stop
+- id: ANTIGRAVITY.S.0001.event-under-named-hook
+  # https://antigravity.google/docs/hooks/: "The `hooks.json` file maps hook names to their
+  # event configurations" - there is no top-level `hooks` key, so the core check for content
+  # outside a `hooks` key does not apply; an event written at the top level is the misplacement.
+  type: mechanical
+  check: hook_handlers
+  replaces: CORE.S.0027.has-hooks-key
+  args:
+    message: A hook event sits at the top level of hooks.json instead of under a named hook, so Antigravity ignores it
+    handlers: grouped
+    require:
+      event: []

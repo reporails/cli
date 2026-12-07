@@ -2,17 +2,40 @@ checks:
 - id: COPILOT.S.0003.config-file-exists
   type: mechanical
   check: file_exists
-- id: COPILOT.S.0003.valid-event-types
-  type: deterministic
-  expect: absent
-  message: No recognized Copilot event type names found in hook configuration (PascalCase or camelCase)
-  patterns:
-  - pattern-regex: '"hooks"\s*:\s*\{'
-  - pattern-not-regex: (?:SessionStart|sessionStart|SessionEnd|sessionEnd|UserPromptSubmit|userPromptSubmitted|UserPromptTransformed|userPromptTransformed|PreToolUse|preToolUse|PostToolUseFailure|postToolUseFailure|PostToolUse|postToolUse|PreCompact|preCompact|agentStop|SubagentStart|subagentStart|SubagentStop|subagentStop|Stop|ErrorOccurred|errorOccurred|PermissionRequest|permissionRequest|Notification|notification)
-- id: COPILOT.S.0003.no-unrecognized-event-key
-  type: deterministic
-  expect: absent
-  message: An event-shaped key next to a recognized event name is not a recognized Copilot event type
-  patterns:
-  - pattern-regex: '"hooks"\s*:\s*\{'
-  - pattern-regex: '"(?!(?:SessionStart|sessionStart|SessionEnd|sessionEnd|UserPromptSubmit|userPromptSubmitted|UserPromptTransformed|userPromptTransformed|PreToolUse|preToolUse|PostToolUseFailure|postToolUseFailure|PostToolUse|postToolUse|PreCompact|preCompact|agentStop|SubagentStart|subagentStart|SubagentStop|subagentStop|Stop|ErrorOccurred|errorOccurred|PermissionRequest|permissionRequest|Notification|notification)")[A-Za-z]+"\s*:\s*\[\s*\{'
+- id: COPILOT.S.0003.event-recognized
+  type: mechanical
+  check: hook_handlers
+  args:
+    message: A hook sits under an event name Copilot does not recognise, so Copilot ignores it
+    block: hooks
+    handlers: direct
+    require:
+      event:
+      - SessionStart
+      - sessionStart
+      - SessionEnd
+      - sessionEnd
+      - UserPromptSubmit
+      - userPromptSubmitted
+      - UserPromptTransformed
+      - userPromptTransformed
+      - PreToolUse
+      - preToolUse
+      - PostToolUseFailure
+      - postToolUseFailure
+      - PostToolUse
+      - postToolUse
+      - PreCompact
+      - preCompact
+      - agentStop
+      - SubagentStart
+      - subagentStart
+      - SubagentStop
+      - subagentStop
+      - Stop
+      - ErrorOccurred
+      - errorOccurred
+      - PermissionRequest
+      - permissionRequest
+      - Notification
+      - notification

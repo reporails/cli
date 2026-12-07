@@ -3,7 +3,7 @@ id: CLAUDE:S:0005
 slug: hook-valid-event-types
 title: Hook Valid Event Types
 category: structure
-type: deterministic
+type: mechanical
 enforcement_required: true
 enforcement_mechanism: hook
 severity: high
@@ -51,5 +51,7 @@ Hook event keys in `.claude/settings.json` MUST use recognized Claude Code event
 
 ## Limitations
 
-Checks that at least one recognized event type is present, and separately flags a key shaped like an event name that isn't one of the 33 recognized names — so a typo next to a valid event is still caught.
+One structural check reads the `hooks` block of `.claude/settings.json`. It reports each event name Claude Code does not recognise once, as an error, on the line where that event's first hook starts, however many hooks sit under it. Names are matched exactly, so `pretooluse` and `onToolUse` are reported, and a typo next to a valid event is still caught.
+
+It does not see an event with no hooks under it, or a settings file that does not parse. Hook content outside the `hooks` key is reported by the `hooks` key check this rule inherits.
 

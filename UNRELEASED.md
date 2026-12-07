@@ -20,6 +20,7 @@
 - In the x-ray details, the close button stays visible on narrower windows.
 - In the x-ray graph, station dots stay easy to click when the graph is zoomed out to fit.
 - In the x-ray graph, a no-activity or failure label with no room shows a short form or nothing, and its full text on hover, instead of covering a card.
+- A hook under an event name your agent does not recognise is now an error for Claude Code, Codex, Cursor, Copilot and Antigravity (`CLAUDE:S:0005`, `CODEX:S:0003`, `CURSOR:S:0002`, `COPILOT:S:0003`, `ANTIGRAVITY:S:0001`), since the agent ignores that hook and it never runs: each misspelled event is reported once, at its first hook, names are matched exactly, and on a paid plan the fix is a step of the remediation workflow. A Codex `config.toml` holding a `[hooks]` table counts as the project using hooks for the capability level, as `.codex/hooks.json` does. An Antigravity `hooks.json` written as Antigravity documents it, with each event under a named hook, no longer gets a "found outside a hooks key" warning; an event written at the top level of the file, which Antigravity ignores, is reported instead.
 
 ### Removed
 

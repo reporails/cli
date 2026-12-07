@@ -69,6 +69,10 @@ fields:
           type: boolean
           default: false
           description: "Whether this capability is deprecated by the agent vendor"
+        inline_hooks:
+          type: boolean
+          default: false
+          description: "Whether the agent reads hooks from a `hooks` block inside files of this capability (Codex `config.toml`). Such a file counts as a hooks file only when that block is non-empty. Only a value of true counts."
         format:
           type: [enum, array]
           values: [freeform, frontmatter, schema_validated]

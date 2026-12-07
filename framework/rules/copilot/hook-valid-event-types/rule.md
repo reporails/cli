@@ -3,7 +3,7 @@ id: COPILOT:S:0003
 slug: hook-valid-event-types
 title: Hook Valid Event Types
 category: structure
-type: deterministic
+type: mechanical
 enforcement_required: true
 enforcement_mechanism: hook
 severity: high
@@ -49,4 +49,6 @@ Hook event keys in `.github/hooks/*.json` MUST use a recognized Copilot event ty
 
 ## Limitations
 
-Checks that at least one recognized Copilot event type (either casing) is present, and separately flags a key shaped like an event name (an array of handler objects) that is not a recognized name, so a typo next to a valid event is still caught.
+One structural check reads the `hooks` block of `.github/hooks/*.json`. It reports each event name Copilot does not recognise once, as an error, on the line where that event's first hook starts, however many hooks sit under it. Names are matched exactly in either the camelCase or the PascalCase form, so `pretooluse` and `onToolUse` are reported, and a typo next to a valid event is still caught.
+
+It does not see an event with no hooks under it, or a hooks file that does not parse. Hook content outside the `hooks` key is reported by the `hooks` key check this rule inherits.

@@ -224,6 +224,7 @@ file_types:
     # The root `.codex/config.toml` and the user-level ~/.codex/config.toml. A `.codex/config.toml`
     # in a subfolder is `nested_config`. Trusted projects only.
     source: https://learn.chatgpt.com/docs/config-file/config-advanced
+    inline_hooks: true  # a `[hooks]` table in this file is a hooks surface (see `hooks`)
     format: schema_validated
     scope: global
     cardinality: chain
@@ -255,6 +256,7 @@ file_types:
     # root file, so rules that ask a question of the merged config (an access policy declared)
     # read `config` alone. scope: nested keeps the files by location, as `nested_context` does.
     source: https://learn.chatgpt.com/docs/config-file/config-advanced
+    inline_hooks: true
     format: schema_validated
     scope: nested
     activation: launch_subtree

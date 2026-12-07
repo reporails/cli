@@ -234,17 +234,40 @@ def _agent_hook_files(run: RunContext, target: Path, agent_id: str, scan: Surfac
     """
     file_types = load_config_file_types(run.rules().file_type_documents(agent_id)) or {}
     spec = _hooks_spec(file_types)
-    if spec is None:
-        return []
     config_spec = file_types.get("config")
     config_patterns = extract_patterns(config_spec) if isinstance(config_spec, dict) else []
-    shared_patterns = list({p for p in extract_patterns(spec) if not is_rooted_pattern(p)} & set(config_patterns))
+    own_patterns = {p for p in extract_patterns(spec) if not is_rooted_pattern(p)} if spec else set()
+    shared_patterns = list(own_patterns & set(config_patterns))
     counted: list[Path] = []
-    for _scope, match in _hook_scope_matches(run, target, spec, scan, repo_only=True):
-        dedicated = not shared_patterns or not matches_any_glob(match, shared_patterns, target)
+    for _scope, match, inline in _hook_surface_matches(run, target, file_types, scan, repo_only=True):
+        dedicated = not inline and (not shared_patterns or not matches_any_glob(match, shared_patterns, target))
         if dedicated or _hooks_key_is_set(match, scan.hook_configs):
             counted.append(match)
     return counted
+
+
+def _hook_surface_matches(
+    run: RunContext, target: Path, file_types: JsonObject, scan: SurfaceScan, *, repo_only: bool
+) -> list[tuple[str, Path, bool]]:
+    """Each file that can carry an agent's hooks, with its scope and whether it holds them inline.
+
+    The files of the agent's `hooks` file type, then those of every file type that declares
+    `inline_hooks: true` (Codex's `config` and `nested_config`, whose `config.toml` may hold a
+    `[hooks]` table). A file two types both match is listed once, under the first.
+    """
+    hooks = _hooks_spec(file_types)
+    surfaces = [(hooks, False)] if hooks is not None else []
+    surfaces.extend(
+        (spec, True) for spec in file_types.values() if isinstance(spec, dict) and spec.get("inline_hooks") is True
+    )
+    seen: set[Path] = set()
+    found: list[tuple[str, Path, bool]] = []
+    for spec, inline in surfaces:
+        for scope, path in _hook_scope_matches(run, target, spec, scan, repo_only=repo_only):
+            if path not in seen:
+                seen.add(path)
+                found.append((scope, path, inline))
+    return found
 
 
 def _hook_file_label(path: Path, anchors: PathAnchors) -> str:
@@ -259,17 +282,15 @@ def _hook_file_label(path: Path, anchors: PathAnchors) -> str:
 def _agent_hook_entries(run: RunContext, target: Path, agent_id: str, scan: SurfaceScan) -> list[HookEntry]:
     """Every hook handler in every file of `agent_id`'s hooks surface, in every scope it models."""
     entries: list[HookEntry] = []
-    spec = _hooks_spec(load_config_file_types(run.rules().file_type_documents(agent_id)))
-    if spec is None:
-        return entries
+    file_types = load_config_file_types(run.rules().file_type_documents(agent_id)) or {}
     anchors = run.home().anchors(safe_resolve(target))
-    for scope, path in _hook_scope_matches(run, target, spec, scan, repo_only=False):
-        label = _hook_file_label(path, anchors)
+    for scope, path, inline in _hook_surface_matches(run, target, file_types, scan, repo_only=False):
         config = scan_hook_config(scan.hook_configs, path)
-        entries.extend(
-            HookEntry(agent_id, site.event, site.matcher, scope, label)
-            for site in hook_sites(config.data if config else None)
-        )
+        data = config.data if config else None
+        if inline and not (isinstance(data, dict) and isinstance(data.get("hooks"), dict)):
+            continue  # a config file holds hooks only in its `hooks` table; its other tables are not events
+        label = _hook_file_label(path, anchors)
+        entries.extend(HookEntry(agent_id, site.event, site.matcher, scope, label) for site in hook_sites(data))
     return entries
 
 
