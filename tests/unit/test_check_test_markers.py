@@ -319,6 +319,43 @@ def test_a_source_module_no_test_is_tagged_with_fails_unless_the_baseline_lists_
     assert f"{OTHER_MODULE}: src module no test or scenario is tagged with" in out
 
 
+# `.gitignore` of a planted git repo, and whether the floor still counts `tests/unit/test_case.py`,
+# the only test tagging `SRC_MODULE`. A clean checkout (what CI runs) never holds an ignored test file,
+# so a module only an ignored test tags is untagged; an untracked file git does not ignore still counts.
+IGNORE_CASES = {
+    "ignored test file": ("tests/unit/test_case.py\n", False),
+    "untracked test file git does not ignore": ("*.log\n", True),
+}
+
+
+@pytest.mark.parametrize("name", sorted(IGNORE_CASES))
+def test_the_module_floor_counts_no_tag_from_a_test_file_git_ignores(
+    name: str,
+    checker: ModuleType,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    ignore, counted = IGNORE_CASES[name]
+    _plant(tmp_path, feature_src=None)
+    (tmp_path / ".gitignore").write_text(ignore, encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    code, out = _run(checker, tmp_path, monkeypatch, capsys)
+    gap = f"{SRC_MODULE}: src module no test or scenario is tagged with"
+    assert (code, gap in out) == ((0, False) if counted else (1, True)), out
+
+
+def test_a_source_file_git_ignores_is_not_one_the_module_floor_requires_tagged(
+    checker: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _plant(tmp_path)
+    (tmp_path / ".gitignore").write_text(f"{OTHER_MODULE}\n", encoding="utf-8")
+    (tmp_path / "tests" / "module_tag_baseline.json").write_text('{"untagged_modules": []}', encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    code, out = _run(checker, tmp_path, monkeypatch, capsys)
+    assert (code, "all tagged correctly" in out) == (0, True), out
+
+
 def test_a_baseline_entry_that_is_now_tagged_fails_so_the_list_only_shrinks(
     checker: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

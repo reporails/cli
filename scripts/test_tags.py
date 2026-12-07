@@ -13,6 +13,7 @@ A record is keyed `path::[Class::]func` (pytest) or `feature_path:line` (behave)
 from __future__ import annotations
 
 import ast
+import subprocess
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -226,6 +227,29 @@ def pytest_files(root: Path = ROOT) -> list[Path]:
 def feature_files(root: Path = ROOT) -> list[Path]:
     """The behave feature files under `tests/`."""
     return sorted((root / "tests").rglob("*.feature"))
+
+
+def git_ignored(paths: list[Path], root: Path = ROOT) -> frozenset[Path]:
+    """The `paths` git ignores in the repository whose top folder is `root`; a tracked file is never ignored.
+
+    Empty when `root` is not the top of a git work tree, such as an exported copy: such a copy holds no
+    ignored file, and a repository in a folder above it never decides what the copy ignores."""
+    top = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False
+    )
+    if top.returncode != 0 or Path(top.stdout.strip()).resolve() != root.resolve():
+        return frozenset()
+    by_name = {path.relative_to(root).as_posix(): path for path in paths}
+    found = subprocess.run(
+        ["git", "-C", str(root), "check-ignore", "-z", "--stdin"],
+        input="\0".join(by_name),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if found.returncode not in (0, 1):  # 1: none of the paths is ignored
+        raise RuntimeError(f"git check-ignore: {found.stderr.strip() or f'exit {found.returncode}'}")
+    return frozenset(by_name[name] for name in found.stdout.split("\0") if name in by_name)
 
 
 def all_records(root: Path = ROOT) -> list[TagRecord]:

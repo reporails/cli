@@ -9,7 +9,8 @@ Every pytest test and behave scenario outside the `architecture` and `contract` 
   (`@pytest.mark.module("<path>", ...)`, `@module:<path>`), and the path exists
 
 Every source file under `src/reporails_cli/`, `scripts/` and `.githooks/` is tagged by some test or
-scenario, except the files listed in `tests/module_tag_baseline.json`, a list that only shrinks.
+scenario git does not ignore, except the files listed in `tests/module_tag_baseline.json`, a list that
+only shrinks.
 
 Each gap prints as `path::test: reason` and the script exits 1. `--write-baseline` rewrites the
 baseline from the tree; it refuses to add a module to it.
@@ -29,6 +30,7 @@ from test_tags import (
     TagRecord,
     behave_records,
     feature_files,
+    git_ignored,
     module_root_gap,
     pytest_files,
     pytest_records,
@@ -257,8 +259,11 @@ def _read_baseline() -> set[str]:
 
 
 def _untagged_modules(records: list[TagRecord]) -> set[str]:
+    """The source modules no record tags; a source file git ignores is not one a clean checkout holds."""
     tagged: set[str] = set().union(*(r.modules for r in records)) if records else set()
-    return set(source_modules(ROOT)) - tagged
+    modules = source_modules(ROOT)
+    ignored = {p.relative_to(ROOT).as_posix() for p in git_ignored([ROOT / m for m in modules], ROOT)}
+    return set(modules) - ignored - tagged
 
 
 def _floor_gaps(untagged: set[str], baseline: set[str]) -> list[Gap]:
@@ -297,24 +302,29 @@ def _print_summary(gaps: list[Gap], total_tests: int, files_audited: int) -> Non
 
 
 def _scan(allowed_subsys: set[str]) -> tuple[list[Gap], list[TagRecord], int, int]:
-    """Gaps of every pytest file and feature file, every record found, test total, file total."""
+    """Gaps of every pytest file and feature file, the records the module floor counts, test total, file total.
+
+    The floor counts no record of a file git ignores: a clean checkout does not hold that file, so its
+    tags would pass the floor here and fail it there."""
     entries = _src_entries()
     gaps: list[Gap] = []
     records: list[TagRecord] = []
     total_tests = 0
     pytest_paths = pytest_files(ROOT)
     features = feature_files(ROOT)
+    ignored = git_ignored([*pytest_paths, *features], ROOT)
     for path in pytest_paths:
         file_gaps = _audit_file(path, allowed_subsys, entries)
         gaps.extend(file_gaps)
         total_tests += _count_tests(path)
-        if any(reason.startswith("could not parse") for _, reason in file_gaps):
-            continue  # reported above; it holds no records
+        if path in ignored or any(reason.startswith("could not parse") for _, reason in file_gaps):
+            continue  # unparsable: reported above, it holds no records
         records.extend(pytest_records(path, ROOT))
     for feature in features:
         found, recs = _audit_feature(feature, allowed_subsys)
         gaps.extend(found)
-        records.extend(recs)
+        if feature not in ignored:
+            records.extend(recs)
         total_tests += len(recs)
     return gaps, records, total_tests, len(pytest_paths) + len(features)
 

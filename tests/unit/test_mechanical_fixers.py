@@ -47,6 +47,7 @@ def _constraint_atom(line: int, text: str, fmt: str = "prose", kind: str = "para
 class TestItalicWrapReadsTheParsedParagraph:
     @pytest.mark.unit
     @pytest.mark.subsys_heal
+    @pytest.mark.module("src/reporails_cli/core/mapper/prose_split.py")
     @pytest.mark.parametrize(
         ("line", "sentence", "after"),
         [
