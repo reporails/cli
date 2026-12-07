@@ -6,9 +6,9 @@ Usage: uv run python scripts/behave_parallel.py [tests/behave/<name>.feature[:<l
 Existing `.feature` paths (absolute, or relative to the cwd or the repo root) select the feature files to
 run; every other argument goes to behave. With no path, every feature file runs. A path followed by
 `:<line>` selects the scenario that starts on that line or holds it among its steps (an outline example counts
-as one scenario; a step line of an outline selects every example, a background step line every scenario of its
-feature); only the selected scenarios run, balanced across the processes like a whole feature's. A feature
-named both whole and with a line runs whole.
+as one scenario; the header or a step line of an outline selects every example, a background step line every
+scenario of its feature); only the selected scenarios run, balanced across the processes like a whole feature's.
+A feature named both whole and with a line runs whole.
 
 Each process runs its own subset of scenarios with its own JUnit output; the
 scenarios are balanced longest-first from the previous run's JUnit times when present.
@@ -69,12 +69,28 @@ class Scenario(Protocol):
     name: str
 
 
+def walk_feature(path: Path) -> list[tuple[Scenario, list[Step], list[int]]]:
+    """Every runnable scenario of the feature at `path` (an outline example counts once) with every step it runs
+    (the background steps of its feature or rule, then its own) and the lines it starts on: its own, and for an
+    outline example also its outline's header line."""
+    from behave.model import ScenarioOutline
+    from behave.parser import parse_file
+
+    walked: list[tuple[Scenario, list[Step], list[int]]] = []
+    outline_of: dict[int, int] = {}
+    for item in parse_file(str(path)).walk_scenarios(with_outlines=True):
+        if isinstance(item, ScenarioOutline):
+            outline_of |= {id(example): item.line for example in item.scenarios}
+            continue
+        starts = [item.line] + ([outline_of[id(item)]] if id(item) in outline_of else [])
+        walked.append((item, list(item.all_steps), starts))
+    return walked
+
+
 def feature_scenarios(path: Path) -> list[tuple[Scenario, list[Step]]]:
     """Every runnable scenario of the feature at `path` (an outline example counts once) with every step it runs:
     the background steps of its feature (or rule), then its own."""
-    from behave.parser import parse_file
-
-    return [(scenario, list(scenario.all_steps)) for scenario in parse_file(str(path)).walk_scenarios()]
+    return [(scenario, steps) for scenario, steps, _ in walk_feature(path)]
 
 
 def holds_line(start: int, steps: list[int], line: int) -> bool:
@@ -86,14 +102,15 @@ def holds_line(start: int, steps: list[int], line: int) -> bool:
 def scenarios_holding(path: Path, lines: Iterable[int]) -> tuple[list[Scenario], list[int]]:
     """The scenarios of the feature at `path` that hold any of `lines` (`holds_line`), and the lines none holds.
 
-    A background step is run by every scenario of its feature, so its line selects them all; an outline's steps
-    are run by each of its examples.
+    A background step is run by every scenario of its feature, so its line selects them all; an outline's header
+    line (where its tags are written) and its steps are run by each of its examples, so they select them all.
     """
     wanted = sorted(set(lines))
     held: list[Scenario] = []
     found: set[int] = set()
-    for scenario, steps in feature_scenarios(path):
-        mine = {n for n in wanted if holds_line(scenario.line, [step.line for step in steps], n)}
+    for scenario, steps, starts in walk_feature(path):
+        step_lines = [step.line for step in steps]
+        mine = {n for n in wanted if any(holds_line(start, step_lines, n) for start in starts)}
         if mine:
             held.append(scenario)
             found |= mine

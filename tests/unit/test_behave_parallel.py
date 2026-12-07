@@ -7,6 +7,7 @@ launcher replaced by a recorder that writes the JUnit a behave process would. No
 - a `feature:line` selector schedules only the scenario that starts on, or holds a step on, that line;
 - a whole-feature selector (and a feature named both whole and with a line) schedules every scenario of it;
 - a background step line schedules every scenario of its feature;
+- an outline's header line (where its tags are keyed) schedules every example of that outline, and no other scenario;
 - a line no scenario holds is refused naming the file and line;
 - no selector at all schedules every scenario of every feature (the release path);
 - the collect filter drops the scenarios a process lists as skipped because they were not scheduled.
@@ -26,7 +27,8 @@ pytestmark = [pytest.mark.unit, pytest.mark.subsys_gates, pytest.mark.module("sc
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "behave_parallel.py"
 
-# Lines: one=3 (steps 4-5), blank=6, two=7 (step 8), outlined step=11, its examples run on lines 14 and 15.
+# Lines: one=3 (steps 4-5), blank=6, two=7 (step 8), outline header=10, outlined step=11, its examples run on lines
+# 14 and 15.
 A_FEATURE = textwrap.dedent(
     """\
     Feature: Alpha
@@ -54,7 +56,7 @@ B_FEATURE = textwrap.dedent(
         Given a step
     """
 )
-ONE, TWO, OUTLINE_STEP, BLANK = 3, 7, 11, 6
+ONE, TWO, OUTLINE_HEAD, OUTLINE_STEP, BLANK = 3, 7, 10, 11, 6
 ALL_A = {("a.feature", ONE), ("a.feature", TWO), ("a.feature", 14), ("a.feature", 15)}
 LONE = ("b.feature", 3)
 
@@ -99,8 +101,9 @@ def scheduled(units: list[tuple[str, int, str]]) -> set[tuple[str, int]]:
         (4, {("a.feature", ONE)}),
         (5, {("a.feature", ONE)}),
         (OUTLINE_STEP, {("a.feature", 14), ("a.feature", 15)}),
+        (OUTLINE_HEAD, {("a.feature", 14), ("a.feature", 15)}),
     ],
-    ids=["start-line", "first-step", "last-step", "outline-step-selects-every-example"],
+    ids=["start-line", "first-step", "last-step", "outline-step-selects-every-example", "outline-header-too"],
 )
 def test_line_selects_only_the_scenario_holding_it(runner: ModuleType, selected: int, expected: set) -> None:
     a = feature_path(runner, "a.feature")
@@ -122,6 +125,48 @@ def test_feature_named_whole_and_with_a_line_runs_whole(runner: ModuleType) -> N
     chosen, lines, _ = runner.split_args([f"{a}:{TWO}", str(a)])
     assert chosen == [a.resolve()]
     assert scheduled(runner.scenario_units(chosen, lines)) == ALL_A
+
+
+# The shape of a tagged property outline in tests/behave/properties.feature: tags above the header, the header on
+# line 6, its steps on 7-9, two example rows on 14 and 15, then a plain scenario on 17.
+OUTLINED_FEATURE = textwrap.dedent(
+    """\
+    Feature: Properties
+
+      @property @e2e @regression
+      @subsys_lint
+      @module:src/reporails_cli/core/lint/suppression.py
+      Scenario Outline: A disabled rule appears in no output of <fixture>
+        Given the fixture project "<fixture>"
+        When I run every output format
+        Then no output names a disabled rule
+
+        @offline
+        Examples:
+          | fixture     |
+          | claude_only |
+          | directives  |
+
+      Scenario: plain
+        Given a step
+    """
+)
+OUTLINE_HEADER, PLAIN = 6, 17
+
+
+def test_an_outline_header_line_is_held_by_every_example_of_that_outline(runner: ModuleType, tmp_path: Path) -> None:
+    """An outline's tag record is keyed by its header line; that line must select the outline's examples."""
+    path = tmp_path / "outlined.feature"
+    path.write_text(OUTLINED_FEATURE)
+
+    every = {scenario.line for scenario, _ in runner.feature_scenarios(path)}
+    assert every == {14, 15, PLAIN}
+
+    held, unheld = runner.scenarios_holding(path, [OUTLINE_HEADER])
+
+    assert sorted(s.line for s in held) == [14, 15]
+    assert PLAIN not in {s.line for s in held}
+    assert unheld == []
 
 
 def test_non_feature_arguments_go_to_behave(runner: ModuleType) -> None:

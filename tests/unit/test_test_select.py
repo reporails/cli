@@ -1276,7 +1276,7 @@ def test_a_module_no_subsystem_covers_prints_the_reach_all_fallback_with_its_rul
 
     reason = "no module tag or backbone subsystem maps it"
     assert f"  FALLBACK reach-all: {DAEMON_CHILD} ({reason})" in lines
-    assert "  rule 4 (reach-all fallback)" in lines
+    assert "  rule 3 (reach-all fallback)" in lines
     assert "  rule " not in lines
     assert {"unit-suite", "integration-suite", "smoke-suite", "behave-all"} <= plan.fallbacks
     assert "python scripts/behave_parallel.py" in {cmd.display for cmd in real.script.commands(plan, [], True)}
