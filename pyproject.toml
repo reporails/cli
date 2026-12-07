@@ -360,6 +360,20 @@ markers = [
     "real_deps: Needs API key or live backend",
     # Module — the repo-relative source paths a test guards: @pytest.mark.module("src/reporails_cli/core/x.py", ...)
     "module(path, ...): Repo-relative source file(s) whose behaviour the test's assertions check",
+    # Layer — derived at collection from each test's module tags (tests/conftest.py); never written by hand
+    "layer_core: Tests tagged with a core/ module outside core/platform",
+    "layer_contract: Tests tagged with a core/platform/contract/ module",
+    "layer_dto: Tests tagged with a core/platform/dto/ module",
+    "layer_policy: Tests tagged with a core/platform/policy/ module",
+    "layer_adapters: Tests tagged with a core/platform/adapters/ module",
+    "layer_runtime: Tests tagged with a core/platform/runtime/ module",
+    "layer_rules: Tests tagged with a core/platform/rules/ module",
+    "layer_config: Tests tagged with a core/platform/config/ module",
+    "layer_observability: Tests tagged with a core/platform/observability/ module",
+    "layer_utils: Tests tagged with a core/platform/utils/ module",
+    "layer_interfaces: Tests tagged with an interfaces/ module",
+    "layer_formatters: Tests tagged with a formatters/ module",
+    "layer_bundled: Tests tagged with a bundled/ module",
     # Subsystem tags — one or more per test
     "subsys_caching",
     "subsys_map",

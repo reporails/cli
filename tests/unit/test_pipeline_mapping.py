@@ -89,6 +89,8 @@ _OLDER = [{"ok": True, "pid": 1, "warm": True}, {"ok": True, "pid": 7, "code": "
 _NEWER = {"ok": True, "code": "999.0.0+map999"}
 
 
+@pytest.mark.subsys_lint
+@pytest.mark.subsys_runtime
 @pytest.mark.unit
 @pytest.mark.subsys_map
 @pytest.mark.module("src/reporails_cli/core/mapper/daemon_client.py")
@@ -126,6 +128,8 @@ def _capture_in_process_map(monkeypatch, sink: dict) -> None:
     _fake_cache_dir(monkeypatch)
 
 
+@pytest.mark.subsys_cli_ux
+@pytest.mark.subsys_lint
 @pytest.mark.unit
 @pytest.mark.subsys_map
 @pytest.mark.module("src/reporails_cli/interfaces/cli/daemon_cmd.py")

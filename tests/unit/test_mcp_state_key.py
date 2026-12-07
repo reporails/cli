@@ -15,5 +15,7 @@ pytestmark = [
 ]
 
 
+@pytest.mark.subsys_mcp
+@pytest.mark.subsys_plugin_ux
 def test_targets_still_split_the_state(tmp_path: Path) -> None:
     assert state_key(str(tmp_path), tmp_path, ()) != state_key(str(tmp_path), tmp_path, ("skills",))

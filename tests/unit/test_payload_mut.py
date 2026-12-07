@@ -35,6 +35,8 @@ def _ambiguous_atom() -> Atom:
     )
 
 
+@pytest.mark.subsys_platform
+@pytest.mark.subsys_server
 @pytest.mark.unit
 @pytest.mark.subsys_api
 def test_atom_with_no_slot_coords_omits_so_key() -> None:
@@ -52,6 +54,8 @@ def test_atom_with_no_slot_coords_omits_so_key() -> None:
     assert "so" not in d2
 
 
+@pytest.mark.subsys_platform
+@pytest.mark.subsys_server
 @pytest.mark.unit
 @pytest.mark.subsys_api
 def test_atom_with_slot_coords_projects_so_block_never_text() -> None:

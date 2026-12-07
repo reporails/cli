@@ -61,6 +61,8 @@ _FORMAT_CASES = [
 ]
 
 
+@pytest.mark.subsys_heal
+@pytest.mark.subsys_map
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 @pytest.mark.parametrize(("line", "fmt", "token", "reported", "fixed"), _FORMAT_CASES)
@@ -104,6 +106,8 @@ _BOLD_CASES = [
 ]
 
 
+@pytest.mark.subsys_heal
+@pytest.mark.subsys_map
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 @pytest.mark.parametrize(("line", "after", "reported"), _BOLD_CASES)
@@ -115,6 +119,8 @@ def test_the_bold_the_check_reports_is_the_bold_the_fix_changes(line: str, after
     assert lines == [after + "\n"]
 
 
+@pytest.mark.subsys_heal
+@pytest.mark.subsys_map
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 def test_a_constraint_is_italic_when_one_italic_run_covers_it() -> None:

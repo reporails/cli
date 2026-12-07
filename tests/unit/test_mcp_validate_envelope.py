@@ -99,6 +99,7 @@ def _cross_file_coordinate_rows(n: int) -> list[dict]:
     ]
 
 
+@pytest.mark.subsys_mcp
 @pytest.mark.unit
 @pytest.mark.subsys_server
 def test_envelope_caps_cross_file_coordinates_like_cross_file():
@@ -117,6 +118,7 @@ def test_envelope_caps_cross_file_coordinates_like_cross_file():
     assert "full=true" in bounded["truncated"]["hint"]
 
 
+@pytest.mark.subsys_mcp
 @pytest.mark.unit
 @pytest.mark.subsys_server
 def test_envelope_gives_an_unknown_reason_code_the_neutral_sentence():

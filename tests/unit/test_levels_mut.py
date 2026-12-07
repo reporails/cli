@@ -23,6 +23,7 @@ pytestmark = pytest.mark.module("src/reporails_cli/core/platform/policy/levels.p
 
 
 class TestLevelHasCapability:
+    @pytest.mark.subsys_platform
     @pytest.mark.unit
     @pytest.mark.subsys_gates
     def test_level_with_no_capabilities_passes_vacuously(self) -> None:

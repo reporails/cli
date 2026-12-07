@@ -129,6 +129,9 @@ _SHELL_OUT_PATTERNS = [
 
 
 class TestValidateTool:
+    @pytest.mark.subsys_mcp
+    @pytest.mark.subsys_plugin_ux
+    @pytest.mark.subsys_server
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @pytest.mark.subsys_api
@@ -215,6 +218,9 @@ class TestFullMemoization:
     def teardown_method(self) -> None:
         self._reset_states()
 
+    @pytest.mark.subsys_mcp
+    @pytest.mark.subsys_plugin_ux
+    @pytest.mark.subsys_server
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @pytest.mark.subsys_api
@@ -263,6 +269,7 @@ class TestDisplayScoreHelper:
 
         return FileAnalysis(file=file, display_score=score)
 
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_server
     @pytest.mark.module("src/reporails_cli/core/pipeline/check_one.py")
@@ -332,6 +339,8 @@ class TestRemedyBrief:
             },
         }
 
+    @pytest.mark.subsys_mcp
+    @pytest.mark.subsys_plugin_ux
     @pytest.mark.e2e
     @pytest.mark.subsys_server
     @pytest.mark.module(

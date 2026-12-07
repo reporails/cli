@@ -211,6 +211,7 @@ def _write_rule(root: Path, slug: str, rid: str, check_body: str) -> Path:
     return md
 
 
+@pytest.mark.subsys_platform
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 @pytest.mark.module("src/reporails_cli/core/platform/rules/registry.py")

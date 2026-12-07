@@ -13,6 +13,7 @@ Feature: `ails check` discovers, classifies, and ranks instruction surfaces
   @subsys_diagnostic
   @module:src/reporails_cli/core/discovery/walk.py @module:src/reporails_cli/core/discovery/agent_discovery.py
   @module:src/reporails_cli/core/classify/capability_paths.py @module:src/reporails_cli/formatters/json.py
+  @subsys_discovery
   Scenario: Discovery finds every instruction surface and classifies each
     Given a git project with a CLAUDE.md, a rules file, and an agent file
     When I run "ails check --format json"
@@ -24,6 +25,7 @@ Feature: `ails check` discovers, classifies, and ranks instruction surfaces
   @subsys_gates
   @module:src/reporails_cli/core/platform/policy/levels.py @module:src/reporails_cli/core/discovery/agent_discovery.py
   @module:src/reporails_cli/formatters/json.py
+  @subsys_diagnostic @subsys_discovery @subsys_platform
   Scenario: Project level rises as instruction surfaces broaden
     Given a git project with a lone CLAUDE.md
     When I run "ails check --format json"
@@ -37,6 +39,7 @@ Feature: `ails check` discovers, classifies, and ranks instruction surfaces
   @e2e
   @subsys_cli_ux
   @module:src/reporails_cli/interfaces/cli/check_flow.py @module:src/reporails_cli/core/discovery/walk.py
+  @subsys_discovery
   Scenario: An empty project exits cleanly with a no-instruction-files message
     Given a git project with no instruction files
     When I run "ails check"

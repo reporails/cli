@@ -61,6 +61,9 @@ def _link_entries(root: Path) -> list[tuple[str, str, int]]:
     return [(e.rule, e.file, e.line) for e in entries if e.rule == "CORE:S:0056"]
 
 
+@pytest.mark.subsys_lint
+@pytest.mark.subsys_platform
+@pytest.mark.subsys_server
 @pytest.mark.unit
 @pytest.mark.subsys_api
 def test_entries_index_the_mapped_files_then_the_extra_files() -> None:
@@ -87,6 +90,9 @@ def test_entries_index_the_mapped_files_then_the_extra_files() -> None:
     ]
 
 
+@pytest.mark.subsys_api
+@pytest.mark.subsys_platform
+@pytest.mark.subsys_server
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 def test_a_main_file_without_headings_is_sent_as_a_warning(tmp_path: Path, dev_rules_dir: Path) -> None:

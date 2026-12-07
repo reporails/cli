@@ -47,6 +47,7 @@ def _header(notices: list[dict[str, str]]) -> dict[str, str]:
     return {"X-Reporails-Notices": raw}
 
 
+@pytest.mark.subsys_platform
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 def test_401_is_rejected_with_error_and_message(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -55,6 +56,7 @@ def test_401_is_rejected_with_error_and_message(monkeypatch: pytest.MonkeyPatch)
     assert (result.status, result.error, result.reason) == ("rejected", "invalid_api_key", "nope")
 
 
+@pytest.mark.subsys_platform
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 @pytest.mark.parametrize(
@@ -108,6 +110,7 @@ def _handshake_reply(status: int, body: object = None, *, text: str | None = Non
 _REFUSED = {"verdict": "refused", "reason": "rate", "message": "Sign up with `ails login`", "tier": "anonymous"}
 
 
+@pytest.mark.subsys_platform
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 @pytest.mark.parametrize(
@@ -156,6 +159,7 @@ def test_handshake_classifies_every_reply(
     assert fetch.seen["follow_redirects"] is False
 
 
+@pytest.mark.subsys_platform
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 def test_a_rate_limited_handshake_reply_opens_the_cooldown(monkeypatch: pytest.MonkeyPatch) -> None:

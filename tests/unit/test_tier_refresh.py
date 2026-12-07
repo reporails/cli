@@ -83,6 +83,8 @@ def _stored(path: Path) -> dict[str, str]:
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
+@pytest.mark.subsys_gates
+@pytest.mark.subsys_platform
 @pytest.mark.unit
 @pytest.mark.subsys_api
 @pytest.mark.module(

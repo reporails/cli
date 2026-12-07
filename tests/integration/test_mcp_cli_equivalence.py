@@ -99,6 +99,9 @@ def _isolate_global_config(monkeypatch, tmp_path: Path) -> None:
     )
 
 
+@pytest.mark.subsys_lint
+@pytest.mark.subsys_mcp
+@pytest.mark.subsys_plugin_ux
 @requires_rules
 @pytest.mark.integration
 @pytest.mark.subsys_server

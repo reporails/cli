@@ -33,10 +33,24 @@ MODULE_MARKER = "module"
 BEHAVE_MODULE_PREFIX = "module:"
 
 SRC_PACKAGE = "src/reporails_cli"
+# Folders a `module` tag may point into: the package, the maintainer scripts, the git hooks and the test helpers.
+HOOKS_DIR = ".githooks"
+TESTS_DIR = "tests"
+SOURCE_ROOTS = (SRC_PACKAGE, "scripts", HOOKS_DIR, TESTS_DIR)
+# Suffixes of the source files real `module` tags name; a git hook under `HOOKS_DIR` has none.
+SOURCE_SUFFIXES = frozenset({".py", ".js", ".css", ".html", ".sh"})
+BEHAVE_STEPS_DIR = "tests/behave/steps"
 PLATFORM_LAYERS = frozenset(
     {"contract", "dto", "policy", "adapters", "runtime", "rules", "config", "observability", "utils"}
 )
 TOP_LAYERS = frozenset({"interfaces", "formatters", "bundled"})
+CORE_LAYER = "core"
+# Platform folders every subsystem shares: a change in one reaches each subsystem that imports it.
+SHARED_LAYER_NAMES = ("contract", "dto", "policy")
+SHARED_LAYERS = tuple(f"{SRC_PACKAGE}/{CORE_LAYER}/platform/{name}/" for name in SHARED_LAYER_NAMES)
+# Layers are derived from `module` tags and applied as `layer_<name>` marks at collection; never hand-written.
+LAYER_PREFIX = "layer_"
+LAYER_MARKERS = frozenset(f"{LAYER_PREFIX}{name}" for name in PLATFORM_LAYERS | TOP_LAYERS | {CORE_LAYER})
 
 
 @dataclass(frozen=True)
@@ -49,6 +63,8 @@ class TagRecord:
     markers: frozenset[str]
     modules: frozenset[str]
     lane_names: frozenset[str] = LANE_MARKERS
+    # `(line, name)` of each lane / `module` / `subsys_*` mark set inside one `pytest.param(...)` case; never counted.
+    case_marks: tuple[tuple[int, str], ...] = ()
 
     @property
     def lanes(self) -> frozenset[str]:
@@ -71,9 +87,11 @@ class TagRecord:
 class _Marks:
     names: frozenset[str] = frozenset()
     modules: frozenset[str] = frozenset()
+    case_marks: tuple[tuple[int, str], ...] = ()
 
     def __or__(self, other: _Marks) -> _Marks:
-        return _Marks(self.names | other.names, self.modules | other.modules)
+        case_marks = tuple(dict.fromkeys(self.case_marks + other.case_marks))
+        return _Marks(self.names | other.names, self.modules | other.modules, case_marks)
 
 
 def _mark_name(node: ast.AST) -> str | None:
@@ -92,17 +110,41 @@ def _mark_name(node: ast.AST) -> str | None:
     return None
 
 
+def _is_param_call(node: ast.AST) -> bool:
+    """Whether `node` is a `pytest.param(...)` call, which sets marks on one case only."""
+    if not isinstance(node, ast.Call):
+        return False
+    func = node.func
+    if isinstance(func, ast.Name):
+        return func.id == "param"
+    return (
+        isinstance(func, ast.Attribute)
+        and isinstance(func.value, ast.Name)
+        and func.value.id == "pytest"
+        and func.attr == "param"
+    )
+
+
 def _marks_in(expr: ast.AST) -> _Marks:
-    """Marker names, and the string arguments of `module(...)` calls, found anywhere inside `expr`."""
+    """Marker names, and the string arguments of `module(...)` calls, found anywhere inside `expr`.
+
+    A lane, `module` or `subsys_*` mark inside a `pytest.param(...)` call tags one case, not the test: it is
+    recorded in `case_marks` and left out of the names and modules."""
+    in_case = {id(sub) for node in ast.walk(expr) if _is_param_call(node) for sub in ast.walk(node)}
     names: set[str] = set()
     modules: set[str] = set()
+    case_marks: list[tuple[int, str]] = []
     for node in ast.walk(expr):
         name = _mark_name(node)
+        scoped = name is not None and (name == MODULE_MARKER or name.startswith(SUBSYS_PREFIX) or name in LANE_MARKERS)
+        if name and scoped and isinstance(node, ast.Attribute) and id(node) in in_case:
+            case_marks.append((node.lineno, name))
+            continue
         if name:
             names.add(name)
-        if isinstance(node, ast.Call) and _mark_name(node.func) == MODULE_MARKER:
+        if isinstance(node, ast.Call) and _mark_name(node.func) == MODULE_MARKER and id(node) not in in_case:
             modules.update(a.value for a in node.args if isinstance(a, ast.Constant) and isinstance(a.value, str))
-    return _Marks(frozenset(names), frozenset(modules))
+    return _Marks(frozenset(names), frozenset(modules), tuple(dict.fromkeys(case_marks)))
 
 
 def _decorator_marks(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef) -> _Marks:
@@ -121,11 +163,6 @@ def _pytestmark(body: list[ast.stmt]) -> _Marks:
     return out
 
 
-def markers_on(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef) -> set[str]:
-    """Marker names decorating a function or class node."""
-    return set(_decorator_marks(node).names)
-
-
 PytestTest = tuple[ast.FunctionDef | ast.AsyncFunctionDef, TagRecord]
 
 
@@ -134,7 +171,9 @@ def _collect(body: list[ast.stmt], inherited: _Marks, rel: str, prefix: str) -> 
     for node in body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_"):
             marks = inherited | _decorator_marks(node)
-            record = TagRecord(f"{rel}::{prefix}{node.name}", rel, node.lineno, marks.names, marks.modules)
+            record = TagRecord(
+                f"{rel}::{prefix}{node.name}", rel, node.lineno, marks.names, marks.modules, case_marks=marks.case_marks
+            )
             out.append((node, record))
         elif isinstance(node, ast.ClassDef):
             marks = inherited | _decorator_marks(node) | _pytestmark(node.body)
@@ -205,25 +244,52 @@ def all_records(root: Path = ROOT) -> list[TagRecord]:
     return out
 
 
-def tests_by_module(records: list[TagRecord]) -> dict[str, tuple[str, ...]]:
-    """`{module path: keys of the tests and scenarios tagged with it}`."""
-    out: dict[str, list[str]] = {}
-    for rec in records:
-        for module in rec.modules:
-            out.setdefault(module, []).append(rec.key)
-    return {module: tuple(keys) for module, keys in out.items()}
-
-
-def registered_subsystem_markers(root: Path = ROOT) -> frozenset[str]:
-    """The `subsys_*` markers `pyproject.toml` registers; empty when the file is absent."""
+def _registered_marker_names(root: Path) -> frozenset[str]:
+    """Every marker name `pyproject.toml` registers; empty when the file is absent."""
     path = root / PYPROJECT_NAME
     if not path.exists():
         return frozenset()
     with path.open("rb") as fh:
         data = tomllib.load(fh)
     raw = data.get("tool", {}).get("pytest", {}).get("ini_options", {}).get("markers", [])
-    names = (entry.split(":", 1)[0].strip() for entry in raw if isinstance(entry, str))
-    return frozenset(n for n in names if n.startswith(SUBSYS_PREFIX))
+    return frozenset(entry.split(":", 1)[0].strip() for entry in raw if isinstance(entry, str))
+
+
+def registered_subsystem_markers(root: Path = ROOT) -> frozenset[str]:
+    """The `subsys_*` markers `pyproject.toml` registers; empty when the file is absent."""
+    return frozenset(n for n in _registered_marker_names(root) if n.startswith(SUBSYS_PREFIX))
+
+
+def registered_layer_markers(root: Path = ROOT) -> frozenset[str]:
+    """The `layer_*` markers `pyproject.toml` registers; empty when the file is absent."""
+    return frozenset(n for n in _registered_marker_names(root) if n.startswith(LAYER_PREFIX))
+
+
+def _is_test_file(module: str) -> bool:
+    """Whether a path under `tests/` is a test, a conftest, a feature file or a behave step module.
+
+    Maintainer scripts such as `scripts/test_select.py` are source, so only `tests/` is judged by name."""
+    path = Path(module)
+    if not module.startswith("tests/"):
+        return False
+    return (
+        (path.suffix == ".py" and (path.name.startswith("test_") or path.stem.endswith("_test")))
+        or path.name == "conftest.py"
+        or path.suffix == ".feature"
+        or module.startswith(f"{BEHAVE_STEPS_DIR}/")
+    )
+
+
+def module_root_gap(module: str) -> str | None:
+    """Why a module path is not a source file under `SOURCE_ROOTS`, or None when it is."""
+    path = Path(module)
+    if not any(module.startswith(f"{root}/") for root in SOURCE_ROOTS) or ".." in path.parts:
+        return f"module path is not a source file under {', '.join(SOURCE_ROOTS)}: {module}"
+    if _is_test_file(module):
+        return f"a test file is not a module; tag the source it checks: {module}"
+    if path.suffix not in SOURCE_SUFFIXES and not (module.startswith(f"{HOOKS_DIR}/") and not path.suffix):
+        return f"module path is not a source file ({', '.join(sorted(SOURCE_SUFFIXES))}, or a git hook): {module}"
+    return None
 
 
 def load_backbone_subsystems(root: Path = ROOT) -> dict[str, tuple[str, ...]] | None:
@@ -277,17 +343,23 @@ def layers_of(modules: frozenset[str] | set[str]) -> frozenset[str]:
         parts = module.removeprefix(f"{SRC_PACKAGE}/").split("/")
         if parts[0] == "core":
             sub = parts[2] if parts[1:2] == ["platform"] and len(parts) > 2 else ""
-            layers.add(sub if sub in PLATFORM_LAYERS else "core")
+            layers.add(sub if sub in PLATFORM_LAYERS else CORE_LAYER)
         elif parts[0] in TOP_LAYERS:
             layers.add(parts[0])
     return frozenset(layers)
 
 
 def source_modules(root: Path = ROOT) -> list[str]:
-    """Repo-relative paths of the package's Python modules, package markers left out."""
-    base = root / SRC_PACKAGE
-    return sorted(
-        p.relative_to(root).as_posix()
-        for p in base.rglob("*.py")
-        if p.name != "__init__.py" and "__pycache__" not in p.parts
-    )
+    """Repo-relative paths of every source file under the declared roots a test must tag.
+
+    `tests/` is left out: its helper modules are taggable, not required. Package markers are left out."""
+    found: list[str] = []
+    for source_root in SOURCE_ROOTS:
+        if source_root == TESTS_DIR:
+            continue
+        for path in (root / source_root).rglob("*"):
+            rel = path.relative_to(root).as_posix()
+            listed = path.is_file() and path.name != "__init__.py" and "__pycache__" not in path.parts
+            if listed and module_root_gap(rel) is None:
+                found.append(rel)
+    return sorted(found)

@@ -6,6 +6,7 @@ Feature: The notice on a named file no agent loads says "checked" only when its 
 
   @e2e @regression @requires_model
   @module:src/reporails_cli/core/pipeline/named_targets.py
+  @subsys_lint
   Scenario: A file whose content checks ran is told it is checked on its own
     Given a git project with a "prompts/review.md" that no agent loads
     When I run "ails check" on the named target "prompts/review.md" as json
@@ -14,6 +15,7 @@ Feature: The notice on a named file no agent loads says "checked" only when its 
   @e2e @regression @requires_model
   @subsys_api
   @module:src/reporails_cli/core/platform/adapters/api_client.py
+  @subsys_gates @subsys_platform
   Scenario: A file is told it is scored when the server returned a score for the run
     Given a service that accepts the caller and returns a score for the run
     And a git project with a "prompts/review.md" that no agent loads
@@ -23,6 +25,7 @@ Feature: The notice on a named file no agent loads says "checked" only when its 
   @e2e @regression @requires_model
   @subsys_api
   @module:src/reporails_cli/core/platform/adapters/api_client.py
+  @subsys_gates @subsys_platform
   Scenario: A file is told it was checked without a score when the server leg failed, though the run is online
     Given a service that accepts the caller but fails the diagnosis
     And a git project with a "prompts/review.md" that no agent loads
@@ -31,6 +34,7 @@ Feature: The notice on a named file no agent loads says "checked" only when its 
 
   @e2e @regression
   @module:src/reporails_cli/core/pipeline/named_targets.py
+  @subsys_lint
   Scenario: A file whose content checks could not run is never told it is checked
     Given a git project with a "prompts/review.md" that no agent loads
     When I run "ails check" without the model runtime on the file "prompts/review.md"

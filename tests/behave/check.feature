@@ -39,6 +39,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
 
   @e2e @regression
   @module:src/reporails_cli/core/discovery/project_root.py @module:src/reporails_cli/core/classify/vcs.py
+  @subsys_classify @subsys_discovery
   Scenario: A folder inside a git repository is not reported as untracked
     Given a git project with a "sub/CLAUDE.md" and no ".git" in "sub"
     When I run "ails check" on the project's "sub" folder from outside the project
@@ -47,6 +48,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
 
   @e2e @regression
   @module:src/reporails_cli/core/discovery/project_root.py @module:src/reporails_cli/core/classify/vcs.py
+  @subsys_classify @subsys_discovery
   Scenario: A folder with no git repository above it is reported as untracked
     Given a project folder with a CLAUDE.md and no git repository above it
     When I run "ails check --format json"
@@ -55,6 +57,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
 
   @e2e @regression
   @module:src/reporails_cli/core/discovery/project_root.py @module:src/reporails_cli/core/platform/config/config.py
+  @subsys_discovery @subsys_platform
   Scenario: A file inside the folder the command runs in keeps that folder as the project root
     Given a git project whose "sub/CLAUDE.md" has findings that the project config disables
     When I run "ails check sub/CLAUDE.md --format json"
@@ -63,6 +66,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
 
   @e2e @regression @requires_model
   @module:src/reporails_cli/core/discovery/project_root.py @module:src/reporails_cli/formatters/json.py
+  @subsys_discovery
   Scenario: A file in another project folder roots at its own folder
     Given a git project "proj" elsewhere with a CLAUDE.md and a "docs/CLAUDE.md"
     When I run "ails check" on "proj/CLAUDE.md" from the folder beside it
@@ -73,6 +77,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
 
   @e2e @regression
   @module:src/reporails_cli/interfaces/cli/check_notices.py @module:src/reporails_cli/core/discovery/project_root.py
+  @subsys_discovery
   Scenario: A rule file checked from outside its project says it is not listed there
     Given a git project "proj" elsewhere with a ".claude/rules/x.md" rule file
     When I run "ails check" on "proj/.claude/rules/x.md" from the folder beside it
@@ -81,6 +86,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
 
   @e2e @regression @requires_model
   @module:src/reporails_cli/core/discovery/project_root.py @module:src/reporails_cli/formatters/json.py
+  @subsys_discovery
   Scenario: A folder inside ~/.claude checks only that folder
     Given a home agent folder with a CLAUDE.md and a "skills/demo/SKILL.md"
     When I run "ails check" on the home "skills" folder from a project folder
@@ -89,6 +95,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
 
   @e2e @regression @requires_model
   @module:src/reporails_cli/core/discovery/project_root.py @module:src/reporails_cli/formatters/json.py
+  @subsys_discovery
   Scenario: A folder inside ~/.claude checks its files when the home folder is reached through a link
     Given the home folder is reached through a link
     And a home agent folder with a CLAUDE.md and a "skills/demo/SKILL.md"
@@ -98,6 +105,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
 
   @e2e @regression
   @module:src/reporails_cli/core/discovery/project_root.py
+  @subsys_discovery
   Scenario: A rule file linked from outside its project is checked within that project
     Given a git project whose ".claude/rules/style.md" links to a file outside it
     When I run "ails check" on the linked file from the project folder
@@ -107,6 +115,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
 
   @e2e @regression
   @module:src/reporails_cli/core/discovery/project_root.py
+  @subsys_discovery
   Scenario: A dotfiles-linked file under ~/.claude keeps its user-level root
     Given a home rule file that links to a dotfiles folder
     When I run "ails check" on the linked home rule file from a project folder
@@ -116,6 +125,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
 
   @e2e @regression @requires_model
   @module:src/reporails_cli/core/discovery/project_root.py @module:src/reporails_cli/formatters/json.py
+  @subsys_discovery
   Scenario: A rules folder linked to a dotfiles folder is checked as part of the project's .claude folder
     Given a git project whose ".claude/rules" folder links to a dotfiles folder
     When I run "ails check .claude --format json"
@@ -124,6 +134,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
 
   @e2e @regression @requires_model
   @module:src/reporails_cli/core/discovery/project_root.py @module:src/reporails_cli/formatters/json.py
+  @subsys_discovery
   Scenario: A linked file in a ~/.claude folder that links to a dotfiles folder keeps its user-level root
     Given a home ".claude" folder that links to a dotfiles folder whose CLAUDE.md is a link
     When I run "ails check" on the home "CLAUDE.md" file from a project folder
@@ -133,6 +144,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
 
   @e2e @regression @requires_model
   @module:src/reporails_cli/core/discovery/project_root.py @module:src/reporails_cli/formatters/json.py
+  @subsys_discovery
   Scenario: No target inside a ~/.claude folder checks that folder like a dot does
     Given a home agent folder with a CLAUDE.md and a "skills/demo/SKILL.md"
     When I run "ails check" with no target from the home "skills" folder
@@ -149,6 +161,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
   @e2e @regression @requires_model
   @module:src/reporails_cli/core/pipeline/mapping.py @module:src/reporails_cli/formatters/json.py
   @module:src/reporails_cli/formatters/text/display.py
+  @subsys_lint
   Scenario: A named file no agent loads is checked and scored on its own
     Given a git project with a "prompts/review.md" that no agent loads
     When I run "ails check" on the named target "prompts/review.md" as json
@@ -159,6 +172,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
   @e2e @regression @requires_model
   @module:src/reporails_cli/core/pipeline/mapping.py @module:src/reporails_cli/core/pipeline/check_one.py
   @module:src/reporails_cli/formatters/json.py
+  @subsys_lint
   Scenario: A named file no agent loads gets the content findings of the same text in CLAUDE.md
     Given a git project whose CLAUDE.md and "prompts/copy.md", a file no agent loads, hold the same instructions
     When I run "ails check" on the named target "CLAUDE.md" as json
@@ -173,6 +187,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
   @e2e @regression @requires_model
   @module:src/reporails_cli/core/pipeline/mapping.py @module:src/reporails_cli/core/pipeline/check_one.py
   @module:src/reporails_cli/formatters/json.py
+  @subsys_lint
   Scenario: Each file of a folder of no-agent files gets the content findings of the same text in CLAUDE.md
     Given a git project whose CLAUDE.md and the "prompts" folder files "copy.md" and "copy2.md", files no agent loads, hold the same instructions
     When I run "ails check" on the named target "CLAUDE.md" as json
@@ -188,6 +203,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
   @e2e @regression @requires_model
   @module:src/reporails_cli/core/pipeline/mapping.py @module:src/reporails_cli/formatters/json.py
   @module:src/reporails_cli/formatters/text/display.py
+  @subsys_lint
   Scenario: A named file carries no format-matched rule and a file reached only by a link keeps the Referenced panel
     Given a git project with a "prompts/review.md" that no agent loads
     When I run "ails check" on the named target "prompts/review.md" as json
@@ -201,6 +217,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
 
   @e2e @regression
   @module:src/reporails_cli/core/pipeline/mapping.py @module:src/reporails_cli/formatters/text/display.py
+  @subsys_lint
   Scenario Outline: A named file an @ import reaches is not called standalone
     Given <project>
     When I run "ails check" as text on the named targets "CLAUDE.md" and "docs/extra.md"
@@ -213,6 +230,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
 
   @e2e @regression
   @module:src/reporails_cli/core/pipeline/mapping.py @module:src/reporails_cli/formatters/text/display.py
+  @subsys_lint
   Scenario Outline: A named file reached only by a link is standalone
     Given <project>
     When I run "ails check" as text on the named targets "CLAUDE.md" and "prompts/linked.md"
@@ -227,6 +245,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
   @subsys_api
   @module:src/reporails_cli/core/platform/adapters/api_client.py @module:src/reporails_cli/core/platform/adapters/payload.py
   @module:src/reporails_cli/core/pipeline/mapping.py @module:src/reporails_cli/formatters/json.py
+  @subsys_gates @subsys_lint @subsys_platform @subsys_server
   Scenario: A named file no agent loads is scored on its own, alone and in a batch
     Given a git project with CLAUDE.md and prompts "review.md", "plan.md" and "fix.md" that no agent loads
     When I run "ails check" against the local api on the named target "prompts/review.md" as json
@@ -239,6 +258,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
   @subsys_server
   @module:src/reporails_cli/interfaces/mcp/validate_targets.py @module:src/reporails_cli/interfaces/mcp/tools.py
   @module:src/reporails_cli/formatters/json.py
+  @subsys_mcp @subsys_plugin_ux
   Scenario: A named CLAUDE.md that is a link keeps its findings in validate, as in check
     Given a git project whose CLAUDE.md is a link to "docs/main.md"
     When I run "ails check" on the named target "CLAUDE.md" as json
@@ -248,6 +268,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
   @e2e @regression
   @subsys_server
   @module:src/reporails_cli/interfaces/mcp/validate_targets.py @module:src/reporails_cli/formatters/text/display.py
+  @subsys_mcp @subsys_plugin_ux
   Scenario: A named file an @ import reaches is not standalone, alone or in targets
     Given a git project whose CLAUDE.md imports "docs/extra.md" and sets no generic_scanning
     When I run "ails check" on the named target "docs/extra.md" as text
@@ -259,6 +280,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
 
   @e2e @regression @requires_model
   @module:src/reporails_cli/core/pipeline/mapping.py @module:src/reporails_cli/formatters/json.py
+  @subsys_lint
   Scenario: A named file reached only by a link gets no broken-link check
     Given a git project whose CLAUDE.md links "prompts/linked.md" and sets generic_scanning
     When I run "ails check" on the named targets "CLAUDE.md" and "prompts/linked.md" as json
@@ -266,6 +288,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
 
   @e2e @regression @requires_model
   @module:src/reporails_cli/core/pipeline/agent_listing.py @module:src/reporails_cli/formatters/text/display.py
+  @subsys_lint
   Scenario: A named file no agent loads in an agents folder is not counted as an agent
     Given a git project with CLAUDE.md and an unlisted "docs/agents/reviewer.md"
     When I run "ails check" as text on the named targets "CLAUDE.md" and "docs/agents/reviewer.md"
@@ -273,6 +296,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
 
   @e2e @regression
   @module:src/reporails_cli/core/pipeline/mapping.py @module:src/reporails_cli/formatters/text/display.py
+  @subsys_lint
   Scenario: A file the referenced listing reaches stays Referenced
     Given a git project whose CLAUDE.md links "prompts/review.md" under generic_scanning
     When I run "ails check" on the named target "referenced" as text
@@ -296,6 +320,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
   @e2e @regression @requires_model
   @module:src/reporails_cli/core/pipeline/mapping.py @module:src/reporails_cli/formatters/json.py
   @module:src/reporails_cli/formatters/text/display.py
+  @subsys_lint
   Scenario: A named folder checks the markdown files under it
     Given a git project with a "prompts/review.md" that no agent loads
     When I run "ails check" on the named target "./prompts" as json
@@ -340,6 +365,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
 
   @e2e @regression
   @module:src/reporails_cli/core/discovery/exclusions.py @module:src/reporails_cli/formatters/json.py
+  @subsys_discovery
   Scenario: A folder target skips the folder the config names and checks the one a flag would name
     Given a git project whose config excludes "a" and whose "a" and "b" folders each hold a CLAUDE.md with a TODO
     When I run "ails check --format json"
@@ -348,6 +374,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
 
   @e2e @regression
   @module:src/reporails_cli/core/discovery/exclusions.py @module:src/reporails_cli/formatters/json.py
+  @subsys_discovery
   Scenario: A folder target skips the folder the flag names too
     Given a git project whose config excludes "a" and whose "a" and "b" folders each hold a CLAUDE.md with a TODO
     When I run "ails check --exclude-dirs b --format json"
@@ -356,6 +383,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
 
   @e2e @regression
   @module:src/reporails_cli/core/discovery/exclusions.py @module:src/reporails_cli/formatters/json.py
+  @subsys_discovery
   Scenario: A file target in the folder the project config excludes is still checked
     Given a git project whose config excludes "a" and whose "a" and "b" folders each hold a CLAUDE.md with a TODO
     When I run "ails check a/CLAUDE.md --format json"
@@ -364,6 +392,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
 
   @e2e @regression
   @module:src/reporails_cli/core/discovery/exclusions.py @module:src/reporails_cli/formatters/json.py
+  @subsys_discovery
   Scenario: A file target in the folder only the flag names is still checked
     Given a git project whose config excludes "a" and whose "a" and "b" folders each hold a CLAUDE.md with a TODO
     When I run "ails check b/CLAUDE.md --exclude-dirs b --format json"
@@ -372,6 +401,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
 
   @e2e @regression
   @module:src/reporails_cli/core/discovery/exclusions.py @module:src/reporails_cli/formatters/json.py
+  @subsys_discovery
   Scenario: An explicit list checks every file it names, whichever source names its folder
     Given a git project whose config excludes "a" and whose "a" and "b" folders each hold a CLAUDE.md with a TODO
     When I run "ails check a/CLAUDE.md b/CLAUDE.md --exclude-dirs b --format json"

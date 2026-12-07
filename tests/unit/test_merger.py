@@ -37,6 +37,7 @@ def client_findings() -> list[LocalFinding]:
 
 
 class TestMergeResults:
+    @pytest.mark.subsys_platform
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_a_content_check_finding_gives_way_to_the_server_finding_and_a_client_format_stays(self) -> None:
@@ -73,6 +74,7 @@ class TestMergeResults:
 
 
 class TestSameSecretDedup:
+    @pytest.mark.subsys_platform
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     def test_equal_severity_keeps_the_subagent_finding(self) -> None:

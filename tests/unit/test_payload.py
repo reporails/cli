@@ -95,6 +95,8 @@ class TestLeadInKey:
         wire = project_payload(rm, _ANCHORS)["atoms"]
         return [(a.text, bool(w.get("li"))) for a, w in zip(atoms, wire, strict=True)]
 
+    @pytest.mark.subsys_api
+    @pytest.mark.subsys_platform
     @pytest.mark.unit
     @pytest.mark.subsys_server
     @pytest.mark.parametrize(
@@ -113,6 +115,8 @@ class TestLeadInKey:
     def test_a_colon_line_above_a_list_code_block_or_table_carries_li(self, markdown: str) -> None:
         assert self._projected(markdown)[0][1] is True
 
+    @pytest.mark.subsys_api
+    @pytest.mark.subsys_platform
     @pytest.mark.unit
     @pytest.mark.subsys_server
     @pytest.mark.parametrize(

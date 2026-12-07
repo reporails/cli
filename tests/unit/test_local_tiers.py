@@ -24,6 +24,9 @@ def _row(file: str, rule: str, line: int, tier: str) -> LocalTier:
 
 
 class TestReadLocalTiers:
+    @pytest.mark.subsys_api
+    @pytest.mark.subsys_gates
+    @pytest.mark.subsys_platform
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
     def test_a_malformed_row_is_skipped_and_the_rest_are_kept(self) -> None:

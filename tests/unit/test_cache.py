@@ -49,6 +49,7 @@ def _make_map(text: str = "use x"):
 class TestFullMapIdentity:
     """compute_identity must key on the exact input set so a stale map is never served."""
 
+    @pytest.mark.subsys_map
     @pytest.mark.unit
     @pytest.mark.subsys_caching
     @pytest.mark.module("src/reporails_cli/core/mapper/full_map_cache.py")

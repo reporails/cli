@@ -40,6 +40,8 @@ _COMPLETE_CF = {
 }
 
 
+@pytest.mark.subsys_gates
+@pytest.mark.subsys_platform
 @pytest.mark.unit
 @pytest.mark.subsys_api
 def test_complete_cross_file_entry_is_kept():

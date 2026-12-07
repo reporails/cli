@@ -121,6 +121,7 @@ def _answer(root: Path) -> dict:
     return {k: v for k, v in out.items() if k != "event_log_dir"}
 
 
+@pytest.mark.subsys_lint
 @pytest.mark.unit
 @pytest.mark.subsys_classify
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows has no POSIX file modes")

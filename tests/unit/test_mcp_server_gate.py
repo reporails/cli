@@ -29,6 +29,9 @@ def _count_gate(monkeypatch: pytest.MonkeyPatch, answers: list[Refusal | None]) 
     return calls
 
 
+@pytest.mark.subsys_mcp
+@pytest.mark.subsys_plugin_ux
+@pytest.mark.subsys_server
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 def test_a_passed_check_is_reused_inside_the_window_and_asked_again_after(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -45,6 +48,9 @@ def test_a_passed_check_is_reused_inside_the_window_and_asked_again_after(monkey
     assert calls == ["mcp", "mcp"]
 
 
+@pytest.mark.subsys_mcp
+@pytest.mark.subsys_plugin_ux
+@pytest.mark.subsys_server
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 def test_unreachable_reply_names_the_server_environment_not_a_flag(monkeypatch: pytest.MonkeyPatch) -> None:

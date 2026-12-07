@@ -32,6 +32,8 @@ def _project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return root.resolve()
 
 
+@pytest.mark.subsys_cli_ux
+@pytest.mark.subsys_eventbus
 def test_an_unknown_session_names_the_id_and_the_folder(project: Path) -> None:
     transcript = session_transcript(RunContext().home().user_home, project, "real")
     transcript.parent.mkdir(parents=True)

@@ -8,8 +8,8 @@ Every pytest test and behave scenario outside the `architecture` and `contract` 
 - at least one **module**: the repo-relative path of a source file it guards
   (`@pytest.mark.module("<path>", ...)`, `@module:<path>`), and the path exists
 
-Every `src/reporails_cli/` module is tagged by some test or scenario, except the modules listed in
-`tests/module_tag_baseline.json`, a list that only shrinks.
+Every source file under `src/reporails_cli/`, `scripts/` and `.githooks/` is tagged by some test or
+scenario, except the files listed in `tests/module_tag_baseline.json`, a list that only shrinks.
 
 Each gap prints as `path::test: reason` and the script exits 1. `--write-baseline` rewrites the
 baseline from the tree; it refuses to add a module to it.
@@ -24,11 +24,16 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_tags import (
+    LAYER_MARKERS,
+    LAYER_PREFIX,
     TagRecord,
     behave_records,
     feature_files,
+    module_root_gap,
     pytest_files,
+    pytest_records,
     pytest_tests,
+    registered_layer_markers,
     registered_subsystem_markers,
     source_modules,
 )
@@ -160,11 +165,10 @@ def _src_entries() -> set[str]:
     return entries
 
 
-def _module_path_gap(module: str) -> str | None:
-    """Why a module tag value is not an existing repo-relative file, or None when it is."""
-    parts = Path(module).parts
-    if Path(module).is_absolute() or ".." in parts:
-        return f"module path is not repo-relative: {module}"
+def _module_path_gap(module: str, line: int) -> str | None:
+    """Why a module tag value is not an existing source file under the tag library's roots, or None when it is."""
+    if reason := module_root_gap(module):
+        return f"{reason} (line {line})"
     if not (ROOT / module).is_file():
         return f"module path does not exist: {module}"
     return None
@@ -188,7 +192,26 @@ def _record_gaps(rec: TagRecord, allowed_subsys: set[str], *, behave: bool) -> l
     unknown = rec.subsystems - allowed_subsys
     if unknown:
         gaps.append((rec.key, f"unknown subsystem tag(s): {sorted(unknown)}"))
-    gaps.extend((rec.key, reason) for m in sorted(rec.modules) if (reason := _module_path_gap(m)))
+    gaps.extend((rec.key, reason) for m in sorted(rec.modules) if (reason := _module_path_gap(m, rec.line)))
+    gaps.extend(
+        (rec.key, f"{name} mark set inside pytest.param at line {line}: tag the test, not one case")
+        for line, name in rec.case_marks
+    )
+    gaps.extend(
+        (rec.key, f"hand-written {m} mark: layers are derived from the module tags at collection")
+        for m in sorted(rec.markers)
+        if m.startswith(LAYER_PREFIX)
+    )
+    return gaps
+
+
+def _layer_registration_gaps(registered: frozenset[str]) -> list[Gap]:
+    """The derived `layer_*` marks `pyproject.toml` must register, and registered ones no layer derives."""
+    gaps: list[Gap] = []
+    if missing := LAYER_MARKERS - registered:
+        gaps.append(("pyproject.toml", f"{', '.join(sorted(missing))} not registered in pyproject.toml"))
+    if extra := registered - LAYER_MARKERS:
+        gaps.append(("pyproject.toml", f"{', '.join(sorted(extra))} registered but no layer derives it"))
     return gaps
 
 
@@ -223,14 +246,6 @@ def _audit_feature(path: Path, allowed_subsys: set[str]) -> tuple[list[Gap], lis
     for rec in records:
         gaps.extend(_record_gaps(rec, allowed_subsys, behave=True))
     return gaps, records
-
-
-def _pytest_records(path: Path) -> list[TagRecord]:
-    try:
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-    except (SyntaxError, UnicodeDecodeError):
-        return []
-    return [rec for _, rec in pytest_tests(tree, path.relative_to(ROOT).as_posix())]
 
 
 def _read_baseline() -> set[str]:
@@ -290,9 +305,12 @@ def _scan(allowed_subsys: set[str]) -> tuple[list[Gap], list[TagRecord], int, in
     pytest_paths = pytest_files(ROOT)
     features = feature_files(ROOT)
     for path in pytest_paths:
-        gaps.extend(_audit_file(path, allowed_subsys, entries))
-        records.extend(_pytest_records(path))
+        file_gaps = _audit_file(path, allowed_subsys, entries)
+        gaps.extend(file_gaps)
         total_tests += _count_tests(path)
+        if any(reason.startswith("could not parse") for _, reason in file_gaps):
+            continue  # reported above; it holds no records
+        records.extend(pytest_records(path, ROOT))
     for feature in features:
         found, recs = _audit_feature(feature, allowed_subsys)
         gaps.extend(found)
@@ -327,6 +345,7 @@ def main() -> int:
     if "--write-baseline" in sys.argv:
         return _write_baseline(records)
     gaps.extend(_floor_gaps(_untagged_modules(records), _read_baseline()))
+    gaps.extend(_layer_registration_gaps(registered_layer_markers(ROOT)))
 
     if not gaps:
         print(f"check_test_markers: {total_tests} test(s) across {files_audited} file(s); all tagged correctly")

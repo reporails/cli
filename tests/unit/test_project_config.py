@@ -56,6 +56,7 @@ class TestPackageRuleBehaviour:
         (project / ".ails" / "config.yml").write_text("packages:\n  - mypack\n")
         return project
 
+    @pytest.mark.subsys_platform
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
     def test_another_known_agents_package_rule_is_dropped(self, tmp_path: Path) -> None:

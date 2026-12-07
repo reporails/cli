@@ -32,6 +32,7 @@ _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 _BG = re.compile(r"\x1b\[(?:\d+;)*103(?:;\d+)*m")  # bright_yellow background in the standard palette
 
 
+@pytest.mark.subsys_diagnostic
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 def test_a_long_warning_is_a_block_of_equal_width_lines_on_yellow() -> None:
@@ -42,6 +43,7 @@ def test_a_long_warning_is_a_block_of_equal_width_lines_on_yellow() -> None:
     assert all(_ANSI.sub("", line).startswith("   ") for line in lines)
 
 
+@pytest.mark.subsys_diagnostic
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 def test_https_url_renders_as_a_link_and_brackets_cannot_close_the_tag() -> None:
@@ -65,6 +67,7 @@ def _render(notices: list[Notice], *, ascii_mode: bool = False, **console_args: 
     return buf.getvalue()
 
 
+@pytest.mark.subsys_diagnostic
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 @pytest.mark.parametrize(

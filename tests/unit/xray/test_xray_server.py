@@ -158,6 +158,7 @@ def _settled_view(client: TestClient, tries: int = 100) -> Any:
     raise AssertionError("the launch check never landed")
 
 
+@pytest.mark.subsys_cli_ux
 def test_the_launch_check_fills_every_files_tally_and_moves_the_version(
     project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -234,6 +235,7 @@ def _resolutions_of_one_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, r
     return seen["count"]
 
 
+@pytest.mark.subsys_cli_ux
 def test_the_launch_check_starts_only_after_the_first_view_is_answered(
     project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -306,6 +308,7 @@ def _real_heal(project: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+@pytest.mark.subsys_cli_ux
 @pytest.mark.requires_model
 def test_heal_button_puts_back_a_file_that_departs(
     client: TestClient, project: Path, monkeypatch: pytest.MonkeyPatch
@@ -364,6 +367,7 @@ def _server(project: Path, tmp_path: Path) -> xray_server.XrayServer:
     )
 
 
+@pytest.mark.subsys_cli_ux
 def test_a_launch_check_that_fails_unexpectedly_lands_as_refused_with_the_error_text(
     project: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -408,6 +412,7 @@ def handoff_client(project: Path, tmp_path: Path) -> TestClient:
     return client
 
 
+@pytest.mark.subsys_cli_ux
 def test_call_replies_with_the_command_of_a_main_and_a_subagent_shell_call_and_is_never_cached(
     handoff_client: TestClient,
 ) -> None:
@@ -459,6 +464,7 @@ def two_sessions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     return TestClient(app, base_url=ORIGIN)
 
 
+@pytest.mark.subsys_cli_ux
 def test_sessions_lists_each_session_with_its_facts_and_the_one_the_request_is_on(two_sessions: TestClient) -> None:
     body = _get(two_sessions, "/sessions", {"session": "older"}).json()
     assert body["session"] == "older"

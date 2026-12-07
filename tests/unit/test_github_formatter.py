@@ -111,6 +111,7 @@ class TestFileLevelAnnotationLine:
 class TestCombinedAnnotationsNotices:
     """Account notices reach CI as workflow commands, every run."""
 
+    @pytest.mark.subsys_diagnostic
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
     def test_a_promo_gets_no_annotation_and_the_rest_are_unchanged(self) -> None:

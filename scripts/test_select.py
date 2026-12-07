@@ -24,12 +24,17 @@ names, never only the first that holds; a named fallback stands in only where no
     `@module:<path>`) selects exactly those: a pytest id each, or the whole test file when every test in it is
     tagged, and a behave scenario each as `feature:line`. A file under `core/platform/{contract,dto,policy}/` also
     selects the `subsys_<name>` marker and the `@subsys_<name>` scenarios of every backbone subsystem
-    (`.ails/backbone.yml`) whose modules import it, printed by name; the tagged selection never replaces that.
+    (`.ails/backbone.yml`) whose modules import it, directly or through other modules, printed by name; the tagged
+    selection never replaces that. A tagged file under `scripts/` or `.githooks/` selects the same way; a script
+    also keeps rule 11.
  2. A shared-layer file no test is tagged with selects those dependent subsystems alone.
  3. Any other Python file there selects the pytest ids and behave scenarios the maps' rows cover for it (plus the
-    test files that import it) when a map holds rows for it; else the `subsys_<name>` marker and `@subsys_<name>`
-    scenarios of every backbone subsystem whose module path equals it or is a parent folder of it. A file no
-    subsystem covers prints `FALLBACK reach-all: <file> (<reason>)` and runs every pytest suite and every feature.
+    test files that import it) when a map holds rows for it, plus the `subsys_<name>` markers some test carries and
+    the `@subsys_<name>` scenarios of the backbone subsystems covering it; else the `subsys_<name>` marker and
+    `@subsys_<name>` scenarios of every backbone subsystem whose module path equals it or is a parent folder of
+    it. A file no subsystem
+    covers, or whose covering markers no test or scenario is tagged with, prints
+    `FALLBACK reach-all: <file> (<reason>)` and runs every pytest suite and every feature.
     A non-Python file there (script, style, page, data) with no module tag selects what reaches the Python modules
     of its subsystems (the behave scenarios by the map, else by the static reach), plus their markers.
  4. A `tests/{unit,integration,smoke}/**/test_*.py` file selects itself.
@@ -54,9 +59,9 @@ names, never only the first that holds; a named fallback stands in only where no
     by rules 4 to 9: a test file itself, a conftest or helper its tier's suite, a behave file what it reaches.
 12. Anything else (docs, workflows, markdown) reaches no test.
 
-A changed file under `src/` or `framework/` also runs the `architecture-floors` leg, `pytest tests/unit/architecture`,
-printed as `LEG architecture-floors` in the totals: those tests read the source as text, so no map row or marker
-reaches them. The `unit-suite` fallback holds it.
+A changed file under `src/`, `framework/` or `scripts/*.py` also runs the `architecture-floors` leg,
+`pytest tests/unit/architecture`, printed as `LEG architecture-floors` in the totals: those tests read the source
+as text, so no map row or marker reaches them. The `unit-suite` fallback holds it.
 
 The static reach stands in for an absent behave map. It is derived without running a scenario: each scenario's
 step definition modules (one `behave --dry-run`), the `reporails_cli` modules those modules import (the behave
@@ -105,6 +110,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from import_graph import build_graph, module_name, resolve
 from proof_report import MapError, _load_sibling, pytest_universe, read_cover
 from test_tags import (
+    BACKBONE_NAME,
+    SHARED_LAYERS,
+    SOURCE_ROOTS,
+    SRC_PACKAGE,
+    TESTS_DIR,
     TagRecord,
     all_records,
     load_backbone_subsystems,
@@ -113,11 +123,9 @@ from test_tags import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = "src/reporails_cli/"
 BEHAVE = "tests/behave"
 STEPS = "tests/behave/steps/"
 RULE_PACK = "framework/rules/"
-BACKBONE = Path(".ails/backbone.yml")
 PYTEST_TIERS = ("tests/unit/", "tests/integration/", "tests/smoke/")
 DEFAULT_TEST_MAP = Path("tmp/test-maps/pytest.json")
 DEFAULT_SCENARIO_MAP = Path("tmp/test-maps/behave.json")
@@ -126,6 +134,7 @@ INTEGRATION_SUITE = "integration-suite"
 SMOKE_SUITE = "smoke-suite"
 BEHAVE_ALL = "behave-all"
 REACH_ALL = "reach-all"
+RULE_REACH_ALL = "4 (reach-all fallback)"
 SUITE_FOLDERS = {UNIT_SUITE: "tests/unit", INTEGRATION_SUITE: "tests/integration", SMOKE_SUITE: "tests/smoke"}
 PYTEST_SUITES = tuple(SUITE_FOLDERS)
 EVERY_SUITE = (*PYTEST_SUITES, BEHAVE_ALL)
@@ -147,7 +156,10 @@ TEST_HELPER = (PYTEST_SUITES, "a shared test helper; the tests that import it ar
 OTHER_TEST_FILE = ((UNIT_SUITE,), "a shared test file; the tests that use it are not tracked")
 FLOORS = "architecture-floors"
 FLOORS_FOLDER = "tests/unit/architecture"
-FLOORS_READ = (SRC, "framework/")
+# What the architecture tests read: the package and the rule pack as text, and the top-level `scripts/*.py` files,
+# which `call_shape.script_files` builds with the package and counts as callers.
+FLOORS_READ = (f"{SRC_PACKAGE}/", "framework/")
+FLOORS_SCRIPTS = "scripts"
 BEHAVE_WIDE = frozenset({"tests/behave/environment.py", "tests/behave/support.py", "tests/behave/steps/__init__.py"})
 HELPER_SUFFIXES = frozenset({".mjs", ".js", ".py"})
 SCRIPT_SUFFIXES = frozenset({".mjs", ".js"})
@@ -222,6 +234,11 @@ class TagIndex:
         ids = {r.path if matched[r.path] == total[r.path] else r.key for r in tests}
         return frozenset(ids), scenarios
 
+    def tagged(self, markers: Iterable[str]) -> bool:
+        """Whether any pytest test or behave scenario carries one of the `subsys_*` markers."""
+        wanted = frozenset(markers)
+        return any(r.markers & wanted for r in self._all())
+
     def scenarios_of(self, markers: Iterable[str]) -> frozenset[str]:
         """The behave scenarios tagged with any of the `subsys_*` markers."""
         wanted = frozenset(markers)
@@ -229,7 +246,8 @@ class TagIndex:
 
 
 class Dependents:
-    """The backbone subsystems whose modules import a file, by the runtime import graph; built on first use."""
+    """The backbone subsystems whose modules import a file, directly or through other modules, by the runtime
+    import graph; built on first use."""
 
     def __init__(self, root: Path, subsystems: Subsystems) -> None:
         self._root = root
@@ -241,10 +259,21 @@ class Dependents:
             self._graph = load_src_graph(self._root)
         graph = self._graph
         target = next((mod for mod, file in graph.files.items() if file == path), None)
-        names: set[str] = set()
+        importers: dict[str, set[str]] = {}
         for mod, deps in graph.deps.items():
+            for dep in deps:
+                importers.setdefault(dep, set()).add(mod)
+        reached: set[str] = set()
+        todo = [target] if target is not None else []
+        while todo:
+            for mod in importers.get(todo.pop(), ()):
+                if mod not in reached:
+                    reached.add(mod)
+                    todo.append(mod)
+        names: set[str] = set()
+        for mod in reached:
             file = graph.files.get(mod)
-            if target in deps and file is not None and file != path:
+            if file is not None and file != path:
                 names |= subsystems_of(file, self._subsystems)
         return tuple(sorted(names))
 
@@ -332,8 +361,7 @@ class Inputs:
 
 CLI_PACKAGE = "reporails_cli"
 CLI_MAIN = f"{CLI_PACKAGE}.interfaces.cli.main"
-MCP_FOLDER = f"{SRC}interfaces/mcp/"
-PURE_RING = tuple(f"{SRC}core/platform/{layer}/" for layer in ("contract", "dto", "policy"))
+MCP_FOLDER = f"{SRC_PACKAGE}/interfaces/mcp/"
 LAUNCH_NAMES = frozenset({"AILS_BIN", "run_ails"})
 MCP_NAMES = frozenset({"MCP_BIN"})
 MCP_SCRIPT = "reporails-mcp"
@@ -397,7 +425,7 @@ class SrcGraph:
 
 def load_src_graph(root: Path) -> SrcGraph:
     """Parse `src/reporails_cli` once: the import graph (`import_graph.build_graph`) and the registered commands."""
-    src = root / SRC.rstrip("/")
+    src = root / SRC_PACKAGE
     files = src_files(root)
     deps: dict[str, set[str]] = {}
     for imp in build_graph(src).imports:
@@ -485,7 +513,7 @@ def cli_imports(tree: ast.Module, known: set[str]) -> set[str]:
 
 def src_files(root: Path) -> dict[str, str]:
     """Every `src/reporails_cli` module: dotted name -> repo-relative path."""
-    src = root / SRC.rstrip("/")
+    src = root / SRC_PACKAGE
     paths = [p for p in sorted(src.rglob("*.py")) if "__pycache__" not in p.parts]
     return {module_name(src, p): p.relative_to(root).as_posix() for p in paths}
 
@@ -721,7 +749,7 @@ class StaticReach:
         An open launch or an unresolved hand-off reaches every subsystem, so it is selected for every change.
 
         A changed asset is no module: it is read by its subsystem's own code, so the shared records of the pure
-        ring (`PURE_RING`) another subsystem's import happens to touch do not count as reaching it.
+        ring (`SHARED_LAYERS`) another subsystem's import happens to touch do not count as reaching it.
         """
         if self._index is None:
             self._index = self._derive()
@@ -730,7 +758,7 @@ class StaticReach:
 
         def reaches(files: Iterable[str]) -> bool:
             return any(
-                wanted & set(subsystems_covering(f, self._subsystems)) for f in files if not f.startswith(PURE_RING)
+                wanted & set(subsystems_covering(f, self._subsystems)) for f in files if not f.startswith(SHARED_LAYERS)
             )
 
         ids = frozenset(s for s, files in index.closures.items() if s in everywhere or reaches(files))
@@ -838,9 +866,9 @@ def deleted(file: str) -> Decision:
     return Decision(file, notes=(f"{file} is deleted; nothing to run",))
 
 
-def covers(module: str, path: str) -> bool:
-    """A module path covers a file when it is that file or a parent folder of it."""
-    return path == module or path.startswith(module.rstrip("/") + "/")
+def covered_by(path: str, modules: Iterable[str]) -> bool:
+    """Whether any module path is `path` or a parent folder of it, by the tag library's own lookup."""
+    return bool(subsystems_of(path, {"": tuple(modules)}))
 
 
 def subsystems_covering(path: str, subsystems: Subsystems) -> tuple[str, ...]:
@@ -854,7 +882,7 @@ def modules_of(names: Iterable[str], subsystems: Subsystems) -> tuple[str, ...]:
 def ids_reaching(coverage: Coverage, modules: Iterable[str]) -> frozenset[str]:
     """Every id whose rows cover any file under one of the module paths."""
     wanted = tuple(modules)
-    return frozenset(i for file, ids in coverage.items() if any(covers(m, file) for m in wanted) for i in ids)
+    return frozenset(i for file, ids in coverage.items() if covered_by(file, wanted) for i in ids)
 
 
 def pytest_by_subsystem(path: str, names: tuple[str, ...], inp: Inputs) -> Decision:
@@ -893,7 +921,7 @@ def known_or_fallback(path: str, rows: Decision, by_subsystem: Decision) -> Deci
 
 def is_shared_layer(path: str) -> bool:
     """A file under the contract, dto or policy folders of the platform core."""
-    return path.startswith(PURE_RING)
+    return path.startswith(SHARED_LAYERS)
 
 
 def shared_dependents(path: str, inp: Inputs) -> Decision:
@@ -912,11 +940,20 @@ def rule_by_rows_or_subsystem(path: str, inp: Inputs) -> Decision:
     """The map rows of the file; else the marker and scenarios of its backbone subsystems; else reach-all."""
     test_rows = (inp.tests.get(path) if inp.tests is not None else None) or frozenset()
     scenario_rows = (inp.scenarios.get(path) if inp.scenarios is not None else None) or frozenset()
-    if test_rows or scenario_rows:
-        return Decision(path, "3 (map rows)", pytest=test_rows | inp.importers.of(path), behave=scenario_rows)
     names = subsystems_covering(path, inp.subsystems)
+    if test_rows or scenario_rows:
+        rows = Decision(path, pytest=test_rows | inp.importers.of(path), behave=scenario_rows)
+        # The rows are the pytest edge; the covering subsystems still add the markers some test carries and
+        # their tagged scenarios. A subsystem no test is tagged with adds nothing and no fallback: rows are known.
+        registered = [f"subsys_{n}" for n in names if f"subsys_{n}" in inp.markers]
+        carried = frozenset(m for m in registered if inp.tags.tagged([m]))
+        widened = Decision(path, markers=carried, behave=inp.tags.scenarios_of(f"subsys_{n}" for n in names))
+        return combine(path, "3 (map rows)", rows, widened)
     if not names:
-        return fallback(path, REACH_ALL, "no module tag or backbone subsystem maps it")
+        return replace(fallback(path, REACH_ALL, "no module tag or backbone subsystem maps it"), rule=RULE_REACH_ALL)
+    wanted = [f"subsys_{name}" for name in names if f"subsys_{name}" in inp.markers]
+    if wanted and not inp.tags.tagged(wanted):
+        return replace(fallback(path, REACH_ALL, f"no test is tagged {', '.join(wanted)}"), rule=RULE_REACH_ALL)
     scenarios = inp.tags.scenarios_of(f"subsys_{name}" for name in names)
     markers = pytest_by_subsystem(path, names, inp)
     return combine(path, "3 (subsystem marker)", markers, Decision(path, behave=scenarios))
@@ -1116,9 +1153,27 @@ def decide(path: str, inp: Inputs) -> Decision:
     return replace(decision, notes=(f"no test reaches {path}",))
 
 
+def rule_tagged_outside_src(path: str, inp: Inputs) -> Decision | None:
+    """Rule 1 for a file under a source root beside the package (scripts, git hooks): the tests tagged with it.
+
+    A script keeps rule 11 beside the tagged tests, since the tests that name it also guard it."""
+    tests, scenarios = inp.tags.of(path)
+    if not (tests or scenarios):
+        return None
+    tagged = Decision(path, "1 (module tags)", pytest=tests, behave=scenarios)
+    if path.startswith("scripts/"):
+        return combine(path, "1 (module tags, script)", tagged, rule_script(path, inp))
+    return tagged
+
+
 def rule_for(path: str, inp: Inputs) -> Decision:
-    if path.startswith(SRC):
+    if path.startswith(f"{SRC_PACKAGE}/"):
         return rule_source_python(path, inp) if path.endswith(".py") else rule_source_asset(path, inp)
+    outside = [root for root in SOURCE_ROOTS if root not in (SRC_PACKAGE, TESTS_DIR)]
+    if path.startswith(tuple(f"{root}/" for root in outside)):
+        tagged = rule_tagged_outside_src(path, inp)
+        if tagged is not None:
+            return tagged
     if path.startswith("tests/"):
         return rule_tests_tree(path, inp)
     if path in SHARED_FILES:
@@ -1190,7 +1245,7 @@ def narrow_pytest(
             )
     files = {arg for arg in live if "::" not in arg}
     live = {arg for arg in live if "::" not in arg or arg.split("::", 1)[0] not in files}
-    live = {arg for arg in live if not any(covers(folder, arg.split("::", 1)[0]) for folder in whole)}
+    live = {arg for arg in live if not covered_by(arg.split("::", 1)[0], whole)}
     return sorted(live), dropped
 
 
@@ -1208,11 +1263,19 @@ def narrow_behave(selected: set[str], fallbacks: set[str], root: Path) -> tuple[
     return sorted(whole | live), notes
 
 
+def reads_floors(file: str) -> bool:
+    """Whether the architecture tests read the file: the package, the rule pack, or a top-level `scripts/*.py`."""
+    if file.startswith(FLOORS_READ):
+        return True
+    path = Path(file)
+    return path.suffix == ".py" and path.parent.as_posix() == FLOORS_SCRIPTS
+
+
 def build_plan(decisions: list[Decision], root: Path, universe: frozenset[str] | None = None) -> Plan:
     fallbacks = {name for d in decisions for name, _ in d.fallbacks}
     if REACH_ALL in fallbacks:
         fallbacks |= set(EVERY_SUITE)
-    floors = any(d.file.startswith(FLOORS_READ) for d in decisions)
+    floors = any(reads_floors(d.file) for d in decisions)
     selected = {i for d in decisions for i in d.pytest}
     pytest, pytest_notes = narrow_pytest(selected, whole_folders(fallbacks, floors), root, universe)
     behave, behave_notes = narrow_behave({s for d in decisions for s in d.behave}, fallbacks, root)
@@ -1299,7 +1362,7 @@ def render(plan: Plan, cmds: list[Command]) -> list[str]:
     lines += [f"  fallbacks: {', '.join(sorted(plan.fallbacks))}"] if plan.fallbacks else []
     if plan.floors:
         where = "inside the unit-suite fallback" if UNIT_SUITE in plan.fallbacks else f"pytest {FLOORS_FOLDER}"
-        lines.append(f"  LEG {FLOORS}: {where} (a changed file under src/ or framework/; the floors read them as text)")
+        lines.append(f"  LEG {FLOORS}: {where} (a changed file under src/, framework/ or scripts/)")
     lines += [f"  {note}" for note in plan.dropped]
     if plan.empty:
         lines.append("no tests reach this diff; static legs only")
@@ -1416,7 +1479,7 @@ def select(args: argparse.Namespace, extra: list[str]) -> tuple[list[str], list[
         map_line("behave", args.scenario_map, scenarios, "scenario_map", now),
     ]
     if subsystems is None:
-        header.append(f"backbone absent: {BACKBONE} — subsystem markers unavailable")
+        header.append(f"backbone absent: {BACKBONE_NAME} — subsystem markers unavailable")
     plan = build_plan([decide(path, inp) for path in files], ROOT, collected_ids(args.test_map, tests))
     header += [line] if (line := inp.reach.header()) else []
     cmds = commands(plan, extra, supports_argfile())

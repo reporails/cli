@@ -61,6 +61,7 @@ class _FakeTimer:
         return ["timing 1ms"]
 
 
+@pytest.mark.subsys_classify
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 def test_stage_timing_prints_when_enabled_text_with_records(monkeypatch):
@@ -100,6 +101,7 @@ def _patch_resolve(monkeypatch, *, resolved, expand_ret):
 # --- L45: not-declared error message fallback ---
 
 
+@pytest.mark.subsys_classify
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 def test_undeclared_capability_message_shows_none(monkeypatch, tmp_path):

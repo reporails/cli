@@ -19,6 +19,7 @@ ROOT = Path("/proj/root")
 ROOTS = [ROOT]
 
 
+@pytest.mark.subsys_platform
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 @pytest.mark.parametrize(

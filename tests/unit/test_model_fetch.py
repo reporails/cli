@@ -214,6 +214,7 @@ def _record_ensure(monkeypatch) -> list[float]:
     return seen
 
 
+@pytest.mark.subsys_cli_ux
 @pytest.mark.unit
 @pytest.mark.subsys_map
 @pytest.mark.module("src/reporails_cli/interfaces/cli/check_support.py")
@@ -231,6 +232,7 @@ def test_check_with_no_instruction_files_does_not_fetch_the_model(tmp_path, monk
     assert seen == []
 
 
+@pytest.mark.subsys_cli_ux
 @pytest.mark.unit
 @pytest.mark.subsys_map
 @pytest.mark.module("src/reporails_cli/interfaces/cli/check_support.py")

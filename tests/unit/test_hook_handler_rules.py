@@ -177,6 +177,7 @@ _BROKEN = [
 ]
 
 
+@pytest.mark.subsys_platform
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 @pytest.mark.parametrize(("agent", "body", "expected"), _BROKEN)
@@ -274,6 +275,7 @@ _VALID = [
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.subsys_platform
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 @pytest.mark.parametrize("agent", ["", *sorted(AGENT_FILES)])

@@ -117,6 +117,7 @@ def _tiered_rows() -> list[dict[str, Any]]:
     return [plain, owner]
 
 
+@pytest.mark.subsys_lint
 @pytest.mark.unit
 @pytest.mark.subsys_diagnostic
 def test_a_conditional_owner_holding_a_gate_mover_member_sorts_first_after_suppression(tmp_path: Path) -> None:

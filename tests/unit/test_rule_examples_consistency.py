@@ -11,6 +11,7 @@ import pytest
 from reporails_cli.formatters.text.rules import format_rule
 
 
+@pytest.mark.subsys_diagnostic
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 @pytest.mark.module("src/reporails_cli/formatters/text/rules.py")

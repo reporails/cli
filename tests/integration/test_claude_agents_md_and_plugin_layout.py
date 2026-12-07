@@ -140,6 +140,8 @@ def _tuples(payload: dict) -> set[tuple[str, str, int]]:
 # ── multi-agent: a root AGENTS.md another agent reads natively ──────
 
 
+@pytest.mark.subsys_discovery
+@pytest.mark.subsys_platform
 @pytest.mark.e2e
 @pytest.mark.subsys_classify
 @pytest.mark.module(

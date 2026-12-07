@@ -49,6 +49,7 @@ def _nested_project(root: Path, *, codex_marker: bool, nested_agents_md: bool = 
     return root
 
 
+@pytest.mark.subsys_discovery
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 @pytest.mark.module("src/reporails_cli/core/discovery/agents.py")

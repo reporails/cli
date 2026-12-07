@@ -58,6 +58,8 @@ def _fold_names(files) -> set[str]:
     return {Path(f).name for f in files}
 
 
+@pytest.mark.subsys_cli_ux
+@pytest.mark.subsys_discovery
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 @pytest.mark.module(
@@ -117,6 +119,7 @@ def _scope_state(project: Path, path_targets: set[Path], specs: list[tuple[str, 
     return state
 
 
+@pytest.mark.subsys_discovery
 @pytest.mark.unit
 @pytest.mark.subsys_map
 @pytest.mark.module("src/reporails_cli/core/discovery/exclusions.py")

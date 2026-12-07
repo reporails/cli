@@ -61,6 +61,7 @@ def _launch(root: Path) -> tuple[object, dict[str, object]]:
     return page._launch_outcome()
 
 
+@pytest.mark.subsys_cli_ux
 def test_a_refused_launch_check_is_refused_with_the_servers_words_and_the_xray_surface(
     service: ThreadingHTTPServer, tmp_path: Path
 ) -> None:

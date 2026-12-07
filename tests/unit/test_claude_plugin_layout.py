@@ -50,6 +50,7 @@ def _scope(project: Path) -> set[str]:
     return _rel(project, get_all_instruction_files(RunContext(), project, agents=agents))
 
 
+@pytest.mark.subsys_discovery
 @pytest.mark.unit
 @pytest.mark.subsys_classify
 @pytest.mark.module(

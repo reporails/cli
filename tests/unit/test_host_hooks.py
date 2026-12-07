@@ -46,6 +46,8 @@ def _entry(agent: str, event: str, matcher: str) -> HookEntry:
     return HookEntry(agent, event, matcher, "project", "f.json")
 
 
+@pytest.mark.subsys_diagnostic
+@pytest.mark.subsys_discovery
 @pytest.mark.unit
 @pytest.mark.subsys_gates
 def test_a_dedicated_hooks_file_with_no_entries_still_counts_for_the_level(tmp_path: Path) -> None:

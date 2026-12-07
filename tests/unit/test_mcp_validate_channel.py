@@ -53,6 +53,8 @@ def _paid() -> dict[str, Any]:
     }
 
 
+@pytest.mark.subsys_mcp
+@pytest.mark.subsys_plugin_ux
 @pytest.mark.unit
 @pytest.mark.subsys_server
 def test_paid_workflow_reply_is_one_text_block(tmp_path: Path, monkeypatch) -> None:
@@ -63,6 +65,8 @@ def test_paid_workflow_reply_is_one_text_block(tmp_path: Path, monkeypatch) -> N
     assert "workflow.locations:" in result.content[0].text
 
 
+@pytest.mark.subsys_mcp
+@pytest.mark.subsys_plugin_ux
 @pytest.mark.unit
 @pytest.mark.subsys_server
 def test_notice_appears_in_the_first_view_only(tmp_path: Path, monkeypatch) -> None:

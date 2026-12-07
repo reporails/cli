@@ -9,6 +9,7 @@ Feature: `ails login` signs a machine in through the browser
   @e2e
   @module:src/reporails_cli/interfaces/cli/login_command.py @module:src/reporails_cli/interfaces/cli/login_flow.py
   @module:src/reporails_cli/core/platform/config/credentials.py @module:src/reporails_cli/core/platform/adapters/sign_in.py
+  @subsys_platform
   Scenario: Signing in waits for the browser approval and stores the sign-in
     Given a website that approves the sign-in after one pending answer
     When I run "ails login" against that website
@@ -21,6 +22,7 @@ Feature: `ails login` signs a machine in through the browser
   @e2e
   @module:src/reporails_cli/interfaces/cli/login_command.py @module:src/reporails_cli/interfaces/cli/login_flow.py
   @module:src/reporails_cli/core/platform/config/credentials.py @module:src/reporails_cli/core/platform/adapters/sign_in.py
+  @subsys_platform
   Scenario: Logging out revokes the sign-in and removes the stored file
     Given a website that approves the sign-in after one pending answer
     When I run "ails login" against that website
@@ -33,6 +35,7 @@ Feature: `ails login` signs a machine in through the browser
   @e2e @regression
   @module:src/reporails_cli/interfaces/cli/login_flow.py @module:src/reporails_cli/core/platform/config/credentials.py
   @module:src/reporails_cli/core/platform/config/api_key.py
+  @subsys_platform
   Scenario: A stored sign-in is not sent to a server the environment points at
     Given a recording website on an address that is not this machine's loopback
     And a stored sign-in for "octo" issued by a website that is not that address
@@ -44,6 +47,7 @@ Feature: `ails login` signs a machine in through the browser
 
   @e2e @regression
   @module:src/reporails_cli/interfaces/cli/login_flow.py @module:src/reporails_cli/core/platform/config/credentials.py
+  @subsys_platform
   Scenario: A sign-out goes to the website that issued the sign-in, not the one the environment names
     Given a recording website on an address that is not this machine's loopback
     And a second recording website that issued the sign-in
@@ -57,6 +61,7 @@ Feature: `ails login` signs a machine in through the browser
   @e2e @regression
   @module:src/reporails_cli/interfaces/cli/login_flow.py @module:src/reporails_cli/core/platform/config/credentials.py
   @module:src/reporails_cli/core/platform/config/api_key.py
+  @subsys_platform
   Scenario: A stored sign-in that records no website is not sent anywhere
     Given a recording website on an address that is not this machine's loopback
     And a stored sign-in for "octo" that records no website
@@ -72,6 +77,7 @@ Feature: `ails login` signs a machine in through the browser
   @e2e @regression
   @module:src/reporails_cli/core/pipeline/server_gate.py @module:src/reporails_cli/core/platform/config/api_key.py
   @module:src/reporails_cli/interfaces/cli/check_flow.py
+  @subsys_lint @subsys_platform
   Scenario: A check stops before sending a stored sign-in to another server
     Given a recording website on an address that is not this machine's loopback
     And a stored sign-in for "octo" issued by a website that is not that address
@@ -87,6 +93,7 @@ Feature: `ails login` signs a machine in through the browser
 
   @e2e @regression
   @module:src/reporails_cli/core/pipeline/server_gate.py @module:src/reporails_cli/core/platform/config/api_key.py
+  @subsys_lint @subsys_platform
   Scenario: A check stops before sending AILS_API_KEY to another server
     Given a recording website on an address that is not this machine's loopback
     And the environment holds an API key
@@ -99,6 +106,7 @@ Feature: `ails login` signs a machine in through the browser
 
   @e2e @regression
   @module:src/reporails_cli/core/pipeline/server_gate.py @module:src/reporails_cli/core/platform/config/api_key.py
+  @subsys_lint @subsys_platform
   Scenario: A sign-in that records no website is asked to sign in again
     Given a recording website on an address that is not this machine's loopback
     And a stored sign-in for "octo" that records no website
@@ -110,6 +118,7 @@ Feature: `ails login` signs a machine in through the browser
 
   @e2e @regression
   @module:src/reporails_cli/interfaces/cli/login_flow.py @module:src/reporails_cli/core/platform/config/credentials.py
+  @subsys_platform
   Scenario: A sign-out reaches the website that issued the sign-in
     Given a recording website on an address that is not this machine's loopback
     And a stored sign-in for "octo" issued by that website

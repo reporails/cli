@@ -60,6 +60,7 @@ def _write_monolith(cache_dir: Path, *, entries: dict, model: str = EMBEDDING_MO
     (cache_dir / "map-cache.json").write_text(json.dumps(data), encoding="utf-8")
 
 
+@pytest.mark.subsys_map
 @pytest.mark.unit
 @pytest.mark.subsys_caching
 def test_migration_identity_mismatch_removes_monolith_and_serves_nothing(tmp_path: Path) -> None:
@@ -80,6 +81,7 @@ def test_migration_identity_mismatch_removes_monolith_and_serves_nothing(tmp_pat
 # --- enforce_cap: mtime-LRU over shard files ------------------------------
 # --- save: no-op when nothing is pending ----------------------------------
 # --- concurrent shard writes from multiple processes ----------------------
+@pytest.mark.subsys_map
 @pytest.mark.unit
 @pytest.mark.subsys_caching
 def test_migration_removes_monolith_on_clean_split(tmp_path: Path) -> None:

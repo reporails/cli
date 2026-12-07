@@ -34,6 +34,8 @@ def _make_map() -> RulesetMap:
 class TestScanRootThreading:
     """The wire scan root is the checked project's own root, never the terminal's cwd."""
 
+    @pytest.mark.subsys_gates
+    @pytest.mark.subsys_platform
     @pytest.mark.unit
     @pytest.mark.subsys_api
     def test_lint_threads_the_given_root_into_local_findings(
@@ -143,6 +145,8 @@ class TestRateLimitCooldown:
 
     _lint = staticmethod(_lint_through)
 
+    @pytest.mark.subsys_gates
+    @pytest.mark.subsys_platform
     @pytest.mark.unit
     @pytest.mark.subsys_api
     def test_429_is_replayed_locally_without_a_request(self) -> None:

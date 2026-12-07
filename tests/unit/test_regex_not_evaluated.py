@@ -50,6 +50,7 @@ def _run(yml: Path, root: Path) -> list[object]:
     )
 
 
+@pytest.mark.subsys_diagnostic
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 @pytest.mark.module("src/reporails_cli/formatters/text/not_evaluated.py")

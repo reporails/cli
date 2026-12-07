@@ -26,6 +26,7 @@ class _Console:
         self.lines.append(msg)
 
 
+@pytest.mark.subsys_cli_ux
 @pytest.mark.unit
 @pytest.mark.subsys_heal
 def test_collect_section_suggestions_does_not_write(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -70,6 +71,7 @@ def test_collect_section_suggestions_does_not_write(tmp_path: Path, monkeypatch:
         assert "TODO" not in s["description"]
 
 
+@pytest.mark.subsys_cli_ux
 @pytest.mark.unit
 @pytest.mark.subsys_heal
 def test_no_fixes_applied_says_why_when_only_decisions_remain() -> None:

@@ -9,6 +9,7 @@ Feature: `ails cache clear` removes the maps a check produced
   @subsys_runtime
   @module:src/reporails_cli/core/cache/removal.py @module:src/reporails_cli/core/mapper/map_cache.py
   @module:src/reporails_cli/core/mapper/daemon.py
+  @subsys_map
   Scenario: Clearing removes the maps, stops the daemon and keeps everything else
     Given a home holding the maps of an "ails check" run
     When I run the cache command "ails cache clear"
@@ -27,6 +28,7 @@ Feature: `ails cache clear` removes the maps a check produced
 
   @e2e @requires_model
   @module:src/reporails_cli/core/cache/removal.py @module:src/reporails_cli/core/mapper/map_cache.py
+  @subsys_map
   Scenario: A map folder that cannot be written is named, the rest is cleared and the exit is 1
     Given a home holding the maps of an "ails check" run
     And a map shard folder that cannot be written

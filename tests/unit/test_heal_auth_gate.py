@@ -17,6 +17,7 @@ pytestmark = pytest.mark.module("src/reporails_cli/interfaces/cli/check_support.
 
 
 class TestHealAuthGate:
+    @pytest.mark.subsys_cli_ux
     @pytest.mark.unit
     @pytest.mark.subsys_heal
     def test_no_key_is_not_authed(self, monkeypatch: pytest.MonkeyPatch) -> None:

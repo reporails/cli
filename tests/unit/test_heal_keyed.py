@@ -93,6 +93,7 @@ def _heal_cli(tmp_path: Path) -> Any:
     return CliRunner().invoke(app, ["check", str(tmp_path), "--heal"])
 
 
+@pytest.mark.subsys_cli_ux
 @pytest.mark.unit
 @pytest.mark.subsys_heal
 def test_heal_with_the_server_unreachable_says_no_fixes_arrived_not_pro(

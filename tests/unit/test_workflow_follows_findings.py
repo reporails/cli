@@ -85,6 +85,7 @@ def _two_line_project(tmp_path: Path, silenced_lines: tuple[bool, bool]) -> Path
     return tmp_path
 
 
+@pytest.mark.subsys_lint
 @pytest.mark.unit
 @pytest.mark.subsys_diagnostic
 @pytest.mark.module("src/reporails_cli/core/lint/suppression.py")

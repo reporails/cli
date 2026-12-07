@@ -35,6 +35,7 @@ def _unchecked(tmp_path: Path, ruleset_map: RulesetMap | None, names: list[str],
     return {p.name for p in out}
 
 
+@pytest.mark.subsys_platform
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 @pytest.mark.module(
@@ -47,6 +48,7 @@ def test_listed_empty_file_had_its_content_checks_run(tmp_path):
     assert _unchecked(tmp_path, ruleset_map, ["empty.md", "fm.md", "absent.md"]) == {"absent.md"}
 
 
+@pytest.mark.subsys_platform
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 @pytest.mark.module(
@@ -63,6 +65,7 @@ def test_run_that_could_not_check_content_lists_every_file(tmp_path, has_map, mo
     assert _unchecked(tmp_path, ruleset_map, ["a.md"], model=model) == {"a.md"}
 
 
+@pytest.mark.subsys_platform
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 @pytest.mark.module(
@@ -94,6 +97,7 @@ def _notice(tmp_path: Path, capsys: pytest.CaptureFixture[str], names: list[str]
     return capsys.readouterr().err
 
 
+@pytest.mark.subsys_platform
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 @pytest.mark.module(
@@ -107,6 +111,7 @@ def test_file_without_content_checks_is_not_called_checked(tmp_path, capsys):
     assert "checked" not in err
 
 
+@pytest.mark.subsys_platform
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 @pytest.mark.module(

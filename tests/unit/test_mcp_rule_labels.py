@@ -66,6 +66,7 @@ def _payload_with_findings() -> dict:
     }
 
 
+@pytest.mark.subsys_mcp
 @pytest.mark.unit
 @pytest.mark.subsys_server
 def test_bound_validate_payload_carries_rules_from_workflow_listed_when_findings_are_withheld() -> None:

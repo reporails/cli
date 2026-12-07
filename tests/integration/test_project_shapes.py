@@ -84,6 +84,7 @@ def _serve_fixes(monkeypatch: pytest.MonkeyPatch, project: Path) -> None:
     monkeypatch.setattr(check_flow, "_heal_workflow", lambda state: workflow)
 
 
+@pytest.mark.subsys_cli_ux
 @pytest.mark.e2e
 @pytest.mark.subsys_heal
 @pytest.mark.module("src/reporails_cli/core/heal/apply.py", "src/reporails_cli/interfaces/cli/heal.py")

@@ -3,6 +3,7 @@ Feature: ails xray serves a session's context window on the loopback address thr
 
   @e2e
   @module:src/reporails_cli/interfaces/cli/xray_server.py @module:src/reporails_cli/interfaces/cli/xray_line.py @module:src/reporails_cli/core/xray/graph/build.py
+  @subsys_cli_ux
   Scenario: The page and its session view load, and a call without the launch token is refused
     Given a project with a recorded Claude Code session
     When "ails xray --no-open" is started in the project
@@ -12,6 +13,7 @@ Feature: ails xray serves a session's context window on the loopback address thr
 
   @e2e @browser
   @module:src/reporails_cli/interfaces/cli/xray_server.py @module:src/reporails_cli/core/xray/artifacts.py @module:src/reporails_cli/bundled/xray/js/components/peeks.js @module:src/reporails_cli/bundled/xray/js/components/textblock.js
+  @subsys_cli_ux
   Scenario: A memory file that was not loaded can be opened and its text shows
     Given a project with a recorded Claude Code session
     And the project's memory folder holds an unlinked topic file reading "unlinked memory text"
@@ -21,6 +23,7 @@ Feature: ails xray serves a session's context window on the loopback address thr
 
   @e2e @browser
   @module:src/reporails_cli/interfaces/cli/xray_server.py @module:src/reporails_cli/bundled/xray/js/api.js @module:src/reporails_cli/bundled/xray/js/components/peeks.js @module:src/reporails_cli/bundled/xray/js/components/textblock.js
+  @subsys_cli_ux
   Scenario: A prompt line shows no text until it is clicked
     Given a project with a recorded Claude Code session
     And the session's first prompt was typed and reads "typed prompt text"
@@ -30,6 +33,7 @@ Feature: ails xray serves a session's context window on the loopback address thr
 
   @e2e @browser
   @module:src/reporails_cli/interfaces/cli/xray_server.py @module:src/reporails_cli/bundled/xray/js/api.js @module:src/reporails_cli/bundled/xray/js/components/textblock.js @module:src/reporails_cli/bundled/xray/js/components/peeks.js
+  @subsys_cli_ux
   Scenario: A file's text shown on the page follows the file when the session moves on
     Given a project with a recorded Claude Code session
     And the project's instruction file reads "first text"
@@ -50,6 +54,7 @@ Feature: ails xray serves a session's context window on the loopback address thr
 
   @e2e @browser
   @module:src/reporails_cli/interfaces/cli/xray_server.py @module:src/reporails_cli/interfaces/cli/xray_fields.py @module:src/reporails_cli/core/xray/tally.py @module:src/reporails_cli/bundled/xray/js/components/findings.js @module:src/reporails_cli/bundled/xray/js/components/filepane.js
+  @subsys_cli_ux
   Scenario: A checked file's finding rows show each finding's own message
     Given a project with a recorded Claude Code session
     And the project's instruction file reads "Be careful and try to write good code when possible."
@@ -83,6 +88,7 @@ Feature: ails xray serves a session's context window on the loopback address thr
 
   @e2e @browser
   @module:src/reporails_cli/core/xray/derive.py @module:src/reporails_cli/interfaces/cli/xray_server.py @module:src/reporails_cli/bundled/xray/js/components/compaction.js
+  @subsys_cli_ux
   Scenario: Each compaction shows its summary text verbatim with its size in tokens
     Given a project with a recorded Claude Code session that compacted twice
     When "ails xray --no-open" is started in the project
@@ -99,6 +105,7 @@ Feature: ails xray serves a session's context window on the loopback address thr
 
   @e2e
   @module:src/reporails_cli/interfaces/cli/xray_server.py @module:src/reporails_cli/core/xray/derive.py
+  @subsys_cli_ux
   Scenario: A compaction summary is served on request and reaches no event record
     Given a project with a recorded Claude Code session that compacted twice
     When "ails xray --no-open" is started in the project
@@ -124,6 +131,7 @@ Feature: ails xray serves a session's context window on the loopback address thr
 
   @e2e
   @module:src/reporails_cli/interfaces/cli/xray_server.py @module:src/reporails_cli/core/xray/derive.py
+  @subsys_cli_ux
   Scenario: Opening a compaction summary reads only that summary's line of the transcript
     Given a project with a recorded Claude Code session that compacted twice
     When "ails xray --no-open" is started in the project
@@ -132,6 +140,7 @@ Feature: ails xray serves a session's context window on the loopback address thr
 
   @e2e
   @module:src/reporails_cli/core/xray/graph/hook_sources.py @module:src/reporails_cli/interfaces/cli/xray_server.py
+  @subsys_cli_ux
   Scenario: A hook's details show its command, its settings file and its firings, and its output only on request
     Given a project with a recorded Claude Code session
     And the project's settings declare a PreToolUse hook running "echo guard"
@@ -154,6 +163,7 @@ Feature: ails xray serves a session's context window on the loopback address thr
 
   @e2e
   @module:src/reporails_cli/interfaces/cli/xray_command.py @module:src/reporails_cli/core/xray/sessions.py
+  @subsys_cli_ux
   Scenario: A project with no recorded session is refused
     Given a project with no recorded Claude Code session
     When "ails xray --no-open" is run in the project
@@ -409,6 +419,7 @@ Feature: ails xray serves a session's context window on the loopback address thr
 
   @e2e @browser
   @module:src/reporails_cli/core/xray/graph/builtin.py @module:src/reporails_cli/interfaces/cli/xray_server.py @module:src/reporails_cli/bundled/xray/js/components/peeks.js
+  @subsys_cli_ux
   Scenario: An own-context item opens its own agent's figure and request
     Given a project with a session whose Claude Code recorded each request it made, with a subagent
     When "ails xray --no-open" is started in the project
@@ -417,6 +428,7 @@ Feature: ails xray serves a session's context window on the loopback address thr
 
   @e2e @browser
   @module:src/reporails_cli/core/xray/graph/builtin.py @module:src/reporails_cli/core/xray/graph/shapes.py @module:src/reporails_cli/interfaces/cli/xray_server.py @module:src/reporails_cli/bundled/xray/js/components/peeks.js
+  @subsys_cli_ux
   Scenario: A built-in agent type shows the system prompt and tools its launch recorded
     Given a project with a session whose Claude Code recorded each request it made, with a subagent
     When "ails xray --no-open" is started in the project
@@ -426,6 +438,7 @@ Feature: ails xray serves a session's context window on the loopback address thr
 
   @e2e @browser
   @module:src/reporails_cli/core/xray/graph/builtin.py @module:src/reporails_cli/interfaces/cli/xray_server.py @module:src/reporails_cli/bundled/xray/js/components/peeks.js
+  @subsys_cli_ux
   Scenario: The main agent's System prompt details show the text its recorded request was sent with
     Given a project with a session whose Claude Code recorded each request it made, with a subagent
     When "ails xray --no-open" is started in the project
@@ -450,6 +463,7 @@ Feature: ails xray serves a session's context window on the loopback address thr
 
   @e2e
   @module:src/reporails_cli/interfaces/cli/xray_server.py @module:src/reporails_cli/core/xray/graph/builtin.py
+  @subsys_cli_ux
   Scenario: A session with no recorded request has no main system prompt text
     Given a project with a session from an older Claude Code that did not record its requests, with a subagent
     When "ails xray --no-open" is started in the project
@@ -475,6 +489,7 @@ Feature: ails xray serves a session's context window on the loopback address thr
 
   @e2e @browser
   @module:src/reporails_cli/interfaces/cli/xray_server.py @module:src/reporails_cli/core/xray/artifacts.py @module:src/reporails_cli/bundled/xray/js/components/filepane.js
+  @subsys_cli_ux
   Scenario: A loaded file the project's config leaves out still shows its text
     Given a project whose instruction file sits under a symlinked folder that its config leaves out and the session loaded
     When "ails xray --no-open" is started in the project
@@ -483,6 +498,7 @@ Feature: ails xray serves a session's context window on the loopback address thr
 
   @e2e @browser
   @module:src/reporails_cli/interfaces/cli/xray_server.py @module:src/reporails_cli/interfaces/cli/xray_fields.py @module:src/reporails_cli/bundled/xray/js/components/filepane.js
+  @subsys_cli_ux
   Scenario: A loaded file inside an excluded folder shows its text and its buttons name the exclusion
     Given a project with a recorded Claude Code session
     And the project's config excludes the folder "sub", which holds the loaded instruction file reading "sub scoped text"
@@ -527,6 +543,7 @@ Feature: ails xray serves a session's context window on the loopback address thr
 
   @e2e
   @module:src/reporails_cli/core/xray/graph/compaction_files.py @module:src/reporails_cli/interfaces/cli/xray_server.py
+  @subsys_cli_ux
   Scenario: A file attached after a compaction reaches no event record
     Given a project with a session that compacted after loading four instruction files, recording requests
     When "ails xray --no-open" is started in the project

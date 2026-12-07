@@ -194,6 +194,7 @@ def _scanned_file_count(data: dict) -> int:
 class TestDefaultAgentCoreOnly:
     """No --agent flag must apply core rules and produce real violations."""
 
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -210,6 +211,7 @@ class TestDefaultAgentCoreOnly:
             f"Zero findings on generic_only fixture — core rules not matching files. stats={data.get('stats', {})}"
         )
 
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -222,6 +224,7 @@ class TestDefaultAgentCoreOnly:
         total = data.get("stats", {}).get("total_findings", 0)
         assert total > 0, "Zero findings on generic_only fixture — rules are loaded but not matching content"
 
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -231,6 +234,7 @@ class TestDefaultAgentCoreOnly:
         namespaces = _finding_namespaces(data)
         assert "CORE" in namespaces, f"CORE namespace missing without --agent: {namespaces}"
 
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -245,6 +249,7 @@ class TestDefaultAgentCoreOnly:
         assert len(_all_findings(data_no_agent)) > 0, "Auto-detect produced zero findings"
         assert len(_all_findings(data_with_agent)) > 0, "--agent claude produced zero findings"
 
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -264,6 +269,7 @@ class TestDefaultAgentCoreOnly:
 class TestAgentFileTargeting:
     """--agent flag must scope file discovery to the correct instruction file."""
 
+    @pytest.mark.subsys_discovery
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -271,6 +277,7 @@ class TestAgentFileTargeting:
         data = _check_json(claude_only, agent="claude")
         assert len(data.get("files", {})) > 0, "--agent claude should detect CLAUDE.md"
 
+    @pytest.mark.subsys_discovery
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -278,6 +285,7 @@ class TestAgentFileTargeting:
         data = _check_json(codex_only, agent="codex")
         assert len(data.get("files", {})) > 0, "--agent codex should detect AGENTS.md"
 
+    @pytest.mark.subsys_discovery
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -285,6 +293,7 @@ class TestAgentFileTargeting:
         data = _check_json(copilot_only, agent="copilot")
         assert len(data.get("files", {})) > 0, "--agent copilot should detect copilot-instructions.md"
 
+    @pytest.mark.subsys_discovery
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     def test_wrong_agent_claude_on_codex(self, codex_only: Path) -> None:
@@ -292,6 +301,7 @@ class TestAgentFileTargeting:
         output = _check_text(codex_only, agent="claude")
         assert "No instruction files found" in output
 
+    @pytest.mark.subsys_discovery
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     def test_wrong_agent_codex_on_claude(self, claude_only: Path) -> None:
@@ -314,6 +324,8 @@ class TestAgentFileTargeting:
 class TestCrossAgentContamination:
     """Agent-scoped validation must never leak rules from other agents."""
 
+    @pytest.mark.subsys_discovery
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -325,6 +337,8 @@ class TestCrossAgentContamination:
         claude_rules = {f["rule"] for f in findings if f["rule"].startswith("CLAUDE:")}
         assert not claude_rules, f"CLAUDE rules fired under --agent codex: {claude_rules}"
 
+    @pytest.mark.subsys_discovery
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -338,6 +352,8 @@ class TestCrossAgentContamination:
         }
         assert not foreign, f"Foreign agent rules fired under --agent claude: {foreign}"
 
+    @pytest.mark.subsys_discovery
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -396,6 +412,7 @@ class TestHintMessages:
 class TestMultiAgentProject:
     """Multi-agent projects must scope correctly per --agent flag."""
 
+    @pytest.mark.subsys_discovery
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -419,6 +436,7 @@ class TestMultiAgentProject:
         scanned = _scanned_file_count(data)
         assert scanned == 3, f"Mixed signals should scan all 3 instruction files, scanned {scanned}"
 
+    @pytest.mark.subsys_discovery
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -432,6 +450,7 @@ class TestMultiAgentProject:
         foreign = {ns for ns in namespaces if ":" in ns} - {"CORE", "RRAILS", "CLAUDE"}
         assert not foreign, f"Non-Claude namespaced rules fired with --agent claude: {foreign}"
 
+    @pytest.mark.subsys_discovery
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -458,6 +477,7 @@ class TestMultiAgentProject:
 class TestViolationLocationAccuracy:
     """Violation locations must reference the correct file, not a wrong one."""
 
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -469,6 +489,7 @@ class TestViolationLocationAccuracy:
         files = _finding_files(data)
         assert "CLAUDE.md" in files, f"Expected CLAUDE.md in findings, got: {files}"
 
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -480,6 +501,7 @@ class TestViolationLocationAccuracy:
         files = _finding_files(data)
         assert "AGENTS.md" in files, f"Expected AGENTS.md in findings, got: {files}"
 
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -492,6 +514,7 @@ class TestViolationLocationAccuracy:
         assert "CLAUDE.md" in files, f"Expected CLAUDE.md in findings, got: {files}"
         assert "AGENTS.md" not in files, f"AGENTS.md should not appear with --agent claude, got: {files}"
 
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -504,6 +527,7 @@ class TestViolationLocationAccuracy:
         assert "AGENTS.md" in files, f"Expected AGENTS.md in findings, got: {files}"
         assert "CLAUDE.md" not in files, f"CLAUDE.md should not appear with --agent codex, got: {files}"
 
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -526,6 +550,7 @@ class TestViolationLocationAccuracy:
 class TestEmptyAgentString:
     """--agent '' must behave identically to no --agent flag."""
 
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -536,6 +561,7 @@ class TestEmptyAgentString:
         assert set(data_no_flag.get("files", {}).keys()) == set(data_empty.get("files", {}).keys())
         assert data_no_flag.get("stats", {}).get("total_findings") == data_empty.get("stats", {}).get("total_findings")
 
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -545,6 +571,7 @@ class TestEmptyAgentString:
         namespaces = _finding_namespaces(data)
         assert "CORE" in namespaces, f"CORE rules missing with --agent '': {namespaces}"
 
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     def test_empty_string_hint_agents_md(self, empty_dir: Path) -> None:
@@ -564,6 +591,7 @@ class TestEmptyAgentString:
 class TestNestedFileDiscovery:
     """Instruction files in subdirectories must be discovered and scanned."""
 
+    @pytest.mark.subsys_discovery
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -575,6 +603,7 @@ class TestNestedFileDiscovery:
         files = _finding_files(data)
         assert "CLAUDE.md" in files, f"Root CLAUDE.md not in finding files: {files}"
 
+    @pytest.mark.subsys_discovery
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -586,6 +615,7 @@ class TestNestedFileDiscovery:
         files = _finding_files(data)
         assert "CLAUDE.md" in files, f"Root CLAUDE.md missing from findings: {files}"
 
+    @pytest.mark.subsys_discovery
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -607,6 +637,7 @@ class TestNestedFileDiscovery:
 class TestConfigOnlyProject:
     """Config files (.claude/settings.json) without instruction files must not false-detect."""
 
+    @pytest.mark.subsys_discovery
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     def test_config_only_no_files_detected(self, config_only: Path) -> None:
@@ -614,6 +645,7 @@ class TestConfigOnlyProject:
         output = _check_text(config_only)
         assert "No instruction files found" in output
 
+    @pytest.mark.subsys_discovery
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     def test_config_only_no_findings(self, config_only: Path) -> None:
@@ -621,6 +653,7 @@ class TestConfigOnlyProject:
         data = _check_json(config_only)
         assert len(data.get("files", {})) == 0, "Config-only project should have no files with findings"
 
+    @pytest.mark.subsys_discovery
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     def test_config_only_claude_agent_no_files(self, config_only: Path) -> None:
@@ -644,6 +677,7 @@ class TestConfigOnlyProject:
 class TestViolationDeduplication:
     """JSON output must not contain duplicate violations."""
 
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -656,6 +690,7 @@ class TestViolationDeduplication:
             assert key not in seen, f"Duplicate finding: {key}"
             seen.add(key)
 
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -682,6 +717,7 @@ class TestViolationDeduplication:
 class TestGenericAgentTemplateResolution:
     """--agent generic must resolve template vars from detected files."""
 
+    @pytest.mark.subsys_discovery
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -694,6 +730,7 @@ class TestGenericAgentTemplateResolution:
             f"Template context likely empty — rules can't match files. stats={data.get('stats', {})}"
         )
 
+    @pytest.mark.subsys_discovery
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -716,6 +753,7 @@ class TestGenericAgentTemplateResolution:
 class TestUnknownAgentValidation:
     """Unknown --agent values must produce an error, not silent failure."""
 
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     def test_unknown_agent_exits_2(self, claude_only: Path) -> None:
@@ -732,6 +770,7 @@ class TestUnknownAgentValidation:
         assert result.exit_code == 2, f"Expected exit 2, got {result.exit_code}"
         assert "Unknown agent" in result.output
 
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     def test_unknown_agent_shows_known_list(self, claude_only: Path) -> None:
@@ -748,6 +787,7 @@ class TestUnknownAgentValidation:
         assert "claude" in result.output
         assert "codex" in result.output
 
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     def test_uppercase_agent_no_match(self, claude_only: Path) -> None:
@@ -819,6 +859,7 @@ class TestFormatValidation:
 class TestDefaultAgentConfig:
     """default_agent in .ails/config.yml must control agent scoping."""
 
+    @pytest.mark.subsys_platform
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -829,6 +870,7 @@ class TestDefaultAgentConfig:
         assert "AGENTS.md" not in files, f"default_agent: claude should not scan AGENTS.md, got: {files}"
         assert "CLAUDE.md" in files, f"default_agent: claude should scan CLAUDE.md, got: {files}"
 
+    @pytest.mark.subsys_platform
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -839,6 +881,7 @@ class TestDefaultAgentConfig:
         assert "AGENTS.md" in files, f"--agent codex should scan AGENTS.md, got: {files}"
         assert "CLAUDE.md" not in files, f"--agent codex should not scan CLAUDE.md, got: {files}"
 
+    @pytest.mark.subsys_platform
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -873,6 +916,7 @@ class TestDefaultAgentConfig:
 class TestConfigSetGet:
     """ails config set/get round-trips values correctly."""
 
+    @pytest.mark.subsys_platform
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     def test_set_then_get(self, tmp_path: Path) -> None:
@@ -886,6 +930,7 @@ class TestConfigSetGet:
         assert result.exit_code == 0
         assert "claude" in result.output
 
+    @pytest.mark.subsys_platform
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     def test_set_list(self, tmp_path: Path) -> None:
@@ -898,6 +943,7 @@ class TestConfigSetGet:
         assert result.exit_code == 0
         assert "vendor" in result.output
 
+    @pytest.mark.subsys_platform
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     def test_get_unset_key(self, tmp_path: Path) -> None:
@@ -908,6 +954,7 @@ class TestConfigSetGet:
         assert result.exit_code == 0
         assert "not set" in result.output
 
+    @pytest.mark.subsys_platform
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     def test_set_unknown_key(self, tmp_path: Path) -> None:
@@ -918,6 +965,7 @@ class TestConfigSetGet:
         assert result.exit_code == 2
         assert "Unknown config key" in result.output
 
+    @pytest.mark.subsys_platform
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     def test_get_unknown_key(self, tmp_path: Path) -> None:
@@ -936,6 +984,7 @@ class TestConfigSetGet:
 class TestConfigList:
     """ails config list shows all values."""
 
+    @pytest.mark.subsys_platform
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     def test_list_no_project_config(self, tmp_path: Path) -> None:
@@ -945,6 +994,7 @@ class TestConfigList:
         result = runner.invoke(app, ["config", "list", "--path", str(project)])
         assert result.exit_code == 0
 
+    @pytest.mark.subsys_platform
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     def test_list_shows_values(self, tmp_path: Path) -> None:
@@ -978,6 +1028,7 @@ class TestConfigGlobal:
             lambda: self.global_home / "config.yml",
         )
 
+    @pytest.mark.subsys_platform
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     def test_global_set_then_get(self) -> None:
@@ -990,6 +1041,7 @@ class TestConfigGlobal:
         assert result.exit_code == 0
         assert "claude" in result.output
 
+    @pytest.mark.subsys_platform
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     def test_global_set_rejects_removed_tier_key(self) -> None:
@@ -1007,6 +1059,7 @@ class TestConfigGlobal:
         assert result.exit_code == 2
         assert "pro" not in result.output
 
+    @pytest.mark.subsys_platform
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     def test_global_set_accepts_a_project_setting(self) -> None:
@@ -1018,6 +1071,7 @@ class TestConfigGlobal:
         assert result.exit_code == 0
         assert "vendor" in result.output
 
+    @pytest.mark.subsys_platform
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     def test_global_list(self) -> None:
@@ -1028,6 +1082,7 @@ class TestConfigGlobal:
         assert result.exit_code == 0
         assert "default_agent: claude" in result.output
 
+    @pytest.mark.subsys_platform
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     def test_global_list_empty(self) -> None:
@@ -1036,6 +1091,7 @@ class TestConfigGlobal:
         assert result.exit_code == 0
         assert "No global configuration set" in result.output
 
+    @pytest.mark.subsys_platform
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     def test_list_annotates_global_fallback(self, tmp_path: Path) -> None:
@@ -1054,6 +1110,7 @@ class TestConfigGlobal:
             if line.startswith("exclude_dirs:"):
                 assert "(global)" not in line, f"exclude_dirs should not be global: {line}"
 
+    @pytest.mark.subsys_platform
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     def test_project_overrides_global_in_list(self, tmp_path: Path) -> None:
@@ -1086,6 +1143,7 @@ class TestGlobalDefaultsInCheck:
             lambda: self.global_home / "config.yml",
         )
 
+    @pytest.mark.subsys_platform
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -1105,6 +1163,7 @@ class TestGlobalDefaultsInCheck:
         assert "CLAUDE.md" in files, f"global default_agent: claude should scan CLAUDE.md, got: {files}"
         assert "AGENTS.md" not in files, f"global default_agent: claude should not scan AGENTS.md, got: {files}"
 
+    @pytest.mark.subsys_platform
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -1234,12 +1293,14 @@ class TestHealCommand:
         monkeypatch.setenv("AILS_API_KEY", "test-key-heal")
         monkeypatch.setenv("AILS_SERVER_URL", "http://127.0.0.1:9")  # never the hosted service
 
+    @pytest.mark.subsys_heal
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     def test_missing_path_errors(self) -> None:
         result = runner.invoke(app, ["check", "/tmp/no-such-path-xyz-abc-987", "--heal"])
         assert result.exit_code != 0
 
+    @pytest.mark.subsys_heal
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -1252,6 +1313,7 @@ class TestHealCommand:
         result = runner.invoke(app, ["check", str(project), "--heal"])
         assert result.exit_code in (0, None), f"heal failed:\n{result.output}"
 
+    @pytest.mark.subsys_heal
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -1267,6 +1329,7 @@ class TestHealCommand:
         # Heal should add missing sections (e.g., ## Commands, ## Testing)
         assert len(content) >= len(original), "heal should not shrink files"
 
+    @pytest.mark.subsys_heal
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -1285,6 +1348,7 @@ class TestHealCommand:
         assert "heal_requires_auth" in result.stderr
         assert (project / "CLAUDE.md").read_text() == original
 
+    @pytest.mark.subsys_heal
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -1297,6 +1361,7 @@ class TestHealCommand:
         result = runner.invoke(app, ["check", str(project), "--heal", "--agent", "claude"])
         assert result.exit_code in (0, None), f"heal --agent failed:\n{result.output}"
 
+    @pytest.mark.subsys_heal
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     def test_heal_empty_project(self, tmp_path: Path) -> None:
@@ -1450,6 +1515,7 @@ class TestCheckFlags:
 class TestMechanicalChecksE2E:
     """Mechanical checks must produce violations in ails check output."""
 
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -1468,6 +1534,7 @@ class TestMechanicalChecksE2E:
         total = data.get("stats", {}).get("total_findings", 0)
         assert total > 0, "Minimal project without .git should produce findings"
 
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -1487,6 +1554,7 @@ class TestMechanicalChecksE2E:
             assert "message" in f, f"Missing message in finding: {f}"
             assert "severity" in f, f"Missing severity in finding: {f}"
 
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -1501,6 +1569,7 @@ class TestMechanicalChecksE2E:
         for f in _all_findings(data):
             assert isinstance(f["line"], int), f"Finding {f['rule']} has non-integer line: {f['line']}"
 
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -1515,6 +1584,7 @@ class TestMechanicalChecksE2E:
         # Text output should contain violation indicators and reference the file
         assert "CLAUDE.md" in output, "Text output should reference the instruction file"
 
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -1527,6 +1597,7 @@ class TestMechanicalChecksE2E:
         assert isinstance(stats["total_findings"], int)
         assert stats["total_findings"] >= 0
 
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -1610,6 +1681,7 @@ class TestHealDryRun:
         monkeypatch.setenv("AILS_API_KEY", "test-key-heal")
         monkeypatch.setenv("AILS_SERVER_URL", "http://127.0.0.1:9")  # never the hosted service
 
+    @pytest.mark.subsys_heal
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -1631,6 +1703,7 @@ class TestHealDryRun:
         assert result.exit_code in (0, None), f"dry-run heal failed:\n{result.output}"
         assert target.read_text() == before, "--dry-run must not modify the file"
 
+    @pytest.mark.subsys_heal
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -1650,6 +1723,7 @@ class TestHealDryRun:
         assert "heal_requires_auth" in result.stderr
         assert (project / "CLAUDE.md").read_text() == _HEALABLE
 
+    @pytest.mark.subsys_heal
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -1736,6 +1810,7 @@ class TestBareKeywordError:
 class TestVariadicTargets:
     """Multiple targets in one ails check invocation all get scanned."""
 
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules
@@ -1753,6 +1828,7 @@ class TestVariadicTargets:
         scanned = _scanned_file_count(json.loads(result.stdout))
         assert scanned == 2, f"both explicit targets must be scanned, scanned {scanned}"
 
+    @pytest.mark.subsys_lint
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @requires_rules

@@ -54,6 +54,7 @@ def _write_long_rule(root: Path, rid: str, body: str) -> None:
 
 
 class TestExplainDescription:
+    @pytest.mark.subsys_diagnostic
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
     def test_check_annotations_printed_literally(self) -> None:

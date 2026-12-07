@@ -62,6 +62,8 @@ class TestClaudeLevelPinned:
     """Claude's own level must not change — the fix drives gates from config.yml,
     it does not change what Claude itself reaches."""
 
+    @pytest.mark.subsys_discovery
+    @pytest.mark.subsys_platform
     @pytest.mark.unit
     @pytest.mark.subsys_gates
     def test_bare_main_file_is_l1(self, tmp_path: Path) -> None:
@@ -76,6 +78,8 @@ class TestLevelCreditsHighestPresent:
     sub-agents and memory but an empty `.claude/rules/` was collapsing to L2
     because the L3 gate failed and the walk required every lower rung."""
 
+    @pytest.mark.subsys_discovery
+    @pytest.mark.subsys_platform
     @pytest.mark.unit
     @pytest.mark.subsys_gates
     def test_skills_and_agents_without_rules_reach_l5(self, tmp_path: Path) -> None:
@@ -92,6 +96,8 @@ class TestCodexAndAntigravityNestedScoping:
     instead (`nested_context`). L3 credit for those two now comes from a real
     nested instruction file below root, not a path-scoped rule file."""
 
+    @pytest.mark.subsys_discovery
+    @pytest.mark.subsys_platform
     @pytest.mark.unit
     @pytest.mark.subsys_gates
     def test_copilot_nested_file_alone_grants_no_l3_credit(self, tmp_path: Path) -> None:

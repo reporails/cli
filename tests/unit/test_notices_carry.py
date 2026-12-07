@@ -152,6 +152,11 @@ def promo_project(project: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return project
 
 
+@pytest.mark.subsys_api
+@pytest.mark.subsys_diagnostic
+@pytest.mark.subsys_gates
+@pytest.mark.subsys_lint
+@pytest.mark.subsys_platform
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 def test_env_var_hides_a_promo_and_keeps_the_warning(promo_project: Path, monkeypatch: pytest.MonkeyPatch) -> None:

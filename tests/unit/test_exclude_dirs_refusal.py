@@ -40,6 +40,7 @@ def _project(tmp_path: Path, name: str | None = None, value: str = "docs/*") -> 
     return root
 
 
+@pytest.mark.subsys_platform
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 @pytest.mark.parametrize("name", ["config.yml", "config.local.yml"])

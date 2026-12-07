@@ -23,6 +23,9 @@ def _bare_reply() -> RulesetReport:
     return RulesetReport(per_file=per_file)
 
 
+@pytest.mark.subsys_api
+@pytest.mark.subsys_gates
+@pytest.mark.subsys_platform
 @pytest.mark.unit
 @pytest.mark.subsys_diagnostic
 @pytest.mark.module(

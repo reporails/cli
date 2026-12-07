@@ -30,6 +30,7 @@ Feature: Every `ails check` run holds the same properties in every output format
   @module:src/reporails_cli/formatters/json.py @module:src/reporails_cli/formatters/github.py
   @module:src/reporails_cli/formatters/text/display.py @module:src/reporails_cli/formatters/mcp.py
   @module:src/reporails_cli/interfaces/cli/check_flow.py
+  @subsys_cli_ux @subsys_mcp
   Scenario Outline: One run of <fixture> carries one finding set, a total that adds up, and an honest exit code
     Given the fixture project "<fixture>"
     When I run every output format
@@ -64,6 +65,7 @@ Feature: Every `ails check` run holds the same properties in every output format
   @module:src/reporails_cli/core/lint/suppression.py @module:src/reporails_cli/formatters/json.py
   @module:src/reporails_cli/formatters/github.py @module:src/reporails_cli/formatters/text/display.py
   @module:src/reporails_cli/formatters/mcp.py @module:src/reporails_cli/interfaces/cli/check_flow.py
+  @subsys_cli_ux @subsys_mcp
   Scenario Outline: A disabled rule appears in no output of <fixture>
     Given the fixture project "<fixture>"
     When I disable every rule the run reports
@@ -98,6 +100,7 @@ Feature: Every `ails check` run holds the same properties in every output format
   @subsys_cli_ux
   @module:src/reporails_cli/core/platform/config/config.py @module:src/reporails_cli/interfaces/cli/check_flow.py
   @module:src/reporails_cli/interfaces/mcp/server.py
+  @subsys_mcp @subsys_platform @subsys_plugin_ux
   Scenario: A config that cannot be read stops every format
     Given the fixture project "directives"
     And a project config that cannot be read
@@ -110,6 +113,7 @@ Feature: Every `ails check` run holds the same properties in every output format
   @module:src/reporails_cli/core/platform/adapters/payload.py @module:src/reporails_cli/core/platform/adapters/api_client.py
   @module:src/reporails_cli/formatters/json.py @module:src/reporails_cli/formatters/github.py
   @module:src/reporails_cli/formatters/text/display.py @module:src/reporails_cli/formatters/mcp.py
+  @subsys_gates @subsys_mcp @subsys_platform
   Scenario Outline: Every file of <fixture> had its content checked, in one request, and the service's findings are shown
     Given the fixture project "<fixture>"
     When I run every output format
@@ -139,6 +143,7 @@ Feature: Every `ails check` run holds the same properties in every output format
   @module:src/reporails_cli/core/platform/adapters/payload.py @module:src/reporails_cli/core/platform/adapters/api_client.py
   @module:src/reporails_cli/formatters/json.py @module:src/reporails_cli/formatters/github.py
   @module:src/reporails_cli/formatters/text/display.py @module:src/reporails_cli/formatters/mcp.py
+  @subsys_gates @subsys_lint @subsys_mcp @subsys_platform
   Scenario Outline: <shape> named on the command line has its content checked, in one request, and the service's findings are shown
     Given a project where <shape> is named on the command line
     When I run every output format

@@ -32,6 +32,7 @@ def _claude_agent() -> SimpleNamespace:
 # ──────────────────────────────────────────────────────────────────
 
 
+@pytest.mark.subsys_discovery
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 def test_hooks_detected_from_settings_json_alone(tmp_path: Path) -> None:
@@ -48,6 +49,7 @@ def test_hooks_detected_from_settings_json_alone(tmp_path: Path) -> None:
 # ──────────────────────────────────────────────────────────────────
 
 
+@pytest.mark.subsys_discovery
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 def test_hooks_key_is_set_missing_file_is_false(tmp_path: Path) -> None:

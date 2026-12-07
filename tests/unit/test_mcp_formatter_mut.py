@@ -17,6 +17,8 @@ from reporails_cli.formatters.mcp import format_rule
 pytestmark = pytest.mark.module("src/reporails_cli/formatters/mcp.py")
 
 
+@pytest.mark.subsys_mcp
+@pytest.mark.subsys_server
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 def test_format_rule_keeps_non_heading_title_mention() -> None:

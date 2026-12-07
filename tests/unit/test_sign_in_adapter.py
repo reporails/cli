@@ -42,6 +42,7 @@ def _form(request: httpx.Request) -> dict[str, str]:
     return {k: v[0] for k, v in parse_qs(request.content.decode()).items()}
 
 
+@pytest.mark.subsys_platform
 @pytest.mark.unit
 @pytest.mark.subsys_api
 @pytest.mark.module("src/reporails_cli/core/platform/adapters/sign_in.py")
@@ -62,6 +63,7 @@ def test_poll_success_reads_the_credential_account_and_notices(monkeypatch: pyte
     assert [n.id for n in got.notices] == ["n1"]
 
 
+@pytest.mark.subsys_platform
 @pytest.mark.unit
 @pytest.mark.subsys_api
 @pytest.mark.module("src/reporails_cli/core/platform/adapters/sign_in.py")

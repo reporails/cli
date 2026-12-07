@@ -85,6 +85,10 @@ def _named_paths(payload: dict[str, Any]) -> set[str]:
     return named
 
 
+@pytest.mark.subsys_discovery
+@pytest.mark.subsys_mcp
+@pytest.mark.subsys_plugin_ux
+@pytest.mark.subsys_server
 @requires_model
 @pytest.mark.integration
 @pytest.mark.subsys_lint

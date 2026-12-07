@@ -65,6 +65,7 @@ def _classification(data: dict) -> tuple[list[str], list[tuple[str, int]], str, 
     return sorted(data["files"]), surfaces, data["level"], findings
 
 
+@pytest.mark.subsys_lint
 @pytest.mark.e2e
 @pytest.mark.subsys_cli_ux
 @pytest.mark.module("src/reporails_cli/core/pipeline/named_targets.py")

@@ -112,6 +112,7 @@ Feature: The x-ray Sources panel and right column list everything and describe o
 
   @e2e @browser
   @module:src/reporails_cli/core/xray/cost.py @module:src/reporails_cli/interfaces/cli/xray_server.py @module:src/reporails_cli/bundled/xray/js/components/inspector.js @module:src/reporails_cli/bundled/xray/js/main.js
+  @subsys_cli_ux
   Scenario: The real page opens a spine source on a click, keeps a pin while the session grows and shows each agent's cost
     Given a project with a session that loaded two of the project's instruction files, with a subagent
     When "ails xray --no-open" is started in the project
@@ -148,6 +149,7 @@ Feature: The x-ray Sources panel and right column list everything and describe o
 
   @e2e @browser
   @module:src/reporails_cli/core/xray/graph/builtin.py @module:src/reporails_cli/interfaces/cli/xray_server.py @module:src/reporails_cli/bundled/xray/js/components/peeks.js
+  @subsys_cli_ux
   Scenario: An own-context item opens the text its request recorded
     Given a project with a session whose requests carried every item of the coding agent's own context, with a subagent
     When "ails xray --no-open" is started in the project

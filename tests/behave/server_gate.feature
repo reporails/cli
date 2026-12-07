@@ -9,6 +9,7 @@ Feature: The server is asked for a verdict before any local work starts
 
   @e2e @regression
   @module:src/reporails_cli/core/platform/adapters/api_client.py @module:src/reporails_cli/interfaces/cli/check_flow.py
+  @subsys_lint @subsys_platform
   Scenario: A refused anonymous caller is told how to sign up, before any file is read or model fetched
     Given a service that refuses an anonymous caller for the hourly limit
     And a git project with a lone CLAUDE.md
@@ -21,6 +22,7 @@ Feature: The server is asked for a verdict before any local work starts
 
   @e2e @regression
   @module:src/reporails_cli/core/platform/adapters/api_client.py @module:src/reporails_cli/interfaces/cli/check_flow.py
+  @subsys_lint @subsys_platform
   Scenario: A refused out-of-date version is told to update
     Given a service that refuses an out-of-date version
     And a git project with a lone CLAUDE.md
@@ -33,6 +35,7 @@ Feature: The server is asked for a verdict before any local work starts
   @subsys_diagnostic
   @module:src/reporails_cli/interfaces/cli/check_flow.py @module:src/reporails_cli/formatters/json.py
   @module:src/reporails_cli/formatters/github.py
+  @subsys_lint
   Scenario: A refusal reaches the json and github formats
     Given a service that refuses an anonymous caller for the hourly limit
     And a git project with a lone CLAUDE.md
@@ -45,6 +48,7 @@ Feature: The server is asked for a verdict before any local work starts
 
   @e2e @regression
   @module:src/reporails_cli/core/platform/adapters/api_client.py @module:src/reporails_cli/interfaces/cli/check_flow.py
+  @subsys_lint @subsys_platform
   Scenario: A rejected credential is told to sign in again
     Given a service that rejects the credential
     And a git project with a lone CLAUDE.md
@@ -56,6 +60,7 @@ Feature: The server is asked for a verdict before any local work starts
 
   @e2e @regression
   @module:src/reporails_cli/core/platform/adapters/api_client.py
+  @subsys_lint @subsys_platform
   Scenario: A credential rejected right after sign-in does not stop the run
     Given a service that rejects the credential saved a moment ago
     And a git project with a lone CLAUDE.md
@@ -66,6 +71,7 @@ Feature: The server is asked for a verdict before any local work starts
   @e2e @regression @requires_model
   @subsys_diagnostic
   @module:src/reporails_cli/core/platform/adapters/api_client.py @module:src/reporails_cli/formatters/github.py
+  @subsys_lint @subsys_platform
   Scenario: A diagnosis reply with no report is a server error the GitHub Action fails on
     Given a service that accepts the caller but answers the diagnosis with an empty body
     And a git project with a lone CLAUDE.md
@@ -76,6 +82,7 @@ Feature: The server is asked for a verdict before any local work starts
   @e2e @regression
   @subsys_diagnostic
   @module:src/reporails_cli/core/platform/config/run_context.py @module:src/reporails_cli/formatters/github.py
+  @subsys_lint @subsys_platform
   Scenario: An offline run reaches the GitHub Action as offline and skips the min-score gate
     Given a service that accepts the caller
     And a git project with a lone CLAUDE.md
@@ -86,6 +93,7 @@ Feature: The server is asked for a verdict before any local work starts
 
   @e2e @regression
   @module:src/reporails_cli/interfaces/cli/check_flow.py
+  @subsys_lint
   Scenario: A mistyped path is reported before the service is asked
     Given a service that accepts the caller
     And a git project with a lone CLAUDE.md
@@ -96,6 +104,7 @@ Feature: The server is asked for a verdict before any local work starts
 
   @e2e @regression
   @module:src/reporails_cli/core/platform/adapters/api_client.py @module:src/reporails_cli/interfaces/cli/check_flow.py
+  @subsys_lint @subsys_platform
   Scenario: An unreachable service names the offline option
     Given no service is listening
     And a git project with a lone CLAUDE.md
@@ -107,6 +116,7 @@ Feature: The server is asked for a verdict before any local work starts
 
   @e2e @regression
   @module:src/reporails_cli/core/platform/config/run_context.py @module:src/reporails_cli/interfaces/cli/check_flow.py
+  @subsys_lint @subsys_platform
   Scenario Outline: Local checks run with no network call when offline is asked for
     Given a service that refuses an anonymous caller for the hourly limit
     And a git project with a lone CLAUDE.md
@@ -122,6 +132,7 @@ Feature: The server is asked for a verdict before any local work starts
 
   @e2e @regression
   @module:src/reporails_cli/core/platform/config/run_context.py @module:src/reporails_cli/interfaces/cli/check_flow.py
+  @subsys_lint @subsys_platform
   Scenario: AILS_OFFLINE=1 is the same as --offline
     Given a service that refuses an anonymous caller for the hourly limit
     And a git project with a lone CLAUDE.md
@@ -132,6 +143,7 @@ Feature: The server is asked for a verdict before any local work starts
 
   @e2e @regression
   @module:src/reporails_cli/core/platform/adapters/api_client.py
+  @subsys_lint @subsys_platform
   Scenario: A service without the handshake route does not stop the run
     Given a service that answers the handshake with HTTP 404
     And a git project with a lone CLAUDE.md
@@ -141,6 +153,7 @@ Feature: The server is asked for a verdict before any local work starts
 
   @e2e @regression
   @module:src/reporails_cli/core/platform/adapters/api_client.py
+  @subsys_lint @subsys_platform
   Scenario: An edge that answers the handshake with HTTP 403 does not stop the run
     Given a service that answers the handshake with HTTP 403
     And a git project with a lone CLAUDE.md
@@ -150,6 +163,7 @@ Feature: The server is asked for a verdict before any local work starts
 
   @e2e @regression
   @module:src/reporails_cli/core/platform/adapters/api_client.py
+  @subsys_lint @subsys_platform
   Scenario: The check tells the service which surface asks
     Given a service that accepts the caller
     And a git project with a lone CLAUDE.md
@@ -158,6 +172,7 @@ Feature: The server is asked for a verdict before any local work starts
 
   @e2e @regression
   @module:src/reporails_cli/core/platform/adapters/api_client.py
+  @subsys_lint @subsys_platform
   Scenario: A check in a CI system says so
     Given a service that accepts the caller
     And a git project with a lone CLAUDE.md
@@ -167,6 +182,7 @@ Feature: The server is asked for a verdict before any local work starts
   @e2e @regression
   @subsys_server
   @module:src/reporails_cli/interfaces/mcp/tools.py @module:src/reporails_cli/core/platform/adapters/api_client.py
+  @subsys_lint @subsys_mcp @subsys_platform @subsys_plugin_ux
   Scenario: The MCP validate tool tells the service its surface and stops on a refusal
     Given a service that refuses an anonymous caller for the hourly limit
     And a git project with a lone CLAUDE.md
@@ -176,6 +192,7 @@ Feature: The server is asked for a verdict before any local work starts
     And the service was asked only for the handshake
 
   @e2e @regression
+  @subsys_lint
   Scenario Outline: A command that makes no check never asks the service for a verdict
     Given a service that refuses an anonymous caller for the hourly limit
     When I invoke "<command>" against the service

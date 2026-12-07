@@ -10,6 +10,8 @@ from reporails_cli.core.platform.adapters.api_client import AilsClient
 from reporails_cli.core.platform.config.endpoints import DEFAULT_SERVER_URL
 
 
+@pytest.mark.subsys_gates
+@pytest.mark.subsys_platform
 @pytest.mark.e2e
 @pytest.mark.subsys_api
 @pytest.mark.module(

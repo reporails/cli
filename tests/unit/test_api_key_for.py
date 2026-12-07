@@ -48,6 +48,7 @@ _CASES = [
 ] + [(issuer, destination, False) for issuer in (_DEFAULT_ISSUER, _DDEV_ISSUER, "") for destination in _refused(issuer)]
 
 
+@pytest.mark.subsys_platform
 @pytest.mark.unit
 @pytest.mark.subsys_api
 @pytest.mark.parametrize(("issuer", "destination", "sent"), _CASES)
@@ -78,6 +79,7 @@ def home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     return tmp_path
 
 
+@pytest.mark.subsys_platform
 @pytest.mark.unit
 @pytest.mark.subsys_api
 def test_an_unreadable_file_is_a_fault_to_the_strict_reader_and_no_credential_to_the_run(

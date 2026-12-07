@@ -112,6 +112,7 @@ def test_an_imported_atom_keeps_the_import_line_and_names_where_it_is_written(tm
     assert (own.line, own.imported_from, own.imported_line) == (7, "", 0)
 
 
+@pytest.mark.subsys_lint
 @pytest.mark.unit
 @pytest.mark.subsys_diagnostic
 @pytest.mark.module("src/reporails_cli/core/pipeline/assemble.py")

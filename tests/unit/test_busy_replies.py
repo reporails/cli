@@ -100,6 +100,12 @@ def _client_timeout_error() -> FunnelError:
     return _lint(_raise)
 
 
+@pytest.mark.subsys_diagnostic
+@pytest.mark.subsys_gates
+@pytest.mark.subsys_mcp
+@pytest.mark.subsys_platform
+@pytest.mark.subsys_plugin_ux
+@pytest.mark.subsys_server
 @pytest.mark.unit
 @pytest.mark.subsys_api
 def test_json_and_mcp_carry_the_same_message() -> None:

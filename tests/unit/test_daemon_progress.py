@@ -50,6 +50,7 @@ class _FakeSock:
 # --- daemon: dispatch + connection handler ------------------------------------
 
 
+@pytest.mark.subsys_map
 @pytest.mark.unit
 @pytest.mark.subsys_runtime
 def test_map_via_daemon_survives_a_raising_progress_callback() -> None:
@@ -84,6 +85,7 @@ class _CapturingTransport:
         self.handle = handle
 
 
+@pytest.mark.subsys_map
 @pytest.mark.unit
 @pytest.mark.subsys_runtime
 @pytest.mark.skipif(sys.platform == "win32", reason="the daemon runs only where processes fork")

@@ -78,6 +78,8 @@ def _readers(rules_root: Path, path: Path) -> list[tuple[Callable[[], object], o
     ]
 
 
+@pytest.mark.subsys_discovery
+@pytest.mark.subsys_platform
 @pytest.mark.parametrize(("content", "problem"), BROKEN)
 def test_a_broken_agent_config_is_skipped_with_one_warning_per_reader(
     tmp_path: Path, caplog: pytest.LogCaptureFixture, content: bytes, problem: str

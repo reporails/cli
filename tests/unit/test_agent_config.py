@@ -82,6 +82,7 @@ def _make_detected(agent_id: str, instruction_files: list[str], config_files: li
 class TestCodexGenericDisambiguation:
     """Three-tier codex/generic disambiguation on AGENTS.md projects."""
 
+    @pytest.mark.subsys_discovery
     @pytest.mark.unit
     @pytest.mark.subsys_lint
     @pytest.mark.module("src/reporails_cli/core/discovery/agents.py")

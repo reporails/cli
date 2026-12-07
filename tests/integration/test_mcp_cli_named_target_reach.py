@@ -38,6 +38,9 @@ def _project(root: Path) -> Path:
     return root
 
 
+@pytest.mark.subsys_lint
+@pytest.mark.subsys_mcp
+@pytest.mark.subsys_plugin_ux
 @pytest.mark.integration
 @pytest.mark.subsys_server
 @pytest.mark.module("src/reporails_cli/interfaces/mcp/server.py", "src/reporails_cli/core/pipeline/named_targets.py")

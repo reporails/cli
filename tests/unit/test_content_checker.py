@@ -89,6 +89,7 @@ def _heading_rule() -> Rule:
     )
 
 
+@pytest.mark.subsys_map
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 @pytest.mark.module(

@@ -58,6 +58,7 @@ INVALID = {
 }
 
 
+@pytest.mark.subsys_platform
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 @pytest.mark.module(
@@ -80,6 +81,7 @@ def test_an_invalid_checks_file_is_reported_by_name_without_a_traceback(tmp_path
     assert "Failed:          1" in result.output
 
 
+@pytest.mark.subsys_platform
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 @pytest.mark.module(

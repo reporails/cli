@@ -19,6 +19,7 @@ Feature: `ails check` flags a healed file that has slipped since the heal
 
   @e2e @regression @requires_model
   @module:src/reporails_cli/interfaces/cli/heal.py @module:src/reporails_cli/core/heal/fixers.py
+  @subsys_cli_ux
   Scenario: A missing-section suggestion for a named file no agent loads names that file
     Given a git project with a "prompts/copy.md" that no agent loads and a service that signs the caller in
     When I run "ails check" on "prompts/copy.md" with the heal preview
@@ -26,6 +27,7 @@ Feature: `ails check` flags a healed file that has slipped since the heal
 
   @e2e @regression @requires_model
   @module:src/reporails_cli/interfaces/cli/heal.py @module:src/reporails_cli/core/heal/fixers.py
+  @subsys_cli_ux
   Scenario: Each file named with another main file gets its own missing-section suggestions
     Given a git project with a "prompts/copy.md" that no agent loads and a service that signs the caller in
     When I preview the heal of the two files "prompts/copy.md" and "CLAUDE.md"

@@ -86,6 +86,7 @@ _MIXED = [
 
 
 class TestProLineNumber:
+    @pytest.mark.subsys_diagnostic
     @pytest.mark.unit
     @pytest.mark.subsys_cli_ux
     @pytest.mark.module("src/reporails_cli/formatters/text/scorecard.py")

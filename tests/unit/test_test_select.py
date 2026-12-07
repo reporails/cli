@@ -274,7 +274,8 @@ def test_a_change_under_src_or_framework_runs_the_architecture_floors_as_a_named
     run = _commands(out)
     assert run[: len(commands)] == commands
     # the scenario lines of this repository's feature files move as they are edited, so only the runner is fixed
-    assert all(line.startswith("python scripts/behave_parallel.py") for line in run[len(commands) :])
+    other_runs = [line for line in run[len(commands) :] if not line.startswith("python scripts/behave_parallel.py")]
+    assert other_runs == []
 
 
 def test_a_change_outside_src_and_framework_runs_no_floors_leg(
@@ -533,43 +534,51 @@ def test_run_drives_the_selected_ids_and_the_floors_leg_to_a_green_pytest(
 
 # --- the static behave reach (no behave map) ---------------------------------------------------
 
-ALPHA_PAGE = "src/reporails_cli/bundled/alpha/page.js"
-ALPHA_STEPS = "tests/behave/steps/alpha_steps.py"
-BETA_ASSET = "src/reporails_cli/core/beta/data.json"
-BETA_STEPS = "tests/behave/steps/beta_steps.py"
-GAMMA_ASSET = "src/reporails_cli/core/gamma/data.json"
-ALPHA_FEATURE = "tests/behave/alpha.feature:3"
-BETA_FEATURE = "tests/behave/beta.feature:3"
-DELTA_FEATURE = "tests/behave/delta.feature:3"
+# The tree below is trimmed from this repo: the `xray`, `map` and `gates` entries of `.ails/backbone.yml`, the
+# features `xray.feature`, `check.feature` and `login.feature` (tag lines dropped), and the step modules
+# `xray_steps.py`, `check_steps.py` and `login_steps.py`.
+XRAY_PAGE = "src/reporails_cli/bundled/xray/js/api.js"
+XRAY_STEPS = "tests/behave/steps/xray_steps.py"
+CHECK_STEPS = "tests/behave/steps/check_steps.py"
+LOGIN_STEPS = "tests/behave/steps/login_steps.py"
+# the two real bundled data files no real subsystem lists; the tree's backbone lists them under `map` and `gates`
+MAP_ASSET = "src/reporails_cli/bundled/lexicon/markdown_tokens.yml"
+GATES_ASSET = "src/reporails_cli/bundled/prices/claude.yml"
+XRAY_FEATURE = "tests/behave/xray.feature:3"
+CHECK_FEATURE = "tests/behave/check.feature:3"
+LOGIN_FEATURE = "tests/behave/login.feature:3"
+# the `behave -f steps.usage` shape over the trimmed `xray.feature` and `check.feature`
 USAGE = """\
-@given('an alpha project')  # tests/behave/steps/alpha_steps.py:10
-    Given an alpha project  # tests/behave/alpha.feature:4
+@given('a project with a recorded Claude Code session')  # tests/behave/steps/xray_steps.py:10
+    Given a project with a recorded Claude Code session  # tests/behave/xray.feature:4
 
-@when('I open the alpha page')  # tests/behave/steps/alpha_steps.py:15
-    When I open the alpha page  # tests/behave/alpha.feature:5
+@when('"ails xray --no-open" is started in the project')  # tests/behave/steps/xray_steps.py:15
+    When "ails xray --no-open" is started in the project  # tests/behave/xray.feature:5
 
-@when('I run "{command}"')  # tests/behave/steps/beta_steps.py:8
-    When I run "ails beta"  # tests/behave/beta.feature:4
+@when('I run "{command}"')  # tests/behave/steps/check_steps.py:8
+    When I run "ails check"  # tests/behave/check.feature:4
 """
-DELTA_USAGE = USAGE + (
-    "@when('I run \"{command}\"')  # tests/behave/steps/beta_steps.py:8\n"
-    '    When I run "ails frobnicate"  # tests/behave/delta.feature:4\n'
+# `login.feature` launches `ails login`, which the trimmed `main.py` does not register
+LOGIN_USAGE = USAGE + (
+    "@when('I run \"{command}\" against that website')  # tests/behave/steps/login_steps.py:8\n"
+    '    When I run "ails login" against that website  # tests/behave/login.feature:4\n'
 )
 FILES = {
-    # a trimmed `xray_steps.py`: imports a `bundled` helper, launches the binary with a literal subcommand
-    ALPHA_STEPS: (
+    # trimmed `xray_steps.py`: imports a `bundled` helper (line 24), launches the binary with a literal subcommand
+    # (line 37)
+    XRAY_STEPS: (
         "import subprocess\n"
         "from behave import given, when\n"
         "from support import AILS_BIN, build_project\n"
-        "from reporails_cli.bundled import get_alpha_path\n\n\n"
-        "@given('an alpha project')\n"
+        "from reporails_cli.bundled import get_xray_path\n\n\n"
+        "@given('a project with a recorded Claude Code session')\n"
         "def step_project(context):\n    context.project = build_project(context.tmpdir)\n\n\n"
-        "@when('I open the alpha page')\n"
-        "def step_open(context):\n"
-        '    context.result = subprocess.run([str(AILS_BIN), "alpha", "--no-open"], cwd=context.project)\n'
+        "@when('\"ails xray --no-open\" is started in the project')\n"
+        "def step_start(context):\n"
+        '    context.proc = subprocess.Popen([str(AILS_BIN), "xray", "--no-open"], cwd=context.project)\n'
     ),
-    # a trimmed `check_steps.py`: the subcommand comes from the feature text, not from the module
-    BETA_STEPS: (
+    # trimmed `check_steps.py` (line 70): the subcommand comes from the feature text, not from the module
+    CHECK_STEPS: (
         "from behave import when\n"
         "from support import run_ails\n\n\n"
         "@when('I run \"{command}\"')\n"
@@ -583,44 +592,60 @@ FILES = {
         "def run_ails(project, *args, home):\n    return None\n\n\n"
         "def build_project(root):\n    return root\n"
     ),
-    "tests/behave/alpha.feature": (
-        "Feature: Alpha\n\n  Scenario: the alpha page opens\n"
-        "    Given an alpha project\n    When I open the alpha page\n"
+    # trimmed from `tests/behave/xray.feature`
+    "tests/behave/xray.feature": (
+        "Feature: ails xray serves a session's context window on the loopback address through the real binary\n\n"
+        "  Scenario: The page and its session view load, and a call without the launch token is refused\n"
+        "    Given a project with a recorded Claude Code session\n"
+        '    When "ails xray --no-open" is started in the project\n'
     ),
-    "tests/behave/beta.feature": 'Feature: Beta\n\n  Scenario: beta runs\n    When I run "ails beta"\n',
+    # trimmed from `tests/behave/check.feature`
+    "tests/behave/check.feature": (
+        "Feature: `ails check` scores and validates instruction files end-to-end\n\n"
+        '  Scenario: ails check\n    When I run "ails check"\n'
+    ),
     "src/reporails_cli/__init__.py": "",
-    "src/reporails_cli/bundled/__init__.py": "def get_alpha_path():\n    return None\n",
-    "src/reporails_cli/bundled/alpha/page.js": "// alpha page\n",
+    "src/reporails_cli/bundled/__init__.py": "def get_xray_path():\n    return None\n",
+    # a real bundled page script and the two real data files named above
+    XRAY_PAGE: "// api\n",
+    MAP_ASSET: "{}\n",
+    GATES_ASSET: "{}\n",
     "src/reporails_cli/core/__init__.py": "",
-    "src/reporails_cli/core/alpha/__init__.py": "",
-    "src/reporails_cli/core/alpha/work.py": "VALUE = 1\n",
-    "src/reporails_cli/core/beta/__init__.py": "",
-    "src/reporails_cli/core/beta/other.py": "VALUE = 2\n",
-    "src/reporails_cli/core/gamma/__init__.py": "",
-    "src/reporails_cli/core/gamma/lonely.py": "VALUE = 3\n",
-    BETA_ASSET: "{}\n",
-    GAMMA_ASSET: "{}\n",
+    # trimmed `core/xray/pages.py` (`HOST`) and `core/xray/sessions.py` (`session_entries`)
+    "src/reporails_cli/core/xray/__init__.py": "",
+    "src/reporails_cli/core/xray/pages.py": "HOST = '127.0.0.1'\n",
+    "src/reporails_cli/core/xray/sessions.py": "def session_entries():\n    return ()\n",
+    # trimmed `core/mapper/models.py` (`Models`)
+    "src/reporails_cli/core/mapper/__init__.py": "",
+    "src/reporails_cli/core/mapper/models.py": "class Models:\n    pass\n",
     "src/reporails_cli/interfaces/__init__.py": "",
     "src/reporails_cli/interfaces/cli/__init__.py": "",
-    "src/reporails_cli/interfaces/cli/alpha_command.py": (
-        "import typer\n\nfrom reporails_cli.core.alpha.work import VALUE\n\napp = typer.Typer()\n\n\n"
-        '@app.command("alpha")\ndef alpha() -> None:\n    print(VALUE)\n'
+    "src/reporails_cli/interfaces/cli/typer_app.py": "import typer\n\napp = typer.Typer()\n",
+    # trimmed `xray_command.py`, with the `HOST` import of `xray_launch.py` (line 13)
+    "src/reporails_cli/interfaces/cli/xray_command.py": (
+        "from reporails_cli.core.xray.pages import HOST\n"
+        "from reporails_cli.interfaces.cli.typer_app import app\n\n\n"
+        '@app.command("xray")\ndef xray() -> None:\n    print(HOST)\n'
     ),
-    "src/reporails_cli/interfaces/cli/beta_command.py": (
-        "import typer\n\nfrom reporails_cli.core.beta.other import VALUE\n\napp = typer.Typer()\n\n\n"
-        '@app.command("beta")\ndef beta() -> None:\n    print(VALUE)\n'
+    # trimmed `check_command.py`, with the `Models` import it loads when the command runs (line 92)
+    "src/reporails_cli/interfaces/cli/check_command.py": (
+        "from reporails_cli.core.mapper.models import Models\n"
+        "from reporails_cli.interfaces.cli.typer_app import app\n\n\n"
+        '@app.command(rich_help_panel="Get started")\ndef check() -> None:\n    print(Models)\n'
     ),
+    # trimmed `main.py`: only the two commands the scenarios launch are registered
     "src/reporails_cli/interfaces/cli/main.py": (
-        "from reporails_cli.interfaces.cli import alpha_command, beta_command\n\n"
-        "COMMANDS = (alpha_command, beta_command)\n"
+        "from reporails_cli.interfaces.cli import check_command, xray_command\n\n"
+        "COMMAND_MODULES = (check_command, xray_command)\n"
     ),
+    # the `xray`, `map` and `gates` entries, trimmed to name and modules (`map` and `gates` also list the data
+    # files above)
     ".ails/backbone.yml": (
         "subsystems:\n"
-        "  alpha:\n    modules:\n      - src/reporails_cli/core/alpha\n      - src/reporails_cli/bundled/alpha\n"
-        "      - src/reporails_cli/interfaces/cli/alpha_command.py\n"
-        "  beta:\n    modules:\n      - src/reporails_cli/core/beta\n"
-        "      - src/reporails_cli/interfaces/cli/beta_command.py\n"
-        "  gamma:\n    modules:\n      - src/reporails_cli/core/gamma\n"
+        "  map:\n    modules:\n      - src/reporails_cli/core/mapper\n      - src/reporails_cli/bundled/lexicon\n"
+        "  gates:\n    modules:\n      - src/reporails_cli/bundled/prices\n"
+        "  xray:\n    modules:\n      - src/reporails_cli/core/xray\n      - src/reporails_cli/bundled/xray\n"
+        "      - src/reporails_cli/interfaces/cli/xray_command.py\n"
     ),
 }
 
@@ -676,10 +701,10 @@ def test_an_absent_map_is_announced_and_the_selection_falls_back_to_the_marker_a
 ) -> None:
     script = tree.script
     monkeypatch.setattr(script, "UsageIndex", lambda root: _FixedUsage(script, USAGE))
-    monkeypatch.setattr(script, "registered_subsystem_markers", lambda root: frozenset({"subsys_beta"}))
+    monkeypatch.setattr(script, "registered_subsystem_markers", lambda root: frozenset({"subsys_map"}))
     absent_tests, absent_scenarios = tree.root / "no-pytest.json", tree.root / "no-behave.json"
     args, extra = script.parse_args(
-        ["plan", "--files", BETA_ASSET, "--test-map", str(absent_tests), "--scenario-map", str(absent_scenarios)]
+        ["plan", "--files", MAP_ASSET, "--test-map", str(absent_tests), "--scenario-map", str(absent_scenarios)]
     )
 
     lines, cmds = script.select(args, extra)
@@ -687,15 +712,15 @@ def test_an_absent_map_is_announced_and_the_selection_falls_back_to_the_marker_a
     out = "\n".join(lines)
     assert "map absent: no-pytest.json — build it with: uv run poe test_map" in lines
     assert "map absent: no-behave.json — build it with: uv run poe scenario_map" in lines
-    block = _block(out, BETA_ASSET)
+    block = _block(out, MAP_ASSET)
     assert block[0].startswith("  rule 3 (source asset)")
-    assert _picked(block, "markers") == {"subsys_beta"}
+    assert _picked(block, "markers") == {"subsys_map"}
     assert "FALLBACK" not in out
     assert any(line.startswith("static behave reach: 2 scenarios, 2 step modules, ") for line in lines)
     behave = [cmd for cmd in cmds if cmd.display.startswith("python scripts/behave_parallel.py")]
     assert len(behave) == 1
-    assert behave[0].argv[2:] == (BETA_FEATURE,)
-    assert ALPHA_FEATURE not in behave[0].argv
+    assert behave[0].argv[2:] == (CHECK_FEATURE,)
+    assert XRAY_FEATURE not in behave[0].argv
 
 
 def test_without_a_behave_map_an_asset_selects_only_the_scenarios_whose_steps_reach_its_subsystem(
@@ -703,141 +728,182 @@ def test_without_a_behave_map_an_asset_selects_only_the_scenarios_whose_steps_re
 ) -> None:
     inp = tree.inputs()
 
-    decision = tree.script.decide(ALPHA_PAGE, inp)
+    decision = tree.script.decide(XRAY_PAGE, inp)
 
-    assert decision.behave == {ALPHA_FEATURE}
+    assert decision.behave == {XRAY_FEATURE}
     assert "behave-all" not in {name for name, _ in decision.fallbacks}
     assert inp.reach.header().startswith("static behave reach: 2 scenarios, 2 step modules, ")
 
 
 def test_a_scenario_that_reaches_only_another_subsystem_is_not_selected(tree: Fixture) -> None:
-    decision = tree.script.decide(BETA_ASSET, tree.inputs())
+    decision = tree.script.decide(MAP_ASSET, tree.inputs())
 
-    assert decision.behave == {BETA_FEATURE}
-    assert ALPHA_FEATURE not in decision.behave
+    assert decision.behave == {CHECK_FEATURE}
+    assert XRAY_FEATURE not in decision.behave
 
 
 def test_a_subsystem_no_scenario_reaches_selects_every_feature_and_says_why(tree: Fixture) -> None:
-    decision = tree.script.decide(GAMMA_ASSET, tree.inputs())
+    decision = tree.script.decide(GATES_ASSET, tree.inputs())
 
     behave_all = [reason for name, reason in decision.fallbacks if name == "behave-all"]
     assert len(behave_all) == 1
-    assert "no scenario statically reaches gamma" in behave_all[0]
+    assert "no scenario statically reaches gates" in behave_all[0]
     assert not decision.behave
 
 
 def test_a_launch_with_no_subcommand_to_resolve_is_selected_for_every_change_and_counted(tree: Fixture) -> None:
-    delta = 'Feature: Delta\n\n  Scenario: an unknown subcommand\n    When I run "ails frobnicate"\n'
-    (tree.root / "tests/behave/delta.feature").write_text(delta, encoding="utf-8")
+    _write(
+        tree.root,
+        {
+            # trimmed from `tests/behave/login.feature` and `tests/behave/steps/login_steps.py` (line 86)
+            "tests/behave/login.feature": (
+                "Feature: `ails login` signs a machine in through the browser\n\n"
+                "  Scenario: Signing in waits for the browser approval and stores the sign-in\n"
+                '    When I run "ails login" against that website\n'
+            ),
+            LOGIN_STEPS: (
+                "from behave import when\n"
+                "from support import run_ails\n\n\n"
+                "@when('I run \"{command}\" against that website')\n"
+                "def step_run(context, command):\n"
+                "    parts = command.split()\n"
+                "    context.result = run_ails(context.project, *parts[1:], home=context.home)\n"
+            ),
+        },
+    )
 
-    decision = tree.script.decide(BETA_ASSET, tree.inputs(usage_text=DELTA_USAGE))
+    decision = tree.script.decide(MAP_ASSET, tree.inputs(usage_text=LOGIN_USAGE))
 
-    assert decision.behave == {BETA_FEATURE, DELTA_FEATURE}
+    assert decision.behave == {CHECK_FEATURE, LOGIN_FEATURE}
     assert any("1 scenario(s) launch ails with no subcommand to resolve" in note for note in decision.notes)
 
 
 def test_with_a_behave_map_the_map_selects_and_the_static_reach_is_not_built(tree: Fixture) -> None:
-    mapped = {"src/reporails_cli/core/alpha/work.py": frozenset({BETA_FEATURE})}
+    mapped = {"src/reporails_cli/core/xray/pages.py": frozenset({CHECK_FEATURE})}
     inp = tree.inputs(mapped)
 
-    decision = tree.script.decide(ALPHA_PAGE, inp)
+    decision = tree.script.decide(XRAY_PAGE, inp)
 
-    assert decision.behave == {BETA_FEATURE}
+    assert decision.behave == {CHECK_FEATURE}
     assert inp.reach.header() is None
 
 
 def test_a_root_test_helper_selects_what_the_behave_files_naming_a_helper_that_imports_it_reach(
     tree: Fixture,
 ) -> None:
-    alpha_steps = tree.root / ALPHA_STEPS
-    alpha_steps.write_text("from outer import WRAPPED\n" + alpha_steps.read_text(encoding="utf-8"), encoding="utf-8")
-    _write(tree.root, {"tests/inner.py": "VALUE = 1\n", "tests/outer.py": "from tests.inner import VALUE as WRAPPED\n"})
+    # the import chain of `check_named_steps.py` (line 16) -> `tests/dead_link_trigger.py` (line 9) ->
+    # `tests/content_trigger.py`, with the first link on the xray step module
+    xray_steps = tree.root / XRAY_STEPS
+    xray_steps.write_text(
+        "from tests.dead_link_trigger import DEAD_LINK_PROMPT\n" + xray_steps.read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    _write(
+        tree.root,
+        {
+            "tests/content_trigger.py": 'TRIGGER_PROMPT = "# Rules\\n"\n',
+            "tests/dead_link_trigger.py": (
+                "from tests.content_trigger import TRIGGER_PROMPT\n\n"
+                'DEAD_LINK_PROMPT = TRIGGER_PROMPT + "\\nSee [the notes](notes.md).\\n"\n'
+            ),
+        },
+    )
 
-    decision = tree.script.decide("tests/inner.py", tree.inputs())
+    decision = tree.script.decide("tests/content_trigger.py", tree.inputs())
 
     assert {name for name, _ in decision.fallbacks} == {"unit-suite", "integration-suite", "smoke-suite"}
-    assert decision.behave == {ALPHA_FEATURE}
+    assert decision.behave == {XRAY_FEATURE}
 
 
-ZETA_FEATURE = "tests/behave/zeta.feature:3"
-ZETA_STEPS_FILE = "tests/behave/steps/zeta_steps.py"
-# a trimmed `xray_scale_steps.py`: no `reporails_cli` import, no launch; it hands its work to a step another
-# module defines through `context.execute_steps`, with an f-string hole for the generated view name
-ZETA_STEPS = (
+SCALE_FEATURE = "tests/behave/xray_scale.feature:3"
+SCALE_STEPS_FILE = "tests/behave/steps/xray_scale_steps.py"
+# trimmed `xray_scale_steps.py` (line 25): no `reporails_cli` import, no launch; it hands its work to a step
+# another module defines through `context.execute_steps` (line 27), with an f-string hole for the view name
+SCALE_STEPS = (
     "import os\nimport tempfile\nfrom pathlib import Path\n\nfrom behave import given\n\n\n"
-    "@given('the alpha page is served over a synthetic view')\n"
-    "def step_serve(context):\n"
-    '    path = Path(tempfile.gettempdir()) / f"alpha_{{os.getpid()}}.json"\n'
+    "@given('the bundled page is served over a synthetic view at the design scale')\n"
+    "def step_serve_scale(context):\n"
+    '    path = Path(tempfile.gettempdir()) / f"xray_scale_{{os.getpid()}}.json"\n'
     "    context.execute_steps({call})\n"
 )
-ZETA_FILES = {
-    "tests/behave/zeta.feature": (
-        "Feature: Zeta\n\n  Scenario: the alpha page holds a synthetic view\n"
-        "    Given the alpha page is served over a synthetic view\n"
+SCALE_FILES = {
+    # trimmed from `tests/behave/xray_scale.feature`
+    "tests/behave/xray_scale.feature": (
+        "Feature: The x-ray page keeps drawing and scrolling smoothly at the design scale\n\n"
+        "  Scenario: The Graph tab draws at once, holds no element per call and scrolls at 30 fps or better\n"
+        "    Given the bundled page is served over a synthetic view at the design scale\n"
     ),
 }
-# the delegated step: defined in the launching module, used by no feature, so the dry run lists it as unused
-ALPHA_VIEW_STEP = (
-    "\n\n@given('the alpha page is served over the \"{name}\" view')\n"
-    "def step_serve_view(context, name):\n"
-    '    context.result = subprocess.run([str(AILS_BIN), "alpha", "--view", name], cwd=context.project)\n'
+# the delegated step, from `xray_steps.py` (line 1100): defined in the launching module, used by no feature in this
+# tree, so the dry run lists it as unused; its launch line is the one of `step_start`
+XRAY_VIEW_STEP = (
+    "\n\n@given('the bundled page is served over the \"{name}\" fixture view')\n"
+    "def step_serve_fixture(context, name):\n"
+    '    context.proc = subprocess.Popen([str(AILS_BIN), "xray", "--no-open"], cwd=context.project)\n'
 )
-ZETA_USAGE = USAGE + (
-    "\n@given('the alpha page is served over a synthetic view')  # tests/behave/steps/zeta_steps.py:8\n"
-    "    Given the alpha page is served over a synthetic view  # tests/behave/zeta.feature:4\n"
+SCALE_USAGE = USAGE + (
+    "\n@given('the bundled page is served over a synthetic view at the design scale')"
+    "  # tests/behave/steps/xray_scale_steps.py:8\n"
+    "    Given the bundled page is served over a synthetic view at the design scale"
+    "  # tests/behave/xray_scale.feature:4\n"
     "\nUNUSED STEP DEFINITIONS[1]:\n"
-    "  @given('the alpha page is served over the \"{name}\" view')  # tests/behave/steps/alpha_steps.py:20\n"
+    "  @given('the bundled page is served over the \"{name}\" fixture view')"
+    "  # tests/behave/steps/xray_steps.py:20\n"
 )
-ZETA_TO_ALPHA = "f'Given the alpha page is served over the \"{str(path)[:-5]}\" view'"
+SCALE_TO_VIEW = "f'Given the bundled page is served over the \"{str(path)[:-5]}\" fixture view'"
 
 
-def _zeta(tree: Fixture, call: str, usage: str = ZETA_USAGE) -> Any:
-    """The fixture tree plus the zeta scenario, whose step module calls `context.execute_steps(<call>)`."""
-    alpha_steps = tree.root / ALPHA_STEPS
-    _write(tree.root, {**ZETA_FILES, ZETA_STEPS_FILE: ZETA_STEPS.format(call=call)})
-    alpha_steps.write_text(alpha_steps.read_text(encoding="utf-8") + ALPHA_VIEW_STEP, encoding="utf-8")
+def _scale(tree: Fixture, call: str, usage: str = SCALE_USAGE) -> object:
+    """The fixture tree plus the scale scenario, whose step module calls `context.execute_steps(<call>)`."""
+    xray_steps = tree.root / XRAY_STEPS
+    _write(tree.root, {**SCALE_FILES, SCALE_STEPS_FILE: SCALE_STEPS.format(call=call)})
+    xray_steps.write_text(xray_steps.read_text(encoding="utf-8") + XRAY_VIEW_STEP, encoding="utf-8")
     return tree.inputs(usage_text=usage)
 
 
 def test_a_step_module_that_hands_work_to_a_launching_step_reaches_what_that_step_reaches(tree: Fixture) -> None:
-    inp = _zeta(tree, ZETA_TO_ALPHA)
+    inp = _scale(tree, SCALE_TO_VIEW)
 
-    asset = tree.script.decide(ALPHA_PAGE, inp)
-    other = tree.script.decide(BETA_ASSET, inp)
+    asset = tree.script.decide(XRAY_PAGE, inp)
+    other = tree.script.decide(MAP_ASSET, inp)
 
-    assert asset.behave == {ALPHA_FEATURE, ZETA_FEATURE}
-    assert other.behave == {BETA_FEATURE}
+    assert asset.behave == {XRAY_FEATURE, SCALE_FEATURE}
+    assert other.behave == {CHECK_FEATURE}
     assert not any("matches no step definition" in note for note in (*asset.notes, *other.notes))
 
 
 def test_a_changed_steps_file_selects_the_scenarios_of_a_step_module_that_hands_work_to_it(tree: Fixture) -> None:
-    inp = _zeta(tree, ZETA_TO_ALPHA)
+    inp = _scale(tree, SCALE_TO_VIEW)
 
-    decision = tree.script.decide(ALPHA_STEPS, inp)
+    decision = tree.script.decide(XRAY_STEPS, inp)
 
     assert decision.rule == "6 (step definitions)"
-    assert decision.behave == {ALPHA_FEATURE, ZETA_FEATURE}
+    assert decision.behave == {XRAY_FEATURE, SCALE_FEATURE}
 
 
-# a relay between zeta and the launching step: zeta hands off to the relay's step, which hands off to alpha's
+# a relay between the scale steps and the launching step, trimmed from `xray_tables_steps.py` (line 169): the scale
+# step hands off to the relay's step, which hands off to the view step of `xray_steps.py`
 RELAY_STEPS = (
     "from behave import given\n\n\n"
-    "@given('the relay serves the alpha view')\n"
-    "def step_relay(context):\n"
-    "    context.execute_steps('Given the alpha page is served over the \"relay\" view')\n"
+    "@given('the bundled page is served over a view holding {n:d} calls')\n"
+    "def step_big_view(context, n):\n"
+    "    context.execute_steps('Given the bundled page is served over the \"big\" fixture view')\n"
 )
-RELAY_USAGE = ZETA_USAGE + "  @given('the relay serves the alpha view')  # tests/behave/steps/relay_steps.py:4\n"
+RELAY_USAGE = (
+    SCALE_USAGE + "  @given('the bundled page is served over a view holding {n:d} calls')"
+    "  # tests/behave/steps/xray_tables_steps.py:4\n"
+)
 
 
 def test_a_chain_of_two_hand_offs_is_followed_to_the_launching_step_and_back(tree: Fixture) -> None:
-    _write(tree.root, {"tests/behave/steps/relay_steps.py": RELAY_STEPS})
-    inp = _zeta(tree, "'Given the relay serves the alpha view'", RELAY_USAGE)
+    _write(tree.root, {"tests/behave/steps/xray_tables_steps.py": RELAY_STEPS})
+    inp = _scale(tree, "'Given the bundled page is served over a view holding 5000 calls'", RELAY_USAGE)
 
-    asset = tree.script.decide(ALPHA_PAGE, inp)
-    steps = tree.script.decide(ALPHA_STEPS, inp)
+    asset = tree.script.decide(XRAY_PAGE, inp)
+    steps = tree.script.decide(XRAY_STEPS, inp)
 
-    assert asset.behave == {ALPHA_FEATURE, ZETA_FEATURE}
-    assert steps.behave == {ALPHA_FEATURE, ZETA_FEATURE}
+    assert asset.behave == {XRAY_FEATURE, SCALE_FEATURE}
+    assert steps.behave == {XRAY_FEATURE, SCALE_FEATURE}
 
 
 UNRESOLVED_CALLS = [
@@ -850,11 +916,11 @@ UNRESOLVED_CALLS = [
 def test_a_step_text_handed_off_that_resolves_to_no_definition_reaches_every_subsystem(
     tree: Fixture, call: str
 ) -> None:
-    inp = _zeta(tree, call)
+    inp = _scale(tree, call)
 
-    decision = tree.script.decide(GAMMA_ASSET, inp)
+    decision = tree.script.decide(GATES_ASSET, inp)
 
-    assert decision.behave == {ZETA_FEATURE}
+    assert decision.behave == {SCALE_FEATURE}
     assert "behave-all" not in {name for name, _ in decision.fallbacks}
     assert any(
         "1 scenario(s) hand work to a step text that matches no step definition, selected for every change" in note
@@ -864,19 +930,20 @@ def test_a_step_text_handed_off_that_resolves_to_no_definition_reaches_every_sub
 
 @pytest.mark.parametrize("call", UNRESOLVED_CALLS)
 def test_a_step_module_with_an_unresolved_hand_off_is_selected_for_every_steps_change(tree: Fixture, call: str) -> None:
-    inp = _zeta(tree, call)
+    inp = _scale(tree, call)
 
-    decision = tree.script.decide(BETA_STEPS, inp)
+    decision = tree.script.decide(CHECK_STEPS, inp)
 
-    assert decision.behave == {BETA_FEATURE, ZETA_FEATURE}
+    assert decision.behave == {CHECK_FEATURE, SCALE_FEATURE}
     assert any(note.startswith("1 step module(s) hand work to a step text") for note in decision.notes)
 
 
-EPSILON_FEATURE = "tests/behave/epsilon.feature:3"
-ALPHA_RECORD = "src/reporails_cli/core/platform/dto/alpha_record.py"
-EPSILON_USAGE = USAGE + (
-    "\n@given('an epsilon record')  # tests/behave/steps/epsilon_steps.py:6\n"
-    "    Given an epsilon record  # tests/behave/epsilon.feature:4\n"
+WORKFLOW_FEATURE = "tests/behave/xray_workflow.feature:3"
+COMPOSITION_RECORD = "src/reporails_cli/core/platform/dto/xray_composition.py"
+WORKFLOW_STEP_TEXT = "a project with a recorded Claude Code session that ran a Workflow of two phases"
+WORKFLOW_USAGE = USAGE + (
+    f"\n@given('{WORKFLOW_STEP_TEXT}')  # tests/behave/steps/xray_workflow_steps.py:6\n"
+    f"    Given {WORKFLOW_STEP_TEXT}  # tests/behave/xray_workflow.feature:4\n"
 )
 
 
@@ -884,40 +951,49 @@ def test_a_scenario_reaching_a_subsystem_only_through_its_pure_ring_record_is_no
     tree: Fixture,
 ) -> None:
     backbone = tree.root / ".ails/backbone.yml"
-    listed = "      - src/reporails_cli/core/alpha\n"
+    listed = "      - src/reporails_cli/core/xray\n"
     _write(
         tree.root,
         {
             "src/reporails_cli/core/platform/__init__.py": "",
             "src/reporails_cli/core/platform/dto/__init__.py": "",
-            ALPHA_RECORD: "RECORD = 1\n",
-            "tests/behave/steps/epsilon_steps.py": (
-                "from behave import given\n\nfrom reporails_cli.core.platform.dto.alpha_record import RECORD\n\n\n"
-                "@given('an epsilon record')\ndef step_record(context):\n    context.record = RECORD\n"
+            COMPOSITION_RECORD: 'COMPOSITION_KEYS = ("file",)\n',
+            # trimmed `xray_workflow_steps.py` (line 16), with the dto import line of `test_xray_composition.py`
+            "tests/behave/steps/xray_workflow_steps.py": (
+                "from behave import given\n\n"
+                "from reporails_cli.core.platform.dto.xray_composition import COMPOSITION_KEYS\n\n\n"
+                f"@given('{WORKFLOW_STEP_TEXT}')\ndef step_workflow(context):\n    context.keys = COMPOSITION_KEYS\n"
             ),
-            "tests/behave/epsilon.feature": "Feature: Epsilon\n\n  Scenario: a record\n    Given an epsilon record\n",
+            # trimmed from `tests/behave/xray_workflow.feature`
+            "tests/behave/xray_workflow.feature": (
+                "Feature: A Claude Code session with a Workflow run shows a workflow node on the x-ray canvas\n\n"
+                "  Scenario: A Workflow run is one node naming the workflow, its phases, status, agents and tokens\n"
+                f"    Given {WORKFLOW_STEP_TEXT}\n"
+            ),
             ".ails/backbone.yml": backbone.read_text(encoding="utf-8").replace(
-                listed, f"{listed}      - {ALPHA_RECORD}\n"
+                listed, f"{listed}      - {COMPOSITION_RECORD}\n"
             ),
         },
     )
 
-    decision = tree.script.decide(ALPHA_PAGE, tree.inputs(usage_text=EPSILON_USAGE))
+    decision = tree.script.decide(XRAY_PAGE, tree.inputs(usage_text=WORKFLOW_USAGE))
 
-    assert ALPHA_FEATURE in decision.behave
-    assert EPSILON_FEATURE not in decision.behave
+    assert XRAY_FEATURE in decision.behave
+    assert WORKFLOW_FEATURE not in decision.behave
 
 
 # --- every rule selects the union of its edges --------------------------------------------------
 
-ROW_ID = "tests/unit/test_record_rows.py::test_record_is_read"
-COMPOSITION_TEST = "tests/unit/xray/test_record_composition.py"
-# a trimmed `test_xray_composition.py`: it imports names from the dto module, so its import-time lines (a constant,
-# a `Literal`) run when the test is collected and no map row records them
+ROW_ID = "tests/unit/xray/test_xray_graph.py::test_a_composition_is_read"
+COMPOSITION_TEST = "tests/unit/xray/test_xray_composition.py"
+# `tests/unit/xray/test_xray_composition.py` (line 20) imports names from the dto module, so its import-time lines (a
+# constant, a `Literal`) run when the test is collected and no map row records them
 COMPOSITION_IMPORTS = [
-    pytest.param("from reporails_cli.core.platform.dto.alpha_record import RECORD\n", id="from-module-import-name"),
-    pytest.param("from reporails_cli.core.platform.dto import alpha_record\n", id="from-package-import-module"),
-    pytest.param("import reporails_cli.core.platform.dto.alpha_record\n", id="import-module"),
+    pytest.param(
+        "from reporails_cli.core.platform.dto.xray_composition import COMPOSITION_KEYS\n", id="from-module-import-name"
+    ),
+    pytest.param("from reporails_cli.core.platform.dto import xray_composition\n", id="from-package-import-module"),
+    pytest.param("import reporails_cli.core.platform.dto.xray_composition\n", id="import-module"),
 ]
 
 
@@ -928,66 +1004,73 @@ def test_a_source_module_with_rows_also_selects_every_test_file_that_imports_it(
         {
             "src/reporails_cli/core/platform/__init__.py": "",
             "src/reporails_cli/core/platform/dto/__init__.py": "",
-            ALPHA_RECORD: 'WHOLE_FILE_KINDS = frozenset({"file"})\nRECORD = 1\n',
+            COMPOSITION_RECORD: 'COMPOSITION_KEYS = ("file",)\n',
             COMPOSITION_TEST: f"{line}\n\ndef test_composes():\n    assert True\n",
             # imports a sibling module only: the changed module does not reach it
-            "tests/unit/test_alpha_work.py": (
-                "from reporails_cli.core.alpha.work import VALUE\n\n\ndef test_value():\n    assert VALUE == 1\n"
+            "tests/unit/xray/test_xray_sessions.py": (
+                "from reporails_cli.core.xray.sessions import session_entries\n\n\n"
+                "def test_sessions():\n    assert session_entries() == ()\n"
             ),
         },
     )
-    rows = {ALPHA_RECORD: frozenset({ROW_ID})}
+    rows = {COMPOSITION_RECORD: frozenset({ROW_ID})}
 
-    decision = tree.script.decide(ALPHA_RECORD, tree.inputs(tests=rows))
+    decision = tree.script.decide(COMPOSITION_RECORD, tree.inputs(tests=rows))
 
     assert decision.rule == "3 (map rows)"
     assert decision.pytest == {ROW_ID, COMPOSITION_TEST}
     assert "unit-suite" not in {name for name, _ in decision.fallbacks}
 
 
-A11Y_HELPER = "tests/behave/alpha_a11y.mjs"
-A11Y_FEATURE = "tests/behave/alpha_a11y.feature"
+A11Y_HELPER = "tests/behave/xray_a11y.mjs"
+A11Y_FEATURE = "tests/behave/xray_a11y.feature"
+A11Y_STEP_TEXT = "tabbing onto a canvas source node keeps focus on it after the canvas redraws for hover and focus"
 # trimmed from `xray_a11y.mjs`, `xray_a11y.feature`, `steps/xray_a11y_steps.py` (runs the helper) and
-# `steps/xray_fix_steps.py` (imports `_a11y` from it inside a step another feature uses)
+# `steps/xray_fix_steps.py` (line 475: imports `_a11y` from it inside a step another feature uses)
 A11Y_FILES = {
-    A11Y_HELPER: "// usage: node alpha_a11y.mjs <page-url> <mode>\n",
+    A11Y_HELPER: "// usage: node xray_a11y.mjs <page-url> <mode> [width]\n",
     A11Y_FEATURE: (
-        "Feature: Alpha a11y\n\n  Scenario: the alpha page is legible\n    Then the alpha page measures legible\n"
+        "Feature: The x-ray page works by keyboard, keeps its focus, and stays readable to every user\n\n"
+        "  Scenario: Focus stays on a canvas source node through hover and focus redraws\n"
+        f"    Then {A11Y_STEP_TEXT}\n"
     ),
-    "tests/behave/steps/alpha_a11y_steps.py": (
+    "tests/behave/steps/xray_a11y_steps.py": (
         "import subprocess\nfrom pathlib import Path\n\nfrom behave import then\n\n"
-        'SCRIPT = Path(__file__).resolve().parents[1] / "alpha_a11y.mjs"\n\n\n'
+        'SCRIPT = Path(__file__).resolve().parents[1] / "xray_a11y.mjs"\n\n\n'
         "def _a11y(context, mode):\n"
         '    return subprocess.run(["node", str(SCRIPT), context.url, mode], check=False)\n\n\n'
-        "@then('the alpha page measures legible')\n"
-        "def step_legible(context):\n"
-        '    _a11y(context, "legible")\n'
+        f"@then('{A11Y_STEP_TEXT}')\n"
+        "def step_canvas_focus(context):\n"
+        '    _a11y(context, "canvas-focus")\n'
     ),
 }
 A11Y_USAGE = USAGE + (
-    "\n@then('the alpha page measures legible')  # tests/behave/steps/alpha_a11y_steps.py:12\n"
-    "    Then the alpha page measures legible  # tests/behave/alpha_a11y.feature:4\n"
+    f"\n@then('{A11Y_STEP_TEXT}')  # tests/behave/steps/xray_a11y_steps.py:12\n"
+    f"    Then {A11Y_STEP_TEXT}  # tests/behave/xray_a11y.feature:4\n"
 )
-BETA_USES_A11Y = (
-    "\n\n@when('the beta page keeps its hit areas')\n"
-    "def step_hit_areas(context):\n"
-    "    from steps.alpha_a11y_steps import _a11y\n\n"
-    '    _a11y(context, "hit-areas")\n'
+HIT_AREAS_STEP_TEXT = (
+    "every rail marker and station dot still measures at least 24 pixels each way with the graph zoomed out"
+)
+CHECK_USES_A11Y = (
+    f"\n\n@then('{HIT_AREAS_STEP_TEXT}')\n"
+    "def step_hit_areas_zoomed(context):\n"
+    "    from steps.xray_a11y_steps import _a11y\n\n"
+    '    _a11y(context, "hit-areas", 1280)\n'
 )
 
 
 def _a11y(tree: Fixture) -> Any:
     """The fixture tree plus a helper with a sibling feature whose step module another step module imports."""
     _write(tree.root, A11Y_FILES)
-    beta_steps = tree.root / BETA_STEPS
-    beta_steps.write_text(beta_steps.read_text(encoding="utf-8") + BETA_USES_A11Y, encoding="utf-8")
+    check_steps = tree.root / CHECK_STEPS
+    check_steps.write_text(check_steps.read_text(encoding="utf-8") + CHECK_USES_A11Y, encoding="utf-8")
     return tree.inputs(usage_text=A11Y_USAGE)
 
 
 def test_a_helper_with_a_sibling_feature_also_selects_what_the_files_naming_it_reach(tree: Fixture) -> None:
     decision = tree.script.decide(A11Y_HELPER, _a11y(tree))
 
-    assert decision.behave == {A11Y_FEATURE, f"{A11Y_FEATURE}:3", BETA_FEATURE}
+    assert decision.behave == {A11Y_FEATURE, f"{A11Y_FEATURE}:3", CHECK_FEATURE}
     assert not decision.fallbacks
 
 
@@ -1003,140 +1086,288 @@ def test_a_script_named_by_a_conftest_selects_that_tier_suite_with_the_test_file
     _write(
         tree.root,
         {
-            "scripts/shape_probe.py": "def shape():\n    return 1\n",
-            "tests/unit/architecture/conftest.py": "from shape_probe import shape\n",
-            "tests/unit/test_shape_probe.py": (
-                "from shape_probe import shape\n\n\ndef test_shape():\n    assert shape()\n"
+            "scripts/call_shape.py": "def typed_build(pkg_root, config_file):\n    return None\n",
+            "tests/unit/architecture/conftest.py": "from call_shape import typed_build  # noqa: E402\n",
+            # the import line of `tests/unit/test_call_shape_pairs.py`
+            "tests/unit/test_call_shape_pairs.py": (
+                "from call_shape import typed_build\n\n\n"
+                "def test_build():\n    assert typed_build(None, None) is None\n"
             ),
         },
     )
 
-    decision = tree.script.decide("scripts/shape_probe.py", tree.inputs())
+    decision = tree.script.decide("scripts/call_shape.py", tree.inputs())
 
     assert decision.rule == "11 (script)"
-    assert decision.pytest == {"tests/unit/test_shape_probe.py"}
+    assert decision.pytest == {"tests/unit/test_call_shape_pairs.py"}
     assert {name for name, _ in decision.fallbacks} == {"unit-suite"}
 
 
 def test_a_shared_unit_helper_also_selects_what_the_behave_files_naming_it_reach(tree: Fixture) -> None:
-    alpha_steps = tree.root / ALPHA_STEPS
-    alpha_steps.write_text(
-        "from tests.unit.shared_args import ARGS\n" + alpha_steps.read_text(encoding="utf-8"), encoding="utf-8"
+    # `tests/unit/test_frontmatter_owner.py` (line 15) imports `with_run_exclusions` from `tests/unit/run_args.py`;
+    # here a behave step module does
+    xray_steps = tree.root / XRAY_STEPS
+    xray_steps.write_text(
+        "from tests.unit.run_args import with_run_exclusions\n" + xray_steps.read_text(encoding="utf-8"),
+        encoding="utf-8",
     )
-    _write(tree.root, {"tests/unit/shared_args.py": "ARGS = ()\n"})
+    _write(tree.root, {"tests/unit/run_args.py": "def with_run_exclusions(root, args):\n    return args\n"})
 
-    decision = tree.script.decide("tests/unit/shared_args.py", tree.inputs())
+    decision = tree.script.decide("tests/unit/run_args.py", tree.inputs())
 
     assert {name for name, _ in decision.fallbacks} == {"unit-suite"}
-    assert decision.behave == {ALPHA_FEATURE}
+    assert decision.behave == {XRAY_FEATURE}
 
 
 # --- module tags and subsystem tags ---------------------------------------------------------------
 
-ALPHA_WORK = "src/reporails_cli/core/alpha/work.py"
-BETA_OTHER = "src/reporails_cli/core/beta/other.py"
-ALPHA_EXTRA = "src/reporails_cli/core/alpha/extra.py"
-ORPHAN = "src/reporails_cli/core/orphan/thing.py"
-ALPHA_PORT = "src/reporails_cli/core/platform/contract/alpha_port.py"
-TAGGED_TEST = "tests/unit/test_alpha_tagged.py"
-TWO_MODULE_TEST = "tests/unit/test_alpha_beta_pair.py"
-PORT_TEST = "tests/unit/test_alpha_port.py"
-MODULE_MARK = "@pytest.mark.module({})"
-TAG_FILES = {
-    TAGGED_TEST: (
-        "import pytest\n\n\n"
-        f"{MODULE_MARK.format(repr(ALPHA_WORK))}\ndef test_guards_work():\n    assert True\n\n\n"
-        f"{MODULE_MARK.format(repr(BETA_OTHER))}\ndef test_guards_other():\n    assert True\n"
+GLOB = "src/reporails_cli/core/platform/contract/glob_pattern.py"
+WALK = "src/reporails_cli/core/discovery/walk.py"
+FIXERS = "src/reporails_cli/core/heal/fixers.py"
+SELF_UPDATE = "src/reporails_cli/core/install/self_update.py"
+DAEMON_CHILD = "src/reporails_cli/interfaces/daemon_child.py"
+FOLDER_VALUES_TEST = "tests/unit/test_folder_values.py"
+HOOK_RULES_TEST = "tests/unit/test_hook_handler_rules.py"
+DISCOVERY_FEATURE = "tests/behave/discovery.feature"
+HEAL_FEATURE = "tests/behave/heal_regression.feature"
+# the real `subsystems:` entries of `.ails/backbone.yml`, trimmed to name and modules
+REAL_BACKBONE = (
+    "subsystems:\n"
+    "  install:\n    modules:\n      - src/reporails_cli/core/install\n\n"
+    "  discovery:\n    modules:\n      - src/reporails_cli/core/discovery\n\n"
+    "  heal:\n    modules:\n      - src/reporails_cli/core/heal\n      - src/reporails_cli/interfaces/cli/heal.py\n"
+)
+REAL_FILES = {
+    ".ails/backbone.yml": REAL_BACKBONE,
+    "src/reporails_cli/__init__.py": "",
+    "src/reporails_cli/core/__init__.py": "",
+    "src/reporails_cli/core/platform/__init__.py": "",
+    "src/reporails_cli/core/platform/contract/__init__.py": "",
+    "src/reporails_cli/core/discovery/__init__.py": "",
+    "src/reporails_cli/core/heal/__init__.py": "",
+    "src/reporails_cli/core/install/__init__.py": "",
+    "src/reporails_cli/interfaces/__init__.py": "",
+    "src/reporails_cli/interfaces/cli/__init__.py": "",
+    # the command registry, trimmed to the imports that register no command
+    "src/reporails_cli/interfaces/cli/main.py": "from __future__ import annotations\n",
+    GLOB: "GLOB_CHARS = frozenset('*?[{')\n",
+    # trimmed from the import block of `discovery/walk.py` (line 26)
+    WALK: (
+        "from reporails_cli.core.platform.contract.glob_pattern import GLOB_CHARS\n\n\n"
+        "def is_under():\n    return GLOB_CHARS\n"
     ),
-    TWO_MODULE_TEST: (
-        "import pytest\n\n\n"
-        f"{MODULE_MARK.format(f'{ALPHA_WORK!r}, {BETA_OTHER!r}')}\ndef test_guards_both():\n    assert True\n"
+    # trimmed from `heal/fixers.py` (line 17): it imports the walk module, never the glob module
+    FIXERS: "from reporails_cli.core.discovery.walk import is_under\n\nFIXED = is_under\n",
+    SELF_UPDATE: "from enum import Enum\nfrom pathlib import Path\n\nHERE = Path\n",
+    DAEMON_CHILD: "VALUE = 1\n",
+    # trimmed from the header of `tests/unit/test_folder_values.py`
+    FOLDER_VALUES_TEST: (
+        "import pytest\n\npytestmark = pytest.mark.module(\n"
+        '    "src/reporails_cli/core/platform/policy/exclusion.py",\n'
+        f'    "{GLOB}",\n)\n\n\ndef test_a_glob_escapes():\n    assert True\n'
     ),
-    "tests/behave/alpha_tagged.feature": (
-        f"Feature: Tagged\n\n  @module:{ALPHA_WORK}\n  Scenario: guards work\n    Given an alpha project\n\n"
-        f"  @module:{BETA_OTHER}\n  Scenario: guards other\n    Given an alpha project\n"
+    # trimmed from `tests/behave/discovery.feature` (a scenario tagged with the module it guards)
+    DISCOVERY_FEATURE: (
+        "@subsys_classify\nFeature: `ails check` discovers, classifies, and ranks instruction surfaces\n\n"
+        f"  @e2e\n  @subsys_diagnostic\n  @module:{WALK}\n  @subsys_discovery\n"
+        "  Scenario: Discovery finds every instruction surface and classifies each\n"
+        "    Given a git project with a CLAUDE.md, a rules file, and an agent file\n"
     ),
-    "tests/behave/alpha_wide.feature": (
-        "Feature: Wide\n\n  @subsys_alpha\n  Scenario: anything alpha\n    Given an alpha project\n"
+    # trimmed from `tests/behave/heal_regression.feature`: a subsystem-wide scenario with no module tag
+    HEAL_FEATURE: (
+        "@subsys_heal\nFeature: `ails check` flags a healed file that has slipped since the heal\n\n"
+        "  @e2e\n  @subsys_diagnostic\n"
+        "  Scenario: A healed file whose findings came back is named in the text and the JSON output\n"
+        "    Given a git project with two files that have findings\n"
     ),
-    ALPHA_EXTRA: "VALUE = 4\n",
-    ORPHAN: "VALUE = 5\n",
-    "src/reporails_cli/core/orphan/__init__.py": "",
 }
-TAGGED_SCENARIO = "tests/behave/alpha_tagged.feature:4"
-OTHER_SCENARIO = "tests/behave/alpha_tagged.feature:8"
-WIDE_SCENARIO = "tests/behave/alpha_wide.feature:4"
+DISCOVERY_SCENARIO = f"{DISCOVERY_FEATURE}:8"
+HEAL_SCENARIO = f"{HEAL_FEATURE}:6"
+REAL_MARKERS = frozenset({"subsys_install", "subsys_discovery", "subsys_heal"})
 
 
-def test_a_tagged_module_selects_only_what_is_tagged_with_it_not_its_whole_subsystem(tree: Fixture) -> None:
-    _write(tree.root, TAG_FILES)
+@pytest.fixture
+def real(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Fixture:
+    """A tree of trimmed real files: real module paths, import lines, backbone entries and test headers."""
+    _write(tmp_path, REAL_FILES)
+    return Fixture(_script_rooted_at(tmp_path, monkeypatch), tmp_path)
 
-    decision = tree.script.decide(ALPHA_WORK, tree.inputs(markers=frozenset({"subsys_alpha"})))
+
+def test_a_tagged_module_selects_only_what_is_tagged_with_it_not_its_whole_subsystem(real: Fixture) -> None:
+    decision = real.script.decide(WALK, real.inputs(markers=REAL_MARKERS))
 
     assert decision.rule == "1 (module tags)"
-    assert decision.pytest == {f"{TAGGED_TEST}::test_guards_work", TWO_MODULE_TEST}
-    assert decision.behave == {TAGGED_SCENARIO}
-    assert WIDE_SCENARIO not in decision.behave
+    assert decision.behave == {DISCOVERY_SCENARIO}
+    assert not decision.pytest
     assert not decision.markers
     assert not decision.fallbacks
 
 
-@pytest.mark.parametrize("changed", [ALPHA_WORK, BETA_OTHER])
-def test_a_test_tagged_with_two_modules_is_selected_by_a_change_to_either(tree: Fixture, changed: str) -> None:
-    _write(tree.root, TAG_FILES)
+def test_a_test_tagged_with_two_modules_is_selected_by_a_change_to_either(real: Fixture) -> None:
+    decision = real.script.decide(GLOB, real.inputs(markers=REAL_MARKERS))
 
-    decision = tree.script.decide(changed, tree.inputs())
-
-    assert TWO_MODULE_TEST in decision.pytest
+    assert decision.pytest == {FOLDER_VALUES_TEST}
 
 
-def test_a_tagged_shared_layer_file_also_selects_the_subsystems_that_import_it(tree: Fixture) -> None:
-    importer = "from reporails_cli.core.platform.contract.alpha_port import PORT\n\nVALUE = PORT\n"
-    _write(
-        tree.root,
-        {
-            "src/reporails_cli/core/platform/__init__.py": "",
-            "src/reporails_cli/core/platform/contract/__init__.py": "",
-            ALPHA_PORT: "PORT = 1\n",
-            ALPHA_WORK: importer,
-            BETA_OTHER: importer,
-            PORT_TEST: (
-                f"import pytest\n\n\n{MODULE_MARK.format(repr(ALPHA_PORT))}\ndef test_port():\n    assert True\n"
-            ),
-            "tests/behave/beta_wide.feature": (
-                "Feature: Beta wide\n\n  @subsys_beta\n  Scenario: anything beta\n    Given an alpha project\n"
-            ),
-        },
-    )
-    markers = frozenset({"subsys_alpha", "subsys_beta", "subsys_gamma"})
+def test_a_shared_layer_file_selects_the_subsystems_that_import_it_through_other_modules(real: Fixture) -> None:
+    """glob_pattern.py is imported by discovery/walk.py, which heal/fixers.py imports: heal is reached by chain."""
+    decision = real.script.decide(GLOB, real.inputs(markers=REAL_MARKERS))
 
-    decision = tree.script.decide(ALPHA_PORT, tree.inputs(markers=markers))
-
-    assert decision.pytest == {PORT_TEST}
-    assert decision.markers == {"subsys_alpha", "subsys_beta"}
-    assert decision.behave == {"tests/behave/beta_wide.feature:4"}
-    assert any("alpha, beta" in note for note in decision.notes)
+    assert decision.markers == {"subsys_discovery", "subsys_heal"}
+    assert decision.behave == {DISCOVERY_SCENARIO, HEAL_SCENARIO}
+    assert any("discovery, heal" in note for note in decision.notes)
 
 
-def test_an_untagged_module_widens_to_the_marker_and_scenarios_of_its_subsystem(tree: Fixture) -> None:
-    _write(tree.root, TAG_FILES)
+def test_a_tagged_shared_layer_file_keeps_its_dependents_beside_the_tagged_tests(real: Fixture) -> None:
+    decision = real.script.decide(GLOB, real.inputs(markers=REAL_MARKERS))
 
-    decision = tree.script.decide(ALPHA_EXTRA, tree.inputs(markers=frozenset({"subsys_alpha"})))
+    assert decision.rule == "1 (module tags, shared layer)"
+    assert decision.pytest == {FOLDER_VALUES_TEST}
+    assert "subsys_heal" in decision.markers
+
+
+def test_an_untagged_shared_layer_file_selects_its_dependent_subsystems_alone(real: Fixture) -> None:
+    (real.root / FOLDER_VALUES_TEST).unlink()
+
+    decision = real.script.decide(GLOB, real.inputs(markers=REAL_MARKERS))
+
+    assert decision.rule == "2 (shared layer)"
+    assert decision.markers == {"subsys_discovery", "subsys_heal"}
+    assert not decision.pytest
+
+
+def test_an_untagged_module_widens_to_the_marker_and_scenarios_of_its_subsystem(real: Fixture) -> None:
+    (real.root / "src/reporails_cli/core/heal/record.py").write_text("VALUE = 1\n", encoding="utf-8")
+
+    decision = real.script.decide("src/reporails_cli/core/heal/record.py", real.inputs(markers=REAL_MARKERS, tests={}))
 
     assert decision.rule == "3 (subsystem marker)"
-    assert decision.markers == {"subsys_alpha"}
-    assert decision.behave == {WIDE_SCENARIO}
+    assert decision.markers == {"subsys_heal"}
+    assert decision.behave == {HEAL_SCENARIO}
     assert not decision.fallbacks
 
 
-def test_a_module_no_subsystem_covers_prints_the_reach_all_fallback_and_runs_every_suite(tree: Fixture) -> None:
-    _write(tree.root, TAG_FILES)
+def test_a_covering_subsystem_marker_no_test_is_tagged_with_falls_back_to_reach_all_loudly(real: Fixture) -> None:
+    """`subsys_install` is registered and covers self_update.py, yet no test or scenario carries it."""
+    decision = real.script.decide(SELF_UPDATE, real.inputs(markers=REAL_MARKERS))
+    plan = real.script.build_plan([decision], real.root)
+    lines = real.script.render(plan, real.script.commands(plan, [], argfile=True))
 
-    decision = tree.script.decide(ORPHAN, tree.inputs())
-    plan = tree.script.build_plan([decision], tree.root)
-    lines = tree.script.render(plan, tree.script.commands(plan, [], argfile=True))
+    assert f"  FALLBACK reach-all: {SELF_UPDATE} (no test is tagged subsys_install)" in lines
+    assert {"unit-suite", "integration-suite", "smoke-suite", "behave-all"} <= plan.fallbacks
+    assert not decision.markers
+
+
+def test_a_test_tagged_with_the_covering_marker_is_selected_without_a_fallback(real: Fixture) -> None:
+    # trimmed from the header of `tests/unit/test_hook_handler_rules.py`, tagged with the install subsystem
+    tagged = "import pytest\n\npytestmark = pytest.mark.subsys_install\n\n\ndef test_a():\n    assert True\n"
+    _write(real.root, {HOOK_RULES_TEST: tagged})
+
+    decision = real.script.decide(SELF_UPDATE, real.inputs(markers=REAL_MARKERS))
+
+    assert decision.markers == {"subsys_install"}
+    assert not decision.fallbacks
+
+
+def test_a_module_no_subsystem_covers_prints_the_reach_all_fallback_with_its_rule_name(real: Fixture) -> None:
+    decision = real.script.decide(DAEMON_CHILD, real.inputs(markers=REAL_MARKERS))
+    plan = real.script.build_plan([decision], real.root)
+    lines = real.script.render(plan, real.script.commands(plan, [], argfile=True))
 
     reason = "no module tag or backbone subsystem maps it"
-    assert f"  FALLBACK reach-all: {ORPHAN} ({reason})" in lines
+    assert f"  FALLBACK reach-all: {DAEMON_CHILD} ({reason})" in lines
+    assert "  rule 4 (reach-all fallback)" in lines
+    assert "  rule " not in lines
     assert {"unit-suite", "integration-suite", "smoke-suite", "behave-all"} <= plan.fallbacks
-    assert "python scripts/behave_parallel.py" in {cmd.display for cmd in tree.script.commands(plan, [], True)}
+    assert "python scripts/behave_parallel.py" in {cmd.display for cmd in real.script.commands(plan, [], True)}
+
+
+# --- rows with no module tag, tagged hooks and scripts, and the floors roots ------------------------
+
+AGENT_MARKERS = "src/reporails_cli/core/discovery/agent_markers.py"
+XRAY_AGENTS = "src/reporails_cli/core/xray/graph/agents.py"
+XRAY_SHAPE_TEST = "tests/unit/xray/test_xray_agent_shape.py"
+PRE_PUSH = ".githooks/pre-push"
+PRE_PUSH_TEST = "tests/integration/test_pre_push_hook.py"
+REVIEW_PARTS = "scripts/review_parts.py"
+# a real id the pytest map lists for `discovery/agent_markers.py`, and the real header of its test file
+FALLBACK_ID = "tests/unit/test_codex_fallback_scope.py::test_fallback_file_beside_agents_md_is_not_listed[False]"
+FALLBACK_TEST = (
+    '"""A Codex fallback instruction file named in the project config is detected and checked."""\n\n'
+    "import pytest\n\npytestmark = pytest.mark.subsys_discovery\n\n\n"
+    "def test_fallback_file_beside_agents_md_is_not_listed():\n    assert True\n"
+)
+XRAY_BACKBONE = REAL_BACKBONE + "\n  xray:\n    modules:\n      - src/reporails_cli/core/xray\n"
+# trimmed from the header of `tests/unit/xray/test_xray_agent_shape.py`, and a test the xray subsystem alone covers
+XRAY_SHAPE = (
+    "import pytest\n\npytestmark = [\n    pytest.mark.unit,\n    pytest.mark.subsys_xray,\n"
+    f'    pytest.mark.module("{XRAY_AGENTS}"),\n]\n\n\n'
+    "def test_a_type_source_shows_its_launches():\n    assert True\n"
+)
+XRAY_OTHER_TEST = "tests/unit/xray/test_xray_cost.py"
+XRAY_OTHER = "import pytest\n\npytestmark = pytest.mark.subsys_xray\n\n\ndef test_cost():\n    assert True\n"
+# trimmed from the header of `tests/integration/test_pre_push_hook.py`
+PRE_PUSH_TESTS = (
+    f'import pytest\n\npytestmark = pytest.mark.module("{PRE_PUSH}", "scripts/release-gates.sh")\n\n\n'
+    "def test_the_hook_gates_the_pushed_branch():\n    assert True\n"
+)
+
+
+def test_an_untagged_module_with_rows_also_selects_the_marker_and_scenarios_of_its_subsystem(real: Fixture) -> None:
+    _write(real.root, {AGENT_MARKERS: "VALUE = 1\n", "tests/unit/test_codex_fallback_scope.py": FALLBACK_TEST})
+    rows = {AGENT_MARKERS: frozenset({FALLBACK_ID})}
+
+    decision = real.script.decide(AGENT_MARKERS, real.inputs(markers=REAL_MARKERS, tests=rows))
+
+    assert decision.rule == "3 (map rows)"
+    assert FALLBACK_ID in decision.pytest
+    assert decision.markers == {"subsys_discovery"}
+    assert decision.behave == {DISCOVERY_SCENARIO}
+    assert not decision.fallbacks
+
+
+def test_a_module_tagged_xray_file_selects_only_its_tagged_tests_not_the_subsystem(real: Fixture) -> None:
+    _write(
+        real.root,
+        {
+            ".ails/backbone.yml": XRAY_BACKBONE,
+            XRAY_AGENTS: "VALUE = 1\n",
+            XRAY_SHAPE_TEST: XRAY_SHAPE,
+            XRAY_OTHER_TEST: XRAY_OTHER,
+        },
+    )
+
+    decision = real.script.decide(XRAY_AGENTS, real.inputs(markers=REAL_MARKERS | {"subsys_xray"}))
+
+    assert decision.rule == "1 (module tags)"
+    assert decision.pytest == {XRAY_SHAPE_TEST}
+    assert not decision.markers
+    assert not decision.fallbacks
+
+
+def test_a_tagged_git_hook_selects_the_tests_tagged_with_it(real: Fixture) -> None:
+    _write(real.root, {PRE_PUSH: "#!/bin/sh\nexit 0\n", PRE_PUSH_TEST: PRE_PUSH_TESTS})
+
+    decision = real.script.decide(PRE_PUSH, real.inputs(markers=REAL_MARKERS))
+
+    assert decision.rule == "1 (module tags)"
+    assert decision.pytest == {PRE_PUSH_TEST}
+
+
+@pytest.mark.parametrize(
+    ("file", "floors"),
+    [
+        pytest.param(REVIEW_PARTS, True, id="script-the-floors-count-as-a-caller"),
+        pytest.param("src/reporails_cli/core/heal/fixers.py", True, id="package"),
+        pytest.param("framework/README.md", True, id="rule-pack"),
+        pytest.param("scripts/release-gates.sh", False, id="shell-script-no-floor-reads"),
+        pytest.param(PRE_PUSH, False, id="git-hook"),
+    ],
+)
+def test_the_floors_leg_runs_for_each_root_the_architecture_tests_read(real: Fixture, file: str, floors: bool) -> None:
+    _write(real.root, {REVIEW_PARTS: "parts = 1\n"})
+    decision = real.script.decide(file, real.inputs(markers=REAL_MARKERS))
+
+    plan = real.script.build_plan([decision], real.root)
+
+    assert plan.floors is floors

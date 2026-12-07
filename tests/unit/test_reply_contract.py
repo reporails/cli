@@ -156,6 +156,11 @@ def _mcp(result: CombinedResult, root: Path) -> str:
     return json.dumps(mcp_formatter.bound_validate_payload(RunContext(), payload), sort_keys=True)
 
 
+@pytest.mark.subsys_diagnostic
+@pytest.mark.subsys_gates
+@pytest.mark.subsys_mcp
+@pytest.mark.subsys_platform
+@pytest.mark.subsys_server
 @pytest.mark.unit
 @pytest.mark.subsys_api
 @pytest.mark.module(

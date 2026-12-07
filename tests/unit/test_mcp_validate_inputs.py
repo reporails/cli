@@ -130,6 +130,8 @@ def _state() -> Any:
     return next(iter(server.validate_states.values()))
 
 
+@pytest.mark.subsys_mcp
+@pytest.mark.subsys_plugin_ux
 @pytest.mark.unit
 @pytest.mark.subsys_server
 def test_retryable_reply_counts_as_a_call_but_not_as_an_unchanged_repeat(
@@ -170,6 +172,8 @@ def _recorded_map(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
     return loadings
 
 
+@pytest.mark.subsys_mcp
+@pytest.mark.subsys_plugin_ux
 @pytest.mark.unit
 @pytest.mark.requires_model
 @pytest.mark.subsys_server

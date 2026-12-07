@@ -25,6 +25,8 @@ def _render(err: FunnelError | None, tmp_path, capsys) -> str:
     return capsys.readouterr().out
 
 
+@pytest.mark.subsys_diagnostic
+@pytest.mark.subsys_funnel
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
 @pytest.mark.module(

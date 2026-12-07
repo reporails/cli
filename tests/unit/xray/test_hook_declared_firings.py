@@ -61,6 +61,7 @@ def _unfired(records: list[EventRecord], frame: Frame) -> list[str]:
     return [e.name for e in entries if isinstance(e.detail, HookDetail) and not e.detail.firing_count]
 
 
+@pytest.mark.subsys_eventbus
 def test_a_stop_hook_summary_marks_the_declaration_of_each_command_it_lists(tmp_path: Path) -> None:
     row = {
         "type": "system",
@@ -78,6 +79,7 @@ def test_a_stop_hook_summary_marks_the_declaration_of_each_command_it_lists(tmp_
     assert [label.endswith("three.sh") for label in _unfired(records, frame)] == [True]
 
 
+@pytest.mark.subsys_eventbus
 def test_a_blocking_stop_hook_is_one_firing_when_the_stop_summary_lists_it_again(tmp_path: Path) -> None:
     command = "$CLAUDE_PROJECT_DIR/.claude/hooks/dispatch.sh"
     blocking = {

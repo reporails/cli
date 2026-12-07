@@ -56,6 +56,7 @@ def _make_map():
     )
 
 
+@pytest.mark.subsys_map
 @pytest.mark.unit
 @pytest.mark.subsys_caching
 def test_put_into_preexisting_cache_dir_persists(tmp_path: Path) -> None:

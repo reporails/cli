@@ -200,6 +200,8 @@ class TestHealCommand:
 
     # test_heal_missing_path covered by smoke tests
 
+    @pytest.mark.subsys_cli_ux
+    @pytest.mark.subsys_heal
     @pytest.mark.integration
     @pytest.mark.subsys_lint
     @pytest.mark.subsys_diagnostic
