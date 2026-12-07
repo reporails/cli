@@ -14,6 +14,8 @@ import pytest
 
 from reporails_cli.formatters.mcp import format_rule
 
+pytestmark = pytest.mark.module("src/reporails_cli/formatters/mcp.py")
+
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint

@@ -59,6 +59,7 @@ class _CF:
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
+@pytest.mark.module("src/reporails_cli/core/lint/rule_runner.py")
 def test_extend_appends_generic_when_scanning() -> None:
     """A link-walked generic file not already present is appended.
 

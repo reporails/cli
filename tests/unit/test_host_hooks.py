@@ -15,6 +15,11 @@ from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.results import HookEntry
 from reporails_cli.formatters.host_hooks import host_hooks_field
 
+pytestmark = pytest.mark.module(
+    "src/reporails_cli/core/discovery/features.py",
+    "src/reporails_cli/formatters/host_hooks.py",
+)
+
 HUB_SETTINGS = {
     "permissions": {"deny": ["Read(./.env)"]},
     "hooks": {

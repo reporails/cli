@@ -17,6 +17,8 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import FileTypeDeclaration
 from tests.fake_models import no_models
 
+pytestmark = pytest.mark.module("src/reporails_cli/core/lint/harness.py")
+
 # ── Helpers ──────────────────────────────────────────────────────────
 
 _MAIN = [FileTypeDeclaration(name="main", patterns=("**/CLAUDE.md",), required=True, properties={})]

@@ -11,6 +11,8 @@ from reporails_cli.core.mapper.annotate import check_specificity
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.ruleset import Atom
 
+pytestmark = pytest.mark.module("src/reporails_cli/core/heal/mechanical_fixers.py")
+
 
 def _atom(line: int, text: str, tokens: list[str], fmt: str = "prose") -> Atom:
     return Atom(

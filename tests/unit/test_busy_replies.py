@@ -19,7 +19,15 @@ from reporails_cli.formatters.text import display
 from reporails_cli.interfaces.mcp.tools import _attach_funnel
 from tests.conftest import ails_client
 
-pytestmark = pytest.mark.usefixtures("server_reachable")
+pytestmark = [
+    pytest.mark.usefixtures("server_reachable"),
+    pytest.mark.module(
+        "src/reporails_cli/core/platform/adapters/api_client.py",
+        "src/reporails_cli/formatters/json.py",
+        "src/reporails_cli/formatters/text/display.py",
+        "src/reporails_cli/interfaces/mcp/tools.py",
+    ),
+]
 
 _ROOT = Path("/tmp/reporails-test-scan-root")
 

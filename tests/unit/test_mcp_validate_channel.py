@@ -12,6 +12,11 @@ from reporails_cli.interfaces.mcp import server
 from reporails_cli.interfaces.mcp.server import build_server
 from tests.fake_models import no_models
 
+pytestmark = pytest.mark.module(
+    "src/reporails_cli/interfaces/mcp/server.py",
+    "src/reporails_cli/formatters/mcp_view.py",
+)
+
 _WORKFLOW = {
     "summary": "Rewrite 1 location.",
     "locations": [

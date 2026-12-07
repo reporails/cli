@@ -139,6 +139,7 @@ def _full_result() -> _Result:
 class TestPrintScorecardGating:
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
+    @pytest.mark.module("src/reporails_cli/formatters/text/scorecard.py")
     def test_capabilities_suppressed_when_multi_surface(self) -> None:
         # has_quality=True + 2 surfaces -> multi_surface True -> capabilities line
         # suppressed. `_render_scope(has_surface_health=multi_surface or has_items)`
@@ -176,6 +177,7 @@ class TestSurfaceHealthWidth:
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
+    @pytest.mark.module("src/reporails_cli/formatters/text/scorecard.py")
     def test_narrow_terminal_renders_one_surface_per_line(self, monkeypatch) -> None:
         from reporails_cli.formatters.text import scorecard
 

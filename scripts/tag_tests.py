@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""One-shot auto-tagger: add lane + subsystem markers to every `test_*` function.
+"""Fill the tags a test or scenario can derive: its lane and its subsystems.
 
-Walks `tests/`, parses each file with `ast`, and inserts `@pytest.mark.<lane>` and
-`@pytest.mark.<subsys_*>` decorators above each test function that lacks them.
-The script is **idempotent** — re-running skips already-tagged functions.
+Walks `tests/` and, for every pytest `test_*` function and every behave scenario that guards at least
+one module (`@pytest.mark.module(...)`, `@module:<path>`), adds the `subsys_<name>` marker
+(`@subsys_<name>` tag) of each backbone subsystem covering those modules that the test lacks.
+A pytest function with no lane gets the lane of its directory (`tests/unit/` -> `unit`).
+Tests of the `architecture` and `contract` lanes are left alone. Module tags are never written
+here: a human names what a test guards.
 
-Lane is derived from the directory (`tests/unit/` → `unit`, etc.) with explicit
-overrides for files that belong to a different lane than their location suggests.
-Subsystem(s) are looked up per file in `_MAPPING` below.
+The script is **idempotent**: a test that already carries the tag is skipped.
 
 Run: `uv run python scripts/tag_tests.py`
 """
@@ -15,8 +16,23 @@ Run: `uv run python scripts/tag_tests.py`
 from __future__ import annotations
 
 import ast
+import re
 import sys
+from dataclasses import dataclass, field
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_tags import (
+    EXEMPT_LANES,
+    TagRecord,
+    behave_records,
+    derived_subsystem_markers,
+    feature_files,
+    load_backbone_subsystems,
+    pytest_files,
+    pytest_tests,
+    registered_subsystem_markers,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 TESTS = ROOT / "tests"
@@ -27,50 +43,14 @@ LANE_BY_DIR = {
     "tests/smoke": "e2e",
 }
 
-LANE_MARKERS = {"unit", "integration", "e2e", "smoke", "architecture", "contract"}
-SUBSYS_PREFIX = "subsys_"
+Subsystems = dict[str, tuple[str, ...]]
 
-# Explicit per-file mapping. First element overrides the directory-derived lane
-# (None = keep directory default). Second element is the list of subsys_* tags.
-_MAPPING: dict[str, tuple[str | None, list[str]]] = {
-    # tests/integration/
-    "tests/integration/test_behavioral.py": (None, ["subsys_lint", "subsys_diagnostic"]),
-    "tests/integration/test_cli_e2e.py": ("e2e", ["subsys_cli_ux"]),
-    "tests/integration/test_mcp_e2e.py": ("e2e", ["subsys_cli_ux", "subsys_api"]),
-    "tests/integration/test_self_update.py": (None, ["subsys_cli_ux"]),
-    "tests/integration/test_symlink_validation.py": (None, ["subsys_lint"]),
-    "tests/integration/test_template_resolution.py": (None, ["subsys_lint"]),
-    # tests/smoke/
-    "tests/smoke/test_smoke.py": ("e2e", ["subsys_cli_ux"]),
-    # tests/unit/
-    "tests/unit/test_agent_config.py": (None, ["subsys_lint"]),
-    "tests/unit/test_agents_dedupe.py": (None, ["subsys_lint"]),
-    "tests/unit/test_api_client.py": (None, ["subsys_api"]),
-    "tests/unit/test_applicability.py": (None, ["subsys_lint"]),
-    "tests/unit/test_cache.py": (None, ["subsys_caching"]),
-    "tests/unit/test_classification.py": (None, ["subsys_classify"]),
-    "tests/unit/test_client_checks.py": (None, ["subsys_lint"]),
-    "tests/unit/test_config_command.py": (None, ["subsys_cli_ux"]),
-    "tests/unit/test_exit_codes.py": (None, ["subsys_cli_ux"]),
-    "tests/unit/test_funnel.py": (None, ["subsys_funnel"]),
-    "tests/unit/test_github_formatter.py": (None, ["subsys_diagnostic"]),
-    "tests/unit/test_harness.py": (None, ["subsys_lint"]),
-    "tests/unit/test_json_formatter.py": (None, ["subsys_diagnostic"]),
-    "tests/unit/test_mechanical.py": (None, ["subsys_lint"]),
-    "tests/unit/test_merger.py": (None, ["subsys_lint"]),
-    "tests/unit/test_payload.py": (None, ["subsys_server"]),
-    "tests/unit/test_project_config.py": (None, ["subsys_cli_ux"]),
-    "tests/unit/test_regex_engine.py": (None, ["subsys_lint"]),
-    "tests/unit/test_registry.py": (None, ["subsys_lint"]),
-    "tests/unit/test_rule_runner.py": (None, ["subsys_lint"]),
-    "tests/unit/test_rule_validation.py": (None, ["subsys_lint"]),
-    "tests/unit/test_scan_scope.py": (None, ["subsys_lint"]),
-    "tests/unit/test_scorecard.py": (None, ["subsys_diagnostic"]),
-    "tests/unit/test_self_update.py": (None, ["subsys_cli_ux"]),
-    "tests/unit/test_stopwords.py": (None, ["subsys_map"]),
-    "tests/unit/test_summary.py": (None, ["subsys_diagnostic"]),
-    "tests/unit/test_symlink_detection.py": (None, ["subsys_lint"]),
-}
+
+@dataclass
+class Totals:
+    tagged: int = 0
+    skipped: int = 0
+    unresolved: list[str] = field(default_factory=list)
 
 
 def _determine_lane(rel_path: str) -> str | None:
@@ -78,22 +58,6 @@ def _determine_lane(rel_path: str) -> str | None:
         if rel_path.startswith(dir_prefix + "/"):
             return lane
     return None
-
-
-def _existing_markers(node: ast.FunctionDef | ast.AsyncFunctionDef) -> set[str]:
-    out: set[str] = set()
-    for dec in node.decorator_list:
-        target = dec.func if isinstance(dec, ast.Call) else dec
-        if isinstance(target, ast.Attribute):
-            value = target.value
-            if (
-                isinstance(value, ast.Attribute)
-                and isinstance(value.value, ast.Name)
-                and value.value.id == "pytest"
-                and value.attr == "mark"
-            ):
-                out.add(target.attr)
-    return out
 
 
 def _file_has_pytest_import(tree: ast.Module) -> bool:
@@ -105,99 +69,105 @@ def _file_has_pytest_import(tree: ast.Module) -> bool:
     return False
 
 
-def _tag_file(path: Path) -> tuple[int, int]:
-    rel = str(path.relative_to(ROOT))
-    lane = _determine_lane(rel)
-    override_lane, subsystems = _MAPPING.get(rel, (None, []))
-    if override_lane:
-        lane = override_lane
-    if not lane or not subsystems:
-        return (0, 0)
+def _wanted(
+    rec: TagRecord, dir_lane: str | None, subsystems: Subsystems, registered: frozenset[str], totals: Totals
+) -> tuple[str | None, list[str]]:
+    """The lane and the `subsys_*` markers to add to a record; `(None, [])` when it needs nothing."""
+    add_lane = dir_lane if not rec.lanes else None
+    lanes = rec.lanes or ({dir_lane} if dir_lane else set())
+    if lanes & EXEMPT_LANES:
+        return add_lane, []
+    if not rec.modules:
+        return add_lane, []
+    derived = derived_subsystem_markers(rec.modules, subsystems, registered)
+    if not derived and not rec.subsystems:
+        totals.unresolved.append(rec.key)
+    return add_lane, sorted(derived - rec.subsystems)
 
+
+def _tag_pytest_file(path: Path, subsystems: Subsystems, registered: frozenset[str], totals: Totals) -> None:
+    rel = path.relative_to(ROOT).as_posix()
     text = path.read_text(encoding="utf-8")
-    lines = text.split("\n")
     try:
         tree = ast.parse(text)
     except SyntaxError as exc:
-        print(f"{rel}: skipped — could not parse: {exc}", file=sys.stderr)
-        return (0, 0)
-
-    tagged = skipped = 0
+        print(f"{rel}: skipped - could not parse: {exc}", file=sys.stderr)
+        return
+    dir_lane = _determine_lane(rel)
+    lines = text.split("\n")
     insertions: list[tuple[int, list[str]]] = []
-
-    for node in ast.walk(tree):
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            continue
-        if not node.name.startswith("test_"):
-            continue
-        existing = _existing_markers(node)
-        has_lane = bool(existing & LANE_MARKERS)
-        has_subsys = any(m.startswith(SUBSYS_PREFIX) for m in existing)
-        if has_lane and has_subsys:
-            skipped += 1
+    for node, rec in pytest_tests(tree, rel):
+        lane, derived = _wanted(rec, dir_lane, subsystems, registered, totals)
+        if not lane and not derived:
+            totals.skipped += 1
             continue
         indent = " " * node.col_offset
-        if node.decorator_list:
-            insert_at = node.decorator_list[0].lineno - 1
-        else:
-            insert_at = node.lineno - 1
-        new_decorators: list[str] = []
-        if not has_lane:
-            new_decorators.append(f"{indent}@pytest.mark.{lane}")
-        if not has_subsys:
-            new_decorators.extend(f"{indent}@pytest.mark.{m}" for m in subsystems)
-        insertions.append((insert_at, new_decorators))
-        tagged += 1
-
+        insert_at = (node.decorator_list[0].lineno if node.decorator_list else node.lineno) - 1
+        names = [lane] if lane else []
+        names.extend(derived)
+        insertions.append((insert_at, [f"{indent}@pytest.mark.{n}" for n in names]))
+        totals.tagged += 1
     if not insertions:
-        return (0, skipped)
-
-    needs_pytest_import = not _file_has_pytest_import(tree)
-    for insert_at, new_decorators in sorted(insertions, key=lambda t: -t[0]):
-        lines[insert_at:insert_at] = new_decorators
-
-    if needs_pytest_import:
-        # Only consider top-level imports (col_offset == 0); local imports inside
-        # functions or classes must not be treated as the insertion anchor.
+        return
+    for insert_at, decorators in sorted(insertions, key=lambda t: -t[0]):
+        lines[insert_at:insert_at] = decorators
+    if not _file_has_pytest_import(tree):
+        # Only top-level imports anchor the new `import pytest`; imports inside functions or classes do not.
         last_top_import_line = 0
         for top in tree.body:
             if isinstance(top, (ast.Import, ast.ImportFrom)):
                 last_top_import_line = top.end_lineno or top.lineno
-        # Inserting at end_lineno places `import pytest` on the line after the
-        # last top-level import. The other inserts above already happened in
-        # reverse order, so this index still points correctly.
         lines.insert(last_top_import_line, "import pytest")
-
     path.write_text("\n".join(lines), encoding="utf-8")
-    return (tagged, skipped)
+    print(f"{rel}: tagged {len(insertions)}")
+
+
+def _tag_feature_file(path: Path, subsystems: Subsystems, registered: frozenset[str], totals: Totals) -> None:
+    rel = path.relative_to(ROOT).as_posix()
+    try:
+        records = behave_records(path, ROOT)
+    except Exception as exc:  # behave's parser raises its own error types on a bad file
+        print(f"{rel}: skipped - could not parse: {exc}", file=sys.stderr)
+        return
+    lines = path.read_text(encoding="utf-8").split("\n")
+    added = 0
+    for rec in sorted(records, key=lambda r: -r.line):
+        _, derived = _wanted(rec, None, subsystems, registered, totals)
+        if not derived:
+            totals.skipped += 1
+            continue
+        header = lines[rec.line - 1]
+        indent = re.match(r"\s*", header)
+        lead = indent.group(0) if indent else ""
+        lines.insert(rec.line - 1, lead + " ".join(f"@{m}" for m in derived))
+        added += 1
+    if not added:
+        return
+    path.write_text("\n".join(lines), encoding="utf-8")
+    totals.tagged += added
+    print(f"{rel}: tagged {added}")
 
 
 def main() -> int:
-    total_tagged = total_skipped = 0
-    files_processed = 0
-    for path in sorted(TESTS.rglob("test_*.py")):
-        if "__pycache__" in path.parts:
-            continue
-        tagged, skipped = _tag_file(path)
-        files_processed += 1
-        if tagged or skipped:
-            print(f"{path.relative_to(ROOT)}: tagged {tagged}, already-tagged {skipped}")
-        total_tagged += tagged
-        total_skipped += skipped
-
-    unmapped = []
-    for path in sorted(TESTS.rglob("test_*.py")):
-        rel = str(path.relative_to(ROOT))
-        if "__pycache__" in path.parts:
-            continue
-        if rel not in _MAPPING:
-            unmapped.append(rel)
-    if unmapped:
-        print(f"\n{len(unmapped)} file(s) without a subsystem mapping (left untagged):")
-        for u in unmapped:
-            print(f"  - {u}")
-
-    print(f"\nTotal: {total_tagged} tagged, {total_skipped} already tagged, {files_processed} files processed")
+    registered = registered_subsystem_markers(ROOT)
+    try:
+        subsystems = load_backbone_subsystems(ROOT)
+    except ValueError as exc:
+        print(f"tag_tests: {exc}", file=sys.stderr)
+        return 1
+    if subsystems is None:
+        print("tag_tests: no .ails/backbone.yml; nothing to derive subsystems from", file=sys.stderr)
+        return 1
+    totals = Totals()
+    for path in pytest_files(ROOT):
+        _tag_pytest_file(path, subsystems, registered, totals)
+    for feature in feature_files(ROOT):
+        _tag_feature_file(feature, subsystems, registered, totals)
+    if totals.unresolved:
+        print(f"\n{len(totals.unresolved)} test(s) whose modules no registered subsystem covers (left untagged):")
+        for key in totals.unresolved:
+            print(f"  - {key}")
+    print(f"\nTotal: {totals.tagged} tagged, {totals.skipped} left as they were")
     return 0
 
 

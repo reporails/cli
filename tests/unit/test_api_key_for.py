@@ -11,6 +11,8 @@ from reporails_cli.core.platform.config.endpoints import DEFAULT_MODEL_URL, DEFA
 from reporails_cli.core.platform.contract.errors import CredentialNotSentError, CredentialsUnreadableError
 from reporails_cli.core.platform.dto.sign_in import Credential
 
+pytestmark = pytest.mark.module("src/reporails_cli/core/platform/config/api_key.py")
+
 _DEFAULT_ISSUER = DEFAULT_PLATFORM_URL
 _DDEV_ISSUER = "https://reporails.ddev.site"
 

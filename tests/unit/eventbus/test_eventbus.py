@@ -14,7 +14,16 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.events import EventRecord, ToolUse
 
-pytestmark = [pytest.mark.unit, pytest.mark.subsys_eventbus]
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.subsys_eventbus,
+    pytest.mark.module(
+        "src/reporails_cli/core/eventbus/dispatcher.py",
+        "src/reporails_cli/core/eventbus/port.py",
+        "src/reporails_cli/core/eventbus/store.py",
+        "src/reporails_cli/core/eventbus/query.py",
+    ),
+]
 
 FIXTURE = Path(__file__).resolve().parents[2] / "fixtures" / "eventbus" / "claude_payloads.jsonl"
 SESSION = "0eaf5219-a81f-478c-b211-a82b56ea93d9"

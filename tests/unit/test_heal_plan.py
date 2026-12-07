@@ -19,6 +19,8 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.heal_plan import Edit, Plan, PlanOp, Slot
 from reporails_cli.core.platform.dto.ruleset import Atom, AtomSlots
 
+pytestmark = pytest.mark.module("src/reporails_cli/core/heal/conformance.py")
+
 
 def _split_edit(op: PlanOp, atoms: Any, lines: Any) -> Edit | None:
     """The edit `split_or_reason` makes, or None when it refuses."""

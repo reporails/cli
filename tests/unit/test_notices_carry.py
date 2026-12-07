@@ -26,6 +26,12 @@ from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.interfaces.cli.main import app
 from tests.conftest import ails_client
 
+pytestmark = pytest.mark.module(
+    "src/reporails_cli/core/pipeline/check_one.py",
+    "src/reporails_cli/core/platform/adapters/api_client.py",
+    "src/reporails_cli/formatters/text/notices.py",
+)
+
 WARN = Notice("pay", "warn", "Payment failed [bold]x[/bold]", "https://example.test/pay")
 INFO = Notice("ends", "info", "Pro ends on 1 June")
 RAW = [

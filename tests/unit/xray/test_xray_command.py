@@ -12,7 +12,13 @@ from reporails_cli.core.eventbus.session_lookup import session_transcript
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.interfaces.cli.main import app
 
-pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.subsys_xray,
+    pytest.mark.module(
+        "src/reporails_cli/interfaces/cli/xray_command.py", "src/reporails_cli/core/eventbus/session_lookup.py"
+    ),
+]
 
 FIXTURE = Path(__file__).resolve().parents[2] / "fixtures" / "eventbus" / "transcript" / "2.1.308" / "session.jsonl"
 

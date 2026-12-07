@@ -7,6 +7,8 @@ import pytest
 from reporails_cli.core.platform.adapters.payload import _project_atom
 from reporails_cli.core.platform.dto.ruleset import Atom, AtomSlots
 
+pytestmark = pytest.mark.module("src/reporails_cli/core/platform/adapters/payload.py")
+
 
 def _ambiguous_atom() -> Atom:
     return Atom(

@@ -10,6 +10,11 @@ from reporails_cli.core.platform.contract.glob_pattern import escape_glob, glob_
 from reporails_cli.core.platform.dto.exclusion import FolderValue
 from reporails_cli.core.platform.policy.exclusion import parse_folder_value
 
+pytestmark = pytest.mark.module(
+    "src/reporails_cli/core/platform/policy/exclusion.py",
+    "src/reporails_cli/core/platform/contract/glob_pattern.py",
+)
+
 ROOT = Path("/proj/root")
 ROOTS = [ROOT]
 

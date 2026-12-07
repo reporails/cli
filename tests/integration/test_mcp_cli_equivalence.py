@@ -102,6 +102,7 @@ def _isolate_global_config(monkeypatch, tmp_path: Path) -> None:
 @requires_rules
 @pytest.mark.integration
 @pytest.mark.subsys_server
+@pytest.mark.module("src/reporails_cli/core/pipeline/check_one.py", "src/reporails_cli/interfaces/mcp/tools.py")
 def test_typo_default_agent_surfaces_as_unknown_agent_on_both_surfaces(tmp_path, monkeypatch) -> None:
     """A typo'd `default_agent: cluade` — the CLI exits with "Unknown agent:
     cluade" via `_validate_agent` before ever discovering files; MCP must surface the same

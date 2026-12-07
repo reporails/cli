@@ -15,6 +15,11 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.interfaces.mcp import server
 from tests.fake_models import no_models
 
+pytestmark = pytest.mark.module(
+    "src/reporails_cli/interfaces/mcp/server.py",
+    "src/reporails_cli/interfaces/mcp/validate_targets.py",
+)
+
 
 @pytest.fixture
 def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:

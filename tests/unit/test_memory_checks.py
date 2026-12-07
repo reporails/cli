@@ -18,6 +18,8 @@ import pytest
 from reporails_cli.core.lint.memory_checks import validate_memory_files
 from reporails_cli.core.platform.dto.ruleset import FileRecord
 
+pytestmark = pytest.mark.module("src/reporails_cli/core/lint/memory_checks.py")
+
 
 def _memory(path: Path, file_type: str = "memory") -> list[FileRecord]:
     return [FileRecord(path=path.as_posix(), content_hash="sha256:0", type=file_type)]

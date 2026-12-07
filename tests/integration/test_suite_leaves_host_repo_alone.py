@@ -20,6 +20,7 @@ SCENARIO = "The --strict flag turns findings into a non-zero CI gate"
 
 @pytest.mark.integration
 @pytest.mark.subsys_gates
+@pytest.mark.module("tests/suite_env.py")
 @pytest.mark.skipif(sys.platform == "win32", reason="the git hooks that export GIT_DIR run on POSIX")
 def test_behave_run_under_hook_git_dir_leaves_host_config_unchanged(tmp_path: Path) -> None:
     behave = shutil.which("behave")

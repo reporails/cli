@@ -14,7 +14,11 @@ import pytest
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.formatters.mcp import bound_validate_payload
 
-pytestmark = [pytest.mark.unit, pytest.mark.subsys_server]
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.subsys_server,
+    pytest.mark.module("src/reporails_cli/formatters/mcp.py"),
+]
 
 # Real bundled rule ids (framework/rules/core) so title/url actually resolve.
 _KNOWN_1 = "CORE:E:0004"  # instruction-elaboration

@@ -14,7 +14,13 @@ from reporails_cli.core.platform.dto.xray_build import Frame
 from reporails_cli.core.platform.dto.xray_sources import HookDetail
 from reporails_cli.core.xray.graph.hook_sources import hook_sources
 
-pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.subsys_xray,
+    pytest.mark.module(
+        "src/reporails_cli/core/xray/graph/hook_sources.py", "src/reporails_cli/core/eventbus/transcript.py"
+    ),
+]
 
 TIME = "2026-11-24T15:00:00.000Z"
 

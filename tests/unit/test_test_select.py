@@ -38,7 +38,7 @@ from typing import Any
 
 import pytest
 
-pytestmark = [pytest.mark.unit, pytest.mark.subsys_gates]
+pytestmark = [pytest.mark.unit, pytest.mark.subsys_gates, pytest.mark.module("scripts/test_select.py")]
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "test_select.py"
@@ -103,9 +103,10 @@ def _script_rooted_at(root: Path, monkeypatch: pytest.MonkeyPatch) -> ModuleType
 
 @pytest.fixture
 def selector(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    """The selector over this repository, with `SUBSYSTEMS` in place of the gitignored backbone."""
+    """The selector over this repository, with `SUBSYSTEMS` in place of the gitignored backbone and no tags."""
     script = _script_rooted_at(ROOT, monkeypatch)
-    monkeypatch.setattr(script, "load_subsystems", lambda root: SUBSYSTEMS)
+    monkeypatch.setattr(script, "load_backbone_subsystems", lambda root: SUBSYSTEMS)
+    monkeypatch.setattr(script, "all_records", lambda root: [])
     return script
 
 
@@ -152,15 +153,15 @@ def _commands(out: str) -> list[str]:
     return [line.split(". ", 1)[1] for line in listed if line.startswith("  ")]
 
 
-def test_a_core_module_with_rows_selects_its_rows_and_its_subsystem_marker_too(
+def test_an_untagged_core_module_with_rows_selects_its_rows(
     selector: ModuleType, maps: Maps, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Rows are one edge, the subsystem marker another: the rule selects both (no test imports `removal.py`)."""
+    """With no module tag the map rows are the edge; the subsystem marker only stands in where there are none."""
     block = _block(_plan(selector, [REMOVAL], maps, capsys), REMOVAL)
 
-    assert block[0].startswith("  rule 1 (map rows)")
+    assert block[0].startswith("  rule 3 (map rows)")
     assert _picked(block, "pytest") == {CACHE_ID}
-    assert _picked(block, "markers") == {"subsys_caching"}
+    assert _picked(block, "markers") == set()
     assert _picked(block, "behave") == set(CACHE_SCENARIOS)
     assert not any("FALLBACK" in line for line in block)
 
@@ -256,8 +257,6 @@ def test_a_shared_file_selects_the_named_suite_of_every_tier_that_can_read_it(
             [
                 f"pytest tests/unit/architecture {FLAGS}",
                 f"pytest @<argfile: 1 ids> {FLAGS}",
-                f"pytest tests/unit tests/integration -m '(subsys_caching) and not slow' {FLAGS}",
-                f"python scripts/behave_parallel.py {' '.join(sorted(CACHE_SCENARIOS))}",
             ],
             id="source-module",
         ),
@@ -272,7 +271,10 @@ def test_a_change_under_src_or_framework_runs_the_architecture_floors_as_a_named
     assert any(
         line.startswith("  LEG architecture-floors: pytest tests/unit/architecture") for line in out.splitlines()
     )
-    assert _commands(out) == commands
+    run = _commands(out)
+    assert run[: len(commands)] == commands
+    # the scenario lines of this repository's feature files move as they are edited, so only the runner is fixed
+    assert all(line.startswith("python scripts/behave_parallel.py") for line in run[len(commands) :])
 
 
 def test_a_change_outside_src_and_framework_runs_no_floors_leg(
@@ -360,7 +362,8 @@ def test_a_root_without_the_backbone_falls_back_to_the_named_sets(
     out = capsys.readouterr().out
     assert code == 0
     assert "backbone absent: .ails/backbone.yml — subsystem markers unavailable" in out
-    assert f"  FALLBACK unit-suite: {REMOVAL} (no backbone subsystem covers it)" in out.splitlines()
+    reason = "no module tag or backbone subsystem maps it"
+    assert f"  FALLBACK reach-all: {REMOVAL} ({reason})" in out.splitlines()
     assert "subsys_" not in out
 
 
@@ -532,9 +535,9 @@ def test_run_drives_the_selected_ids_and_the_floors_leg_to_a_green_pytest(
 
 ALPHA_PAGE = "src/reporails_cli/bundled/alpha/page.js"
 ALPHA_STEPS = "tests/behave/steps/alpha_steps.py"
-BETA_MODULE = "src/reporails_cli/core/beta/other.py"
+BETA_ASSET = "src/reporails_cli/core/beta/data.json"
 BETA_STEPS = "tests/behave/steps/beta_steps.py"
-GAMMA_MODULE = "src/reporails_cli/core/gamma/lonely.py"
+GAMMA_ASSET = "src/reporails_cli/core/gamma/data.json"
 ALPHA_FEATURE = "tests/behave/alpha.feature:3"
 BETA_FEATURE = "tests/behave/beta.feature:3"
 DELTA_FEATURE = "tests/behave/delta.feature:3"
@@ -595,6 +598,8 @@ FILES = {
     "src/reporails_cli/core/beta/other.py": "VALUE = 2\n",
     "src/reporails_cli/core/gamma/__init__.py": "",
     "src/reporails_cli/core/gamma/lonely.py": "VALUE = 3\n",
+    BETA_ASSET: "{}\n",
+    GAMMA_ASSET: "{}\n",
     "src/reporails_cli/interfaces/__init__.py": "",
     "src/reporails_cli/interfaces/cli/__init__.py": "",
     "src/reporails_cli/interfaces/cli/alpha_command.py": (
@@ -646,14 +651,17 @@ class Fixture:
         scenarios: dict[str, frozenset[str]] | None = None,
         usage_text: str = USAGE,
         tests: dict[str, frozenset[str]] | None = None,
+        markers: frozenset[str] = frozenset(),
     ) -> Any:
-        subsystems = self.script.load_subsystems(self.root)
+        subsystems = self.script.load_backbone_subsystems(self.root)
         usage = _FixedUsage(self.script, usage_text)
         handoffs = self.script.Handoffs(self.root, usage)
         reach = self.script.StaticReach(self.root, usage, subsystems, handoffs)
         importers = self.script.TestImporters(self.root)
+        tags = self.script.TagIndex(self.root)
+        dependents = self.script.Dependents(self.root, subsystems)
         return self.script.Inputs(
-            self.root, tests, scenarios, subsystems, frozenset(), usage, handoffs, reach, importers
+            self.root, tests, scenarios, subsystems, markers, usage, handoffs, reach, importers, tags, dependents
         )
 
 
@@ -668,10 +676,10 @@ def test_an_absent_map_is_announced_and_the_selection_falls_back_to_the_marker_a
 ) -> None:
     script = tree.script
     monkeypatch.setattr(script, "UsageIndex", lambda root: _FixedUsage(script, USAGE))
-    monkeypatch.setattr(script, "registered_markers", lambda: frozenset({"subsys_beta"}))
+    monkeypatch.setattr(script, "registered_subsystem_markers", lambda root: frozenset({"subsys_beta"}))
     absent_tests, absent_scenarios = tree.root / "no-pytest.json", tree.root / "no-behave.json"
     args, extra = script.parse_args(
-        ["plan", "--files", BETA_MODULE, "--test-map", str(absent_tests), "--scenario-map", str(absent_scenarios)]
+        ["plan", "--files", BETA_ASSET, "--test-map", str(absent_tests), "--scenario-map", str(absent_scenarios)]
     )
 
     lines, cmds = script.select(args, extra)
@@ -679,8 +687,8 @@ def test_an_absent_map_is_announced_and_the_selection_falls_back_to_the_marker_a
     out = "\n".join(lines)
     assert "map absent: no-pytest.json — build it with: uv run poe test_map" in lines
     assert "map absent: no-behave.json — build it with: uv run poe scenario_map" in lines
-    block = _block(out, BETA_MODULE)
-    assert block[0].startswith("  rule 2 (subsystem marker)")
+    block = _block(out, BETA_ASSET)
+    assert block[0].startswith("  rule 3 (source asset)")
     assert _picked(block, "markers") == {"subsys_beta"}
     assert "FALLBACK" not in out
     assert any(line.startswith("static behave reach: 2 scenarios, 2 step modules, ") for line in lines)
@@ -703,14 +711,14 @@ def test_without_a_behave_map_an_asset_selects_only_the_scenarios_whose_steps_re
 
 
 def test_a_scenario_that_reaches_only_another_subsystem_is_not_selected(tree: Fixture) -> None:
-    decision = tree.script.decide(BETA_MODULE, tree.inputs())
+    decision = tree.script.decide(BETA_ASSET, tree.inputs())
 
     assert decision.behave == {BETA_FEATURE}
     assert ALPHA_FEATURE not in decision.behave
 
 
 def test_a_subsystem_no_scenario_reaches_selects_every_feature_and_says_why(tree: Fixture) -> None:
-    decision = tree.script.decide(GAMMA_MODULE, tree.inputs())
+    decision = tree.script.decide(GAMMA_ASSET, tree.inputs())
 
     behave_all = [reason for name, reason in decision.fallbacks if name == "behave-all"]
     assert len(behave_all) == 1
@@ -722,7 +730,7 @@ def test_a_launch_with_no_subcommand_to_resolve_is_selected_for_every_change_and
     delta = 'Feature: Delta\n\n  Scenario: an unknown subcommand\n    When I run "ails frobnicate"\n'
     (tree.root / "tests/behave/delta.feature").write_text(delta, encoding="utf-8")
 
-    decision = tree.script.decide(BETA_MODULE, tree.inputs(usage_text=DELTA_USAGE))
+    decision = tree.script.decide(BETA_ASSET, tree.inputs(usage_text=DELTA_USAGE))
 
     assert decision.behave == {BETA_FEATURE, DELTA_FEATURE}
     assert any("1 scenario(s) launch ails with no subcommand to resolve" in note for note in decision.notes)
@@ -795,7 +803,7 @@ def test_a_step_module_that_hands_work_to_a_launching_step_reaches_what_that_ste
     inp = _zeta(tree, ZETA_TO_ALPHA)
 
     asset = tree.script.decide(ALPHA_PAGE, inp)
-    other = tree.script.decide(BETA_MODULE, inp)
+    other = tree.script.decide(BETA_ASSET, inp)
 
     assert asset.behave == {ALPHA_FEATURE, ZETA_FEATURE}
     assert other.behave == {BETA_FEATURE}
@@ -844,7 +852,7 @@ def test_a_step_text_handed_off_that_resolves_to_no_definition_reaches_every_sub
 ) -> None:
     inp = _zeta(tree, call)
 
-    decision = tree.script.decide(GAMMA_MODULE, inp)
+    decision = tree.script.decide(GAMMA_ASSET, inp)
 
     assert decision.behave == {ZETA_FEATURE}
     assert "behave-all" not in {name for name, _ in decision.fallbacks}
@@ -872,15 +880,8 @@ EPSILON_USAGE = USAGE + (
 )
 
 
-@pytest.mark.parametrize(
-    ("changed", "selected"),
-    [
-        pytest.param(ALPHA_PAGE, False, id="asset-in-the-subsystem"),
-        pytest.param("src/reporails_cli/core/alpha/work.py", True, id="python-module-in-the-subsystem"),
-    ],
-)
-def test_a_scenario_reaching_a_subsystem_only_through_its_pure_ring_record_follows_python_changes_not_assets(
-    tree: Fixture, changed: str, selected: bool
+def test_a_scenario_reaching_a_subsystem_only_through_its_pure_ring_record_is_not_selected_by_an_asset(
+    tree: Fixture,
 ) -> None:
     backbone = tree.root / ".ails/backbone.yml"
     listed = "      - src/reporails_cli/core/alpha\n"
@@ -901,10 +902,10 @@ def test_a_scenario_reaching_a_subsystem_only_through_its_pure_ring_record_follo
         },
     )
 
-    decision = tree.script.decide(changed, tree.inputs(usage_text=EPSILON_USAGE))
+    decision = tree.script.decide(ALPHA_PAGE, tree.inputs(usage_text=EPSILON_USAGE))
 
     assert ALPHA_FEATURE in decision.behave
-    assert (EPSILON_FEATURE in decision.behave) is selected
+    assert EPSILON_FEATURE not in decision.behave
 
 
 # --- every rule selects the union of its edges --------------------------------------------------
@@ -939,7 +940,7 @@ def test_a_source_module_with_rows_also_selects_every_test_file_that_imports_it(
 
     decision = tree.script.decide(ALPHA_RECORD, tree.inputs(tests=rows))
 
-    assert decision.rule == "1 (map rows)"
+    assert decision.rule == "3 (map rows)"
     assert decision.pytest == {ROW_ID, COMPOSITION_TEST}
     assert "unit-suite" not in {name for name, _ in decision.fallbacks}
 
@@ -1028,3 +1029,114 @@ def test_a_shared_unit_helper_also_selects_what_the_behave_files_naming_it_reach
 
     assert {name for name, _ in decision.fallbacks} == {"unit-suite"}
     assert decision.behave == {ALPHA_FEATURE}
+
+
+# --- module tags and subsystem tags ---------------------------------------------------------------
+
+ALPHA_WORK = "src/reporails_cli/core/alpha/work.py"
+BETA_OTHER = "src/reporails_cli/core/beta/other.py"
+ALPHA_EXTRA = "src/reporails_cli/core/alpha/extra.py"
+ORPHAN = "src/reporails_cli/core/orphan/thing.py"
+ALPHA_PORT = "src/reporails_cli/core/platform/contract/alpha_port.py"
+TAGGED_TEST = "tests/unit/test_alpha_tagged.py"
+TWO_MODULE_TEST = "tests/unit/test_alpha_beta_pair.py"
+PORT_TEST = "tests/unit/test_alpha_port.py"
+MODULE_MARK = "@pytest.mark.module({})"
+TAG_FILES = {
+    TAGGED_TEST: (
+        "import pytest\n\n\n"
+        f"{MODULE_MARK.format(repr(ALPHA_WORK))}\ndef test_guards_work():\n    assert True\n\n\n"
+        f"{MODULE_MARK.format(repr(BETA_OTHER))}\ndef test_guards_other():\n    assert True\n"
+    ),
+    TWO_MODULE_TEST: (
+        "import pytest\n\n\n"
+        f"{MODULE_MARK.format(f'{ALPHA_WORK!r}, {BETA_OTHER!r}')}\ndef test_guards_both():\n    assert True\n"
+    ),
+    "tests/behave/alpha_tagged.feature": (
+        f"Feature: Tagged\n\n  @module:{ALPHA_WORK}\n  Scenario: guards work\n    Given an alpha project\n\n"
+        f"  @module:{BETA_OTHER}\n  Scenario: guards other\n    Given an alpha project\n"
+    ),
+    "tests/behave/alpha_wide.feature": (
+        "Feature: Wide\n\n  @subsys_alpha\n  Scenario: anything alpha\n    Given an alpha project\n"
+    ),
+    ALPHA_EXTRA: "VALUE = 4\n",
+    ORPHAN: "VALUE = 5\n",
+    "src/reporails_cli/core/orphan/__init__.py": "",
+}
+TAGGED_SCENARIO = "tests/behave/alpha_tagged.feature:4"
+OTHER_SCENARIO = "tests/behave/alpha_tagged.feature:8"
+WIDE_SCENARIO = "tests/behave/alpha_wide.feature:4"
+
+
+def test_a_tagged_module_selects_only_what_is_tagged_with_it_not_its_whole_subsystem(tree: Fixture) -> None:
+    _write(tree.root, TAG_FILES)
+
+    decision = tree.script.decide(ALPHA_WORK, tree.inputs(markers=frozenset({"subsys_alpha"})))
+
+    assert decision.rule == "1 (module tags)"
+    assert decision.pytest == {f"{TAGGED_TEST}::test_guards_work", TWO_MODULE_TEST}
+    assert decision.behave == {TAGGED_SCENARIO}
+    assert WIDE_SCENARIO not in decision.behave
+    assert not decision.markers
+    assert not decision.fallbacks
+
+
+@pytest.mark.parametrize("changed", [ALPHA_WORK, BETA_OTHER])
+def test_a_test_tagged_with_two_modules_is_selected_by_a_change_to_either(tree: Fixture, changed: str) -> None:
+    _write(tree.root, TAG_FILES)
+
+    decision = tree.script.decide(changed, tree.inputs())
+
+    assert TWO_MODULE_TEST in decision.pytest
+
+
+def test_a_tagged_shared_layer_file_also_selects_the_subsystems_that_import_it(tree: Fixture) -> None:
+    importer = "from reporails_cli.core.platform.contract.alpha_port import PORT\n\nVALUE = PORT\n"
+    _write(
+        tree.root,
+        {
+            "src/reporails_cli/core/platform/__init__.py": "",
+            "src/reporails_cli/core/platform/contract/__init__.py": "",
+            ALPHA_PORT: "PORT = 1\n",
+            ALPHA_WORK: importer,
+            BETA_OTHER: importer,
+            PORT_TEST: (
+                f"import pytest\n\n\n{MODULE_MARK.format(repr(ALPHA_PORT))}\ndef test_port():\n    assert True\n"
+            ),
+            "tests/behave/beta_wide.feature": (
+                "Feature: Beta wide\n\n  @subsys_beta\n  Scenario: anything beta\n    Given an alpha project\n"
+            ),
+        },
+    )
+    markers = frozenset({"subsys_alpha", "subsys_beta", "subsys_gamma"})
+
+    decision = tree.script.decide(ALPHA_PORT, tree.inputs(markers=markers))
+
+    assert decision.pytest == {PORT_TEST}
+    assert decision.markers == {"subsys_alpha", "subsys_beta"}
+    assert decision.behave == {"tests/behave/beta_wide.feature:4"}
+    assert any("alpha, beta" in note for note in decision.notes)
+
+
+def test_an_untagged_module_widens_to_the_marker_and_scenarios_of_its_subsystem(tree: Fixture) -> None:
+    _write(tree.root, TAG_FILES)
+
+    decision = tree.script.decide(ALPHA_EXTRA, tree.inputs(markers=frozenset({"subsys_alpha"})))
+
+    assert decision.rule == "3 (subsystem marker)"
+    assert decision.markers == {"subsys_alpha"}
+    assert decision.behave == {WIDE_SCENARIO}
+    assert not decision.fallbacks
+
+
+def test_a_module_no_subsystem_covers_prints_the_reach_all_fallback_and_runs_every_suite(tree: Fixture) -> None:
+    _write(tree.root, TAG_FILES)
+
+    decision = tree.script.decide(ORPHAN, tree.inputs())
+    plan = tree.script.build_plan([decision], tree.root)
+    lines = tree.script.render(plan, tree.script.commands(plan, [], argfile=True))
+
+    reason = "no module tag or backbone subsystem maps it"
+    assert f"  FALLBACK reach-all: {ORPHAN} ({reason})" in lines
+    assert {"unit-suite", "integration-suite", "smoke-suite", "behave-all"} <= plan.fallbacks
+    assert "python scripts/behave_parallel.py" in {cmd.display for cmd in tree.script.commands(plan, [], True)}

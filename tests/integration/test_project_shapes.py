@@ -86,6 +86,7 @@ def _serve_fixes(monkeypatch: pytest.MonkeyPatch, project: Path) -> None:
 
 @pytest.mark.e2e
 @pytest.mark.subsys_heal
+@pytest.mark.module("src/reporails_cli/core/heal/apply.py", "src/reporails_cli/interfaces/cli/heal.py")
 @pytest.mark.requires_model
 def test_heal_rewrites_the_instruction_file_and_leaves_the_settings_file_untouched(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

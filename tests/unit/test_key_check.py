@@ -15,6 +15,8 @@ from reporails_cli.core.platform.contract.errors import PlatformUnavailableError
 from reporails_cli.core.platform.contract.http_get import HttpReply
 from reporails_cli.core.platform.dto.sign_in import Credential
 
+pytestmark = pytest.mark.module("src/reporails_cli/core/platform/adapters/key_check.py")
+
 # A sign-in issued by the website of the servers these tests name (loopback ones need no issuer match).
 _CRED = Credential("tok_1", "http://srv", "sign-in")
 

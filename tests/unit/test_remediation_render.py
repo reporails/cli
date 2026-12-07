@@ -41,6 +41,7 @@ def _result(**overrides: object) -> CombinedResult:
 
 @pytest.mark.unit
 @pytest.mark.subsys_diagnostic
+@pytest.mark.module("src/reporails_cli/formatters/json.py")
 def test_render_carries_a_move_s_expected_coordinates_relative() -> None:
     wf = RemediationWorkflow(
         locations=(

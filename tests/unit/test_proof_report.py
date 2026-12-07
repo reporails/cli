@@ -26,6 +26,8 @@ from typing import Any
 
 import pytest
 
+pytestmark = pytest.mark.module("scripts/proof_report.py", "scripts/test_coverage_map.py")
+
 _SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 _PKG = "tinypkg"
 

@@ -11,7 +11,11 @@ from reporails_cli.core.eventbus.adapters.claude_images import (
 )
 from reporails_cli.core.platform.dto.message_size import ImageTokens
 
-pytestmark = [pytest.mark.unit, pytest.mark.subsys_eventbus]
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.subsys_eventbus,
+    pytest.mark.module("src/reporails_cli/core/eventbus/adapters/claude_images.py"),
+]
 
 
 def _png(width: int, height: int) -> bytes:

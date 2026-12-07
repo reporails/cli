@@ -17,6 +17,11 @@ from reporails_cli.core.lint.rule_runner import run_m_probes
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.rules.registry import load_rules, structural_rule_ids
 
+pytestmark = pytest.mark.module(
+    "src/reporails_cli/core/lint/rule_runner.py",
+    "src/reporails_cli/core/platform/rules/registry.py",
+)
+
 HANDLER_RULE_SLUGS = {
     "hook-command-has-field",
     "hook-handler-has-type",

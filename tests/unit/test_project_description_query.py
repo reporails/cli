@@ -13,6 +13,8 @@ from reporails_cli.core.mapper.parse import tokenize
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.ruleset import RulesetMap
 
+pytestmark = pytest.mark.module("src/reporails_cli/core/lint/content_queries.py")
+
 _TERMS = ["Description", "About", "Overview"]
 
 

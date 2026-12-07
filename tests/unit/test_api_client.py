@@ -11,7 +11,10 @@ from reporails_cli.core.platform.dto.ruleset import RulesetMap, RulesetSummary
 from reporails_cli.core.platform.dto.run import PathAnchors
 from tests.conftest import ails_client
 
-pytestmark = pytest.mark.usefixtures("server_reachable")
+pytestmark = [
+    pytest.mark.usefixtures("server_reachable"),
+    pytest.mark.module("src/reporails_cli/core/platform/adapters/api_client.py"),
+]
 
 _ROOT = Path("/tmp/reporails-test-scan-root")
 _ANCHORS = PathAnchors(_ROOT, (Path("/nonexistent-home"),))

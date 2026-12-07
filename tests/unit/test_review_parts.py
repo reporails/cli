@@ -78,6 +78,7 @@ def _plan_shas(parts: list[object]) -> set[str]:
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
+@pytest.mark.module("scripts/review_parts.py")
 def test_large_caps_give_one_part_covering_every_commit(repo: Path) -> None:
     parts, covered, total = rp.build_plan(repo, "base", "HEAD", 1000, 100000)
     assert len(parts) == 1
@@ -88,6 +89,7 @@ def test_large_caps_give_one_part_covering_every_commit(repo: Path) -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
+@pytest.mark.module("scripts/review_parts.py")
 def test_small_caps_split_into_parts_whose_union_is_the_branch(repo: Path) -> None:
     parts, covered, total = rp.build_plan(repo, "base", "HEAD", 3, 100000)
     assert len(parts) > 1
@@ -102,6 +104,7 @@ def test_small_caps_split_into_parts_whose_union_is_the_branch(repo: Path) -> No
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
+@pytest.mark.module("scripts/review_parts.py")
 def test_oversized_single_commit_splits_by_path_and_shares_the_commit(tmp_path: Path) -> None:
     root = tmp_path / "big"
     root.mkdir()
@@ -121,6 +124,7 @@ def test_oversized_single_commit_splits_by_path_and_shares_the_commit(tmp_path: 
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
+@pytest.mark.module("scripts/review_parts.py")
 def test_stage_leaves_exactly_the_part_as_uncommitted_changes(repo: Path, tmp_path: Path) -> None:
     parts, _, _ = rp.build_plan(repo, "base", "HEAD", 3, 100000)
     part = parts[1]
@@ -147,6 +151,7 @@ def feature_repo(tmp_path: Path) -> Path:
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
+@pytest.mark.module("scripts/review_parts.py")
 def test_plan_marks_a_part_over_the_line_cap_and_counts_it(
     feature_repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -160,6 +165,7 @@ def test_plan_marks_a_part_over_the_line_cap_and_counts_it(
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
+@pytest.mark.module("scripts/review_parts.py")
 def test_plan_json_flags_the_over_cap_part(feature_repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     rp.main(["plan", "--repo", str(feature_repo), "--max-lines", "10", "--format", "json"])
     plan = json.loads(capsys.readouterr().out)
@@ -169,6 +175,7 @@ def test_plan_json_flags_the_over_cap_part(feature_repo: Path, capsys: pytest.Ca
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
+@pytest.mark.module("scripts/review_parts.py")
 def test_part_within_the_caps_is_not_marked(feature_repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     rp.main(["plan", "--repo", str(feature_repo)])
     out = capsys.readouterr().out
@@ -178,6 +185,7 @@ def test_part_within_the_caps_is_not_marked(feature_repo: Path, capsys: pytest.C
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
+@pytest.mark.module("scripts/review_parts.py")
 def test_plan_and_stage_default_the_base_to_the_merge_base_with_main(
     feature_repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -192,6 +200,7 @@ def test_plan_and_stage_default_the_base_to_the_merge_base_with_main(
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
+@pytest.mark.module("scripts/review_parts.py")
 def test_stage_refuses_a_dirty_worktree_and_unknown_base(repo: Path, tmp_path: Path) -> None:
     parts, _, _ = rp.build_plan(repo, "base", "HEAD", 3, 100000)
     worktree = tmp_path / "stage"

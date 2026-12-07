@@ -11,6 +11,12 @@ from reporails_cli.core.platform.dto.agent_read import AgentRead
 from reporails_cli.core.platform.dto.lint import LintError
 from reporails_cli.core.platform.dto.models import Check, FileTypeDeclaration
 
+pytestmark = pytest.mark.module(
+    "src/reporails_cli/core/lint/harness.py",
+    "src/reporails_cli/core/lint/harness_discovery.py",
+    "src/reporails_cli/core/lint/harness_quality.py",
+)
+
 # ── Helpers ──────────────────────────────────────────────────────────
 
 

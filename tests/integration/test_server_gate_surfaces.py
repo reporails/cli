@@ -17,7 +17,14 @@ import pytest
 from reporails_cli.interfaces.cli import xray_server
 from tests.fake_models import no_models
 
-pytestmark = [pytest.mark.integration, pytest.mark.subsys_xray, pytest.mark.usefixtures("server_reachable")]
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.subsys_xray,
+    pytest.mark.module(
+        "src/reporails_cli/interfaces/cli/xray_server.py", "src/reporails_cli/interfaces/cli/xray_launch.py"
+    ),
+    pytest.mark.usefixtures("server_reachable"),
+]
 
 _REFUSED = {"verdict": "refused", "reason": "rate", "message": "Hourly limit reached. Run `ails login`."}
 

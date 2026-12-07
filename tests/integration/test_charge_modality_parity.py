@@ -47,6 +47,7 @@ _MODALITY_VALUES = {"imperative", "direct", "absolute", "hedged", "none"}
 
 @pytest.mark.integration
 @pytest.mark.subsys_map
+@pytest.mark.module("src/reporails_cli/core/mapper/multislot_frames.py")
 @pytest.mark.requires_model
 @pytest.mark.parametrize(("text", "charge", "modality"), _CASES)
 def test_charge_modality_invariants(text: str, charge: int, modality: str) -> None:

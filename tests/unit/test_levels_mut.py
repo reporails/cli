@@ -14,6 +14,8 @@ from reporails_cli.core.platform.policy.levels import (
     _level_has_capability,
 )
 
+pytestmark = pytest.mark.module("src/reporails_cli/core/platform/policy/levels.py")
+
 # ── Governance / adaptive-memory OR detectors (L168, L170) ───────────
 
 

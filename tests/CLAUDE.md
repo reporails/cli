@@ -7,7 +7,7 @@ Tests for the `reporails` CLI: `tests/unit/` (pytest, pure logic), `tests/integr
 - Put a composed or user-facing guarantee in `tests/behave/` or `tests/integration/`.
 - Put pure logic the upper tiers cannot reach in `tests/unit/`, naming why in the test.
 - Read a module's existing tests fully before adding one; extend instead of duplicating.
-- Give every pytest test one lane marker and at least one `subsys_*` marker.
+- Tag every test and scenario with one lane, its subsystems and the source files it checks; `scripts/test_tags.py` reads the tags, `uv run poe test_markers` enforces them, `scripts/test_select.py` selects by them.
 - *Never modify golden fixtures in `tests/fixtures/golden/`; update the expected output file beside them.*
 
 ## Proof

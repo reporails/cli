@@ -29,7 +29,11 @@ from reporails_cli.core.platform.dto.ruleset import RulesetMap
 from tests.fake_daemon import FakeDaemonTransport
 from tests.fake_models import no_fetch
 
-pytestmark = [pytest.mark.unit, pytest.mark.subsys_map]
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.subsys_map,
+    pytest.mark.module("src/reporails_cli/core/pipeline/mapping.py"),
+]
 
 
 def _fake_cache_dir(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -87,6 +91,7 @@ _NEWER = {"ok": True, "code": "999.0.0+map999"}
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
+@pytest.mark.module("src/reporails_cli/core/mapper/daemon_client.py")
 def test_cli_path_leaves_an_older_daemon_that_does_not_exit(monkeypatch):
     """A leftover daemon too busy to take the shutdown keeps running; the check maps in-process
     rather than starting a second daemon beside it."""
@@ -123,6 +128,7 @@ def _capture_in_process_map(monkeypatch, sink: dict) -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
+@pytest.mark.module("src/reporails_cli/interfaces/cli/daemon_cmd.py")
 @pytest.mark.parametrize(
     ("pong", "says"),
     [

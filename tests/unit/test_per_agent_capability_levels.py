@@ -23,6 +23,12 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import Level
 from reporails_cli.core.platform.policy.levels import determine_level_from_gates
 
+pytestmark = pytest.mark.module(
+    "src/reporails_cli/core/discovery/agents.py",
+    "src/reporails_cli/core/discovery/features.py",
+    "src/reporails_cli/core/platform/policy/levels.py",
+)
+
 SKILL = """---
 name: deploy
 description: Deploy the service to staging. Use when the user asks to deploy.

@@ -41,6 +41,7 @@ def _reset_repair_state(monkeypatch):
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
+@pytest.mark.module("src/reporails_cli/core/mapper/model_store.py")
 def test_offline_surfaces_the_real_error_not_damaged(monkeypatch):
     """With `AILS_MODEL_OFFLINE=1`, a load failure — even one that would
     otherwise be repairable — surfaces as the original error, not a repair

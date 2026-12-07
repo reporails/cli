@@ -25,6 +25,11 @@ def _bare_reply() -> RulesetReport:
 
 @pytest.mark.unit
 @pytest.mark.subsys_diagnostic
+@pytest.mark.module(
+    "src/reporails_cli/formatters/text/triage_view.py",
+    "src/reporails_cli/core/platform/runtime/merger.py",
+    "src/reporails_cli/core/platform/adapters/api_client.py",
+)
 def test_check_text_output_shows_the_rule_title(monkeypatch: pytest.MonkeyPatch) -> None:
     [finding] = merge_results(RunContext(), [], [], _bare_reply(), project_root=Path("/proj")).findings
     lines: list[str] = []

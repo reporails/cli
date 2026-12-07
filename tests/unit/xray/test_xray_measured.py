@@ -15,7 +15,11 @@ from reporails_cli.core.platform.dto.xray_own import XrayOwnItem
 from tests.unit.xray.test_xray_composition import _files
 from tests.unit.xray.test_xray_graph import _agent, _graph, _node, rec
 
-pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.subsys_xray,
+    pytest.mark.module("src/reporails_cli/core/xray/graph/in_context.py"),
+]
 
 NOT_RECORDED = "Estimated: no complete recorded request for this reply."
 

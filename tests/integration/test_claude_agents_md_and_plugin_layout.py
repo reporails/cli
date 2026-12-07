@@ -142,6 +142,11 @@ def _tuples(payload: dict) -> set[tuple[str, str, int]]:
 
 @pytest.mark.e2e
 @pytest.mark.subsys_classify
+@pytest.mark.module(
+    "src/reporails_cli/core/discovery/agents.py",
+    "src/reporails_cli/core/discovery/agent_discovery.py",
+    "src/reporails_cli/core/platform/config/claude_settings.py",
+)
 @pytest.mark.parametrize(
     ("marker", "content", "agent", "label"),
     [

@@ -23,6 +23,11 @@ from reporails_cli.core.mapper import model_fetch, model_manifest
 from reporails_cli.core.mapper.model_manifest import ModelFetchError
 from reporails_cli.core.platform.config.run_context import RunContext
 
+pytestmark = pytest.mark.module(
+    "src/reporails_cli/core/mapper/model_fetch.py",
+    "src/reporails_cli/core/mapper/model_manifest.py",
+)
+
 
 class _Resp:
     """An `HttpReply`: the status, the headers and the body in pieces."""
@@ -211,6 +216,7 @@ def _record_ensure(monkeypatch) -> list[float]:
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
+@pytest.mark.module("src/reporails_cli/interfaces/cli/check_support.py")
 def test_check_with_no_instruction_files_does_not_fetch_the_model(tmp_path, monkeypatch):
     from typer.testing import CliRunner
 
@@ -227,6 +233,7 @@ def test_check_with_no_instruction_files_does_not_fetch_the_model(tmp_path, monk
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
+@pytest.mark.module("src/reporails_cli/interfaces/cli/check_support.py")
 @pytest.mark.skipif(__import__("sys").platform == "win32", reason="no SIGALRM timer on Windows")
 def test_model_fetch_runs_with_the_check_timer_paused(tmp_path, monkeypatch):
     import signal

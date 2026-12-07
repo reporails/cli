@@ -11,6 +11,8 @@ from reporails_cli.formatters.mcp_view import (
     render_text_view,
 )
 
+pytestmark = pytest.mark.module("src/reporails_cli/formatters/mcp_view.py")
+
 RULES = {"CORE:C:0001": {"title": "Vague wording", "url": "https://docs.example/c1"}}
 
 

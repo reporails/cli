@@ -52,6 +52,7 @@ def _run(yml: Path, root: Path) -> list[object]:
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
+@pytest.mark.module("src/reporails_cli/formatters/text/not_evaluated.py")
 def test_text_line_is_dim_and_only_when_present() -> None:
     quiet = Console(file=StringIO(), width=200, force_terminal=False)
     print_not_evaluated(quiet, ())

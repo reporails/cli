@@ -31,7 +31,13 @@ from reporails_cli.interfaces.cli import xray_launch, xray_server
 from tests.fake_daemon import FakeDaemonTransport
 from tests.fake_models import no_models
 
-pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.subsys_xray,
+    pytest.mark.module(
+        "src/reporails_cli/interfaces/cli/xray_server.py", "src/reporails_cli/interfaces/cli/xray_launch.py"
+    ),
+]
 
 DOC = """# Demo
 

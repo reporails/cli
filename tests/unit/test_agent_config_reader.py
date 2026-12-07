@@ -20,7 +20,15 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.config.run_readers import RulesFolder
 from reporails_cli.core.platform.dto.results import AgentConfig
 
-pytestmark = [pytest.mark.unit, pytest.mark.subsys_lint]
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.subsys_lint,
+    pytest.mark.module(
+        "src/reporails_cli/core/discovery/agent_config.py",
+        "src/reporails_cli/core/platform/config/claude_settings.py",
+        "src/reporails_cli/core/platform/config/config.py",
+    ),
+]
 
 GOOD = (
     "prefix: CLA\nname: Claude\nfile_types:\n  config:\n    scopes:\n"

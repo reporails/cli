@@ -24,6 +24,8 @@ import pytest
 
 from reporails_cli.core.mapper.full_map_cache import FullMapCache
 
+pytestmark = pytest.mark.module("src/reporails_cli/core/mapper/full_map_cache.py")
+
 
 def _make_map():
     from reporails_cli.core.platform.dto.ruleset import (

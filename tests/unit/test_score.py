@@ -38,6 +38,7 @@ class _RulesetMap:
 class TestScoreColor:
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
+    @pytest.mark.module("src/reporails_cli/formatters/text/score.py")
     @pytest.mark.parametrize(
         ("score", "color"),
         [(10.0, "green"), (7.0, "green"), (6.9, "yellow"), (4.0, "yellow"), (3.9, "red"), (0.0, "red")],

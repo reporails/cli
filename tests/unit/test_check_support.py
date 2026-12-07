@@ -18,6 +18,7 @@ from reporails_cli.interfaces.cli import check_support
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
+@pytest.mark.module("src/reporails_cli/interfaces/cli/check_support.py")
 def test_ensure_model_or_exit_announces_content_checks_skipped(monkeypatch, capsys):
     """REGRESSION: `AILS_MODEL_OFFLINE` with no (or only a partial) model set on
     disk must say content checks were skipped, not score on with no notice."""

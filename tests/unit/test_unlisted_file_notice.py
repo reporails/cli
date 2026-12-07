@@ -37,6 +37,10 @@ def _unchecked(tmp_path: Path, ruleset_map: RulesetMap | None, names: list[str],
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
+@pytest.mark.module(
+    "src/reporails_cli/core/platform/policy/content_checks.py",
+    "src/reporails_cli/interfaces/cli/check_notices.py",
+)
 def test_listed_empty_file_had_its_content_checks_run(tmp_path):
     """An empty or frontmatter-only file holds no content yet its checks ran; only the unlisted file did not."""
     ruleset_map = _map_of(tmp_path, "empty.md", "fm.md")
@@ -45,6 +49,10 @@ def test_listed_empty_file_had_its_content_checks_run(tmp_path):
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
+@pytest.mark.module(
+    "src/reporails_cli/core/platform/policy/content_checks.py",
+    "src/reporails_cli/interfaces/cli/check_notices.py",
+)
 @pytest.mark.parametrize(
     ("has_map", "model"),
     [(False, True), (True, False), (False, False)],
@@ -57,6 +65,10 @@ def test_run_that_could_not_check_content_lists_every_file(tmp_path, has_map, mo
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
+@pytest.mark.module(
+    "src/reporails_cli/core/platform/policy/content_checks.py",
+    "src/reporails_cli/interfaces/cli/check_notices.py",
+)
 @pytest.mark.parametrize(
     ("map_produced", "model", "ran"),
     [(True, True, True), (False, True, False), (True, False, False), (False, False, False)],
@@ -84,6 +96,10 @@ def _notice(tmp_path: Path, capsys: pytest.CaptureFixture[str], names: list[str]
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
+@pytest.mark.module(
+    "src/reporails_cli/core/platform/policy/content_checks.py",
+    "src/reporails_cli/interfaces/cli/check_notices.py",
+)
 def test_file_without_content_checks_is_not_called_checked(tmp_path, capsys):
     err = _notice(tmp_path, capsys, ["copy.md"], ["copy.md"])
     assert err.strip(), "no notice was printed"
@@ -93,6 +109,10 @@ def test_file_without_content_checks_is_not_called_checked(tmp_path, capsys):
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
+@pytest.mark.module(
+    "src/reporails_cli/core/platform/policy/content_checks.py",
+    "src/reporails_cli/interfaces/cli/check_notices.py",
+)
 def test_only_the_files_whose_content_checks_ran_are_called_checked(tmp_path, capsys):
     err = _notice(tmp_path, capsys, ["a.md", "b.md"], ["b.md"])
     lines = err.strip().splitlines()

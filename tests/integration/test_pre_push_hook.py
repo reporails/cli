@@ -10,10 +10,13 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[2]
-pytestmark = pytest.mark.skipif(
-    sys.platform == "win32",
-    reason="the pre-push hook and the release gates run on the maintainer's POSIX machine",
-)
+pytestmark = [
+    pytest.mark.skipif(
+        sys.platform == "win32",
+        reason="the pre-push hook and the release gates run on the maintainer's POSIX machine",
+    ),
+    pytest.mark.module(".githooks/pre-push", "scripts/release-gates.sh", "scripts/check_changelog_section.sh"),
+]
 
 ZERO = "0" * 40
 RECORD = "ails-release-gates-passed"

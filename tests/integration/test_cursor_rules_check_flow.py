@@ -36,6 +36,7 @@ def _check_json(project: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
 
 @pytest.mark.e2e
 @pytest.mark.subsys_cli_ux
+@pytest.mark.module("src/reporails_cli/interfaces/cli/helpers.py")
 def test_pinned_agent_with_no_files_points_at_the_agent_the_project_has(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -49,6 +50,7 @@ def test_pinned_agent_with_no_files_points_at_the_agent_the_project_has(
 
 @pytest.mark.e2e
 @pytest.mark.subsys_cli_ux
+@pytest.mark.module("src/reporails_cli/interfaces/cli/helpers.py")
 def test_agent_set_in_config_with_no_files_points_at_the_agent_the_project_has(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

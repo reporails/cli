@@ -10,6 +10,8 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.platform import CombinedResult, CombinedStats
 from reporails_cli.formatters.json import format_combined_result
 
+pytestmark = pytest.mark.module("src/reporails_cli/formatters/json.py")
+
 _ROOT = Path("/proj")
 
 

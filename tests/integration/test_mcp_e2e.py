@@ -132,6 +132,7 @@ class TestValidateTool:
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @pytest.mark.subsys_api
+    @pytest.mark.module("src/reporails_cli/interfaces/mcp/server.py")
     def test_missing_rules_folder_names_what_is_missing_and_what_to_do(self, tmp_path: Path) -> None:
         """When the rules folder holds no `core` rules, validate returns a structured
         `needs_install` payload that names the folder and says to reinstall the package or fix
@@ -217,6 +218,9 @@ class TestFullMemoization:
     @pytest.mark.e2e
     @pytest.mark.subsys_cli_ux
     @pytest.mark.subsys_api
+    @pytest.mark.module(
+        "src/reporails_cli/interfaces/mcp/server.py", "src/reporails_cli/interfaces/mcp/validate_state.py"
+    )
     @requires_rules
     def test_full_followup_is_memoized_and_does_not_trip_the_breaker(self, level2_project: Path, monkeypatch) -> None:
         from reporails_cli.interfaces.mcp import server
@@ -261,6 +265,7 @@ class TestDisplayScoreHelper:
 
     @pytest.mark.e2e
     @pytest.mark.subsys_server
+    @pytest.mark.module("src/reporails_cli/core/pipeline/check_one.py")
     def test_falls_back_to_quality_only_when_the_target_has_no_entry(self, tmp_path: Path) -> None:
         from reporails_cli.core.pipeline.check_one import display_score
 
@@ -329,6 +334,9 @@ class TestRemedyBrief:
 
     @pytest.mark.e2e
     @pytest.mark.subsys_server
+    @pytest.mark.module(
+        "src/reporails_cli/interfaces/mcp/remedy_brief.py", "src/reporails_cli/interfaces/mcp/validate_state.py"
+    )
     @requires_rules
     def test_a_brief_resets_call_count_but_leaves_consecutive_unchanged(self, monkeypatch, tmp_path: Path) -> None:
         """A served brief resets `call_count` every time (the agent is still working the

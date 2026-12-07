@@ -14,7 +14,11 @@ from tests.unit.xray.test_xray_composition import _files
 from tests.unit.xray.test_xray_graph import _graph, launch
 from tests.unit.xray.test_xray_measured import _request, _size
 
-pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.subsys_xray,
+    pytest.mark.module("src/reporails_cli/core/xray/graph/sources.py", "src/reporails_cli/core/xray/graph/agents.py"),
+]
 
 
 def _type_source(root: Path, records: list[EventRecord]) -> XraySource:

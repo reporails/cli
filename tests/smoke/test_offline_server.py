@@ -12,6 +12,10 @@ from reporails_cli.core.platform.config.endpoints import DEFAULT_SERVER_URL
 
 @pytest.mark.e2e
 @pytest.mark.subsys_api
+@pytest.mark.module(
+    "src/reporails_cli/core/platform/adapters/api_client.py",
+    "src/reporails_cli/core/platform/config/endpoints.py",
+)
 def test_smoke_client_targets_closed_local_port() -> None:
     """With the suite's environment applied, a client targets a loopback address."""
     client = AilsClient("free", None)

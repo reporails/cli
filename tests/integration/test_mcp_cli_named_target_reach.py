@@ -40,6 +40,7 @@ def _project(root: Path) -> Path:
 
 @pytest.mark.integration
 @pytest.mark.subsys_server
+@pytest.mark.module("src/reporails_cli/interfaces/mcp/server.py", "src/reporails_cli/core/pipeline/named_targets.py")
 @pytest.mark.requires_model
 def test_named_file_shows_its_linked_files_on_cli_and_mcp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AILS_OFFLINE", "1")

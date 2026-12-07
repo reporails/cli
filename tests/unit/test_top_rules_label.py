@@ -32,6 +32,7 @@ def _render(result: _Result, width: int, monkeypatch: pytest.MonkeyPatch) -> str
 
 @pytest.mark.unit
 @pytest.mark.subsys_diagnostic
+@pytest.mark.module("src/reporails_cli/formatters/text/scorecard.py")
 def test_a_cut_label_never_ends_inside_a_backticked_token(monkeypatch: pytest.MonkeyPatch) -> None:
     findings = (
         _Finding("CORE:Z:9999", "The command `pytest --maxfail=1 --disable-warnings -q tests/unit` hides output"),

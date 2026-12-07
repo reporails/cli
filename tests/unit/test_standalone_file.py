@@ -57,6 +57,7 @@ def _guide_project(tmp_path: Path, claude_md: str) -> Path:
 
 @pytest.mark.unit
 @pytest.mark.subsys_classify
+@pytest.mark.module("src/reporails_cli/core/classify/generic_type.py")
 @pytest.mark.parametrize(
     ("claude_md", "listed", "expected"),
     [

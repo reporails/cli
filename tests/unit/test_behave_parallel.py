@@ -22,7 +22,7 @@ from types import ModuleType
 
 import pytest
 
-pytestmark = [pytest.mark.unit, pytest.mark.subsys_gates]
+pytestmark = [pytest.mark.unit, pytest.mark.subsys_gates, pytest.mark.module("scripts/behave_parallel.py")]
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "behave_parallel.py"
 

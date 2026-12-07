@@ -11,6 +11,11 @@ from reporails_cli.core.platform.config import config as config_mod
 from reporails_cli.core.platform.config.config import get_project_config
 from reporails_cli.core.platform.contract.errors import ConfigUnreadableError
 
+pytestmark = pytest.mark.module(
+    "src/reporails_cli/core/platform/config/config.py",
+    "src/reporails_cli/core/platform/policy/exclusion.py",
+)
+
 runner = CliRunner()
 _REFUSED = ["docs/*", "**/docs", "docs\\x", "../x", "a?b"]
 _ACCEPTED = ["[slug]", "app/[id]", "./docs", "/docs", "docs/."]

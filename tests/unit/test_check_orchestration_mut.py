@@ -23,6 +23,11 @@ from reporails_cli.core.platform.dto.lexicon import CapabilityVocabulary
 from reporails_cli.interfaces.cli import check_orchestration as orch
 from tests.fake_models import no_models
 
+pytestmark = pytest.mark.module(
+    "src/reporails_cli/core/classify/focus_expansion.py",
+    "src/reporails_cli/interfaces/cli/check_orchestration.py",
+)
+
 # --- L89: _looks_like_windows_path (chained `and`) ---
 
 

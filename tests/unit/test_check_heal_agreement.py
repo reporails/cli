@@ -13,6 +13,13 @@ from reporails_cli.core.lint.content_queries import has_non_italic_constraints
 from reporails_cli.core.mapper.annotate import check_specificity
 from reporails_cli.core.platform.dto.ruleset import Atom, FileRecord, RulesetMap, RulesetSummary
 
+pytestmark = pytest.mark.module(
+    "src/reporails_cli/core/heal/mechanical_fixers.py",
+    "src/reporails_cli/core/lint/client_checks.py",
+    "src/reporails_cli/core/lint/content_queries.py",
+    "src/reporails_cli/core/mapper/annotate.py",
+)
+
 
 def _map(atom: Atom) -> RulesetMap:
     return RulesetMap(

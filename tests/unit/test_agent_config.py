@@ -84,6 +84,7 @@ class TestCodexGenericDisambiguation:
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
+    @pytest.mark.module("src/reporails_cli/core/discovery/agents.py")
     def test_tier3_global_config_plus_gitignore(self, tmp_path: Path) -> None:
         """~/.codex/config.toml + .codex in .gitignore → codex (assumed)."""
         (tmp_path / ".gitignore").write_text(".codex/\n")

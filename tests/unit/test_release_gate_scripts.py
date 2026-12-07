@@ -51,12 +51,14 @@ def repo(tmp_path: Path) -> Path:
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
+@pytest.mark.module("scripts/check_gate_parity.py")
 def test_parity_passes_on_the_real_repo_files() -> None:
     assert check_gate_parity.missing_checks(ROOT) == []
 
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
+@pytest.mark.module("scripts/check_gate_parity.py")
 def test_parity_flags_a_ci_step_the_gate_does_not_run(tmp_path: Path) -> None:
     root = _copy_tree(tmp_path)
     ci = root / ".github/workflows/ci.yml"
@@ -79,6 +81,7 @@ def _edit_gate(root: Path, old: str, new: str) -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
+@pytest.mark.module("scripts/check_gate_parity.py")
 def test_parity_flags_a_leg_no_lane_launches(tmp_path: Path) -> None:
     root = _copy_tree(tmp_path)
     _edit_gate(root, LANE_2, "( lane lane-2 model-free )")
@@ -87,6 +90,7 @@ def test_parity_flags_a_leg_no_lane_launches(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
+@pytest.mark.module("scripts/check_gate_parity.py")
 def test_parity_flags_a_check_that_only_a_non_launched_function_runs(tmp_path: Path) -> None:
     root = _copy_tree(tmp_path)
     _edit_gate(root, MOVED_SMOKE, "")
@@ -97,6 +101,7 @@ def test_parity_flags_a_check_that_only_a_non_launched_function_runs(tmp_path: P
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
+@pytest.mark.module("scripts/check_gate_parity.py")
 def test_parity_reports_a_lane_naming_an_undefined_leg(tmp_path: Path) -> None:
     root = _copy_tree(tmp_path)
     _edit_gate(root, LANE_2, "( lane lane-2 model-free model-backed ghost-leg )")
@@ -107,6 +112,7 @@ def test_parity_reports_a_lane_naming_an_undefined_leg(tmp_path: Path) -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
+@pytest.mark.module("scripts/check_gate_parity.py")
 def test_parity_main_exits_non_zero_when_the_gate_has_no_lane_line(tmp_path: Path) -> None:
     root = _copy_tree(tmp_path)
     _edit_gate(root, LANE_1, "")
@@ -124,6 +130,7 @@ UNRECOGNISED_STEPS = (
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
+@pytest.mark.module("scripts/check_gate_parity.py")
 @pytest.mark.parametrize("command", UNRECOGNISED_STEPS)
 def test_parity_reports_an_unrecognised_ci_step_as_unknown(tmp_path: Path, command: str) -> None:
     root = _copy_tree(tmp_path)
@@ -136,6 +143,7 @@ def test_parity_reports_an_unrecognised_ci_step_as_unknown(tmp_path: Path, comma
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
+@pytest.mark.module("scripts/check_gate_parity.py")
 def test_parity_skips_setup_lines_and_comments() -> None:
     command = "# note\nuv sync --locked\nln -s /a /b\nuv run poe lint\n"
     assert check_gate_parity.checks_in_command(command) == ["poe:lint"]
@@ -143,6 +151,7 @@ def test_parity_skips_setup_lines_and_comments() -> None:
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
+@pytest.mark.module("scripts/check_changelog_section.sh")
 def test_changelog_check_refuses_an_untagged_version_without_a_section(repo: Path) -> None:
     result = _changelog_check(repo, "2.0.0")
     assert (result.returncode, "2.0.0" in result.stderr, "CHANGELOG.md" in result.stderr) == (1, True, True)
@@ -150,12 +159,14 @@ def test_changelog_check_refuses_an_untagged_version_without_a_section(repo: Pat
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
+@pytest.mark.module("scripts/check_changelog_section.sh")
 def test_changelog_check_passes_with_the_section(repo: Path) -> None:
     assert _changelog_check(repo, "1.0.0").returncode == 0
 
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
+@pytest.mark.module("scripts/check_changelog_section.sh")
 def test_changelog_check_passes_when_the_tag_exists(repo: Path) -> None:
     _git(repo, "tag", "2.0.0")
     assert _changelog_check(repo, "2.0.0").returncode == 0

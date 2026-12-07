@@ -17,7 +17,7 @@ from types import ModuleType
 import pytest
 import yaml
 
-pytestmark = [pytest.mark.unit, pytest.mark.subsys_gates]
+pytestmark = [pytest.mark.unit, pytest.mark.subsys_gates, pytest.mark.module("scripts/pre-release-check.sh")]
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = sorted([*ROOT.glob("scripts/*.sh"), *ROOT.glob(".github/workflows/*.yml"), ROOT / "action" / "action.yml"])

@@ -91,6 +91,10 @@ def _heading_rule() -> Rule:
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
+@pytest.mark.module(
+    "src/reporails_cli/core/lint/content_checker.py",
+    "src/reporails_cli/core/mapper/negative_headings.py",
+)
 def test_a_bare_negative_heading_is_not_reported_but_a_full_sentence_heading_is() -> None:
     """`## Don'ts` labels a list of prohibitions; `## Never Push Directly to Main` is an instruction."""
     atoms = (

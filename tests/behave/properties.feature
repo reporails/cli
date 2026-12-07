@@ -1,3 +1,4 @@
+@subsys_diagnostic @subsys_server
 Feature: Every `ails check` run holds the same properties in every output format
   A defect that lived in the composed run (a rule left on after it was disabled, a total
   that no longer equals its parts, a format that dropped a finding, an exit code that
@@ -26,6 +27,9 @@ Feature: Every `ails check` run holds the same properties in every output format
   fails; none passes without having reached it.
 
   @property @e2e @regression
+  @module:src/reporails_cli/formatters/json.py @module:src/reporails_cli/formatters/github.py
+  @module:src/reporails_cli/formatters/text/display.py @module:src/reporails_cli/formatters/mcp.py
+  @module:src/reporails_cli/interfaces/cli/check_flow.py
   Scenario Outline: One run of <fixture> carries one finding set, a total that adds up, and an honest exit code
     Given the fixture project "<fixture>"
     When I run every output format
@@ -56,6 +60,10 @@ Feature: Every `ails check` run holds the same properties in every output format
       | directives  |
 
   @property @e2e @regression
+  @subsys_lint
+  @module:src/reporails_cli/core/lint/suppression.py @module:src/reporails_cli/formatters/json.py
+  @module:src/reporails_cli/formatters/github.py @module:src/reporails_cli/formatters/text/display.py
+  @module:src/reporails_cli/formatters/mcp.py @module:src/reporails_cli/interfaces/cli/check_flow.py
   Scenario Outline: A disabled rule appears in no output of <fixture>
     Given the fixture project "<fixture>"
     When I disable every rule the run reports
@@ -87,6 +95,9 @@ Feature: Every `ails check` run holds the same properties in every output format
       | directives  |
 
   @property @e2e @regression
+  @subsys_cli_ux
+  @module:src/reporails_cli/core/platform/config/config.py @module:src/reporails_cli/interfaces/cli/check_flow.py
+  @module:src/reporails_cli/interfaces/mcp/server.py
   Scenario: A config that cannot be read stops every format
     Given the fixture project "directives"
     And a project config that cannot be read
@@ -95,6 +106,10 @@ Feature: Every `ails check` run holds the same properties in every output format
     And MCP replies config_unreadable
 
   @property @e2e @regression
+  @subsys_api
+  @module:src/reporails_cli/core/platform/adapters/payload.py @module:src/reporails_cli/core/platform/adapters/api_client.py
+  @module:src/reporails_cli/formatters/json.py @module:src/reporails_cli/formatters/github.py
+  @module:src/reporails_cli/formatters/text/display.py @module:src/reporails_cli/formatters/mcp.py
   Scenario Outline: Every file of <fixture> had its content checked, in one request, and the service's findings are shown
     Given the fixture project "<fixture>"
     When I run every output format
@@ -119,6 +134,11 @@ Feature: Every `ails check` run holds the same properties in every output format
       | directives    |
 
   @property @e2e @regression
+  @subsys_api
+  @module:src/reporails_cli/core/pipeline/named_targets.py
+  @module:src/reporails_cli/core/platform/adapters/payload.py @module:src/reporails_cli/core/platform/adapters/api_client.py
+  @module:src/reporails_cli/formatters/json.py @module:src/reporails_cli/formatters/github.py
+  @module:src/reporails_cli/formatters/text/display.py @module:src/reporails_cli/formatters/mcp.py
   Scenario Outline: <shape> named on the command line has its content checked, in one request, and the service's findings are shown
     Given a project where <shape> is named on the command line
     When I run every output format

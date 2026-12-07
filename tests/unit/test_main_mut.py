@@ -13,6 +13,11 @@ from typer.testing import CliRunner
 
 from reporails_cli.interfaces.cli.main import app
 
+pytestmark = pytest.mark.module(
+    "src/reporails_cli/interfaces/cli/main.py",
+    "src/reporails_cli/formatters/text/rules.py",
+)
+
 runner = CliRunner()
 
 

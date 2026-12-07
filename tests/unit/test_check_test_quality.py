@@ -11,6 +11,8 @@ import pytest
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "check_test_quality.py"
 
+pytestmark = pytest.mark.module("scripts/check_test_quality.py")
+
 
 def _load() -> ModuleType:
     spec = importlib.util.spec_from_file_location("check_test_quality_under_test", SCRIPT)

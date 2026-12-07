@@ -213,6 +213,7 @@ def _write_rule(root: Path, slug: str, rid: str, check_body: str) -> Path:
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
+@pytest.mark.module("src/reporails_cli/core/platform/rules/registry.py")
 @pytest.mark.parametrize(("body", "field", "problem"), _EXACT_FAULTS)
 def test_a_refused_check_reports_exactly_its_problem(tmp_path: Path, body: str, field: str, problem: str) -> None:
     md = _write_rule(tmp_path, "r", "CORE:S:0001", body)

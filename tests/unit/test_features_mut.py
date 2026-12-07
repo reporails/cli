@@ -13,6 +13,8 @@ import pytest
 from reporails_cli.core.discovery.features import _hooks_key_is_set, detect_features_filesystem
 from reporails_cli.core.platform.config.run_context import RunContext
 
+pytestmark = pytest.mark.module("src/reporails_cli/core/discovery/features.py")
+
 
 def _agent(files: list[Path]) -> SimpleNamespace:
     return SimpleNamespace(instruction_files=files, rule_files=[], stands_for="")

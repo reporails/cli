@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.module("src/reporails_cli/core/platform/policy/__init__.py")
+
 _SRC = Path(__file__).resolve().parents[2] / "src"
 _GONE_MODULES = (
     "reporails_cli.core.platform.policy.leverage",

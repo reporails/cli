@@ -22,6 +22,8 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.pipeline import AssembleInputs
 from reporails_cli.core.platform.dto.results import ProjectConfig
 
+pytestmark = pytest.mark.module("src/reporails_cli/core/pipeline/assemble.py")
+
 
 def _inputs(**overrides: object) -> AssembleInputs:
     base: dict[str, object] = {
@@ -183,6 +185,7 @@ def _archive_project(tmp_path, config: str, places=("AGENTS.md", "archive/AGENTS
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
+@pytest.mark.module("src/reporails_cli/core/lint/suppression.py")
 def test_heal_exclude_naming_several_files_names_them_all_in_one_sentence(tmp_path):
     from reporails_cli.core.lint.suppression import list_heal_excluded
     from reporails_cli.core.platform.adapters.workflow_wire import deserialize_workflow

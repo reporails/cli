@@ -25,6 +25,7 @@
 
 ### Internal
 
+- Every test and end-to-end scenario names the source files it checks, and the `qa_fast` change-scoped run picks tests by those names: a change to one file runs the tests that check it, a shared contract file also runs the areas that use it, and a file nothing names falls back to every suite. `poe test_markers` fails a test or scenario that names no file or area, and a source file no test names unless it is on a baseline that may only shrink.
 - A test run started from a git hook no longer writes into the repository the hook ran for; each test project keeps its own git settings.
 - The end-to-end scenarios never contact the hosted diagnostics service: like the unit tests, they ignore every `AILS_*` setting in the developer's environment.
 - The `qa_fast` gate runs only the tests a change reaches (`poe test_changed`), always runs the architecture tests for a source change, and says when a change it cannot map falls back to whole suites (unit, integration, smoke or every end-to-end feature); the full suite still runs at the release gate. End-to-end scenarios can be picked by feature and line.

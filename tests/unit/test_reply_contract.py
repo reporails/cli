@@ -158,6 +158,13 @@ def _mcp(result: CombinedResult, root: Path) -> str:
 
 @pytest.mark.unit
 @pytest.mark.subsys_api
+@pytest.mark.module(
+    "src/reporails_cli/core/platform/adapters/api_client.py",
+    "src/reporails_cli/core/platform/runtime/merger.py",
+    "src/reporails_cli/formatters/json.py",
+    "src/reporails_cli/formatters/mcp.py",
+    "src/reporails_cli/formatters/text/display.py",
+)
 @pytest.mark.parametrize("tier", ["pro", "anonymous"])
 def test_dropped_reply_fields_change_no_output(tier: str, tmp_path: Path) -> None:
     full = _reply(tier=tier)

@@ -15,7 +15,14 @@ from tests.fake_daemon import FakeDaemonTransport
 from tests.fake_models import no_models
 from tests.keyed_heal import keyed_fixes
 
-pytestmark = [pytest.mark.unit, pytest.mark.subsys_heal]
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.subsys_heal,
+    pytest.mark.module(
+        "src/reporails_cli/core/heal/apply.py",
+        "src/reporails_cli/interfaces/cli/heal.py",
+    ),
+]
 
 DOC = """# Demo
 

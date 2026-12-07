@@ -17,7 +17,11 @@ from reporails_cli.core.platform.dto.xray_sources import FindingTally
 from reporails_cli.core.xray.graph.build import build_graph
 from reporails_cli.core.xray.session import XraySession
 
-pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.subsys_xray,
+    pytest.mark.module("src/reporails_cli/core/xray/session.py", "src/reporails_cli/core/xray/graph/build.py"),
+]
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "eventbus" / "transcript"
 RUNNING = XrayCheck("running", None)

@@ -21,6 +21,8 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.mapping import CachedFileEntry
 from reporails_cli.core.platform.dto.ruleset import EMBEDDING_MODEL, SCHEMA_VERSION
 
+pytestmark = pytest.mark.module("src/reporails_cli/core/mapper/map_cache.py")
+
 
 def _shard_dir(cache: MapCache) -> Path:
     return cache._shard_dir

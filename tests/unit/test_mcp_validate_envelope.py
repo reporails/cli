@@ -18,7 +18,14 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.formatters.listed_reasons import listed_reason_text
 from reporails_cli.formatters.mcp import bound_validate_payload
 
-pytestmark = [pytest.mark.unit, pytest.mark.subsys_server]
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.subsys_server,
+    pytest.mark.module(
+        "src/reporails_cli/formatters/mcp.py",
+        "src/reporails_cli/formatters/listed_reasons.py",
+    ),
+]
 
 
 def _big_payload(n_files: int, per_file: int) -> dict:

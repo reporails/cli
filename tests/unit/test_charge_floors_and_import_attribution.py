@@ -90,6 +90,7 @@ def _import_fixture(tmp_path: Path) -> Path:
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
+@pytest.mark.module("src/reporails_cli/core/mapper/imports.py", "src/reporails_cli/core/mapper/pipeline.py")
 def test_an_imported_atom_keeps_the_import_line_and_names_where_it_is_written(tmp_path: Path) -> None:
     from reporails_cli.core.mapper.imports import expand_imports_with_origins
 
@@ -113,6 +114,7 @@ def test_an_imported_atom_keeps_the_import_line_and_names_where_it_is_written(tm
 
 @pytest.mark.unit
 @pytest.mark.subsys_diagnostic
+@pytest.mark.module("src/reporails_cli/core/pipeline/assemble.py")
 def test_a_finding_on_an_imported_instruction_names_its_file_and_line(tmp_path: Path) -> None:
     from reporails_cli.core.pipeline.assemble import name_imported_instructions
 

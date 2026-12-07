@@ -24,6 +24,8 @@ from unittest.mock import patch
 
 import pytest
 
+pytestmark = pytest.mark.module("scripts/mutation_probe.py")
+
 _SCRIPT_PATH = Path(__file__).resolve().parents[2] / "scripts" / "mutation_probe.py"
 _spec = importlib.util.spec_from_file_location("mutation_probe_under_test", _SCRIPT_PATH)
 assert _spec is not None and _spec.loader is not None

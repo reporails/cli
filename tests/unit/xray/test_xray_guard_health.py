@@ -14,7 +14,11 @@ from reporails_cli.core.platform.dto.xray import XrayView
 from reporails_cli.core.platform.dto.xray_sources import HookDetail
 from tests.unit.xray.test_xray_session import HANDOFFS, _project, _session, _view
 
-pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.subsys_xray,
+    pytest.mark.module("src/reporails_cli/core/xray/graph/hook_sources.py", "src/reporails_cli/core/xray/session.py"),
+]
 
 
 @pytest.fixture(autouse=True)

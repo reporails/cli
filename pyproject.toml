@@ -358,6 +358,8 @@ markers = [
     "slow: Takes more than 1 second",
     "requires_model: Needs the bundled ML runtime",
     "real_deps: Needs API key or live backend",
+    # Module — the repo-relative source paths a test guards: @pytest.mark.module("src/reporails_cli/core/x.py", ...)
+    "module(path, ...): Repo-relative source file(s) whose behaviour the test's assertions check",
     # Subsystem tags — one or more per test
     "subsys_caching",
     "subsys_map",
@@ -373,4 +375,10 @@ markers = [
     "subsys_cli_ux",
     "subsys_eventbus",
     "subsys_xray",
+    "subsys_discovery",
+    "subsys_install",
+    "subsys_platform",
+    "subsys_mcp",
+    "subsys_plugin_ux",
+    "subsys_principles",
 ]

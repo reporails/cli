@@ -13,6 +13,8 @@ import pytest
 
 from reporails_cli.core.platform.config.run_context import RunContext
 
+pytestmark = pytest.mark.module("src/reporails_cli/interfaces/cli/check_support.py")
+
 
 class TestHealAuthGate:
     @pytest.mark.unit

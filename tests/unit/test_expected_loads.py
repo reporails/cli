@@ -16,6 +16,8 @@ from reporails_cli.core.pipeline.expected_loads import expected_loads
 from reporails_cli.core.platform.config import claude_settings
 from reporails_cli.core.platform.config.run_context import RunContext
 
+pytestmark = pytest.mark.module("src/reporails_cli/core/pipeline/expected_loads.py")
+
 runner = CliRunner()
 
 

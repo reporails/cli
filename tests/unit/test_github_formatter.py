@@ -19,6 +19,8 @@ from reporails_cli.core.platform.dto.diagnostics import FindingSeverity, FunnelE
 from reporails_cli.core.platform.dto.platform import CombinedResult, CombinedStats, ServerReply
 from reporails_cli.formatters import github as github_formatter
 
+pytestmark = pytest.mark.module("src/reporails_cli/formatters/github.py")
+
 _ROOT = Path("/proj")
 
 

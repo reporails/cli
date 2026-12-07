@@ -10,6 +10,8 @@ from reporails_cli.core.platform.adapters.api_client import _deserialize_lint_re
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import FindingItem, LocalTier
 
+pytestmark = pytest.mark.module("src/reporails_cli/core/platform/adapters/api_client.py")
+
 ANCHORS = RunContext().home().anchors(Path("/proj"))
 
 

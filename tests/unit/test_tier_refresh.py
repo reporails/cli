@@ -85,6 +85,10 @@ def _stored(path: Path) -> dict[str, str]:
 
 @pytest.mark.unit
 @pytest.mark.subsys_api
+@pytest.mark.module(
+    "src/reporails_cli/core/platform/adapters/api_client.py",
+    "src/reporails_cli/core/platform/config/credentials.py",
+)
 def test_pro_to_free_refreshes_stored_tier(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     path = _seed(tmp_path, "pro")
     _lint(monkeypatch, tmp_path, _Ok("free"))

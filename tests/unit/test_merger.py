@@ -16,6 +16,8 @@ from reporails_cli.core.platform.dto.diagnostics import (
 from reporails_cli.core.platform.dto.models import LocalFinding
 from reporails_cli.core.platform.runtime.merger import collapse_same_secret, merge_results
 
+pytestmark = pytest.mark.module("src/reporails_cli/core/platform/runtime/merger.py")
+
 ROOT = Path("/proj")
 
 

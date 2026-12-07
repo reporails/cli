@@ -60,6 +60,10 @@ INVALID = {
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
+@pytest.mark.module(
+    "src/reporails_cli/interfaces/cli/test_command.py",
+    "src/reporails_cli/core/platform/rules/registry.py",
+)
 @pytest.mark.parametrize("body", INVALID.values(), ids=INVALID.keys())
 def test_an_invalid_checks_file_is_reported_by_name_without_a_traceback(tmp_path: Path, body: str) -> None:
     root = _root(tmp_path)
@@ -78,6 +82,10 @@ def test_an_invalid_checks_file_is_reported_by_name_without_a_traceback(tmp_path
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
+@pytest.mark.module(
+    "src/reporails_cli/interfaces/cli/test_command.py",
+    "src/reporails_cli/core/platform/rules/registry.py",
+)
 def test_the_other_rules_still_run_when_one_checks_file_is_invalid(tmp_path: Path) -> None:
     root = _root(tmp_path)
     _rule(root, "demo-bad", "CORE:S:9999", "checks:\n- just-a-string\n")

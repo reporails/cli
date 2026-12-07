@@ -8,6 +8,8 @@ import pytest
 
 from reporails_cli.core.platform.config.run_context import RunContext
 
+pytestmark = pytest.mark.module("src/reporails_cli/core/platform/rules/registry.py")
+
 
 def _write_global_config(content: str) -> None:
     """Write the isolated home's `~/.reporails/config.yml`."""

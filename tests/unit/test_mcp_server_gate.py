@@ -9,6 +9,8 @@ from reporails_cli.core.platform.dto.pipeline import Refusal
 from reporails_cli.core.platform.dto.sign_in import Handshake
 from reporails_cli.interfaces.mcp import tools
 
+pytestmark = pytest.mark.module("src/reporails_cli/interfaces/mcp/tools.py")
+
 
 @pytest.fixture(autouse=True)
 def _fresh_gate(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -26,7 +26,11 @@ from reporails_cli.core.platform.dto.xray import PickedSession
 from reporails_cli.core.xray.pages import start_page
 from reporails_cli.core.xray.sessions import pick_session
 
-pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.subsys_xray,
+    pytest.mark.module("src/reporails_cli/core/xray/sessions.py", "src/reporails_cli/core/xray/pages.py"),
+]
 
 
 def _silent_probe(url: str, *, headers: Mapping[str, str], timeout: float, follow_redirects: bool) -> NoReturn:

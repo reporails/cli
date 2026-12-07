@@ -17,6 +17,11 @@ from reporails_cli.core.mapper import daemon_server as d
 from reporails_cli.core.platform.config.run_context import RunContext
 from tests.fake_daemon import FakeDaemonTransport
 
+pytestmark = pytest.mark.module(
+    "src/reporails_cli/core/mapper/daemon_client.py",
+    "src/reporails_cli/core/mapper/daemon_server.py",
+)
+
 
 class _FakeSock:
     """Feeds pre-canned bytes via recv(); records sends; tracks close()."""

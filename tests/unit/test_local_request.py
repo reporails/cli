@@ -21,6 +21,11 @@ from reporails_cli.core.platform.dto.pipeline import AssembleInputs
 from reporails_cli.core.platform.dto.ruleset import FileRecord, RulesetMap
 from reporails_cli.core.platform.dto.run import PathAnchors
 
+pytestmark = pytest.mark.module(
+    "src/reporails_cli/core/pipeline/assemble.py",
+    "src/reporails_cli/core/platform/adapters/payload.py",
+)
+
 _MAIN = (
     "# Project\n\nRun `pytest tests/` before committing a parser change.\n\n"
     "## Notes\n\nSee [parser notes]({target}).{tail}\n"

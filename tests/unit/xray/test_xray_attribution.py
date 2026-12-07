@@ -12,7 +12,11 @@ from reporails_cli.core.platform.dto.xray import Graph
 from reporails_cli.core.xray.cost import input_rate, load_price_list
 from tests.unit.xray.test_xray_graph import _file, _graph, launch, load, rec
 
-pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.subsys_xray,
+    pytest.mark.module("src/reporails_cli/core/xray/cost.py"),
+]
 
 OPUS = "claude-opus-4-8"  # list: input 5, 5m write 6.25, read 0.5 per million
 SONNET = "claude-sonnet-5-5"  # list: input 2, 5m write 2.5, read 0.1 per million

@@ -1,0 +1,293 @@
+"""Read the tags a pytest test or a behave scenario carries.
+
+One reader for the maintainer scripts. A tag record holds the test's lane, its subsystems and the
+repo-relative source paths it guards (its modules), with the levels a test inherits already unioned:
+
+- pytest: `@pytest.mark.<lane>`, `@pytest.mark.subsys_<name>`, `@pytest.mark.module("<path>", ...)`,
+  on the function, on an enclosing class (decorator or `pytestmark`) and in the module `pytestmark`.
+- behave: `@<lane>`, `@subsys_<name>`, `@module:<path>` on the scenario and on its feature.
+
+A record is keyed `path::[Class::]func` (pytest) or `feature_path:line` (behave).
+"""
+
+from __future__ import annotations
+
+import ast
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+PYPROJECT_NAME = "pyproject.toml"
+BACKBONE_NAME = Path(".ails") / "backbone.yml"
+
+LANE_MARKERS = frozenset({"unit", "integration", "e2e", "smoke", "architecture", "contract"})
+# Lanes whose tests are cross-cutting by definition: no subsystem or module is required of them.
+EXEMPT_LANES = frozenset({"architecture", "contract"})
+# A scenario's lane is one of these; `@regression`, `@browser` and `@page` are purpose, cost and area tags.
+BEHAVE_LANES = frozenset({"e2e", "integration"})
+SUBSYS_PREFIX = "subsys_"
+MODULE_MARKER = "module"
+BEHAVE_MODULE_PREFIX = "module:"
+
+SRC_PACKAGE = "src/reporails_cli"
+PLATFORM_LAYERS = frozenset(
+    {"contract", "dto", "policy", "adapters", "runtime", "rules", "config", "observability", "utils"}
+)
+TOP_LAYERS = frozenset({"interfaces", "formatters", "bundled"})
+
+
+@dataclass(frozen=True)
+class TagRecord:
+    """The tags of one pytest function or behave scenario."""
+
+    key: str
+    path: str
+    line: int
+    markers: frozenset[str]
+    modules: frozenset[str]
+    lane_names: frozenset[str] = LANE_MARKERS
+
+    @property
+    def lanes(self) -> frozenset[str]:
+        return self.markers & self.lane_names
+
+    @property
+    def subsystems(self) -> frozenset[str]:
+        return frozenset(m for m in self.markers if m.startswith(SUBSYS_PREFIX))
+
+    @property
+    def exempt(self) -> bool:
+        return bool(self.lanes & EXEMPT_LANES)
+
+    @property
+    def layers(self) -> frozenset[str]:
+        return layers_of(self.modules)
+
+
+@dataclass(frozen=True)
+class _Marks:
+    names: frozenset[str] = frozenset()
+    modules: frozenset[str] = frozenset()
+
+    def __or__(self, other: _Marks) -> _Marks:
+        return _Marks(self.names | other.names, self.modules | other.modules)
+
+
+def _mark_name(node: ast.AST) -> str | None:
+    """`name` for `pytest.mark.<name>` or `mark.<name>`, else None."""
+    if not isinstance(node, ast.Attribute):
+        return None
+    value = node.value
+    is_pytest_mark = (
+        isinstance(value, ast.Attribute)
+        and isinstance(value.value, ast.Name)
+        and value.value.id == "pytest"
+        and value.attr == "mark"
+    )
+    if is_pytest_mark or (isinstance(value, ast.Name) and value.id == "mark"):
+        return node.attr
+    return None
+
+
+def _marks_in(expr: ast.AST) -> _Marks:
+    """Marker names, and the string arguments of `module(...)` calls, found anywhere inside `expr`."""
+    names: set[str] = set()
+    modules: set[str] = set()
+    for node in ast.walk(expr):
+        name = _mark_name(node)
+        if name:
+            names.add(name)
+        if isinstance(node, ast.Call) and _mark_name(node.func) == MODULE_MARKER:
+            modules.update(a.value for a in node.args if isinstance(a, ast.Constant) and isinstance(a.value, str))
+    return _Marks(frozenset(names), frozenset(modules))
+
+
+def _decorator_marks(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef) -> _Marks:
+    out = _Marks()
+    for dec in node.decorator_list:
+        out |= _marks_in(dec)
+    return out
+
+
+def _pytestmark(body: list[ast.stmt]) -> _Marks:
+    """Marks set by a `pytestmark = ...` assignment in a module or class body."""
+    out = _Marks()
+    for stmt in body:
+        if isinstance(stmt, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "pytestmark" for t in stmt.targets):
+            out |= _marks_in(stmt.value)
+    return out
+
+
+def markers_on(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef) -> set[str]:
+    """Marker names decorating a function or class node."""
+    return set(_decorator_marks(node).names)
+
+
+PytestTest = tuple[ast.FunctionDef | ast.AsyncFunctionDef, TagRecord]
+
+
+def _collect(body: list[ast.stmt], inherited: _Marks, rel: str, prefix: str) -> list[PytestTest]:
+    out: list[PytestTest] = []
+    for node in body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_"):
+            marks = inherited | _decorator_marks(node)
+            record = TagRecord(f"{rel}::{prefix}{node.name}", rel, node.lineno, marks.names, marks.modules)
+            out.append((node, record))
+        elif isinstance(node, ast.ClassDef):
+            marks = inherited | _decorator_marks(node) | _pytestmark(node.body)
+            out.extend(_collect(node.body, marks, rel, f"{prefix}{node.name}::"))
+    return out
+
+
+def pytest_tests(tree: ast.Module, rel: str) -> list[PytestTest]:
+    """Every `test_*` function of a parsed module (class members included) with its unioned tags."""
+    return _collect(tree.body, _pytestmark(tree.body), rel, "")
+
+
+def pytest_records(path: Path, root: Path = ROOT) -> list[TagRecord]:
+    """Tag records of one pytest file; raises `SyntaxError` / `UnicodeDecodeError` on an unreadable file."""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    return [record for _, record in pytest_tests(tree, path.relative_to(root).as_posix())]
+
+
+def behave_records(path: Path, root: Path = ROOT) -> list[TagRecord]:
+    """Tag records of one `.feature` file, one per scenario or outline, feature tags inherited.
+
+    Raises `behave.parser.ParserError` on a file that does not parse."""
+    from behave.parser import parse_file
+
+    rel = path.relative_to(root).as_posix()
+    feature = parse_file(str(path))
+    out: list[TagRecord] = []
+
+    def visit(items: list[object]) -> None:
+        for item in items:
+            nested = getattr(item, "run_items", None)
+            if nested is not None:
+                visit(list(nested))
+                continue
+            tags = [str(t) for t in getattr(item, "effective_tags", [])]
+            modules = frozenset(t[len(BEHAVE_MODULE_PREFIX) :] for t in tags if t.startswith(BEHAVE_MODULE_PREFIX))
+            markers = frozenset(t for t in tags if not t.startswith(BEHAVE_MODULE_PREFIX))
+            line = int(getattr(item, "line", 0))
+            out.append(TagRecord(f"{rel}:{line}", rel, line, markers, modules, BEHAVE_LANES))
+
+    visit(list(feature.run_items))
+    return out
+
+
+def pytest_files(root: Path = ROOT) -> list[Path]:
+    """The pytest files under `tests/`."""
+    return [p for p in sorted((root / "tests").rglob("test_*.py")) if "__pycache__" not in p.parts]
+
+
+def feature_files(root: Path = ROOT) -> list[Path]:
+    """The behave feature files under `tests/`."""
+    return sorted((root / "tests").rglob("*.feature"))
+
+
+def all_records(root: Path = ROOT) -> list[TagRecord]:
+    """Tag records of every pytest file and feature file under `tests/`; a file that does not parse is left out."""
+    out: list[TagRecord] = []
+    for path in pytest_files(root):
+        try:
+            out.extend(pytest_records(path, root))
+        except (SyntaxError, UnicodeDecodeError):
+            continue
+    for feature in feature_files(root):
+        try:
+            out.extend(behave_records(feature, root))
+        except Exception:  # behave's parser raises its own error types on a bad file
+            continue
+    return out
+
+
+def tests_by_module(records: list[TagRecord]) -> dict[str, tuple[str, ...]]:
+    """`{module path: keys of the tests and scenarios tagged with it}`."""
+    out: dict[str, list[str]] = {}
+    for rec in records:
+        for module in rec.modules:
+            out.setdefault(module, []).append(rec.key)
+    return {module: tuple(keys) for module, keys in out.items()}
+
+
+def registered_subsystem_markers(root: Path = ROOT) -> frozenset[str]:
+    """The `subsys_*` markers `pyproject.toml` registers; empty when the file is absent."""
+    path = root / PYPROJECT_NAME
+    if not path.exists():
+        return frozenset()
+    with path.open("rb") as fh:
+        data = tomllib.load(fh)
+    raw = data.get("tool", {}).get("pytest", {}).get("ini_options", {}).get("markers", [])
+    names = (entry.split(":", 1)[0].strip() for entry in raw if isinstance(entry, str))
+    return frozenset(n for n in names if n.startswith(SUBSYS_PREFIX))
+
+
+def load_backbone_subsystems(root: Path = ROOT) -> dict[str, tuple[str, ...]] | None:
+    """`{name: module paths}` from the backbone's `subsystems:` block; None when the file is absent.
+
+    Raises `ValueError` on an unreadable or malformed backbone."""
+    path = root / BACKBONE_NAME
+    try:
+        data: object = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, yaml.YAMLError) as exc:
+        raise ValueError(f"{path}: unreadable ({exc})") from exc
+    block = data.get("subsystems") if isinstance(data, dict) else None
+    if not isinstance(block, dict):
+        raise ValueError(f"{path}: no `subsystems:` block")
+    out: dict[str, tuple[str, ...]] = {}
+    for name, entry in block.items():
+        modules = entry.get("modules") if isinstance(entry, dict) else None
+        if not isinstance(modules, list) or not all(isinstance(m, str) for m in modules):
+            raise ValueError(f"{path}: subsystem {name!r} has no `modules:` list of paths")
+        out[str(name)] = tuple(modules)
+    return out
+
+
+def subsystems_of(path: str, subsystems: dict[str, tuple[str, ...]]) -> frozenset[str]:
+    """Names of the backbone subsystems covering `path`: a module path equals it or is a parent folder of it."""
+    return frozenset(
+        name
+        for name, modules in subsystems.items()
+        if any(path == m or path.startswith(m.rstrip("/") + "/") for m in modules)
+    )
+
+
+def derived_subsystem_markers(
+    modules: frozenset[str], subsystems: dict[str, tuple[str, ...]], registered: frozenset[str]
+) -> frozenset[str]:
+    """The registered `subsys_*` markers of the subsystems covering any of `modules`."""
+    names: set[str] = set()
+    for module in modules:
+        names |= subsystems_of(module, subsystems)
+    return frozenset(f"{SUBSYS_PREFIX}{n}" for n in names) & registered
+
+
+def layers_of(modules: frozenset[str] | set[str]) -> frozenset[str]:
+    """The hexagonal layers the module paths sit in; paths outside the package have none."""
+    layers: set[str] = set()
+    for module in modules:
+        if not module.startswith(f"{SRC_PACKAGE}/"):
+            continue
+        parts = module.removeprefix(f"{SRC_PACKAGE}/").split("/")
+        if parts[0] == "core":
+            sub = parts[2] if parts[1:2] == ["platform"] and len(parts) > 2 else ""
+            layers.add(sub if sub in PLATFORM_LAYERS else "core")
+        elif parts[0] in TOP_LAYERS:
+            layers.add(parts[0])
+    return frozenset(layers)
+
+
+def source_modules(root: Path = ROOT) -> list[str]:
+    """Repo-relative paths of the package's Python modules, package markers left out."""
+    base = root / SRC_PACKAGE
+    return sorted(
+        p.relative_to(root).as_posix()
+        for p in base.rglob("*.py")
+        if p.name != "__init__.py" and "__pycache__" not in p.parts
+    )

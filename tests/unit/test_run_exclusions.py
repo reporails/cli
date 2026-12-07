@@ -60,6 +60,10 @@ def _fold_names(files) -> set[str]:
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
+@pytest.mark.module(
+    "src/reporails_cli/interfaces/cli/check_flow.py",
+    "src/reporails_cli/core/discovery/exclusions.py",
+)
 @pytest.mark.parametrize(("case", "config", "flag_dirs", "flag_files"), _CASES, ids=[c[0] for c in _CASES])
 def test_cli_scope_fold_never_checks_a_left_out_file(tmp_path, case, config, flag_dirs, flag_files) -> None:
     project = _gs_project(tmp_path, config)
@@ -115,6 +119,7 @@ def _scope_state(project: Path, path_targets: set[Path], specs: list[tuple[str, 
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
+@pytest.mark.module("src/reporails_cli/core/discovery/exclusions.py")
 def test_covers_a_named_folder_hit_spares_a_folder_holding_a_named_file(tmp_path: Path) -> None:
     named_file = tmp_path / "pkg" / "docs" / "a.md"
     named_file.parent.mkdir(parents=True)

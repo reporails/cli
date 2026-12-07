@@ -190,6 +190,7 @@ def _scanned_file_count(data: dict) -> int:
 
 
 @pytest.mark.e2e
+@pytest.mark.module("src/reporails_cli/interfaces/cli/check_command.py", "src/reporails_cli/core/pipeline/check_one.py")
 class TestDefaultAgentCoreOnly:
     """No --agent flag must apply core rules and produce real violations."""
 
@@ -259,6 +260,7 @@ class TestDefaultAgentCoreOnly:
 
 
 @pytest.mark.e2e
+@pytest.mark.module("src/reporails_cli/core/discovery/agents.py", "src/reporails_cli/core/discovery/agent_discovery.py")
 class TestAgentFileTargeting:
     """--agent flag must scope file discovery to the correct instruction file."""
 
@@ -308,6 +310,7 @@ class TestAgentFileTargeting:
 
 
 @pytest.mark.e2e
+@pytest.mark.module("src/reporails_cli/core/discovery/agents.py", "src/reporails_cli/core/pipeline/check_one.py")
 class TestCrossAgentContamination:
     """Agent-scoped validation must never leak rules from other agents."""
 
@@ -353,6 +356,7 @@ class TestCrossAgentContamination:
 
 
 @pytest.mark.e2e
+@pytest.mark.module("src/reporails_cli/interfaces/cli/helpers.py")
 class TestHintMessages:
     """Empty-project hints must name the correct instruction file per agent."""
 
@@ -388,6 +392,7 @@ class TestHintMessages:
 
 
 @pytest.mark.e2e
+@pytest.mark.module("src/reporails_cli/core/discovery/agents.py", "src/reporails_cli/core/discovery/agent_discovery.py")
 class TestMultiAgentProject:
     """Multi-agent projects must scope correctly per --agent flag."""
 
@@ -449,6 +454,7 @@ class TestMultiAgentProject:
 
 
 @pytest.mark.e2e
+@pytest.mark.module("src/reporails_cli/core/pipeline/check_one.py")
 class TestViolationLocationAccuracy:
     """Violation locations must reference the correct file, not a wrong one."""
 
@@ -516,6 +522,7 @@ class TestViolationLocationAccuracy:
 
 
 @pytest.mark.e2e
+@pytest.mark.module("src/reporails_cli/core/pipeline/check_one.py", "src/reporails_cli/interfaces/cli/helpers.py")
 class TestEmptyAgentString:
     """--agent '' must behave identically to no --agent flag."""
 
@@ -553,6 +560,7 @@ class TestEmptyAgentString:
 
 
 @pytest.mark.e2e
+@pytest.mark.module("src/reporails_cli/core/discovery/agent_discovery.py")
 class TestNestedFileDiscovery:
     """Instruction files in subdirectories must be discovered and scanned."""
 
@@ -593,6 +601,9 @@ class TestNestedFileDiscovery:
 
 
 @pytest.mark.e2e
+@pytest.mark.module(
+    "src/reporails_cli/core/discovery/agent_discovery.py", "src/reporails_cli/interfaces/cli/helpers.py"
+)
 class TestConfigOnlyProject:
     """Config files (.claude/settings.json) without instruction files must not false-detect."""
 
@@ -629,6 +640,7 @@ class TestConfigOnlyProject:
 
 
 @pytest.mark.e2e
+@pytest.mark.module("src/reporails_cli/core/pipeline/check_one.py")
 class TestViolationDeduplication:
     """JSON output must not contain duplicate violations."""
 
@@ -666,6 +678,7 @@ class TestViolationDeduplication:
 
 
 @pytest.mark.e2e
+@pytest.mark.module("src/reporails_cli/core/discovery/agents.py")
 class TestGenericAgentTemplateResolution:
     """--agent generic must resolve template vars from detected files."""
 
@@ -699,6 +712,7 @@ class TestGenericAgentTemplateResolution:
 
 
 @pytest.mark.e2e
+@pytest.mark.module("src/reporails_cli/core/pipeline/check_one.py", "src/reporails_cli/interfaces/cli/check_command.py")
 class TestUnknownAgentValidation:
     """Unknown --agent values must produce an error, not silent failure."""
 
@@ -765,6 +779,9 @@ class TestUnknownAgentValidation:
 
 
 @pytest.mark.e2e
+@pytest.mark.module(
+    "src/reporails_cli/interfaces/cli/output_formats.py", "src/reporails_cli/interfaces/cli/check_command.py"
+)
 class TestFormatValidation:
     """Invalid -f values must produce an error, not silent fallback."""
 
@@ -796,6 +813,9 @@ class TestFormatValidation:
 
 
 @pytest.mark.e2e
+@pytest.mark.module(
+    "src/reporails_cli/core/platform/config/config.py", "src/reporails_cli/interfaces/cli/check_command.py"
+)
 class TestDefaultAgentConfig:
     """default_agent in .ails/config.yml must control agent scoping."""
 
@@ -847,6 +867,9 @@ class TestDefaultAgentConfig:
 
 
 @pytest.mark.e2e
+@pytest.mark.module(
+    "src/reporails_cli/interfaces/cli/config_command.py", "src/reporails_cli/core/platform/config/config.py"
+)
 class TestConfigSetGet:
     """ails config set/get round-trips values correctly."""
 
@@ -907,6 +930,9 @@ class TestConfigSetGet:
 
 
 @pytest.mark.e2e
+@pytest.mark.module(
+    "src/reporails_cli/interfaces/cli/config_command.py", "src/reporails_cli/core/platform/config/config.py"
+)
 class TestConfigList:
     """ails config list shows all values."""
 
@@ -936,6 +962,9 @@ class TestConfigList:
 
 
 @pytest.mark.e2e
+@pytest.mark.module(
+    "src/reporails_cli/interfaces/cli/config_command.py", "src/reporails_cli/core/platform/config/config.py"
+)
 class TestConfigGlobal:
     """ails config --global reads/writes ~/.reporails/config.yml."""
 
@@ -1041,6 +1070,9 @@ class TestConfigGlobal:
 
 
 @pytest.mark.e2e
+@pytest.mark.module(
+    "src/reporails_cli/core/platform/config/config.py", "src/reporails_cli/interfaces/cli/check_command.py"
+)
 class TestGlobalDefaultsInCheck:
     """Global config defaults must flow through to ails check."""
 
@@ -1105,6 +1137,7 @@ class TestGlobalDefaultsInCheck:
 
 
 @pytest.mark.e2e
+@pytest.mark.module("src/reporails_cli/interfaces/cli/commands.py")
 class TestVersionCommand:
     """ails version must show version info and exit cleanly."""
 
@@ -1142,6 +1175,7 @@ class TestVersionCommand:
 
 
 @pytest.mark.e2e
+@pytest.mark.module("src/reporails_cli/interfaces/cli/commands.py")
 class TestExplainCommand:
     """ails explain shows rule details or errors on unknown rule."""
 
@@ -1190,6 +1224,7 @@ class TestExplainCommand:
 
 
 @pytest.mark.e2e
+@pytest.mark.module("src/reporails_cli/interfaces/cli/heal.py", "src/reporails_cli/core/heal/apply.py")
 class TestHealCommand:
     """ails check --heal applies auto-fixes and reports results."""
 
@@ -1288,6 +1323,7 @@ class TestHealCommand:
 
 
 @pytest.mark.e2e
+@pytest.mark.module("src/reporails_cli/interfaces/cli/install.py")
 class TestInstallCommand:
     """ails install ensures the engine on PATH and prints per-agent plugin install."""
 
@@ -1329,6 +1365,9 @@ class TestInstallCommand:
 
 
 @pytest.mark.e2e
+@pytest.mark.module(
+    "src/reporails_cli/interfaces/cli/check_command.py", "src/reporails_cli/interfaces/cli/output_formats.py"
+)
 class TestCheckFlags:
     """Additional flag coverage for ails check."""
 
@@ -1405,6 +1444,9 @@ class TestCheckFlags:
 
 
 @pytest.mark.e2e
+@pytest.mark.module(
+    "src/reporails_cli/core/lint/mechanical/runner.py", "src/reporails_cli/core/lint/mechanical/checks.py"
+)
 class TestMechanicalChecksE2E:
     """Mechanical checks must produce violations in ails check output."""
 
@@ -1558,6 +1600,7 @@ def _serve_fixes(monkeypatch: pytest.MonkeyPatch, project: Path) -> None:
 
 
 @pytest.mark.e2e
+@pytest.mark.module("src/reporails_cli/interfaces/cli/heal.py", "src/reporails_cli/core/heal/apply.py")
 class TestHealDryRun:
     """--heal --dry-run previews fixes without mutating files."""
 
@@ -1648,6 +1691,7 @@ class TestHealDryRun:
 
 
 @pytest.mark.e2e
+@pytest.mark.module("src/reporails_cli/interfaces/cli/check_command.py")
 class TestBareKeywordError:
     """A bare non-path, non-capability token errors clearly."""
 
@@ -1686,6 +1730,9 @@ class TestBareKeywordError:
 
 
 @pytest.mark.e2e
+@pytest.mark.module(
+    "src/reporails_cli/interfaces/cli/check_command.py", "src/reporails_cli/core/pipeline/named_targets.py"
+)
 class TestVariadicTargets:
     """Multiple targets in one ails check invocation all get scanned."""
 

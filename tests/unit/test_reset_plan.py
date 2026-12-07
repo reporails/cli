@@ -29,7 +29,11 @@ from typing import Any
 
 import pytest
 
-pytestmark = [pytest.mark.unit, pytest.mark.subsys_gates]
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.subsys_gates,
+    pytest.mark.module("scripts/reset_plan.py", "scripts/proof_report.py"),
+]
 
 _SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 

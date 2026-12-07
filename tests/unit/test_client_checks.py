@@ -54,6 +54,7 @@ class TestLibraryNameInProse:
 
     @pytest.mark.unit
     @pytest.mark.subsys_lint
+    @pytest.mark.module("src/reporails_cli/core/lint/client_checks.py")
     @pytest.mark.parametrize(("name", "known"), [("FastAPI", "fastapi"), ("WebSocket", "WebSocket")])
     def test_a_name_backticked_elsewhere_in_the_file_draws_the_finding(self, name: str, known: str) -> None:
         text = f"The service is built with {name} for streaming."

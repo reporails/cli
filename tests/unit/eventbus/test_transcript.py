@@ -26,7 +26,17 @@ from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValu
 from reporails_cli.core.platform.dto.events import EventRecord, TranscriptCursor
 from reporails_cli.core.platform.dto.workflows import WorkflowRefused, WorkflowRun
 
-pytestmark = [pytest.mark.unit, pytest.mark.subsys_eventbus]
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.subsys_eventbus,
+    pytest.mark.module(
+        "src/reporails_cli/core/eventbus/transcript.py",
+        "src/reporails_cli/core/eventbus/adapters/claude_transcript.py",
+        "src/reporails_cli/core/eventbus/adapters/claude_hooks.py",
+        "src/reporails_cli/core/eventbus/adapters/claude_workflows.py",
+        "src/reporails_cli/core/eventbus/adapters/claude_launch.py",
+    ),
+]
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "eventbus" / "transcript"
 VERSIONS = ["2.1.292", "2.1.301", "2.1.308"]

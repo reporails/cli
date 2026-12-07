@@ -44,6 +44,7 @@ def _form(request: httpx.Request) -> dict[str, str]:
 
 @pytest.mark.unit
 @pytest.mark.subsys_api
+@pytest.mark.module("src/reporails_cli/core/platform/adapters/sign_in.py")
 def test_poll_success_reads_the_credential_account_and_notices(monkeypatch: pytest.MonkeyPatch) -> None:
     body = {
         "access_token": "tok-1",
@@ -63,6 +64,7 @@ def test_poll_success_reads_the_credential_account_and_notices(monkeypatch: pyte
 
 @pytest.mark.unit
 @pytest.mark.subsys_api
+@pytest.mark.module("src/reporails_cli/core/platform/adapters/sign_in.py")
 @pytest.mark.parametrize(
     ("headers", "retry_after"), [({"Retry-After": "600"}, 600), ({}, None), ({"Retry-After": "soon"}, None)]
 )

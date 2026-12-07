@@ -19,6 +19,8 @@ from reporails_cli.core.platform.dto.ruleset import (
 )
 from reporails_cli.core.platform.dto.run import PathAnchors
 
+pytestmark = pytest.mark.module("src/reporails_cli/core/platform/adapters/payload.py")
+
 _ROOT = Path("/tmp/reporails-test-root")
 _HOME = Path("/tmp/reporails-test-home")
 _ANCHORS = PathAnchors(_ROOT, (_HOME,))

@@ -127,6 +127,7 @@ def _record_items(repo: Path) -> list[str]:
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
+@pytest.mark.module("scripts/release-gates.sh")
 def test_a_recorded_test_that_no_longer_exists_does_not_wedge_the_retry(repo: Path) -> None:
     _write_tests(repo, "def test_new():\n    pass\n")
     head = _commit(repo, "the test is called test_new")
@@ -141,6 +142,7 @@ def test_a_recorded_test_that_no_longer_exists_does_not_wedge_the_retry(repo: Pa
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
+@pytest.mark.module("scripts/release-gates.sh")
 def test_b_a_model_backed_record_the_marker_expression_deselects_is_not_a_failure(repo: Path) -> None:
     _write_tests(repo, "def test_plain():\n    pass\n")
     head = _commit(repo, "a plain test")
@@ -154,6 +156,7 @@ def test_b_a_model_backed_record_the_marker_expression_deselects_is_not_a_failur
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
+@pytest.mark.module("scripts/release-gates.sh")
 def test_c_a_retry_that_still_fails_rewrites_the_record_at_head_with_its_own_item(repo: Path) -> None:
     _write_tests(repo, "def test_broken():\n    assert False\n\n\ndef test_fixed():\n    pass\n")
     head = _commit(repo, "one test still fails")
@@ -169,6 +172,7 @@ def test_c_a_retry_that_still_fails_rewrites_the_record_at_head_with_its_own_ite
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
+@pytest.mark.module("scripts/release-gates.sh")
 def test_a_failing_parametrized_test_in_a_class_is_recorded_under_its_node_id(repo: Path) -> None:
     _write_tests(
         repo,
@@ -188,6 +192,7 @@ def test_a_failing_parametrized_test_in_a_class_is_recorded_under_its_node_id(re
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
+@pytest.mark.module("scripts/release-gates.sh")
 def test_a_failing_grouped_test_is_recorded_under_the_id_its_retry_collects_and_reruns(repo: Path) -> None:
     # Under `--dist loadgroup` xdist reports a grouped test as `<id>@<group>`; collection lists it as `<id>`.
     _write_tests(
@@ -222,6 +227,7 @@ def test_a_failing_grouped_test_is_recorded_under_the_id_its_retry_collects_and_
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
+@pytest.mark.module("scripts/release-gates.sh")
 def test_a_retry_that_fails_before_its_features_run_keeps_them_in_the_record(repo: Path) -> None:
     _write_tests(repo, "def test_broken():\n    assert False\n")
     (repo / "tests/behave").mkdir()
@@ -240,6 +246,7 @@ def test_a_retry_that_fails_before_its_features_run_keeps_them_in_the_record(rep
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
+@pytest.mark.module("scripts/release-gates.sh")
 def test_d_the_record_holds_only_the_failing_legs_own_items_not_hand_run_leftovers(repo: Path) -> None:
     _write_tests(repo, "def test_plain():\n    pass\n")
     head = _commit(repo, "a plain test")
@@ -262,6 +269,7 @@ def test_d_the_record_holds_only_the_failing_legs_own_items_not_hand_run_leftove
 
 @pytest.mark.unit
 @pytest.mark.subsys_gates
+@pytest.mark.module("scripts/release-gates.sh")
 def test_the_model_backed_leg_refuses_a_checkout_without_the_model_instead_of_passing_vacuously(repo: Path) -> None:
     _write_tests(repo, "def test_plain():\n    pass\n")
     head = _commit(repo, "a plain test")

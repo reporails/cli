@@ -1,32 +1,41 @@
 #!/usr/bin/env python3
-"""Audit `tests/` for the marker taxonomy declared in `pyproject.toml`.
+"""Audit `tests/` for the tag floors the marker taxonomy in `pyproject.toml` declares.
 
-Every test function should declare:
+Every pytest test and behave scenario outside the `architecture` and `contract` lanes carries:
 
-- exactly one **lane** marker (`unit`, `integration`, `e2e`, `smoke`, `architecture`, `contract`)
-- at least one **subsystem** marker (`subsys_*`)
+- exactly one **lane** (`unit`, `integration`, `e2e`, `smoke`, `architecture`, `contract`)
+- at least one **subsystem** (`subsys_*` marker, `@subsys_*` tag), registered in `pyproject.toml`
+- at least one **module**: the repo-relative path of a source file it guards
+  (`@pytest.mark.module("<path>", ...)`, `@module:<path>`), and the path exists
 
-This audit currently runs in **report-only** mode — it prints findings without
-exiting non-zero. Once existing tests are bulk-tagged, the script will be
-flipped to fail mode (set `FAIL_ON_MISSING = True`) and wired into `qa_fast`.
+Every `src/reporails_cli/` module is tagged by some test or scenario, except the modules listed in
+`tests/module_tag_baseline.json`, a list that only shrinks.
+
+Each gap prints as `path::test: reason` and the script exits 1. `--write-baseline` rewrites the
+baseline from the tree; it refuses to add a module to it.
 """
 
 from __future__ import annotations
 
 import ast
+import json
 import sys
-import tomllib
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_tags import (
+    TagRecord,
+    behave_records,
+    feature_files,
+    pytest_files,
+    pytest_tests,
+    registered_subsystem_markers,
+    source_modules,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 TESTS = ROOT / "tests"
-PYPROJECT = ROOT / "pyproject.toml"
-
-LANE_MARKERS = {"unit", "integration", "e2e", "smoke", "architecture", "contract"}
-SUBSYS_PREFIX = "subsys_"
-# Lanes whose tests are cross-cutting by definition and therefore exempt from
-# the "at least one subsys_* marker" requirement.
-SUBSYS_EXEMPT_LANES = {"architecture", "contract"}
+BASELINE_NAME = "module_tag_baseline.json"
 
 # Owners that run the real mapper. A unit test that runs the mapper must carry `requires_model`,
 # so a runner without the model set skips it.
@@ -37,45 +46,7 @@ SPIED_ENTRY = "build_scope_map"
 MAPPER_MODULES = (".core.mapper.", ".core.pipeline.")
 MAPPER_ALIASES = {"pl", "mapping", "pipeline"}
 
-# Audit mode: when False, the script reports without failing.
-FAIL_ON_MISSING = True
-
-
-def _load_subsys_markers() -> set[str]:
-    """Read the registered `subsys_*` marker names from `pyproject.toml`."""
-    if not PYPROJECT.exists():
-        return set()
-    with PYPROJECT.open("rb") as fh:
-        data = tomllib.load(fh)
-    raw = data.get("tool", {}).get("pytest", {}).get("ini_options", {}).get("markers", [])
-    out: set[str] = set()
-    for entry in raw:
-        if not isinstance(entry, str):
-            continue
-        name = entry.split(":", 1)[0].strip()
-        if name.startswith(SUBSYS_PREFIX):
-            out.add(name)
-    return out
-
-
-def _markers_on(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef) -> set[str]:
-    """Return the set of `pytest.mark.<name>` decorators on a function or class node."""
-    out: set[str] = set()
-    for dec in node.decorator_list:
-        target = dec.func if isinstance(dec, ast.Call) else dec
-        if not isinstance(target, ast.Attribute):
-            continue
-        value = target.value
-        is_pytest_mark = (
-            isinstance(value, ast.Attribute)
-            and isinstance(value.value, ast.Name)
-            and value.value.id == "pytest"
-            and value.attr == "mark"
-        )
-        is_mark = isinstance(value, ast.Name) and value.id == "mark"
-        if is_pytest_mark or is_mark:
-            out.add(target.attr)
-    return out
+Gap = tuple[str, str]
 
 
 def _called_names(node: ast.AST, *, bare_only: bool = False) -> set[str]:
@@ -155,15 +126,6 @@ def _spies_on_scope_map(node: ast.AST) -> bool:
     return False
 
 
-def _pytestmark_names(body: list[ast.stmt]) -> set[str]:
-    """Marker names set by a `pytestmark = [...]` assignment in a module or class body."""
-    out: set[str] = set()
-    for stmt in body:
-        if isinstance(stmt, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "pytestmark" for t in stmt.targets):
-            out.update(n.attr for n in ast.walk(stmt.value) if isinstance(n, ast.Attribute))
-    return out
-
-
 def _functions(body: list[ast.stmt]) -> list[ast.FunctionDef | ast.AsyncFunctionDef]:
     return [n for n in body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
 
@@ -198,46 +160,99 @@ def _src_entries() -> set[str]:
     return entries
 
 
-def _tests(body: list[ast.stmt], inherited: set[str]) -> list[tuple[ast.FunctionDef | ast.AsyncFunctionDef, set[str]]]:
-    """Test functions of a module or class body with the markers their enclosing classes set."""
-    out = [(f, inherited) for f in _functions(body) if f.name.startswith("test_")]
-    for cls in (n for n in body if isinstance(n, ast.ClassDef)):
-        out.extend(_tests(cls.body, inherited | _markers_on(cls) | _pytestmark_names(cls.body)))
-    return out
+def _module_path_gap(module: str) -> str | None:
+    """Why a module tag value is not an existing repo-relative file, or None when it is."""
+    parts = Path(module).parts
+    if Path(module).is_absolute() or ".." in parts:
+        return f"module path is not repo-relative: {module}"
+    if not (ROOT / module).is_file():
+        return f"module path does not exist: {module}"
+    return None
 
 
-def _audit_file(path: Path, allowed_subsys: set[str], entries: set[str]) -> list[tuple[str, str]]:
-    """Return list of `(function_label, reason)` for tagging gaps."""
+def _record_gaps(rec: TagRecord, allowed_subsys: set[str], *, behave: bool) -> list[Gap]:
+    """Tagging gaps of one test or scenario: lane, subsystem and module floors, registration, module paths."""
+    gaps: list[Gap] = []
+    lane, subsys, module = (
+        ("lane tag", "@subsys_ tag", "@module: tag") if behave else ("lane marker", "subsys_* marker", "module marker")
+    )
+    if not rec.lanes:
+        gaps.append((rec.key, f"no {lane}"))
+    elif len(rec.lanes) > 1:
+        gaps.append((rec.key, f"multiple lanes: {sorted(rec.lanes)}"))
+    if not rec.exempt:
+        if not rec.subsystems:
+            gaps.append((rec.key, f"no {subsys}"))
+        if not rec.modules:
+            gaps.append((rec.key, f"no {module}"))
+    unknown = rec.subsystems - allowed_subsys
+    if unknown:
+        gaps.append((rec.key, f"unknown subsystem tag(s): {sorted(unknown)}"))
+    gaps.extend((rec.key, reason) for m in sorted(rec.modules) if (reason := _module_path_gap(m)))
+    return gaps
+
+
+def _audit_file(path: Path, allowed_subsys: set[str], entries: set[str]) -> list[Gap]:
+    """Return list of `(function_label, reason)` for tagging gaps of a pytest file."""
     try:
         tree = ast.parse(path.read_text(encoding="utf-8"))
     except (SyntaxError, UnicodeDecodeError) as exc:
         return [(str(path), f"could not parse: {exc}")]
 
-    gaps: list[tuple[str, str]] = []
+    gaps: list[Gap] = []
     in_unit = "unit" in path.relative_to(TESTS).parts[:1]
     helpers = _reaching(tree.body, entries)
     spies = {f.name for f in _functions(tree.body) if _spies_on_scope_map(f)}
-    module_markers = _pytestmark_names(tree.body)
-    for node, inherited in _tests(tree.body, module_markers):
-        markers = _markers_on(node)
+    for node, rec in pytest_tests(tree, path.relative_to(ROOT).as_posix()):
         reaches = _called_names(node) & entries or _called_names(node, bare_only=True) & helpers
         params = {a.arg for a in node.args.args + node.args.kwonlyargs}
         spies_map = _spies_on_scope_map(node) or (_called_names(node, bare_only=True) | params) & spies
-        if in_unit and ((reaches and not _stubs_mapper(node)) or spies_map) and MODEL_MARKER not in markers | inherited:
-            gaps.append((f"{path.relative_to(ROOT)}::{node.name}", "runs the mapper without requires_model"))
-        label = f"{path.relative_to(ROOT)}::{node.name}"
-        markers = markers | inherited
-        lanes = markers & LANE_MARKERS
-        subsys = {m for m in markers if m.startswith(SUBSYS_PREFIX)}
-        if not lanes:
-            gaps.append((label, "no lane marker"))
-        elif len(lanes) > 1:
-            gaps.append((label, f"multiple lane markers: {sorted(lanes)}"))
-        if not subsys and not (lanes & SUBSYS_EXEMPT_LANES):
-            gaps.append((label, "no subsys_* marker"))
-        unknown = subsys - allowed_subsys
-        if unknown:
-            gaps.append((label, f"unknown subsystem marker(s): {sorted(unknown)}"))
+        if in_unit and ((reaches and not _stubs_mapper(node)) or spies_map) and MODEL_MARKER not in rec.markers:
+            gaps.append((rec.key, "runs the mapper without requires_model"))
+        gaps.extend(_record_gaps(rec, allowed_subsys, behave=False))
+    return gaps
+
+
+def _audit_feature(path: Path, allowed_subsys: set[str]) -> tuple[list[Gap], list[TagRecord]]:
+    """Tagging gaps of a feature file's scenarios, and their records."""
+    try:
+        records = behave_records(path, ROOT)
+    except Exception as exc:  # behave's parser raises its own error types on a bad file
+        return [(path.relative_to(ROOT).as_posix(), f"could not parse: {exc}")], []
+    gaps: list[Gap] = []
+    for rec in records:
+        gaps.extend(_record_gaps(rec, allowed_subsys, behave=True))
+    return gaps, records
+
+
+def _pytest_records(path: Path) -> list[TagRecord]:
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+    except (SyntaxError, UnicodeDecodeError):
+        return []
+    return [rec for _, rec in pytest_tests(tree, path.relative_to(ROOT).as_posix())]
+
+
+def _read_baseline() -> set[str]:
+    path = TESTS / BASELINE_NAME
+    if not path.exists():
+        return set()
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return set(data.get("untagged_modules", []))
+
+
+def _untagged_modules(records: list[TagRecord]) -> set[str]:
+    tagged: set[str] = set().union(*(r.modules for r in records)) if records else set()
+    return set(source_modules(ROOT)) - tagged
+
+
+def _floor_gaps(untagged: set[str], baseline: set[str]) -> list[Gap]:
+    """Source modules newly untagged, and baseline entries that no longer belong (tagged or gone)."""
+    gaps: list[Gap] = [(m, "src module no test or scenario is tagged with") for m in sorted(untagged - baseline)]
+    gaps.extend(
+        (m, f"stale entry in tests/{BASELINE_NAME}; run check_test_markers.py --write-baseline")
+        for m in sorted(baseline - untagged)
+    )
     return gaps
 
 
@@ -253,54 +268,71 @@ def _count_tests(path: Path) -> int:
     )
 
 
-def _walk_test_files() -> list[Path]:
-    return [p for p in sorted(TESTS.rglob("test_*.py")) if "__pycache__" not in p.parts]
-
-
-def _print_summary(gaps: list[tuple[str, str]], total_tests: int, files_audited: int) -> None:
+def _print_summary(gaps: list[Gap], total_tests: int, files_audited: int) -> None:
+    for label, reason in gaps:
+        print(f"{label}: {reason}")
     by_reason: dict[str, int] = {}
     for _, reason in gaps:
         bucket = reason.split(":")[0]
         by_reason[bucket] = by_reason.get(bucket, 0) + 1
-    print(f"check_test_markers: {len(gaps)} gap(s) across {total_tests} test(s) in {files_audited} file(s)")
+    print(f"\ncheck_test_markers: {len(gaps)} gap(s) across {total_tests} test(s) in {files_audited} file(s)")
     print("\nBy reason:")
     for reason, count in sorted(by_reason.items(), key=lambda t: -t[1]):
         print(f"  {count:4d}  {reason}")
-    if "-v" in sys.argv or "--verbose" in sys.argv:
-        print("\nDetails:")
-        for label, reason in gaps[:50]:
-            print(f"  - {label}: {reason}")
-        if len(gaps) > 50:
-            print(f"  ... and {len(gaps) - 50} more")
+
+
+def _scan(allowed_subsys: set[str]) -> tuple[list[Gap], list[TagRecord], int, int]:
+    """Gaps of every pytest file and feature file, every record found, test total, file total."""
+    entries = _src_entries()
+    gaps: list[Gap] = []
+    records: list[TagRecord] = []
+    total_tests = 0
+    pytest_paths = pytest_files(ROOT)
+    features = feature_files(ROOT)
+    for path in pytest_paths:
+        gaps.extend(_audit_file(path, allowed_subsys, entries))
+        records.extend(_pytest_records(path))
+        total_tests += _count_tests(path)
+    for feature in features:
+        found, recs = _audit_feature(feature, allowed_subsys)
+        gaps.extend(found)
+        records.extend(recs)
+        total_tests += len(recs)
+    return gaps, records, total_tests, len(pytest_paths) + len(features)
+
+
+def _write_baseline(records: list[TagRecord]) -> int:
+    untagged = _untagged_modules(records)
+    path = TESTS / BASELINE_NAME
+    grown = untagged - _read_baseline() if path.exists() else set()
+    if grown:
+        for module in sorted(grown):
+            print(f"{module}: would grow tests/{BASELINE_NAME}; tag a test with this module instead")
+        return 1
+    path.write_text(json.dumps({"untagged_modules": sorted(untagged)}, indent=2) + "\n", encoding="utf-8")
+    print(f"check_test_markers: wrote {len(untagged)} untagged module(s) to tests/{BASELINE_NAME}")
+    return 0
 
 
 def main() -> int:
     if not TESTS.is_dir():
         print(f"check_test_markers: {TESTS} missing")
         return 0
-    allowed_subsys = _load_subsys_markers()
+    allowed_subsys = set(registered_subsystem_markers(ROOT))
     if not allowed_subsys:
         print("check_test_markers: no subsys_* markers registered in pyproject.toml")
         return 0
 
-    test_files = _walk_test_files()
-    gaps: list[tuple[str, str]] = []
-    total_tests = 0
-    entries = _src_entries()
-    for path in test_files:
-        gaps.extend(_audit_file(path, allowed_subsys, entries))
-        total_tests += _count_tests(path)
+    gaps, records, total_tests, files_audited = _scan(allowed_subsys)
+    if "--write-baseline" in sys.argv:
+        return _write_baseline(records)
+    gaps.extend(_floor_gaps(_untagged_modules(records), _read_baseline()))
 
     if not gaps:
-        print(f"check_test_markers: {total_tests} test(s) across {len(test_files)} file(s); all tagged correctly")
+        print(f"check_test_markers: {total_tests} test(s) across {files_audited} file(s); all tagged correctly")
         return 0
-
-    _print_summary(gaps, total_tests, len(test_files))
-
-    if FAIL_ON_MISSING:
-        return 1
-    print("\n(report-only mode; flip FAIL_ON_MISSING in this file to enforce)")
-    return 0
+    _print_summary(gaps, total_tests, files_audited)
+    return 1
 
 
 if __name__ == "__main__":

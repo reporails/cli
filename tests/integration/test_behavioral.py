@@ -203,6 +203,7 @@ class TestHealCommand:
     @pytest.mark.integration
     @pytest.mark.subsys_lint
     @pytest.mark.subsys_diagnostic
+    @pytest.mark.module("src/reporails_cli/core/heal/apply.py", "src/reporails_cli/interfaces/cli/heal.py")
     @requires_model
     @requires_rules
     def test_heal_anonymous_is_refused(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

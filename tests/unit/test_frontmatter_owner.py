@@ -14,6 +14,11 @@ from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.models import ClassifiedFile
 from tests.unit.run_args import with_run_exclusions
 
+pytestmark = pytest.mark.module(
+    "src/reporails_cli/core/lint/mechanical/checks_advanced.py",
+    "src/reporails_cli/core/lint/memory_checks.py",
+)
+
 
 def _cf(root: Path, rel: str) -> list[ClassifiedFile]:
     return [ClassifiedFile(path=root / rel, file_type="rule")]

@@ -11,6 +11,8 @@ from rich.console import Console
 from reporails_cli.core.platform.dto.diagnostics import Notice
 from reporails_cli.formatters.text.notices import _notice_lines, print_notices
 
+pytestmark = pytest.mark.module("src/reporails_cli/formatters/text/notices.py")
+
 
 def _printed(notices: list[Notice]) -> str:
     buf = io.StringIO()

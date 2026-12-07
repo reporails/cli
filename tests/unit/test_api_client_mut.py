@@ -13,7 +13,10 @@ from reporails_cli.core.platform.adapters.api_client import (
     _deserialize_cross_file,
 )
 
-pytestmark = pytest.mark.usefixtures("server_reachable")
+pytestmark = [
+    pytest.mark.usefixtures("server_reachable"),
+    pytest.mark.module("src/reporails_cli/core/platform/adapters/api_client.py"),
+]
 
 # --- L517: per_file diagnostic required-field guard (or -> and, 3 sites) ---
 

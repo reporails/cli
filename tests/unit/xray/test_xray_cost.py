@@ -12,7 +12,11 @@ from reporails_cli.core.platform.dto.events import EventRecord, TokenUsage
 from reporails_cli.core.platform.dto.xray_build import SourceTable
 from reporails_cli.core.xray.cost import agent_cost, load_price_list, reply_cost
 
-pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.subsys_xray,
+    pytest.mark.module("src/reporails_cli/core/xray/cost.py"),
+]
 
 NO_SOURCES = SourceTable((), Path(), RunContext().expand_user, {}, {})
 T0 = datetime(2026, 11, 1, 10, 0, 0, tzinfo=UTC)

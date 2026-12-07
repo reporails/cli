@@ -21,7 +21,16 @@ from reporails_cli.core.platform.dto.xray_composition import COMPOSITION_KEYS
 from reporails_cli.core.platform.dto.xray_sources import ArtifactFile
 from tests.unit.xray.test_xray_graph import _agent, _file, _graph, _node, launch, load, rec, reply, result
 
-pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.subsys_xray,
+    pytest.mark.module(
+        "src/reporails_cli/core/xray/graph/composition.py",
+        "src/reporails_cli/core/xray/graph/compaction_files.py",
+        "src/reporails_cli/core/xray/graph/builtin.py",
+        "src/reporails_cli/core/xray/graph/hook_sources.py",
+    ),
+]
 
 COLUMNS = ("t", "total", "input", "cache_write", "cache_read", *COMPOSITION_KEYS, "over_estimate", "measured")
 Row = dict[str, object]

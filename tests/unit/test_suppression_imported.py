@@ -79,6 +79,7 @@ def _no_position_project(tmp_path: Path, style: str) -> Path:
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
+@pytest.mark.module("src/reporails_cli/core/lint/suppression.py")
 def test_directives_under_one_import_merge_for_findings_without_position(tmp_path: Path) -> None:
     style = (
         f"# Style\n\nNever push to main directly.{_directive('CORE:E:0006')}\n\n"

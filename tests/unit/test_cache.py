@@ -51,6 +51,7 @@ class TestFullMapIdentity:
 
     @pytest.mark.unit
     @pytest.mark.subsys_caching
+    @pytest.mark.module("src/reporails_cli/core/mapper/full_map_cache.py")
     def test_identity_changes_on_content_change(self, tmp_path: Path) -> None:
         from reporails_cli.core.mapper.full_map_cache import compute_identity
 

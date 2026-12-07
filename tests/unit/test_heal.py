@@ -15,6 +15,8 @@ from reporails_cli.core.platform.dto.heal import KeyedResult
 from reporails_cli.core.platform.dto.models import LocalFinding
 from reporails_cli.interfaces.cli.heal import _collect_section_suggestions, _output_heal_results
 
+pytestmark = pytest.mark.module("src/reporails_cli/interfaces/cli/heal.py")
+
 
 class _Console:
     def __init__(self) -> None:

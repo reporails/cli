@@ -17,7 +17,11 @@ from reporails_cli.core.platform.dto.diagnostics import (
 )
 from reporails_cli.core.platform.dto.platform import CombinedResult, ServerReply
 
-pytestmark = [pytest.mark.unit, pytest.mark.subsys_diagnostic]
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.subsys_diagnostic,
+    pytest.mark.module("src/reporails_cli/core/lint/suppression.py"),
+]
 
 E4 = "CORE:E:0004"
 C42 = "CORE:C:0042"

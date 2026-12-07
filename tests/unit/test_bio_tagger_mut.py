@@ -60,6 +60,7 @@ _SENT_WS = _word_spans(_SENT)
 
 @pytest.mark.unit
 @pytest.mark.subsys_map
+@pytest.mark.module("src/reporails_cli/core/mapper/bio_tagger.py", "src/reporails_cli/core/mapper/model_store.py")
 def test_enc_a_repairs_cache_once_and_retries_after_a_corrupted_load(monkeypatch: pytest.MonkeyPatch) -> None:
     """REGRESSION: a same-size corrupted `charge_encoder_encA.onnx` must not
     crash every check forever with a raw ONNX-runtime traceback. `charge_encoders()` repairs

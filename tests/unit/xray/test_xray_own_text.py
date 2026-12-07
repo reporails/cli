@@ -13,7 +13,11 @@ from reporails_cli.core.platform.dto.xray import XrayCheck
 from reporails_cli.core.platform.dto.xray_own import XrayOwnItem
 from reporails_cli.core.xray.session import XraySession
 
-pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.subsys_xray,
+    pytest.mark.module("src/reporails_cli/core/xray/session.py", "src/reporails_cli/core/xray/graph/in_context.py"),
+]
 
 SESSION = "11111111-2222-3333-4444-555555555555"
 TOOL = {

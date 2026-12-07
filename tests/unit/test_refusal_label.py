@@ -27,6 +27,10 @@ def _render(err: FunnelError | None, tmp_path, capsys) -> str:
 
 @pytest.mark.unit
 @pytest.mark.subsys_cli_ux
+@pytest.mark.module(
+    "src/reporails_cli/formatters/text/display.py",
+    "src/reporails_cli/formatters/text/funnel_cta.py",
+)
 def test_paid_tier_refusal_shows_pro_banner(tmp_path, capsys) -> None:
     err = FunnelError(error="payload_too_large", tier="pro", limit=100, size=200, status=413)
     assert "Diagnostics — Pro" in _render(err, tmp_path, capsys)

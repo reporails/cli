@@ -63,7 +63,20 @@ from reporails_cli.core.xray.graph.port import PRODUCERS, register
 from reporails_cli.core.xray.graph.sources import build_sources
 from reporails_cli.core.xray.vocabulary import vocabulary_for
 
-pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.subsys_xray,
+    pytest.mark.module(
+        "src/reporails_cli/core/xray/graph/build.py",
+        "src/reporails_cli/core/xray/graph/bursts.py",
+        "src/reporails_cli/core/xray/graph/port.py",
+        "src/reporails_cli/core/xray/graph/sources.py",
+        "src/reporails_cli/core/xray/graph/in_context.py",
+        "src/reporails_cli/core/xray/graph/mcp_sources.py",
+        "src/reporails_cli/core/xray/graph/agents.py",
+        "src/reporails_cli/core/xray/artifacts.py",
+    ),
+]
 
 BASE = datetime(2026, 10, 31, 10, 0, 0, tzinfo=UTC)
 

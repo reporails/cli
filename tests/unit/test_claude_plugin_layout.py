@@ -52,6 +52,10 @@ def _scope(project: Path) -> set[str]:
 
 @pytest.mark.unit
 @pytest.mark.subsys_classify
+@pytest.mark.module(
+    "src/reporails_cli/core/discovery/agent_discovery.py",
+    "src/reporails_cli/core/discovery/agents.py",
+)
 def test_a_plugin_at_the_project_root_is_a_claude_project(tmp_path: Path) -> None:
     project = tmp_path / "proj"
     _plugin(project)

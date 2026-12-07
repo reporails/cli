@@ -9,6 +9,7 @@ from reporails_cli.formatters.text.rules import format_rule
 
 @pytest.mark.unit
 @pytest.mark.subsys_lint
+@pytest.mark.module("src/reporails_cli/formatters/text/rules.py")
 def test_only_pass_example_still_rendered() -> None:
     """A rule with a Pass example but no Fail must still render the Pass block.
 

@@ -87,6 +87,7 @@ def _two_line_project(tmp_path: Path, silenced_lines: tuple[bool, bool]) -> Path
 
 @pytest.mark.unit
 @pytest.mark.subsys_diagnostic
+@pytest.mark.module("src/reporails_cli/core/lint/suppression.py")
 def test_two_rows_merged_into_one_finding_and_silenced_remove_the_listed_rule(tmp_path: Path) -> None:
     wf = _workflow([_loc(1, "main", "CLAUDE.md", [_row(E4, "CLAUDE.md", 9)])], [_listed_entry(D3, 2)])
     root = _two_line_project(tmp_path, (True, False))

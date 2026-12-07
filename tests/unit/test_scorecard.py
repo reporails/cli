@@ -33,6 +33,7 @@ class TestComputeSurfaceScores:
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
+    @pytest.mark.module("src/reporails_cli/formatters/text/scorecard.py")
     def test_root_main_file_with_absolute_path_classifies_as_main(self, tmp_path: Path) -> None:
         """A single root-level CLAUDE.md with an absolute mapper path tags `main`, not `nested`.
 
@@ -52,6 +53,7 @@ class TestComputeSurfaceScores:
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
+    @pytest.mark.module("src/reporails_cli/formatters/text/scorecard.py")
     def test_copilot_main_file_classifies_as_main_not_nested(self, tmp_path: Path) -> None:
         """Copilot's main file always lives one directory deep
         (`.github/copilot-instructions.md`) — a path-depth heuristic tuned for

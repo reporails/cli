@@ -19,6 +19,8 @@ if str(_SCRIPTS) not in sys.path:
 
 import fetch_bundled_model as fbm  # noqa: E402
 
+pytestmark = pytest.mark.module("scripts/fetch_bundled_model.py")
+
 
 class _FakeResponse:
     def __init__(
