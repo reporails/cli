@@ -29,6 +29,8 @@ from reporails_cli.formatters.text.display_constants import GROUP_LABELS
 _FOLDER = "personas"
 _BUSY, _CLEAN = f"{_FOLDER}/ivy.md", f"{_FOLDER}/quinn.md"
 _NAMED = {_BUSY, _CLEAN}
+_SETTINGS = ".claude/settings.json"
+_COPILOT_MAIN = ".github/copilot-instructions.md"
 # A baseline pass disables what the previous pass reported; a rule only a later pass reaches needs another pass.
 _BASELINE_PASSES = 4
 _SECTION_FOOTER = re.compile(r"^\s*└─ (?P<n>\d+) findings?\s*$", re.MULTILINE)
@@ -39,6 +41,7 @@ _SECTION_HEADER = re.compile(rf"^\s*┌─ (?P<group>{_GROUP}) \((?P<items>\d+)\
 _SUMMARY_ROW = re.compile(
     rf"(?P<group>{_GROUP}) \((?P<items>\d+)\):\s+[▓░]+\s+(?:not scored|\d+\.\d)(?:\s+(?P<k>[\d,]+) findings?)?"
 )
+_UNSCORED_ROW = re.compile(rf"(?P<group>{_GROUP}) \(\d+\):\s+░+\s+not scored")
 _SUMMARY = "── Summary"
 _FINDINGS_LINE = re.compile(
     r"^\s*Findings\s+(?P<total>[\d,]+) total"
@@ -51,13 +54,16 @@ _NAMED_LINE = re.compile(r"^(?P<n>\d+) named files are not loaded by", re.MULTIL
 _CARD = re.compile(r"^\s*│ (?P<file>\S+\.md)\b", re.MULTILINE)
 
 
-def _score_every_file(payload: dict, *, finding_on: str | None) -> tuple[int, object]:
+def _score_every_file(payload: dict, *, finding_on: str | None, unscored: str | None = None) -> tuple[int, object]:
     """A 200 diagnosis scoring each file the request carries, with one finding on `finding_on` only (or none).
 
+    A file ending in `unscored` gets no score, as a real reply leaves a settings file.
     Each file reports atoms, as a real reply does, so the text Summary shows the scored groups' rows."""
     per_file = []
     for record in payload.get("files", []):
         path = record["path"]
+        if unscored is not None and path.endswith(unscored):
+            continue
         diagnostics = []
         if finding_on is not None and path.endswith(finding_on):
             diagnostics = [
@@ -74,11 +80,12 @@ def _score_every_file(payload: dict, *, finding_on: str | None) -> tuple[int, ob
     return 200, {"tier": "pro", "report": {"per_file": per_file, "quality": {"display_score": 6.3}}}
 
 
-def _stand_in_project(context, fixture: str, finding_on: str | None) -> None:
+def _stand_in_project(context, fixture: str, finding_on: str | None, unscored: str | None = None) -> None:
     """Build the project from `fixture` and start the service stand-in that scores every file it is sent."""
     context.project = fixture_project(context.tmpdir, fixture)
     context.service = ServiceStandIn(
-        (200, handshake_body("ok")), lambda payload: _score_every_file(payload, finding_on=finding_on)
+        (200, handshake_body("ok")),
+        lambda payload: _score_every_file(payload, finding_on=finding_on, unscored=unscored),
     )
     context.run_env = service_env(context.service.url)
     context.add_cleanup(context.service.shutdown)
@@ -116,9 +123,109 @@ def step_folder_all_clean(context):
     _stand_in_project(context, "named_folder_clean", finding_on=None)
 
 
+@given("a named folder and a settings file holding a finding")
+def step_folder_and_settings(context):
+    # The fixture's settings file carries no `permissions` key, which the offline rules report on it. The stand-in
+    # leaves it unscored, as a real reply does, so the Config row is the `not scored` one.
+    _stand_in_project(context, "named_folder_config", finding_on=_BUSY, unscored=_SETTINGS)
+    _baseline_clean(context, (_CLEAN,))
+
+
+@given("a project of two rules files and a clean settings file")
+def step_rules_and_clean_settings(context):
+    # As a real reply leaves a settings file, the stand-in gives it no score, so its Config group prints no row.
+    _stand_in_project(context, "rules_with_clean_settings", finding_on=None, unscored=_SETTINGS)
+
+
+@then("the Summary prints a bar for each rules file and no capabilities line")
+def step_per_file_bars(context):
+    summary = context.plain.stdout[context.plain.stdout.index(_SUMMARY) :]
+    for stem in ("security", "testing"):
+        assert re.search(rf"^\s+{stem}:\s+[▓░]+\s+\d+\.\d", summary, re.MULTILINE), (
+            f"the Summary has no bar for {stem}.md:\n{summary}"
+        )
+    assert "capabilities:" not in summary, f"the Summary lists capabilities beside per-file bars:\n{summary}"
+
+
+@then("the Config Summary row reads not scored with its finding count")
+def step_config_row_unscored(context):
+    plain = context.plain.stdout
+    assert "Config" in _unscored_rows(plain), f"the Config Summary row is not `not scored`:\n{plain}"
+    found = _summary_rows(plain)["Config"][1]
+    assert found == _sections(plain)["Config"][1] > 0, f"the Config row counts {found} findings:\n{plain}"
+
+
+@given("a named folder and a Copilot main file")
+def step_folder_and_copilot_main(context):
+    _stand_in_project(context, "named_folder_copilot", finding_on=_BUSY)
+    _baseline_clean(context, (_CLEAN,))
+
+
+@given("a project whose clean settings file is not scored")
+def step_unscored_settings(context):
+    # The fixture's settings file is clean; the fixture disables `CORE:G:0003` / `CORE:G:0005`, the settings-file
+    # rules that would otherwise report on it.
+    _stand_in_project(context, "unscored_config_group", finding_on=None, unscored=_SETTINGS)
+
+
+@when("I run the project in text without -v and in JSON")
+def step_text_and_json_project(context):
+    _run_text_and_json(context, ())
+
+
+@then("the text report prints one section and no Summary rows")
+def step_one_section_no_rows(context):
+    plain = context.plain.stdout
+    sections = _sections(plain)
+    assert len(sections) == 1, f"the text report prints {sorted(sections)}, not one section"
+    rows = _summary_rows(plain)
+    assert not rows, f"the Summary shows rows {rows} beside one section:\n{plain[plain.index(_SUMMARY) :]}"
+
+
+@then("the Scope lists the capabilities")
+def step_capabilities_line(context):
+    plain = context.plain.stdout
+    assert "capabilities:" in plain[plain.index(_SUMMARY) :], f"the Scope has no capabilities line:\n{plain}"
+
+
+@when("I run the project file, the folder and the Copilot main file in text without -v and in JSON")
+def step_text_and_json_with_copilot_main(context):
+    _run_text_and_json(context, ("CLAUDE.md", _FOLDER, _COPILOT_MAIN))
+
+
+@then("the text report lists the Copilot main file in its Main section")
+def step_copilot_main_in_main(context):
+    sections = _sections(context.plain.stdout)
+    assert "Main" in sections, f"the text report prints no Main section: {sorted(sections)}"
+    items = sections["Main"][0]
+    assert items == 2, f"the Main section holds {items} items, not CLAUDE.md and the Copilot file"
+    assert "Nested" not in sections, f"the Copilot main file prints in a Nested section: {sorted(sections)}"
+    main = _section(context.plain.stdout, "Main")
+    assert "copilot-instructions.md" in main, f"the Main section holds no Copilot card:\n{main}"
+
+
 @when("I run the project file and the folder in text without -v and in JSON")
 def step_text_and_json(context):
-    targets = ("CLAUDE.md", _FOLDER)
+    _run_text_and_json(context, ("CLAUDE.md", _FOLDER))
+
+
+@when("I run the project file, the folder and the settings file in text without -v and in JSON")
+def step_text_and_json_with_settings(context):
+    _run_text_and_json(context, ("CLAUDE.md", _FOLDER, _SETTINGS))
+
+
+@then("the text report prints a Config section holding a finding beside another section")
+def step_config_section_printed(context):
+    sections = _sections(context.plain.stdout)
+    assert "Config" in sections, f"the text report prints no Config section: {sorted(sections)}"
+    assert sections["Config"][1] > 0, f"the Config section holds no finding: {sections['Config']}"
+    assert len(sections) > 1, f"the text report prints only the Config section: {sorted(sections)}"
+    in_json = {row["name"]: row for row in json.loads(context.json.stdout)["surface_health"]}
+    assert "Config" in in_json, f"JSON surface_health has no Config entry: {sorted(in_json)}"
+
+
+def _run_text_and_json(context, targets: tuple[str, ...]) -> None:
+    """Run `ails check` on `targets` in text and in JSON against the stand-in, into `context.plain` and `.json`."""
     for label in ("plain", "json"):
         context.service.run = label
         extra = ["--format", "json"] if label == "json" else []
@@ -156,6 +263,11 @@ def _summary_rows(plain: str) -> dict[str, tuple[int, int]]:
         found = int(row["k"].replace(",", "")) if row["k"] else 0
         rows[row["group"]] = (int(row["items"]), found)
     return rows
+
+
+def _unscored_rows(plain: str) -> set[str]:
+    """The groups whose Summary row reads `not scored`."""
+    return {m["group"] for m in _UNSCORED_ROW.finditer(plain, plain.index(_SUMMARY))}
 
 
 @then("the run reported no finding in any view")
@@ -214,9 +326,11 @@ def step_same_count(context):
     in_sections = sum(found for _, found in sections.values())
     assert in_sections == listed, f"sections {sections} hold {in_sections} findings, the Findings line lists {listed}"
     assert listed + conventions == total, f"{listed} listed plus {conventions} folded differ from the total {total}"
-    # Every section has a Summary row for the same group, with the same item and finding counts.
+    # Every section has a Summary row for the same group, with the same item and finding counts; a report
+    # with one section prints no rows (the top score covers it).
     rows = _summary_rows(plain)
-    for group, (items, found) in sections.items():
+    assert rows or len(sections) == 1, f"{sorted(sections)} print, but the Summary has no rows:\n{plain}"
+    for group, (items, found) in sections.items() if rows else ():
         row = rows.get(group)
         assert row is not None, (
             f"the {group} section ({items} items, {found} findings) has no Summary row: {rows}\n"
@@ -226,3 +340,7 @@ def step_same_count(context):
             f"the {group} Summary row reads {row[0]} items, {row[1]} findings; "
             f"its section reads {items} items, {found} findings"
         )
+    # The other way: a row for an unscored group means the report prints that group's section (a clean scored
+    # group keeps its row without one).
+    stray = _unscored_rows(plain) - set(sections)
+    assert not stray, f"Summary rows {sorted(stray)} are not scored and print no section:\n{plain}"

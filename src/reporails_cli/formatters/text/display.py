@@ -38,7 +38,6 @@ from reporails_cli.formatters.text.display_constants import (
     NAMED_OVERLAP_PAIRS,
     Element,
     element_namer,
-    file_type_summary,
     get_group_atoms,
     get_sev_icons,
     group_stats_line,
@@ -54,6 +53,7 @@ from reporails_cli.formatters.text.file_groups import (
     build_file_groups,
     build_hints_by_file,
     build_regime_by_file,
+    file_type_summary,
 )
 from reporails_cli.formatters.text.funnel_cta import _short_url_label, format_bug_report_url, format_cta, upgrade_link
 from reporails_cli.formatters.text.heal_regressions import heal_regression_lines, print_heal_regressions
@@ -66,6 +66,7 @@ from reporails_cli.formatters.text.scorecard import (
     ScorecardDetail,
     compute_surface_scores,
     print_scorecard,
+    summary_rows,
 )
 from reporails_cli.formatters.text.triage_view import CardContext, FileIndex, print_file_card
 from reporails_cli.formatters.text.verdict import render_excluded_line
@@ -357,7 +358,9 @@ def print_text_result(
     skill_of = skill_lookup(run, ruleset_map, anchors)
     tables = agent_surface_tables(run)
     scope.type_str = (
-        file_type_summary(tables, all_files, skill_of, extras.file_type_by_path or {}) if all_files else "0 files"
+        file_type_summary(tables, all_files, skill_of, extras.file_type_by_path or {}, anchors)
+        if all_files
+        else "0 files"
     )
 
     _print_header(tier)
@@ -503,8 +506,9 @@ def _render_findings_and_scorecard(
         run.has_api_key(), result.cross_file_coordinates, anchors, ctx.sev_icons, flags.verbose
     )
 
+    rows = summary_rows(surfaces, groups)
     item_health = None
-    if len(surfaces) == 1 and surfaces[0].item_count > 1:
+    if len(rows) == 1 and rows[0].item_count > 1:
         item_health = compute_item_scores(result, ruleset_map=ruleset_map, anchors=anchors, skill_of=skill_of)
 
     print_scorecard(
@@ -517,7 +521,7 @@ def _render_findings_and_scorecard(
         verbose=flags.verbose,
         detail=ScorecardDetail(
             anchors=anchors,
-            surface_health=surfaces,
+            surface_health=rows,
             item_health=item_health,
             element_of=ctx.element_of,
         ),

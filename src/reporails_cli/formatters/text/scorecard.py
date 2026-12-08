@@ -5,15 +5,12 @@ Renders the bottom summary section: score bar, scope, findings, compliance, CTA.
 
 from __future__ import annotations
 
-import fnmatch
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass
-from pathlib import Path
 
 from rich.text import Text
 
-from reporails_cli.core.classify.generic_type import GENERIC_TYPE_NAME
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.classify import STANDALONE_TYPE_NAME
 from reporails_cli.core.platform.dto.diagnostics import FileAnalysis, FindingItem, FindingSeverity, FunnelError, Hint
@@ -27,12 +24,11 @@ from reporails_cli.core.platform.rules.rules_query import rule_title
 from reporails_cli.core.platform.runtime.merger import overlapping_pairs
 from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.formatters.text.display_constants import (
+    FILE_PANEL_ORDER,
     GROUP_LABELS,
     HEALTH_BAR_WIDTH,
     HRULE,
     NAMED_OVERLAP_PAIRS,
-    RECLASSIFIABLE_PATH_TAGS,
-    SURFACE_BAR_ORDER,
     Element,
     counted,
     element_namer,
@@ -40,11 +36,18 @@ from reporails_cli.formatters.text.display_constants import (
     group_element_pairs,
     more_pairs_line,
     partner_list,
-    path_tag,
     standalone_paths,
 )
+from reporails_cli.formatters.text.file_groups import group_key
 from reporails_cli.formatters.text.funnel_cta import PRO_HEAL_FOOTER_LINE, UNPAID_PITCH_LINE, upgrade_link_line
-from reporails_cli.formatters.text.health import SurfaceHealth, count_tag, mean_display_score
+from reporails_cli.formatters.text.health import (
+    NOT_SCORED,
+    SCORE_WIDTH,
+    SurfaceHealth,
+    count_tag,
+    mean_display_score,
+    score_column_width,
+)
 from reporails_cli.formatters.text.item_scorecard import render_item_health
 from reporails_cli.formatters.text.rule_meta import rule_docs_url
 from reporails_cli.formatters.text.score import score_color
@@ -74,43 +77,9 @@ def _hint_totals(hints: tuple[Hint, ...]) -> tuple[int, int]:
 # ── Surface health ────────────────────────────────────────────────────
 
 # `imported` (eager `@`-imports) earns a scored bar. `referenced` (discoverable markdown
-# links) deliberately gets NO surface bar — the harness never loads it, so a score would be
-# a false signal; its findings surface in the Referenced file-panel group instead.
-
-
-def _surface_key(
-    tables: AgentSurfaceTables, rel: str, ft_by_path: dict[str, str], skill_of: dict[str, str] | None
-) -> str:
-    """Surface tag for a path.
-
-    A file inside a skill folder is on the Skills surface first, whatever else marks it. With a
-    skill lookup (a ruleset map is present) membership alone decides Skills, so a `SKILL.md`
-    outside every skill folder is a plain file; without one the path-based tag decides.
-    `@`-import-reached files (`file_type == "generic"`, eager) map to the Imported surface and a named
-    file no agent loads (`standalone`) to a surface of its own; every
-    other path takes the `path_tag` tag, corrected for two shapes a path-only, Claude-shaped
-    classifier cannot see on its own: an agent whose main file sits one fixed directory deep
-    (Copilot) reads as `nested`, and a path-scoped rule surface named or extended differently
-    from Claude's own (`.github/instructions/*.instructions.md`, Cursor's `.mdc`) matches nothing
-    at all and falls back to the generic `file` tag. Both are re-keyed here from every agent's
-    own bundled config.
-    """
-    if skill_of is not None and rel in skill_of:
-        return "skills"
-    file_type = ft_by_path.get(rel, "")
-    if file_type == GENERIC_TYPE_NAME:
-        return "imported"
-    if file_type == STANDALONE_TYPE_NAME:
-        return file_type
-    tag = path_tag(tables, rel, skill_of).split(":")[0]
-    if tag in RECLASSIFIABLE_PATH_TAGS and rel.lstrip("/") in tables.main_literal_paths:
-        return "main"
-    if tag == "file":
-        parts = Path(rel).parts
-        name = Path(rel).name
-        if tables.rule_dir_names & set(parts) and any(fnmatch.fnmatchcase(name, g) for g in tables.rule_filename_globs):
-            return "rules"
-    return tag
+# links) never carries a score, in any view: the harness never loads it, so a score would be
+# a false signal. A group with no scorable instructions (Config) has none either; each such
+# group gets a `not scored` row only when it prints a section.
 
 
 def _surface_paths(
@@ -127,7 +96,8 @@ def _surface_paths(
         try:
             for fr in ruleset_map.files:
                 rel = path_key(fr.path, anchors)
-                surface_paths.setdefault(_surface_key(tables, rel, ft_by_path, skill_of), set()).add(rel)
+                key = group_key(tables, rel, ft_by_path, anchors, skill_of=skill_of)
+                surface_paths.setdefault(key, set()).add(rel)
         except (AttributeError, TypeError):
             pass
     # A named file no agent loads is in the run whether or not the map holds it.
@@ -151,7 +121,7 @@ def _group_by_surface[T: (FindingItem, FileAnalysis)](
     """
     grouped: dict[str, list[T]] = {}
     for it in items:
-        key = _surface_key(tables, path_key(it.file, anchors), ft_by_path, skill_of)
+        key = group_key(tables, it.file, ft_by_path, anchors, skill_of=skill_of)
         grouped.setdefault(key, []).append(it)
     return grouped
 
@@ -177,8 +147,9 @@ def _surface_health(
     }
     return SurfaceHealth(
         name=GROUP_LABELS.get(key, key.title()),
-        # Mean of the reported per-file display scores over the surface's files.
-        score=mean_display_score(analyses),
+        # Mean of the reported per-file display scores over the surface's files; a referenced file is
+        # never loaded by the harness, so its group carries no score.
+        score=None if key == "referenced" else mean_display_score(analyses),
         file_count=len(paths),
         item_count=len({(skill_of or {}).get(p, p) for p in paths}),
         finding_count=len(listed),
@@ -234,7 +205,7 @@ def compute_surface_scores(
             anchors=anchors,
             skill_of=skill_of,
         )
-        for key in SURFACE_BAR_ORDER
+        for key in FILE_PANEL_ORDER
         if key in all_keys
     ]
 
@@ -259,21 +230,31 @@ def _count_categories(findings: list[FindingItem]) -> dict[str, int]:
     return dict(counts)
 
 
-def _surface_cell(s: SurfaceHealth, label_width: int = 13, count_width: int = 0) -> str:
+def summary_rows(surfaces: list[SurfaceHealth], printed_groups: Collection[str]) -> list[SurfaceHealth]:
+    """The Summary rows to print: every scored surface, and an unscored one only when its group prints a section.
+
+    `printed_groups` are the group keys of the sections the report prints. JSON `surface_health` keeps every surface.
+    """
+    printed = {GROUP_LABELS.get(key, key.title()) for key in printed_groups}
+    return [s for s in surfaces if s.score is not None or s.name in printed]
+
+
+def _surface_cell(s: SurfaceHealth, label_width: int = 13, count_width: int = 0, score_width: int = SCORE_WIDTH) -> str:
     """Format one surface as a Rich-markup cell: 'Name (N):  ▓▓▓▓▓▓▓▓▓▓▓░░░░  7.2  27 findings · 10 errors'.
 
     label_width pads the name column to the widest label in the set so the two
     columns stay aligned when a long name carries a 2-digit count; count_width
-    right-aligns the finding counts the same way.
+    right-aligns the finding counts the same way; score_width keeps the score column one
+    width across rows, so a `not scored` row's counts start where a scored row's do.
     """
     label = f"{s.name} ({s.item_count}):"
     tag = count_tag(s, count_width)
     if s.score is None:
         empty = "░" * HEALTH_BAR_WIDTH
-        return f"{label:<{label_width}s} [dim]{empty}[/dim]  [dim]not scored[/dim]{tag}"
+        return f"{label:<{label_width}s} [dim]{empty}[/dim]  [dim]{NOT_SCORED:<{score_width}s}[/dim]{tag}"
     color = score_color(s.score)
     health_bar = _score_bar(s.score, HEALTH_BAR_WIDTH, color)
-    return f"{label:<{label_width}s} {health_bar}  [{color} bold]{s.score:>4.1f}[/{color} bold]{tag}"
+    return f"{label:<{label_width}s} {health_bar}  [{color} bold]{s.score:>{score_width}.1f}[/{color} bold]{tag}"
 
 
 def _render_surface_health(surfaces: list[SurfaceHealth]) -> None:
@@ -287,7 +268,10 @@ def _render_surface_health(surfaces: list[SurfaceHealth]) -> None:
         return
     label_width = max(len(f"{s.name} ({s.item_count}):") for s in surfaces)
     count_width = max(len(f"{s.finding_count:,}") for s in surfaces)
-    cells = [_surface_cell(s, label_width=label_width, count_width=count_width) for s in surfaces]
+    score_width = score_column_width(surfaces)
+    cells = [
+        _surface_cell(s, label_width=label_width, count_width=count_width, score_width=score_width) for s in surfaces
+    ]
     # Pair two cells per row only when the widest pair fits the terminal; a pair
     # that overflows wraps its second label onto the next line and the grid
     # stops reading as rows.

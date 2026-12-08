@@ -163,6 +163,48 @@ Feature: Every `ails check` run holds the same properties in every output format
     And the stderr line, the text sections and JSON name the same files
     And the text total, the section counts and the JSON total agree
 
+  @property @e2e @regression @standin @requires_model
+  @subsys_cli_ux
+  @module:src/reporails_cli/formatters/text/display.py @module:src/reporails_cli/formatters/text/file_groups.py
+  @module:src/reporails_cli/formatters/text/scorecard.py @module:src/reporails_cli/formatters/text/display_constants.py
+  @module:src/reporails_cli/formatters/json.py
+  Scenario: A settings file listed beside a folder reads the same in every view
+    Given a named folder and a settings file holding a finding
+    When I run the project file, the folder and the settings file in text without -v and in JSON
+    Then the text report prints a Config section holding a finding beside another section
+    And the Config Summary row reads not scored with its finding count
+    And the text total, the section counts and the JSON total agree
+
+  @property @e2e @regression @standin @requires_model
+  @subsys_cli_ux
+  @module:src/reporails_cli/formatters/text/display.py @module:src/reporails_cli/formatters/text/scorecard.py
+  @module:src/reporails_cli/formatters/text/item_scorecard.py
+  Scenario: Two rules files beside a clean settings file keep their per-file bars
+    Given a project of two rules files and a clean settings file
+    When I run the project in text without -v and in JSON
+    Then the Summary prints a bar for each rules file and no capabilities line
+
+  @property @e2e @regression @standin @requires_model
+  @subsys_cli_ux
+  @module:src/reporails_cli/formatters/text/display.py @module:src/reporails_cli/formatters/text/scorecard.py
+  @module:src/reporails_cli/formatters/text/display_constants.py @module:src/reporails_cli/formatters/json.py
+  Scenario: An unscored settings file that prints no section reads the same in every view
+    Given a project whose clean settings file is not scored
+    When I run the project in text without -v and in JSON
+    Then the text report prints one section and no Summary rows
+    And the Scope lists the capabilities
+    And the text total, the section counts and the JSON total agree
+
+  @property @e2e @regression @standin @requires_model
+  @subsys_cli_ux
+  @module:src/reporails_cli/formatters/text/display.py @module:src/reporails_cli/formatters/text/file_groups.py
+  @module:src/reporails_cli/formatters/text/scorecard.py @module:src/reporails_cli/formatters/json.py
+  Scenario: A Copilot main file listed beside a folder is in the Main section and reads the same in every view
+    Given a named folder and a Copilot main file
+    When I run the project file, the folder and the Copilot main file in text without -v and in JSON
+    Then the text report lists the Copilot main file in its Main section
+    And the text total, the section counts and the JSON total agree
+
   @property @e2e @regression
   @subsys_api
   @module:src/reporails_cli/core/pipeline/named_targets.py

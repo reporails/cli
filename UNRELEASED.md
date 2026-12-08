@@ -23,6 +23,10 @@
 - In the x-ray details, the close button stays visible on narrower windows.
 - In the x-ray graph, station dots stay easy to click when the graph is zoomed out to fit.
 - In the x-ray graph, a no-activity or failure label with no room shows a short form or nothing, and its full text on hover, instead of covering a card.
+- When the text summary prints rows (two or more), it has a row for every group the report lists, a Config group of settings files included, in the order the groups are printed, so its rows add up to the listed findings. A group with no score shows `not scored` with its finding count, lined up with the scored rows; the Referenced group never shows a score, in text or in `-f json`. The `-f json` `surface_health` list now has an entry for every group too, with no score for a group that has none.
+- A Copilot `.github/copilot-instructions.md` now shows under Main, not Nested. A Cursor `.mdc` file and a `.github/instructions/*.instructions.md` file now show under Rules, not Files.
+- The Scope `capabilities:` line now names files the way the report's sections do, so it no longer reads `1 nested` or `1 file` beside a Main or Rules section.
+- The per-file rows of a listing line up their finding counts when one of them is `not scored`.
 - A hook under an event name your agent does not recognise is now an error for Claude Code, Codex, Cursor, Copilot and Antigravity (`CLAUDE:S:0005`, `CODEX:S:0003`, `CURSOR:S:0002`, `COPILOT:S:0003`, `ANTIGRAVITY:S:0001`), since the agent ignores that hook and it never runs: each misspelled event is reported once, at its first hook (once in each named hook for Antigravity), names are matched exactly, and on a paid plan the fix is a step of the remediation workflow. A Codex `config.toml` holding a `[hooks]` table counts as the project using hooks for the capability level, as `.codex/hooks.json` does. An Antigravity `hooks.json` written as Antigravity documents it, with each event under a named hook, no longer gets a "found outside a hooks key" warning; an event written at the top level of the file, which Antigravity ignores, is reported instead.
 
 ### Removed

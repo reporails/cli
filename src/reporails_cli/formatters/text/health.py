@@ -35,6 +35,16 @@ class SurfaceHealth:
     category_breakdown: dict[str, int] = field(default_factory=dict)
 
 
+NOT_SCORED = "not scored"
+SCORE_WIDTH = 4
+
+
+def score_column_width(rows: Sequence[SurfaceHealth]) -> int:
+    """Width of the score column across rows: wide enough for `not scored` when any row has no score, so every
+    row's finding count starts in one column."""
+    return len(NOT_SCORED) if any(s.score is None for s in rows) else SCORE_WIDTH
+
+
 def mean_display_score(analyses: Sequence[FileAnalysis | None]) -> float | None:
     """Atom-weighted mean of the reported per-file display scores.
 

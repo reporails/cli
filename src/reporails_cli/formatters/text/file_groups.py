@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import fnmatch
+from collections import Counter
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
@@ -13,7 +15,13 @@ from reporails_cli.core.platform.dto.diagnostics import SEVERITY_RANK, FileAnaly
 from reporails_cli.core.platform.dto.discovery import AgentSurfaceTables
 from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.utils.utils import path_key
-from reporails_cli.formatters.text.display_constants import path_tag, standalone_paths
+from reporails_cli.formatters.text.display_constants import (
+    FILE_PANEL_ORDER,
+    GROUP_COUNT_LABELS,
+    RECLASSIFIABLE_PATH_TAGS,
+    path_tag,
+    standalone_paths,
+)
 from reporails_cli.formatters.triage import Regime, classify_regime
 
 
@@ -27,7 +35,13 @@ def group_key(
 ) -> str:
     """File-group key for a path: `skills` for a file inside a skill folder first, then `imported` /
     `referenced` / `standalone` by classifier type, else the path-based tag (a `SKILL.md` outside every skill
-    folder is a plain file whenever a skill lookup exists)."""
+    folder is a plain file whenever a skill lookup exists).
+
+    The path-based tag is corrected for two shapes a path-only, Claude-shaped classifier cannot see on its own:
+    an agent whose main file sits one fixed directory deep (Copilot) reads as `nested` and goes to `main`, and a
+    path-scoped rule surface named or extended differently from Claude's own (`.github/instructions/*.instructions.md`,
+    Cursor's `.mdc`) matches nothing and falls back to `file` and goes to `rules`. Both are re-keyed from every
+    agent's own bundled config."""
 
     norm = path_key(filepath, anchors)
     if skill_of is not None and norm in skill_of:
@@ -37,7 +51,43 @@ def group_key(
         return "imported"
     if file_type in (REFERENCED_TYPE_NAME, STANDALONE_TYPE_NAME):
         return file_type
-    return path_tag(tables, filepath, skill_of, norm).split(":")[0]
+    tag = path_tag(tables, filepath, skill_of, norm).split(":")[0]
+    if tag in RECLASSIFIABLE_PATH_TAGS and norm.lstrip("/") in tables.main_literal_paths:
+        return "main"
+    if tag == "file":
+        parts = Path(norm).parts
+        if tables.rule_dir_names & set(parts) and any(
+            fnmatch.fnmatchcase(Path(norm).name, g) for g in tables.rule_filename_globs
+        ):
+            return "rules"
+    return tag
+
+
+def file_type_summary(
+    tables: AgentSurfaceTables,
+    filepaths: set[str],
+    skill_of: dict[str, str] | None,
+    file_types: dict[str, str],
+    anchors: PathAnchors,
+) -> str:
+    """Build a compact group breakdown like '1 main, 8 rules, 3 skills' for the Scope line: each file counts under
+    its `group_key`, in `FILE_PANEL_ORDER`, so it names a file the way the sections do; a skill folder counts once."""
+    counts: Counter[str] = Counter()
+    seen: set[str] = set()
+    for fp in filepaths:
+        item = (skill_of or {}).get(fp, fp)
+        if item in seen:
+            continue
+        seen.add(item)
+        counts[group_key(tables, fp, file_types, anchors, skill_of=skill_of)] += 1
+
+    parts = []
+    for key in FILE_PANEL_ORDER:
+        n = counts.get(key, 0)
+        if n > 0:
+            one, many = GROUP_COUNT_LABELS[key]
+            parts.append(f"{n} {many if n > 1 else one}")
+    return ", ".join(parts)
 
 
 def build_file_groups(
