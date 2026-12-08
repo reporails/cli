@@ -137,6 +137,32 @@ Feature: Every `ails check` run holds the same properties in every output format
       | settings_json |
       | directives    |
 
+  @property @e2e @regression @standin @requires_model
+  @subsys_cli_ux
+  @module:src/reporails_cli/formatters/text/file_groups.py @module:src/reporails_cli/formatters/text/scorecard.py
+  @module:src/reporails_cli/formatters/text/verdict.py @module:src/reporails_cli/formatters/json.py
+  @module:src/reporails_cli/interfaces/cli/check_flow.py @module:src/reporails_cli/interfaces/cli/check_notices.py
+  Scenario: A named folder holding a scored file with no finding reads the same in every view
+    Given a named folder holding a scored file with no finding
+    When I run the project file and the folder in text without -v and in JSON
+    Then the stderr line, the text sections and JSON name the same files
+    And the text total, the section counts and the JSON total agree
+    And the fix call to action is printed
+
+  @property @e2e @regression @standin @requires_model
+  @subsys_cli_ux
+  @module:src/reporails_cli/formatters/text/display.py @module:src/reporails_cli/formatters/text/file_groups.py
+  @module:src/reporails_cli/formatters/text/scorecard.py @module:src/reporails_cli/formatters/json.py
+  @module:src/reporails_cli/formatters/text/verdict.py @module:src/reporails_cli/interfaces/cli/check_flow.py
+  @module:src/reporails_cli/interfaces/cli/check_notices.py
+  Scenario: A named folder whose files all score with no finding reads the same in every view
+    Given a named folder whose files are all scored with no finding
+    When I run the project file and the folder in text without -v and in JSON
+    Then the run reported no finding in any view
+    And no fix call to action is printed
+    And the stderr line, the text sections and JSON name the same files
+    And the text total, the section counts and the JSON total agree
+
   @property @e2e @regression
   @subsys_api
   @module:src/reporails_cli/core/pipeline/named_targets.py

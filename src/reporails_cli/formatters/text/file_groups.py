@@ -13,7 +13,7 @@ from reporails_cli.core.platform.dto.diagnostics import SEVERITY_RANK, FileAnaly
 from reporails_cli.core.platform.dto.discovery import AgentSurfaceTables
 from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.utils.utils import path_key
-from reporails_cli.formatters.text.display_constants import path_tag
+from reporails_cli.formatters.text.display_constants import path_tag, standalone_paths
 from reporails_cli.formatters.triage import Regime, classify_regime
 
 
@@ -58,12 +58,19 @@ def build_file_groups(
     `imported` group, markdown-link (`referenced`) → the `referenced` group. Everything else
     falls back to the path-based `classify_file` tag; a file inside a skill folder (`skill_of`)
     goes to the `skills` group.
+
+    A named file no agent loads (`standalone`) is listed whether or not it has findings: the run
+    names it, so its card is never absent.
     """
     ft = file_type_by_path or {}
     by_file: dict[str, list[FindingItem]] = {}
     for f in findings:
         by_file.setdefault(f.file, []).append(f)
     by_file = _fold_alias_items(by_file, aliases_by_file, lambda f: (f.line, f.rule, f.message))
+    with_findings = {path_key(fp, anchors) for fp in by_file}
+    for norm in standalone_paths(ft):
+        if norm not in with_findings:
+            by_file[norm] = []
 
     groups: dict[str, list[tuple[str, list[FindingItem]]]] = {}
     for filepath, file_findings in by_file.items():
@@ -73,7 +80,7 @@ def build_file_groups(
         groups.setdefault(key, []).append((filepath, file_findings))
 
     for group_files in groups.values():
-        group_files.sort(key=lambda x: (min(SEVERITY_RANK.get(f.severity, 9) for f in x[1]), -len(x[1])))
+        group_files.sort(key=lambda x: (min((SEVERITY_RANK.get(f.severity, 9) for f in x[1]), default=9), -len(x[1])))
 
     return groups
 

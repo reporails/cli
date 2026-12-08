@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.classify.generic_type import classify_named_unlisted
+from reporails_cli.core.classify.generic_type import classify_named_unlisted, standalone_model
 from reporails_cli.core.discovery.exclusions import no_exclusions, with_named
 from reporails_cli.core.platform.config.run_context import RunContext
 from tests.content_trigger import TRIGGER_PROMPT as _PROMPT
@@ -36,6 +36,9 @@ def _decide(root: Path, named: list[Path], listing: frozenset[Path] = frozenset(
         listed=lambda path: path.name == "CLAUDE.md",
         listing=listing,
         exclusions=with_named(no_exclusions(root), named),
+        standalone=lambda: standalone_model(
+            RunContext().rules().config("generic").file_types, RunContext().rules().config_path("generic")
+        ).properties,
     )
 
 

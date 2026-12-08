@@ -21,6 +21,7 @@ from reporails_cli.core.classify.generic_type import (
     GENERIC_TYPE_NAME,
     classify_named_unlisted,
     named_classes,
+    standalone_model,
 )
 from reporails_cli.core.discovery.agents import (
     detect_agents,
@@ -55,7 +56,6 @@ from reporails_cli.core.mapper.skills import record_skills
 from reporails_cli.core.pipeline.agent_listing import by_resolved_path, is_listed_file, place_named
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.http_get import HttpGet
-from reporails_cli.core.platform.dto.classify import STANDALONE_TYPE_NAME
 from reporails_cli.core.platform.dto.discovery import DetectedAgent, RunExclusions
 from reporails_cli.core.platform.dto.pipeline import NO_NAMED_PATHS, MapStamp, NamedPaths, ScopeDiscovery
 from reporails_cli.core.platform.dto.ports import DaemonTransport
@@ -128,6 +128,9 @@ def _with_named_classes(
         listed=lambda path: is_listed_file(run, path, target),
         listing=frozenset(safe_resolve(p) for p in named.listing),
         exclusions=exclusions,
+        standalone=lambda: standalone_model(
+            run.rules().config("generic").file_types, run.rules().config_path("generic")
+        ).properties,
         git_ignored=run.git_ignored,
     )
     return dataclasses.replace(exclusions, unlisted=unlisted) if unlisted else exclusions
@@ -332,18 +335,22 @@ def stamp_file_agents(files: tuple[FileRecord, ...], detected_agents: list[Detec
 
 def _apply_run_context(run: RunContext, ruleset_map: RulesetMap, stamp: MapStamp, target: Path) -> None:
     """Record skill membership for the run's agents, stamp each file's owning agent, and give each
-    `standalone` file the loading of a file nothing loads."""
+    `standalone` file the loading, scope and co-load its file type declares."""
 
     agents = [a.agent_type.id for a in stamp.agents or () if a.agent_type.id != "generic"]
     record_skills(ruleset_map.files, agents, target, run)
     record_reach(ruleset_map, target, run.expand_user)
     stamp_file_agents(ruleset_map.files, stamp.agents, target)
+    if not stamp.standalone:
+        return
+    model = standalone_model(run.rules().config("generic").file_types, run.rules().config_path("generic"))
     for record in ruleset_map.files:
         if safe_resolve(target / record.path) not in stamp.standalone:
             continue
-        record.loading = STANDALONE_TYPE_NAME
-        record.scope = "global"
-        record.activation = activation_code(record.loading, record.scope, record.globs, record.type)
+        record.loading = str(model.properties.get("loading", record.loading))
+        record.scope = str(model.properties.get("scope", record.scope))
+        record.co_load = model.co_load
+        record.activation = activation_code(record.loading, record.scope, record.globs, record.type, model.activation)
 
 
 # One map at a time in this process; a caller that waited reads the map the first one cached.
@@ -382,7 +389,8 @@ def map_instruction_files(
     list ``resolve_agent_filters`` returns) -- when given, every returned file record's
     ``agent`` is corrected to match it (see ``stamp_file_agents``), regardless of whether the
     map came from cache, the daemon, or in-process, so cold, warm, daemon and this surface
-    agree on attribution. Each record of a ``stamp.standalone`` file carries the ``standalone`` loading.
+    agree on attribution. Each record of a ``stamp.standalone`` file carries the loading, scope, co-load and
+    activation the ``standalone`` file type declares.
     """
 
     with _MAP_LOCK:

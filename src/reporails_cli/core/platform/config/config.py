@@ -12,7 +12,7 @@ from dataclasses import replace
 from functools import lru_cache
 from pathlib import Path
 from types import MappingProxyType
-from typing import get_type_hints
+from typing import get_args, get_type_hints
 
 import yaml
 
@@ -35,13 +35,16 @@ from reporails_cli.core.platform.dto.results import (
     AgentConfig,
     AtPathImports,
     AtPathImportsValue,
+    FileTypeModel,
     GlobalConfig,
     HookFact,
     MapperConfig,
     ProjectConfig,
     SubagentHooks,
 )
+from reporails_cli.core.platform.dto.ruleset import Activation, CoLoad
 from reporails_cli.core.platform.policy.exclusion import first_folder_value_problem
+from reporails_cli.core.platform.policy.matching import extract_properties
 from reporails_cli.core.platform.utils.utils import (
     load_yaml_file,
     non_text_items,
@@ -68,7 +71,42 @@ def agent_config_at(config_path: Path) -> AgentConfig:
         overrides={key: as_object(val) for key, val in as_object(data.get("overrides", {})).items()},
         subagent_hooks=_subagent_hooks(data.get("subagent_hooks")),
         at_path_imports=_at_path_imports(config_path, data.get("at_path_imports")),
+        file_types=_file_type_models(config_path, data.get("file_types")),
         intercept_events=_intercept_events(data.get("intercept_events")),
+    )
+
+
+def _file_type_models(config_path: Path, raw: JsonValue | None) -> dict[str, FileTypeModel]:
+    """The loading model each `file_types` entry declares: its declared properties and `co_load`.
+
+    Raises ConfigUnreadableError naming the file, the file type, the key and the allowed values when a `co_load`
+    or `activation` is not one of them."""
+    if not isinstance(raw, dict):
+        return {}
+    return {
+        name: FileTypeModel(
+            properties=extract_properties(spec),
+            co_load=_closed_value(config_path, name, "co_load", spec.get("co_load"), get_args(CoLoad)),
+            activation=_closed_value(config_path, name, "activation", spec.get("activation"), get_args(Activation)),
+        )
+        for name, spec in raw.items()
+        if isinstance(spec, dict)
+    }
+
+
+def _closed_value[T: str](
+    config_path: Path, name: str, key: str, given: JsonValue | None, allowed: tuple[T, ...]
+) -> T | None:
+    """The member of `allowed` a file type's closed-set `key` holds, None when it is not set.
+
+    Raises ConfigUnreadableError naming the file, `file_types.<name>.<key>`, the value and the allowed values."""
+    if given is None:
+        return None
+    for member in allowed:
+        if member == given:
+            return member
+    raise ConfigUnreadableError(
+        f"{config_path}: file_types.{name}.{key} {value_reading(given)}; it must be one of {', '.join(allowed)}"
     )
 
 

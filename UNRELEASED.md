@@ -4,13 +4,16 @@
 
 ### Changed
 
+- Named files in the same folder that no agent loads are now checked for overlap with each other, so near-identical prompts or templates are reported; each file's own score is unchanged.
 - Server diagnostics now require reporails 0.6.10 or newer. An older version gets a message asking you to run `ails update`, and its local checks still report.
 
 ### Fixed
 
-- A named file no agent loads now gets the content findings an instruction file gets on its own, whether it is named alone or in a folder, on `ails check` and on the MCP `validate` tool; findings that depend on other files, such as broken links, stay off it. A project's own rule packages that apply to every agent also report on it.
+- A named file no agent loads now gets the content findings an instruction file gets on its own, whether it is named alone or in a folder, on `ails check` and on the MCP `validate` tool; findings that depend on other files, such as broken links, stay off it, apart from overlap with the other named files in its folder. A project's own rule packages that apply to every agent also report on it.
 - The notice on a named file no agent loads says "checked" only when that file's content checks ran, and otherwise says its content checks did not run.
 - The notice on a named file no agent loads now says it was scored only when the run received a score, and otherwise says the file was checked without a score.
+- A named file no agent loads now shows in the text report even when it has no findings: its card in the Standalone section, and a Standalone row among the summary's group rows.
+- The text summary's Findings line now gives the same total as `-f json` `stats.total_findings`, and says how many of them are listed beside the folded documentation conventions (`49 total · 11 listed · 38 documentation conventions not present`); each group row in the summary counts the findings its section lists.
 - With `ails check <file> --heal`, the missing-section suggestions for a named file no agent loads name that file, instead of another project file or "no main instruction file".
 - In the x-ray graph, file cards no longer cover the tool lanes or their labels, whatever number of tool kinds are tracked, and the graph shrinks to fit its column and scrolls sideways inside it only when there are too many tool kinds to fit.
 - In the x-ray graph, the labels of repeated failures stay clear of the cards.

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.classify import STANDALONE_TYPE_NAME
 from reporails_cli.core.platform.dto.models import ClassifiedFile, FileMatch
 
@@ -55,6 +56,21 @@ DECLARED_PROPERTIES: tuple[str, ...] = (
     "loading",
     "precedence",
 )
+
+
+def extract_properties(spec: JsonObject) -> dict[str, str | list[str]]:
+    """Extract properties from a file type spec as text, a multi-valued property as a list of text.
+
+    A property set to null is left out.
+    """
+    result: dict[str, str | list[str]] = {}
+    for key, value in spec.items():
+        if key not in DECLARED_PROPERTIES or value is None:
+            continue
+        result[key] = [str(item) for item in value] if isinstance(value, list) else str(value)
+    return result
+
+
 # The properties classification derives from file content and link edges.
 DERIVED_PROPERTIES: tuple[str, ...] = ("content_format", "loading_verb", "link_source_type")
 # Serialization order: `content_format` follows `format`, the other derived properties come last.
@@ -82,9 +98,11 @@ def file_matches(cf: ClassifiedFile, match: FileMatch, *, agnostic: bool = False
 
     A rule every agent shares (`agnostic`) that names the `main` type also covers a `standalone`
     file: a named file no agent loads is read as a main instruction file, with a main file's
-    cardinality. Its `loading` stays `standalone`, so a rule that names a loading still skips it.
-    An agent's own rule keeps matching the real type, so it skips the file.
+    cardinality. A rule that names a `loading` still skips it: the file is chosen by its type, not by the
+    loading its type declares. An agent's own rule keeps matching the real type, so it skips the file.
     """
+    if cf.file_type == STANDALONE_TYPE_NAME and match.loading is not None:
+        return False
     props = cf.properties
     if not prop_matches(match.type, cf.file_type):
         if not (agnostic and cf.file_type == STANDALONE_TYPE_NAME and prop_matches(match.type, MAIN_TYPE_NAME)):

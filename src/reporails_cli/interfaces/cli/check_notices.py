@@ -107,15 +107,14 @@ def _emit_unlisted_files(
     skipped = [f for f in files if safe_resolve(f) in content_unchecked]
     ran = [f for f in files if safe_resolve(f) not in content_unchecked]
     checked = (
-        "checked and scored on its own, without cross-file findings"
-        if scored
-        else "checked on its own, without a score or cross-file findings"
+        "checked and scored on its own" if scored else "checked on its own, without a score or cross-file findings"
     )
     if len(ran) == 1:
         message = f"{_shown(ran[0], root)} is not loaded by {loader}; {checked}."
         _print_notice(message, output_format)
     elif ran:
-        message = f"{len(ran)} named files are not loaded by {loader}; each is {checked}."
+        overlap = "; those in the same folder are checked for overlap with each other" if scored else ""
+        message = f"{len(ran)} named files are not loaded by {loader}; each is {checked}{overlap}."
         _print_notice(message, output_format)
     if len(skipped) == 1:
         message = f"{_shown(skipped[0], root)} is not loaded by {loader}; its content checks did not run."

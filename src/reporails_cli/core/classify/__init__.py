@@ -17,7 +17,6 @@ from reporails_cli.core.classify.link_walker import walk_markdown_links
 from reporails_cli.core.classify.vcs import ignored_paths, with_default_vcs
 from reporails_cli.core.discovery.agent_config import (
     extract_patterns,
-    extract_properties,
     extract_scope_vcs,
     load_config_file_types,
 )
@@ -31,6 +30,7 @@ from reporails_cli.core.platform.dto.discovery import RunExclusions
 from reporails_cli.core.platform.dto.models import ClassifiedFile, FileTypeDeclaration
 from reporails_cli.core.platform.dto.ports import GitIgnored
 from reporails_cli.core.platform.dto.results import ProjectConfig
+from reporails_cli.core.platform.policy.matching import extract_properties
 from reporails_cli.core.platform.utils.utils import is_loose_leaf_pattern
 
 if TYPE_CHECKING:

@@ -124,6 +124,14 @@ fields:
           type: enum
           values: [session_start, on_demand, on_invocation]
           description: "When the agent loads the file"
+        activation:
+          type: enum
+          values: [always, subtree, launch_subtree, file_match, invoked, agent_decides, manual]
+          description: "How the file comes into context, when its loading and scope do not say: `manual` is a file the user invokes themselves."
+        co_load:
+          type: enum
+          values: [same_folder]
+          description: "Which files load together with this one. `same_folder`: only with the other files of this type in its own folder. Absent: with the files its agent loads together."
 
         # Scoped pattern sets
         scopes:

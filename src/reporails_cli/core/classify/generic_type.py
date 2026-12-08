@@ -15,7 +15,7 @@ import path's auto-load guarantee dominates the link-only path's
 discoverability.
 
 `standalone` is a markdown file the user names that no agent loads and no `@` import from the
-project's loaded files reaches: it is checked and scored on its own.
+project's loaded files reaches. It loads only when invoked, together with the named files in its own folder.
 """
 
 from __future__ import annotations
@@ -28,10 +28,12 @@ from reporails_cli.core.classify.link_walker import walk_markdown_links
 from reporails_cli.core.classify.vcs import ignored_paths, with_default_vcs
 from reporails_cli.core.discovery.agent_discovery import MEMORY_SURFACES
 from reporails_cli.core.discovery.walk import is_markdown_file, safe_resolve
+from reporails_cli.core.platform.contract.errors import ConfigUnreadableError
 from reporails_cli.core.platform.dto.classify import STANDALONE_TYPE_NAME, LinkEdge
 from reporails_cli.core.platform.dto.discovery import RunExclusions
 from reporails_cli.core.platform.dto.models import ClassifiedFile
 from reporails_cli.core.platform.dto.ports import GitIgnored
+from reporails_cli.core.platform.dto.results import FileTypeModel
 
 GENERIC_TYPE_NAME = "generic"
 REFERENCED_TYPE_NAME = "referenced"
@@ -99,15 +101,26 @@ def _rel_or_str(source: Path, project_root: Path) -> str:
         return source.as_posix()
 
 
-def make_standalone_classified(path: Path, project_root: Path, ignored: frozenset[Path]) -> ClassifiedFile:
-    """The `ClassifiedFile` of a named file no agent loads and no `@` import reaches."""
-    properties: dict[str, str | list[str]] = {
-        "format": "freeform",
-        "scope": "global",
-        "loading": STANDALONE_TYPE_NAME,
-        "lifecycle": "static",
-        "maintainer": "human",
-    }
+def standalone_model(file_types: Mapping[str, FileTypeModel], config_path: Path) -> FileTypeModel:
+    """The loading model the generic agent's config at `config_path` declares for a `standalone` file, among its
+    `file_types`.
+
+    Raises ConfigUnreadableError naming `config_path` and `file_types.standalone` when the config declares none."""
+    declared = file_types.get(STANDALONE_TYPE_NAME)
+    if declared is None:
+        raise ConfigUnreadableError(
+            f"{config_path}: file_types.{STANDALONE_TYPE_NAME} is missing; the generic agent config must declare "
+            f"a `{STANDALONE_TYPE_NAME}` file type (its loading, scope and co_load)"
+        )
+    return declared
+
+
+def make_standalone_classified(
+    path: Path, project_root: Path, ignored: frozenset[Path], declared: Mapping[str, str | list[str]]
+) -> ClassifiedFile:
+    """The `ClassifiedFile` of a named file no agent loads and no `@` import reaches, holding the `declared`
+    properties of the generic agent's `standalone` file type."""
+    properties: dict[str, str | list[str]] = {**declared, "maintainer": "human"}
     if content_format := read_content_format(path):
         properties["content_format"] = content_format
     return ClassifiedFile(
@@ -125,6 +138,7 @@ def classify_named_unlisted(
     listed: Callable[[Path], bool],
     listing: frozenset[Path],
     exclusions: RunExclusions,
+    standalone: Callable[[], Mapping[str, str | list[str]]],
     git_ignored: GitIgnored | None = None,
 ) -> tuple[ClassifiedFile, ...]:
     """The class of each named markdown file no agent lists, each at its resolved path.
@@ -132,7 +146,8 @@ def classify_named_unlisted(
     A file `listed` holds (under every spelling it reads, as given and resolved) is not one of them. Each other file is
     `generic` when a chain of `@` imports from the project's `loaded` files (each with its file type) reaches it,
     else `standalone`: a markdown link does not load a file, so an import in a file only a link reaches loads
-    nothing. A file a capability target lists (`listing`, resolved) is `referenced` instead of `standalone`.
+    nothing. A file a capability target lists (`listing`, resolved) is `referenced` instead of `standalone`, which
+    holds the properties of the `standalone` model.
     `loaded` is read only when there is such a file. A file `git_ignored` lists reads `vcs: gitignored`.
     """
     unlisted = sorted({safe_resolve(path) for path in named if is_markdown_file(path) and not listed(path)})
@@ -152,7 +167,7 @@ def classify_named_unlisted(
         if path in loading
         else make_generic_classified(path, links.get(path, []), project_root, ignored)
         if path in listing
-        else make_standalone_classified(path, project_root, ignored)
+        else make_standalone_classified(path, project_root, ignored, standalone())
         for path in unlisted
     )
 

@@ -16,7 +16,6 @@ from typing import TYPE_CHECKING
 from reporails_cli.core.discovery.agent_config import (
     categorize_file_type,
     extract_patterns,
-    extract_properties,
 )
 from reporails_cli.core.discovery.agent_discovery import discover_from_config
 from reporails_cli.core.discovery.agent_markers import agent_has_marker, dir_prefix_from_glob
@@ -28,6 +27,7 @@ from reporails_cli.core.discovery.walk import has_entries
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.json_value import JsonValue, as_str, str_list
 from reporails_cli.core.platform.dto.discovery import AgentType, DetectedAgent, RunExclusions
+from reporails_cli.core.platform.policy.matching import extract_properties
 from reporails_cli.core.platform.utils.file_read import read_file_text
 from reporails_cli.core.platform.utils.utils import is_rooted_pattern
 

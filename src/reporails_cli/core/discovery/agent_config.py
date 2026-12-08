@@ -12,7 +12,6 @@ from typing import Literal
 
 from reporails_cli.core.discovery import plugin_roots
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue, pattern_list
-from reporails_cli.core.platform.policy.matching import DECLARED_PROPERTIES
 from reporails_cli.core.platform.utils.utils import is_rooted_pattern
 
 # The discovery bucket a file type's files are collected into.
@@ -71,22 +70,6 @@ def extract_scope_vcs(spec: JsonObject) -> dict[str, str]:
         vcs = scope_spec.get("vcs") if scope_spec is not None else None
         if isinstance(vcs, str):
             result[pattern] = vcs
-    return result
-
-
-def extract_properties(spec: JsonObject) -> dict[str, str | list[str]]:
-    """Extract properties from a file type spec as text, a multi-valued property as a list of text.
-
-    Supports both v0.3.0 (properties nested) and v0.5.0 (flattened). A property set to null is left out.
-    """
-    # v0.3.0: properties in a nested dict
-    props = spec.get("properties")
-    declared = props if isinstance(props, dict) else {k: v for k, v in spec.items() if k in DECLARED_PROPERTIES}
-    result: dict[str, str | list[str]] = {}
-    for key, value in declared.items():
-        if value is None:
-            continue
-        result[key] = [str(item) for item in value] if isinstance(value, list) else str(value)
     return result
 
 

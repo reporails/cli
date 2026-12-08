@@ -151,7 +151,7 @@ PARTNERS_NAMED = 3
 # integer rounding (at width 10, scores 6.5-7.4 all fill 7 cells).
 HEALTH_BAR_WIDTH = 15
 # Order of the scored surface bars.
-SURFACE_BAR_ORDER = ("main", "nested", "rules", "skills", "agents", "memory", "imported")
+SURFACE_BAR_ORDER = ("main", "nested", "rules", "skills", "agents", "memory", "imported", STANDALONE_TYPE_NAME)
 # Path tags that a main-file path or a rules-surface path can hide behind.
 RECLASSIFIABLE_PATH_TAGS = ("nested", "file")
 # A tag's count label: (one, many).
@@ -404,6 +404,27 @@ def path_tag(
     return "file" if tag.split(":")[0] == "skills" else tag
 
 
+def standalone_paths(file_type_by_path: Mapping[str, str]) -> list[str]:
+    """The path keys of the named files no agent loads, from the classifier's file types."""
+    return sorted(norm for norm, file_type in file_type_by_path.items() if file_type == STANDALONE_TYPE_NAME)
+
+
+# The name each file group's header and each surface's scorecard row prints.
+GROUP_LABELS = {
+    "main": "Main",
+    "nested": "Nested",
+    "agents": "Agents",
+    "skills": "Skills",
+    "rules": "Rules",
+    "config": "Config",
+    "memory": "Memory",
+    "imported": "Imported",
+    "referenced": "Referenced",
+    STANDALONE_TYPE_NAME: "Standalone",
+    "file": "Files",
+}
+
+
 def file_type_summary(
     tables: AgentSurfaceTables, filepaths: set[str], skill_of: dict[str, str] | None, file_types: Mapping[str, str]
 ) -> str:
@@ -411,13 +432,13 @@ def file_type_summary(
     file `file_types` types `standalone` counts as one."""
     type_counts: Counter[str] = Counter()
     seen: set[str] = set()
+    named = set(standalone_paths(file_types))
     for fp in filepaths:
         key = (skill_of or {}).get(fp, fp)
         if key in seen:
             continue
         seen.add(key)
-        standalone = file_types.get(fp) == STANDALONE_TYPE_NAME
-        type_counts[STANDALONE_TYPE_NAME if standalone else path_tag(tables, fp, skill_of).split(":")[0]] += 1
+        type_counts[STANDALONE_TYPE_NAME if fp in named else path_tag(tables, fp, skill_of).split(":")[0]] += 1
 
     parts = []
     for t in TAG_COUNT_ORDER:

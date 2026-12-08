@@ -27,6 +27,7 @@ from reporails_cli.core.platform.rules.rules_query import rule_title
 from reporails_cli.core.platform.runtime.merger import overlapping_pairs
 from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.formatters.text.display_constants import (
+    GROUP_LABELS,
     HEALTH_BAR_WIDTH,
     HRULE,
     NAMED_OVERLAP_PAIRS,
@@ -40,6 +41,7 @@ from reporails_cli.formatters.text.display_constants import (
     more_pairs_line,
     partner_list,
     path_tag,
+    standalone_paths,
 )
 from reporails_cli.formatters.text.funnel_cta import PRO_HEAL_FOOTER_LINE, UNPAID_PITCH_LINE, upgrade_link_line
 from reporails_cli.formatters.text.health import SurfaceHealth, count_tag, mean_display_score
@@ -71,15 +73,6 @@ def _hint_totals(hints: tuple[Hint, ...]) -> tuple[int, int]:
 
 # ── Surface health ────────────────────────────────────────────────────
 
-_SURFACE_NAMES = {
-    "main": "Main",
-    "nested": "Nested",
-    "rules": "Rules",
-    "skills": "Skills",
-    "agents": "Agents",
-    "memory": "Memory",
-    "imported": "Imported",
-}
 # `imported` (eager `@`-imports) earns a scored bar. `referenced` (discoverable markdown
 # links) deliberately gets NO surface bar — the harness never loads it, so a score would be
 # a false signal; its findings surface in the Referenced file-panel group instead.
@@ -94,7 +87,7 @@ def _surface_key(
     skill lookup (a ruleset map is present) membership alone decides Skills, so a `SKILL.md`
     outside every skill folder is a plain file; without one the path-based tag decides.
     `@`-import-reached files (`file_type == "generic"`, eager) map to the Imported surface and a named
-    file no agent loads (`standalone`) to a surface of its own, which carries no bar; every
+    file no agent loads (`standalone`) to a surface of its own; every
     other path takes the `path_tag` tag, corrected for two shapes a path-only, Claude-shaped
     classifier cannot see on its own: an agent whose main file sits one fixed directory deep
     (Copilot) reads as `nested`, and a path-scoped rule surface named or extended differently
@@ -137,6 +130,9 @@ def _surface_paths(
                 surface_paths.setdefault(_surface_key(tables, rel, ft_by_path, skill_of), set()).add(rel)
         except (AttributeError, TypeError):
             pass
+    # A named file no agent loads is in the run whether or not the map holds it.
+    if named := standalone_paths(ft_by_path):
+        surface_paths.setdefault(STANDALONE_TYPE_NAME, set()).update(named)
     return surface_paths
 
 
@@ -168,20 +164,26 @@ def _surface_health(
     known_paths: set[str] | None,
     anchors: PathAnchors,
     skill_of: dict[str, str] | None,
+    verbose: bool,
 ) -> SurfaceHealth:
-    """Health record of one surface from its findings, analyses and discovered files."""
-    by_severity = Counter(f.severity for f in findings)
+    """Health record of one surface from its findings, analyses and discovered files.
+
+    The counts are of the findings the surface's section lists (conventions folded out unless `verbose`)."""
+    listed = split_conventions(findings, verbose)[0]
+    by_severity = Counter(f.severity for f in listed)
     # Files: prefer mapper discovery, fall back to the files findings/analysis name.
-    paths = known_paths or {path_key(p, anchors) for p in [*(f.file for f in findings), *(a.file for a in analyses)]}
+    paths = (known_paths or set()) | {
+        path_key(p, anchors) for p in [*(f.file for f in findings), *(a.file for a in analyses)]
+    }
     return SurfaceHealth(
-        name=_SURFACE_NAMES.get(key, key.title()),
+        name=GROUP_LABELS.get(key, key.title()),
         # Mean of the reported per-file display scores over the surface's files.
         score=mean_display_score(analyses),
         file_count=len(paths),
         item_count=len({(skill_of or {}).get(p, p) for p in paths}),
-        finding_count=len(findings),
+        finding_count=len(listed),
         errors=by_severity["error"],
-        category_breakdown=_count_categories(findings),
+        category_breakdown=_count_categories(listed),
     )
 
 
@@ -193,8 +195,12 @@ def compute_surface_scores(
     ruleset_map: RulesetMap | None = None,
     file_type_by_path: dict[str, str] | None = None,
     skill_of: dict[str, str] | None,
+    verbose: bool = True,
 ) -> list[SurfaceHealth]:
     """Compute per-surface health scores from combined result.
+
+    A surface's finding count is the findings its section lists: outside `verbose` the documentation
+    conventions are folded out of it, as they are out of the section's own count.
 
     When ruleset_map is provided, file counts come from the mapper's
     discovery (all scanned files), not just files with findings.
@@ -223,6 +229,7 @@ def compute_surface_scores(
             key,
             surface_findings.get(key, []),
             surface_analysis.get(key, []),
+            verbose=verbose,
             known_paths=surface_paths.get(key),
             anchors=anchors,
             skill_of=skill_of,
@@ -533,8 +540,8 @@ def _render_health_bars(has_quality: bool, scope: ScopeInfo | None, detail: Scor
         render_item_health(item_health)
 
 
-def _render_tier_footer(has_api_key: bool, server_error: FunnelError | None, tier: str) -> None:
-    """One line per run for an unpaid tier, in place of any per-finding remedy.
+def _render_tier_footer(has_api_key: bool, server_error: FunnelError | None, tier: str, total_findings: int) -> None:
+    """One line per run that has findings, in place of any per-finding remedy; a run with none prints nothing.
 
     The reply carries none for an anonymous or free run. The line is keyed on whether a
     key is held, not on the reported tier: a signed-in free user told to run
@@ -543,6 +550,8 @@ def _render_tier_footer(has_api_key: bool, server_error: FunnelError | None, tie
     """
     refused = server_error is not None
 
+    if not total_findings:
+        return
     if tier == "free" and not refused:
         console.print()
         console.print(UNPAID_PITCH_LINE)
@@ -585,6 +594,6 @@ def print_scorecard(
 
     _render_results_summary(result, detail.anchors, detail.element_of)
 
-    _render_tier_footer(run.has_api_key(), result.reply.server_error, tier)
+    _render_tier_footer(run.has_api_key(), result.reply.server_error, tier, result.stats.total_findings)
 
     console.print()

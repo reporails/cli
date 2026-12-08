@@ -16,7 +16,6 @@ from rich.console import Console
 
 from reporails_cli.core.discovery.file_tags import agent_surface_tables
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.classify import STANDALONE_TYPE_NAME
 from reporails_cli.core.platform.dto.diagnostics import (
     KNOWN_ERRORS,
     OFFLINE_REQUESTED,
@@ -34,6 +33,7 @@ from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.formatters.text.display_constants import (
     FILE_PANEL_ORDER,
+    GROUP_LABELS,
     HRULE,
     NAMED_OVERLAP_PAIRS,
     Element,
@@ -47,6 +47,7 @@ from reporails_cli.formatters.text.display_constants import (
     partner_lookup,
     short_path,
     skill_lookup,
+    standalone_paths,
 )
 from reporails_cli.formatters.text.file_groups import (
     build_aliases_by_file,
@@ -75,20 +76,6 @@ console = Console()
 
 # ── Group rendering ───────────────────────────────────────────────────
 
-_GROUP_LABELS = {
-    "main": "Main",
-    "nested": "Nested",
-    "agents": "Agents",
-    "skills": "Skills",
-    "rules": "Rules",
-    "config": "Config",
-    "memory": "Memory",
-    "imported": "Imported",
-    "referenced": "Referenced",
-    STANDALONE_TYPE_NAME: "Standalone",
-    "file": "Files",
-}
-
 
 def _render_group_header(
     gkey: str,
@@ -108,7 +95,7 @@ def _render_group_header(
 
     group_atoms = get_group_atoms(group_files, ruleset_map, anchors, atoms_by_path)
     stats = f"  [dim]{group_stats_line(group_atoms)}[/dim]" if group_atoms else ""
-    label = _GROUP_LABELS.get(gkey, gkey.title())
+    label = GROUP_LABELS.get(gkey, gkey.title())
     norms = [path_key(fp, anchors) for fp, _ in group_files]
     n_items = scanned_items if scanned_items is not None else len({(skill_of or {}).get(norm, norm) for norm in norms})
     console.print(f"  [dim]\u250c\u2500[/dim] [bold]{label}[/bold] [dim]({n_items})[/dim]{stats}")
@@ -124,7 +111,7 @@ def _render_one_group(gkey: str, group_files: list[tuple[str, list[FindingItem]]
         ctx.anchors,
         atoms_by_path=ctx.index.atoms_by_path,
         skill_of=ctx.skill_of,
-        scanned_items=ctx.scanned_items.get(_GROUP_LABELS.get(gkey, gkey.title())),
+        scanned_items=ctx.scanned_items.get(GROUP_LABELS.get(gkey, gkey.title())),
     )
     max_cards = 3 if not ctx.verbose else 999
 
@@ -374,7 +361,7 @@ def print_text_result(
     )
 
     _print_header(tier)
-    if not result.findings:
+    if not result.findings and not standalone_paths(extras.file_type_by_path or {}):
         console.print(f"  {'ok' if ascii_mode else chr(0x2713)}  No findings.")
         render_excluded_line(result.omissions, scored=False)
         print_not_evaluated(console, result.omissions.not_evaluated)
@@ -458,6 +445,7 @@ def _build_card_context(
         ruleset_map=ruleset_map,
         file_type_by_path=extras.file_type_by_path or {},
         skill_of=skill_of,
+        verbose=flags.verbose,
     )
     ctx = CardContext(
         run=run,

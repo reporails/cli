@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from reporails_cli.core.discovery.agent_config import extract_patterns, extract_properties, load_config_file_types
+from reporails_cli.core.discovery.agent_config import extract_patterns, load_config_file_types
 from reporails_cli.core.discovery.agent_discovery import (
     MEMORY_SURFACES,
     claude_project_dir,
@@ -25,6 +25,7 @@ from reporails_cli.core.platform.dto.discovery import DetectedAgent, RunExclusio
 from reporails_cli.core.platform.dto.hooks import HookConfig
 from reporails_cli.core.platform.dto.results import DetectedFeatures, HookEntry, ProjectConfig
 from reporails_cli.core.platform.dto.run import PathAnchors
+from reporails_cli.core.platform.policy.matching import extract_properties
 from reporails_cli.core.platform.utils.hook_config import hook_sites, read_hook_config
 from reporails_cli.core.platform.utils.utils import is_rooted_pattern, matches_any_glob, path_key, under_anchors
 

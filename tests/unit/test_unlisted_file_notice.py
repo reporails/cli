@@ -24,7 +24,10 @@ def _map_of(tmp_path: Path, *names: str) -> RulesetMap:
         embedding_model="m",
         generated_at="2026-01-01T00:00:00Z",
         files=tuple(
-            FileRecord(path=str(tmp_path / name), content_hash="sha256:0", loading="standalone") for name in names
+            FileRecord(
+                path=str(tmp_path / name), content_hash="sha256:0", loading="on_invocation", co_load="same_folder"
+            )
+            for name in names
         ),
         atoms=(),
     )

@@ -189,5 +189,5 @@ def test_validate_of_a_file_path_still_checks_a_named_folder(project: Path, monk
             str(project / "CLAUDE.md"), True, ["docs/"], project, no_models(), run=RunContext(git_check_ignore())
         )
     )
-    assert loadings.get("guide.md") == "standalone", loadings
+    assert loadings.get("guide.md") == "on_invocation", loadings
     assert reply["not_evaluated"] == []
