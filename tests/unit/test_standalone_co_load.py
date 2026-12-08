@@ -10,7 +10,7 @@ from reporails_cli.core.classify.generic_type import classify_named_unlisted, st
 from reporails_cli.core.discovery.exclusions import no_exclusions, with_named
 from reporails_cli.core.pipeline.mapping import _apply_run_context
 from reporails_cli.core.platform.adapters.payload import _project_files
-from reporails_cli.core.platform.config.config import agent_config_at
+from reporails_cli.core.platform.config.agent_config_reader import agent_config_at
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.contract.errors import ConfigUnreadableError
 from reporails_cli.core.platform.dto.models import ClassifiedFile, FileMatch
@@ -99,7 +99,7 @@ def test_a_named_file_no_agent_loads_is_matched_by_its_type_not_its_loading(
 
 @pytest.mark.unit
 @pytest.mark.subsys_platform
-@pytest.mark.module("src/reporails_cli/core/platform/config/config.py")
+@pytest.mark.module("src/reporails_cli/core/platform/config/agent_config_reader.py")
 @pytest.mark.parametrize(
     ("key", "value", "allowed"),
     [("co_load", "same_repo", "same_folder"), ("activation", "sometimes", "agent_decides")],

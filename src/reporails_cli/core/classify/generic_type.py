@@ -158,10 +158,7 @@ def classify_named_unlisted(
     seeds = {path: file_type for path, file_type in loaded().items() if safe_resolve(path) not in held}
     edges = walk_markdown_links(seeds, project_root, set(seeds), exclusions=exclusions)
     loading = _loading_imports(edges, {safe_resolve(path) for path in seeds})
-    links: dict[Path, list[LinkEdge]] = {}
-    for edge in edges:
-        if edge.verb != "imported":
-            links.setdefault(edge.target, []).append(edge)
+    links = _link_edges(edges)
     return tuple(
         make_generic_classified(path, loading[path], project_root, ignored)
         if path in loading
@@ -170,6 +167,15 @@ def classify_named_unlisted(
         else make_standalone_classified(path, project_root, ignored, standalone())
         for path in unlisted
     )
+
+
+def _link_edges(edges: list[LinkEdge]) -> dict[Path, list[LinkEdge]]:
+    """The edges that are not `@` imports, keyed by the file each one points to."""
+    links: dict[Path, list[LinkEdge]] = {}
+    for edge in edges:
+        if edge.verb != "imported":
+            links.setdefault(edge.target, []).append(edge)
+    return links
 
 
 def _loading_imports(edges: list[LinkEdge], seeds: set[Path]) -> dict[Path, list[LinkEdge]]:

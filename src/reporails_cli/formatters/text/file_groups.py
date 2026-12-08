@@ -113,14 +113,7 @@ def build_file_groups(
     names it, so its card is never absent.
     """
     ft = file_type_by_path or {}
-    by_file: dict[str, list[FindingItem]] = {}
-    for f in findings:
-        by_file.setdefault(f.file, []).append(f)
-    by_file = _fold_alias_items(by_file, aliases_by_file, lambda f: (f.line, f.rule, f.message))
-    with_findings = {path_key(fp, anchors) for fp in by_file}
-    for norm in standalone_paths(ft):
-        if norm not in with_findings:
-            by_file[norm] = []
+    by_file = _findings_by_file(findings, anchors, ft, aliases_by_file)
 
     groups: dict[str, list[tuple[str, list[FindingItem]]]] = {}
     for filepath, file_findings in by_file.items():
@@ -133,6 +126,24 @@ def build_file_groups(
         group_files.sort(key=lambda x: (min((SEVERITY_RANK.get(f.severity, 9) for f in x[1]), default=9), -len(x[1])))
 
     return groups
+
+
+def _findings_by_file(
+    findings: tuple[FindingItem, ...],
+    anchors: PathAnchors,
+    ft: dict[str, str],
+    aliases_by_file: dict[str, list[str]] | None,
+) -> dict[str, list[FindingItem]]:
+    """Findings keyed by file, alias files folded into their canonical file, and every standalone file present."""
+    by_file: dict[str, list[FindingItem]] = {}
+    for f in findings:
+        by_file.setdefault(f.file, []).append(f)
+    by_file = _fold_alias_items(by_file, aliases_by_file, lambda f: (f.line, f.rule, f.message))
+    with_findings = {path_key(fp, anchors) for fp in by_file}
+    for norm in standalone_paths(ft):
+        if norm not in with_findings:
+            by_file[norm] = []
+    return by_file
 
 
 def _fold_alias_items[T](

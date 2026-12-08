@@ -10,12 +10,12 @@ from unittest.mock import patch
 import pytest
 
 from reporails_cli.core.discovery.agent_config import load_config_file_types
-from reporails_cli.core.platform.config.claude_settings import _settings_patterns
-from reporails_cli.core.platform.config.config import (
+from reporails_cli.core.platform.config.agent_config_reader import (
     agent_config_at,
     get_agent_config_path,
     iter_agent_configs,
 )
+from reporails_cli.core.platform.config.claude_settings import _settings_patterns
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.config.run_readers import RulesFolder
 from reporails_cli.core.platform.dto.results import AgentConfig
@@ -25,6 +25,7 @@ pytestmark = [
     pytest.mark.subsys_lint,
     pytest.mark.module(
         "src/reporails_cli/core/discovery/agent_config.py",
+        "src/reporails_cli/core/platform/config/agent_config_reader.py",
         "src/reporails_cli/core/platform/config/claude_settings.py",
         "src/reporails_cli/core/platform/config/config.py",
     ),

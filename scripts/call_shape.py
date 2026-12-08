@@ -86,7 +86,7 @@ FILE_OWNERS: dict[str, str] = {
     "eventbus/session_lookup.py": "transcripts",
     "eventbus/transcript.py": "transcripts",
     "xray/pages.py": "page records",
-    "platform/config/config.py": "user config",
+    "platform/config/agent_config_reader.py": "the bundled agent config files",
     "platform/config/credentials.py": "credentials",
     "platform/config/claude_settings.py": "Claude Code settings",
     "platform/rules/registry.py": "the rules tree",

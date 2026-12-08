@@ -10,14 +10,22 @@ launcher replaced by a recorder that writes the JUnit a behave process would. No
 - an outline's header line (where its tags are keyed) schedules every example of that outline, and no other scenario;
 - a line no scenario holds is refused naming the file and line;
 - no selector at all schedules every scenario of every feature (the release path);
-- the collect filter drops the scenarios a process lists as skipped because they were not scheduled.
+- the collect filter drops the scenarios a process lists as skipped because they were not scheduled;
+- a SIGTERM inside `stopped_on_exit` stops every process it was given, grandchildren included, and puts the default
+  SIGTERM action back;
+- no other script stops process groups or installs signal handlers itself (a structural floor, `_ALLOWED` lists the
+  exceptions with their reasons).
 """
 
 from __future__ import annotations
 
+import ast
 import importlib.util
+import os
+import subprocess
 import sys
 import textwrap
+import time
 from pathlib import Path
 from types import ModuleType
 
@@ -254,6 +262,7 @@ def test_main_schedules_the_selected_scenarios(
 ) -> None:
     recorded: list[tuple[str, int, str]] = []
     monkeypatch.setattr(runner, "run_bucket", fake_launcher(runner, recorded))
+    monkeypatch.setattr(runner, "stop_group", lambda *procs, **kwargs: None)  # the stand-in buckets are no processes
     argv = [str(runner.FEATURES / a) for a in args]
     monkeypatch.setattr(sys, "argv", ["behave_parallel.py", *argv])
     assert runner.main() == 0
@@ -292,3 +301,123 @@ def test_collect_keeps_a_failed_scheduled_scenario_and_drops_an_unscheduled_fail
     assert rows == [("a", "FAIL", 1.0, 1)]
     rows, _ = runner.collect(tmp_path / "out", [("b.feature", 3, "lone")])
     assert rows == []
+
+
+def _zombie(pid: int) -> bool:
+    """True when `/proc` shows the process as exited but not yet reaped; False where there is no `/proc`."""
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+    except OSError:
+        return False
+    return stat.rpartition(")")[2].split()[:1] == ["Z"]
+
+
+def _gone(pid: int, within: float = 5.0) -> bool:
+    """Whether the process has ended within `within` seconds; an exited, unreaped process counts as ended."""
+    deadline = time.monotonic() + within
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        if _zombie(pid):
+            return True
+        time.sleep(0.1)
+    return False
+
+
+SIGTERM_IN_BLOCK = textwrap.dedent(
+    """
+    import importlib.util, os, signal, subprocess, sys
+    spec = importlib.util.spec_from_file_location("bp_under_test", sys.argv[1])
+    bp = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(bp)
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)
+    procs = []
+    try:
+        with bp.stopped_on_exit(procs, grace=5):
+            proc = subprocess.Popen(
+                ["sh", "-c", "sleep 1000 & echo $!; wait"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                start_new_session=True,
+            )
+            procs.append(proc)
+            print(proc.stdout.readline().strip(), flush=True)
+            os.kill(os.getpid(), signal.SIGTERM)
+            signal.pause()
+    except SystemExit as exc:
+        print("exit", exc.code, signal.getsignal(signal.SIGTERM) == signal.SIG_DFL, flush=True)
+    """
+)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="process groups and SIGTERM are POSIX")
+def test_a_sigterm_inside_stopped_on_exit_stops_the_whole_tree_and_restores_the_default() -> None:
+    """A runner stopped from outside (an outer time limit sends SIGTERM) must take its processes' children with it.
+
+    Runs in a fresh `python` so the SIGTERM lands on a process whose handler starts at the default. Producers: the
+    grandchild's end is `stopped_on_exit` (through `stop_group`); the `exit 143` line is `exit_on_sigterm`, which
+    `stopped_on_exit` installs; the restored default is `stopped_on_exit`'s exit.
+    """
+    done = subprocess.run(
+        [sys.executable, "-c", SIGTERM_IN_BLOCK, str(SCRIPT)], capture_output=True, text=True, timeout=60, check=False
+    )
+    lines = done.stdout.splitlines()
+    assert len(lines) == 2, (done.stdout, done.stderr)
+    assert lines[1] == "exit 143 True"
+    assert _gone(int(lines[0]))
+
+
+_STOP_OWNER = "behave_parallel.py"
+# Scripts with their own signal handling for a different concern, each with its reason.
+_ALLOWED = {
+    "mutation_probe.py": "`restored` writes the mutated source file back on SIGTERM and SIGINT; it stops no process",
+}
+
+
+def stop_sites(path: Path) -> list[str]:
+    """Every `os.killpg(...)` and `signal.signal(...)` call in the script at `path`, as `<name>:<line>`."""
+    sites: list[str] = []
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
+            continue
+        owner = node.func.value
+        if isinstance(owner, ast.Name) and (owner.id, node.func.attr) in {("os", "killpg"), ("signal", "signal")}:
+            sites.append(f"{path.name}:{node.lineno}")
+    return sites
+
+
+def test_only_behave_parallel_stops_process_groups_and_installs_signal_handlers(tmp_path: Path) -> None:
+    """One owner for stopping a run's processes on exit: `behave_parallel.stopped_on_exit` / `stop_group`.
+
+    A second script that swaps the SIGTERM handler or kills a process group itself is a second copy of that owner;
+    it uses `behave_parallel.stopped_on_exit` instead, or joins `_ALLOWED` with the reason its concern differs.
+    """
+    planted = tmp_path / "planted.py"
+    planted.write_text(
+        "import os, signal\nsignal.signal(signal.SIGTERM, print)\nos.killpg(1, signal.SIGKILL)\n", encoding="utf-8"
+    )
+    assert stop_sites(planted) == ["planted.py:2", "planted.py:3"]
+    scripts = sorted(SCRIPT.parent.glob("*.py"))
+    assert SCRIPT in scripts
+    assert stop_sites(SCRIPT)  # the owner itself is seen by the checker
+    copies = [site for path in scripts if path.name not in {_STOP_OWNER, *_ALLOWED} for site in stop_sites(path)]
+    assert copies == []
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="process groups and SIGTERM are POSIX")
+def test_stop_group_ends_the_grandchildren_of_a_session_leader(runner: ModuleType) -> None:
+    """The whole process tree a bucket started must go with it; a leader-only stop orphans a grandchild.
+
+    The stand-in bucket is a shell (its own session, as `run_bucket` starts one) that prints the pid of its
+    `sleep` child; `stop_group` is the producer of that child's end.
+    """
+    proc = subprocess.Popen(
+        ["sh", "-c", "sleep 1000 & echo $!; wait"], stdout=subprocess.PIPE, text=True, start_new_session=True
+    )
+    assert proc.stdout is not None
+    child = int(proc.stdout.readline())
+    runner.stop_group(proc, grace=5)
+    assert _gone(child)

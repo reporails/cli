@@ -37,5 +37,27 @@ def test_only_run_phase_lines_count_toward_ownership() -> None:
     assert counts == {_T: {"src/p/work.py": 2}}
 
 
+def test_read_map_names_ids_through_the_given_mapping_and_by_test_phase_otherwise(tmp_path: Path) -> None:
+    from coverage import CoverageData
+
+    root = tmp_path.resolve()
+    source = root / "src"
+    source.mkdir()
+    module_file = source / "m.py"
+    module_file.write_text("\n" * 10, encoding="utf-8")
+    data = CoverageData(basename=str(root / ".coverage"), suffix=None)
+    for context, lines in ((f"{_T}|run", [1, 2]), (f"{_T}|setup", [2, 3]), ("", [4])):
+        data.set_context(context)
+        data.add_lines({str(module_file): lines})
+    data.write()
+    default = test_coverage_map.read_map(root / ".coverage", source, root)
+    assert default == {"src/m.py": {"1": [_T], "2": [_T], "3": [_T]}}
+    custom = test_coverage_map.read_map(
+        root / ".coverage", source, root, lambda contexts: sorted({f"id:{c}" for c in contexts})
+    )
+    assert custom["src/m.py"]["4"] == ["id:"]
+    assert custom["src/m.py"]["2"] == [f"id:{_T}|run", f"id:{_T}|setup"]
+
+
 def test_the_ownership_sidecar_sits_beside_the_map() -> None:
     assert test_coverage_map.owners_path(Path("a/map.json")) == Path("a/map.owners.json")
