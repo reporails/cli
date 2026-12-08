@@ -5,7 +5,7 @@
 # does not indicate a Codex project. Detection requires .codex/ markers
 # (config.toml, rules/, agents/, hooks.json) or AGENTS.override.md.
 #
-# Last verified: 2026-10-29
+# Last verified: 2026-12-08
 #
 # Items intentionally NOT included here (cannot be statically measured):
 #   - fallback_main: project_doc_fallback_filenames is user-configurable in
@@ -188,12 +188,12 @@ file_types:
         maintainer: human
 
   hooks:
-    # 12 documented events (re-verified 2026-10-28 against
+    # 14 documented events (re-verified 2026-12-08 against
     # https://learn.chatgpt.com/docs/hooks): SessionStart, SessionEnd, SubagentStart,
     # SubagentStop, PreToolUse, PermissionRequest, PostToolUse, PreCompact,
-    # PostCompact, UserPromptSubmit, Stop, Interrupt. rust-v0.164.0 adds
-    # PreModelRequest and PostModelRequest (observation-only; not yet on the docs
-    # page): codex-rs/hooks/schema/generated/model-request.command.input.schema.json.
+    # PostCompact, UserPromptSubmit, Stop, Interrupt, PreModelRequest and
+    # PostModelRequest (the last two are now listed on the docs page; observation-only):
+    # codex-rs/hooks/schema/generated/model-request.command.input.schema.json.
     # Handler types `command` and `mcp_tool` (`prompt`/`agent` parsed but skipped).
     # Feature key `hooks` under [features], on by default; `codex_hooks` is a
     # deprecated alias. Hooks can also live inline in a [hooks] table inside
@@ -215,10 +215,20 @@ file_types:
         vcs: committed
         maintainer: human
       user:
+        # https://learn.chatgpt.com/docs/hooks: "User: `$CODEX_HOME/hooks.json`"
         patterns: ["~/.codex/hooks.json"]
         precedence: user
         vcs: external
         maintainer: human
+      system:
+        # https://learn.chatgpt.com/docs/hooks: "System (macOS and Linux): `/etc/codex/hooks.json`"
+        # https://learn.chatgpt.com/docs/hooks: "System (Windows): `%ProgramData%\OpenAI\Codex\hooks.json`"
+        patterns:
+          - "/etc/codex/hooks.json"
+          - "C:/ProgramData/OpenAI/Codex/hooks.json"
+        precedence: managed
+        vcs: external
+        maintainer: system
 
   config:
     # The root `.codex/config.toml` and the user-level ~/.codex/config.toml. A `.codex/config.toml`
@@ -237,14 +247,17 @@ file_types:
         vcs: committed
         maintainer: human
       user:
-        patterns: ["~/.codex/config.toml"]
+        # https://learn.chatgpt.com/docs/config-file/config-advanced: "Codex loads `~/.codex/config.toml`, then overlays `~/.codex/profile-name.config.toml`."
+        patterns: ["~/.codex/config.toml", "~/.codex/*.config.toml"]
         precedence: user
         vcs: external
         maintainer: human
         cardinality: singleton
       managed:
         # https://learn.chatgpt.com/docs/enterprise/managed-configuration#locations: "Linux/macOS (Unix): `/etc/codex/managed_config.toml`"
-        patterns: ["/etc/codex/managed_config.toml"]
+        # https://learn.chatgpt.com/docs/enterprise/managed-configuration#locations: "Windows/non-Unix: `~/.codex/managed_config.toml`"
+        # https://learn.chatgpt.com/docs/config-file/config-basic: "System config, if present: `/etc/codex/config.toml` on Unix."
+        patterns: ["/etc/codex/managed_config.toml", "~/.codex/managed_config.toml", "/etc/codex/config.toml"]
         precedence: managed
         vcs: external
         maintainer: system
@@ -292,7 +305,8 @@ file_types:
         maintainer: human
 
   memory:
-    # Codex memory (`~/.codex/memories/`) is generated state, not a
+    # Codex memory (`~/.codex/memories/`; fresh profiles use `$CODEX_HOME/memories_v2/`, per
+    # https://learn.chatgpt.com/docs/customization/memories: "the CLI uses `$CODEX_HOME/memories_v2/` by default.") is generated state, not a
     # user-authored markdown surface. Per the official docs: "Codex stores
     # memories under your Codex home directory" and "treats these files as
     # generated state" — they're populated in the background and shaped by

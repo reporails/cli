@@ -6,6 +6,10 @@
 
 - Named files in the same folder that no agent loads are now checked for overlap with each other, so near-identical prompts or templates are reported; each file's own score is unchanged.
 - Server diagnostics now require reporails 0.6.10 or newer. An older version gets a message asking you to run `ails update`, and its local checks still report.
+- More agent files are recognised:
+  - Codex: system hooks (`/etc/codex/hooks.json`, `%ProgramData%\OpenAI\Codex\hooks.json`), profile configs (`~/.codex/<profile>.config.toml`), and the managed config on Windows (`~/.codex/managed_config.toml`).
+  - Copilot: user agents written as plain `.md` in `~/.copilot/agents/`.
+  - Antigravity: skills in the legacy `.agent/skills/`, `~/.gemini/skills/`, `~/.gemini/antigravity/skills/` and installed plugins, plus `~/.gemini/config/config.json`.
 
 ### Fixed
 
@@ -28,6 +32,8 @@
 - The Scope `capabilities:` line now names files the way the report's sections do, so it no longer reads `1 nested` or `1 file` beside a Main or Rules section.
 - The per-file rows of a listing line up their finding counts when one of them is `not scored`.
 - A hook under an event name your agent does not recognise is now an error for Claude Code, Codex, Cursor, Copilot and Antigravity (`CLAUDE:S:0005`, `CODEX:S:0003`, `CURSOR:S:0002`, `COPILOT:S:0003`, `ANTIGRAVITY:S:0001`), since the agent ignores that hook and it never runs: each misspelled event is reported once, at its first hook (once in each named hook for Antigravity), names are matched exactly, and on a paid plan the fix is a step of the remediation workflow. A Codex `config.toml` holding a `[hooks]` table counts as the project using hooks for the capability level, as `.codex/hooks.json` does. An Antigravity `hooks.json` written as Antigravity documents it, with each event under a named hook, no longer gets a "found outside a hooks key" warning; an event written at the top level of the file, which Antigravity ignores, is reported instead.
+- A Claude Code hook under the `PreSkillShellCommand` event is no longer reported as an unrecognised event (`CLAUDE:S:0005`).
+- Cursor sub-agents are now found in `.grok/agents/` and `~/.grok/agents/`, beside `.cursor/agents/` and `.claude/agents/`, and no longer in `.codex/agents/`, which Cursor does not load.
 
 ### Removed
 
@@ -53,6 +59,7 @@
 - The proof report shows the unit tier's kill rate over the same planted bugs the behave tier ran, beside the behave rate.
 - The proof report keeps an end-to-end scenario's planted-bug record when the scenario moves within its feature file since the bugs were planted, labels every scenario no run reached as unproven, drops a record whose scenario is gone with a note, and refuses a record it cannot place.
 - The scenario coverage map now records the lines the x-ray page server runs: a test scenario stops its x-ray page server gracefully, and forces it only if it is still running after ten seconds (a stopped server that is not yet reaped counts as gone).
+- The scenario coverage map is built in a few shared parallel test processes instead of one process per scenario, so the whole map builds in minutes where it used to stop at the 30-minute limit.
 - The unit and integration tests are cut to the ones that earn their place, module by module (213 module groups, then a second cut across 17 modules once the end-to-end scenarios caught their planted bugs), and helper files no remaining test reads are removed; every planted bug they caught before is still caught. A unit test also goes once the end-to-end scenarios catch the planted bugs it was kept for. The test-quality allowance shrinks with them, so the weak test shapes that left with the cut cannot return.
 - The repository keeps the cut's record: per re-checked module, the planted bugs each test tier caught before and after the cut (none lost on any module), and every kept test with why it stays, including the planted bug the end-to-end scenarios miss that each kept unit or integration test is the catcher of.
 - The test suite again checks that a test run started from a git hook leaves the repository's own git settings alone, and the test-trimming tool always keeps that check.

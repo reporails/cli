@@ -314,7 +314,8 @@ EVENT_CASES = {
         '    ],\n    "pretooluse": [\n      {"matcher": "Bash", "hooks": [\n'
         '        {"type": "command", "command": "typo1"},\n'
         '        {"type": "command", "command": "typo2"}\n      ]}\n    ]\n  }\n}\n',
-        '{"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "ok"}]}]}}',
+        '{"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "ok"}]}],'
+        ' "PreSkillShellCommand": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "ok"}]}]}}',
     ),
     "cursor": (
         "AGENTS.md",

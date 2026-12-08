@@ -15,7 +15,7 @@ supersedes: CORE:S:0027
 
 # Hook Valid Event Types
 
-Hook event keys in `.claude/settings.json` MUST use recognized Claude Code event type names (33 events as of 2026-09-30). Unrecognized event names are silently ignored, so a typo like `"PreTooluse"` (lowercase u) means the hook never fires.
+Hook event keys in `.claude/settings.json` MUST use recognized Claude Code event type names (34 events as of 2026-12-08). Unrecognized event names are silently ignored, so a typo like `"PreTooluse"` (lowercase u) means the hook never fires.
 
 
 ## Antipatterns

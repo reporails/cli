@@ -1,5 +1,5 @@
 ---
-last_verified: 2026-09-03
+last_verified: 2026-12-08
 registry: framework/rules/claude/config.yml
 ---
 
@@ -11,6 +11,7 @@ registry: framework/rules/claude/config.yml
 | Surface                   | Location                                                                                                                                             | Format                                                     | Cardinality             | Purpose                                                                                |
 |---------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------|-------------------------|----------------------------------------------------------------------------------------|
 | Main instruction          | `CLAUDE.md` or `.claude/CLAUDE.md`                                                                                                                   | Markdown                                                   | Singleton               | Project-wide standards, architecture, preferences                                      |
+| AGENTS.md                 | `AGENTS.md`, `.claude/AGENTS.md`; subdirectory `AGENTS.md` on demand                                                                                 | Markdown                                                   | Chain                   | Read in place of CLAUDE.md when none is present (default `claude-md-or-agents-md`)     |
 | Local override            | `CLAUDE.local.md`                                                                                                                                    | Markdown (gitignored)                                      | Optional singleton      | Personal project-specific preferences                                                  |
 | User memory               | `~/.claude/CLAUDE.md`                                                                                                                                | Markdown                                                   | Singleton               | Personal defaults across all projects                                                  |
 | Managed policy            | `/etc/claude-code/CLAUDE.md` (Linux), `/Library/Application Support/ClaudeCode/CLAUDE.md` (macOS), `C:\Program Files\ClaudeCode\CLAUDE.md` (Windows) | Markdown                                                   | Singleton               | Org-wide, IT-managed, cannot be overridden                                             |
@@ -23,7 +24,7 @@ registry: framework/rules/claude/config.yml
 | Local settings            | `.claude/settings.local.json`                                                                                                                        | JSON (gitignored)                                          | Optional singleton      | Personal project settings                                                              |
 | User settings             | `~/.claude/settings.json`                                                                                                                            | JSON                                                       | Singleton               | Personal defaults                                                                      |
 | MCP config                | `.mcp.json`                                                                                                                                          | JSON                                                       | Singleton               | Tool server definitions                                                                |
-| Auto memory               | `~/.claude/projects/<project>/memory/MEMORY.md`                                                                                                      | Markdown                                                   | Per-project singleton   | Agent-written notes (first 200 lines loaded)                                           |
+| Auto memory               | `~/.claude/projects/<project>/memory/MEMORY.md`                                                                                                      | Markdown                                                   | Per-project singleton   | Agent-written notes (first 200 lines or 25KB loaded)                                           |
 | Child CLAUDE.md           | `<subdir>/CLAUDE.md`                                                                                                                                 | Markdown                                                   | Collection (on-demand)  | Subtree-specific instructions, loaded when Claude reads files in that directory        |
 | Subagents                 | `.claude/agents/<name>.md`                                                                                                                           | Markdown + YAML frontmatter                                | Collection              | Custom subagent definitions                                                            |
 | User subagents            | `~/.claude/agents/<name>.md`                                                                                                                         | Markdown + YAML frontmatter                                | Collection              | Personal subagent definitions                                                          |
@@ -33,18 +34,18 @@ registry: framework/rules/claude/config.yml
 | Managed settings drop-in  | `managed-settings.d/*.json`                                                                                                                          | JSON (deep-merged alphabetically)                          | Collection              | Policy fragments alongside managed-settings.json (systemd convention)                  |
 | MDM policies              | macOS: `com.anthropic.claudecode` preferences; Windows: `HKLM\SOFTWARE\Policies\ClaudeCode`                                                          | Platform-specific                                          | Singleton               | OS-level managed policy delivery (Jamf, Kandji, Intune, Group Policy)                  |
 | Server-managed settings   | Anthropic admin console (Claude.ai)                                                                                                                  | JSON                                                       | Singleton               | Cloud-delivered managed settings, `forceRemoteSettingsRefresh` for fail-closed startup |
-| Output styles             | `~/.claude/output-styles/` (user), `.claude/output-styles/` (project), `output-styles/` (plugin)                                                     | Markdown + frontmatter                                     | Collection              | Replace portions of system prompt (role, tone, format)                                 |
+| Output styles             | `~/.claude/output-styles/` (user), `.claude/output-styles/` (project), `.claude/output-styles/` in the managed settings directory, `output-styles/` (plugin)                                                     | Markdown + frontmatter                                     | Collection              | Replace portions of system prompt (role, tone, format)                                 |
 | Plugins                   | External plugin directories                                                                                                                          | Mixed (skills, hooks, settings, LSP, bin/, output-styles/) | Collection              | Bundled skills, hooks, settings, LSP servers, PATH executables                         |
 | Worktree include          | `.worktreeinclude`                                                                                                                                   | gitignore syntax                                           | Singleton               | Specify gitignored files to copy into new worktrees                                    |
-| Keybindings               | `~/.claude/keybindings.json`                                                                                                                         | JSON                                                       | Singleton               | Custom keyboard shortcuts (18 contexts, hot-reloads on save)                           |
+| Keybindings               | `~/.claude/keybindings.json`                                                                                                                         | JSON                                                       | Singleton               | Custom keyboard shortcuts (28 contexts, hot-reloads on save)                           |
 | Scheduled tasks (cloud)   | Anthropic cloud infrastructure                                                                                                                       | YAML/web UI                                                | Collection              | Cron-scheduled agents, run without local machine                                       |
-| Scheduled tasks (desktop) | Local machine scheduler                                                                                                                              | YAML/desktop UI                                            | Collection              | Local scheduled agents with file/tool access                                           |
+| Scheduled tasks (desktop) | Local machine scheduler, `~/.claude/scheduled-tasks/<task-name>/SKILL.md`                                                                            | Markdown + YAML frontmatter                                | Collection              | Local scheduled agents with file/tool access                                           |
 
 **Discovery**: Recursive upward from cwd for CLAUDE.md. Downward subtree CLAUDE.md loaded on-demand. Skills discovered from `.claude/skills/`, `~/.claude/skills/`, managed settings, and plugins.
 
 **Precedence** (highest to lowest): Managed policy > Project > User > Auto memory. For CLAUDE.md: more specific path wins. `CLAUDE.local.md` takes highest user precedence.
 
-**Imports**: `@path/to/file` syntax in CLAUDE.md, recursive up to 5 hops.
+**Imports**: `@path/to/file` syntax in CLAUDE.md, recursive up to 4 hops (code.claude.com/docs/en/memory: "Imported files can recursively import other files, with a maximum depth of four hops.").
 
 **Commands → Skills merge**: `.claude/commands/deploy.md` and `.claude/skills/deploy/SKILL.md` both create `/deploy` and work the same way. Existing commands keep working. Skills add optional features (directory, frontmatter, model-triggered loading). If both exist with the same name, skill takes precedence.
 
@@ -53,14 +54,20 @@ registry: framework/rules/claude/config.yml
 
 - [Memory & CLAUDE.md](https://code.claude.com/docs/en/memory) — CLAUDE.md hierarchy, auto memory, imports, path-scoped rules, user/managed rules
 - [Skills](https://code.claude.com/docs/en/skills) — SKILL.md spec, frontmatter fields, discovery paths, invocation control, commands merge
-- [Hooks](https://code.claude.com/docs/en/hooks) — 33 hook events, 5 hook types (command/HTTP/mcp_tool/prompt/agent), skill/agent frontmatter hooks, plugin `hooks/hooks.json`
-- [Sub-agents](https://code.claude.com/docs/en/sub-agents) — .claude/agents/*.md, frontmatter (description, model, allowed-tools, skills, effort, hooks), persistent memory, agent teams
+- [Hooks](https://code.claude.com/docs/en/hooks) — 34 hook events, 5 hook types (command/HTTP/mcp_tool/prompt/agent), skill/agent frontmatter hooks, plugin `hooks/hooks.json`
+- [Sub-agents](https://code.claude.com/docs/en/sub-agents) — .claude/agents/*.md, frontmatter (name, description, tools, disallowedTools, model, skills, effort, hooks, memory), persistent memory, agent teams
 - [Permissions](https://code.claude.com/docs/en/permissions) — Managed settings, MDM (macOS/Windows), permission modes, tool allow/deny rules
 - [Output Styles](https://code.claude.com/docs/en/output-styles) — System prompt replacement (role, tone, format)
-- [Plugins](https://code.claude.com/docs/en/plugins) — skills, agents, hooks, MCP (.mcp.json), LSP (.lsp.json), monitors (monitors.json), bin/, settings.json, output-styles/
+- [Plugins](https://code.claude.com/docs/en/plugins) — skills, agents, hooks, MCP (.mcp.json), LSP (.lsp.json), monitors (monitors/monitors.json), bin/, settings.json, output-styles/
 - [Settings](https://code.claude.com/docs/en/settings) — Managed settings, drop-in directory, MDM, server-managed
-- [Keybindings](https://code.claude.com/docs/en/keybindings) — ~/.claude/keybindings.json, 18 contexts, hot-reload
+- [Keybindings](https://code.claude.com/docs/en/keybindings) — ~/.claude/keybindings.json, 28 contexts, hot-reload
 - [Overview](https://code.claude.com/docs/en/overview) — Scheduled tasks (cloud/desktop), /loop
 - [Desktop Scheduled Tasks](https://code.claude.com/docs/en/desktop-scheduled-tasks) — Local cron-style runs; tasks stored as `~/.claude/scheduled-tasks/<name>/SKILL.md`
-- [Routines](https://code.claude.com/docs/en/routines) — Cloud-managed scheduled agents on Anthropic infrastructure
+- [Routines](https://code.claude.com/docs/en/routines) — Cloud scheduled tasks (formerly routines) on Anthropic infrastructure
+- [Managed settings](https://code.claude.com/docs/en/managed-settings) — managed-settings.json, `managed-settings.d/`, `managed-mcp.json` system directories, MDM/registry delivery
+- [Server-managed settings](https://code.claude.com/docs/en/server-managed-settings) — claude.ai console delivery, cache at `~/.claude/remote-settings.json`
+- [MCP](https://code.claude.com/docs/en/mcp) — local/project/user scopes (`~/.claude.json`, `.mcp.json`), plugin servers
+- [Plugin manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference) — standard layout of a plugin
+- [Plugin components](https://code.claude.com/docs/en/plugins/components) — default component folders and `hooks/hooks.json`
+- [Worktrees](https://code.claude.com/docs/en/worktrees) — `.worktreeinclude`
 

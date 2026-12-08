@@ -155,7 +155,7 @@ file_types:
     loading: on_invocation
     scopes:
       project:
-        # https://code.claude.com/docs/en/skills#discovery-from-parent-and-nested-directories: "Skills in a `.claude/skills/` directory below where you started don't load at startup."
+        # https://code.claude.com/docs/en/skills#load-skills-in-monorepos-and-subdirectories: "Skills in a `.claude/skills/` directory below where you started don't load at startup. They load the first time Claude reads or edits a file in that subdirectory and stay available for the rest of the session."
         patterns: [".claude/skills/**/*.md", "**/.claude/skills/**/*.md"]
         # Claude Code discovers exactly <skills root>/<skill-name>/SKILL.md (one level; a deeper SKILL.md is ignored).
         entry_patterns: [".claude/skills/*/SKILL.md", "**/.claude/skills/*/SKILL.md"]
@@ -169,7 +169,7 @@ file_types:
         vcs: external
         maintainer: human
       managed:
-        # https://code.claude.com/docs/en/skills#where-skills-live: "`.claude/skills/<skill-name>/SKILL.md` in the managed settings directory"
+        # https://code.claude.com/docs/en/skills#choose-where-skills-load: "`.claude/skills/<skill-name>/SKILL.md` in the [managed settings directory]"
         patterns:
           - "/etc/claude-code/.claude/skills/**/*.md"
           - "/Library/Application Support/ClaudeCode/.claude/skills/**/*.md"
@@ -182,7 +182,7 @@ file_types:
         vcs: external
         maintainer: system
       synced:
-        # https://code.claude.com/docs/en/skills: "Claude Code uses `~/.claude/skills/synced/` for skills downloaded from claude.ai". The folder per account below it is observed, not documented; only the signed-in account's folder is read.
+        # https://code.claude.com/docs/en/skills#where-synced-skills-load: "When the session starts, Claude Code downloads your account's skills into `~/.claude/skills/synced/` in the background". The folder per account below it is observed, not documented; only the signed-in account's folder is read.
         patterns: ["~/.claude/skills/synced/*/**/*.md"]
         entry_patterns: ["~/.claude/skills/synced/*/*/SKILL.md"]
         precedence: synced
@@ -375,7 +375,7 @@ file_types:
   # (`ails check hooks`, `ails rules capabilities`) but classifies nothing.
   hooks:
     # Hooks configured in settings.json (project and ~/.claude), skill/agent frontmatter, plugin hooks/hooks.json
-    # 33 events, 5 types (command/HTTP/mcp_tool/prompt/agent).
+    # 34 events (the "When it fires" table), 5 types (command/HTTP/mcp_tool/prompt/agent).
     source: https://code.claude.com/docs/en/hooks
     format: schema_validated
     scope: global
@@ -387,6 +387,12 @@ file_types:
         patterns: [".claude/settings.json"]
         precedence: project
         vcs: committed
+        maintainer: human
+      local:
+        # https://code.claude.com/docs/en/hooks: "| `.claude/settings.local.json` | Single project | No, gitignored when Claude Code saves a setting to it |"
+        patterns: [".claude/settings.local.json"]
+        precedence: user
+        vcs: gitignored
         maintainer: human
       user:
         patterns: ["~/.claude/settings.json"]
@@ -402,7 +408,8 @@ file_types:
         maintainer: human
 
   mcp:
-    source: https://code.claude.com/docs/en/settings
+    # https://code.claude.com/docs/en/mcp#mcp-installation-scopes: "Project | Current project only | Yes, via version control | `.mcp.json` in project root"
+    source: https://code.claude.com/docs/en/mcp#mcp-installation-scopes
     format: schema_validated
     scope: global
     cardinality: singleton
@@ -423,7 +430,7 @@ file_types:
         patterns:
           - "/etc/claude-code/managed-mcp.json"
           - "/Library/Application Support/ClaudeCode/managed-mcp.json"
-          - "C:/Program Files/ClaudeCode/managed-mcp.json"  # https://code.claude.com/docs/en/managed-settings#where-each-mechanism-stores-the-policy: "`C:\\Program Files\\ClaudeCode\\` on Windows"
+          - "C:/Program Files/ClaudeCode/managed-mcp.json"  # https://code.claude.com/docs/en/managed-settings#where-each-mechanism-stores-the-policy: "`C:\Program Files\ClaudeCode\` on Windows"
         precedence: managed
         vcs: external
         maintainer: system

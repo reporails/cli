@@ -3,6 +3,7 @@ valid_event_types:
 - Setup
 - UserPromptSubmit
 - UserPromptExpansion
+- PreSkillShellCommand
 - PreToolUse
 - PermissionRequest
 - PermissionDenied
