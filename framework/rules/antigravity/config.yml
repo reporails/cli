@@ -156,7 +156,8 @@ file_types:
     # https://antigravity.google/docs/skills: "Antigravity defaults to `.agents/skills`, but still maintains backward compatibility for `.agent/skills`."
     # https://antigravity.google/docs/skills: "legacy `~/.gemini/antigravity/skills/` is also supported" (IDE)
     # https://antigravity.google/docs/skills: "`~/.gemini/config/plugins/<plugin-folder>/skills/` | Plugin-provided skills"
-    # (unverified: not in docs as of 2026-12-08) `~/.agents/skills/` is not named on the skills page; kept.
+    # `~/.agents/skills/` is not named on the skills page; https://github.com/google-antigravity/antigravity-cli/issues/2021:
+    # "(as of CLI v1.5.16 / App v2.36.0) discovers user-global skills in `~/.agents/skills`".
     source: https://antigravity.google/docs/skills
     format: [frontmatter, freeform]
     scope: task_scoped
@@ -194,7 +195,9 @@ file_types:
   agents:
     # Subagents — reusable agent definitions (e.g. code-reviewer.md,
     # security-auditor.md, test-engineer.md). Project agents under .agents/agents/
-    # (go-forward) or .gemini/agents/ (legacy; unverified: the subagents page names no .gemini/agents path as of 2026-12-08). Custom agents invoked via @name.
+    # and global agents under ~/.gemini/config/agents/. Custom agents invoked via @name.
+    # https://github.com/google-antigravity/antigravity-cli/issues/2345 (maintainer, 1.5.25): "Predefined custom agents
+    # (under `.agents/agents/`, `~/.gemini/config/agents/`, or installed plugins)"; `.gemini/agents/` is not loaded.
     source: https://antigravity.google/docs/subagents
     format: [frontmatter, freeform]
     scope: task_scoped
@@ -204,14 +207,12 @@ file_types:
     scopes:
       project:
         # https://antigravity.google/docs/subagents: ".agents/agents/<name>.md or .agents/agents/<name>/agent.md"
-        patterns: [".agents/agents/*.md", ".agents/agents/*/agent.md", ".gemini/agents/*.md"]
+        patterns: [".agents/agents/*.md", ".agents/agents/*/agent.md"]
         precedence: project
         vcs: committed
         maintainer: human
       user:
         patterns:
-          # (unverified: not in docs as of 2026-12-08) legacy ~/.gemini/agents/
-          - "~/.gemini/agents/*.md"
           # https://antigravity.google/docs/subagents: "Global Customizations | `~/.gemini/config/agents/<name>.md` or `.../agents/<name>/agent.md`"
           - "~/.gemini/config/agents/*.md"
           - "~/.gemini/config/agents/*/agent.md"
