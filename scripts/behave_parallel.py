@@ -17,13 +17,16 @@ Exits non-zero when any process fails.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
+import signal
 import subprocess
 import sys
+import threading
 import time
 import xml.etree.ElementTree as ET
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Protocol
 
@@ -67,6 +70,7 @@ class Scenario(Protocol):
 
     line: int
     name: str
+    effective_tags: Iterable[object]
 
 
 def walk_feature(path: Path) -> list[tuple[Scenario, list[Step], list[int]]]:
@@ -147,7 +151,10 @@ def balance(units: list[Unit], times: dict[tuple[str, str], float], workers: int
     return [sorted(b) for b in buckets if b]
 
 
-def run_bucket(index: int, units: list[Unit], extra: list[str], out_dir: Path) -> subprocess.Popen[bytes]:
+def run_bucket(
+    index: int, units: list[Unit], extra: list[str], out_dir: Path, env: Mapping[str, str | None] | None = None
+) -> subprocess.Popen[bytes]:
+    """Start one behave process over `units`; `env` entries are merged over the environment it gets (None drops one)."""
     worker_dir = out_dir / f"worker-{index}"
     worker_dir.mkdir()
     log = (out_dir / f"worker-{index}.log").open("wb")
@@ -166,8 +173,62 @@ def run_bucket(index: int, units: list[Unit], extra: list[str], out_dir: Path) -
         *selectors,
     ]
     # Each `ails` the scenarios run gets its share of the cores, so concurrent processes do not oversubscribe them.
-    env = {**os.environ, "BEHAVE_ENCODE_WORKERS": str(max(1, (os.cpu_count() or 2) // WORKERS))}
-    return subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, env=env)
+    merged = {**os.environ, "BEHAVE_ENCODE_WORKERS": str(max(1, (os.cpu_count() or 2) // WORKERS)), **(env or {})}
+    run_env = {key: value for key, value in merged.items() if value is not None}
+    # Its own session: `stop_group` stops the process and everything it started at once.
+    return subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, env=run_env, start_new_session=True)
+
+
+def exit_on_sigterm(signum: int, _frame: object) -> None:
+    """Turn the SIGTERM an outer runner sends on its time limit into an exit, so `stopped_on_exit` stops the
+    processes."""
+    raise SystemExit(128 + signum)
+
+
+@contextlib.contextmanager
+def stopped_on_exit(
+    procs: Sequence[subprocess.Popen[bytes] | subprocess.Popen[str]], grace: float = 10.0
+) -> Iterator[None]:
+    """Stop every process in `procs` and everything it started (`stop_group`) when the block exits, however it exits.
+
+    `procs` may grow inside the block. In the main thread with SIGTERM at its default action, a SIGTERM raises
+    `SystemExit` (`exit_on_sigterm`) for the duration of the block, so a run stopped from outside still stops its
+    processes; a SIGTERM handler already installed is kept.
+    """
+    swap = threading.current_thread() is threading.main_thread() and (
+        signal.getsignal(signal.SIGTERM) == signal.SIG_DFL
+    )
+    if swap:
+        signal.signal(signal.SIGTERM, exit_on_sigterm)
+    try:
+        yield
+    finally:
+        stop_group(*procs, grace=grace)
+        if swap:
+            signal.signal(signal.SIGTERM, signal.SIG_DFL)
+
+
+def stop_group(*procs: subprocess.Popen[bytes] | subprocess.Popen[str], grace: float = 10.0) -> None:
+    """Stop every process and everything it started: SIGTERM each process group, SIGKILL what outlasts `grace`.
+
+    A process started with `start_new_session=True` leads its own group; a group already gone is skipped.
+    """
+    if not hasattr(os, "killpg"):  # no process groups (Windows): stop the processes alone
+        for proc in procs:
+            proc.kill()
+            proc.communicate()
+        return
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        for proc in procs:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(proc.pid, sig)
+        if sig == signal.SIGTERM:
+            deadline = time.monotonic() + grace
+            for proc in procs:
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    proc.wait(timeout=max(0.0, deadline - time.monotonic()))
+    for proc in procs:
+        proc.communicate()
 
 
 def stem_of(report: Path) -> str:
@@ -275,8 +336,11 @@ def main() -> int:
     work_dir.mkdir(parents=True)
     start = time.monotonic()
     buckets = balance(units, times, WORKERS)
-    procs = [run_bucket(i, files, extra, work_dir) for i, files in enumerate(buckets)]
-    codes = [p.wait() for p in procs]
+    procs: list[subprocess.Popen[bytes]] = []
+    with stopped_on_exit(procs):
+        for i, files in enumerate(buckets):
+            procs.append(run_bucket(i, files, extra, work_dir))
+        codes = [p.wait() for p in procs]
     wall = time.monotonic() - start
     rows, scenarios = collect(work_dir, units)
     JUNIT.mkdir(parents=True, exist_ok=True)

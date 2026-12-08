@@ -79,10 +79,8 @@ import importlib.util
 import json
 import os
 import re
-import signal
 import subprocess
 import sys
-import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -130,6 +128,7 @@ def _load_sibling(name: str) -> ModuleType:
 
 
 probe = _load_sibling("mutation_probe")
+behave_parallel = _load_sibling("behave_parallel")
 
 
 # --- refusals ---------------------------------------------------------------------------------
@@ -299,53 +298,20 @@ def _result(verdict: str, failed: list[str], started: float) -> dict[str, Any]:
     return {"verdict": verdict, "failed": failed, "seconds": round(time.monotonic() - started, 2)}
 
 
-def _stop_group(proc: subprocess.Popen[str]) -> None:
-    """Stop the command and everything it started: SIGTERM its process group, SIGKILL what is left."""
-    if not hasattr(os, "killpg"):  # no process groups (Windows): stop the command alone
-        proc.kill()
-        proc.communicate()
-        return
-    for sig in (signal.SIGTERM, signal.SIGKILL):
-        try:
-            os.killpg(proc.pid, sig)
-        except ProcessLookupError:
-            break
-        if sig == signal.SIGTERM:
-            with contextlib.suppress(subprocess.TimeoutExpired):
-                proc.wait(timeout=_STOP_GRACE_S)
-    proc.communicate()
-
-
-def _exit_on_sigterm(signum: int, _frame: object) -> None:
-    raise SystemExit(128 + signum)  # unwinds through `run_test_command`, which stops the command first
-
-
 def run_test_command(cmd: list[str], timeout: int, env: dict[str, str]) -> subprocess.CompletedProcess[str] | None:
     """Run `cmd` in its own process group; its result, or None when it ran past `timeout` seconds.
 
-    The command never outlives the call: on a timeout, an exception or a stop of this process (SIGTERM,
-    SIGINT) its whole process group is stopped, children and grandchildren included.
+    The command never outlives the call: whenever the call returns, on a normal exit, a timeout, an exception or a
+    stop of this process (SIGTERM, SIGINT), its whole process group is stopped, children and grandchildren included.
     """
     proc = subprocess.Popen(
         cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env, start_new_session=True
     )  # fmt: skip
-    # a default SIGTERM would end this process without unwinding; a handler already installed is kept
-    swap = threading.current_thread() is threading.main_thread() and (
-        signal.getsignal(signal.SIGTERM) == signal.SIG_DFL
-    )
-    if swap:
-        signal.signal(signal.SIGTERM, _exit_on_sigterm)
-    try:
-        stdout, stderr = proc.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        _stop_group(proc)
-        return None
-    except BaseException:
-        _stop_group(proc)
-        raise
-    finally:
-        if swap:
-            signal.signal(signal.SIGTERM, signal.SIG_DFL)
+    with behave_parallel.stopped_on_exit([proc], grace=_STOP_GRACE_S):
+        try:
+            stdout, stderr = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return None
     return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
 
 

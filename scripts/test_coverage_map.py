@@ -29,6 +29,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 _DEFAULT_SOURCE = "src/reporails_cli"
@@ -66,8 +67,21 @@ def context_test_id(context: str) -> str | None:
     return context or None
 
 
-def read_map(data_file: Path, source: Path, root: Path) -> dict[str, dict[str, list[str]]]:
-    """`{relpath: {line: [test ids]}}` for the measured files under `source`."""
+def test_ids(contexts: Iterable[str]) -> list[str]:
+    """The sorted test ids of the contexts one line was run under (`context_test_id`)."""
+    return sorted({tid for tid in map(context_test_id, contexts) if tid})
+
+
+def read_map(
+    data_file: Path,
+    source: Path,
+    root: Path,
+    ids_of: Callable[[Iterable[str]], list[str]] = test_ids,
+) -> dict[str, dict[str, list[str]]]:
+    """`{relpath: {line: [ids]}}` for the measured files under `source`; `ids_of` names the ids of a line's contexts.
+
+    A line with no id is left out.
+    """
     from coverage import CoverageData
 
     data = CoverageData(basename=str(data_file))
@@ -79,7 +93,7 @@ def read_map(data_file: Path, source: Path, root: Path) -> dict[str, dict[str, l
             continue
         per_line: dict[str, list[str]] = {}
         for line, contexts in sorted(data.contexts_by_lineno(file).items()):
-            ids = sorted({tid for tid in map(context_test_id, contexts) if tid})
+            ids = ids_of(contexts)
             if ids:
                 per_line[str(line)] = ids
         mapping[path.relative_to(root).as_posix()] = per_line
