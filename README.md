@@ -38,6 +38,7 @@ Reporails — Diagnostics
   │     ... and 19 more
   │     6 vague · 7 brief · 1 weak
   │     ⊕ 2 Pro diagnostics — topic overlap, unbalanced topics
+  │     ◦ 8 documentation conventions not present · -v to list
   │
   └─ 35 findings
 
@@ -48,6 +49,7 @@ Reporails — Diagnostics
   │     ... and 1 more
   │     4 vague · 4 brief
   │     ⊕ 1 Pro diagnostics — topic overlap
+  │     ◦ 4 documentation conventions not present · -v to list
   │
   └─ 11 findings
 
@@ -62,7 +64,7 @@ Reporails — Diagnostics
 
   Quality   1.0 / 10  ▓▓░░░░░░░░░░░░░░░░░░  (1.0s)
   Fix now   1 error. Start with CORE:S:0024.
-  Findings  46 total · -v to list every one
+  Findings  58 total · 46 listed · 12 documentation conventions not present · -v to list them
   Agent: Claude
   Level: L3 Scoped
 

@@ -1,7 +1,7 @@
 ---
 title: "Score Guide"
 description: "How the score is built and what it tells you"
-version: "0.6.4"
+version: "0.6.11"
 last_updated: 2026-10-08
 ---
 
@@ -29,7 +29,7 @@ The score is a single verdict on how well-formed your instructions are — not a
 
 1. **How clearly your instructions are written** — specific, well-formatted directives that don't compete with each other score higher than vague, buried, or overlapping ones.
 2. **Delivery** — whether your instructions actually reach the agent intact. Missing required structure, or content pushed past an agent's hard instruction-size limit (where the overflow is silently dropped before the agent ever sees it), pulls the score down.
-3. **Per-surface health** — each instruction surface (Main / Rules / Skills / Agents / Memory) contributes its own score to the overall picture.
+3. **Per-surface health** — each instruction surface (Main / Rules / Skills / Agents / Memory, plus Standalone and Imported where your project has them) contributes its own score to the overall picture.
 
 Files with no scorable instruction content — a non-instruction surface a coding agent still reads (like a `.cursorignore` path list) or an empty instruction file — show as `not scored` and don't count toward any surface or the overall number.
 
@@ -42,7 +42,7 @@ Main (4):     ▓▓▓▓▓▓▓▓▓▓░░░░░   6.9    Rules (13):
 Skills (10):  ▓▓▓▓▓▓▓▓▓▓▓░░░░   7.2    Agents (3):   ▓▓▓▓▓▓▓▓▓▓░░░░░   6.9
 ```
 
-Each surface is scored from the findings whose file falls in that surface (Main = root instruction files like `CLAUDE.md`, Rules = `.claude/rules/**/*.md` etc., Skills = `.claude/skills/**/SKILL.md` etc., Agents = `.claude/agents/**/*.md` etc., Memory = the auto-memory files for agents that have them). The number in parentheses is the file count contributing to that surface.
+Each surface is scored from the findings whose file falls in that surface (Main = root instruction files like `CLAUDE.md`, Rules = `.claude/rules/**/*.md` etc., Skills = `.claude/skills/**/SKILL.md` etc., Agents = `.claude/agents/**/*.md` etc., Memory = the auto-memory files for agents that have them). The number in parentheses is the file count contributing to that surface. A group with no score, such as Config, shows `not scored` beside its finding count, and files only referenced by a link never show a score.
 
 A common pattern: a strong Main score with a weak Rules score means you've written good top-level identity but your per-directory rules are missing reinforcement, repeating the root, or oversized — drill into Rules findings first.
 

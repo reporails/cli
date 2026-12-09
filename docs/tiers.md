@@ -1,7 +1,7 @@
 ---
 title: "Tiers and Limits"
 description: "Free vs Pro — what each tier includes"
-version: "0.6.4"
+version: "0.6.11"
 last_updated: 2026-10-08
 ---
 

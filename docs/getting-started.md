@@ -1,7 +1,7 @@
 ---
 title: "Getting Started"
 description: "Install, first run, what the output means"
-version: "0.6.4"
+version: "0.6.11"
 last_updated: 2026-09-20
 ---
 
@@ -30,6 +30,7 @@ Reporails — Diagnostics
   │   ⚠ L23   7 of 7 instruction(s) lack effective reinforcement  CORE:C:0053
   │     ... and 19 more
   │     1 misordered · 1 orphan · 1 ambiguous
+  │     ◦ 18 documentation conventions not present · -v to list
   │
   └─ 21 findings
 
@@ -37,7 +38,7 @@ Reporails — Diagnostics
 
   Quality   7.9 / 10  ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░░░  (1.3s)
   Fix now   16 errors. Start with CORE:C:0053.
-  Findings  21 total · -v to list every one
+  Findings  39 total · 21 listed · 18 documentation conventions not present · -v to list them
   Agent: Claude
   Level: L4 Delegated
 
@@ -135,7 +136,7 @@ ails check .claude/skills    # focus on a directory — every instruction file u
 ails check skills:backlog @agents  # mix: one skill + all agents
 ```
 
-Only the named files are read and checked, so cross-file rules compare them with each other, not with the rest of the project, and checks about the project as a whole (such as whether a main instruction file exists) are skipped. A named markdown file that no agent loads and no `@` import reaches is checked and scored on its own, without cross-file findings or the broken-link check, and the report lists it under `Standalone`. The output uses the same per-file card layout as a whole-project run, narrowed to the named target. Listing mode (`ails check <capability>` with no name) narrows the same card layout to every file under that capability instead of a single one. Capability names come from the agent's declared `file_types:` — both singular and plural are accepted.
+Only the named files are read and checked, so cross-file rules compare them with each other, not with the rest of the project, and checks about the project as a whole (such as whether a main instruction file exists) are skipped. A named markdown file that no agent loads and no `@` import reaches is checked on its own (and scored when the run returns a score), without cross-file findings or the broken-link check, and the report lists it under `Standalone`. The output uses the same per-file card layout as a whole-project run, narrowed to the named target. Listing mode (`ails check <capability>` with no name) narrows the same card layout to every file under that capability instead of a single one. Capability names come from the agent's declared `file_types:` — both singular and plural are accepted.
 
 The whole-repo summary also shows a `Top rules (by finding count)` block — a fast triage view of which rule classes contribute the most findings across your project.
 

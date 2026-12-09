@@ -1,7 +1,7 @@
 ---
 title: "Configuration"
 description: "Disabling rules, project / global config, exclude paths"
-version: "0.6.4"
+version: "0.6.11"
 last_updated: 2026-10-14
 ---
 
@@ -111,7 +111,7 @@ A CI job starts on a fresh machine with an empty home directory, so without a ca
 
 ```yaml
 env:
-  REPORAILS_VERSION: "0.6.4"
+  REPORAILS_VERSION: "0.6.11"
 steps:
   - uses: actions/checkout@v4
   - uses: actions/setup-python@v5
@@ -360,7 +360,7 @@ ails check --strict
 The CLI does not have a built-in `--min-score` flag. To gate on a minimum score, use the GitHub Action's `min-score` input — it parses the score from the JSON output and runs a post-step gate:
 
 ```yaml
-- uses: reporails/cli/action@0.6.4
+- uses: reporails/cli/action@0.6.11
   with:
     strict: "true"            # exit 1 if any rule fires
     min-score: "7.0"          # exit 1 if score < 7.0
@@ -408,7 +408,7 @@ For CI, create an API key on [reporails.com/account](https://reporails.com/accou
 | `min-score`    | (empty) | Minimum score (0–10). Fails the step when the run scores below it.                                |
 | `agent`        | (empty) | Agent to score against (`claude`, `cursor`, …). Empty resolves from project config, then a generic fallback. |
 | `exclude-dir`  | (empty) | Comma-separated directory *names* to skip (e.g. `vendor,dist`), added to the built-in excludes.   |
-| `version`      | (empty) | CLI version to install (e.g. `0.6.4`). Empty installs the latest release.                         |
+| `version`      | (empty) | CLI version to install (e.g. `0.6.11`). Empty installs the latest release.                         |
 | `from-source`  | `false` | Internal — installs the CLI from a local checkout so the action can test itself. Leave it `false`. |
 | `api-key`      | (empty) | Your API key, e.g. `${{ secrets.REPORAILS_API_KEY }}`; the action exports it as `AILS_API_KEY`. Empty runs anonymously. |
 | `server-url`   | (empty) | Overrides the diagnostic endpoint. Empty uses production — set it only for a staging deployment.  |
@@ -425,7 +425,7 @@ And every output:
 | `server-error`  | The rejection/outage reason token (e.g. `rate_limit_exceeded`, `timeout`, `network_error`) when `server-status` is `server-unavailable`. Empty otherwise. |
 
 ```yaml
-- uses: reporails/cli/action@0.6.4
+- uses: reporails/cli/action@0.6.11
   id: reporails
   with:
     path: ./packages/api
