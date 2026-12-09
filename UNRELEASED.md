@@ -40,6 +40,7 @@
 
 ### Internal
 
+- The unit suite passes on Windows: tests that drive the maintainer shell scripts are skipped there and the call-shape checks no longer crash a test worker.
 - `qa_fast` runs only the tests that check the files a change touches, and says so when a changed file has no test naming it and every suite runs instead. `poe test_markers` fails a test or scenario that names no source file or area, a name that points at a missing file or one outside the source folders, a lane set on a single parametrized case, and any source file, script or git hook that no test names unless it is on a baseline that may only shrink; a test file git ignores names nothing, so a fresh checkout gets the same verdict.
 - A test run started from a git hook no longer writes into the repository the hook ran for; each test project keeps its own git settings.
 - The end-to-end scenarios never contact the hosted diagnostics service: like the unit tests, they ignore every `AILS_*` setting in the developer's environment.

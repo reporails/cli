@@ -1479,7 +1479,7 @@ def select(args: argparse.Namespace, extra: list[str]) -> tuple[list[str], list[
         map_line("behave", args.scenario_map, scenarios, "scenario_map", now),
     ]
     if subsystems is None:
-        header.append(f"backbone absent: {BACKBONE_NAME} — subsystem markers unavailable")
+        header.append(f"backbone absent: {BACKBONE_NAME.as_posix()} — subsystem markers unavailable")
     plan = build_plan([decide(path, inp) for path in files], ROOT, collected_ids(args.test_map, tests))
     header += [line] if (line := inp.reach.header()) else []
     cmds = commands(plan, extra, supports_argfile())

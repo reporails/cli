@@ -24,6 +24,7 @@ from __future__ import annotations
 import ast
 import contextlib
 import sys
+import threading
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
@@ -33,7 +34,7 @@ from pathlib import Path
 import import_graph as ig
 from mypy import build
 from mypy.build import State
-from mypy.main import process_options
+from mypy.main import RECURSION_LIMIT, process_options
 from mypy.nodes import (
     FUNC_NO_INFO,
     ClassDef,
@@ -62,6 +63,7 @@ from mypy.types import (
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src" / "reporails_cli"
 CACHE_DIR = "core/cache/"
+BUILD_STACK_BYTES = 512 * 1024 * 1024
 
 Context = tuple[str, str]
 Position = tuple[int, int, int | None, int | None]
@@ -395,12 +397,35 @@ def typed_build(pkg_root: Path, config_file: Path) -> TypedBuild:
     """One mypy build of `pkg_root` and the maintainer scripts, with expression types and trees kept.
     The build runs from the repo root, which is where the config's relative paths (`mypy_path`) point."""
     targets = [str(pkg_root), *map(str, script_files(pkg_root))]
-    with contextlib.chdir(pkg_root.parent.parent):
-        files, options = process_options(["--config-file", str(config_file), *targets], require_targets=True)
-        options.export_types = True
-        options.incremental = False
-        options.preserve_asts = True
-        result = build.build(files, options)
+    outcome: list[build.BuildResult] = []
+    failures: list[BaseException] = []
+
+    def run() -> None:
+        try:
+            with contextlib.chdir(pkg_root.parent.parent):
+                files, options = process_options(["--config-file", str(config_file), *targets], require_targets=True)
+                options.export_types = True
+                options.incremental = False
+                options.preserve_asts = True
+                outcome.append(build.build(files, options))
+        except BaseException as exc:  # noqa: BLE001 - handed to the caller's thread below
+            failures.append(exc)
+
+    # mypy's command line raises the recursion limit and the build recurses deeply; the main thread's native stack
+    # (1 MB on Windows) cannot hold that, so the build runs on a thread with a stack sized for it.
+    limit = sys.getrecursionlimit()
+    stack = threading.stack_size(BUILD_STACK_BYTES)
+    sys.setrecursionlimit(RECURSION_LIMIT)
+    try:
+        worker = threading.Thread(target=run)
+        worker.start()
+        worker.join()
+    finally:
+        threading.stack_size(stack)
+        sys.setrecursionlimit(limit)
+    if failures:
+        raise failures[0]
+    result = outcome[0]
     return TypedBuild({**result.graph}, result.types)
 
 

@@ -152,6 +152,7 @@ def test_parity_skips_setup_lines_and_comments() -> None:
 @pytest.mark.unit
 @pytest.mark.subsys_gates
 @pytest.mark.module("scripts/check_changelog_section.sh")
+@pytest.mark.skipif(sys.platform == "win32", reason="the check is a bash script")
 def test_changelog_check_refuses_an_untagged_version_without_a_section(repo: Path) -> None:
     result = _changelog_check(repo, "2.0.0")
     assert (result.returncode, "2.0.0" in result.stderr, "CHANGELOG.md" in result.stderr) == (1, True, True)
@@ -160,6 +161,7 @@ def test_changelog_check_refuses_an_untagged_version_without_a_section(repo: Pat
 @pytest.mark.unit
 @pytest.mark.subsys_gates
 @pytest.mark.module("scripts/check_changelog_section.sh")
+@pytest.mark.skipif(sys.platform == "win32", reason="the check is a bash script")
 def test_changelog_check_passes_with_the_section(repo: Path) -> None:
     assert _changelog_check(repo, "1.0.0").returncode == 0
 
@@ -167,6 +169,7 @@ def test_changelog_check_passes_with_the_section(repo: Path) -> None:
 @pytest.mark.unit
 @pytest.mark.subsys_gates
 @pytest.mark.module("scripts/check_changelog_section.sh")
+@pytest.mark.skipif(sys.platform == "win32", reason="the check is a bash script")
 def test_changelog_check_passes_when_the_tag_exists(repo: Path) -> None:
     _git(repo, "tag", "2.0.0")
     assert _changelog_check(repo, "2.0.0").returncode == 0

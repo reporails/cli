@@ -17,6 +17,10 @@ import pytest
 
 from reporails_cli.core.mapper.model_manifest import REQUIRED_RELPATHS
 
+pytestmark = pytest.mark.skipif(
+    sys.platform == "win32", reason="the gate is a bash script run with a POSIX PATH and chmod-ed stub binaries"
+)
+
 ROOT = Path(__file__).resolve().parents[2]
 MODELS_DIR = Path("src/reporails_cli/bundled/models")
 
