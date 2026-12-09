@@ -151,7 +151,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
     Then the check exits 0
     And the json files map contains only "skills/demo/SKILL.md"
 
-  @e2e @regression
+  @e2e @regression @requires_model
   @module:src/reporails_cli/interfaces/cli/check_notices.py
   Scenario: A file in the folder the command runs in is not told to move
     Given a git project with a "docs/guide.md" that is not an instruction file
@@ -228,7 +228,7 @@ Feature: `ails check` scores and validates instruction files end-to-end
       | a git project whose CLAUDE.md imports "docs/extra.md" and sets no generic_scanning |
       | a git project whose CLAUDE.md imports "docs/extra.md" under generic_scanning       |
 
-  @e2e @regression
+  @e2e @regression @requires_model
   @module:src/reporails_cli/core/pipeline/mapping.py @module:src/reporails_cli/formatters/text/display.py
   @subsys_lint
   Scenario Outline: A named file reached only by a link is standalone
