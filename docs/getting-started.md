@@ -43,6 +43,7 @@ Reporails — Diagnostics
   Level: L4 Delegated
 
   Scope:
+    capabilities: 1 main
     instructions: 4 directive / 7 prose (50%)
                   3 constraint
 ```

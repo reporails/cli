@@ -56,6 +56,7 @@ Free output shows the score, a card per file with its first findings, a count of
   │   ⚠       Missing directory layout — show the project structure with a tre…  CORE:C:0035
   │     ... and 19 more
   │     6 vague · 7 brief · 1 weak
+  │     ◦ 8 documentation conventions not present · -v to list
   │     ⊕ 2 Pro diagnostics — topic overlap, unbalanced topics
   │
   └─ 35 findings
@@ -82,6 +83,7 @@ Pro output folds a topic-overlap finding back into the per-file list with its li
   │           cover the same topics, and `.claude/rules/git.md` loads alongside
   │           this file whenever work touches its paths — keep each instruction
   │           in one file so copies can't drift apart.  CORE:C:0044
+  │     ◦ 8 documentation conventions not present · -v to list
   │
   └─ 26 findings
   ...
