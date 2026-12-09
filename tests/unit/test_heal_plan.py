@@ -60,9 +60,9 @@ def _lines(*text: str) -> list[str]:
     return [t + "\n" for t in text]
 
 
-SPLIT_1 = "*Never commit a `draft` outside `drafts/<author>/`; never reintroduce the per-team `<team>` segment.*"
-SPLIT_2 = "*Do not preload a fixed set or walk the whole tree — resolve only the named entries.*"
-TASKCTL_19 = (
+SPLIT_RULE = "*Never commit a `draft` outside `drafts/<author>/`; never reintroduce the per-team `<team>` segment.*"
+SPLIT_GUIDE = "*Do not preload a fixed set or walk the whole tree — resolve only the named entries.*"
+TOOL_GUIDE_LONG = (
     "Invoke `lintctl` to author or mutate any entry and to decide any schema/conformance/roadmap state \u2014 "
     "never hand-author frontmatter, never assert a `lintctl`-decidable state by inspection. `/lintctl` is the "
     "user-invocable surface for the lintctl tool; each intent maps to one command and to the per-capability "
@@ -70,7 +70,7 @@ TASKCTL_19 = (
     "`lintctl-validation` / `lintctl-operational`). It is a **standalone utility skill**, outside the team list "
     '\u2014 the list\'s grain is "skills delegate to lintctl".'
 )
-TASKCTL_21 = (
+TOOL_GUIDE_SHIM = (
     "Run `lintctl <args>` from any cwd under the workspace \u2014 the PATH shim `scripts/lintctl` walks up to the "
     "root and runs `lintctl` SOURCE via `uv run --directory <root>/lintctl`, so no cwd-relative "
     "root-path guess is needed "

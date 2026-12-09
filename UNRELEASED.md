@@ -51,7 +51,7 @@
 - Every test run now checks, in text, JSON, `github` and MCP, that each expected file is actually checked and that the service's findings reach every format, including for a named file, a folder, a file no agent loads and a file outside the project; the recorded requests are matched on the same paths the client sends them to.
 - The test run never starts or stops a local service: it uses one that answers at the configured address and loudly skips the scenarios that need one when none does. Scenarios that need the bundled model skip loudly without it instead of failing.
 - A test run that is cut short no longer leaves background processes holding memory for half an hour; they stop on their own after a minute idle.
-- The unit and integration tests are cut to a much smaller set, chosen module by module with planted-bug runs.
+- The unit and integration tests are cut to a much smaller set, chosen module by module with planted-bug runs; their fixtures use neutral names.
 - The record of those runs is committed under `tests/proof/`: per module, the planted bugs each test tier caught before and after the cut, and every kept test with why it stays.
 - A release is checked locally against the same checks CI runs, and is refused when its version has no section in `CHANGELOG.md`. The checks that need the bundled model refuse to run without it instead of passing, and the full check fits one machine's memory. After a failed check, the next run first re-runs the tests that failed or were never reached.
 - The scenario coverage map now records the lines the x-ray page server runs: a test scenario stops its x-ray page server gracefully, and forces it only if it is still running after ten seconds (a stopped server that is not yet reaped counts as gone).
