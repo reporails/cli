@@ -63,7 +63,7 @@ from mypy.types import (
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src" / "reporails_cli"
 CACHE_DIR = "core/cache/"
-BUILD_STACK_BYTES = 512 * 1024 * 1024
+BUILD_STACK_BYTES = 64 * 1024 * 1024
 
 Context = tuple[str, str]
 Position = tuple[int, int, int | None, int | None]
@@ -412,7 +412,7 @@ def typed_build(pkg_root: Path, config_file: Path) -> TypedBuild:
             failures.append(exc)
 
     # mypy's command line raises the recursion limit and the build recurses deeply; the main thread's native stack
-    # (1 MB on Windows) cannot hold that, so the build runs on a thread with a stack sized for it.
+    # (1 MB on Windows) cannot hold that, so the build runs on a thread with a stack sized for it (Windows accepts at most 256 MB).
     limit = sys.getrecursionlimit()
     stack = threading.stack_size(BUILD_STACK_BYTES)
     sys.setrecursionlimit(RECURSION_LIMIT)
