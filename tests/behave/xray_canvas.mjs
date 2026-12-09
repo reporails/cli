@@ -33,12 +33,22 @@ if (mode === 'breaks' && ready) {
   out.labels = await page.ev(`(() => {
     const box = e => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
     const taken = [...document.querySelectorAll('.cv > .card, .cv > .snode, .cv > .station, .cv > .pill-arch, .cv > .gbox, .cv > .blabel, .cv > .bracket, .cv > .nokids, .cv > .selband, .cv .tpath, line.spine')];
-    return [...document.querySelectorAll('.brk span')].map(span => {
-      const a = box(span);
-      const hits = taken.filter(e => { const b = box(e); return b.left < a.right && b.right > a.left && b.top < a.bottom && b.bottom > a.top; }).map(e => e.className.baseVal ?? e.className);
-      return { text: span.textContent, left: a.left, hits };
-    });
+    // A label shows its whole text (full), its short form built from the data (short), or no text; what it shows when cut keeps the whole
+    // text in the title of the element the pointer reaches (the label for a short form, its stripe or bracket for no text).
+    const measure = (label, marker) => {
+      const a = box(label);
+      const hits = taken.filter(e => e !== label && box(e).left < a.right && box(e).right > a.left && box(e).top < a.bottom && box(e).bottom > a.top).map(e => e.className.baseVal ?? e.className);
+      const text = label.textContent, reach = text === label.dataset.short ? label : marker;
+      return { text, full: label.dataset.full, short: label.dataset.short, clipped: label.scrollWidth > label.clientWidth + 1, left: a.left, right: a.right, top: a.top, bottom: a.bottom, hits,
+        title: label.title, reachTitle: reach.title, reachEvents: getComputedStyle(reach).pointerEvents, reachName: reach.getAttribute('aria-label') };
+    };
+    return {
+      stripes: [...document.querySelectorAll('.brk span')].map(span => measure(span, span.parentElement)),
+      failures: [...document.querySelectorAll('.cv > .blabel')].map(label => measure(label, label.previousElementSibling)),
+    };
   })()`);
+  out.failures = out.labels.failures;
+  out.labels = out.labels.stripes;
 }
 
 if (mode === 'eye' && ready) {

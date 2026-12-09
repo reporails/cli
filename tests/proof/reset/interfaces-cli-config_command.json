@@ -1,0 +1,28 @@
+{
+ "module": "interfaces/cli/config_command.py",
+ "deleted": [
+  "tests/unit/test_config_command.py::TestConfigEdgeCases::test_set_exclude_files_parses_comma_separated_list",
+  "tests/unit/test_config_command.py::TestConfigEdgeCases::test_set_overwrites_existing_value",
+  "tests/unit/test_config_command.py::TestGlobalGet::test_not_set",
+  "tests/unit/test_config_command.py::TestGlobalList::test_empty_global",
+  "tests/unit/test_config_command.py::TestGlobalSet::test_rejects_non_global_key",
+  "tests/unit/test_config_command.py::TestGlobalSet::test_rejects_unknown_key",
+  "tests/unit/test_config_command.py::TestGlobalSet::test_writes_to_home_config",
+  "tests/unit/test_config_command.py::TestSettableKeysPerScope::test_get_says_not_set_for_a_settable_absent_key",
+  "tests/unit/test_config_command.py::TestSettableKeysPerScope::test_global_set_refuses_a_project_only_key_and_lists_the_global_keys",
+  "tests/unit/test_config_command.py::TestSettableKeysPerScope::test_project_set_takes_a_project_only_key",
+  "tests/unit/test_config_command_mut.py::test_global_set_creates_nested_dirs_and_tolerates_existing",
+  "tests/unit/test_config_command_mut.py::test_save_config_sorts_keys",
+  "tests/unit/test_config_command_mut.py::test_save_config_uses_block_style",
+  "tests/unit/test_config_command_mut.py::test_save_global_config_block_style_and_sorted",
+  "tests/unit/test_config_command_mut.py::test_set_creates_nested_project_dirs",
+  "tests/unit/test_config_command_mut.py::test_set_into_existing_ails_dir_succeeds",
+  "tests/unit/test_config_unreadable.py::test_config_commands_report_the_same_error_and_set_leaves_the_file",
+  "tests/unit/test_config_unreadable.py::test_config_set_of_another_key_writes_beside_a_setting_of_the_wrong_shape",
+  "tests/unit/test_config_unreadable.py::test_config_set_still_refuses_a_file_that_cannot_be_parsed",
+  "tests/unit/test_exclude_dirs_refusal.py::test_config_set_refuses_a_bad_folder_value_and_leaves_the_file[False]",
+  "tests/unit/test_exclude_dirs_refusal.py::test_config_set_refuses_a_bad_folder_value_and_leaves_the_file[True]"
+ ],
+ "kept": [],
+ "killed_before": []
+}

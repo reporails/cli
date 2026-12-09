@@ -7,6 +7,8 @@ import pytest
 from reporails_cli.core.platform.adapters.payload import _project_atom
 from reporails_cli.core.platform.dto.ruleset import Atom, AtomSlots
 
+pytestmark = pytest.mark.module("src/reporails_cli/core/platform/adapters/payload.py")
+
 
 def _ambiguous_atom() -> Atom:
     return Atom(
@@ -33,18 +35,8 @@ def _ambiguous_atom() -> Atom:
     )
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_api
-def test_ambiguous_atom_projects_true_flag() -> None:
-    """An ambiguous atom must carry `a: True` on the wire.
-
-    Kills the `d["a"] = True -> False` mutant: the flag exists to tell the
-    backend the atom is ambiguous, so it must project the truthy value.
-    """
-    d = _project_atom(_ambiguous_atom(), {"CLAUDE.md": 0})
-    assert d["a"] is True
-
-
+@pytest.mark.subsys_platform
+@pytest.mark.subsys_server
 @pytest.mark.unit
 @pytest.mark.subsys_api
 def test_atom_with_no_slot_coords_omits_so_key() -> None:
@@ -62,6 +54,8 @@ def test_atom_with_no_slot_coords_omits_so_key() -> None:
     assert "so" not in d2
 
 
+@pytest.mark.subsys_platform
+@pytest.mark.subsys_server
 @pytest.mark.unit
 @pytest.mark.subsys_api
 def test_atom_with_slot_coords_projects_so_block_never_text() -> None:

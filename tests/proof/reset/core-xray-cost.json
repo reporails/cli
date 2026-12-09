@@ -1,0 +1,93 @@
+{
+ "module": "core/xray/cost.py",
+ "deleted": [
+  "tests/unit/xray/test_xray_attribution.py::test_an_unpriced_reply_has_no_rate_and_an_empty_one_neither",
+  "tests/unit/xray/test_xray_cost.py::test_a_dated_model_id_matches_its_entry_and_a_longer_name_does_not",
+  "tests/unit/xray/test_xray_cost.py::test_a_reply_with_the_split_prices_each_class_of_token_at_its_rate",
+  "tests/unit/xray/test_xray_cost.py::test_a_reply_without_the_split_prices_its_writes_at_the_5m_rate_and_is_counted",
+  "tests/unit/xray/test_xray_cost.py::test_cache_hit_rate_is_cache_reads_over_total_context_across_replies",
+  "tests/unit/xray/test_xray_cost.py::test_haiku_5_5_switches_to_its_long_prompt_rates_above_100000_tokens"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/xray/test_xray_attribution.py::test_a_cache_read_heavy_reply_has_a_lower_rate_than_an_input_heavy_one",
+   "reason": "cover",
+   "u_prime": [
+    "core/xray/cost.py:{\"col\": 4, \"line\": 147, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/xray/cost.py:{\"col\": 4, \"line\": 96, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/xray/test_xray_cost.py::test_a_malformed_price_list_raises",
+   "reason": "cover",
+   "u_prime": [
+    "core/xray/cost.py:{\"col\": 31, \"line\": 35, \"operator\": \"swap\", \"replacement\": \"and\"}",
+    "core/xray/cost.py:{\"col\": 4, \"line\": 35, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/xray/cost.py:{\"col\": 7, \"line\": 35, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/xray/test_xray_cost.py::test_an_unknown_model_has_no_cost_and_is_named",
+   "reason": "cover",
+   "u_prime": [
+    "core/xray/cost.py:{\"col\": 16, \"line\": 222, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 16,
+   "line": 222,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 31,
+   "line": 35,
+   "operator": "swap",
+   "replacement": "and"
+  },
+  {
+   "col": 4,
+   "line": 147,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 35,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 96,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 63,
+   "line": 141,
+   "operator": "swap",
+   "replacement": "and"
+  },
+  {
+   "col": 7,
+   "line": 149,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 7,
+   "line": 35,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 7,
+   "line": 96,
+   "operator": "force-branch",
+   "replacement": "False"
+  }
+ ]
+}

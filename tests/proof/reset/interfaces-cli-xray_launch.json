@@ -1,0 +1,13 @@
+{
+ "module": "interfaces/cli/xray_launch.py",
+ "deleted": [
+  "tests/unit/xray/test_xray_server.py::test_a_foreign_host_is_refused",
+  "tests/unit/xray/test_xray_server.py::test_module_scripts_are_served_as_javascript_from_the_one_static_mount",
+  "tests/unit/xray/test_xray_server.py::test_only_the_fixed_routes_exist",
+  "tests/unit/xray/test_xray_server.py::test_the_page_carries_the_policy_and_the_token",
+  "tests/unit/xray/test_xray_server.py::test_the_per_file_page_routes_are_gone",
+  "tests/unit/xray/test_xray_server.py::test_the_server_binds_the_loopback_address_only"
+ ],
+ "kept": [],
+ "killed_before": []
+}

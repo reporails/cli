@@ -1,0 +1,11 @@
+{
+ "module": "core/platform/dto/models.py",
+ "deleted": [
+  "tests/unit/test_harness.py::TestScaffoldFixture::test_no_scaffold_for_deterministic_only",
+  "tests/unit/test_registry.py::TestProjectScopeModes::test_an_unknown_mode_is_refused",
+  "tests/unit/test_rule_runner_mut.py::test_has_deterministic_false",
+  "tests/unit/test_rule_runner_mut.py::test_has_deterministic_true"
+ ],
+ "kept": [],
+ "killed_before": []
+}

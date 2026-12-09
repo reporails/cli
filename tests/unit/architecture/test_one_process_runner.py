@@ -10,6 +10,13 @@ One rule, pure `ast`, over every `src/reporails_cli/**/*.py`:
   an alias of it, or a name imported from `os`). `os.fork` is allowed: the mapper daemon owns its
   own start.
 
+A module's alias set comes from `scripts/call_shape.py` `module_names(tree, module)` (`import os.path`
+binds `os` too); `test_env_reads_in_config.py` and `test_one_observability_owner.py` take theirs from it too.
+
+Known limits, not read: `from asyncio import create_subprocess_*`, `asyncio.subprocess.*`,
+`loop.subprocess_exec|shell`, `multiprocessing`, and `getattr` / `importlib` aliasing. No `src/` module
+uses any of these forms today.
+
 Why: a program started in many places gets its timeout, error handling and environment many ways.
 One runner gives every start the same answer to "it cannot start" and "it ran out of time".
 

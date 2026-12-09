@@ -1,0 +1,40 @@
+{
+ "module": "core/mapper/models.py",
+ "deleted": [
+  "tests/unit/test_mapper_idle_unload.py::test_unload_resets_loaded_model",
+  "tests/unit/test_mapper_models_mut.py::test_st_loads_embedder_on_first_access"
+ ],
+ "kept": [],
+ "killed_before": [
+  {
+   "col": 11,
+   "line": 58,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 28,
+   "line": 47,
+   "operator": "swap",
+   "replacement": "is not"
+  },
+  {
+   "col": 32,
+   "line": 60,
+   "operator": "swap",
+   "replacement": "is not"
+  },
+  {
+   "col": 8,
+   "line": 35,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 8,
+   "line": 58,
+   "operator": "early-return",
+   "replacement": "return"
+  }
+ ]
+}

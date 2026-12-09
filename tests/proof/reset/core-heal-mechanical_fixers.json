@@ -1,0 +1,92 @@
+{
+ "module": "core/heal/mechanical_fixers.py",
+ "deleted": [
+  "tests/unit/test_heal_plan.py::test_italic_and_code_run_the_existing_fixers_on_the_one_atom",
+  "tests/unit/test_mechanical_fixers.py::TestFixersReadPlacesFromTheMarkdownParse::test_a_full_stop_inside_a_double_backtick_span_is_not_a_sentence_end",
+  "tests/unit/test_mechanical_fixers.py::TestFixersReadPlacesFromTheMarkdownParse::test_a_prose_constraint_below_a_fence_is_still_wrapped",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintSkipsAlreadyEmphasisedUnderscoreBold::test_plain_constraint_still_wraps",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintSkipsUnderscoreEmphasis::test_snake_case_name_is_not_taken_for_emphasis",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintSkipsUnderscoreEmphasis::test_underscore_emphasis_is_left_alone[Do not skip _tests_ before release.]",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintSkipsUnderscoreEmphasis::test_underscore_emphasis_is_left_alone[Never commit __secrets__ to the repo.]",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintSkipsUnderscoreEmphasis::test_underscore_emphasis_is_left_alone[_Do not skip tests._]",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintSkipsUnderscoreEmphasis::test_underscore_emphasis_is_left_alone[__Never__ commit secrets.]",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintWrapsTheSentence::test_a_full_stop_inside_a_code_span_is_no_boundary",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintWrapsTheSentence::test_an_abbreviation_does_not_end_the_sentence_before_the_prohibition",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintWrapsTheSentence::test_an_italic_sentence_before_the_prohibition_stays_its_own_sentence",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintWrapsTheSentence::test_blockquote_sentence_keeps_its_quote_marker",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintWrapsTheSentence::test_directive_before_the_prohibition_stays_outside_the_italic",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintWrapsTheSentence::test_each_prohibition_sentence_on_a_line_is_wrapped_on_its_own",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintWrapsTheSentence::test_second_pass_changes_nothing",
+  "tests/unit/test_mechanical_fixers.py::TestItalicConstraintWrapsTheSentence::test_sentence_broken_over_two_lines_is_one_italic_run",
+  "tests/unit/test_mechanical_fixers.py::TestItalicWrapSkipsAQuotesMarkers::test_wrap_opens_after_the_quote_markers[>   ]",
+  "tests/unit/test_mechanical_fixers.py::TestItalicWrapSkipsAQuotesMarkers::test_wrap_opens_after_the_quote_markers[> > ]",
+  "tests/unit/test_mechanical_fixers.py::TestItalicWrapSkipsAQuotesMarkers::test_wrap_opens_after_the_quote_markers[> ]",
+  "tests/unit/test_mechanical_fixers.py::TestItalicWrapSkipsAQuotesMarkers::test_wrap_opens_after_the_quote_markers[>\\t]",
+  "tests/unit/test_mechanical_fixers_mut.py::test_fix_italic_leaves_line_with_unpaired_leading_star_untouched",
+  "tests/unit/test_mechanical_fixers_mut.py::test_fix_italic_wraps_paragraph_constraint"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_mechanical_fixers.py::TestItalicWrapReadsTheParsedParagraph::test_the_wrap_keeps_what_the_paragraph_reads",
+   "reason": "cover",
+   "u_prime": [
+    "core/heal/mechanical_fixers.py:{\"col\": 12, \"line\": 204, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/heal/mechanical_fixers.py:{\"col\": 14, \"line\": 256, \"operator\": \"swap\", \"replacement\": \"is not\"}",
+    "core/heal/mechanical_fixers.py:{\"col\": 27, \"line\": 37, \"operator\": \"swap\", \"replacement\": \"<\"}",
+    "core/heal/mechanical_fixers.py:{\"col\": 4, \"line\": 162, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/heal/mechanical_fixers.py:{\"col\": 4, \"line\": 233, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/heal/mechanical_fixers.py:{\"col\": 4, \"line\": 37, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 12,
+   "line": 204,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 12,
+   "line": 68,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 14,
+   "line": 256,
+   "operator": "swap",
+   "replacement": "is not"
+  },
+  {
+   "col": 27,
+   "line": 37,
+   "operator": "swap",
+   "replacement": "<"
+  },
+  {
+   "col": 30,
+   "line": 119,
+   "operator": "swap",
+   "replacement": "=="
+  },
+  {
+   "col": 4,
+   "line": 162,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 233,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 37,
+   "operator": "early-return",
+   "replacement": "return"
+  }
+ ]
+}

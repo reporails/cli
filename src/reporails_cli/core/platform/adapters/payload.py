@@ -125,6 +125,8 @@ def _project_files(ruleset_map: RulesetMap, anchors: PathAnchors) -> list[WireOb
             "path": path_key(f.path, anchors),
             **file_record_scalars(f),
         }
+        if f.co_load:
+            fd["co_load"] = f.co_load
         if f.skill:
             fd["skill"] = path_key(f.skill, anchors)
         if f.activation:

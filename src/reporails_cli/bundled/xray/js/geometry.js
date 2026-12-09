@@ -1,13 +1,30 @@
 // Canvas geometry: where times, cards, ticks and breaks sit. Pure functions of the view's numbers.
-export const W = 720, SPX = 410, Y0 = 130, CW = 132, CH = 76, TOP_W = 148, BOT_W = 180, BOT_H = 48;
-// Agent columns sit right of the spine; source nodes (SW x SH) sit left of it.
-export const COLX = { R1: SPX + 26, R2: SPX + 26 + CW + 8 };
+export const Y0 = 130, CW = 132, CH = 76, TOP_W = 148, BOT_W = 180, BOT_H = 48;
 // SW holds "↓ ~12.3k · 12:03:27" (19 mono characters at 10.5px) beside the letter chip, with the padding and border.
 export const SW = 156, SH = 46, SOURCE_GAP = 6;
-export const SCOLX = { L1: SPX - 26 - SW, L2: SPX - 26 - SW - 8 - SW };
 // The top card's y, and the most tiles a group card shows (more members show one fewer and "+N").
 export const TOP_Y = 24, GROUP_TILES = 6;
 export const TRACK_X0 = 52, TRACK_STEP = 15;
+const TRACK_PAD = 4, TRACK_GAP = 12;
+// The canvas grows wider with each tool track, so a card never covers a track or its label. Agent cards sit right of the
+// spine and file cards left of it.
+export let W = 0, SPX = 0;
+export const COLX = { R1: 0, R2: 0 };
+export const SCOLX = { L1: 0, L2: 0 };
+// The right edge of the track area for `count` tracked categories.
+export const trackRight = count => TRACK_X0 + Math.max(0, count) * TRACK_STEP + TRACK_PAD;
+export function setTracks(count) {
+  SPX = trackRight(count) + TRACK_GAP + 26 + SW + 8 + SW + 26;
+  COLX.R1 = SPX + 26;
+  COLX.R2 = SPX + 26 + CW + 8;
+  SCOLX.L1 = SPX - 26 - SW;
+  SCOLX.L2 = SPX - 26 - SW - 8 - SW;
+  W = COLX.R2 + CW + 12;
+}
+setTracks(0);
+// The graph shrinks to fit its column in these steps, no smaller than 0.72; below that it scrolls sideways.
+const ZOOM_STEPS = [1, 0.9, 0.8, 0.72];
+export const fitZoom = width => ZOOM_STEPS.find(z => W * z <= width) ?? ZOOM_STEPS[ZOOM_STEPS.length - 1];
 const CAP_S = 6 * 3600, GAP_PX = 28, LANE_GAP = 8;
 
 // Pixels the root's whole duration spans on the unstretched scale, and a subagent's.
@@ -200,6 +217,8 @@ export const MERGE_GAP = 14;
 // A station pill is this tall; beside the spine it starts this far from the spine's centre (the widest spine plus a gap),
 // and when no side has room it shrinks to a dot this wide.
 export const STATION_H = 18, STATION_EDGE = SPINE_HALF_MAX + 4, STATION_DOT = 10;
+// A dot is this many screen pixels each way to click, whatever the zoom.
+export const STATION_HIT = 24;
 
 // Where a station pill of `width` at `y` can sit without touching a rectangle ({ left, top, width, height }): centred on the
 // spine, else beside it on the right, else on the left, else squeezed to a dot. A card is never moved for it.
@@ -211,17 +230,18 @@ export function stationSide(y, width, rects) {
   return 'dot';
 }
 
-// Room a stripe's label keeps from the side track, the spine and whatever else is drawn in the stripe's rows.
-export const BRK_GAP = 8;
+// Space a label keeps from the side track, the spine and whatever else is drawn in its row.
+const BRK_GAP = 8;
 
-// The first x at or right of `from` where a label `width` wide keeps BRK_GAP from every block ({ left, right }): `from`
-// itself, else just past a block's right edge; else, when nothing fits inside the canvas, the label's right edge on the canvas's
-// (the one place it may touch a block).
-export function labelLeft(from, width, blocks) {
-  const x0 = from + BRK_GAP;
-  const free = x => !blocks.some(b => b.left < x + width + BRK_GAP && b.right + BRK_GAP > x);
-  const starts = [x0, ...blocks.map(b => b.right + BRK_GAP).filter(x => x > x0)].sort((a, b) => a - b);
-  return starts.find(x => free(x) && x + width <= W) ?? Math.max(x0, W - width);
+// A label shows its whole text at the first spot in its row clear of cards, the spine and the track. With no such spot it
+// shows a short form at the first spot that fits, else no text. It is never cut mid-text and never drawn over a card.
+export function labelSlot(from, width, shortWidth, blocks) {
+  const start = from + BRK_GAP;
+  const starts = [start, ...blocks.map(b => b.right + BRK_GAP).filter(x => x > start)].sort((a, b) => a - b);
+  const spot = w => starts.find(x => w + x <= W && !blocks.some(b => b.left < x + w + BRK_GAP && b.right + BRK_GAP > x));
+  const whole = spot(width), short = spot(shortWidth);
+  if (whole !== undefined) return { x: whole, form: 'full' };
+  return short !== undefined ? { x: short, form: 'short' } : { x: start, form: 'none' };
 }
 
 // The reply row at t, numbers interpolated between the two replies around t and read inside the stretch between

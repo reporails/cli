@@ -1,0 +1,12 @@
+{
+ "module": "formatters/text/health.py",
+ "deleted": [
+  "tests/unit/test_display_mut.py::TestFilterQuality::test_mean_none_falls_back_to_aggregate_score",
+  "tests/unit/test_item_scorecard_mut.py::TestBreakdownGate::test_breakdown_present_only_with_findings",
+  "tests/unit/test_scorecard_readability.py::TestSurfaceAndItemRows::test_item_row_reads_findings_then_errors_without_parentheses",
+  "tests/unit/test_scorecard_readability.py::TestSurfaceAndItemRows::test_surface_row_reads_findings_then_errors",
+  "tests/unit/test_scorecard_readability.py::TestSurfaceAndItemRows::test_surface_row_singular_and_error_free"
+ ],
+ "kept": [],
+ "killed_before": []
+}

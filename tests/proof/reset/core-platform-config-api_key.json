@@ -1,0 +1,121 @@
+{
+ "module": "core/platform/config/api_key.py",
+ "deleted": [
+  "tests/unit/test_api_client.py::TestFaultDistinction::test_missing_credentials_file_returns_empty",
+  "tests/unit/test_api_client.py::test_a_lint_to_a_server_the_key_may_not_reach_sends_nothing",
+  "tests/unit/test_api_client.py::test_diagnose_request_sends_bearer_key_to_v1",
+  "tests/unit/test_api_client.py::test_the_request_carries_the_environment_key_or_stops_naming_the_server[http://127.0.0.1:8787-True]",
+  "tests/unit/test_api_client.py::test_the_request_carries_the_environment_key_or_stops_naming_the_server[http://127.0.0.2:9000-False]",
+  "tests/unit/test_api_client.py::test_the_request_carries_the_environment_key_or_stops_naming_the_server[http://localhost:8001-True]",
+  "tests/unit/test_api_client.py::test_the_request_carries_the_environment_key_or_stops_naming_the_server[https://api.reporails.com-True]",
+  "tests/unit/test_api_client.py::test_the_request_carries_the_environment_key_or_stops_naming_the_server[https://evil.example/localhost-False]",
+  "tests/unit/test_api_client.py::test_the_request_carries_the_environment_key_or_stops_naming_the_server[https://localhost.evil.example-False]",
+  "tests/unit/test_api_client.py::test_the_request_carries_the_environment_key_or_stops_naming_the_server[https://staging.example.com-False]",
+  "tests/unit/test_api_key_for.py::test_a_refusal_at_a_default_address_does_not_tell_the_user_to_unset_a_setting",
+  "tests/unit/test_api_key_for.py::test_a_refusal_at_a_named_address_still_names_the_setting_to_unset",
+  "tests/unit/test_api_key_for.py::test_an_api_key_counts_as_a_reporails_com_key[http://127.0.0.2:9000-False]",
+  "tests/unit/test_api_key_for.py::test_an_api_key_counts_as_a_reporails_com_key[http://localhost:8001-True]",
+  "tests/unit/test_api_key_for.py::test_an_api_key_counts_as_a_reporails_com_key[https://api.reporails.com-True]",
+  "tests/unit/test_api_key_for.py::test_an_api_key_counts_as_a_reporails_com_key[https://evil.example-False]",
+  "tests/unit/test_api_key_for.py::test_an_api_key_counts_as_a_reporails_com_key[https://models.reporails.com-True]",
+  "tests/unit/test_api_key_for.py::test_an_api_key_counts_as_a_reporails_com_key[https://reporails.com-True]",
+  "tests/unit/test_api_key_for.py::test_an_api_key_counts_as_a_reporails_com_key[https://issuer.example.test-False]",
+  "tests/unit/test_api_key_for.py::test_no_credential_sends_no_key_to_any_destination",
+  "tests/unit/test_api_key_for.py::test_no_key_is_no_credential[None]",
+  "tests/unit/test_api_key_for.py::test_no_key_is_no_credential[account: octo\\n]",
+  "tests/unit/test_api_key_for.py::test_no_key_is_no_credential[api_key: ''\\n]",
+  "tests/unit/test_api_key_for.py::test_the_environment_key_wins_over_the_stored_sign_in",
+  "tests/unit/test_api_key_for.py::test_the_message_says_how_to_fix_each_case",
+  "tests/unit/test_heal_scope_safety.py::test_has_api_key_false_when_anonymous",
+  "tests/unit/test_heal_scope_safety.py::test_has_api_key_true_with_env",
+  "tests/unit/test_key_check.py::test_403_page_without_a_key_error_is_unavailable_not_rejected",
+  "tests/unit/test_key_check.py::test_a_credential_that_may_not_go_to_the_server_sends_nothing",
+  "tests/unit/test_key_check.py::test_network_error_is_unavailable",
+  "tests/unit/test_login_command.py::test_login_does_not_send_the_stored_sign_in_to_another_server",
+  "tests/unit/test_login_command.py::test_logout_revokes_at_the_issuer_whatever_platform_url_says",
+  "tests/unit/test_login_command.py::test_logout_revokes_at_the_website_the_sign_in_came_from",
+  "tests/unit/test_sign_in_adapter.py::test_revoke_posts_the_bearer_to_the_website_that_issued_it[http://127.0.0.2:9000]",
+  "tests/unit/test_sign_in_adapter.py::test_revoke_posts_the_bearer_to_the_website_that_issued_it[https://reporails.com]",
+  "tests/unit/test_sign_in_adapter.py::test_revoke_posts_the_bearer_to_the_website_that_issued_it[https://issuer.example.test]",
+  "tests/unit/test_sign_in_adapter.py::test_revoke_that_fails_raises[reply0]",
+  "tests/unit/test_sign_in_adapter.py::test_revoke_that_fails_raises[reply1]",
+  "tests/unit/test_sign_in_adapter.py::test_revoke_to_a_website_that_did_not_issue_it_raises_without_a_request[http://127.0.0.2:9000]",
+  "tests/unit/test_sign_in_adapter.py::test_revoke_to_a_website_that_did_not_issue_it_raises_without_a_request[https://staging.example.com]",
+  "tests/unit/test_tier_refresh.py::test_a_server_the_key_may_not_reach_leaves_file_alone"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows",
+   "reason": "cover",
+   "u_prime": [
+    "core/platform/config/api_key.py:{\"col\": 33, \"line\": 57, \"operator\": \"swap\", \"replacement\": \"!=\"}",
+    "core/platform/config/api_key.py:{\"col\": 4, \"line\": 33, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/platform/config/api_key.py:{\"col\": 56, \"line\": 38, \"operator\": \"swap\", \"replacement\": \"and\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_api_key_for.py::test_an_unreadable_file_is_a_fault_to_the_strict_reader_and_no_credential_to_the_run",
+   "reason": "cover",
+   "u_prime": [
+    "core/platform/config/api_key.py:{\"col\": 4, \"line\": 118, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/platform/config/api_key.py:{\"col\": 8, \"line\": 135, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 33,
+   "line": 57,
+   "operator": "swap",
+   "replacement": "!="
+  },
+  {
+   "col": 4,
+   "line": 118,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 33,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 62,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 56,
+   "line": 38,
+   "operator": "swap",
+   "replacement": "and"
+  },
+  {
+   "col": 7,
+   "line": 107,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 7,
+   "line": 39,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 7,
+   "line": 71,
+   "operator": "force-branch",
+   "replacement": "True"
+  },
+  {
+   "col": 8,
+   "line": 135,
+   "operator": "delete-call",
+   "replacement": "pass"
+  }
+ ]
+}

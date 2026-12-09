@@ -1,0 +1,28 @@
+{
+ "module": "interfaces/cli/check_notices.py",
+ "deleted": [
+  "tests/unit/test_check_notices.py::test_github_credential_refusal_last_line_reads_as_credential_not_sent",
+  "tests/unit/test_check_notices.py::test_github_server_refusal_escapes_percent_and_crlf"
+ ],
+ "kept": [],
+ "killed_before": [
+  {
+   "col": 21,
+   "line": 140,
+   "operator": "swap",
+   "replacement": "!="
+  },
+  {
+   "col": 4,
+   "line": 152,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 9,
+   "line": 86,
+   "operator": "force-branch",
+   "replacement": "True"
+  }
+ ]
+}

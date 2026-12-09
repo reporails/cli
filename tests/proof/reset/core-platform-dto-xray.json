@@ -1,0 +1,8 @@
+{
+ "module": "core/platform/dto/xray.py",
+ "deleted": [
+  "tests/unit/xray/test_xray_graph.py::test_the_vocabulary_flags_which_kinds_count_as_instructions_in_context_and_which_stay_on_the_spine"
+ ],
+ "kept": [],
+ "killed_before": []
+}

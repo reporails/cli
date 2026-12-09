@@ -56,6 +56,10 @@ jobs:
             echo "Release detected: $VERSION has no tag yet."
           fi
 
+      - name: Require a CHANGELOG section
+        if: steps.check.outputs.is_release == 'true'
+        run: bash scripts/check_changelog_section.sh "${{ steps.check.outputs.version }}"
+
   qa:
     name: QA gate
     needs: check-release

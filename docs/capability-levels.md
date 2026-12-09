@@ -1,7 +1,7 @@
 ---
 title: "Capability Levels"
 description: "The ladder for where AI instructions live and how they act"
-version: "0.6.4"
+version: "0.6.11"
 last_updated: 2026-10-04
 ---
 
@@ -16,7 +16,7 @@ last_updated: 2026-10-04
 | L0    | System     | System prompt only                                              | attention             |
 | L1    | Primer     | One instruction file (`CLAUDE.md`, `AGENTS.md`, `.cursorrules`) | attention             |
 | L2    | Composite  | Multiple instruction files in the project; user-level files do not count | attention             |
-| L3    | Scoped     | Rule files (`.claude/rules/*.md`, with or without `paths:`) — or, for an agent with no rule-file surface of its own (Codex, Antigravity), a real nested instruction file below the project root | attention             |
+| L3    | Scoped     | Rule files (`.claude/rules/*.md`, with or without `paths:`) — or, for Codex, which has no rule-file surface of its own, a real nested instruction file below the project root | attention             |
 | L4    | Delegated  | Skills — procedures invoked on demand                           | attention             |
 | L5    | Abstracted | Sub-agents — child contexts called by the parent                | attention (interface) |
 | L6    | Governed   | Hooks, deny-permissions                                         | enforcement           |
@@ -40,7 +40,7 @@ The displayed level is the highest level whose own capability is present. A lowe
 | Hooks, managed policies (an MCP config on its own does not count) | L6  (Governed)   |
 | Sub-agent definitions                              | L5  (Abstracted) |
 | Skill definitions                                  | L4  (Delegated)  |
-| Rule files (`.claude/rules/`; `paths:` is not required) — or, for Codex / Antigravity, a nested `AGENTS.md` / `GEMINI.md` below the project root | L3  (Scoped)     |
+| Rule files (`.claude/rules/`; `paths:` is not required) — or, for Codex, a nested `AGENTS.md` below the project root | L3  (Scoped)     |
 | More than one instruction file in the project (user-level files do not count) | L2  (Composite)  |
 | Single main instruction file                       | L1  (Primer)     |
 | No instruction files                               | L0  (System)     |
@@ -63,7 +63,7 @@ Each rung exists because the rung below it fails in a specific way. The trigger 
 |------|----|-----------------------------------------------------------------------------------------|
 | L0   | L1 | Re-explaining the same project context every session                                    |
 | L1   | L2 | One file got long enough that important rules get ignored                               |
-| L2   | L3 | Path-irrelevant rules pollute every task — for Claude, Cursor and Copilot that means adding `paths:` scoping to a rule file; for Codex and Antigravity, which have no rule-file surface to scope, it means splitting one `AGENTS.md` into per-directory `AGENTS.md` files |
+| L2   | L3 | Path-irrelevant rules pollute every task — for Claude, Cursor, Copilot and Antigravity that means adding `paths:` scoping to a rule file; for Codex, which has no rule-file surface to scope, it means splitting one `AGENTS.md` into per-directory `AGENTS.md` files |
 | L3   | L4 | The same procedure gets described inline across multiple rules                          |
 | L4   | L5 | A procedure pollutes the parent's context with reasoning chains the parent doesn't need |
 | L5   | L6 | A constraint must hold 100% of the time, not 95%                                        |

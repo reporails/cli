@@ -24,6 +24,10 @@ Four rules, all pure `ast`:
 Why: a concept spelled out twice drifts apart, and the copy that is not updated silently
 disagrees with its owner.
 
+Known limit: A3 and A4 read only calls written `re.<func>(...)` (`_regex_calls`), so a pattern passed
+to the `regex` module (`regex.compile`) or through an aliased `re` import passes unseen. Several `src/`
+modules import `regex`, so this gap is not theoretical.
+
 Each scanner takes the source files and their root, so the planted tests below run the same code
 on tmp files. `_ALLOWLIST` is keyed by violation key and carries the reason a violation is
 accepted; it starts empty.
@@ -35,10 +39,11 @@ import ast
 import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
-from functools import cache
 from pathlib import Path
 
 import pytest
+
+from tests.unit.architecture.source_trees import parse_tree
 
 ROOT = Path(__file__).resolve().parent.parent.parent.parent
 SRC = ROOT / "src" / "reporails_cli"
@@ -90,15 +95,6 @@ class Group:
 
 def _rel(path: Path, root: Path) -> str:
     return path.relative_to(root).as_posix()
-
-
-@cache
-def _parse_cached(path: Path, mtime_ns: int) -> ast.Module:
-    return ast.parse(path.read_text(encoding="utf-8"))
-
-
-def _parse(path: Path) -> ast.Module:
-    return _parse_cached(path, path.stat().st_mtime_ns)
 
 
 def _string_elements(elts: Iterable[ast.expr]) -> list[str] | None:
@@ -174,7 +170,7 @@ def collect_vocabularies(sources: list[Path], root: Path) -> list[Vocabulary]:
     return [
         Vocabulary(name, _rel(py, root), frozenset(members), isinstance(definition, ast.ClassDef))
         for py in sources
-        for name, members, definition in _vocabulary_definitions(_parse(py))
+        for name, members, definition in _vocabulary_definitions(parse_tree(py))
     ]
 
 
@@ -199,7 +195,7 @@ def collect_groups(sources: list[Path], root: Path) -> list[Group]:
     """Every string-collection literal with two or more distinct members, owned definitions excluded."""
     groups: list[Group] = []
     for py in sources:
-        tree = _parse(py)
+        tree = parse_tree(py)
         skip: set[int] = {id(definition) for _, _, definition in _vocabulary_definitions(tree)}
         consumed: set[int] = set()
         for node in ast.walk(tree):
@@ -327,7 +323,7 @@ def sentence_mark_violations(sources: list[Path], root: Path, owner: str = SENTE
         rel = _rel(py, root)
         if rel == owner:
             continue
-        for call in _regex_calls(_parse(py)):
+        for call in _regex_calls(parse_tree(py)):
             if any(_is_sentence_class(part) for part in _string_parts(call.args[0])):
                 site = f"{rel}:{call.lineno}"
                 out.append(
@@ -341,7 +337,7 @@ def duplicate_pattern_violations(sources: list[Path], root: Path) -> list[Violat
     sites: dict[str, list[str]] = {}
     for py in sources:
         rel = _rel(py, root)
-        for call in _regex_calls(_parse(py)):
+        for call in _regex_calls(parse_tree(py)):
             arg = call.args[0]
             if isinstance(arg, ast.Constant) and isinstance(arg.value, str) and len(arg.value) >= _MIN_PATTERN:
                 sites.setdefault(arg.value, []).append(f"{rel}:{call.lineno}")

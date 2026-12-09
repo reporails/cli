@@ -1,0 +1,120 @@
+{
+ "module": "core/platform/dto/events.py",
+ "deleted": [
+  "tests/unit/eventbus/test_claude_requests.py::test_non_string_request_ref_is_refused",
+  "tests/unit/eventbus/test_eventbus.py::test_a_non_path_tool_gets_no_path",
+  "tests/unit/eventbus/test_eventbus.py::test_a_raising_subscriber_does_not_stop_the_store_write",
+  "tests/unit/eventbus/test_eventbus.py::test_a_second_adapter_needs_no_dispatcher_change",
+  "tests/unit/eventbus/test_eventbus.py::test_a_torn_last_line_is_skipped",
+  "tests/unit/eventbus/test_eventbus.py::test_the_whole_session_reads_back_in_order_and_resumes_from_an_offset",
+  "tests/unit/eventbus/test_hook_entry.py::test_recording_and_reading_need_no_network",
+  "tests/unit/eventbus/test_transcript.py::test_a_reply_carries_output_and_the_cache_write_split_through_the_stored_record",
+  "tests/unit/eventbus/test_transcript.py::test_a_reply_carries_the_model_its_row_names_and_the_model_survives_the_stored_record",
+  "tests/unit/eventbus/test_transcript.py::test_a_reply_whose_model_is_not_a_string_is_refused",
+  "tests/unit/eventbus/test_transcript.py::test_a_reply_without_the_new_counts_reads_them_as_none_and_an_old_stored_record_still_loads",
+  "tests/unit/eventbus/test_transcript.py::test_an_assistant_row_with_text_yields_the_size_of_its_text_and_never_the_text"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/eventbus/test_eventbus.py::test_a_malformed_remote_settings_cache_does_not_stop_the_records_of_a_payload_being_stored",
+   "reason": "cover",
+   "u_prime": [
+    "core/eventbus/dispatcher.py:{\"col\": 11, \"line\": 80, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
+    "core/eventbus/dispatcher.py:{\"col\": 19, \"line\": 64, \"operator\": \"swap\", \"replacement\": \"is not\"}",
+    "core/eventbus/dispatcher.py:{\"col\": 4, \"line\": 33, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/dispatcher.py:{\"col\": 4, \"line\": 40, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/dispatcher.py:{\"col\": 4, \"line\": 58, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/dispatcher.py:{\"col\": 8, \"line\": 41, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/eventbus/port.py:{\"col\": 4, \"line\": 162, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/port.py:{\"col\": 4, \"line\": 167, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/query.py:{\"col\": 12, \"line\": 24, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/eventbus/query.py:{\"col\": 4, \"line\": 20, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/store.py:{\"col\": 4, \"line\": 28, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/store.py:{\"col\": 4, \"line\": 33, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/eventbus/store.py:{\"col\": 4, \"line\": 33, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/store.py:{\"col\": 4, \"line\": 50, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/store.py:{\"col\": 41, \"line\": 33, \"operator\": \"swap\", \"replacement\": \"False\"}",
+    "core/eventbus/store.py:{\"col\": 60, \"line\": 51, \"operator\": \"swap\", \"replacement\": \"False\"}",
+    "core/platform/config/run_context.py:{\"col\": 11, \"line\": 167, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
+    "core/platform/config/run_context.py:{\"col\": 24, \"line\": 167, \"operator\": \"swap\", \"replacement\": \"is not\"}",
+    "core/platform/config/run_context.py:{\"col\": 8, \"line\": 167, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/eventbus/test_eventbus.py::test_a_subscriber_receives_the_records_the_store_wrote_in_order",
+   "reason": "cover",
+   "u_prime": [
+    "core/eventbus/dispatcher.py:{\"col\": 11, \"line\": 64, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
+    "core/eventbus/dispatcher.py:{\"col\": 19, \"line\": 64, \"operator\": \"swap\", \"replacement\": \"is not\"}",
+    "core/eventbus/dispatcher.py:{\"col\": 4, \"line\": 33, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/dispatcher.py:{\"col\": 4, \"line\": 40, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/dispatcher.py:{\"col\": 4, \"line\": 58, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/dispatcher.py:{\"col\": 8, \"line\": 41, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/eventbus/port.py:{\"col\": 4, \"line\": 182, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/eventbus/port.py:{\"col\": 4, \"line\": 182, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/port.py:{\"col\": 8, \"line\": 22, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/query.py:{\"col\": 12, \"line\": 24, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/eventbus/query.py:{\"col\": 4, \"line\": 20, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/store.py:{\"col\": 4, \"line\": 28, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/store.py:{\"col\": 4, \"line\": 33, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/eventbus/store.py:{\"col\": 4, \"line\": 33, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/store.py:{\"col\": 41, \"line\": 33, \"operator\": \"swap\", \"replacement\": \"False\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/eventbus/test_eventbus.py::test_each_row_resolves_correctly",
+   "reason": "cover",
+   "u_prime": [
+    "core/eventbus/adapters/claude.py:{\"col\": 11, \"line\": 47, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
+    "core/eventbus/adapters/claude.py:{\"col\": 11, \"line\": 50, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
+    "core/eventbus/adapters/claude.py:{\"col\": 16, \"line\": 47, \"operator\": \"swap\", \"replacement\": \"is not\"}",
+    "core/eventbus/adapters/claude.py:{\"col\": 22, \"line\": 50, \"operator\": \"swap\", \"replacement\": \"is not\"}",
+    "core/eventbus/adapters/claude.py:{\"col\": 32, \"line\": 59, \"operator\": \"swap\", \"replacement\": \"!=\"}",
+    "core/eventbus/adapters/claude.py:{\"col\": 48, \"line\": 67, \"operator\": \"swap\", \"replacement\": \"and\"}",
+    "core/eventbus/adapters/claude.py:{\"col\": 76, \"line\": 54, \"operator\": \"swap\", \"replacement\": \"and\"}",
+    "core/eventbus/adapters/claude.py:{\"col\": 8, \"line\": 45, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/dispatcher.py:{\"col\": 19, \"line\": 64, \"operator\": \"swap\", \"replacement\": \"is not\"}",
+    "core/eventbus/dispatcher.py:{\"col\": 4, \"line\": 33, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/dispatcher.py:{\"col\": 4, \"line\": 40, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/dispatcher.py:{\"col\": 4, \"line\": 58, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/dispatcher.py:{\"col\": 8, \"line\": 41, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/eventbus/port.py:{\"col\": 4, \"line\": 167, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/query.py:{\"col\": 12, \"line\": 24, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/eventbus/query.py:{\"col\": 4, \"line\": 20, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/store.py:{\"col\": 4, \"line\": 28, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/store.py:{\"col\": 4, \"line\": 33, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/eventbus/store.py:{\"col\": 4, \"line\": 33, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/store.py:{\"col\": 41, \"line\": 33, \"operator\": \"swap\", \"replacement\": \"False\"}",
+    "core/eventbus/tail.py:{\"col\": 4, \"line\": 14, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/tail.py:{\"col\": 42, \"line\": 19, \"operator\": \"swap\", \"replacement\": \"is not\"}",
+    "core/eventbus/tail.py:{\"col\": 7, \"line\": 14, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
+    "core/eventbus/tail.py:{\"col\": 7, \"line\": 23, \"operator\": \"force-branch\", \"replacement\": \"True\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/eventbus/test_eventbus.py::test_refusals_are_recorded_never_raised",
+   "reason": "cover",
+   "u_prime": [
+    "core/eventbus/adapters/claude.py:{\"col\": 11, \"line\": 47, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
+    "core/eventbus/adapters/claude.py:{\"col\": 11, \"line\": 50, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
+    "core/eventbus/adapters/claude.py:{\"col\": 16, \"line\": 47, \"operator\": \"swap\", \"replacement\": \"is not\"}",
+    "core/eventbus/adapters/claude.py:{\"col\": 22, \"line\": 50, \"operator\": \"swap\", \"replacement\": \"is not\"}",
+    "core/eventbus/adapters/claude.py:{\"col\": 8, \"line\": 45, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/dispatcher.py:{\"col\": 19, \"line\": 64, \"operator\": \"swap\", \"replacement\": \"is not\"}",
+    "core/eventbus/dispatcher.py:{\"col\": 4, \"line\": 33, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/dispatcher.py:{\"col\": 4, \"line\": 40, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/dispatcher.py:{\"col\": 4, \"line\": 58, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/dispatcher.py:{\"col\": 8, \"line\": 41, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/eventbus/port.py:{\"col\": 4, \"line\": 167, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/port.py:{\"col\": 8, \"line\": 22, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/query.py:{\"col\": 12, \"line\": 24, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/eventbus/query.py:{\"col\": 4, \"line\": 20, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/store.py:{\"col\": 4, \"line\": 28, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/store.py:{\"col\": 4, \"line\": 33, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/eventbus/store.py:{\"col\": 4, \"line\": 33, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/store.py:{\"col\": 41, \"line\": 33, \"operator\": \"swap\", \"replacement\": \"False\"}"
+   ]
+  }
+ ],
+ "killed_before": []
+}

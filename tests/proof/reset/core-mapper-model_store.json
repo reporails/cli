@@ -1,0 +1,73 @@
+{
+ "module": "core/mapper/model_store.py",
+ "deleted": [
+  "tests/unit/test_bundled_model_repair.py::test_a_damaged_cache_is_repaired_once_then_the_retry_loads",
+  "tests/unit/test_bundled_model_repair.py::test_a_damaged_head_file_is_repaired_through_the_download_port_the_handle_holds",
+  "tests/unit/test_bundled_model_repair.py::test_a_failed_repair_is_not_tried_again_while_the_files_are_unchanged",
+  "tests/unit/test_bundled_model_repair.py::test_a_failed_repair_is_tried_again_after_the_wait_and_the_load_retried",
+  "tests/unit/test_bundled_model_repair.py::test_a_file_damaged_after_a_sound_verdict_is_verified_and_repaired",
+  "tests/unit/test_bundled_model_repair.py::test_a_non_corruption_load_error_is_never_repaired",
+  "tests/unit/test_bundled_model_repair.py::test_a_repair_that_fails_again_after_the_wait_restarts_the_wait",
+  "tests/unit/test_bundled_model_repair.py::test_a_repair_that_fails_midway_does_not_make_a_later_caller_retry_unrepaired",
+  "tests/unit/test_bundled_model_repair.py::test_damage_that_appears_after_a_non_damage_failure_is_still_repaired",
+  "tests/unit/test_bundled_model_repair.py::test_repeated_load_failures_over_unchanged_sound_files_hash_the_model_once",
+  "tests/unit/test_bundled_model_repair.py::test_sound_files_are_never_hashed_again_however_much_time_passes",
+  "tests/unit/test_bundled_model_repair.py::test_two_threads_failing_on_the_same_damaged_file_neither_raises"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_bio_tagger_mut.py::test_enc_a_repairs_cache_once_and_retries_after_a_corrupted_load",
+   "reason": "cover",
+   "u_prime": [
+    "core/mapper/model_manifest.py:{\"col\": 4, \"line\": 94, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/mapper/model_store.py:{\"col\": 33, \"line\": 188, \"operator\": \"swap\", \"replacement\": \"!=\"}",
+    "core/mapper/model_store.py:{\"col\": 4, \"line\": 141, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/mapper/model_store.py:{\"col\": 8, \"line\": 33, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/mapper/models.py:{\"col\": 32, \"line\": 60, \"operator\": \"swap\", \"replacement\": \"is not\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_bundled_model_repair.py::test_offline_surfaces_the_real_error_not_damaged",
+   "reason": "cover",
+   "u_prime": [
+    "core/mapper/model_fetch.py:{\"col\": 4, \"line\": 91, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/mapper/model_store.py:{\"col\": 7, \"line\": 185, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
+    "core/mapper/model_store.py:{\"col\": 8, \"line\": 33, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/platform/config/run_context.py:{\"col\": 11, \"line\": 98, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
+    "core/platform/config/run_context.py:{\"col\": 29, \"line\": 98, \"operator\": \"swap\", \"replacement\": \"is not\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 33,
+   "line": 188,
+   "operator": "swap",
+   "replacement": "!="
+  },
+  {
+   "col": 4,
+   "line": 141,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 72,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 7,
+   "line": 185,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 8,
+   "line": 33,
+   "operator": "early-return",
+   "replacement": "return"
+  }
+ ]
+}

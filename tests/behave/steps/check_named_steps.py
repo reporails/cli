@@ -3,16 +3,25 @@ capability-or-folder words, unknown capabilities and the JSON format version."""
 
 from __future__ import annotations
 
+from functools import cache
 from pathlib import Path
 
 from behave import given, then, when  # type: ignore[import-untyped]
 from support import build_project, document, run_ails, run_mcp_validate, write_claude
 
+from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.rules.registry import load_rules
+from tests.content_trigger import CONTENT_RULE as _TRIGGER_RULE
+from tests.content_trigger import TRIGGER_PROMPT as _PROMPT
+from tests.dead_link_trigger import DEAD_LINK_PROMPT as _DEAD_LINK_PROMPT
+
 _PROSE = "# Review\n\nAlways review the code carefully before you approve a change.\n"
 _CLAUDE = "# Project\n\n- Always run the tests before you commit.\n"
+# A main instruction file body that several core content rules report on and no link, hedge or path reaches.
+# It has one heading and no prohibition, so the rules that require layered headings or explicit prohibitions
+# (`CORE:C:0019`, `CORE:C:0037`, `CORE:S:0016`, which select a main file by its `singleton` cardinality) report on it.
+_MAIN_BODY = "# Notes\n\n" + "".join(f"- Always run `make check{n}` before you merge a change.\n" for n in range(1, 13))
 _PNG = b"\x89PNG\r\n\x1a\n"
-# A prompt with a link to a file that does not exist: a finding every markdown file gets, loaded or not.
-_PROMPT = _PROSE + "\nSee [the notes](notes.md).\n"
 _PATH_SCOPED_RULES = ("CLAUDE:S:0012", "CORE:S:0038", "CORE:S:0026")
 
 
@@ -35,12 +44,52 @@ def step_unloaded_prompt(context):
     (context.project / "prompts" / "review.md").write_text(_PROMPT, encoding="utf-8")
 
 
+@given('a git project whose CLAUDE.md and "prompts/copy.md", a file no agent loads, hold the same instructions')
+def step_copy_of_main(context):
+    context.project = build_project(context.tmpdir)
+    write_claude(context.project, _MAIN_BODY)
+    (context.project / "prompts").mkdir()
+    (context.project / "prompts" / "copy.md").write_text(_MAIN_BODY, encoding="utf-8")
+
+
+@given(
+    'a git project whose CLAUDE.md and the "prompts" folder files "copy.md" and "copy2.md", files no agent loads, hold'
+    " the same instructions"
+)
+def step_two_copies_of_main(context):
+    context.project = build_project(context.tmpdir)
+    write_claude(context.project, _MAIN_BODY)
+    (context.project / "prompts").mkdir()
+    for name in ("copy.md", "copy2.md"):
+        (context.project / "prompts" / name).write_text(_MAIN_BODY, encoding="utf-8")
+
+
+@when("I keep the client check count")
+def step_keep_client_checks(context):
+    context.kept_client_checks = document(context.result)["stats"]["client_check_count"]
+
+
+@then("the json client check count is {times:d} times the kept one, which is above zero")
+def step_client_checks_equal(context, times):
+    # Each file's content-rule checks add to the count, so a run over N copies holds N times the kept run's.
+    assert context.kept_client_checks > 0, context.kept_client_checks
+    stats = document(context.result)["stats"]
+    assert stats["client_check_count"] == times * context.kept_client_checks, (stats, context.kept_client_checks)
+
+
+@then('"{name}" carries findings of "{first}", "{second}" and "{third}"')
+def step_carries_three_rules(context, name, first, second, third):
+    rules = _rules_of(context, name, first)
+    missing = {first, second, third} - rules
+    assert not missing, f"{name} carries no {sorted(missing)} finding; its rules: {sorted(rules)}"
+
+
 @given('a git project whose CLAUDE.md links "prompts/review.md" under generic_scanning')
 def step_linked_prompt(context):
     context.project = build_project(context.tmpdir / "linked")
     write_claude(context.project, _CLAUDE + "\nSee [the review prompt](prompts/review.md).\n")
     (context.project / "prompts").mkdir()
-    (context.project / "prompts" / "review.md").write_text(_PROMPT, encoding="utf-8")
+    (context.project / "prompts" / "review.md").write_text(_DEAD_LINK_PROMPT, encoding="utf-8")
     (context.project / ".ails").mkdir()
     (context.project / ".ails" / "config.yml").write_text("generic_scanning: true\n", encoding="utf-8")
 
@@ -96,7 +145,7 @@ def _linked_project(context, scanning: bool):
     context.project = build_project(context.tmpdir)
     write_claude(context.project, _CLAUDE + "\nSee [p](prompts/linked.md).\n")
     (context.project / "prompts").mkdir()
-    (context.project / "prompts" / "linked.md").write_text(_PROMPT, encoding="utf-8")
+    (context.project / "prompts" / "linked.md").write_text(_DEAD_LINK_PROMPT, encoding="utf-8")
     if scanning:
         (context.project / ".ails").mkdir()
         (context.project / ".ails" / "config.yml").write_text("generic_scanning: true\n", encoding="utf-8")
@@ -115,7 +164,10 @@ def step_linked_scanned(context):
 @then('"{name}" is called standalone in the text run')
 def step_is_standalone(context, name):
     output = _output(context)
-    said = f"{name} is not loaded by any agent in this project; checked on its own, without cross-file findings."
+    said = (
+        f"{name} is not loaded by any agent in this project; "
+        "checked on its own, without a score or cross-file findings."
+    )
     assert said in output, output
 
 
@@ -178,9 +230,39 @@ def step_exit_code(context, code):
     assert context.result.returncode == code, (context.result.returncode, _output(context))
 
 
-@then('the json files map contains "{name}"')
-def step_files_contain(context, name):
-    assert name in document(context.result)["files"], sorted(document(context.result)["files"])
+@cache
+def _content_stage_rules() -> frozenset[str]:
+    """The ids of the loaded rules with a content-query check: the rules that read the mapped sentences of a
+    file, so a finding of one proves the content stage ran on that file."""
+    ids = frozenset(
+        rule_id
+        for rule_id, rule in load_rules(RunContext()).items()
+        if any(check.type == "content_query" for check in rule.checks)
+    )
+    assert ids, "no loaded rule carries a content_query check"
+    return ids
+
+
+def _rules_of(context, name, wanted):
+    """The rule ids reported for `name`; a file with no entry in the `files` map fails naming the file and the
+    `wanted` rule it should carry, and is never read as empty."""
+    files = document(context.result)["files"]
+    assert name in files, f"{name} has no findings entry, so no {wanted} finding; files = {sorted(files)}"
+    return {f["rule"] for f in files[name]["findings"]}
+
+
+@then('"{name}" carries a "{rule}" finding')
+def step_carries_rule(context, name, rule):
+    rules = _rules_of(context, name, rule)
+    assert rule in rules, f"{name} carries no {rule} finding; its rules: {sorted(rules)}"
+
+
+@then('"{name}" carries a content-stage finding')
+def step_carries_content_stage(context, name):
+    rules = _rules_of(context, name, "a content-stage")
+    assert rules & _content_stage_rules(), (
+        f"{name} carries no finding of a content-stage rule; its rules: {sorted(rules)}"
+    )
 
 
 @then('the text run of "{name}" shows it in the Standalone panel')
@@ -197,7 +279,7 @@ def _finding_set(context, name):
 
 @then('no path-scoped rule file rule is reported for "{name}"')
 def step_no_path_scoped_rule(context, name):
-    rules = {rule for rule, _, _ in _finding_set(context, name)}
+    rules = _rules_of(context, name, "a finding to check the path-scoped rules against")
     assert not rules & set(_PATH_SCOPED_RULES), sorted(rules)
 
 
@@ -215,6 +297,7 @@ def step_claude_folder_working_copies(context):
 @then('the json files map holds no file under "{first}" or "{second}"')
 def step_files_not_under(context, first, second):
     files = sorted(document(context.result)["files"])
+    assert files, "the run reported no file at all, so leaving a folder out proves nothing"
     assert not [f for f in files if f.startswith((first, second))], files
 
 
@@ -317,7 +400,9 @@ def step_linked_folder_outside(context):
 @then('the json checks a file named "{name}" and lists "{target}" as not checked for no reason')
 def step_checks_file_not_listed(context, name, target):
     doc = document(context.result)
-    assert any(key.endswith(name) for key in doc["files"]), sorted(doc["files"])
+    checked = [key for key in doc["files"] if key.endswith(name)]
+    assert checked, f"no file named {name} was checked; files = {sorted(doc['files'])}"
+    context.execute_steps(f'Then "{checked[0]}" carries a "{_TRIGGER_RULE}" finding')
     assert target not in [item.get("file") for item in doc["not_evaluated"]], doc["not_evaluated"]
 
 
@@ -411,6 +496,8 @@ def step_json_not_evaluated_empty(context):
     assert document(context.result)["not_evaluated"] == [], document(context.result)["not_evaluated"]
 
 
+# A prompt with one hedge word, reported as `CORE:C:0043`, and one dead link, which `CORE:S:0056` would report if links
+# were checked in a file no agent loads: the scenario asserts the first finding present and the second absent.
 _NAMED_PROMPT = "# {name} prompt\n\nYou should probably try to check the code carefully.\nSee [notes](missing.md).\n"
 _NAMED_CLAUDE = "# Project\n\nRun `uv run pytest` before every commit.\n\nNEVER edit files under `dist/`.\n"
 
@@ -512,10 +599,12 @@ def step_validate_imported(context):
     assert "Imported" in _surfaces(context.mcp_reply), _surfaces(context.mcp_reply)
 
 
-@then('"{name}" carries no "{rule}"')
+@then('"{name}" is checked and carries no "{rule}"')
 def step_carries_no_rule(context, name, rule):
-    entry = document(context.result)["files"].get(name, {"findings": []})
-    rules = {f["rule"] for f in entry["findings"]}
+    rules = _rules_of(context, name, _TRIGGER_RULE)
+    assert _TRIGGER_RULE in rules, (
+        f"{name} was not checked: it carries no {_TRIGGER_RULE} finding; rules: {sorted(rules)}"
+    )
     assert rule not in rules, sorted(rules)
 
 

@@ -1,0 +1,101 @@
+{
+ "module": "core/eventbus/adapters/claude_requests.py",
+ "deleted": [
+  "tests/unit/eventbus/test_claude_requests.py::test_a_lone_surrogate_in_a_message_is_hashed_not_refused",
+  "tests/unit/eventbus/test_claude_requests.py::test_a_request_carries_the_names_of_the_tools_of_its_shape",
+  "tests/unit/eventbus/test_claude_requests.py::test_a_request_carries_the_tier_of_its_models_image_price[None-None]",
+  "tests/unit/eventbus/test_claude_requests.py::test_a_request_carries_the_tier_of_its_models_image_price[params0-True]",
+  "tests/unit/eventbus/test_claude_requests.py::test_a_request_carries_the_tier_of_its_models_image_price[params1-False]",
+  "tests/unit/eventbus/test_claude_requests.py::test_a_request_carries_the_tier_of_its_models_image_price[params2-None]",
+  "tests/unit/eventbus/test_claude_requests.py::test_a_shape_that_is_not_an_object_refuses_its_system_text",
+  "tests/unit/eventbus/test_claude_requests.py::test_a_tool_with_no_string_name_refuses_its_shape",
+  "tests/unit/eventbus/test_claude_requests.py::test_a_user_text_opening_with_a_reminder_tag_counts_as_notes[assistant stays assistant]",
+  "tests/unit/eventbus/test_claude_requests.py::test_a_user_text_opening_with_a_reminder_tag_counts_as_notes[block]",
+  "tests/unit/eventbus/test_claude_requests.py::test_a_user_text_opening_with_a_reminder_tag_counts_as_notes[leading whitespace]",
+  "tests/unit/eventbus/test_claude_requests.py::test_a_user_text_opening_with_a_reminder_tag_counts_as_notes[reminder later]",
+  "tests/unit/eventbus/test_claude_requests.py::test_a_user_text_opening_with_a_reminder_tag_counts_as_notes[string content]",
+  "tests/unit/eventbus/test_claude_requests.py::test_an_image_that_cannot_be_priced_is_counted_unpriced[bad base64]",
+  "tests/unit/eventbus/test_claude_requests.py::test_an_image_that_cannot_be_priced_is_counted_unpriced[unknown media type]",
+  "tests/unit/eventbus/test_claude_requests.py::test_an_image_that_cannot_be_priced_is_counted_unpriced[url source]",
+  "tests/unit/eventbus/test_claude_requests.py::test_an_image_that_cannot_be_priced_is_counted_unpriced[zero width]",
+  "tests/unit/eventbus/test_claude_requests.py::test_an_image_whose_source_is_not_an_object_is_refused",
+  "tests/unit/eventbus/test_claude_requests.py::test_assistant_merge_is_registered_with_and_without_caller",
+  "tests/unit/eventbus/test_claude_requests.py::test_assistant_usage_carries_the_request_ref",
+  "tests/unit/eventbus/test_claude_requests.py::test_every_block_type_that_occurs_is_sized",
+  "tests/unit/eventbus/test_claude_requests.py::test_fixture_rebuilds_each_request_by_part",
+  "tests/unit/eventbus/test_claude_requests.py::test_incremental_read_matches_one_read",
+  "tests/unit/eventbus/test_claude_requests.py::test_malformed_request_rows_are_refused[row0-api-request keep]",
+  "tests/unit/eventbus/test_claude_requests.py::test_malformed_request_rows_are_refused[row1-api-request keep]",
+  "tests/unit/eventbus/test_claude_requests.py::test_malformed_request_rows_are_refused[row10-shape.system]",
+  "tests/unit/eventbus/test_claude_requests.py::test_malformed_request_rows_are_refused[row11-shape.tools]",
+  "tests/unit/eventbus/test_claude_requests.py::test_malformed_request_rows_are_refused[row2-api-request keep]",
+  "tests/unit/eventbus/test_claude_requests.py::test_malformed_request_rows_are_refused[row3-api-request tail]",
+  "tests/unit/eventbus/test_claude_requests.py::test_malformed_request_rows_are_refused[row4-api-request tail]",
+  "tests/unit/eventbus/test_claude_requests.py::test_malformed_request_rows_are_refused[row5-api-request id]",
+  "tests/unit/eventbus/test_claude_requests.py::test_malformed_request_rows_are_refused[row6-api-request shapeHash]",
+  "tests/unit/eventbus/test_claude_requests.py::test_malformed_request_rows_are_refused[row7-api-request-blob hash]",
+  "tests/unit/eventbus/test_claude_requests.py::test_malformed_request_rows_are_refused[row8-api-request-blob message]",
+  "tests/unit/eventbus/test_claude_requests.py::test_malformed_request_rows_are_refused[row9-api-request-shape shapeHash]",
+  "tests/unit/eventbus/test_claude_requests.py::test_request_content_that_is_not_the_pinned_shape_is_refused[row0-api-request-blob message content]",
+  "tests/unit/eventbus/test_claude_requests.py::test_request_content_that_is_not_the_pinned_shape_is_refused[row1-api-request-blob message content]",
+  "tests/unit/eventbus/test_claude_requests.py::test_request_content_that_is_not_the_pinned_shape_is_refused[row10-api-request-blob content has a block that is not an object]",
+  "tests/unit/eventbus/test_claude_requests.py::test_request_content_that_is_not_the_pinned_shape_is_refused[row11-api-request-blob tool_addition block tool]",
+  "tests/unit/eventbus/test_claude_requests.py::test_request_content_that_is_not_the_pinned_shape_is_refused[row12-assistant row tool_use block name]",
+  "tests/unit/eventbus/test_claude_requests.py::test_request_content_that_is_not_the_pinned_shape_is_refused[row13-assistant row text block text]",
+  "tests/unit/eventbus/test_claude_requests.py::test_request_content_that_is_not_the_pinned_shape_is_refused[row14-user row text block text]",
+  "tests/unit/eventbus/test_claude_requests.py::test_request_content_that_is_not_the_pinned_shape_is_refused[row15-user row message content]",
+  "tests/unit/eventbus/test_claude_requests.py::test_request_content_that_is_not_the_pinned_shape_is_refused[row16-api-request-shape shape.system block text]",
+  "tests/unit/eventbus/test_claude_requests.py::test_request_content_that_is_not_the_pinned_shape_is_refused[row2-api-request-blob text block text]",
+  "tests/unit/eventbus/test_claude_requests.py::test_request_content_that_is_not_the_pinned_shape_is_refused[row3-api-request-blob text block text]",
+  "tests/unit/eventbus/test_claude_requests.py::test_request_content_that_is_not_the_pinned_shape_is_refused[row4-api-request-blob text block text]",
+  "tests/unit/eventbus/test_claude_requests.py::test_request_content_that_is_not_the_pinned_shape_is_refused[row5-api-request-blob tool_use block name]",
+  "tests/unit/eventbus/test_claude_requests.py::test_request_content_that_is_not_the_pinned_shape_is_refused[row6-tool_result content]",
+  "tests/unit/eventbus/test_claude_requests.py::test_request_content_that_is_not_the_pinned_shape_is_refused[row7-tool_result block has no string tool_use_id]",
+  "tests/unit/eventbus/test_claude_requests.py::test_request_content_that_is_not_the_pinned_shape_is_refused[row8-api-request-blob thinking block signature]",
+  "tests/unit/eventbus/test_claude_requests.py::test_request_content_that_is_not_the_pinned_shape_is_refused[row9-api-request-blob content has a block of unknown type 'mystery']",
+  "tests/unit/eventbus/test_claude_requests.py::test_running_hasher_matches_dumping_the_whole_message",
+  "tests/unit/eventbus/test_claude_requests.py::test_tool_definitions_and_inputs_are_sized_as_compact_json",
+  "tests/unit/eventbus/test_transcript.py::test_a_listed_item_is_the_text_its_attachment_recorded_and_no_other_message_repeats_it",
+  "tests/unit/eventbus/test_transcript.py::test_a_request_that_drops_a_message_does_not_show_its_text",
+  "tests/unit/eventbus/test_transcript.py::test_the_other_messages_are_the_notes_of_the_requests_own_message_chain"
+ ],
+ "kept": [],
+ "killed_before": [
+  {
+   "col": 12,
+   "line": 165,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 24,
+   "line": 316,
+   "operator": "swap",
+   "replacement": "and"
+  },
+  {
+   "col": 4,
+   "line": 152,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 293,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 59,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 52,
+   "line": 164,
+   "operator": "swap",
+   "replacement": "or"
+  }
+ ]
+}

@@ -1,0 +1,99 @@
+{
+ "module": "formatters/text/notices.py",
+ "deleted": [
+  "tests/unit/test_notices_broadcast.py::test_entries_without_a_kind_decode_and_render_as_plain_notices",
+  "tests/unit/test_notices_text.py::test_a_blank_line_prints_empty_and_an_emoji_code_prints_literally",
+  "tests/unit/test_notices_text.py::test_a_long_link_stays_on_one_line",
+  "tests/unit/test_notices_text.py::test_a_long_notice_keeps_its_indent_on_every_wrapped_line_and_ends_without_spaces",
+  "tests/unit/test_notices_text.py::test_a_long_plain_notice_still_wraps_at_the_console_width",
+  "tests/unit/test_notices_text.py::test_a_warning_with_wide_characters_is_equal_in_cell_width",
+  "tests/unit/test_notices_text.py::test_a_warning_without_colour_or_in_ascii_mode_has_no_background",
+  "tests/unit/test_notices_text.py::test_ascii_arrow_applies_to_every_notice",
+  "tests/unit/test_notices_text.py::test_markup_in_a_warning_prints_literally_on_the_block",
+  "tests/unit/test_notices_text.py::test_markup_in_promo_text_prints_literally[False]",
+  "tests/unit/test_notices_text.py::test_markup_in_promo_text_prints_literally[True]",
+  "tests/unit/test_notices_text.py::test_markup_in_text_carries_no_style_when_rendered",
+  "tests/unit/test_notices_text.py::test_markup_in_text_prints_literally",
+  "tests/unit/test_notices_text.py::test_non_web_url_is_text_not_a_link",
+  "tests/unit/test_notices_text.py::test_notices_are_separated_by_one_blank_line_and_none_around_them",
+  "tests/unit/test_notices_text.py::test_promo_in_ascii_mode_is_plain_with_an_ascii_arrow",
+  "tests/unit/test_notices_text.py::test_promo_on_a_terminal_is_a_styled_block",
+  "tests/unit/test_notices_text.py::test_promo_text_stays_within_its_rules_on_a_wide_terminal",
+  "tests/unit/test_notices_text.py::test_the_link_under_a_warning_has_no_background",
+  "tests/unit/test_notices_text.py::test_warn_is_a_highlighted_block_on_a_terminal_and_yellow_elsewhere"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_notices_text.py::test_a_long_warning_is_a_block_of_equal_width_lines_on_yellow",
+   "reason": "cover",
+   "u_prime": [
+    "formatters/text/notices.py:{\"col\": 23, \"line\": 87, \"operator\": \"swap\", \"replacement\": \"or\"}",
+    "formatters/text/notices.py:{\"col\": 4, \"line\": 57, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "formatters/text/notices.py:{\"col\": 7, \"line\": 59, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_notices_text.py::test_https_url_renders_as_a_link_and_brackets_cannot_close_the_tag",
+   "reason": "cover",
+   "u_prime": [
+    "formatters/text/notices.py:{\"col\": 4, \"line\": 29, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "formatters/text/notices.py:{\"col\": 8, \"line\": 46, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_notices_text.py::test_promo_without_colour_prints_like_an_info_notice",
+   "reason": "cover",
+   "u_prime": [
+    "formatters/text/notices.py:{\"col\": 23, \"line\": 87, \"operator\": \"swap\", \"replacement\": \"or\"}",
+    "formatters/text/notices.py:{\"col\": 4, \"line\": 39, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "formatters/text/notices.py:{\"col\": 4, \"line\": 57, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "formatters/text/notices.py:{\"col\": 8, \"line\": 46, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "formatters/text/notices.py:{\"col\": 8, \"line\": 71, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 23,
+   "line": 87,
+   "operator": "swap",
+   "replacement": "or"
+  },
+  {
+   "col": 4,
+   "line": 29,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 39,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 57,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 7,
+   "line": 59,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 8,
+   "line": 46,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 8,
+   "line": 71,
+   "operator": "delete-call",
+   "replacement": "pass"
+  }
+ ]
+}

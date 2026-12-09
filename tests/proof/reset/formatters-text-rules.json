@@ -1,0 +1,61 @@
+{
+ "module": "formatters/text/rules.py",
+ "deleted": [
+  "tests/unit/test_rule_examples_consistency.py::test_explain_renders_examples_when_present",
+  "tests/unit/test_rule_examples_consistency.py::test_explain_without_examples_key_is_back_compat",
+  "tests/unit/test_text_rules_mut.py::test_check_label_prefers_name_over_type",
+  "tests/unit/test_text_rules_mut.py::test_format_rule_renders_match_properties"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_rule_examples_consistency.py::test_explain_names_absent_examples",
+   "reason": "cover",
+   "u_prime": [
+    "formatters/text/rules.py:{\"col\": 4, \"line\": 13, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "formatters/text/rules.py:{\"col\": 4, \"line\": 31, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "formatters/text/rules.py:{\"col\": 7, \"line\": 14, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
+    "formatters/text/rules.py:{\"col\": 8, \"line\": 15, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_text_rules_mut.py::test_only_pass_example_still_rendered",
+   "reason": "cover",
+   "u_prime": [
+    "formatters/text/rules.py:{\"col\": 19, \"line\": 14, \"operator\": \"swap\", \"replacement\": \"or\"}",
+    "formatters/text/rules.py:{\"col\": 4, \"line\": 13, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 19,
+   "line": 14,
+   "operator": "swap",
+   "replacement": "or"
+  },
+  {
+   "col": 4,
+   "line": 13,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 31,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 7,
+   "line": 14,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 8,
+   "line": 15,
+   "operator": "delete-call",
+   "replacement": "pass"
+  }
+ ]
+}

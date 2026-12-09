@@ -17,6 +17,7 @@ from pathlib import Path
 from reporails_cli.core.lint.content_queries import QUERY_REGISTRY
 from reporails_cli.core.lint.regex.compiler import checks_run, display_severity
 from reporails_cli.core.platform.contract.json_value import JsonObject, as_str
+from reporails_cli.core.platform.dto.classify import STANDALONE_TYPE_NAME
 from reporails_cli.core.platform.dto.lint import parent_rule_id
 from reporails_cli.core.platform.dto.models import Check, ClassifiedFile, FileMatch, LocalFinding, Rule
 from reporails_cli.core.platform.dto.ruleset import FileRecord, RulesetMap
@@ -29,6 +30,8 @@ def _matching_files(
     files: tuple[FileRecord, ...],
     classified: list[ClassifiedFile],
     match: FileMatch | None,
+    *,
+    agnostic: bool,
 ) -> list[str]:
     """Return file paths from the ruleset that match the rule's targeting criteria."""
     rm_paths = {fr.path for fr in files}
@@ -36,7 +39,11 @@ def _matching_files(
     if match is None:
         return sorted(rm_paths)
 
-    matched = [cf.path.as_posix() for cf in classified if file_matches(cf, match) and cf.path.as_posix() in rm_paths]
+    matched = [
+        cf.path.as_posix()
+        for cf in classified
+        if file_matches(cf, match, agnostic=agnostic) and cf.path.as_posix() in rm_paths
+    ]
     if matched:
         return sorted(matched)
     # Don't fall back to all files when the match names ANY criterion — a config
@@ -47,6 +54,14 @@ def _matching_files(
     if not is_wildcard_match(match):
         return []
     return sorted(rm_paths)
+
+
+def _present_groups(target_files: list[str], classified: list[ClassifiedFile]) -> list[list[str]]:
+    """The groups a check that requires something is judged over: every file no agent loads on its
+    own, and one group of all the others (in order)."""
+    standalone = {cf.path.as_posix() for cf in classified if cf.file_type == STANDALONE_TYPE_NAME}
+    pooled = [fp for fp in target_files if fp not in standalone]
+    return [*([pooled] if pooled else []), *([fp] for fp in target_files if fp in standalone)]
 
 
 def _evaluate_check(
@@ -63,13 +78,12 @@ def _evaluate_check(
         return []
 
     check_args: JsonObject = dict(check.args or {})
-    target_files = _matching_files(ruleset_map.files, classified, rule.match)
+    target_files = _matching_files(ruleset_map.files, classified, rule.match, agnostic=rule.agent_agnostic)
     if not target_files:
         return []
 
-    results = [r for r in (query_fn(ruleset_map, fp, check_args) for fp in target_files) if r.found]
-    if check.expect == "present" and results:
-        return []
+    found_in = {fp: query_fn(ruleset_map, fp, check_args) for fp in target_files}
+    results = [r for r in found_in.values() if r.found]
     if check.expect != "present" and not results:
         return []
 
@@ -77,10 +91,15 @@ def _evaluate_check(
     if not message:
         message = f"Content check failed: {check.query} (expect={check.expect})"
 
-    # A check that forbids something reports each place the query found it; a check that requires
-    # something has nothing to point at, so it reports the file.
+    # A check that requires something is met by any file of its group and, when none has it, reports
+    # the group's first file (it has nothing to point at). A check that forbids something reports
+    # each place the query found it.
     if check.expect == "present":
-        return [_finding(rule, check.id, message, target_files[0], 1)]
+        return [
+            _finding(rule, check.id, message, group[0], 1)
+            for group in _present_groups(target_files, classified)
+            if not any(found_in[fp].found for fp in group)
+        ]
     return [
         _finding(rule, check.id, message.replace("{text}", hit.evidence), hit.file or target_files[0], hit.line or 1)
         for result in results

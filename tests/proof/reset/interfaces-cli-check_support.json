@@ -1,0 +1,74 @@
+{
+ "module": "interfaces/cli/check_support.py",
+ "deleted": [
+  "tests/unit/test_check_support.py::test_resume_check_timeout_is_a_noop_on_win32",
+  "tests/unit/test_check_support.py::test_resume_check_timeout_rearms_on_posix",
+  "tests/unit/test_check_support.py::test_resume_check_timeout_skips_rearm_when_nothing_was_left",
+  "tests/unit/test_check_support_mut.py::test_arm_check_timeout_installs_handler",
+  "tests/unit/test_check_support_mut.py::test_arm_check_timeout_noop_when_ceiling_zero"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_check_support.py::test_ensure_model_or_exit_announces_content_checks_skipped",
+   "reason": "cover",
+   "u_prime": [
+    "interfaces/cli/check_support.py:{\"col\": 11, \"line\": 54, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
+    "interfaces/cli/check_support.py:{\"col\": 12, \"line\": 55, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "interfaces/cli/check_support.py:{\"col\": 21, \"line\": 54, \"operator\": \"swap\", \"replacement\": \"is not\"}",
+    "interfaces/cli/check_support.py:{\"col\": 4, \"line\": 70, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_model_fetch.py::test_model_fetch_runs_with_the_check_timer_paused",
+   "reason": "cover",
+   "u_prime": [
+    "interfaces/cli/check_support.py:{\"col\": 20, \"line\": 79, \"operator\": \"swap\", \"replacement\": \"!=\"}",
+    "interfaces/cli/check_support.py:{\"col\": 4, \"line\": 88, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 11,
+   "line": 54,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 12,
+   "line": 55,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 20,
+   "line": 79,
+   "operator": "swap",
+   "replacement": "!="
+  },
+  {
+   "col": 21,
+   "line": 54,
+   "operator": "swap",
+   "replacement": "is not"
+  },
+  {
+   "col": 4,
+   "line": 36,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 70,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 88,
+   "operator": "early-return",
+   "replacement": "return"
+  }
+ ]
+}

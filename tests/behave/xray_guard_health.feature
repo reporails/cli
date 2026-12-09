@@ -1,6 +1,8 @@
+@subsys_xray
 Feature: The x-ray Hooks group shows which declared hooks never fire and why
 
   @e2e @page @browser
+  @module:src/reporails_cli/core/xray/graph/hook_sources.py @module:src/reporails_cli/bundled/xray/js/components/peeks.js @module:src/reporails_cli/bundled/xray/js/components/sources.js @module:src/reporails_cli/bundled/xray/js/components/sourcestable.js
   Scenario: A declared hook whose script is not executable reads as never fired, with the fix in its details
     Given a project with a recorded Claude Code session
     And the project's settings declare a hook whose script ran and a hook whose script is not executable
@@ -13,6 +15,7 @@ Feature: The x-ray Hooks group shows which declared hooks never fire and why
     And the Sources table says the same phrase in the In context column and the page added no tab
 
   @e2e @page @browser
+  @module:src/reporails_cli/core/xray/graph/hook_sources.py @module:src/reporails_cli/bundled/xray/js/components/peeks.js
   Scenario: A hook that fired in an earlier session says so instead of never fired
     Given a project with a recorded Claude Code session
     And the project's settings declare a hook whose script ran and a hook whose script is not executable
@@ -23,6 +26,7 @@ Feature: The x-ray Hooks group shows which declared hooks never fire and why
     And the second hook's row names the earlier session and its time and does not read never fired
 
   @e2e @page @browser
+  @module:src/reporails_cli/bundled/xray/js/api.js @module:src/reporails_cli/bundled/xray/index.html
   Scenario: The page makes no call to any server beside the one serving it
     Given a project with a recorded Claude Code session
     And the project's settings declare a hook whose script ran and a hook whose script is not executable

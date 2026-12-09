@@ -1,0 +1,75 @@
+{
+ "module": "formatters/github.py",
+ "deleted": [
+  "tests/unit/test_github_formatter.py::TestEscaping::test_escape_workflow_data[newline]",
+  "tests/unit/test_github_formatter.py::TestEscaping::test_escape_workflow_data[percent]",
+  "tests/unit/test_github_formatter.py::TestEscaping::test_escape_workflow_data[preserves-colon]",
+  "tests/unit/test_github_formatter.py::TestEscaping::test_escape_workflow_property[carriage-return]",
+  "tests/unit/test_github_formatter.py::TestEscaping::test_escape_workflow_property[colon]",
+  "tests/unit/test_github_formatter.py::TestEscaping::test_escape_workflow_property[comma]",
+  "tests/unit/test_github_formatter.py::TestEscaping::test_escape_workflow_property[newline]",
+  "tests/unit/test_github_formatter.py::TestEscaping::test_escape_workflow_property[percent]",
+  "tests/unit/test_github_formatter.py::TestEscaping::test_percent_in_message_escaped_before_other_chars",
+  "tests/unit/test_github_formatter.py::TestEscaping::test_percent_in_property_escaped_before_other_chars"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_github_formatter.py::TestSeverityMapping::test_finding_command",
+   "reason": "cover",
+   "u_prime": [
+    "formatters/github.py:{\"col\": 32, \"line\": 60, \"operator\": \"swap\", \"replacement\": \"!=\"}",
+    "formatters/github.py:{\"col\": 7, \"line\": 58, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 32,
+   "line": 60,
+   "operator": "swap",
+   "replacement": "!="
+  },
+  {
+   "col": 34,
+   "line": 49,
+   "operator": "swap",
+   "replacement": "!="
+  },
+  {
+   "col": 4,
+   "line": 34,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 48,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 73,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 7,
+   "line": 111,
+   "operator": "force-branch",
+   "replacement": "True"
+  },
+  {
+   "col": 7,
+   "line": 58,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 8,
+   "line": 114,
+   "operator": "delete-call",
+   "replacement": "pass"
+  }
+ ]
+}

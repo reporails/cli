@@ -1,0 +1,16 @@
+{
+ "module": "core/platform/adapters/git_ignore.py",
+ "deleted": [
+  "tests/unit/test_git_ignore_adapter.py::test_a_file_behind_a_linked_folder_into_an_ignored_folder_is_ignored",
+  "tests/unit/test_git_ignore_adapter.py::test_a_file_beyond_a_linked_folder_does_not_stop_the_rest_of_the_batch",
+  "tests/unit/test_git_ignore_adapter.py::test_a_file_beyond_a_linked_folder_the_gitignore_lists_is_ignored",
+  "tests/unit/test_git_ignore_adapter.py::test_a_file_git_tracks_is_not_ignored",
+  "tests/unit/test_git_ignore_adapter.py::test_a_path_inside_a_submodule_costs_only_that_path",
+  "tests/unit/test_git_ignore_adapter.py::test_a_project_inside_another_repository_is_asked_in_its_own_repository",
+  "tests/unit/test_git_ignore_adapter.py::test_git_that_cannot_start_ignores_nothing",
+  "tests/unit/test_git_ignore_adapter.py::test_one_process_answers_a_whole_batch_and_a_repeat_asks_none",
+  "tests/unit/test_git_ignore_adapter.py::test_outside_a_git_repository_nothing_is_ignored_and_git_is_not_asked"
+ ],
+ "kept": [],
+ "killed_before": []
+}

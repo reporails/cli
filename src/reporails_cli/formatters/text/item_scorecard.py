@@ -20,7 +20,14 @@ from reporails_cli.core.platform.dto.ruleset import RulesetMap
 from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.formatters.text.display_constants import HEALTH_BAR_WIDTH
-from reporails_cli.formatters.text.health import SurfaceHealth, count_tag, mean_display_score
+from reporails_cli.formatters.text.health import (
+    NOT_SCORED,
+    SCORE_WIDTH,
+    SurfaceHealth,
+    count_tag,
+    mean_display_score,
+    score_column_width,
+)
 from reporails_cli.formatters.text.score import score_color
 from reporails_cli.formatters.text.verdict import _score_bar
 
@@ -117,16 +124,16 @@ def _item_names(members: dict[str, dict[str, None]], skill_of: dict[str, str]) -
     return {key: key if key in folders and counts[name] > 1 else name for key, name in names.items()}
 
 
-def _item_cell(s: SurfaceHealth, label_w: int, count_width: int = 0) -> str:
+def _item_cell(s: SurfaceHealth, label_w: int, count_width: int = 0, score_width: int = SCORE_WIDTH) -> str:
     """Format one item row: '<name>:  ▓▓▓▓░░░░░░░░░░░  4.2  35 findings · 2 errors'."""
     label = f"{s.name}:"
     suffix = count_tag(s, count_width)
     if s.score is None:
         empty = "░" * HEALTH_BAR_WIDTH
-        return f"{label:<{label_w}} [dim]{empty}[/dim]  [dim]not scored[/dim]{suffix}"
+        return f"{label:<{label_w}} [dim]{empty}[/dim]  [dim]{NOT_SCORED:<{score_width}s}[/dim]{suffix}"
     color = score_color(s.score)
     health_bar = _score_bar(s.score, HEALTH_BAR_WIDTH, color)
-    return f"{label:<{label_w}} {health_bar}  [{color} bold]{s.score:>4.1f}[/{color} bold]{suffix}"
+    return f"{label:<{label_w}} {health_bar}  [{color} bold]{s.score:>{score_width}.1f}[/{color} bold]{suffix}"
 
 
 def render_item_health(items: list[SurfaceHealth]) -> None:
@@ -140,11 +147,12 @@ def render_item_health(items: list[SurfaceHealth]) -> None:
         return
     label_w = max(len(s.name) for s in items) + 2  # name + ": "
     count_w = max(len(f"{s.finding_count:,}") for s in items)
+    score_w = score_column_width(items)
     console.print()
     prev_band: str | None = None
     for s in items:
         band = "unscored" if s.score is None else score_color(s.score)
         if prev_band is not None and band != prev_band:
             console.print()
-        console.print(f"  {_item_cell(s, label_w, count_width=count_w)}")
+        console.print(f"  {_item_cell(s, label_w, count_width=count_w, score_width=score_w)}")
         prev_band = band

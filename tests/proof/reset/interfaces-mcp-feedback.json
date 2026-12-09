@@ -1,0 +1,14 @@
+{
+ "module": "interfaces/mcp/feedback.py",
+ "deleted": [
+  "tests/integration/test_mcp_e2e.py::TestFeedbackNewKinds::test_new_kinds_are_kept_ahead_of_repeats_errors_first_and_inside_the_cap",
+  "tests/integration/test_mcp_e2e.py::TestFeedbackNewKinds::test_no_stored_project_reply_keeps_an_error_finding",
+  "tests/integration/test_mcp_e2e.py::TestFileFeedback::test_capped_at_fifteen",
+  "tests/integration/test_mcp_e2e.py::TestFileFeedback::test_drops_a_per_file_fallback_finding_the_stored_project_workflow_never_counted",
+  "tests/integration/test_mcp_e2e.py::TestFileFeedback::test_drops_a_workflow_finding_the_stored_project_workflow_never_counted",
+  "tests/integration/test_mcp_e2e.py::TestFileFeedback::test_falls_back_to_per_file_findings_when_no_workflow_finding_names_the_file",
+  "tests/integration/test_mcp_e2e.py::TestFileFeedback::test_prefers_workflow_findings_for_the_file_weakest_first"
+ ],
+ "kept": [],
+ "killed_before": []
+}

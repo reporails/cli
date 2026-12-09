@@ -1,0 +1,20 @@
+{
+ "module": "core/platform/dto/ruleset.py",
+ "deleted": [
+  "tests/unit/test_atoms_for_file_grouping.py::test_a_copy_with_other_atoms_answers_from_its_own_atoms",
+  "tests/unit/test_atoms_for_file_grouping.py::test_grouped_lookup_equals_the_full_scan_in_atom_order[./CLAUDE.md]",
+  "tests/unit/test_atoms_for_file_grouping.py::test_grouped_lookup_equals_the_full_scan_in_atom_order[./docs/a.md]",
+  "tests/unit/test_atoms_for_file_grouping.py::test_grouped_lookup_equals_the_full_scan_in_atom_order[CLAUDE.md.bak]",
+  "tests/unit/test_atoms_for_file_grouping.py::test_grouped_lookup_equals_the_full_scan_in_atom_order[CLAUDE.md]",
+  "tests/unit/test_atoms_for_file_grouping.py::test_grouped_lookup_equals_the_full_scan_in_atom_order[docs/a.md]",
+  "tests/unit/test_atoms_for_file_grouping.py::test_grouped_lookup_equals_the_full_scan_in_atom_order[missing.md]",
+  "tests/unit/test_atoms_for_file_grouping.py::test_one_file_named_dot_led_and_plain_lands_in_one_group",
+  "tests/unit/test_cache.py::TestSlotCoordsPersisted::test_all_default_slots_round_trips_to_all_default_slots",
+  "tests/unit/test_cache.py::TestSlotCoordsPersisted::test_cache_dict_round_trip_keeps_span_coords_drops_text",
+  "tests/unit/test_cache.py::TestSlotCoordsPersisted::test_json_round_trip_keeps_span_coords",
+  "tests/unit/test_cache.py::TestSlotsNotPersisted::test_cache_dict_round_trip_drops_slot_text",
+  "tests/unit/test_preservation.py::test_instruction_atoms_for_file_leaves_out_list_objects"
+ ],
+ "kept": [],
+ "killed_before": []
+}

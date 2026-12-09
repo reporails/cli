@@ -1,0 +1,14 @@
+{
+ "module": "core/platform/rules/rules_query.py",
+ "deleted": [
+  "tests/unit/test_rules_query.py::test_filter_by_capability_keeps_universal_rules",
+  "tests/unit/test_rules_query.py::test_filter_by_capability_list_type",
+  "tests/unit/test_rules_query.py::test_filter_by_capability_main_fold_strict",
+  "tests/unit/test_rules_query.py::test_filter_by_capability_specific_type",
+  "tests/unit/test_rules_query.py::test_filter_by_severity_at_or_above",
+  "tests/unit/test_rules_query.py::test_sort_for_authoring_category_then_severity",
+  "tests/unit/test_rules_query.py::test_sort_stable_by_id"
+ ],
+ "kept": [],
+ "killed_before": []
+}

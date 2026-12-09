@@ -1,0 +1,1708 @@
+{
+ "module": "(unowned)",
+ "deleted": [
+  "tests/integration/test_carried_pattern_check.py::test_a_settings_file_with_hooks_outside_the_key_is_flagged_under_the_claude_hook_rule",
+  "tests/integration/test_carried_pattern_check.py::test_a_settings_file_without_hook_content_is_not_flagged",
+  "tests/integration/test_carried_pattern_check.py::test_a_string_array_beside_the_settings_is_not_hook_content",
+  "tests/integration/test_carried_pattern_check.py::test_ails_test_runs_the_carried_check_against_the_rules_fixtures",
+  "tests/integration/test_carried_pattern_check.py::test_editor_settings_holding_typed_object_lists_are_not_hook_content[{\"launch\": {\"configurations\": [{\"type\": \"node\", \"request\": \"launch\", \"program\": \"a.js\"}]}}\\n]",
+  "tests/integration/test_carried_pattern_check.py::test_editor_settings_holding_typed_object_lists_are_not_hook_content[{\"mcp\": {\"inputs\": [{\"type\": \"promptString\", \"id\": \"k\", \"description\": \"key\"}]}}\\n]",
+  "tests/integration/test_carried_pattern_check.py::test_handlers_outside_a_hooks_key_are_flagged_whatever_their_event_name[.claude/settings.json-{\"Notification\": [{\"type\": \"command\", \"command\": \"./notify.sh\"}]}\\n-CLAUDE:S:0005]",
+  "tests/integration/test_carried_pattern_check.py::test_handlers_outside_a_hooks_key_are_flagged_whatever_their_event_name[.claude/settings.json-{\"PreToolUse\": [{\"matcher\": \"Bash\", \"hooks\": [{\"type\": \"command\", \"command\": \"./guard.sh\"}]}]}\\n-CLAUDE:S:0005]",
+  "tests/integration/test_carried_pattern_check.py::test_handlers_outside_a_hooks_key_are_flagged_whatever_their_event_name[.cursor/hooks.json-{\"version\": 1, \"stop\": [{\"command\": \"./cleanup.sh\"}]}\\n-CURSOR:S:0002]",
+  "tests/integration/test_carried_pattern_check.py::test_two_agents_each_keep_their_own_carried_finding",
+  "tests/integration/test_checks_command.py::test_explain_accepts_slug",
+  "tests/integration/test_checks_command.py::test_rules_agents_invalid_format_is_usage_error",
+  "tests/integration/test_checks_command.py::test_rules_agents_lists_known",
+  "tests/integration/test_checks_command.py::test_rules_capabilities_for_claude",
+  "tests/integration/test_checks_command.py::test_rules_capabilities_invalid_format_is_usage_error",
+  "tests/integration/test_checks_command.py::test_rules_list_capability_md_includes_examples",
+  "tests/integration/test_checks_command.py::test_rules_list_capability_md_no_examples",
+  "tests/integration/test_checks_command.py::test_rules_list_capability_skill_json",
+  "tests/integration/test_checks_command.py::test_rules_list_capability_skill_text",
+  "tests/integration/test_checks_command.py::test_rules_list_help",
+  "tests/integration/test_checks_command.py::test_rules_list_invalid_format_is_usage_error",
+  "tests/integration/test_checks_command.py::test_rules_list_invalid_severity",
+  "tests/integration/test_checks_command.py::test_rules_list_repeatable_capability",
+  "tests/integration/test_checks_command.py::test_rules_list_severity_filter",
+  "tests/integration/test_expected_loads_managed_only.py::test_expected_loads_prunes_the_event_logs_it_names",
+  "tests/integration/test_expected_loads_managed_only.py::test_managed_only_leaves_out_launch_files_and_keeps_on_demand_ones",
+  "tests/integration/test_expected_loads_remote_settings.py::test_empty_remote_cache_changes_nothing",
+  "tests/integration/test_expected_loads_remote_settings.py::test_malformed_remote_cache_ends_expected_loads_with_exit_2[[]]",
+  "tests/integration/test_expected_loads_remote_settings.py::test_malformed_remote_cache_ends_expected_loads_with_exit_2[]",
+  "tests/integration/test_expected_loads_remote_settings.py::test_malformed_remote_cache_ends_expected_loads_with_exit_2[{not json]",
+  "tests/integration/test_expected_loads_remote_settings.py::test_remote_cache_mode_changes_what_expected_loads_skips",
+  "tests/integration/test_expected_loads_remote_settings.py::test_remote_cache_outranks_the_users_own_mode",
+  "tests/integration/test_imported_text_counts_for_expect_present.py::test_a_committed_import_counts_for_a_committed_only_rule",
+  "tests/integration/test_imported_text_counts_for_expect_present.py::test_a_git_ignored_import_does_not_count_for_a_committed_only_rule",
+  "tests/integration/test_imported_text_counts_for_expect_present.py::test_a_rule_open_to_every_file_counts_the_import_either_way[False]",
+  "tests/integration/test_imported_text_counts_for_expect_present.py::test_a_rule_open_to_every_file_counts_the_import_either_way[True]",
+  "tests/integration/test_mcp_matches_check_on_paths.py::test_folder_path_answers_as_the_named_folder_target",
+  "tests/integration/test_mcp_matches_check_on_paths.py::test_folder_path_names_its_markdown_as_check_does",
+  "tests/integration/test_mcp_matches_check_on_paths.py::test_folder_target_never_reads_a_config_inside_the_folder",
+  "tests/integration/test_mcp_matches_check_on_paths.py::test_generic_files_in_a_pair_of_their_own_leave_no_project_level_entry",
+  "tests/integration/test_mcp_matches_check_on_paths.py::test_linked_non_markdown_file_is_listed_not_markdown_on_both_surfaces",
+  "tests/integration/test_mcp_matches_check_on_paths.py::test_project_config_flip_changes_both_surfaces_the_same_way",
+  "tests/integration/test_npm_launcher.py::test_launcher_exits_with_the_engine_exit_code",
+  "tests/integration/test_npm_launcher.py::test_launcher_installs_uv_and_keeps_stdout_clean",
+  "tests/integration/test_npm_launcher.py::test_launcher_leaves_the_child_path_as_given",
+  "tests/integration/test_npm_launcher.py::test_launcher_pins_its_version_and_marks_npm",
+  "tests/integration/test_npm_launcher.py::test_launcher_prefers_uv_install_dir",
+  "tests/integration/test_npm_launcher.py::test_launcher_runs_uvx_from_the_installer_folder_without_reinstalling",
+  "tests/integration/test_npm_launcher.py::test_launcher_skips_a_uvx_that_is_not_executable",
+  "tests/integration/test_self_update.py::TestSelfUpdateIntegration::test_detect_method_in_pip_venv",
+  "tests/integration/test_self_update.py::TestSelfUpdateIntegration::test_version_command_shows_install_method",
+  "tests/integration/test_suite_leaves_host_repo_alone.py::test_behave_run_under_hook_git_dir_leaves_host_config_unchanged",
+  "tests/unit/eventbus/test_claude_requests.py::test_real_transcript_rebuilds_with_few_unresolved",
+  "tests/unit/eventbus/test_eventbus.py::test_expected_loads_calls_the_store_prune_and_keeps_no_copy",
+  "tests/unit/eventbus/test_hook_entry.py::test_a_bare_hook_on_a_terminal_prints_usage_and_exits_0_without_reading",
+  "tests/unit/eventbus/test_hook_entry.py::test_a_malformed_remote_settings_cache_leaves_the_hook_stderr_empty",
+  "tests/unit/eventbus/test_hook_entry.py::test_stage_timing_names_each_recorded_event_on_stderr_and_stdout_stays_empty",
+  "tests/unit/eventbus/test_hook_entry.py::test_the_hook_path_does_not_import_the_xray_records_chain[session_start]",
+  "tests/unit/eventbus/test_hook_entry.py::test_the_hook_path_does_not_import_the_xray_records_chain[tool_event]",
+  "tests/unit/eventbus/test_hook_entry.py::test_the_hook_path_loads_none_of_the_heavy_modules",
+  "tests/unit/test_account_vocabulary_owners.py::test_auth_rejections_are_known_errors",
+  "tests/unit/test_account_vocabulary_owners.py::test_startup_does_not_import_the_http_client",
+  "tests/unit/test_action_version_stamp.py::test_rehearsal_twine_matches_the_pinned_publish_action",
+  "tests/unit/test_action_version_stamp.py::test_stamp_sets_the_version_default_and_nothing_else[0.6.0]",
+  "tests/unit/test_action_version_stamp.py::test_stamp_sets_the_version_default_and_nothing_else[1.2.3]",
+  "tests/unit/test_action_version_stamp.py::test_version_input_describes_the_stamped_default",
+  "tests/unit/test_agent_config.py::TestGlobExcludePatterns::test_fnmatch_patterns[exact_match]",
+  "tests/unit/test_agent_config.py::TestGlobExcludePatterns::test_fnmatch_patterns[exact_no_match]",
+  "tests/unit/test_agent_config.py::TestGlobExcludePatterns::test_fnmatch_patterns[glob_codex]",
+  "tests/unit/test_agent_config.py::TestGlobExcludePatterns::test_fnmatch_patterns[glob_namespace]",
+  "tests/unit/test_agent_config.py::TestGlobExcludePatterns::test_fnmatch_patterns[glob_namespace_other_cat]",
+  "tests/unit/test_agent_config.py::TestGlobExcludePatterns::test_fnmatch_patterns[glob_no_match_core]",
+  "tests/unit/test_agent_config.py::TestGlobExcludePatterns::test_fnmatch_patterns[glob_rrails_agent]",
+  "tests/unit/test_behave_local_api_lock.py::test_a_diagnose_body_with_another_wire_version_fails_loudly",
+  "tests/unit/test_behave_local_api_lock.py::test_a_silent_api_skips_loudly_and_a_process_the_suite_did_not_start_stays_alive",
+  "tests/unit/test_behave_local_api_lock.py::test_an_answering_api_is_used_with_no_skip",
+  "tests/unit/test_behave_local_api_lock.py::test_process_alive_tells_a_running_process_from_a_gone_one",
+  "tests/unit/test_classify_internals.py::test_the_verb_noun_determiners_extend_the_public_determiner_list",
+  "tests/unit/test_config_command_mut.py::test_no_args_shows_help_not_error",
+  "tests/unit/test_config_unreadable.py::test_every_list_field_of_the_config_is_a_text_list_key",
+  "tests/unit/test_fixers.py::test_stale_ids_no_longer_key_a_suggester",
+  "tests/unit/test_funnel.py::TestLintResponse::test_default_empty",
+  "tests/unit/test_funnel.py::TestLintResponse::test_holds_funnel_error[atom_cap_exceeded]",
+  "tests/unit/test_funnel.py::TestLintResponse::test_holds_funnel_error[payload_too_large]",
+  "tests/unit/test_funnel.py::TestLintResponse::test_holds_funnel_error[rate_limit_exceeded]",
+  "tests/unit/test_funnel.py::test_bug_report_new_url_points_to_issue_form",
+  "tests/unit/test_funnel.py::test_bug_report_url_points_to_github_issues",
+  "tests/unit/test_harness.py::TestCheckAliases::test_file_tracked_alias",
+  "tests/unit/test_harness.py::TestCheckAliases::test_memory_dir_exists_alias",
+  "tests/unit/test_harness.py::TestCheckAliases::test_total_size_check_alias",
+  "tests/unit/test_legacy_main_files.py::test_matrix_row_lists_windsurf_rules_file",
+  "tests/unit/test_lexicon.py::TestCapabilityVocabulary::test_bundled_vocabulary_loads",
+  "tests/unit/test_lexicon.py::TestCapabilityVocabulary::test_fold_source_is_shared_by_both_consumers",
+  "tests/unit/test_lexicon.py::TestParseStageLexicons::test_dotted_exclusions_loads",
+  "tests/unit/test_lexicon.py::TestParseStageLexicons::test_markdown_tokens_loads",
+  "tests/unit/test_listed_reasons.py::test_every_code_has_a_plain_sentence",
+  "tests/unit/test_listed_reasons.py::test_the_cli_owned_codes_are_covered",
+  "tests/unit/test_login_command.py::test_login_and_logout_are_listed_in_account_and_setup",
+  "tests/unit/test_main_mut.py::TestHiddenSubApps::test_daemon_and_stopwords_are_hidden_from_help",
+  "tests/unit/test_mcp_server_import.py::test_import_constructs_no_models",
+  "tests/unit/test_mechanical.py::TestAliases::test_glob_count_is_file_count",
+  "tests/unit/test_mechanical.py::TestAliases::test_glob_match_is_file_exists",
+  "tests/unit/test_mechanical.py::TestAliases::test_max_line_count_is_line_count",
+  "tests/unit/test_merger_mut.py::test_combined_result_defaults_offline_true",
+  "tests/unit/test_min_score_gate.py::TestMinScoreGate::test_a_score_is_compared_with_the_threshold[4.9-1]",
+  "tests/unit/test_min_score_gate.py::TestMinScoreGate::test_a_score_is_compared_with_the_threshold[5.0-0]",
+  "tests/unit/test_min_score_gate.py::TestMinScoreGate::test_a_score_is_compared_with_the_threshold[8.2-0]",
+  "tests/unit/test_min_score_gate.py::TestMinScoreGate::test_an_offline_run_skips_with_the_offline_warning[false]",
+  "tests/unit/test_min_score_gate.py::TestMinScoreGate::test_an_offline_run_skips_with_the_offline_warning[true]",
+  "tests/unit/test_min_score_gate.py::TestMinScoreGate::test_any_other_empty_score_skips_without_the_offline_wording",
+  "tests/unit/test_min_score_gate.py::TestMinScoreGate::test_no_score_from_an_unavailable_server_fails_naming_the_reason",
+  "tests/unit/test_min_score_gate.py::TestMinScoreGate::test_skipped_content_checks_fail_the_gate",
+  "tests/unit/test_model_fetch.py::test_contract_file_is_not_fetched_required_or_pinned",
+  "tests/unit/test_model_fetch.py::test_licence_names_agree_across_fetch_manifest_package_metadata_and_release_check",
+  "tests/unit/test_multislot_routing.py::test_object_and_predicate_axes_are_renamed_not_dropped",
+  "tests/unit/test_no_credentials_pattern.py::test_documented_type_field_or_empty_value_is_not_flagged[    secret_key: Optional[str] = None]",
+  "tests/unit/test_no_credentials_pattern.py::test_documented_type_field_or_empty_value_is_not_flagged[    secret_key: str]",
+  "tests/unit/test_no_credentials_pattern.py::test_documented_type_field_or_empty_value_is_not_flagged[secret_key = \"\"]",
+  "tests/unit/test_no_credentials_pattern.py::test_documented_type_field_or_empty_value_is_not_flagged[secret_key =]",
+  "tests/unit/test_no_credentials_pattern.py::test_documented_type_field_or_empty_value_is_not_flagged[secret_key: int]",
+  "tests/unit/test_no_credentials_pattern.py::test_key_shape_is_caught_wherever_it_stands[-----BEGIN OPENSSH PRIVATE KEY-----]",
+  "tests/unit/test_no_credentials_pattern.py::test_key_shape_is_caught_wherever_it_stands[Access key id AKIA0000000000000000 for the bucket.]",
+  "tests/unit/test_no_credentials_pattern.py::test_key_shape_is_caught_wherever_it_stands[Slack bot token xoxb-0000000000-aaaaaaaaaaaa]",
+  "tests/unit/test_no_credentials_pattern.py::test_key_shape_is_caught_wherever_it_stands[The fine-grained token is github_pat_cccccccccccccccccccccccccccccc]",
+  "tests/unit/test_no_credentials_pattern.py::test_key_shape_is_caught_wherever_it_stands[Use the key `sk-live-aaaaaaaaaaaaaaaaaaaaaaaa` for the deploy API.]",
+  "tests/unit/test_no_credentials_pattern.py::test_key_shape_is_caught_wherever_it_stands[password = \"hunter2hunter2\"]",
+  "tests/unit/test_no_credentials_pattern.py::test_key_shape_is_caught_wherever_it_stands[password: \"hunter2hunter2\"]",
+  "tests/unit/test_no_credentials_pattern.py::test_key_shape_is_caught_wherever_it_stands[sk-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]",
+  "tests/unit/test_no_credentials_pattern.py::test_key_shape_is_caught_wherever_it_stands[token ghp_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb]",
+  "tests/unit/test_no_credentials_pattern.py::test_placeholder_word_or_typed_declaration_is_not_flagged[AKIAIOSFODNN7EXAMPLE]",
+  "tests/unit/test_no_credentials_pattern.py::test_placeholder_word_or_typed_declaration_is_not_flagged[Keys look like sk-... or ghp_... here.]",
+  "tests/unit/test_no_credentials_pattern.py::test_placeholder_word_or_typed_declaration_is_not_flagged[Put it in <your-key>, xxxx or YOUR_API_KEY.]",
+  "tests/unit/test_no_credentials_pattern.py::test_placeholder_word_or_typed_declaration_is_not_flagged[String password;]",
+  "tests/unit/test_no_credentials_pattern.py::test_placeholder_word_or_typed_declaration_is_not_flagged[String password]",
+  "tests/unit/test_no_credentials_pattern.py::test_placeholder_word_or_typed_declaration_is_not_flagged[async login(username: string, password: string) {]",
+  "tests/unit/test_no_credentials_pattern.py::test_placeholder_word_or_typed_declaration_is_not_flagged[ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]",
+  "tests/unit/test_no_credentials_pattern.py::test_placeholder_word_or_typed_declaration_is_not_flagged[password = null]",
+  "tests/unit/test_no_credentials_pattern.py::test_placeholder_word_or_typed_declaration_is_not_flagged[password: Optional[str]]",
+  "tests/unit/test_no_credentials_pattern.py::test_placeholder_word_or_typed_declaration_is_not_flagged[password: str]",
+  "tests/unit/test_no_credentials_pattern.py::test_placeholder_word_or_typed_declaration_is_not_flagged[password: string]",
+  "tests/unit/test_no_credentials_pattern.py::test_placeholder_word_or_typed_declaration_is_not_flagged[password?: string]",
+  "tests/unit/test_no_credentials_pattern.py::test_placeholder_word_or_typed_declaration_is_not_flagged[risk-assessment-of-the-whole-deployment-pipeline]",
+  "tests/unit/test_no_credentials_pattern.py::test_placeholder_word_or_typed_declaration_is_not_flagged[sk-live-<your-key>]",
+  "tests/unit/test_no_credentials_pattern.py::test_placeholder_word_or_typed_declaration_is_not_flagged[sk-live-YOUR_API_KEY_GOES_HERE_PLEASE]",
+  "tests/unit/test_no_credentials_pattern.py::test_placeholder_word_or_typed_declaration_is_not_flagged[the task-based-orchestration-of-many-independent-workers]",
+  "tests/unit/test_no_credentials_pattern.py::test_placeholder_word_or_typed_declaration_is_not_flagged[xoxb-your-token-here]",
+  "tests/unit/test_no_credentials_pattern.py::test_secret_key_value_is_caught[SECRET_KEY=$(cat key)]",
+  "tests/unit/test_no_credentials_pattern.py::test_secret_key_value_is_caught[api_key: \"+Zk2/abc\"]",
+  "tests/unit/test_no_credentials_pattern.py::test_secret_key_value_is_caught[password = \"/9aB+\"]",
+  "tests/unit/test_no_credentials_pattern.py::test_secret_key_value_is_caught[secret-key: abc123]",
+  "tests/unit/test_no_credentials_pattern.py::test_secret_key_value_is_caught[secret_key = \"/9aB+\"]",
+  "tests/unit/test_no_credentials_pattern.py::test_secret_key_value_is_caught[secret_key = \"sk-live-abc123\"]",
+  "tests/unit/test_no_credentials_pattern.py::test_secret_key_value_is_caught[secret_key: \"+Zk2/abc\"]",
+  "tests/unit/test_parse_result.py::TestContentChecksSkipped::test_flag_is_surfaced[False-false]",
+  "tests/unit/test_parse_result.py::TestContentChecksSkipped::test_flag_is_surfaced[None-false]",
+  "tests/unit/test_parse_result.py::TestContentChecksSkipped::test_flag_is_surfaced[True-true]",
+  "tests/unit/test_parse_result.py::TestCredentialNotSent::test_credential_not_sent_error_reads_as_its_own_result",
+  "tests/unit/test_parse_result.py::TestCredentialNotSent::test_other_errors_stay_server_unavailable",
+  "tests/unit/test_parse_result.py::TestMainEmitsServerOutcome::test_designed_offline_run_is_still_ok",
+  "tests/unit/test_parse_result.py::TestMainEmitsServerOutcome::test_empty_input_is_server_unavailable_unparsed",
+  "tests/unit/test_parse_result.py::TestMainEmitsServerOutcome::test_healthy_run_is_ok_with_empty_server_error",
+  "tests/unit/test_parse_result.py::TestMainEmitsServerOutcome::test_network_error_sets_server_unavailable",
+  "tests/unit/test_parse_result.py::TestMainEmitsServerOutcome::test_rejection_sets_server_unavailable",
+  "tests/unit/test_parse_result.py::TestMainEmitsServerOutcome::test_server_unreachable_error_object_is_server_unavailable",
+  "tests/unit/test_parse_result.py::TestOfflineRequested::test_any_other_server_error_stays_server_unavailable",
+  "tests/unit/test_parse_result.py::TestOfflineRequested::test_offline_requested_reads_as_offline_with_no_reason",
+  "tests/unit/test_parse_result.py::TestServerErrorToken::test_none_when_absent",
+  "tests/unit/test_parse_result.py::TestServerErrorToken::test_passes_through_known_token",
+  "tests/unit/test_parse_result.py::TestServerErrorToken::test_rejects_shell_metacharacters",
+  "tests/unit/test_payload.py::TestRootHasNoCwdFallback::test_project_local_anchors_is_a_required_argument",
+  "tests/unit/test_payload.py::TestRootHasNoCwdFallback::test_project_local_without_root_raises",
+  "tests/unit/test_payload.py::TestRootHasNoCwdFallback::test_project_payload_anchors_is_a_required_argument",
+  "tests/unit/test_payload.py::TestRootHasNoCwdFallback::test_project_payload_without_root_raises",
+  "tests/unit/test_payload.py::TestRootHasNoCwdFallback::test_the_no_root_convenience_wrapper_is_gone",
+  "tests/unit/test_pipeline_mapping.py::test_daemon_status_help_carries_no_undocumented_path_argument",
+  "tests/unit/test_rule_applicability.py::test_filename_rule_accepts_cursor_mdc_rules",
+  "tests/unit/test_rule_applicability.py::test_identity_field_rule_is_not_asked_of_rule_files_without_identity_fields[claude]",
+  "tests/unit/test_rule_applicability.py::test_identity_field_rule_is_not_asked_of_rule_files_without_identity_fields[cursor]",
+  "tests/unit/test_rule_applicability.py::test_italic_rule_skips_agent_configuration_files",
+  "tests/unit/test_rule_id_uniqueness.py::TestRuleIdUniqueness::test_no_duplicate_rule_ids",
+  "tests/unit/test_rule_test_cases.py::test_path_scope_pass_fixture_source_file_is_tracked[framework/rules/claude/path-scope-declared/tests/pass/src/main.py]",
+  "tests/unit/test_rule_test_cases.py::test_path_scope_pass_fixture_source_file_is_tracked[framework/rules/copilot/path-scope-declared/tests/pass/src/main.py]",
+  "tests/unit/test_rule_test_cases.py::test_path_scope_pass_fixture_source_file_is_tracked[framework/rules/cursor/path-scope-declared/tests/pass/src/main.ts]",
+  "tests/unit/test_scan_scope.py::TestUserScopeSubagentMemoryExclusion::test_subagent_memory_is_opt_in",
+  "tests/unit/test_sdist_excludes.py::test_sdist_excludes_untracked_and_local_state[**/.import_linter_cache]",
+  "tests/unit/test_sdist_excludes.py::test_sdist_excludes_untracked_and_local_state[/.ails]",
+  "tests/unit/test_sdist_excludes.py::test_sdist_excludes_untracked_and_local_state[/.claude]",
+  "tests/unit/test_sdist_excludes.py::test_sdist_excludes_untracked_and_local_state[/.idea]",
+  "tests/unit/test_sdist_excludes.py::test_sdist_excludes_untracked_and_local_state[/.mcp.json]",
+  "tests/unit/test_sdist_excludes.py::test_sdist_excludes_untracked_and_local_state[/.venv]",
+  "tests/unit/test_sdist_excludes.py::test_sdist_excludes_untracked_and_local_state[/.vscode]",
+  "tests/unit/test_sdist_excludes.py::test_sdist_excludes_untracked_and_local_state[/tmp]",
+  "tests/unit/test_skill_entry_scope.py::test_every_skill_md_check_is_entry_scoped",
+  "tests/unit/test_summary.py::TestFindingsTable::test_empty_findings_no_table",
+  "tests/unit/test_summary.py::TestFindingsTable::test_long_message_truncated",
+  "tests/unit/test_summary.py::TestFindingsTable::test_row_rendered",
+  "tests/unit/test_summary.py::TestFindingsTable::test_severity_icons",
+  "tests/unit/test_summary.py::TestHeaderTable::test_file_count",
+  "tests/unit/test_summary.py::TestHeaderTable::test_findings_count",
+  "tests/unit/test_summary.py::TestHeaderTable::test_offline_mode",
+  "tests/unit/test_summary.py::TestHeaderTable::test_online_mode",
+  "tests/unit/test_summary.py::TestHeaderTable::test_status_pass_no_findings",
+  "tests/unit/test_summary.py::TestMain::test_empty_env_var",
+  "tests/unit/test_summary.py::TestMain::test_invalid_json",
+  "tests/unit/test_summary.py::TestMain::test_no_env_var",
+  "tests/unit/test_summary.py::TestMain::test_valid_json",
+  "tests/unit/test_summary.py::TestServerErrorCallout::test_designed_offline_run_prints_no_unavailable_callout",
+  "tests/unit/test_summary.py::TestServerErrorCallout::test_no_server_error_no_callout",
+  "tests/unit/test_summary.py::TestServerErrorCallout::test_rejection_names_the_reason",
+  "tests/unit/test_summary.py::TestServerErrorCallout::test_transport_failure_names_the_reason_with_no_status",
+  "tests/unit/test_summary.py::TestStatus::test_errors_fail",
+  "tests/unit/test_summary.py::TestStatus::test_no_findings_pass",
+  "tests/unit/test_summary.py::TestStatus::test_warnings_only",
+  "tests/unit/test_summary.py::test_refusal_line_is_a_failure_naming_kind_and_message[credential_not_sent-Your key was not sent to the server.]",
+  "tests/unit/test_summary.py::test_refusal_line_is_a_failure_naming_kind_and_message[server_refused-The server refused this run: rate window used up.]",
+  "tests/unit/test_word_set_owners.py::test_absolute_adverbs_derive_from_the_absolute_cues",
+  "tests/unit/xray/test_xray_server.py::test_the_first_view_on_a_long_session_is_answered_in_under_two_seconds_beside_the_real_launch_check",
+  "tests/unit/xray/test_xray_server.py::test_xray_help_loads_no_server_or_ml_runtime"
+ ],
+ "kept": [
+  {
+   "function": "tests/integration/test_pre_push_hook.py::test_deletion_goes_through",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/integration/test_pre_push_hook.py::test_different_sha_is_refused",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/integration/test_pre_push_hook.py::test_no_record_is_refused",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/integration/test_pre_push_hook.py::test_other_branch_push_ignores_checked_out_version_branch",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/integration/test_pre_push_hook.py::test_record_is_shared_with_linked_worktree",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/integration/test_pre_push_hook.py::test_recorded_sha_goes_through",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/integration/test_pre_push_hook.py::test_release_gates_refuses_dirty_tree_before_any_gate",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/integration/test_pre_push_hook.py::test_version_branch_push_from_other_checkout_is_gated",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_caches_hold_bundle_data.py::test_aliases_are_read_from_json_value",
+   "reason": "floor",
+   "u_prime": [
+    "core/platform/config/run_context.py:{\"col\": 8, \"line\": 62, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/architecture/test_caches_hold_bundle_data.py::test_c4_cross_module_str_keyed_is_quiet",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_caches_hold_bundle_data.py::test_c4_fires_across_modules",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_caches_hold_bundle_data.py::test_c4_fires_in_module",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_caches_hold_bundle_data.py::test_cache_rule_fires_exactly",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_caches_hold_bundle_data.py::test_caches_hold_bundle_data",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_caches_hold_bundle_data.py::test_clean_shapes_are_quiet",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_caches_hold_bundle_data.py::test_interfaces_are_out_of_scope",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_caches_hold_bundle_data.py::test_path_records_are_read_from_discovery",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_caches_hold_bundle_data.py::test_report_line_names_module_line_name_rule",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_caches_hold_bundle_data.py::test_slipped_form_clean_neighbours_are_quiet",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_caches_hold_bundle_data.py::test_slipped_forms_fire",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_call_shape_movable.py::test_a_caller_of_io_and_a_run_context_method_are_io",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_call_shape_movable.py::test_a_metadata_probe_is_io",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_call_shape_movable.py::test_a_pure_function_in_an_io_module_is_movable",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_call_shape_movable.py::test_probe_lines_name_each_metadata_probe",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_call_shape_pairs.py::test_pair_in_three_functions_is_reported",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_call_shape_pairs.py::test_pair_in_two_functions_is_not_reported",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_config_reads_in_config.py::test_c1_clean_shapes_are_quiet",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_config_reads_in_config.py::test_c1_computed_names_fire",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_config_reads_in_config.py::test_c1_config_read_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_config_reads_in_config.py::test_c1_fires_under_adapters",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_config_reads_in_config.py::test_config_is_read_only_under_the_config_folder",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_core_leaves_take_values.py::test_arm_fails_on_a_leaf_reading_one_field_or_accessor",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_core_leaves_take_values.py::test_arm_flags_nothing_else",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_core_leaves_take_values.py::test_arm_is_quiet_on_orchestration_and_declared_shapes",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_core_leaves_take_values.py::test_no_core_leaf_reads_one_field_of_an_object",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_core_reads_through_run_context.py::test_clean_shapes_and_exempt_folders_are_quiet",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_core_reads_through_run_context.py::test_core_and_formatters_read_ambient_state_through_the_run",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_core_reads_through_run_context.py::test_d1_config_import_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_core_reads_through_run_context.py::test_d2_run_built_in_core_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_core_reads_through_run_context.py::test_d2_run_or_reader_built_through_its_type_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_core_reads_through_run_context.py::test_d2_type_inspection_without_a_call_is_quiet",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_core_reads_through_run_context.py::test_d3_ambient_read_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_env_reads_in_config.py::test_e1_env_read_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_env_reads_in_config.py::test_e1_writes_and_the_config_folder_are_quiet",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_env_reads_in_config.py::test_environment_is_read_only_under_the_config_folder",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_fault_translation.py::test_adapters_do_not_collapse_faults_into_sentinels",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_file_io_owners.py::test_every_file_owner_still_does_file_io",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_file_io_owners.py::test_f1_metadata_and_str_replace_are_quiet",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_file_io_owners.py::test_f1_owner_module_and_adapters_are_quiet",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_file_io_owners.py::test_f1_stray_file_io_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_file_io_owners.py::test_f2_owner_without_calls_is_stale",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_file_io_owners.py::test_file_io_only_in_the_named_owners",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_interface_isolation.py::test_a_new_interface_folder_is_an_outer_node",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_interface_isolation.py::test_cross_interface_import_fires_in_every_spelling_and_stays_quiet_on_the_clean_ones",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_interface_isolation.py::test_no_interface_imports_another",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_layer_rules.py::test_core_subsystems_have_no_package_cycle",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_layer_rules.py::test_cycle_arm_counts_the_runtime_body_of_a_negated_type_checking_test",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_layer_rules.py::test_cycle_arm_fires_on_a_runtime_loop_and_ignores_a_type_checking_back_edge",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_layer_rules.py::test_cycle_arm_ignores_an_attribute_type_checking_block",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_layer_rules.py::test_layer_arm_counts_a_type_checking_import",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_layer_rules.py::test_layer_arm_fires_outside_the_row_and_stays_quiet_inside_it",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_layer_rules.py::test_no_cross_package_private_import",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_layer_rules.py::test_platform_layers_import_only_their_row",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_layer_rules.py::test_private_arm_fires_across_packages_not_within_one",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_layer_rules.py::test_subsystem_row_fires_on_a_heavy_import_and_stays_quiet_on_a_listed_one",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_mapper_owns_text_reading.py::test_t1_fires_on_unreached_word_data_under_the_mapper",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_mapper_owns_text_reading.py::test_t1_follows_reach_across_modules_and_through_a_relocated_cluster",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_mapper_owns_text_reading.py::test_t2_fires_on_markup_literals_outside_the_parser",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_mapper_owns_text_reading.py::test_t3_fires_on_word_lists_prose_regexes_and_prose_splits",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_mapper_owns_text_reading.py::test_t3_stays_quiet_on_identifier_vocabularies_and_config_splits",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_mapper_owns_text_reading.py::test_the_mapper_owns_reading_instruction_text",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_network_in_adapters.py::test_n1_adapters_are_exempt",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_network_in_adapters.py::test_n1_clean_shapes_are_quiet",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_network_in_adapters.py::test_n1_network_use_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_network_in_adapters.py::test_n1_out_of_scope_folders_are_quiet",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_network_in_adapters.py::test_network_io_lives_only_in_the_adapters",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_check_selector.py::test_every_allowed_authoring_lint_still_reads_a_check_id",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_check_selector.py::test_no_filtered_iteration_over_a_rules_checks_outside_the_selector",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_check_selector.py::test_no_own_check_test_outside_the_selector",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_check_selector.py::test_s1_aliased_and_attribute_forms_fire",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_check_selector.py::test_s1_allowed_function_is_quiet_and_a_stale_entry_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_check_selector.py::test_s1_function_passed_by_name_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_check_selector.py::test_s1_is_own_check_call_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_check_selector.py::test_s1_selector_module_and_rule_id_owner_are_not_scanned",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_check_selector.py::test_s2_any_over_checks_by_type_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_check_selector.py::test_s2_clean_shapes_are_quiet",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_check_selector.py::test_s2_comprehension_filtering_by_type_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_check_selector.py::test_s2_id_prefix_filter_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_check_selector.py::test_s2_loop_skipping_by_type_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_observability_owner.py::test_logging_is_configured_only_in_observability",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_observability_owner.py::test_o1_logging_configuration_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_observability_owner.py::test_o1_owner_and_plain_logging_are_quiet",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_observability_owner.py::test_o2_hand_timing_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_observability_owner.py::test_o2_owner_and_monotonic_deadlines_are_quiet",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_observability_owner.py::test_timing_is_read_only_in_observability",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_owner_per_vocabulary.py::test_a1_dict_keyed_by_vocabulary_values_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_owner_per_vocabulary.py::test_a1_private_subset_of_a_vocabulary_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_owner_per_vocabulary.py::test_a1_stays_quiet_on_member_keys_literal_tables_and_constructor",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_owner_per_vocabulary.py::test_a1_stays_quiet_on_owner_group_and_unrelated_sets",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_owner_per_vocabulary.py::test_a2_stays_quiet_on_disjoint_same_module_and_dicts",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_owner_per_vocabulary.py::test_a2_unowned_shared_group_fires_once_per_pair",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_owner_per_vocabulary.py::test_a3_sentence_mark_class_fires_outside_the_owner",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_owner_per_vocabulary.py::test_a3_stays_quiet_on_other_classes",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_owner_per_vocabulary.py::test_a4_same_pattern_in_two_modules_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_owner_per_vocabulary.py::test_a4_stays_quiet_on_short_distinct_or_same_module_patterns",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_owner_per_vocabulary.py::test_every_vocabulary_has_one_owner",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_owner_per_vocabulary.py::test_vocabularies_include_aliases_type_statements_and_str_enums",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_process_runner.py::test_p1_runner_fork_and_unrelated_names_are_quiet",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_process_runner.py::test_p1_stray_process_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_process_runner.py::test_programs_run_only_through_the_one_runner",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_reader_per_file.py::test_every_yaml_read_sits_in_a_declared_reader",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_reader_per_file.py::test_no_raw_yaml_parser_outside_the_utils_module",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_reader_per_file.py::test_no_two_readers_name_the_same_file",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_reader_per_file.py::test_r1_aliased_import_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_reader_per_file.py::test_r1_attribute_form_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_reader_per_file.py::test_r1_call_in_a_function_nested_in_an_owner_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_reader_per_file.py::test_r1_call_inside_an_owner_is_quiet",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_reader_per_file.py::test_r1_call_outside_an_owner_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_reader_per_file.py::test_r1_exempts_the_yaml_utils_module",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_reader_per_file.py::test_r1_import_alone_is_quiet",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_reader_per_file.py::test_r1_method_owner_is_quiet",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_reader_per_file.py::test_r1_reference_that_is_not_a_call_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_reader_per_file.py::test_r2_aliased_module_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_reader_per_file.py::test_r2_raw_yaml_parse_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_one_reader_per_file.py::test_r3_one_file_two_readers_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_records_live_in_dto.py::test_non_record_class_is_not_reported",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_records_live_in_dto.py::test_planted_record_is_found",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_records_live_in_dto.py::test_records_live_in_dto",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_src_reached_outside_tests.py::test_b1_counts_a_maintainer_script_reference_as_reach",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_src_reached_outside_tests.py::test_b1_counts_production_use_entry_points_and_string_dispatch",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_src_reached_outside_tests.py::test_b1_every_src_definition_is_reached_outside_tests",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_src_reached_outside_tests.py::test_b1_flags_a_def_only_tests_use_and_lists_the_tests",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_src_reached_outside_tests.py::test_b1_test_references_never_count_as_reach",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_src_reached_outside_tests.py::test_b2_every_record_field_is_read_by_reached_code",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_src_reached_outside_tests.py::test_b2_flags_unread_fields_and_accepts_reads_and_serialization",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_src_reached_outside_tests.py::test_b2_same_named_attribute_on_an_unrelated_class_is_not_a_read",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_src_reached_outside_tests.py::test_b3_every_defaulted_parameter_is_passed_by_a_reached_call",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_src_reached_outside_tests.py::test_b3_flags_defaults_no_call_passes",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_subsystem_outer_imports.py::test_adapters_and_non_adapter_packages_stay_quiet",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_subsystem_outer_imports.py::test_core_imports_no_driven_adapter",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_subsystem_outer_imports.py::test_every_import_form_of_an_adapter_is_caught",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/architecture/test_subsystem_outer_imports.py::test_subsystems_do_not_import_interfaces_or_formatters",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_markers.py::test_model_marker_is_demanded_only_of_a_test_that_calls_the_real_scope_map",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_bare_skip_is_reported",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_bare_skip_shape_clean_twin_passes",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_bare_skip_shape_is_reported",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_baseline_growth_exits_one",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_baseline_matching_tree_exits_zero",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_branch_guarded_clean_twin_passes",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_branch_guarded_shape_is_reported",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_built_contaminated_fixture_is_reported",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_built_fixture_clean_twin_passes",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_capitalized_behave_decorator_marks_a_step_body",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_contaminated_fixture_allowed_in_link_file",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_contaminated_fixture_clean_twin_passes",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_contaminated_fixture_is_reported",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_default_run_fails_for_a_baseline_key_of_a_deleted_file",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_default_run_fails_when_a_baseline_key_is_above_the_current_count",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_guarded_assert_loop_clean_twin_passes",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_if_guarded_assert_clean_twin_passes",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_if_guarded_assert_is_reported",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_if_guarded_assert_reported_in_behave_step",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_link_path_exemption_does_not_cover_symlink",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_loop_over_a_loop_variable_is_exempt",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_real_check_or_loud_behave_skip_is_not_reported",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_reseed_for_rule_change_requires_a_reason_and_rewrites_with_growth",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_skip_marker_clean_twin_passes",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_unguarded_all_clean_twin_passes",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_unguarded_all_is_reported",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_unguarded_all_shape_clean_twin_passes",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_unguarded_all_shape_is_reported",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_unguarded_assert_loop_is_reported",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_unguarded_call_stays_reported_even_with_an_assert_on_the_same_call",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_unresolvable_format_call_does_not_crash_and_is_still_evaluated",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_update_baseline_lowers_counts_prunes_dead_keys_and_refuses_growth",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_update_baseline_records_shrinkage",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_update_baseline_refuses_growth_and_keeps_file",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_check_test_quality.py::test_violation_line_names_path_line_rule",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_client_holds_no_grading.py::test_no_source_file_names_a_grading_table_or_formula",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_client_holds_no_grading.py::test_the_grading_modules_are_not_importable",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_fetch_gated_model.py::test_credentials_are_environment_only",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_fetch_gated_model.py::test_download_one_401_without_refresh_raises",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_fetch_gated_model.py::test_refresh_token_falls_back_to_env_when_refresh_raises",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::TestConfirmKills::test_mutant_that_passes_on_rerun_is_flaky",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::TestConfirmKills::test_stable_kill_stays_caught_and_reruns",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::TestConfirmKills::test_survivor_is_never_rerun",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::TestConfirmKills::test_unmutated_rerun_that_fails_is_flaky",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::TestConfirmKills::test_without_the_flag_a_flaky_kill_counts_caught",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::TestConfirmKillsSets::test_failure_kept_only_when_every_rerun_fails_it_and_the_unmutated_run_passes_it",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::TestConfirmKillsSets::test_unmutated_run_is_skipped_once_nothing_is_left_to_confirm",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::TestConfirmKillsSets::test_zero_reruns_confirms_nothing_and_runs_nothing",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::TestOperatorClasses::test_delete_call_turns_a_bare_call_statement_into_pass",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::TestOperatorClasses::test_early_return_goes_after_the_docstring_and_skips_generators",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::TestOperatorClasses::test_force_branch_forces_the_test_false_and_true",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::TestOperatorClasses::test_force_branch_skips_a_test_already_constant",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::TestOperatorClasses::test_json_summary_counts_planted_killed_survived_per_class",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::TestOperatorClasses::test_multiline_call_and_non_ascii_text_are_replaced_whole",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::TestOperatorClasses::test_swap_sites_still_found_through_the_shared_apply_path",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::TestOperatorClasses::test_unknown_operator_class_exits_naming_the_allowed_ones",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::TestRestored::test_source_is_put_back_when_sigterm_kills_the_run",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::TestRestored::test_source_is_put_back_when_the_body_raises",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::TestRunTestsExitCodeClassification::test_clean_pass_is_survived",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::TestRunTestsExitCodeClassification::test_real_test_failure_is_still_caught",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::TestRunTestsExitCodeClassification::test_usage_or_collection_error_is_never_reported_as_caught",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::TestValidationStamp::test_a_change_outside_the_module_revalidates",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::TestValidationStamp::test_a_different_command_revalidates",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::TestValidationStamp::test_a_new_head_revalidates",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::TestValidationStamp::test_a_red_validation_writes_no_stamp",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::TestValidationStamp::test_second_probe_skips_validation",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::test_posix_command_splits_quotes_and_joins_back",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::test_windows_join_then_split_returns_the_same_argv",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::test_windows_scoped_command_drops_the_backslashed_feature_directory",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_mutation_probe.py::test_windows_split_keeps_a_quoted_tag_expression_whole",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_no_public_fix_gate.py::test_catalog_path_comes_from_the_env_then_a_local_env_file",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_no_public_fix_gate.py::test_clean_rule_passes",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_no_public_fix_gate.py::test_fix_body_section_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_no_public_fix_gate.py::test_fix_frontmatter_field_fires",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_no_public_fix_gate.py::test_gate_main_names_offending_doc",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_no_public_fix_gate.py::test_live_framework_rules_are_clean",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_no_public_fix_gate.py::test_live_public_docs_are_clean",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_no_public_fix_gate.py::test_public_doc_repeating_catalog_run_fails",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_no_public_fix_gate.py::test_public_doc_reworded_passes",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_a_finished_command_returns_its_output_and_exit_code_unchanged",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_a_guarantee_folder_expands_to_its_modules",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_a_hung_test_run_is_a_hang_and_its_whole_process_tree_is_stopped",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_a_linked_worktree_is_allowed_and_its_main_tree_refused",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_a_report_the_tool_wrote_renders_and_merges_with_another_lane",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_a_report_without_the_model_marks_its_rates_as_a_lower_bound",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_a_stopped_proof_run_stops_the_test_process_tree_it_started",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_a_timed_out_mutant_records_the_ids_that_ran",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_baseline_receives_only_the_union_of_the_sampled_mutants_capped_picks",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_baseline_red_test_is_dropped_listed_and_the_module_still_probed",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_cached_red_test_is_still_baseline_red_for_the_next_module",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_changed_fingerprint_discards_the_cached_verdicts",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_covering_set_over_the_cap_runs_an_even_pick_and_labels_the_rest_not_run",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_excluded_tests_never_reach_the_runner_and_unknown_ids_are_dropped",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_failing_node_ids_are_read_from_the_short_summary_and_a_file_error_names_its_tests",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_failing_scenarios_are_read_from_behaves_plain_summary",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_key_matching_no_site_refuses_before_any_mutation_and_is_named",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_keys_recorded_by_one_run_replay_the_same_mutants",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_kill_rates_are_per_tier_over_the_one_sample",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_kill_that_does_not_reproduce_is_flaky_and_not_a_kill",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_label_comes_from_the_kill_list_alone",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_module_with_red_covering_tests_is_skipped_and_named",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_mutant_record_keeps_the_full_covering_count_and_is_capped",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_pytest_internal_error_exit_is_a_broken_run_not_a_kill",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_refuses_to_run_in_the_main_working_tree",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_refuses_unknown_module_missing_map_and_unknown_tier",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_render_and_resume_refuse_a_report_of_an_unknown_schema_naming_the_key",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_resume_reruns_a_skipped_module_and_keeps_a_probed_one",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_resume_skips_a_probed_module_and_reruns_only_the_skipped_one",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_run_refuses_to_start_without_the_bundled_models_unless_allowed",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_run_without_the_replay_flags_samples_as_before",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_sample_spreads_the_cap_over_every_operator_class",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_second_module_baseline_runs_only_the_ids_the_first_did_not",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_source_is_restored_after_the_run",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_survivors_are_listed_per_tier_as_well_as_across_tiers",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_test_map_has_the_scenario_map_shape",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_test_that_kills_a_mutant_is_proven_with_that_mutant",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_test_that_reaches_no_sampled_line_is_unproven_not_reached",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_test_that_reaches_the_line_but_kills_nothing_is_unproven",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_the_fingerprint_changes_with_every_input_a_cached_verdict_depends_on",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_the_same_module_probed_by_two_inputs_is_refused",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_the_shipped_guarantees_file_resolves",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_proof_report.py::test_without_a_cache_every_module_runs_its_whole_covering_set",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_release_snippets_bind.py::test_every_inline_call_binds_to_the_current_signature",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_release_snippets_bind.py::test_the_extractor_finds_the_snippets",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_reset_plan.py::test_a_hang_in_a_surviving_tier_keeps_no_unit_test",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_reset_plan.py::test_a_hang_killed_mutant_also_killed_by_name_keeps_only_the_named_cover",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_reset_plan.py::test_a_hang_killed_mutant_keeps_the_tests_that_ran_on_it",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_reset_plan.py::test_a_kill_a_kept_test_also_makes_deletes_the_test_and_a_unique_kill_keeps_it",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_reset_plan.py::test_a_parametrized_function_is_kept_when_one_row_kills",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_reset_plan.py::test_a_test_no_mutant_ran_is_kept_and_labelled_unmeasured",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_reset_plan.py::test_a_test_owned_by_an_unprobed_module_is_kept",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_reset_plan.py::test_a_test_that_ran_and_killed_nothing_is_deleted",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_reset_plan.py::test_apply_deletes_a_file_left_with_only_helpers_and_fixtures",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_reset_plan.py::test_apply_deletes_an_emptied_file",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_reset_plan.py::test_apply_removes_functions_classes_and_leaves_the_rest_byte_identical",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_reset_plan.py::test_check_counts_a_hang_as_killed_and_fails_when_the_hung_mutant_survives",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_reset_plan.py::test_check_lists_a_module_outside_the_owners_when_a_deleted_test_killed_there",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_reset_plan.py::test_check_names_a_newly_surviving_key",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_reset_plan.py::test_check_passes_when_every_key_is_still_killed",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_reset_plan.py::test_check_refuses_an_after_report_missing_a_mutant",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_reset_plan.py::test_check_refuses_an_after_report_without_the_module",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_reset_plan.py::test_greedy_cover_prefers_the_test_killing_most",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_reset_plan.py::test_mutant_key_prefers_the_recorded_key",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_reset_plan.py::test_only_unit_tests_are_owned",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_reset_plan.py::test_owner_is_the_module_with_most_mapped_lines",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_reset_plan.py::test_plan_refuses_a_run_test_with_no_recorded_ids",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_reset_plan.py::test_plan_refuses_a_unit_hang_without_the_ids_that_ran",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_reset_plan.py::test_plan_reports_the_capped_survivors_per_module_and_in_total",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_reset_plan.py::test_plan_writes_killed_before_as_raw_key_dicts",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_reset_plan.py::test_setup_lines_do_not_decide_the_owner",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_reset_plan.py::test_the_only_killer_is_kept",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_test_coverage_map.py::test_only_run_phase_lines_count_toward_ownership",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_test_coverage_map.py::test_the_ownership_sidecar_sits_beside_the_map",
+   "reason": "tooling",
+   "u_prime": []
+  }
+ ],
+ "killed_before": []
+}

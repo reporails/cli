@@ -1,0 +1,34 @@
+{
+ "module": "core/xray/graph/shapes.py",
+ "deleted": [
+  "tests/unit/xray/test_xray_agent_shape.py::test_launch_settings_group_values_that_differ_and_say_agreement_once",
+  "tests/unit/xray/test_xray_config_facts.py::test_launch_settings_show_when_no_launch_recorded_a_request"
+ ],
+ "kept": [],
+ "killed_before": [
+  {
+   "col": 11,
+   "line": 16,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 12,
+   "line": 17,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 4,
+   "line": 14,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 50,
+   "operator": "early-return",
+   "replacement": "return"
+  }
+ ]
+}

@@ -75,6 +75,18 @@ file_types:
         vcs: external
         maintainer: human
 
+  standalone:
+    # A markdown file the user names that no agent loads and no `@` import reaches. It has no
+    # location pattern: the run names it. It loads only when invoked, and together with the named
+    # files that sit in its own folder.
+    format: freeform
+    scope: task_scoped
+    cardinality: collection
+    lifecycle: static
+    loading: on_invocation
+    activation: manual
+    co_load: same_folder
+
 # No agent-specific override files. AGENTS.local.md and AGENTS.override.md are
 # NOT in the agents.md spec — those are extensions defined by individual agents
 # (e.g., Codex defines AGENTS.override.md).

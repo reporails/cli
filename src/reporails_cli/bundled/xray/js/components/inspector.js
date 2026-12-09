@@ -147,8 +147,8 @@ function ownGroup(ic, node, env) {
   const basis = basisLabel(env.ix.view, own.basis);
   head.setAttribute('aria-label', `${own.label}, ${plural(own.rows.length, 'item')}, ${tk(own.tokens_est, true)}, ${basis}. ${open ? 'Collapse' : 'Expand'}.`);
   const text = el('span', 'ic-t');
-  text.append(el('span', 'ic-n', `${open ? '▾' : '▸'} ${own.label}`), el('span', 'ic-w', plural(own.rows.length, 'item')));
-  head.append(el('span', 'chip on', '·'), text, el('span', 'ic-k mono', tk(own.tokens_est, true)), el('span', 'ic-s mono', basis));
+  text.append(el('span', 'ic-n', `${open ? '▾' : '▸'} ${own.label}`), el('span', 'ic-w', `${plural(own.rows.length, 'item')} · ${basis}`));
+  head.append(el('span', 'chip on', '·'), text, el('span', 'ic-k mono', tk(own.tokens_est, true)));
   box.append(head);
   if (!open) return box;
   for (const item of own.rows) {

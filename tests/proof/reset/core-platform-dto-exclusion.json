@@ -1,0 +1,14 @@
+{
+ "module": "core/platform/dto/exclusion.py",
+ "deleted": [
+  "tests/unit/test_folder_values.py::test_a_folder_name_or_anchored_path_is_admitted",
+  "tests/unit/test_folder_values.py::test_a_folder_value_it_cannot_honour_is_refused[parts0-False]",
+  "tests/unit/test_folder_values.py::test_a_folder_value_it_cannot_honour_is_refused[parts1-True]",
+  "tests/unit/test_folder_values.py::test_a_folder_value_it_cannot_honour_is_refused[parts2-False]",
+  "tests/unit/test_folder_values.py::test_a_folder_value_it_cannot_honour_is_refused[parts3-True]",
+  "tests/unit/test_folder_values.py::test_a_folder_value_it_cannot_honour_is_refused[parts4-False]",
+  "tests/unit/test_folder_values.py::test_holds_name_matches_any_depth_and_anchored_only_the_prefix"
+ ],
+ "kept": [],
+ "killed_before": []
+}

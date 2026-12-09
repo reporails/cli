@@ -170,6 +170,11 @@ def step_break_labels(context):
     if seen is None:
         return
     assert len(seen["labels"]) >= 2, seen["labels"]
+    assert any(label["text"] for label in seen["labels"]), ("no no-activity label shows text", seen["labels"])
+    shown = [label for label in seen["labels"] if label["text"]]
+    assert shown, seen["labels"]
+    for label in shown:
+        assert label["right"] > label["left"] and label["bottom"] > label["top"], ("label not measured", label)
     for label in seen["labels"]:
         assert not label["hits"], label
 

@@ -1,0 +1,63 @@
+{
+ "module": "core/platform/policy/levels.py",
+ "deleted": [
+  "tests/unit/test_levels_mut.py::TestDetectCapability::test_known_detected_capability_returns_true",
+  "tests/unit/test_levels_mut.py::TestDetectCapability::test_unknown_capability_returns_false",
+  "tests/unit/test_levels_mut.py::TestOrDetectors::test_adaptive_memory_fires_on_auto_memory_alone",
+  "tests/unit/test_levels_mut.py::TestOrDetectors::test_governance_absent_without_hooks",
+  "tests/unit/test_levels_mut.py::TestOrDetectors::test_governance_fires_on_hooks_alone"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_levels_mut.py::TestLevelHasCapability::test_level_with_no_capabilities_passes_vacuously",
+   "reason": "cover",
+   "u_prime": [
+    "core/platform/policy/levels.py:{\"col\": 15, \"line\": 99, \"operator\": \"swap\", \"replacement\": \"False\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 11,
+   "line": 90,
+   "operator": "force-branch",
+   "replacement": "True"
+  },
+  {
+   "col": 15,
+   "line": 99,
+   "operator": "swap",
+   "replacement": "False"
+  },
+  {
+   "col": 16,
+   "line": 106,
+   "operator": "swap",
+   "replacement": "is not"
+  },
+  {
+   "col": 4,
+   "line": 105,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 85,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 97,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 7,
+   "line": 98,
+   "operator": "force-branch",
+   "replacement": "True"
+  }
+ ]
+}

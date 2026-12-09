@@ -1,0 +1,17 @@
+{
+ "module": "formatters/text/item_scorecard.py",
+ "deleted": [
+  "tests/unit/test_item_scorecard_mut.py::TestBandSeparation::test_blank_line_between_different_bands",
+  "tests/unit/test_item_scorecard_mut.py::TestBandSeparation::test_no_blank_line_within_same_band",
+  "tests/unit/test_item_scorecard_mut.py::TestDisplayName::test_skill_uses_parent_dir_others_use_stem",
+  "tests/unit/test_item_scorecard_mut.py::TestItemOrdering::test_unscored_sorts_last",
+  "tests/unit/test_item_scorecard_mut.py::TestItemOrdering::test_worst_score_first_not_alphabetical",
+  "tests/unit/test_item_scorecard_mut.py::TestSeverityCounts::test_error_count_is_severity_equality",
+  "tests/unit/test_score.py::TestReBucketStability::test_item_score_stable",
+  "tests/unit/test_score.py::TestSurfaceAndItemScores::test_item_score_is_file_display_score_verbatim",
+  "tests/unit/test_score.py::TestUnscoredFiles::test_item_cell_renders_not_scored",
+  "tests/unit/test_score.py::TestUnscoredFiles::test_item_score_is_none_for_unscored_file"
+ ],
+ "kept": [],
+ "killed_before": []
+}

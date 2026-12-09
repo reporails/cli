@@ -30,7 +30,7 @@ from contextvars import ContextVar
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from reporails_cli.core.platform.config.config import get_agent_config_path, read_agent_config
+from reporails_cli.core.platform.config.agent_config_reader import get_agent_config_path, read_agent_config
 from reporails_cli.core.platform.contract.errors import ClaudeSettingsUnreadableError
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue, as_object, pattern_list
 from reporails_cli.core.platform.dto.claude_modes import (

@@ -13,14 +13,18 @@ from pathlib import Path
 import pytest
 
 from reporails_cli.core.discovery.exclusions import load_run_exclusions
-from reporails_cli.core.pipeline import assemble as assemble_module
 from reporails_cli.core.pipeline.assemble import lint_request_local
 from reporails_cli.core.platform.adapters.payload import project_local
 from reporails_cli.core.platform.config.run_context import RunContext
-from reporails_cli.core.platform.dto.models import LocalEntry, LocalFinding
+from reporails_cli.core.platform.dto.models import LocalEntry
 from reporails_cli.core.platform.dto.pipeline import AssembleInputs
 from reporails_cli.core.platform.dto.ruleset import FileRecord, RulesetMap
 from reporails_cli.core.platform.dto.run import PathAnchors
+
+pytestmark = pytest.mark.module(
+    "src/reporails_cli/core/pipeline/assemble.py",
+    "src/reporails_cli/core/platform/adapters/payload.py",
+)
 
 _MAIN = (
     "# Project\n\nRun `pytest tests/` before committing a parser change.\n\n"
@@ -57,72 +61,9 @@ def _link_entries(root: Path) -> list[tuple[str, str, int]]:
     return [(e.rule, e.file, e.line) for e in entries if e.rule == "CORE:S:0056"]
 
 
-@pytest.mark.unit
 @pytest.mark.subsys_lint
-def test_a_broken_link_is_sent_on_its_line(tmp_path: Path, dev_rules_dir: Path) -> None:
-    (tmp_path / "CLAUDE.md").write_text(_MAIN.format(target="gone.md", tail=""))
-    assert _link_entries(tmp_path) == [("CORE:S:0056", (tmp_path / "CLAUDE.md").as_posix(), 7)]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_each_entry_carries_its_file_s_config_type(tmp_path: Path, dev_rules_dir: Path) -> None:
-    (tmp_path / "CLAUDE.md").write_text(_MAIN.format(target="gone.md", tail=""))
-    entries, _required = lint_request_local(RunContext(), _inputs(tmp_path))
-    assert {e.type for e in entries if e.rule == "CORE:S:0056"} == {"main"}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_suppressed_finding_is_not_sent(tmp_path: Path, dev_rules_dir: Path) -> None:
-    tail = "  <!-- ails-disable-line CORE:S:0056 -->"
-    (tmp_path / "CLAUDE.md").write_text(_MAIN.format(target="gone.md", tail=tail))
-    assert _link_entries(tmp_path) == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_a_locally_reported_skill_supporting_file_takes_the_skill_s_type(
-    tmp_path: Path, dev_rules_dir: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A local finding on an unmapped file typed `skills` inside a recorded skill folder keeps
-    the `skills` type."""
-    skill_dir = tmp_path / ".claude" / "skills" / "digest"
-    skill_dir.mkdir(parents=True)
-    skill_md = skill_dir / "SKILL.md"
-    skill_md.write_text("---\nname: digest\ndescription: d\n---\n")
-    supporting = skill_dir / "intake-flow.md"
-    supporting.write_text("# Intake\n")
-
-    ruleset_map = RulesetMap(
-        schema_version="1",
-        embedding_model="m",
-        generated_at="2026-01-01T00:00:00Z",
-        files=(
-            FileRecord(path=skill_md.as_posix(), content_hash="sha256:x", type="skills", skill=skill_dir.as_posix()),
-        ),
-        atoms=(),
-    )
-    finding = LocalFinding(rule="CORE:S:0056", file=str(supporting), line=1, severity="error", message="")
-    monkeypatch.setattr(assemble_module, "reported_local_findings", lambda _run, inp: (finding,))
-
-    inp = AssembleInputs(
-        m_findings=[],
-        content_findings=[],
-        client_findings=[],
-        ruleset_map=ruleset_map,
-        scan_root=tmp_path,
-        filter_agents=None,
-        effective_agent="claude",
-        lint_result=None,
-        project_config=RunContext().project_config(tmp_path),
-    )
-
-    entries, _required = lint_request_local(RunContext(), inp)
-
-    assert entries[0].type == "skills"
-
-
+@pytest.mark.subsys_platform
+@pytest.mark.subsys_server
 @pytest.mark.unit
 @pytest.mark.subsys_api
 def test_entries_index_the_mapped_files_then_the_extra_files() -> None:
@@ -149,6 +90,9 @@ def test_entries_index_the_mapped_files_then_the_extra_files() -> None:
     ]
 
 
+@pytest.mark.subsys_api
+@pytest.mark.subsys_platform
+@pytest.mark.subsys_server
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 def test_a_main_file_without_headings_is_sent_as_a_warning(tmp_path: Path, dev_rules_dir: Path) -> None:

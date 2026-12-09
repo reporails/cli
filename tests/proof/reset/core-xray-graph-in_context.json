@@ -1,0 +1,69 @@
+{
+ "module": "core/xray/graph/in_context.py",
+ "deleted": [
+  "tests/unit/xray/test_xray_measured.py::test_a_hook_is_sized_at_the_measured_scale_and_an_unmeasured_reply_keeps_four_characters_a_token",
+  "tests/unit/xray/test_xray_measured.py::test_a_measured_peak_lists_each_harness_listing_at_the_measured_scale[agent_list-agent_listing]",
+  "tests/unit/xray/test_xray_measured.py::test_a_measured_peak_lists_each_harness_listing_at_the_measured_scale[deferred_tools-deferred_tools]",
+  "tests/unit/xray/test_xray_measured.py::test_a_measured_peak_lists_each_harness_listing_at_the_measured_scale[session_context-session_context]",
+  "tests/unit/xray/test_xray_measured.py::test_a_measured_peak_lists_the_agents_thinking",
+  "tests/unit/xray/test_xray_measured.py::test_a_measured_peak_lists_the_skills_listing_apart_from_the_conversation",
+  "tests/unit/xray/test_xray_measured.py::test_a_measured_peak_splits_the_total_by_the_request_with_no_remainder",
+  "tests/unit/xray/test_xray_measured.py::test_a_measured_row_says_how_its_share_was_worked_out",
+  "tests/unit/xray/test_xray_measured.py::test_an_mcp_servers_tokens_leave_the_other_messages_and_not_the_tool_definitions",
+  "tests/unit/xray/test_xray_measured.py::test_load_estimates_over_the_measured_conversation_share_clamp_the_last_row",
+  "tests/unit/xray/test_xray_measured.py::test_other_claude_code_messages_are_the_notes_share_less_the_rows_listed_above",
+  "tests/unit/xray/test_xray_measured.py::test_the_builtin_listings_are_sized_at_the_request_scale_when_a_request_sizes_the_peak",
+  "tests/unit/xray/test_xray_measured.py::test_the_rows_sum_to_the_total_and_the_conversation_holds_only_typed_and_assistant_text"
+ ],
+ "kept": [],
+ "killed_before": [
+  {
+   "col": 38,
+   "line": 205,
+   "operator": "swap",
+   "replacement": "is not"
+  },
+  {
+   "col": 38,
+   "line": 45,
+   "operator": "swap",
+   "replacement": "is not"
+  },
+  {
+   "col": 4,
+   "line": 124,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 298,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 45,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 7,
+   "line": 299,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 7,
+   "line": 67,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 8,
+   "line": 98,
+   "operator": "delete-call",
+   "replacement": "pass"
+  }
+ ]
+}

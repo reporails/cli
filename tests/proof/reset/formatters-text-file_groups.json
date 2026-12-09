@@ -1,0 +1,8 @@
+{
+ "module": "formatters/text/file_groups.py",
+ "deleted": [
+  "tests/unit/test_display_mut.py::TestAliasFilesRenderOneCard::test_alias_hints_fold_into_the_canonical_card_once"
+ ],
+ "kept": [],
+ "killed_before": []
+}

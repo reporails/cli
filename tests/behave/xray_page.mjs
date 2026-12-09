@@ -501,6 +501,16 @@ if (mode === 'snodes' && ready) {
   out.snodes = await page.ev(`[...document.querySelectorAll('.snode')].map(n => ({ text: (n.querySelector('.ss') || {}).textContent, ss: (() => { const e = n.querySelector('.ss'), r = document.createRange(); r.selectNodeContents(e); return Math.min(r.getBoundingClientRect().right, e.getBoundingClientRect().left + e.scrollWidth); })(), card: n.getBoundingClientRect().right }))`);
 }
 
+if (mode === 'snodetracks' && ready) {
+  const box = `e => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; }`;
+  out.snodes = await page.ev(`[...document.querySelectorAll('.snode')].map(e => ({ id: e.dataset.source, ...(${box})(e) }))`);
+  out.tracks = await page.ev(`[...document.querySelectorAll('svg.trackg, .tlabel, .bracket, .blabel')].map(e => ({ what: String(e.className.baseVal ?? e.className), ...(${box})(e) }))`);
+}
+
+if (mode === 'widthfit' && ready) {
+  out.fit = await page.ev(`({ page: document.documentElement.scrollWidth - innerWidth, graph: document.querySelector('.canvaswrap').scrollWidth - document.querySelector('.canvaswrap').clientWidth, column: document.querySelector('#graphcol').clientWidth, canvas: document.querySelector('#canvas .cv').offsetWidth, zoom: getComputedStyle(document.querySelector('#canvas')).zoom, tracks: document.querySelectorAll('svg.trackg path.tpath').length, bars: [document.querySelector('.canvaswrap').offsetWidth - document.querySelector('.canvaswrap').clientWidth, document.querySelector('.canvaswrap').offsetHeight - document.querySelector('.canvaswrap').clientHeight] })`);
+}
+
 if (mode === 'p4pills' && ready) {
   const pills = () => page.ev(`[...document.querySelectorAll('.pill-arch')].map(e => e.textContent)`);
   out.none = await pills();

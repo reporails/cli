@@ -6,6 +6,12 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 
+from reporails_cli.core.platform.config.agent_config_reader import (
+    agent_config_at,
+    get_agent_config_path,
+    iter_agent_configs,
+    read_agent_config,
+)
 from reporails_cli.core.platform.config.bootstrap import (
     get_global_config_path,
     get_heal_record_path,
@@ -16,12 +22,8 @@ from reporails_cli.core.platform.config.bootstrap import (
 from reporails_cli.core.platform.config.bundled import get_bundled_rules_path
 from reporails_cli.core.platform.config.capabilities import agent_capabilities, legacy_main_files
 from reporails_cli.core.platform.config.config import (
-    agent_config_at,
-    get_agent_config_path,
     get_global_config,
     get_project_config,
-    iter_agent_configs,
-    read_agent_config,
     read_config_file,
 )
 from reporails_cli.core.platform.config.vocabulary import load_capability_vocabulary

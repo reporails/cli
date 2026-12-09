@@ -11,7 +11,7 @@ backed_by: [agentic-coding-adoption-github, agents-md-impact-efficiency, builder
   instruction-limits-principles, microsoft-awesome-copilot-blog, openai-community-agents-md-optimization,
   prompthub-cursor-rules-analysis, rules-directory-mechanics, sewell-agents-md-tips,
   spec-writing-for-agents]
-match: {type: main}
+match: {type: main, loading: [session_start, on_demand, on_invocation, discoverable]}
 ---
 
 # Root Instruction File Exists

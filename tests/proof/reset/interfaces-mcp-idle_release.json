@@ -1,0 +1,8 @@
+{
+ "module": "interfaces/mcp/idle_release.py",
+ "deleted": [
+  "tests/unit/test_mapper_idle_unload.py::test_idle_watchdog_unloads_once_while_idle"
+ ],
+ "kept": [],
+ "killed_before": []
+}

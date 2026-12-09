@@ -1,0 +1,15 @@
+{
+ "module": "formatters/listed_reasons.py",
+ "deleted": [
+  "tests/unit/test_listed_reasons.py::test_unknown_code_gets_a_neutral_fallback"
+ ],
+ "kept": [],
+ "killed_before": [
+  {
+   "col": 4,
+   "line": 87,
+   "operator": "early-return",
+   "replacement": "return"
+  }
+ ]
+}

@@ -49,6 +49,10 @@ UNCHARGED_MODALITIES: frozenset[Modality] = frozenset({"none", "hedged"})
 Specificity = Literal["named", "abstract"]
 # How a word of an inline segment is set.
 InlineFormat = Literal["backtick", "bold", "italic", "plain"]
+# Which files a file loads together with, when not the files its agent loads together.
+CoLoad = Literal["same_folder"]
+# How a file comes into context, when its loading and scope do not say.
+Activation = Literal["always", "subtree", "launch_subtree", "file_match", "invoked", "agent_decides", "manual"]
 
 
 # AtomSlots fields carrying the span-coordinate half (token offsets + per-span
@@ -231,14 +235,13 @@ class FileRecord(BaseModel):  # type: ignore[explicit-any]  # pydantic: BaseMode
 
     path: str
     content_hash: str  # sha256:hex
-    loading: str = "session_start"  # session_start | on_demand | on_invocation | discoverable | standalone
+    loading: str = "session_start"  # session_start | on_demand | on_invocation | discoverable
     scope: str = "global"  # global | path_scoped | task_scoped
+    co_load: CoLoad | None = None  # `same_folder`: loads only with such files in its own folder; None: agent default
     globs: tuple[str, ...] = ()  # activation patterns (on_demand/on_invocation)
     agent: str = "generic"  # owning agent (claude, codex, copilot, etc.)
     type: str = "generic"  # the matched file type's key in the agent's config (main, rules, skills, …)
-    # when the owning agent loads the file: always | subtree | launch_subtree | file_match | invoked |
-    # agent_decides | manual
-    activation: str = "always"
+    activation: Activation = "always"  # when the owning agent loads the file
     # project files and folders the file's own text points at (backticked paths, links, `@` imports),
     # same path form as `path`, sorted and capped
     reach: tuple[str, ...] = ()

@@ -64,11 +64,10 @@ def step_record_level(context):
     context.levels.append(document(context.result)["level"])
 
 
-@then("the json files map contains CLAUDE.md, the rules file, and the agent file")
+@then("the json surface_health counts CLAUDE.md, the rules file, and the agent file")
 def step_files_map_complete(context):
-    # The `files` map is findings-by-file: it is empty whenever nothing in the
-    # thin fixture bodies trips a finding, which happens offline with no
-    # server. Assert on `surface_health[].file_count` instead — discovery and
+    # The `files` map holds only the files with findings: a file with none is absent from it, and any producer
+    # of a finding puts a file there. Assert on `surface_health[].file_count` instead — discovery and
     # classification populate it independent of whether anything was found,
     # so this stays a real discovery guard with no server dependency.
     surfaces = {s["name"]: s["file_count"] for s in document(context.result).get("surface_health", [])}

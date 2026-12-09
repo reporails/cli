@@ -3,14 +3,9 @@
 /* the graph column scales to fit by its own width */
 /* --z is the zoom: canvas text is sized as size / --z so it renders at its stated size */
 #canvas{zoom:1;--z:1}
-@container (max-width:719px){#canvas{zoom:.9;--z:.9}}
-@container (max-width:649px){#canvas{zoom:.8;--z:.8}}
-@container (max-width:579px){#canvas{zoom:.72;--z:.72}}
+/* the graph shrinks to fit its column, down to 0.72 of full size */
 @supports not (zoom:1){
-  #canvas{zoom:normal;width:720px;transform-origin:0 0;transform:scale(var(--z,1));margin-bottom:calc(var(--cvh,0px) * (var(--z,1) - 1))}
-  @container (max-width:719px){#canvas{--z:.9}}
-  @container (max-width:649px){#canvas{--z:.8}}
-  @container (max-width:579px){#canvas{--z:.72}}
+  #canvas{zoom:normal;width:var(--cvw,auto);transform-origin:0 0;transform:scale(var(--z,1));margin-bottom:calc(var(--cvh,0px) * (var(--z,1) - 1))}
 }
 
 /* canvas */
@@ -23,13 +18,14 @@
 @media (prefers-reduced-motion:reduce){.arch.flow{animation:none}}
 .tick{z-index:2;position:absolute;font:calc(10.5px / var(--z,1)) 'JetBrains Mono',monospace;color:var(--t3)}
 .brk{position:absolute;left:0;width:100%;display:flex;align-items:center;justify-content:flex-start;pointer-events:none;border-top:1px dashed #3A3C42;border-bottom:1px dashed #3A3C42;background:repeating-linear-gradient(135deg,rgba(255,255,255,.03) 0 6px,transparent 6px 12px)}
-.brk span{margin-left:84px;white-space:nowrap;font-size:calc(10.5px / var(--z,1));color:var(--t3)}
+.brk span{margin-left:84px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:calc(10.5px / var(--z,1));color:var(--t3)}
 .tlabel{position:absolute;transform:translate(-50%,-100%) rotate(-60deg);transform-origin:50% 100%;font-size:calc(10.5px / var(--z,1));color:var(--t3);white-space:nowrap}
 .tline{position:absolute;width:1px;background:#1E2025}
 .ctick{position:absolute;width:11px;height:1.5px;border-radius:1px;background:#6E7076}
 .ctick.src{background:#A9C2FF} .ctick.bad{background:var(--find)} .ctick.hot{background:var(--sel)} .ctick.dim{opacity:.35}
 .bracket{position:absolute;width:4px;border:1px solid var(--find);border-right:0;border-radius:4px 0 0 4px;opacity:.75}
-.blabel{position:absolute;font-size:calc(10.5px / var(--z,1));color:var(--find);white-space:nowrap}
+.blabel{position:absolute;overflow:hidden;text-overflow:ellipsis;font-size:calc(10.5px / var(--z,1));color:var(--find);white-space:nowrap}
+.cut{pointer-events:auto;cursor:help}
 .selband{position:absolute;border-radius:6px;background:rgba(165,148,255,.08);border:1px solid rgba(165,148,255,.35)}
 .card{position:absolute;background:var(--surface);border:1px solid var(--hair);border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,.35);padding:6px 9px;display:flex;flex-direction:column;justify-content:space-between;z-index:2;cursor:pointer;color:var(--t1)}
 .card.top{cursor:default}
@@ -57,8 +53,8 @@ button.card.bottom{cursor:pointer;font-family:inherit}
 .station.side-r{transform:translate(0,-50%)} .station.side-l{transform:translate(-100%,-50%)}
 .station.squeezed{border-style:solid}
 .station.merged{padding:0 9px}
-.station.dot{width:24px;height:24px;padding:0;border:0;border-radius:50%;background:none}
-.station.dot::before{content:'';position:absolute;inset:7px;border-radius:50%;background:var(--chip-t);border:2px solid var(--canvas)}
+.station.dot{width:var(--hit,24px);height:var(--hit,24px);padding:0;border:0;border-radius:50%;background:none}
+.station.dot::before{content:'';position:absolute;inset:calc((var(--hit,24px) - 10px) / 2);border-radius:50%;background:var(--chip-t);border:2px solid var(--canvas)}
 .station.find{border-color:var(--find);background:rgba(240,136,62,.18);color:var(--find2)}
 .station.dot.find{background:none}
 .station.dot.find::before{background:var(--find)}

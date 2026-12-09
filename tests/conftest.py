@@ -6,23 +6,21 @@ Provides reusable fixtures for testing rule validation and scoring.
 from __future__ import annotations
 
 import os
+import sys
 from collections.abc import Generator
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from tests.suite_env import suite_env
+from tests.suite_env import apply_suite_env, suite_env
 
 if TYPE_CHECKING:
     from reporails_cli.core.platform.dto.models import Rule
 
 # Set at import so import-time reads and `ails` subprocesses see the suite environment too. The CI
 # markers stay: they are how pytest itself detects a CI run, and each test drops them below.
-_SUITE_ENV = suite_env(os.environ, drop_ci=False)
-for _name in set(os.environ) - set(_SUITE_ENV):
-    del os.environ[_name]
-os.environ.update(_SUITE_ENV)
+apply_suite_env()
 
 
 @pytest.fixture(autouse=True)
@@ -93,12 +91,26 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     )
 
 
+def _apply_layer_marks(items: list[pytest.Item]) -> None:
+    """Give each test the `layer_<name>` mark of every layer its `module` marks sit in."""
+    scripts = str(Path(__file__).resolve().parents[1] / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    from test_tags import LAYER_PREFIX, MODULE_MARKER, layers_of
+
+    for item in items:
+        modules = {arg for mark in item.iter_markers(MODULE_MARKER) for arg in mark.args if isinstance(arg, str)}
+        for layer in sorted(layers_of(modules)):
+            item.add_marker(getattr(pytest.mark, f"{LAYER_PREFIX}{layer}"))
+
+
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """Skip tests marked `requires_model` when the in-tree model set is absent.
+    """Mark each test with its derived layers, then skip tests marked `requires_model` when the model set is absent.
 
     A runner without the model files (CI) runs the rest of the suite and skips
     exactly the tests that need the mapper model, as `ails check` runs without it.
     """
+    _apply_layer_marks(items)
     from reporails_cli.bundled import get_bundled_path
     from reporails_cli.core.mapper.model_manifest import models_present
 

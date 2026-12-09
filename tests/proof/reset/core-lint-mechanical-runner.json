@@ -1,0 +1,23 @@
+{
+ "module": "core/lint/mechanical/runner.py",
+ "deleted": [
+  "tests/unit/test_mechanical.py::TestRunMechanicalChecks::test_check_location_overrides_rule_location",
+  "tests/unit/test_mechanical.py::TestRunMechanicalChecks::test_failing_check_produces_violation",
+  "tests/unit/test_mechanical.py::TestRunMechanicalChecks::test_multiple_rules",
+  "tests/unit/test_mechanical.py::TestRunMechanicalChecks::test_passing_check_no_violations",
+  "tests/unit/test_mechanical.py::TestScopedProjectChecks::test_aggregate_byte_size_counts_memory_index",
+  "tests/unit/test_mechanical.py::TestScopedProjectChecks::test_aggregate_byte_size_counts_skill_metadata_not_body",
+  "tests/unit/test_mechanical.py::TestScopedProjectChecks::test_aggregate_byte_size_excludes_on_demand_surfaces",
+  "tests/unit/test_mechanical.py::TestScopedProjectChecks::test_aggregate_byte_size_excludes_recalled_memory_entries",
+  "tests/unit/test_mechanical.py::TestScopedProjectChecks::test_aggregate_byte_size_fires_unscoped_skipped_scoped",
+  "tests/unit/test_mechanical.py::TestScopedProjectChecks::test_file_count_fires_unscoped_skipped_scoped",
+  "tests/unit/test_mechanical.py::TestScopedProjectChecks::test_non_aggregate_check_runs_when_scoped",
+  "tests/unit/test_mechanical.py::TestScopedProjectChecks::test_once_per_project_check_is_kept_under_a_scoped_run",
+  "tests/unit/test_mechanical.py::TestSkillEntrypointPresent::test_skipped_when_scoped",
+  "tests/unit/test_models_mut.py::test_check_default_project_scope_runs_under_scoped_run",
+  "tests/unit/test_request_local.py::TestCodexOverLimit::test_over_limit_chain_yields_error_entry_on_main_path",
+  "tests/unit/test_request_local.py::TestCodexOverLimit::test_within_limit_chain_yields_no_finding"
+ ],
+ "kept": [],
+ "killed_before": []
+}

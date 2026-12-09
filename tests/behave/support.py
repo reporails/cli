@@ -18,13 +18,21 @@ import re
 import shutil
 import signal
 import subprocess
+import threading
+import time
 import urllib.error
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import NamedTuple
 from urllib.parse import unquote
 
+import msgpack
+
 from reporails_cli.core.mapper.daemon import pid_path, socket_path
+from reporails_cli.core.platform.adapters.api_client import DEV_DIAGNOSE_PATH, DIAGNOSE_PATH, HANDSHAKE_PATH
+from reporails_cli.core.platform.adapters.payload import WIRE_SCHEMA_VERSION
 from reporails_cli.core.platform.config.run_context import RunContext
 from tests.suite_env import suite_env
 
@@ -37,6 +45,7 @@ AILS_BIN = shutil.which("ails")
 MCP_BIN = shutil.which("reporails-mcp")
 
 FIXTURE_PROJECTS = Path(__file__).resolve().parents[1] / "fixtures" / "projects"
+EXPECTED_CHECKED = "expected_checked.txt"
 
 # The local dev stack the api-backed scenarios run against; never a hosted address.
 LOCAL_API_URL = os.environ.get("AILS_LOCAL_API_URL", "http://localhost:8001")
@@ -67,13 +76,31 @@ def scenario_home(tmpdir: Path, real_models: Path) -> Path:
     return home
 
 
+_XRAY_STOP_GRACE_S = 10.0
+
+
 def stop_xray_pages(home: Path) -> None:
-    """Kill every x-ray page process the scenario's own home records, so no server outlives its scenario."""
+    """Stop every x-ray page process the scenario's own home records, so no server outlives its scenario.
+
+    SIGTERM first so the server exits cleanly (and saves its coverage data under the scenario-coverage
+    map build); one still running after the grace period is killed.
+    """
+    pids: list[int] = []
     for record in (home / ".reporails" / "xray-pages").glob("*.json"):
         with contextlib.suppress(OSError, ValueError, KeyError):
-            os.kill(
-                int(json.loads(record.read_text(encoding="utf-8"))["pid"]), getattr(signal, "SIGKILL", signal.SIGTERM)
-            )  # Windows has no SIGKILL; SIGTERM ends the process there
+            pid = int(json.loads(record.read_text(encoding="utf-8"))["pid"])
+            os.kill(pid, signal.SIGTERM)
+            pids.append(pid)
+    kill = getattr(signal, "SIGKILL", None)  # Windows has no SIGKILL; SIGTERM ends the process there
+    if kill is None or not pids:
+        return
+    deadline = time.monotonic() + _XRAY_STOP_GRACE_S
+    while time.monotonic() < deadline and any(process_alive(pid) for pid in pids):
+        time.sleep(0.05)
+    for pid in pids:
+        if process_alive(pid):
+            with contextlib.suppress(OSError):
+                os.kill(pid, kill)
 
 
 def daemon_started(home: Path) -> bool:
@@ -165,8 +192,28 @@ def fixture_project(root: Path, name: str) -> Path:
     source = FIXTURE_PROJECTS / name
     assert source.is_dir(), f"no fixture project {name!r} under {FIXTURE_PROJECTS}"
     project = build_project(root)
-    shutil.copytree(source, project, dirs_exist_ok=True)
+    shutil.copytree(source, project, dirs_exist_ok=True, ignore=shutil.ignore_patterns(EXPECTED_CHECKED))
     return project
+
+
+def parse_expected_files(lines: Iterable[str]) -> dict[str, str]:
+    """Each project-relative path the run must account for, with its expected outcome: ``""`` when it is
+    content-checked, else the `not_evaluated` reason the run must list it with. A line is ``path`` (checked)
+    or ``path reason`` (not evaluated, for that reason)."""
+    expected: dict[str, str] = {}
+    for line in lines:
+        path, _, reason = line.strip().partition(" ")
+        expected[path] = reason.strip()
+    return expected
+
+
+def expected_files(name: str) -> dict[str, str]:
+    """The files the fixture ``name`` holds that a run must account for, as written by hand in its
+    `expected_checked.txt` (never computed from a run): see `parse_expected_files` for the line form."""
+    listed = (FIXTURE_PROJECTS / name / EXPECTED_CHECKED).read_text(encoding="utf-8").splitlines()
+    expected = parse_expected_files(line for line in listed if line.strip())
+    assert expected, f"fixture {name!r} lists no expected file"
+    return expected
 
 
 def write_config(project: Path, text: str) -> Path:
@@ -184,6 +231,32 @@ def local_api_answers() -> bool:
             return bool(response.status == 200)
     except (urllib.error.URLError, OSError, ValueError):
         return False
+
+
+def local_api_skip_reason() -> str | None:
+    """Why the `@api` scenarios cannot run: None when the api at `AILS_LOCAL_API_URL` answers, else the reason.
+    The suite only uses an api that is already running; it never starts or stops one."""
+    if local_api_answers():
+        return None
+    return (
+        f"no local api answering at {LOCAL_API_URL} (set AILS_LOCAL_API_URL to a running one) "
+        "— api-backed scenario NOT run"
+    )
+
+
+def process_alive(pid: int) -> bool:
+    """True when a process with ``pid`` is running: one that is gone or a zombie (exited, not yet reaped
+    by its parent) is not."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        pass
+    with contextlib.suppress(OSError, ValueError):
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+        return not stat[stat.rindex(")") + 2 :].startswith("Z")
+    return True
 
 
 def rule_ids_in(node: object) -> Iterator[str]:
@@ -230,15 +303,218 @@ def run_mcp_validate(
     return asyncio.run(asyncio.wait_for(_mcp_validate(project, run_env, arguments), timeout=180))
 
 
-def run_all_formats(project: Path, *, home: Path, env: dict[str, str] | None = None, strict: bool = False) -> dict:
-    """One run per output format over ``project``: ``{"text"|"json"|"github": CompletedProcess, "mcp": payload}``."""
+def run_all_formats(
+    project: Path,
+    *,
+    home: Path,
+    env: dict[str, str] | None = None,
+    strict: bool = False,
+    target: str | None = None,
+    service: ServiceStandIn | None = None,
+) -> dict:
+    """One run per output format over ``project``: ``{"text"|"json"|"github": CompletedProcess, "mcp": payload}``.
+
+    With a ``target`` each run names it the way a user does (`ails check <target>`, MCP `validate` `targets`).
+    With a ``service`` stand-in, each request it receives is labelled with the format whose run sent it.
+    """
     extra = ["--strict"] if strict else []
+    named = [target] if target else []
+    mcp_arguments = {"path": str(project), "full": True, **({"targets": [target]} if target else {})}
+
+    def labelled(label: str) -> None:
+        if service is not None:
+            service.run = label
+
+    runs: dict = {}
+    for label, args in (("text", ["-v"]), ("json", ["--format", "json"]), ("github", ["--format", "github"])):
+        labelled(label)
+        runs[label] = run_ails(project, "check", *named, *args, *extra, home=home, env=env)
+    labelled("mcp")
+    runs["mcp"] = run_mcp_validate(project, home=home, env=env, arguments=mcp_arguments)
+    labelled("")
+    return runs
+
+
+# ---------------------------------------------------------------------------
+# The service stand-in — one small http server plays the diagnostics service for every scenario
+# ---------------------------------------------------------------------------
+
+# The one rule and message of the finding the stand-in's diagnosis reports for each file it carries.
+STAND_IN_RULE = "CORE:C:0042"
+STAND_IN_MESSAGE = "Stand-in server finding: this line comes from the test service, not from the product."
+
+# The paths the cli posts its diagnose request to: the server's, or the dev server's in dev mode.
+_DIAGNOSE_PATHS = (DIAGNOSE_PATH, DEV_DIAGNOSE_PATH)
+
+
+def decode_diagnose_body(body: bytes) -> dict:
+    """A diagnose request body decoded the way the cli encodes it: the wire version byte, then msgpack. A body
+    carrying another version fails loudly: the stand-in must not answer a wire format it does not decode."""
+    assert body, "the diagnose body is empty"
+    assert body[0] == WIRE_SCHEMA_VERSION, (
+        f"the diagnose body carries wire version {body[0]}, the cli encodes {WIRE_SCHEMA_VERSION}"
+    )
+    decoded = msgpack.unpackb(body[1:], raw=False)
+    assert isinstance(decoded, dict), f"the diagnose body decodes to {type(decoded).__name__}, not an object"
+    return decoded
+
+
+class ServiceRequest(NamedTuple):
+    """One request the stand-in received: what was asked, with which surface header, the raw body, the run (the
+    output format a property scenario was running) that sent it, and the status and body it was answered with."""
+
+    method: str
+    path: str
+    surface: str | None
+    body: bytes
+    run: str
+    status: int
+    reply: object
+
+    @property
+    def payload(self) -> dict:
+        """The diagnose request body, decoded."""
+        assert self.method == "POST" and self.path in _DIAGNOSE_PATHS, f"{self.method} {self.path} carries no payload"
+        return decode_diagnose_body(self.body)
+
+
+def handshake_body(verdict: str, reason: str | None = None, message: str | None = None) -> dict[str, object]:
+    """The handshake reply for ``verdict`` (`ok` or `refused`) in the shape the cli reads."""
     return {
-        "text": run_ails(project, "check", "-v", *extra, home=home, env=env),
-        "json": run_ails(project, "check", "--format", "json", *extra, home=home, env=env),
-        "github": run_ails(project, "check", "--format", "github", *extra, home=home, env=env),
-        "mcp": run_mcp_validate(project, home=home, env=env),
+        "verdict": verdict,
+        "reason": reason,
+        "message": message,
+        "tier": "anonymous",
+        "limit": 60,
+        "remaining": 0 if verdict == "refused" else 59,
+        "reset_in": 720,
+        "file_limit": 100,
+        "files_remaining": 100,
+        "minimum_version": "0.6.2",
+        "latest_version": None,
     }
+
+
+def finding_per_file(payload: dict) -> tuple[int, object]:
+    """A 200 diagnosis in the shape the cli reads (`report.per_file[].diagnostics[]`): one server finding for each
+    file the request carries, named by the same path the request names it by."""
+    paths = [record["path"] for record in payload.get("files", [])]
+    return 200, {
+        "tier": "anonymous",
+        "report": {
+            "per_file": [
+                {
+                    "file": path,
+                    "diagnostics": [
+                        {
+                            "file": path,
+                            "line": 1,
+                            "severity": "warning",
+                            "rule": STAND_IN_RULE,
+                            "message": STAND_IN_MESSAGE,
+                            "fix": "Nothing to fix: the finding is the test service's.",
+                        }
+                    ],
+                }
+                for path in paths
+            ]
+        },
+    }
+
+
+NO_DIAGNOSIS: tuple[int, object] = (500, {"error": "stand_in", "message": "no diagnosis from the stand-in"})
+
+# A fixed (status, body) answer, or a function of the decoded request body.
+DiagnoseReply = tuple[int, object] | Callable[[dict], tuple[int, object]]
+
+
+class _ServiceHandler(BaseHTTPRequestHandler):
+    def log_message(self, format: str, *args: object) -> None:
+        return
+
+    def _answer(self, status: int, body: object) -> None:
+        raw = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _reply(self, service: ServiceStandIn, method: str, body: bytes) -> tuple[int, object]:
+        if method == "GET" and self.path == HANDSHAKE_PATH:
+            return service.handshake
+        if method == "POST" and self.path in _DIAGNOSE_PATHS:
+            if service.forward_to is not None:
+                return service.forward(self.path, body, self.headers)
+            reply = service.diagnose
+            return reply(decode_diagnose_body(body)) if callable(reply) else reply
+        return 404, {"error": "not_found"}
+
+    def _route(self, method: str) -> None:
+        service: ServiceStandIn = self.server  # type: ignore[assignment]
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        status, reply = self._reply(service, method, body)
+        surface = self.headers.get("X-Reporails-Surface")
+        service.requests.append(ServiceRequest(method, self.path, surface, body, service.run, status, reply))
+        self._answer(status, reply)
+
+    def do_GET(self) -> None:
+        self._route("GET")
+
+    def do_POST(self) -> None:
+        self._route("POST")
+
+
+class ServiceStandIn(ThreadingHTTPServer):
+    """The service stand-in on an ephemeral port: answers the handshake and the diagnosis as the scenario says
+    and records every request it is asked, with the reply it gave.
+
+    With `forward_to` (the local api's address) it is a recording proxy instead: each diagnose request goes to
+    that api unchanged and the api's own reply comes back."""
+
+    def __init__(
+        self, handshake: tuple[int, object], diagnose: DiagnoseReply = NO_DIAGNOSIS, *, forward_to: str | None = None
+    ) -> None:
+        super().__init__(("127.0.0.1", 0), _ServiceHandler)
+        self.handshake = handshake
+        self.diagnose = diagnose
+        self.forward_to = forward_to
+        self.requests: list[ServiceRequest] = []
+        self.run = ""  # the label a request is recorded under
+        threading.Thread(target=self.serve_forever, daemon=True).start()
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.server_address[1]}"
+
+    def forward(self, path: str, body: bytes, headers: Mapping[str, str]) -> tuple[int, object]:
+        """The api's own answer to the request: its status and its json body."""
+        keep = {k: v for k, v in headers.items() if k.lower() in {"content-type", "x-tier", "user-agent"}}
+        request = urllib.request.Request(f"{self.forward_to}{path}", data=body, headers=keep, method="POST")
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response:
+                return response.status, json.loads(response.read())
+        except urllib.error.HTTPError as error:
+            return error.code, json.loads(error.read() or b"null")
+
+    def asked(self, *paths: str, run: str | None = None) -> list[ServiceRequest]:
+        """The requests for any of ``paths`` (those of run ``run`` only when given), in the order they arrived."""
+        return [r for r in self.requests if r.path in paths and (run is None or r.run == run)]
+
+    def diagnoses(self, run: str | None = None) -> list[ServiceRequest]:
+        """The diagnose requests (of run ``run`` only when given), in the order they arrived."""
+        return self.asked(*_DIAGNOSE_PATHS, run=run)
+
+
+def service_env(url: str) -> dict[str, str]:
+    """The environment that points a run at the service at ``url``: offline mode off, the stand-in as the server."""
+    return {"AILS_SERVER_URL": url, "AILS_OFFLINE": ""}
+
+
+def proxy_env(url: str) -> dict[str, str]:
+    """The environment that points a run at a recording proxy at ``url``, in front of the local api: the same
+    dev-mode run an `@api` scenario makes, with the proxy as the server."""
+    return {**LOCAL_API_ENV, "AILS_SERVER_URL": url}
 
 
 # The workflow command a finding of each severity is annotated with.

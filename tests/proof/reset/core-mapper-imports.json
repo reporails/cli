@@ -1,0 +1,56 @@
+{
+ "module": "core/mapper/imports.py",
+ "deleted": [
+  "tests/unit/test_charge_floors_and_import_attribution.py::test_each_expanded_line_knows_the_file_and_line_it_is_written_in",
+  "tests/unit/test_mapper_imports.py::test_bom_at_imported_file_start_is_not_inlined",
+  "tests/unit/test_mapper_imports.py::test_inline_code_mask_does_not_change_line_map",
+  "tests/unit/test_pipeline_import_lines.py::test_line_map_attributes_import_content_to_reference_line",
+  "tests/unit/test_pipeline_import_lines.py::test_line_map_identity_when_no_imports",
+  "tests/unit/test_suppression.py::TestBuildIndex::test_directive_after_import_suppresses_finding_end_to_end",
+  "tests/unit/test_suppression.py::TestBuildIndex::test_directive_in_non_utf8_file_is_indexed",
+  "tests/unit/test_suppression.py::TestBuildIndex::test_directive_line_tracks_import_expansion",
+  "tests/unit/test_suppression_imported.py::test_alias_names_in_an_imported_directive_silence_the_finding",
+  "tests/unit/test_suppression_imported.py::test_directive_in_a_twice_nested_import_silences_its_own_line",
+  "tests/unit/test_suppression_imported.py::test_directive_on_the_import_line_silences_the_rule_for_everything_imported",
+  "tests/unit/test_suppression_imported.py::test_finding_without_position_on_import_line_is_silenced_by_imported_directive",
+  "tests/unit/test_suppression_imported.py::test_heal_still_treats_the_import_line_as_annotated",
+  "tests/unit/test_suppression_imported.py::test_one_directive_in_an_imported_file_silences_one_instruction",
+  "tests/unit/test_suppression_imported.py::test_two_directives_in_one_imported_file_each_silence_their_own_line",
+  "tests/unit/test_suppression_imported.py::test_two_rules_on_two_lines_of_one_import_both_stay_in_force"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_import_boundary.py::test_home_import_outside_the_project_is_not_expanded",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_import_boundary.py::test_import_into_an_excluded_project_folder_still_expands",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_import_boundary.py::test_import_through_a_symlink_out_of_the_project_is_not_expanded",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_import_boundary.py::test_nested_import_cannot_climb_out_of_the_project",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_import_boundary.py::test_relative_import_outside_the_project_is_left_as_written",
+   "reason": "floor",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_suppression_imported.py::test_directives_under_one_import_merge_for_findings_without_position",
+   "reason": "cover",
+   "u_prime": [
+    "core/lint/suppression.py:{\"col\": 8, \"line\": 114, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
+   ]
+  }
+ ],
+ "killed_before": []
+}

@@ -12,13 +12,13 @@ from collections.abc import Callable, Collection, Iterable, Mapping
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
-from reporails_cli.core.classify.generic_type import STANDALONE_TYPE_NAME
 from reporails_cli.core.discovery.agent_discovery import MEMORY_INDEX_FILENAME, MEMORY_SURFACES
 from reporails_cli.core.discovery.file_tags import classify_file
 from reporails_cli.core.lint.suppression import SHORT_TOKEN
 from reporails_cli.core.mapper.labels import skill_name
 from reporails_cli.core.mapper.skills import skill_membership, skill_slot_membership
 from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.dto.classify import STANDALONE_TYPE_NAME
 from reporails_cli.core.platform.dto.diagnostics import BOLD_CHECK, CLIENT_CHECK_KINDS, FORMAT_CHECK, FindingItem
 from reporails_cli.core.platform.dto.discovery import AgentSurfaceTables
 from reporails_cli.core.platform.dto.platform import CombinedResult
@@ -130,9 +130,7 @@ HINT_TYPE_LABELS = {
 
 # ── File classification lookup tables ─────────────────────────────────
 
-# Order of the per-tag counts in a file-count summary.
-TAG_COUNT_ORDER = ("main", "nested", "rules", "skills", "agents", "config", "memory", STANDALONE_TYPE_NAME, "file")
-# Order of the file-panel groups, including the groups that carry no surface bar.
+# Order of the file groups: the report's sections, its Summary rows and the Scope counts all print in it.
 FILE_PANEL_ORDER = (
     "main",
     "nested",
@@ -150,12 +148,10 @@ PARTNERS_NAMED = 3
 # Cells in a surface or item health bar: the smallest width that tells 6.9 from 7.2 under
 # integer rounding (at width 10, scores 6.5-7.4 all fill 7 cells).
 HEALTH_BAR_WIDTH = 15
-# Order of the scored surface bars.
-SURFACE_BAR_ORDER = ("main", "nested", "rules", "skills", "agents", "memory", "imported")
 # Path tags that a main-file path or a rules-surface path can hide behind.
 RECLASSIFIABLE_PATH_TAGS = ("nested", "file")
-# A tag's count label: (one, many).
-_TYPE_LABELS = {
+# A file group's count label in the Scope line: (one, many).
+GROUP_COUNT_LABELS = {
     "main": ("main", "main"),
     "nested": ("nested", "nested"),
     "rules": ("rule", "rules"),
@@ -163,6 +159,8 @@ _TYPE_LABELS = {
     "agents": ("agent", "agents"),
     "config": ("config", "configs"),
     "memory": ("memory", "memory"),
+    "imported": ("imported", "imported"),
+    "referenced": ("referenced", "referenced"),
     STANDALONE_TYPE_NAME: ("standalone", "standalone"),
     "file": ("file", "files"),
 }
@@ -404,28 +402,25 @@ def path_tag(
     return "file" if tag.split(":")[0] == "skills" else tag
 
 
-def file_type_summary(
-    tables: AgentSurfaceTables, filepaths: set[str], skill_of: dict[str, str] | None, file_types: Mapping[str, str]
-) -> str:
-    """Build a compact type breakdown like '1 main, 8 rules, 3 skills'; a skill folder counts once, and a
-    file `file_types` types `standalone` counts as one."""
-    type_counts: Counter[str] = Counter()
-    seen: set[str] = set()
-    for fp in filepaths:
-        key = (skill_of or {}).get(fp, fp)
-        if key in seen:
-            continue
-        seen.add(key)
-        standalone = file_types.get(fp) == STANDALONE_TYPE_NAME
-        type_counts[STANDALONE_TYPE_NAME if standalone else path_tag(tables, fp, skill_of).split(":")[0]] += 1
+def standalone_paths(file_type_by_path: Mapping[str, str]) -> list[str]:
+    """The path keys of the named files no agent loads, from the classifier's file types."""
+    return sorted(norm for norm, file_type in file_type_by_path.items() if file_type == STANDALONE_TYPE_NAME)
 
-    parts = []
-    for t in TAG_COUNT_ORDER:
-        n = type_counts.get(t, 0)
-        if n > 0:
-            one, many = _TYPE_LABELS.get(t, (t, t))
-            parts.append(f"{n} {many if n > 1 else one}")
-    return ", ".join(parts)
+
+# The name each file group's header and each surface's scorecard row prints.
+GROUP_LABELS = {
+    "main": "Main",
+    "nested": "Nested",
+    "agents": "Agents",
+    "skills": "Skills",
+    "rules": "Rules",
+    "config": "Config",
+    "memory": "Memory",
+    "imported": "Imported",
+    "referenced": "Referenced",
+    STANDALONE_TYPE_NAME: "Standalone",
+    "file": "Files",
+}
 
 
 def index_atoms_by_norm_path(atoms: Iterable[Atom], anchors: PathAnchors) -> dict[str, list[Atom]]:

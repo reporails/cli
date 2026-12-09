@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Literal
 
 from reporails_cli.core.platform.contract.json_value import JsonValue
+from reporails_cli.core.platform.dto.ruleset import Activation, CoLoad
 
 # =============================================================================
 # Feature Detection Models
@@ -101,6 +102,15 @@ class AtPathImports:
 
 
 @dataclass(frozen=True)
+class FileTypeModel:
+    """The loading model a file type declares: its properties (loading, scope, cardinality, ...) and `co_load`."""
+
+    properties: dict[str, str | list[str]]
+    co_load: CoLoad | None = None
+    activation: Activation | None = None  # the activation the type declares; None when it declares none
+
+
+@dataclass(frozen=True)
 class AgentConfig:
     """Agent configuration from framework (agents/{agent}/config.yml)."""
 
@@ -110,6 +120,8 @@ class AgentConfig:
     overrides: dict[str, dict[str, JsonValue]] = field(default_factory=dict)
     subagent_hooks: SubagentHooks = field(default_factory=SubagentHooks)
     at_path_imports: AtPathImports = field(default_factory=AtPathImports)
+    # Every file type the config declares, by name, each with its validated loading model.
+    file_types: dict[str, FileTypeModel] = field(default_factory=dict)
     # Hook events that run before a file tool and can block it, each with the tools of Read/Edit/Write it gates.
     intercept_events: dict[str, tuple[str, ...]] = field(default_factory=dict)
 

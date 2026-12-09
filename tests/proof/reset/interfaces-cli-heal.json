@@ -1,0 +1,42 @@
+{
+ "module": "interfaces/cli/heal.py",
+ "deleted": [
+  "tests/unit/test_heal.py::test_output_heal_results_json_carries_notices",
+  "tests/unit/test_heal.py::test_output_heal_results_json_carries_suggested_list_and_count",
+  "tests/unit/test_heal.py::test_output_heal_results_text_lists_suggestions_under_their_own_heading",
+  "tests/unit/test_heal.py::test_output_heal_results_text_reports_no_fixable_issues_when_nothing_found"
+ ],
+ "kept": [],
+ "killed_before": [
+  {
+   "col": 4,
+   "line": 119,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 195,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 61,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 7,
+   "line": 156,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 71,
+   "line": 120,
+   "operator": "swap",
+   "replacement": "and"
+  }
+ ]
+}

@@ -1,6 +1,9 @@
+@subsys_xray
 Feature: The x-ray page checks a rule file written while it is open
 
   @e2e
+  @module:src/reporails_cli/interfaces/cli/xray_server.py @module:src/reporails_cli/interfaces/cli/xray_fields.py @module:src/reporails_cli/core/xray/tally.py
+  @subsys_cli_ux
   Scenario: A rule file added after the page's first check is checked by the page's next check call
     Given a project with a recorded Claude Code session
     And the project's instruction file reads "Run `pytest tests/ -v` before every commit."

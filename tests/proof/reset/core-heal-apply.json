@@ -1,0 +1,53 @@
+{
+ "module": "core/heal/apply.py",
+ "deleted": [
+  "tests/unit/test_heal_scope_safety.py::test_heal_scope_files_names_one_file_for_a_file_scope",
+  "tests/unit/test_heal_scope_safety.py::test_heal_scope_outside_counts_only_real_escapes_not_left_alone_imports",
+  "tests/unit/test_heal_scope_safety.py::test_single_file_heal_refuses_a_symlink_to_a_file_outside_the_project"
+ ],
+ "kept": [],
+ "killed_before": [
+  {
+   "col": 23,
+   "line": 45,
+   "operator": "swap",
+   "replacement": "or"
+  },
+  {
+   "col": 27,
+   "line": 242,
+   "operator": "swap",
+   "replacement": "is not"
+  },
+  {
+   "col": 4,
+   "line": 116,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 45,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 75,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 7,
+   "line": 75,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 8,
+   "line": 148,
+   "operator": "early-return",
+   "replacement": "return"
+  }
+ ]
+}

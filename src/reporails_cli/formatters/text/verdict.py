@@ -116,7 +116,7 @@ def _render_verdict_block(
 
     _render_fix_now(run, visible_errors, hint_errors)
     listed, conventions = split_conventions(findings, verbose)
-    _render_findings_line(len(listed), verbose, len(conventions))
+    _render_findings_line(result.stats.total_findings, verbose, len(listed), len(conventions))
 
 
 def render_excluded_line(omissions: Omissions, *, scored: bool) -> None:
@@ -186,12 +186,12 @@ def _render_fix_now(run: RunContext, errors: list[FindingItem], hint_errors: int
     )
 
 
-def _render_findings_line(total: int, verbose: bool, conventions: int = 0) -> None:
-    """One total, plus the documentation conventions listed as one line apart from it.
+def _render_findings_line(total: int, verbose: bool, listed: int, conventions: int = 0) -> None:
+    """The total of every finding; with conventions folded, how many are listed and how many are folded into one count.
 
     The `-v` hint is dropped once verbose, where every convention is listed and counted.
     """
-    note = f" · {conventions_phrase(conventions)}" if conventions else ""
+    note = f" · {listed:,} listed · {conventions_phrase(conventions)}" if conventions else ""
     hint = (
         ""
         if verbose or not (total or conventions)

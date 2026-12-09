@@ -6,6 +6,9 @@ function or method that takes `run: RunContext` or a project record (a class def
 fails. The caller reads the field and hands the leaf the value. A function that reads two fields, passes the
 object on, returns it or stores it is orchestration and stays quiet.
 
+Why: the floor holds functional core / imperative shell: a leaf computes on plain values, and the caller
+that owns the object reads the field.
+
 Exempt by declared type, never by a list:
 
 - a parameter typed as a project `Protocol` (a port): passing a port down to the function that calls it is
@@ -15,8 +18,15 @@ Exempt by declared type, never by a list:
 - a method whose class overrides a method a project base class declares, or implements a project `Protocol`
   that declares the method name.
 
-The analysis (`one_field_leaves`) and the typed build live in `scripts/call_shape.py`; the planted cases
-below run the same code on a tmp package. No allowlist.
+The analysis (`one_field_leaves`), the `ast` parameter classifier and `FILE_OWNERS` (which
+`test_file_io_owners.py` imports) live in `scripts/call_shape.py`, beside the typed `mypy` build the reach floor
+shares through the `real_typed_build` session fixture in `tests/unit/architecture/conftest.py`; run as a
+maintainer script it prints, per node, the object-typed parameters by kind, the movable-core count and the
+recurring parameter pairs. The planted cases below run the same code on a tmp package. No allowlist.
+
+Known limits: nested functions are not read (their types need a `mypy` visitor the compiled build does not
+allow); a class counts as implementing a `Protocol` by its member names, not their types; a read through a local
+alias (`r = run; r.home()`) counts as another use, and `getattr(run, "home")` counts as passing `run` on.
 """
 
 from __future__ import annotations

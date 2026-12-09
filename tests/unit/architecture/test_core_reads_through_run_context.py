@@ -27,7 +27,9 @@ Three rules, pure `ast`, over every `src/reporails_cli/**/*.py` under `core/` ex
 
 Why: a value read from the environment, the home folder, Claude Code's settings, the credentials, the rules root
 or the wall clock inside core is read by whichever function needs it, spelled its own way and impossible to hold
-still in a test. The run reads each once and core receives it.
+still in a test. The run reads each once and core receives it. This floor closes what
+`test_env_reads_in_config.py` and `test_config_reads_in_config.py` leave open: they check where a variable or a
+config file is read, so a subsystem calling a `config/` reader passed both.
 
 Known limits: the scan is by name, per file, with no scope analysis, so a local variable that shadows an imported
 alias (`datetime = something_else()`) is judged by its import, and a rebind is followed only as a plain

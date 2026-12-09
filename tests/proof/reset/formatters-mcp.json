@@ -1,0 +1,142 @@
+{
+ "module": "formatters/mcp.py",
+ "deleted": [
+  "tests/unit/test_heal_record_capture.py::test_the_bounded_mcp_view_leaves_out_file_scores",
+  "tests/unit/test_host_hooks.py::test_bounded_validate_reply_keeps_host_hooks",
+  "tests/unit/test_mcp_formatter_mut.py::test_format_rule_omits_category_and_type_when_absent",
+  "tests/unit/test_mcp_formatter_mut.py::test_format_rule_one_sided_examples_render",
+  "tests/unit/test_mcp_formatter_mut.py::test_format_rule_renders_category_and_type",
+  "tests/unit/test_mcp_formatter_mut.py::test_format_rule_renders_every_set_match_property_not_just_type",
+  "tests/unit/test_mcp_formatter_mut.py::test_format_rule_scope_with_list_type_joins_instead_of_python_repr",
+  "tests/unit/test_mcp_formatter_mut.py::test_format_rule_scope_with_type_emits_scope",
+  "tests/unit/test_mcp_formatter_mut.py::test_format_rule_scope_without_type_omits_scope",
+  "tests/unit/test_mcp_formatter_mut.py::test_format_rule_title_heading_strip_counts_lines_after_frontmatter",
+  "tests/unit/test_mcp_formatter_mut.py::test_format_rule_title_heading_strip_leaves_fenced_comment_lines",
+  "tests/unit/test_mcp_rule_labels.py::test_bound_validate_payload_carries_rules_on_the_bounded_path",
+  "tests/unit/test_mcp_rule_labels.py::test_bound_validate_payload_carries_rules_on_the_pass_through_path",
+  "tests/unit/test_mcp_rule_labels.py::test_bound_validate_payload_drops_a_rule_id_the_workflow_strips_from_the_reply",
+  "tests/unit/test_mcp_rule_labels.py::test_bounded_envelope_size_with_rule_labels_stays_bounded",
+  "tests/unit/test_mcp_rule_labels.py::test_with_rule_labels_is_a_no_op_on_a_payload_with_no_rule_ids",
+  "tests/unit/test_mcp_text_view.py::test_compression_absent_without_workflow",
+  "tests/unit/test_mcp_text_view.py::test_compression_counts_a_finding_in_a_file_and_a_location_once",
+  "tests/unit/test_mcp_text_view.py::test_compression_counts_tiers_over_findings_and_cross_file",
+  "tests/unit/test_mcp_text_view.py::test_compression_reads_the_leverage_a_real_payload_carries_per_file",
+  "tests/unit/test_mcp_text_view.py::test_the_grouped_listing_carries_each_rules_files_only_when_it_has_them",
+  "tests/unit/test_mcp_validate_envelope.py::test_a_targeted_reply_inlines_detail_only_while_it_fits",
+  "tests/unit/test_mcp_validate_envelope.py::test_a_targeted_reply_over_the_size_bar_is_index_only_and_points_at_remedy_brief",
+  "tests/unit/test_mcp_validate_envelope.py::test_a_targeted_view_of_one_location_keeps_detail",
+  "tests/unit/test_mcp_validate_envelope.py::test_a_targeted_view_with_no_files_or_cross_file_drops_detail_past_the_size_bar",
+  "tests/unit/test_mcp_validate_envelope.py::test_a_targeted_workflow_keeps_each_kept_location_s_findings_and_relations",
+  "tests/unit/test_mcp_validate_envelope.py::test_an_oversize_targeted_reply_without_a_cut_list_still_names_remedy_brief",
+  "tests/unit/test_mcp_validate_envelope.py::test_an_untargeted_workflow_still_drops_findings_and_relations",
+  "tests/unit/test_mcp_validate_envelope.py::test_anonymous_envelope_without_workflow_keeps_the_bounded_findings",
+  "tests/unit/test_mcp_validate_envelope.py::test_cross_file_coordinates_are_bounded_when_no_file_lists_a_finding",
+  "tests/unit/test_mcp_validate_envelope.py::test_cross_file_rows_are_bounded_when_no_file_lists_a_finding",
+  "tests/unit/test_mcp_validate_envelope.py::test_envelope_caps_findings_and_files_and_shrinks_payload",
+  "tests/unit/test_mcp_validate_envelope.py::test_envelope_grouped_listed_every_rule_still_resolves_in_the_rules_map",
+  "tests/unit/test_mcp_validate_envelope.py::test_envelope_groups_listed_in_first_seen_reason_order",
+  "tests/unit/test_mcp_validate_envelope.py::test_envelope_groups_listed_rules_sharing_one_reason_code",
+  "tests/unit/test_mcp_validate_envelope.py::test_envelope_groups_listed_when_no_location_is_left",
+  "tests/unit/test_mcp_validate_envelope.py::test_envelope_keeps_cross_file_coordinates_under_the_cap_untouched",
+  "tests/unit/test_mcp_validate_envelope.py::test_envelope_keeps_cross_file_rows_under_the_cap_untouched",
+  "tests/unit/test_mcp_validate_envelope.py::test_envelope_keeps_the_format_version_and_the_unchecked_targets",
+  "tests/unit/test_mcp_validate_envelope.py::test_envelope_passes_through_small_and_error_payloads",
+  "tests/unit/test_mcp_validate_envelope.py::test_envelope_preserves_aggregate_and_true_counts_and_marks_truncated",
+  "tests/unit/test_mcp_validate_envelope.py::test_envelope_without_workflow_keeps_a_top_slice_of_cross_file_rows",
+  "tests/unit/test_mcp_validate_envelope.py::test_paid_envelope_is_workflow_first_and_withholds_the_finding_enumeration",
+  "tests/unit/test_mcp_validate_envelope.py::test_paid_envelope_keeps_the_file_row_cap",
+  "tests/unit/test_mcp_validate_envelope.py::test_paid_envelope_withholds_cross_file_coordinates_behind_full",
+  "tests/unit/test_mcp_validate_envelope.py::test_paid_envelope_withholds_the_cross_file_rows_behind_full",
+  "tests/unit/test_mcp_validate_envelope.py::test_the_envelope_carries_the_workflow_as_a_location_index_without_findings",
+  "tests/unit/test_mcp_validate_envelope.py::test_the_index_stays_small_whatever_the_head_s_findings",
+  "tests/unit/test_mcp_validate_envelope.py::test_unpaid_default_envelope_stays_under_the_16k_size_bar_on_a_large_project",
+  "tests/unit/test_rule_examples_consistency.py::test_mcp_explain_names_absent_examples",
+  "tests/unit/test_rule_examples_consistency.py::test_mcp_explain_renders_examples_in_parity_with_cli",
+  "tests/unit/test_workflow_members.py::test_the_contract_rides_the_full_payload_but_not_the_bounded_view",
+  "tests/unit/test_workflow_members.py::test_the_mcp_index_counts_owners_and_members_as_findings"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_mcp_formatter_mut.py::test_format_rule_keeps_non_heading_title_mention",
+   "reason": "cover",
+   "u_prime": [
+    "formatters/mcp.py:{\"col\": 12, \"line\": 520, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_mcp_rule_labels.py::test_bound_validate_payload_carries_rules_from_workflow_listed_when_findings_are_withheld",
+   "reason": "cover",
+   "u_prime": [
+    "formatters/mcp.py:{\"col\": 16, \"line\": 77, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "formatters/mcp.py:{\"col\": 19, \"line\": 76, \"operator\": \"swap\", \"replacement\": \"!=\"}",
+    "formatters/mcp.py:{\"col\": 4, \"line\": 74, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "formatters/mcp.py:{\"col\": 7, \"line\": 74, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_mcp_validate_envelope.py::test_envelope_caps_cross_file_coordinates_like_cross_file",
+   "reason": "cover",
+   "u_prime": [
+    "formatters/mcp.py:{\"col\": 4, \"line\": 212, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_mcp_validate_envelope.py::test_envelope_gives_an_unknown_reason_code_the_neutral_sentence",
+   "reason": "cover",
+   "u_prime": [
+    "formatters/listed_reasons.py:{\"col\": 4, \"line\": 87, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "formatters/mcp.py:{\"col\": 7, \"line\": 169, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 12,
+   "line": 520,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 16,
+   "line": 77,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 19,
+   "line": 76,
+   "operator": "swap",
+   "replacement": "!="
+  },
+  {
+   "col": 4,
+   "line": 212,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 322,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 74,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 7,
+   "line": 169,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 7,
+   "line": 74,
+   "operator": "force-branch",
+   "replacement": "False"
+  }
+ ]
+}

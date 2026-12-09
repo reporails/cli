@@ -1,0 +1,12 @@
+{
+ "module": "core/platform/policy/applicability.py",
+ "deleted": [
+  "tests/unit/test_capability_gating.py::TestFilterByCapability::test_drops_rule_requiring_absent_capability",
+  "tests/unit/test_capability_gating.py::TestFilterByCapability::test_keeps_rule_requiring_present_capability",
+  "tests/unit/test_capability_gating.py::TestFilterByCapability::test_mixed_set",
+  "tests/unit/test_capability_gating.py::TestFilterByCapability::test_none_capabilities_is_no_gating",
+  "tests/unit/test_capability_gating.py::TestFilterByCapability::test_rule_without_requirement_always_passes"
+ ],
+ "kept": [],
+ "killed_before": []
+}

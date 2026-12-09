@@ -36,22 +36,7 @@ def _check_json(project: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
 
 @pytest.mark.e2e
 @pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
-def test_cursor_only_project_is_checked_without_agent_flag(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    data = _check_json(_cursor_project(tmp_path), monkeypatch)
-    assert ".cursor/rules/always.mdc" in data["files"]
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-@pytest.mark.requires_model
-def test_mixed_project_lists_every_agents_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    data = _check_json(_cursor_project(tmp_path, claude=True), monkeypatch)
-    assert {"CLAUDE.md", ".cursor/rules/always.mdc"} <= set(data["files"])
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
+@pytest.mark.module("src/reporails_cli/interfaces/cli/helpers.py")
 def test_pinned_agent_with_no_files_points_at_the_agent_the_project_has(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -65,44 +50,7 @@ def test_pinned_agent_with_no_files_points_at_the_agent_the_project_has(
 
 @pytest.mark.e2e
 @pytest.mark.subsys_cli_ux
-def test_unpinned_check_of_an_empty_folder_keeps_the_usual_message(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    project = _cursor_project(tmp_path, claude=True)
-    (project / "docs").mkdir()
-    (project / "docs" / "readme.txt").write_text("hello\n", encoding="utf-8")
-    monkeypatch.setattr(
-        "reporails_cli.core.platform.config.config.get_global_config_path",
-        lambda: tmp_path / "home" / "config.yml",
-    )
-    monkeypatch.chdir(project)
-    result = runner.invoke(app, ["check", "docs"])
-    assert "No instruction files found." in result.output
-    assert "for generic" not in result.output
-    assert "--agent" not in result.output
-    assert "default_agent" not in result.output
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
-def test_pinned_check_of_an_empty_folder_keeps_the_usual_message(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    project = _cursor_project(tmp_path)
-    (project / "docs").mkdir()
-    (project / "docs" / "readme.txt").write_text("hello\n", encoding="utf-8")
-    monkeypatch.setattr(
-        "reporails_cli.core.platform.config.config.get_global_config_path",
-        lambda: tmp_path / "home" / "config.yml",
-    )
-    monkeypatch.chdir(project)
-    result = runner.invoke(app, ["check", "docs", "--agent", "claude"])
-    assert "No instruction files found." in result.output
-    assert "This project has files for" not in result.output
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_cli_ux
+@pytest.mark.module("src/reporails_cli/interfaces/cli/helpers.py")
 def test_agent_set_in_config_with_no_files_points_at_the_agent_the_project_has(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

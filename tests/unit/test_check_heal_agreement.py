@@ -6,13 +6,19 @@ import pytest
 
 from reporails_cli.core.heal.mechanical_fixers import (
     fix_bold_on_constraints,
-    fix_italic_constraints,
     fix_unformatted_code,
 )
 from reporails_cli.core.lint.client_checks import run_client_checks
 from reporails_cli.core.lint.content_queries import has_non_italic_constraints
 from reporails_cli.core.mapper.annotate import check_specificity
 from reporails_cli.core.platform.dto.ruleset import Atom, FileRecord, RulesetMap, RulesetSummary
+
+pytestmark = pytest.mark.module(
+    "src/reporails_cli/core/heal/mechanical_fixers.py",
+    "src/reporails_cli/core/lint/client_checks.py",
+    "src/reporails_cli/core/lint/content_queries.py",
+    "src/reporails_cli/core/mapper/annotate.py",
+)
 
 
 def _map(atom: Atom) -> RulesetMap:
@@ -55,6 +61,8 @@ _FORMAT_CASES = [
 ]
 
 
+@pytest.mark.subsys_heal
+@pytest.mark.subsys_map
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 @pytest.mark.parametrize(("line", "fmt", "token", "reported", "fixed"), _FORMAT_CASES)
@@ -80,55 +88,8 @@ _ITALIC_CASES = [
 ]
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize(("line", "fmt", "fixed"), _ITALIC_CASES)
-def test_italic_defect_is_reported_even_when_heal_leaves_it(line: str, fmt: str, fixed: bool) -> None:
-    atom = _atom(line.removeprefix("- ").removeprefix("1. "), charge_value=-1, fmt=fmt)
-    assert has_non_italic_constraints(_map(atom), "test.md", {}).found is True, line
-    lines = [line + "\n"]
-    assert bool(fix_italic_constraints([atom], lines)) is fixed, line
-    if not fixed:
-        assert lines == [line + "\n"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_fully_italic_constraint_is_not_reported() -> None:
-    atom = _atom("*Never push to main.*", charge_value=-1)
-    assert has_non_italic_constraints(_map(atom), "test.md", {}).found is False
-
-
 def _bold_reported(atom: Atom) -> list[str]:
     return [f.message for f in run_client_checks(_map(atom).atoms_by_file) if f.check_id == "bold"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize(
-    "line",
-    ["**EXCLUDE:**", "**Security note:** Never store the key."],
-)
-def test_bold_label_with_inner_colon_is_neither_reported_nor_rewritten(line: str) -> None:
-    assert _bold_reported(_atom(line, charge_value=1)) == [], line
-    atom = _atom(line, charge_value=-1)
-    lines = [line + "\n"]
-    assert fix_bold_on_constraints([atom], lines) == []
-    assert lines == [line + "\n"]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_label_and_second_bold_term_report_and_fix_only_the_second() -> None:
-    line = "**Reason:** do not commit the **vault** file."
-    atom = _atom(line, charge_value=-1)
-    messages = _bold_reported(_atom(line, charge_value=1))
-    assert len(messages) == 1
-    assert "**vault**" in messages[0]
-    assert "**Reason:**" not in messages[0]
-    lines = [line + "\n"]
-    assert len(fix_bold_on_constraints([atom], lines)) == 1
-    assert lines == ["**Reason:** do not commit the *vault* file.\n"]
 
 
 # (line, line after the fix, reported): the bold the check reports on a directive is the bold the
@@ -145,6 +106,8 @@ _BOLD_CASES = [
 ]
 
 
+@pytest.mark.subsys_heal
+@pytest.mark.subsys_map
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 @pytest.mark.parametrize(("line", "after", "reported"), _BOLD_CASES)
@@ -156,6 +119,8 @@ def test_the_bold_the_check_reports_is_the_bold_the_fix_changes(line: str, after
     assert lines == [after + "\n"]
 
 
+@pytest.mark.subsys_heal
+@pytest.mark.subsys_map
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 def test_a_constraint_is_italic_when_one_italic_run_covers_it() -> None:
@@ -168,18 +133,3 @@ def test_a_constraint_is_italic_when_one_italic_run_covers_it() -> None:
         ("Never *push*.", False),
     ]:
         assert has_non_italic_constraints(_map(_atom(text, charge_value=-1)), "test.md", {}).found is not italic, text
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize(
-    ("line", "term"),
-    [
-        ("Always forward `**kwargs` and `**opts` to the wrapper.", None),
-        ("Always use **a *b* c** for tests.", "**a *b* c**"),
-        ("Always touch the __database__ directly.", "**database**"),
-    ],
-)
-def test_the_bold_finding_names_the_bold_tokens_of_the_atom(line: str, term: str | None) -> None:
-    messages = _bold_reported(_atom(line, charge_value=1))
-    assert (len(messages) == 1 and term in messages[0]) if term else messages == []

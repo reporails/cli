@@ -1,0 +1,27 @@
+{
+ "module": "core/discovery/surface_config.py",
+ "deleted": [
+  "tests/unit/test_agent_discovery_mut.py::test_surface_include_injects_fallbacks_only_for_main"
+ ],
+ "kept": [],
+ "killed_before": [
+  {
+   "col": 4,
+   "line": 28,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 50,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 7,
+   "line": 53,
+   "operator": "force-branch",
+   "replacement": "True"
+  }
+ ]
+}

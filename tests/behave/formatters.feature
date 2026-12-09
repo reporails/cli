@@ -1,3 +1,4 @@
+@subsys_diagnostic
 Feature: `ails check` renders findings through the github and text formatters
   A finding is only useful once a formatter renders it. These scenarios drive the
   REAL console script via subprocess and assert on the rendered surface of the two
@@ -9,6 +10,7 @@ Feature: `ails check` renders findings through the github and text formatters
   shape CI (or the user) depends on.
 
   @e2e
+  @module:src/reporails_cli/formatters/github.py
   Scenario: The github formatter emits GitHub Actions workflow commands
     Given a git project whose CLAUDE.md has error findings
     When I run "ails check --format github"
@@ -16,6 +18,7 @@ Feature: `ails check` renders findings through the github and text formatters
     And the output emits GitHub Actions workflow commands
 
   @e2e
+  @module:src/reporails_cli/formatters/text/display.py @module:src/reporails_cli/formatters/text/scorecard.py
   Scenario: The default text formatter renders the level and a finding count
     Given a git project whose CLAUDE.md has error findings
     When I run "ails check"

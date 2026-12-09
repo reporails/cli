@@ -85,9 +85,14 @@ def _named_paths(payload: dict[str, Any]) -> set[str]:
     return named
 
 
+@pytest.mark.subsys_discovery
+@pytest.mark.subsys_mcp
+@pytest.mark.subsys_plugin_ux
+@pytest.mark.subsys_server
 @requires_model
 @pytest.mark.integration
 @pytest.mark.subsys_lint
+@pytest.mark.module("src/reporails_cli/core/discovery/exclusions.py", "src/reporails_cli/interfaces/mcp/tools.py")
 @pytest.mark.parametrize(("case", "config", "flags", "surface"), _PARAMS, ids=[f"{p[0]}-{p[3]}" for p in _PARAMS])
 def test_left_out_files_are_not_checked(tmp_path: Path, case: str, config: str, flags: list[str], surface: str) -> None:
     project = _project(tmp_path, config)

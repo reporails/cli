@@ -1,0 +1,12 @@
+{
+ "module": "core/platform/observability/log_levels.py",
+ "deleted": [
+  "tests/unit/test_log_levels.py::test_configure_logging_adds_no_handler_when_the_root_logger_has_one",
+  "tests/unit/test_log_levels.py::test_configure_logging_twice_adds_one_handler_that_prints_message_and_traceback",
+  "tests/unit/test_log_levels.py::test_quiet_loggers_hold_the_level_inside_and_restore_it_after",
+  "tests/unit/test_log_levels.py::test_quiet_loggers_restore_the_level_when_the_block_raises",
+  "tests/unit/test_log_levels.py::test_stage_timing_only_prints_stage_timing_records_and_drops_every_other"
+ ],
+ "kept": [],
+ "killed_before": []
+}

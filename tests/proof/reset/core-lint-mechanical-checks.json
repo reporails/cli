@@ -1,0 +1,29 @@
+{
+ "module": "core/lint/mechanical/checks.py",
+ "deleted": [
+  "tests/unit/test_checks_mechanical_mut.py::test_byte_size_below_min_fails",
+  "tests/unit/test_checks_mechanical_mut.py::test_frontmatter_key_found_passes",
+  "tests/unit/test_checks_mechanical_mut.py::test_frontmatter_key_missing_fails",
+  "tests/unit/test_checks_mechanical_mut.py::test_line_count_below_min_fails",
+  "tests/unit/test_checks_mechanical_mut.py::test_line_count_read_error_fails",
+  "tests/unit/test_code_aware_links_imports.py::test_import_depth_skips_code[double-backtick-span]",
+  "tests/unit/test_code_aware_links_imports.py::test_import_depth_skips_code[fence-inside-list-item]",
+  "tests/unit/test_code_aware_links_imports.py::test_import_depth_skips_code[indented-code-block]",
+  "tests/unit/test_code_aware_links_imports.py::test_import_depth_skips_code[longer-fence-with-shorter-fence-inside]",
+  "tests/unit/test_code_aware_links_imports.py::test_import_depth_skips_code[single-backtick-span]",
+  "tests/unit/test_code_aware_links_imports.py::test_import_depth_skips_code[spans-in-blockquote]",
+  "tests/unit/test_code_aware_links_imports.py::test_import_depth_skips_code[spans-in-table-cells]",
+  "tests/unit/test_code_aware_links_imports.py::test_import_depth_skips_code[tilde-fence]",
+  "tests/unit/test_code_aware_links_imports.py::test_import_depth_skips_code[unclosed-fence]",
+  "tests/unit/test_faults_are_logged.py::test_key_and_extra_key_checks_leave_a_block_that_is_not_yaml_to_the_yaml_check",
+  "tests/unit/test_mechanical.py::TestSafeFloat::test_float_value",
+  "tests/unit/test_mechanical.py::TestSafeFloat::test_int_value",
+  "tests/unit/test_mechanical.py::TestSafeFloat::test_invalid_string_custom_default",
+  "tests/unit/test_mechanical.py::TestSafeFloat::test_invalid_string_returns_default",
+  "tests/unit/test_mechanical.py::TestSafeFloat::test_none_custom_default",
+  "tests/unit/test_mechanical.py::TestSafeFloat::test_none_returns_default",
+  "tests/unit/test_mechanical.py::TestSafeFloat::test_string_number"
+ ],
+ "kept": [],
+ "killed_before": []
+}

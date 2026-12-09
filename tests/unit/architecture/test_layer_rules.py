@@ -2,9 +2,20 @@
 
 Three rules over the import graph of `src/reporails_cli`:
 
-- a module under `core/platform/<layer>/`, or a `core/<subsystem>` with a row, imports only the nodes in its row;
-- the `core/` subsystems form no package cycle over runtime imports;
+- a module under `core/platform/<layer>/`, or a `core/<subsystem>` with a row, imports only the nodes in its row.
+  Type-checking imports count. Two subsystems have rows: `eventbus` may import `cache`, `discovery` and
+  the `contract`, `dto`, `policy`, `runtime`, `config`, `observability` and `utils` layers (not `adapters`
+  or `rules`), never `mapper`, `classify`, `lint`, `pipeline` or `heal`; `xray` may import
+  `eventbus`, `pipeline`, `discovery`, `cache`, the same seven layers (not `adapters` or `rules`) and the
+  `bundled` data package (its price list), never `mapper`, `lint`, `heal`, an interface or `formatters`;
+- the `core/` subsystems form no package cycle over runtime imports. A function-level import counts; only
+  the body of an `if TYPE_CHECKING:` / `if <x>.TYPE_CHECKING:` block does not, so `if not TYPE_CHECKING:` counts;
 - no package imports a `_private` module or name from another package.
+
+The analysis, the layer table and the detectors (`layer_violation_imports`, `cycles`, `private_imports`)
+live once, in `scripts/import_graph.py`; the subsystem list is read from the `core/` folders. This floor
+replaced `test_core_purity.py` and `test_adapter_boundary.py`: every import they forbade, planted, fails its
+layer check. `scripts/import_graph.py` does not ship in the wheel.
 """
 
 from __future__ import annotations

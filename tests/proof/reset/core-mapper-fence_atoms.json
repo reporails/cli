@@ -1,0 +1,19 @@
+{
+ "module": "core/mapper/fence_atoms.py",
+ "deleted": [
+  "tests/unit/test_fence_appearance_exclusion.py::test_italic_constraints_skips_fenced_constraint_but_count_holds",
+  "tests/unit/test_fence_cascade.py::test_fenced_directive_keeps_code_block_format",
+  "tests/unit/test_fence_cascade.py::test_shell_gate_ignores_spaced_pipe_in_table_and_prose",
+  "tests/unit/test_fence_cascade.py::test_text_tagged_prohibition_is_charged",
+  "tests/unit/test_fence_cascade.py::test_untagged_and_text_fenced_directive_still_scored",
+  "tests/unit/test_fence_cascade.py::test_untagged_directive_is_atomized_and_charged",
+  "tests/unit/test_fence_cascade.py::test_untagged_text_fence_with_a_directive_is_still_read",
+  "tests/unit/test_parse_mut.py::test_bare_name_module_is_trivial",
+  "tests/unit/test_parse_mut.py::test_empty_module_is_trivial",
+  "tests/unit/test_parse_mut.py::test_json_body_parses_as_code",
+  "tests/unit/test_parse_mut.py::test_neutral_shell_fence_stays_neutral_not_ambiguous",
+  "tests/unit/test_parse_mut.py::test_toml_body_parses_as_code"
+ ],
+ "kept": [],
+ "killed_before": []
+}

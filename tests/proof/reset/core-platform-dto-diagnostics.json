@@ -1,0 +1,15 @@
+{
+ "module": "core/platform/dto/diagnostics.py",
+ "deleted": [
+  "tests/unit/test_account_vocabulary_owners.py::test_tier_labels_come_from_the_tier_sets",
+  "tests/unit/test_funnel.py::TestFunnelErrorResetPhrase::test_exact_minute_boundary",
+  "tests/unit/test_funnel.py::TestFunnelErrorResetPhrase::test_negative_reset_in_renders_empty",
+  "tests/unit/test_funnel.py::TestFunnelErrorResetPhrase::test_rounds_up_partial_minute",
+  "tests/unit/test_funnel.py::TestFunnelErrorResetPhrase::test_thirty_minutes",
+  "tests/unit/test_funnel.py::TestFunnelErrorResetPhrase::test_under_one_minute_rounds_up_to_one",
+  "tests/unit/test_funnel.py::TestFunnelErrorResetPhrase::test_zero_reset_in_renders_empty",
+  "tests/unit/test_workflow_members.py::test_findings_sort_a_conditional_owner_with_a_gate_mover_member_before_a_plain_conditional"
+ ],
+ "kept": [],
+ "killed_before": []
+}

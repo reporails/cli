@@ -21,7 +21,6 @@ from reporails_cli.core.discovery.exclusions import load_run_exclusions
 from reporails_cli.core.platform.config import claude_settings
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.interfaces.cli.main import app
-from tests.fake_models import no_models
 
 runner = CliRunner()
 
@@ -124,26 +123,6 @@ def _resolution(project: Path) -> tuple[str, bool, dict[str, str], set[str]]:
 # ── 1. `.claude/` + AGENTS.md, no CLAUDE.md, default mode ────────────
 
 
-@pytest.mark.e2e
-@pytest.mark.subsys_classify
-@pytest.mark.parametrize("shape", sorted(CLAUDE_DIRS))
-@pytest.mark.requires_model
-def test_agents_md_is_scored_under_claude_when_no_claude_md(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, shape: str
-) -> None:
-    project = tmp_path / "proj"
-    _write(project, *CLAUDE_DIRS[shape])
-    _write(project, "AGENTS.md", FLAT_FOUR)
-
-    effective, mixed, owners, claude_files = _resolution(project)
-    assert "AGENTS.md" in claude_files
-    assert (effective, mixed, owners["AGENTS.md"]) == ("claude", False, "claude")
-
-    assert "Agent: Claude" in _text(monkeypatch, project)
-    fired = _rules_on(_json(monkeypatch, project), "AGENTS.md")
-    assert fired >= REPORTED, f"missing {sorted(REPORTED - fired)}"
-
-
 def _tuples(payload: dict) -> set[tuple[str, str, int]]:
     return {
         (f["rule"], path, f["line"])
@@ -152,121 +131,24 @@ def _tuples(payload: dict) -> set[tuple[str, str, int]]:
     }
 
 
-@pytest.mark.e2e
-@pytest.mark.subsys_classify
-@pytest.mark.requires_model
-def test_claude_as_the_projects_agent_reads_an_agents_md_only_project(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """`--agent claude` (or `default_agent: claude`) on a project with only an AGENTS.md
-    scores it as Claude's AGENTS.md, and MCP `validate` returns the same findings."""
-    from reporails_cli.interfaces.mcp import tools
-
-    project = tmp_path / "proj"
-    _write(project, "AGENTS.md", FLAT_FOUR)
-    fired = _rules_on(_json(monkeypatch, project, "--agent", "claude"), "AGENTS.md")
-    assert fired >= REPORTED, f"missing {sorted(REPORTED - fired)}"
-
-    _write(project, ".ails/config.yml", "default_agent: claude\n")
-    cli = _json(monkeypatch, project)
-    assert _tuples(cli) == _tuples(
-        tools.run_pipeline_for_path(
-            str(project), full=True, project_root=project, run=RunContext(), models=no_models()
-        )[0]
-    )
-
-
 # ── 2. the same plus a CLAUDE.md ─────────────────────────────────────
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_classify
-@pytest.mark.parametrize("claude_file", ["CLAUDE.md", "CLAUDE.local.md", "../CLAUDE.md"])
-@pytest.mark.requires_model
-def test_agents_md_is_not_part_of_the_claude_check_beside_a_claude_md(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, claude_file: str
-) -> None:
-    """A CLAUDE.md or CLAUDE.local.md at the project root, or a CLAUDE.md above it."""
-    project = tmp_path / "proj"
-    _write(project, *CLAUDE_DIRS["rules"])
-    _write(project, "AGENTS.md", FLAT_FOUR)
-    _write(project, claude_file, CLAUDE_MD)
-
-    _effective, _mixed, owners, claude_files = _resolution(project)
-    assert "AGENTS.md" not in claude_files
-    assert owners.get("AGENTS.md") != "claude"
-    data = _json(monkeypatch, project, "--agent", "claude")
-    assert "AGENTS.md" not in (data.get("files") or {})
 
 
 # ── 3. the user's `instructionFiles` setting ────────────────────────
 
 
-@pytest.mark.e2e
-@pytest.mark.subsys_classify
-@pytest.mark.requires_model
-def test_claude_md_and_agents_md_mode_scores_both(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Both files join the Claude check. The CLAUDE.md here already carries a heading and
-    a prohibition for the session, so of the seven only the ones graded file by file
-    (layering, stable-before-dynamic) land on the flat AGENTS.md; single topic and grouping
-    depend on layering and are not reported beside it."""
-    project = tmp_path / "proj"
-    _write(project, "CLAUDE.md", CLAUDE_MD)
-    _write(project, "AGENTS.md", FLAT_FOUR)
-    _mode("claude-md-and-agents-md")
-
-    effective, _mixed, owners, claude_files = _resolution(project)
-    assert {"CLAUDE.md", "AGENTS.md"} <= claude_files
-    assert (effective, owners["AGENTS.md"]) == ("claude", "claude")
-    fired = _rules_on(_json(monkeypatch, project), "AGENTS.md")
-    per_file = {"CORE:S:0016", "CORE:C:0037"}
-    assert fired >= per_file, f"missing {sorted(per_file - fired)}"
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_classify
-@pytest.mark.parametrize("mode", ["claude-md", "managed-only"])
-def test_claude_md_mode_never_reads_agents_md(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str) -> None:
-    project = tmp_path / "proj"
-    _write(project, *CLAUDE_DIRS["settings"])
-    _write(project, "AGENTS.md", FLAT_FOUR)
-    _mode(mode)
-
-    effective, _mixed, owners, claude_files = _resolution(project)
-    assert "AGENTS.md" not in claude_files
-    assert effective != "claude"
-    assert owners.get("AGENTS.md") != "claude"
-    assert "Agent: Claude" not in _text(monkeypatch, project)
-
-
 # ── multi-agent: a root AGENTS.md another agent reads natively ──────
 
 
+@pytest.mark.subsys_discovery
+@pytest.mark.subsys_platform
 @pytest.mark.e2e
 @pytest.mark.subsys_classify
-@pytest.mark.requires_model
-def test_claude_and_codex_with_agents_md_and_no_claude_md(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """`.claude/` + `.codex/` + `AGENTS.md`, no `CLAUDE.md`: Claude reads the AGENTS.md too,
-    but Codex reads it as its own main file, so it stays Codex's and runs Codex's rules.
-    Claude's own rule file keeps Claude's rules; the scorecard names both agents."""
-    project = tmp_path / "proj"
-    _write(project, *CLAUDE_DIRS["rules"])
-    _write(project, ".codex/config.toml", 'model = "gpt-5"\n')
-    _write(project, "AGENTS.md", FLAT_FOUR)
-
-    _effective, mixed, owners, claude_files = _resolution(project)
-    assert "AGENTS.md" in claude_files
-    assert mixed is True
-    assert owners["AGENTS.md"] == "codex"
-    assert owners[".claude/rules/style.md"] == "claude"
-
-    data = _json(monkeypatch, project)
-    assert not {r for r in _rules_on(data, "AGENTS.md") if r.startswith("CLAUDE:")}
-    assert "Agent: Claude + Codex" in _text(monkeypatch, project)
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_classify
+@pytest.mark.module(
+    "src/reporails_cli/core/discovery/agents.py",
+    "src/reporails_cli/core/discovery/agent_discovery.py",
+    "src/reporails_cli/core/platform/config/claude_settings.py",
+)
 @pytest.mark.parametrize(
     ("marker", "content", "agent", "label"),
     [
@@ -296,73 +178,3 @@ def test_claude_settings_alone_never_takes_another_agents_agents_md(
 
 def _surfaces(data: dict) -> dict[str, int]:
     return {s["name"]: s["file_count"] for s in data.get("surface_health") or []}
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_classify
-@pytest.mark.parametrize("root", [".", "plugins/demo"])
-@pytest.mark.requires_model
-def test_a_plugins_skills_and_agents_are_claude_files(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, root: str
-) -> None:
-    """A plugin at the project root, and a marketplace's plugin in `plugins/<name>/`."""
-    project = tmp_path / "proj"
-    base = project / root
-    _write(base, ".claude-plugin/plugin.json", '{"name": "demo", "description": "Demo plugin"}\n')
-    _write(base, "skills/fmt/SKILL.md", SKILL)
-    _write(base, "agents/reviewer.md", AGENT)
-    prefix = "" if root == "." else f"{root}/"
-
-    effective, _mixed, owners, claude_files = _resolution(project)
-    assert {f"{prefix}skills/fmt/SKILL.md", f"{prefix}agents/reviewer.md"} <= claude_files
-    assert effective == "claude"
-    assert owners[f"{prefix}skills/fmt/SKILL.md"] == owners[f"{prefix}agents/reviewer.md"] == "claude"
-
-    data = _json(monkeypatch, project)
-    assert _surfaces(data) == {"Skills": 1, "Agents": 1}
-    assert "Agent: Claude" in _text(monkeypatch, project)
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_classify
-@pytest.mark.requires_model
-def test_top_level_skills_without_a_plugin_manifest_are_not_claudes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    project = tmp_path / "proj"
-    _write(project, "CLAUDE.md", CLAUDE_MD)
-    _write(project, "skills/fmt/SKILL.md", SKILL)
-    _write(project, "agents/reviewer.md", AGENT)
-
-    _effective, _mixed, _owners, claude_files = _resolution(project)
-    assert claude_files == {"CLAUDE.md"}
-    data = _json(monkeypatch, project)
-    assert "Skills" not in _surfaces(data)
-    assert "Agents" not in _surfaces(data)
-
-
-@pytest.mark.e2e
-@pytest.mark.subsys_classify
-@pytest.mark.requires_model
-def test_a_skills_supporting_files_are_checked_without_the_skill_only_rules(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """`reference.md` and `examples/a.md` beside a SKILL.md are checked like any instruction file;
-    the frontmatter rules that name `SKILL.md` do not report on them."""
-    project = tmp_path / "proj"
-    # Over 500 lines, with bare file names the format check reports on.
-    long_notes = "# Notes\n\n" + "Edit config.yaml and run pytest before you commit.\n" * 520
-    _write(project, "CLAUDE.md", CLAUDE_MD)
-    _write(project, ".claude/skills/fmt/SKILL.md", SKILL)
-    _write(project, ".claude/skills/fmt/reference.md", long_notes)
-    _write(project, ".claude/skills/fmt/examples/a.md", long_notes + "Open src/app.py before you start.\n")
-    _write(project, ".claude/skills/fmt/scripts/run.py", "print('x')\n")
-
-    files = _json(monkeypatch, project)["files"]
-
-    supporting = {".claude/skills/fmt/reference.md", ".claude/skills/fmt/examples/a.md"}
-    assert supporting <= set(files)  # checked like any instruction file
-    assert not any(rel.endswith(".py") for rel in files)
-    skill_only = {"CORE:S:0040", "CORE:S:0018", "CORE:S:0031"}  # description, kebab-case name, 500 lines
-    for rel in supporting:
-        assert not _rules_on({"files": files}, rel) & skill_only

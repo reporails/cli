@@ -1,0 +1,93 @@
+{
+ "module": "core/platform/policy/exclusion.py",
+ "deleted": [
+  "tests/unit/test_agent_discovery_mut.py::test_covers_path_outside_root_is_not_covered",
+  "tests/unit/test_capability_paths_mut.py::TestUnderExcludedDir::test_path_outside_project_root_is_not_excluded",
+  "tests/unit/test_exclude_dirs_refusal.py::test_check_refuses_a_bad_exclude_dirs_flag",
+  "tests/unit/test_exclude_dirs_refusal.py::test_check_shows_brackets_in_the_refusal_literally",
+  "tests/unit/test_folder_values.py::test_a_folder_value_holds_only_the_folder_it_spells[[slug]-inside0-outside0]",
+  "tests/unit/test_folder_values.py::test_a_folder_value_holds_only_the_folder_it_spells[a,b-inside3-outside3]",
+  "tests/unit/test_folder_values.py::test_a_folder_value_holds_only_the_folder_it_spells[a-b.c-inside4-outside4]",
+  "tests/unit/test_folder_values.py::test_a_folder_value_holds_only_the_folder_it_spells[app/[id]-inside1-outside1]",
+  "tests/unit/test_folder_values.py::test_a_folder_value_holds_only_the_folder_it_spells[{a,b}-inside2-outside2]",
+  "tests/unit/test_folder_values.py::test_acceptable_values_have_no_problem[  docs  ]",
+  "tests/unit/test_folder_values.py::test_acceptable_values_have_no_problem[...]",
+  "tests/unit/test_folder_values.py::test_acceptable_values_have_no_problem[./docs]",
+  "tests/unit/test_folder_values.py::test_acceptable_values_have_no_problem[/docs]",
+  "tests/unit/test_folder_values.py::test_acceptable_values_have_no_problem[[slug]]",
+  "tests/unit/test_folder_values.py::test_acceptable_values_have_no_problem[a..b]",
+  "tests/unit/test_folder_values.py::test_acceptable_values_have_no_problem[app/[id]]",
+  "tests/unit/test_folder_values.py::test_acceptable_values_have_no_problem[docs]",
+  "tests/unit/test_folder_values.py::test_an_anchored_folder_value_holds_only_the_path_it_spells[pkg/[id]]",
+  "tests/unit/test_folder_values.py::test_an_anchored_folder_value_holds_only_the_path_it_spells[pkg/a,b]",
+  "tests/unit/test_folder_values.py::test_an_anchored_folder_value_holds_only_the_path_it_spells[pkg/{a,b}]",
+  "tests/unit/test_folder_values.py::test_parse_empty_values_are_nothing[./]",
+  "tests/unit/test_folder_values.py::test_parse_empty_values_are_nothing[.]",
+  "tests/unit/test_folder_values.py::test_parse_empty_values_are_nothing[/]",
+  "tests/unit/test_folder_values.py::test_parse_empty_values_are_nothing[/proj/root/]",
+  "tests/unit/test_folder_values.py::test_parse_empty_values_are_nothing[/proj/root]",
+  "tests/unit/test_folder_values.py::test_parse_empty_values_are_nothing[]",
+  "tests/unit/test_folder_values.py::test_refused_values[**/docs-it holds '*']",
+  "tests/unit/test_folder_values.py::test_refused_values[../x-it steps up with '..']",
+  "tests/unit/test_folder_values.py::test_refused_values[a/../x-it steps up with '..']",
+  "tests/unit/test_folder_values.py::test_refused_values[do?s-it holds '?']",
+  "tests/unit/test_folder_values.py::test_refused_values[docs/*-it holds '*']",
+  "tests/unit/test_folder_values.py::test_refused_values[docs\\\\x-it holds a backslash]",
+  "tests/unit/test_folder_values.py::test_resolved_root_prefix_is_dropped"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_folder_values.py::test_parse_accepted_values",
+   "reason": "cover",
+   "u_prime": [
+    "core/platform/policy/exclusion.py:{\"col\": 4, \"line\": 31, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/platform/policy/exclusion.py:{\"col\": 52, \"line\": 39, \"operator\": \"swap\", \"replacement\": \"False\"}",
+    "core/platform/policy/exclusion.py:{\"col\": 7, \"line\": 33, \"operator\": \"force-branch\", \"replacement\": \"True\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 11,
+   "line": 38,
+   "operator": "force-branch",
+   "replacement": "True"
+  },
+  {
+   "col": 4,
+   "line": 15,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 31,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 47,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 52,
+   "line": 39,
+   "operator": "swap",
+   "replacement": "False"
+  },
+  {
+   "col": 7,
+   "line": 19,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 7,
+   "line": 33,
+   "operator": "force-branch",
+   "replacement": "True"
+  }
+ ]
+}

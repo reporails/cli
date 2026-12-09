@@ -1,0 +1,22 @@
+{
+ "module": "core/platform/config/endpoints.py",
+ "deleted": [
+  "tests/unit/test_env_readers.py::test_address_readers_are_stripped_without_trailing_slash_else_default[   -None-AILS_PLATFORM_URL-platform_url-https://reporails.com]",
+  "tests/unit/test_env_readers.py::test_address_readers_are_stripped_without_trailing_slash_else_default[   -None-AILS_SERVER_URL-server_url-https://api.reporails.com]",
+  "tests/unit/test_env_readers.py::test_address_readers_are_stripped_without_trailing_slash_else_default[  http://localhost:8001  -http://localhost:8001-AILS_PLATFORM_URL-platform_url-https://reporails.com]",
+  "tests/unit/test_env_readers.py::test_address_readers_are_stripped_without_trailing_slash_else_default[  http://localhost:8001  -http://localhost:8001-AILS_SERVER_URL-server_url-https://api.reporails.com]",
+  "tests/unit/test_env_readers.py::test_address_readers_are_stripped_without_trailing_slash_else_default[-None-AILS_PLATFORM_URL-platform_url-https://reporails.com]",
+  "tests/unit/test_env_readers.py::test_address_readers_are_stripped_without_trailing_slash_else_default[-None-AILS_SERVER_URL-server_url-https://api.reporails.com]",
+  "tests/unit/test_env_readers.py::test_address_readers_are_stripped_without_trailing_slash_else_default[/-None-AILS_PLATFORM_URL-platform_url-https://reporails.com]",
+  "tests/unit/test_env_readers.py::test_address_readers_are_stripped_without_trailing_slash_else_default[/-None-AILS_SERVER_URL-server_url-https://api.reporails.com]",
+  "tests/unit/test_env_readers.py::test_address_readers_are_stripped_without_trailing_slash_else_default[None-None-AILS_PLATFORM_URL-platform_url-https://reporails.com]",
+  "tests/unit/test_env_readers.py::test_address_readers_are_stripped_without_trailing_slash_else_default[None-None-AILS_SERVER_URL-server_url-https://api.reporails.com]",
+  "tests/unit/test_env_readers.py::test_address_readers_are_stripped_without_trailing_slash_else_default[http://localhost:8001-http://localhost:8001-AILS_PLATFORM_URL-platform_url-https://reporails.com]",
+  "tests/unit/test_env_readers.py::test_address_readers_are_stripped_without_trailing_slash_else_default[http://localhost:8001-http://localhost:8001-AILS_SERVER_URL-server_url-https://api.reporails.com]",
+  "tests/unit/test_env_readers.py::test_address_readers_are_stripped_without_trailing_slash_else_default[http://localhost:8001/-http://localhost:8001-AILS_PLATFORM_URL-platform_url-https://reporails.com]",
+  "tests/unit/test_env_readers.py::test_address_readers_are_stripped_without_trailing_slash_else_default[http://localhost:8001/-http://localhost:8001-AILS_SERVER_URL-server_url-https://api.reporails.com]",
+  "tests/unit/test_sign_in_adapter.py::test_platform_url_uses_env_or_default"
+ ],
+ "kept": [],
+ "killed_before": []
+}

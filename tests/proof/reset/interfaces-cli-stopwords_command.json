@@ -1,0 +1,10 @@
+{
+ "module": "interfaces/cli/stopwords_command.py",
+ "deleted": [
+  "tests/unit/test_stopwords_sync.py::test_extract_names_the_file_once",
+  "tests/unit/test_stopwords_sync.py::test_extract_reports_a_broken_checks_file",
+  "tests/unit/test_stopwords_sync.py::test_extract_skip_line_prints_a_bracketed_folder_intact"
+ ],
+ "kept": [],
+ "killed_before": []
+}

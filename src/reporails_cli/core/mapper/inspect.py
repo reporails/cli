@@ -17,11 +17,13 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from reporails_cli.core.discovery.agent_config import extract_patterns, extract_properties, scope_holding_pattern
+from reporails_cli.core.discovery.agent_config import extract_patterns, scope_holding_pattern
 from reporails_cli.core.discovery.agent_discovery import is_eager_global, is_memory_recall_entry, is_nested
 from reporails_cli.core.discovery.plugin_roots import PLUGIN_SCOPE, matches_plugin_pattern, split_plugin_pattern
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue, as_object
 from reporails_cli.core.platform.dto.mapping import FileRead, FileTypeSpec, RegistryMatch, RegistryPicks, RegistryQuery
+from reporails_cli.core.platform.dto.ruleset import Activation
+from reporails_cli.core.platform.policy.matching import extract_properties
 from reporails_cli.core.platform.utils.utils import config_pattern_matches, read_frontmatter_file
 
 if TYPE_CHECKING:
@@ -108,7 +110,6 @@ def load_registry(run: RunContext) -> dict[str, JsonObject]:
 _ACTIVATION_KEYS = (
     "precedence",
     "scope",
-    "activation",
     "path_key",
     "always_key",
     "description_key",
@@ -332,12 +333,16 @@ STEM_LABELLED_TYPES = frozenset({"agents", "commands"})
 SESSION_INVOCABLE_TYPES = ("skills", "agents", "commands", "hooks")
 
 
-def activation_code(loading: str, scope: str, globs: tuple[str, ...], file_type: str, configured: str = "") -> str:
+def activation_code(
+    loading: str, scope: str, globs: tuple[str, ...], file_type: str, configured: Activation | None = None
+) -> Activation:
     """The agent-neutral way a file comes into context, from its resolved loading, scope, globs
-    and type: always, subtree, launch_subtree, file_match, invoked, agent_decides or manual. A
-    nested file takes the `activation` its file type's config row declares (`subtree` otherwise)."""
+    and type. A file takes the `activation` its file type's config row declares; a nested file without one
+    is `subtree`."""
+    if configured:
+        return configured
     if scope == "nested":
-        return configured or "subtree"
+        return "subtree"
     if loading == "session_start":
         return "always"
     if globs or scope == "path_scoped":
@@ -353,7 +358,7 @@ def _detect_file_activation(
     registry: dict[str, JsonObject],
     run: RunContext,
     plugin_roots: Sequence[Path] = (),
-) -> tuple[str, str, tuple[str, ...], str, str, str]:
+) -> tuple[str, str, tuple[str, ...], str, str, Activation]:
     """Determine loading/scope/globs/agent/type/activation for an instruction file.
 
     Matches the file against all agent registry patterns.
@@ -378,7 +383,8 @@ def _detect_file_activation(
     # entries are recalled on-demand — same rule the classifier stamps.
     if is_memory_recall_entry(file_type, path.name):
         loading = "on_demand"
-    activation = activation_code(loading, scope, globs, file_type, str(props.get("activation", "")))
+    declared = run.rules().config(agent_id).file_types.get(file_type)
+    activation = activation_code(loading, scope, globs, file_type, declared.activation if declared else None)
     return loading, scope, globs, agent_id, file_type, activation
 
 

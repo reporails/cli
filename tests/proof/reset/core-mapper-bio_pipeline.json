@@ -1,0 +1,16 @@
+{
+ "module": "core/mapper/bio_pipeline.py",
+ "deleted": [
+  "tests/unit/test_bio_pipeline.py::test_labelled_see_reference_keeps_a_riding_prohibition",
+  "tests/unit/test_bio_pipeline.py::test_merge_cell_edge_frames_folds_bare_label_into_neighbour",
+  "tests/unit/test_bio_pipeline.py::test_merge_cell_edge_frames_leaves_non_edge_frames_alone",
+  "tests/unit/test_bio_pipeline.py::test_merge_cell_edge_frames_rebases_neighbour_span_offset",
+  "tests/unit/test_bio_pipeline.py::test_multislot_unformatted_code_excludes_backticked_tokens",
+  "tests/unit/test_charge_floors_and_import_attribution.py::test_a_heading_that_decodes_an_action_keeps_its_charge",
+  "tests/unit/test_charge_floors_and_import_attribution.py::test_a_heading_that_decodes_no_action_reads_neutral",
+  "tests/unit/test_charge_floors_and_import_attribution.py::test_a_terse_no_prohibition_heading_keeps_its_charge_without_a_verb",
+  "tests/unit/test_preservation_headings.py::test_an_unchanged_procedure_step_title_is_ok"
+ ],
+ "kept": [],
+ "killed_before": []
+}

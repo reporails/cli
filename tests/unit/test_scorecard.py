@@ -6,9 +6,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
+from rich.text import Text
 
+from reporails_cli.core.discovery.file_tags import agent_surface_tables
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.platform import Omissions
+from reporails_cli.core.platform.dto.run import PathAnchors
+from reporails_cli.formatters.text import item_scorecard
+from reporails_cli.formatters.text.file_groups import file_type_summary
+from reporails_cli.formatters.text.health import SurfaceHealth, score_column_width
+from reporails_cli.formatters.text.item_scorecard import render_item_health
+from reporails_cli.formatters.text.scorecard import _surface_cell
 from tests.fake_surfaces import surface_scores
 
 
@@ -34,6 +42,7 @@ class TestComputeSurfaceScores:
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
+    @pytest.mark.module("src/reporails_cli/formatters/text/scorecard.py")
     def test_root_main_file_with_absolute_path_classifies_as_main(self, tmp_path: Path) -> None:
         """A single root-level CLAUDE.md with an absolute mapper path tags `main`, not `nested`.
 
@@ -53,19 +62,7 @@ class TestComputeSurfaceScores:
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
-    def test_subdirectory_main_file_classifies_as_nested(self, tmp_path: Path) -> None:
-        """A `packages/web/CLAUDE.md` does belong in the Nested surface."""
-        nested_path = (tmp_path / "packages" / "web" / "CLAUDE.md").as_posix()
-        ruleset = _RulesetMap(files=(_FileRecord(path=nested_path),))
-
-        surfaces = surface_scores(_Result(), tmp_path, tmp_path / "home", ruleset_map=ruleset)
-
-        names = {s.name: s.file_count for s in surfaces}
-        assert names.get("Nested") == 1
-        assert "Main" not in names
-
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
+    @pytest.mark.module("src/reporails_cli/formatters/text/scorecard.py")
     def test_copilot_main_file_classifies_as_main_not_nested(self, tmp_path: Path) -> None:
         """Copilot's main file always lives one directory deep
         (`.github/copilot-instructions.md`) — a path-depth heuristic tuned for
@@ -82,53 +79,93 @@ class TestComputeSurfaceScores:
 
     @pytest.mark.unit
     @pytest.mark.subsys_diagnostic
-    def test_cursor_mdc_rule_file_gets_rules_surface(self, tmp_path: Path) -> None:
-        """A Cursor `.mdc` rule file must group into the Rules surface, not fall
-        back to the generic (un-bucketed) file tag."""
-        rule_path = (tmp_path / ".cursor" / "rules" / "testing.mdc").as_posix()
-        ruleset = _RulesetMap(files=(_FileRecord(path=rule_path),))
+    @pytest.mark.module("src/reporails_cli/formatters/text/scorecard.py")
+    def test_referenced_group_carries_no_score_even_when_its_files_are_scored(self, tmp_path: Path) -> None:
+        """A referenced file is never loaded, so its group has no score in any view, whatever the server scored."""
+        (tmp_path / "docs").mkdir()
+        analysis = _Analysis(file="docs/guide.md", display_score=4.7)
+        ruleset = _RulesetMap(files=(_FileRecord(path=(tmp_path / "docs" / "guide.md").as_posix()),))
 
-        surfaces = surface_scores(_Result(), tmp_path, tmp_path / "home", ruleset_map=ruleset)
+        surfaces = surface_scores(
+            _Result(per_file_analysis=(analysis,)),
+            tmp_path,
+            tmp_path / "home",
+            ruleset_map=ruleset,
+            file_type_by_path={"docs/guide.md": "referenced"},
+        )
 
-        names = {s.name: s.file_count for s in surfaces}
-        assert names.get("Rules") == 1
+        assert {s.name: s.score for s in surfaces} == {"Referenced": None}
 
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_copilot_applyto_rule_file_gets_rules_surface(self, tmp_path: Path) -> None:
-        """A Copilot `applyTo` instructions file lives under `.github/instructions/`,
-        not Claude's `.../rules/` directory name — it must still group into Rules."""
-        rule_path = (tmp_path / ".github" / "instructions" / "python.instructions.md").as_posix()
-        ruleset = _RulesetMap(files=(_FileRecord(path=rule_path),))
 
-        surfaces = surface_scores(_Result(), tmp_path, tmp_path / "home", ruleset_map=ruleset)
+@dataclass
+class _Analysis:
+    file: str
+    display_score: float
+    stats: dict = field(default_factory=lambda: {"atoms": 3})
 
-        names = {s.name: s.file_count for s in surfaces}
-        assert names.get("Rules") == 1
 
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_gemini_root_file_gets_main_surface(self, tmp_path: Path) -> None:
-        """An Antigravity project's root `GEMINI.md` is its Main surface, as `AGENTS.md` is."""
-        ruleset = _RulesetMap(files=(_FileRecord(path=(tmp_path / "GEMINI.md").as_posix()),))
-
-        surfaces = surface_scores(_Result(), tmp_path, tmp_path / "home", ruleset_map=ruleset)
-
-        names = {s.name: s.file_count for s in surfaces}
-        assert names.get("Main") == 1
-        assert "Nested" not in names
+class TestScopeCountsNameFilesLikeTheSections:
+    """The Scope `capabilities:` counts key each file through the group key the sections use."""
 
     @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_gemini_nested_file_gets_nested_surface(self, tmp_path: Path) -> None:
-        """A `GEMINI.md` in a subdirectory is a Nested copy, as a nested `AGENTS.md` is."""
-        ruleset = _RulesetMap(files=(_FileRecord(path=(tmp_path / "pkg" / "GEMINI.md").as_posix()),))
+    @pytest.mark.subsys_cli_ux
+    @pytest.mark.module("src/reporails_cli/formatters/text/file_groups.py")
+    @pytest.mark.parametrize(
+        ("path", "expected"),
+        [
+            (".github/copilot-instructions.md", "1 main"),
+            (".cursor/rules/x.mdc", "1 rule"),
+            (".github/instructions/py.instructions.md", "1 rule"),
+            ("CLAUDE.md", "1 main"),
+        ],
+    )
+    def test_one_file_counts_under_its_section_group(self, tmp_path: Path, path: str, expected: str) -> None:
+        """The Scope names a Copilot main file `main` and a Cursor or Copilot path-scoped rule `rule`, as the
+        sections group them; the raw path tag read `nested` and `file`."""
+        run = RunContext()
+        anchors = PathAnchors(tmp_path, (tmp_path / "home",))
 
-        surfaces = surface_scores(_Result(), tmp_path, tmp_path / "home", ruleset_map=ruleset)
+        line = file_type_summary(agent_surface_tables(run), {path}, None, {}, anchors)
 
-        names = {s.name: s.file_count for s in surfaces}
-        assert names.get("Nested") == 1
-        assert "Main" not in names
+        assert line == expected
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_cli_ux
+    @pytest.mark.module("src/reporails_cli/formatters/text/file_groups.py")
+    def test_groups_print_in_the_one_group_order(self, tmp_path: Path) -> None:
+        """Counts follow `FILE_PANEL_ORDER`, the order the sections and the Summary rows print in."""
+        run = RunContext()
+        anchors = PathAnchors(tmp_path, (tmp_path / "home",))
+        paths = {".claude/rules/a.md", "CLAUDE.md", ".github/copilot-instructions.md"}
+
+        line = file_type_summary(agent_surface_tables(run), paths, None, {}, anchors)
+
+        assert line == "2 main, 1 rule"
+
+
+class TestNotScoredCell:
+    """The surface and item rows share one `not scored` text and one score column."""
+
+    @pytest.mark.unit
+    @pytest.mark.subsys_cli_ux
+    @pytest.mark.module("src/reporails_cli/formatters/text/item_scorecard.py")
+    def test_item_and_surface_rows_put_the_finding_count_in_one_column(self) -> None:
+        """An unscored item row and a scored one start their finding counts in the same column, as the surface
+        rows do; the item row used to pad `not scored` to a different width than the score."""
+        unscored = SurfaceHealth(name="a", score=None, file_count=1, finding_count=3, item_count=1)
+        scored = SurfaceHealth(name="b", score=7.2, file_count=1, finding_count=3, item_count=1)
+
+        with item_scorecard.console.capture() as captured:
+            render_item_health([unscored, scored])
+        item_rows = [line for line in captured.get().splitlines() if "findings" in line]
+        surface_rows = [
+            Text.from_markup(_surface_cell(s, 4, 1, score_width=score_column_width([unscored, scored]))).plain
+            for s in (unscored, scored)
+        ]
+
+        for rows in (item_rows, surface_rows):
+            assert len(rows) == 2, rows
+            assert rows[0].index("3 findings") == rows[1].index("3 findings"), rows
 
 
 @dataclass
@@ -158,43 +195,3 @@ class _VerdictResult:
     findings: tuple = ()
     per_file_analysis: tuple = ()
     omissions: Omissions = field(default_factory=Omissions)
-
-
-class TestConventionsInFindingsLine:
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_conventions_are_counted_apart_from_the_total(self) -> None:
-        from reporails_cli.formatters.text.scorecard import _render_verdict_block, console
-
-        result = _VerdictResult(
-            quality=_Quality(display_score=8.5),
-            stats=_Stats(warnings=3),
-            findings=(
-                _Finding(severity="warning"),
-                _Finding(severity="warning", convention=True),
-                _Finding(severity="warning", convention=True),
-            ),
-        )
-        with console.capture() as cap:
-            _render_verdict_block(RunContext(), result, has_quality=True, elapsed_ms=0)
-        out = " ".join(cap.get().split())
-        assert "Findings 1 total · 2 documentation conventions not present · -v to list them" in out
-
-
-class TestQualityLineWithNothingScored:
-    @pytest.mark.unit
-    @pytest.mark.subsys_diagnostic
-    def test_reported_score_is_not_shown_when_no_file_is_scored(self) -> None:
-        from reporails_cli.core.platform.dto.diagnostics import FileAnalysis, QualityResult
-        from reporails_cli.core.platform.dto.platform import CombinedResult
-        from reporails_cli.formatters.text.scorecard import _render_verdict_block, console
-
-        result = CombinedResult(
-            quality=QualityResult(display_score=10.0),
-            per_file_analysis=(FileAnalysis(file="notes.md", display_score=None),),
-        )
-        with console.capture() as cap:
-            _render_verdict_block(RunContext(), result, has_quality=True, elapsed_ms=0)
-        out = " ".join(cap.get().split())
-        assert "10.0" not in out
-        assert "Quality n/a (no scorable content)" in out

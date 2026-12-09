@@ -16,7 +16,6 @@ from reporails_cli.core.discovery.agent_config import (
     SurfaceBucket,
     categorize_file_type,
     extract_patterns,
-    extract_properties,
     load_config_file_types,
 )
 from reporails_cli.core.discovery.exclusions import covers
@@ -42,6 +41,7 @@ from reporails_cli.core.discovery.walk import (
 )
 from reporails_cli.core.platform.contract.json_value import JsonObject
 from reporails_cli.core.platform.dto.discovery import AgentScope, OwnAccountOnly, RunExclusions
+from reporails_cli.core.platform.policy.matching import extract_properties
 from reporails_cli.core.platform.utils.file_read import read_file_text
 from reporails_cli.core.platform.utils.utils import config_pattern_matches, is_rooted_pattern, matches_any_glob
 

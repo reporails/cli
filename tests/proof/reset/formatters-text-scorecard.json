@@ -1,0 +1,111 @@
+{
+ "module": "formatters/text/scorecard.py",
+ "deleted": [
+  "tests/unit/test_display_mut.py::TestFilterQuality::test_all_unscored_subset_yields_none_when_aggregate_is_none",
+  "tests/unit/test_display_mut.py::TestItemHealthGating::test_single_surface_multifile_renders_per_item_bars",
+  "tests/unit/test_scorecard_mut.py::TestCountCategories::test_known_category_counted",
+  "tests/unit/test_scorecard_mut.py::TestCrossFileCounts::test_aggregate_only_run_counts_pairs_without_naming_them",
+  "tests/unit/test_scorecard_mut.py::TestCrossFileCounts::test_count_survives_without_detailed_rows",
+  "tests/unit/test_scorecard_mut.py::TestCrossFileCounts::test_repetition_count_read_from_stats",
+  "tests/unit/test_scorecard_mut.py::TestCrossFileCounts::test_singular_repetition_not_pluralized",
+  "tests/unit/test_scorecard_mut.py::TestCrossFileCounts::test_zero_repetitions_prints_nothing",
+  "tests/unit/test_scorecard_mut.py::TestFreeTierCta::test_free_line_replaces_not_joins_the_old_see_all_findings_cta",
+  "tests/unit/test_scorecard_mut.py::TestFreeTierCta::test_keyed_free_user_gets_the_upgrade_cta",
+  "tests/unit/test_scorecard_mut.py::TestFreeTierCta::test_keyless_free_user_gets_the_login_cta",
+  "tests/unit/test_scorecard_mut.py::TestFreeTierCta::test_never_promises_a_fix_for_every_finding",
+  "tests/unit/test_scorecard_mut.py::TestPrintScorecardGating::test_capabilities_shown_without_quality",
+  "tests/unit/test_scorecard_mut.py::TestPrintScorecardGating::test_item_health_gated_off_without_quality",
+  "tests/unit/test_scorecard_mut.py::TestPrintScorecardGating::test_no_imported_surface_omits_imported_caption",
+  "tests/unit/test_scorecard_mut.py::TestProTierFixLocationLine::test_free_tier_does_not_get_the_pro_fix_location_line",
+  "tests/unit/test_scorecard_mut.py::TestProTierFixLocationLine::test_pro_tier_gets_the_fix_line",
+  "tests/unit/test_scorecard_mut.py::TestRefusedRunTerminal::test_pro_banner_with_payload_too_large_has_no_fix_location_line",
+  "tests/unit/test_scorecard_mut.py::TestRefusedRunTerminal::test_refused_free_run_has_no_second_upgrade_prompt[invalid_api_key-anonymous-401]",
+  "tests/unit/test_scorecard_mut.py::TestRefusedRunTerminal::test_refused_free_run_has_no_second_upgrade_prompt[rate_limit_exceeded-free-429]",
+  "tests/unit/test_scorecard_mut.py::TestRenderScope::test_capabilities_shown_by_default",
+  "tests/unit/test_scorecard_mut.py::TestRenderScope::test_capabilities_suppressed_with_surface_health",
+  "tests/unit/test_scorecard_mut.py::TestRenderScope::test_constraint_line_shown",
+  "tests/unit/test_scorecard_mut.py::TestRenderScope::test_directive_line_shown",
+  "tests/unit/test_scorecard_mut.py::TestRenderSurfaceHealth::test_single_surface_renders_nothing",
+  "tests/unit/test_scorecard_mut.py::TestSurfaceHealthWidth::test_wide_terminal_pairs_surfaces",
+  "tests/unit/test_scorecard_readability.py::TestFitsTerminal::test_summary_lines_fit_the_terminal[100]",
+  "tests/unit/test_scorecard_readability.py::TestFitsTerminal::test_summary_lines_fit_the_terminal[140]",
+  "tests/unit/test_scorecard_readability.py::TestFitsTerminal::test_summary_lines_fit_the_terminal[80]",
+  "tests/unit/test_scorecard_readability.py::TestFitsTerminal::test_surface_rows_pair_only_when_a_pair_fits[100]",
+  "tests/unit/test_scorecard_readability.py::TestFitsTerminal::test_surface_rows_pair_only_when_a_pair_fits[140]",
+  "tests/unit/test_scorecard_readability.py::TestFitsTerminal::test_surface_rows_pair_only_when_a_pair_fits[80]",
+  "tests/unit/test_skill_folder_reporting.py::TestSkillFolderCounting::test_item_bars_hidden_for_one_skill_shown_for_two"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_scorecard_mut.py::TestPrintScorecardGating::test_capabilities_suppressed_when_multi_surface",
+   "reason": "cover",
+   "u_prime": [
+    "formatters/text/scorecard.py:{\"col\": 7, \"line\": 64, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_scorecard_mut.py::TestSurfaceHealthWidth::test_narrow_terminal_renders_one_surface_per_line",
+   "reason": "cover",
+   "u_prime": [
+    "formatters/text/scorecard.py:{\"col\": 4, \"line\": 278, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_scorecard_readability.py::TestProLineNumber::test_nouns_agree_with_their_counts",
+   "reason": "cover",
+   "u_prime": [
+    "formatters/text/scorecard.py:{\"col\": 8, \"line\": 484, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 16,
+   "line": 136,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 4,
+   "line": 278,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 421,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 64,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 41,
+   "line": 402,
+   "operator": "swap",
+   "replacement": "!="
+  },
+  {
+   "col": 7,
+   "line": 414,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 7,
+   "line": 64,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 8,
+   "line": 484,
+   "operator": "delete-call",
+   "replacement": "pass"
+  }
+ ]
+}

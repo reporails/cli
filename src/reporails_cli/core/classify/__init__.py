@@ -11,13 +11,12 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from reporails_cli.core.classify.content_format import detect_content_format
-from reporails_cli.core.classify.generic_type import STANDALONE_TYPE_NAME, make_generic_classified, named_classes
+from reporails_cli.core.classify.content_format import read_content_format
+from reporails_cli.core.classify.generic_type import make_generic_classified, named_classes
 from reporails_cli.core.classify.link_walker import walk_markdown_links
 from reporails_cli.core.classify.vcs import ignored_paths, with_default_vcs
 from reporails_cli.core.discovery.agent_config import (
     extract_patterns,
-    extract_properties,
     extract_scope_vcs,
     load_config_file_types,
 )
@@ -26,12 +25,12 @@ from reporails_cli.core.discovery.plugin_roots import config_pattern_hits
 from reporails_cli.core.discovery.project_root import resolve_project_root
 from reporails_cli.core.discovery.surface_config import surface_include_patterns
 from reporails_cli.core.platform.contract.json_value import JsonObject, JsonValue
-from reporails_cli.core.platform.dto.classify import LinkEdge
+from reporails_cli.core.platform.dto.classify import STANDALONE_TYPE_NAME, LinkEdge
 from reporails_cli.core.platform.dto.discovery import RunExclusions
 from reporails_cli.core.platform.dto.models import ClassifiedFile, FileTypeDeclaration
 from reporails_cli.core.platform.dto.ports import GitIgnored
 from reporails_cli.core.platform.dto.results import ProjectConfig
-from reporails_cli.core.platform.utils.file_read import read_file_text
+from reporails_cli.core.platform.policy.matching import extract_properties
 from reporails_cli.core.platform.utils.utils import is_loose_leaf_pattern
 
 if TYPE_CHECKING:
@@ -234,13 +233,8 @@ def _classify_one(
         # Detect content_format for freeform files
         fmt = props.get("format")
         is_freeform = fmt == "freeform" or (isinstance(fmt, list) and "freeform" in fmt)
-        if is_freeform and "content_format" not in props:
-            try:
-                cf = detect_content_format(read_file_text(file_path, errors="replace"))
-                if cf:
-                    props["content_format"] = cf
-            except OSError:
-                pass
+        if is_freeform and "content_format" not in props and (cf := read_content_format(file_path)):
+            props["content_format"] = cf
         return ClassifiedFile(
             path=file_path, file_type=ft.name, properties=with_default_vcs(props, file_path, scan_root, ignored)
         )  # first valid match wins

@@ -1,0 +1,19 @@
+{
+ "module": "core/discovery/project_root.py",
+ "deleted": [
+  "tests/unit/test_check_target_root.py::test_a_file_inside_the_cwd_keeps_the_cwd_as_root[.claude/rules/style.md]",
+  "tests/unit/test_check_target_root.py::test_a_file_inside_the_cwd_keeps_the_cwd_as_root[.claude/skills/alpha/SKILL.md]",
+  "tests/unit/test_check_target_root.py::test_a_file_inside_the_cwd_keeps_the_cwd_as_root[CLAUDE.md]",
+  "tests/unit/test_check_target_root.py::test_a_file_inside_the_cwd_keeps_the_cwd_as_root[packages/api/CLAUDE.md]",
+  "tests/unit/test_check_target_root.py::test_a_file_outside_the_cwd_roots_at_its_own_folder_even_in_a_project",
+  "tests/unit/test_check_target_root.py::test_a_folder_inside_the_cwd_is_scoped_inside_it[.claude/rules]",
+  "tests/unit/test_check_target_root.py::test_a_folder_inside_the_cwd_is_scoped_inside_it[.claude]",
+  "tests/unit/test_check_target_root.py::test_a_folder_inside_the_cwd_is_scoped_inside_it[docs]",
+  "tests/unit/test_check_target_root.py::test_a_folder_inside_the_cwd_is_scoped_inside_it[packages/api]",
+  "tests/unit/test_check_target_root.py::test_the_cwd_itself_or_no_target_is_the_whole_project",
+  "tests/unit/test_mcp_pipeline_wiring.py::test_resolve_scan_target_folders",
+  "tests/unit/test_mcp_pipeline_wiring.py::test_resolve_scan_target_roots_a_file_outside_the_project_at_its_folder"
+ ],
+ "kept": [],
+ "killed_before": []
+}

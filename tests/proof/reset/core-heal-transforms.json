@@ -1,0 +1,43 @@
+{
+ "module": "core/heal/transforms.py",
+ "deleted": [
+  "tests/unit/test_heal_plan.py::test_a_refused_split_inside_a_list_allows_giving_each_item_its_verb",
+  "tests/unit/test_heal_plan.py::test_a_refused_split_that_drops_a_condition_allows_repeating_it",
+  "tests/unit/test_heal_plan.py::test_build_plan_scripts_what_applies_and_slots_the_rest",
+  "tests/unit/test_heal_plan.py::test_conformance_accepts_a_file_rewritten_as_planned",
+  "tests/unit/test_heal_plan.py::test_conformance_flags_an_edit_that_changes_an_extra_line",
+  "tests/unit/test_heal_plan.py::test_split_leaves_a_piece_without_its_own_predicate_or_a_bare_joint_to_a_decision[Do not push keys; or share tokens.-texts2-flags2-columns2-joints2]",
+  "tests/unit/test_heal_plan.py::test_split_leaves_a_piece_without_its_own_predicate_or_a_bare_joint_to_a_decision[Run `a; b` for the check.-texts3-flags3-columns3-joints3]",
+  "tests/unit/test_heal_plan.py::test_split_leaves_a_piece_without_its_own_predicate_or_a_bare_joint_to_a_decision[Run the tests, then fix every failure.-texts1-flags1-columns1-joints1]",
+  "tests/unit/test_heal_plan.py::test_split_leaves_a_piece_without_its_own_predicate_or_a_bare_joint_to_a_decision[Run the tests; see the guide.-texts0-flags0-columns0-joints0]",
+  "tests/unit/test_heal_plan.py::test_split_still_cuts_two_independent_prohibitions_apart",
+  "tests/unit/test_heal_plan.py::test_split_writes_each_instruction_atom_as_its_own_sentence[*Do not preload a fixed set or walk the whole tree \\u2014 resolve only the named entries.*-texts1-*Do not preload a fixed set or walk the whole tree.* *Resolve only the named entries.*-columns1-joints1]",
+  "tests/unit/test_heal_plan.py::test_split_writes_each_instruction_atom_as_its_own_sentence[*Never commit a `draft` outside `drafts/<author>/`; never reintroduce the per-team `<team>` segment.*-texts0-*Never commit a `draft` outside `drafts/<author>/`.* *Never reintroduce the per-team `<team>` segment.*-columns0-joints0]",
+  "tests/unit/test_heal_plan.py::test_split_writes_each_instruction_atom_as_its_own_sentence[- Run the tests \\u2014 fix every failure.-texts3-- Run the tests. Fix every failure.-columns3-joints3]",
+  "tests/unit/test_heal_plan.py::test_split_writes_each_instruction_atom_as_its_own_sentence[Run the tests, and fix every failure.-texts4-Run the tests. Fix every failure.-columns4-joints4]",
+  "tests/unit/test_heal_plan.py::test_split_writes_each_instruction_atom_as_its_own_sentence[Run the tests; fix every failure.-texts2-Run the tests. Fix every failure.-columns2-joints2]",
+  "tests/unit/test_heal_split_series.py::test_split_cuts_a_series_when_every_item_is_its_own_sentence",
+  "tests/unit/test_heal_split_series.py::test_split_drops_the_joining_and_of_a_two_item_compound",
+  "tests/unit/test_heal_split_series.py::test_split_refuses_a_piece_cut_off_the_scope_the_sentence_before_it_sets",
+  "tests/unit/test_heal_split_series.py::test_split_refuses_a_series_with_two_items_on_one_lead_verb"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_heal_plan.py::test_conformance_flags_a_split_that_leaves_two_instructions_in_one_sentence",
+   "reason": "cover",
+   "u_prime": [
+    "core/heal/conformance.py:{\"col\": 8, \"line\": 153, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_heal_plan.py::test_conformance_flags_an_edit_line_not_written_as_planned_and_lets_slot_lines_change",
+   "reason": "cover",
+   "u_prime": [
+    "core/heal/conformance.py:{\"col\": 4, \"line\": 123, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/heal/conformance.py:{\"col\": 4, \"line\": 18, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/heal/conformance.py:{\"col\": 7, \"line\": 176, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
+   ]
+  }
+ ],
+ "killed_before": []
+}

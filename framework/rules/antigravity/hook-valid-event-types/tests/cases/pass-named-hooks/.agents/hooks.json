@@ -1,0 +1,10 @@
+{
+  "my-linter-hook": {
+    "PostToolUse": [
+      { "matcher": "run_command", "hooks": [ { "type": "command", "command": "npm run lint", "timeout": 10 } ] }
+    ]
+  },
+  "session-init": {
+    "SessionStart": [ { "type": "command", "command": "echo start" } ]
+  }
+}

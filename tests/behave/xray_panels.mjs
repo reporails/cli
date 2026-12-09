@@ -3,7 +3,7 @@
 // served over a fixture view and an update swaps the fixture.
 // Drives the Sources panel, the right column and the details contents of the bundled page and prints one JSON object.
 import { appendFileSync } from 'node:fs';
-import { openPage, toGraph, sleep } from './xray_cdp.mjs';
+import { openPage, toGraph, sleep, nameBox, SPLIT_WORDS } from './xray_cdp.mjs';
 
 const [url, mode, sessionFile, row] = process.argv.slice(2);
 const page = await openPage(url, 1440, 1000);
@@ -273,6 +273,59 @@ if (mode === 'failed_handback' && ready) {
   await click('.card.bottom[data-peek]');
   await page.until(`!!document.querySelector('.pk-dialog pre.peek')`);
   out.failed = await page.ev(`({ line: ${JSON.stringify(line)}, kicker: document.querySelector('.pk-k').textContent, text: document.querySelector('.pk-dialog pre.peek').textContent })`);
+}
+
+// Text that does not fit its box: the page is narrowed to 1280 px, then each box is measured as drawn.
+const narrow = async () => { await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1000, deviceScaleFactor: 1, mobile: false }); await sleep(250); };
+const fit = sel => page.ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const c = getComputedStyle(e), r = e.getBoundingClientRect();
+  return { textOverflow: c.textOverflow, clipped: e.scrollWidth > e.clientWidth, right: r.right, width: r.width, text: e.textContent }; })()`);
+
+// The own context row at each width: its name, its second line (the item count and the basis) and its size.
+if (mode === 'own_row' && ready) {
+  out.widths = {};
+  for (const width of [1280, 1920]) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: false });
+    await sleep(250);
+    out.widths[width] = {
+      name: await nameBox(page, '#inspector [data-own-group] .ic-n'),
+      detail: await fit('#inspector [data-own-group] .ic-w'),
+      size: await fit('#inspector [data-own-group] .ic-k'),
+    };
+  }
+}
+
+// Every time and basis in the right column, at each width: the box holds the whole text, whatever the row's name holds.
+if (mode === 'row_clips' && ready) {
+  out.widths = {};
+  for (const width of [1280, 1920]) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: false });
+    await sleep(250);
+    out.widths[width] = await page.ev(`[...document.querySelectorAll('#inspector .ic-s, #inspector [data-own-group] .ic-w')].map(e => {
+      const text = document.createRange(); text.selectNodeContents(e);
+      return { kind: e.classList.contains('ic-w') ? 'basis' : 'time', text: e.textContent, width: e.getBoundingClientRect().width,
+        whole: text.getBoundingClientRect().width, clipped: e.scrollWidth > e.clientWidth, name: (e.parentElement.querySelector('.ic-n') || {}).textContent };
+    })`);
+    out.names = { ...out.names, [width]: await nameBox(page, '#inspector [data-own-group] .ic-n') };
+  }
+}
+
+if (mode === 'crumb' && ready) {
+  await narrow();
+  out.crumb = await fit('.crumbs .crumb.here');
+  out.crumbs = await page.ev(`document.querySelector('.crumbs').getBoundingClientRect().right`);
+}
+
+if (mode === 'kv_words' && ready) {
+  await click('#sources .sr[data-source="CLAUDE.md"]');
+  await page.until(`!!document.querySelector('.pk-dialog .pk-kv')`);
+  // A word is split when its own box spans two lines; a value of one word (a path) is measured as to its box instead.
+  out.values = await page.ev(`[...document.querySelectorAll('.pk-dialog .pk-kv .v')].map(v => {
+    const words = [...v.textContent.matchAll(/\\S+/g)];
+    const split = (${SPLIT_WORDS})(v.firstChild).map(w => w[0]);
+    const box = v.getBoundingClientRect(), dialog = document.querySelector('.pk-dialog').getBoundingClientRect();
+    return { text: v.textContent, words: words.length, split, over: v.scrollWidth > v.clientWidth, outside: box.right > dialog.right + 0.5 };
+  })`);
+  out.dialog = await page.ev(`({ over: document.querySelector('.pk-dialog').scrollWidth > document.querySelector('.pk-dialog').clientWidth, body: (b => b.scrollWidth > b.clientWidth)(document.querySelector('.pk-dialog .pk-body')) })`);
 }
 
 await page.close();

@@ -1,10 +1,17 @@
 """Subsystems stay inside core — `core/<subsystem>/` imports nothing from `interfaces/` or `formatters/`.
 
 `interfaces/` and `formatters/` compose the subsystems; a subsystem that reached back out to
-either would put the dependency arrow the wrong way round.
+either would put the dependency arrow the wrong way round. The subsystems are every `core/`
+subfolder except `platform/`.
 
 No core module outside `core/platform/adapters/` imports a driven adapter: core declares the port
-it needs and the entry point passes the adapter in.
+it needs and the entry point passes the adapter in. For this adapter rule every import form counts:
+absolute, relative, inside a function, under `TYPE_CHECKING`, and the package itself
+(`from reporails_cli.core.platform import adapters`). There is no allowlist.
+
+Known limit of the first rule: it reads only the dotted module of each `from` import and each plain
+`import`, so a relative import (`from ...interfaces.cli import x`) and an outer package imported by name
+(`from reporails_cli import formatters`) pass it.
 """
 
 from __future__ import annotations

@@ -1,0 +1,80 @@
+{
+ "module": "core/xray/graph/hook_sources.py",
+ "deleted": [
+  "tests/unit/xray/test_hook_declared_firings.py::test_a_stop_failure_matcher_with_a_comma_is_not_a_name_list",
+  "tests/unit/xray/test_hook_declared_firings.py::test_a_tool_firing_marks_the_handlers_whose_matcher_selects_the_tool",
+  "tests/unit/xray/test_hook_declared_firings.py::test_a_user_prompt_output_naming_no_command_marks_every_prompt_handler_fired",
+  "tests/unit/xray/test_hook_declared_firings.py::test_an_earlier_session_firing_naming_no_command_settles_every_handler_it_selects",
+  "tests/unit/xray/test_hook_declared_firings.py::test_firings_without_a_time_never_read_as_never_fired",
+  "tests/unit/xray/test_xray_session.py::test_the_settings_files_are_read_once_for_a_view_however_many_hook_configs_it_has"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/xray/test_hook_declared_firings.py::test_a_stop_hook_summary_marks_the_declaration_of_each_command_it_lists",
+   "reason": "cover",
+   "u_prime": [
+    "core/eventbus/adapters/claude_hooks.py:{\"col\": 8, \"line\": 120, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/eventbus/stop_firings.py:{\"col\": 4, \"line\": 14, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/stop_firings.py:{\"col\": 8, \"line\": 25, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/xray/graph/hook_sources.py:{\"col\": 24, \"line\": 55, \"operator\": \"swap\", \"replacement\": \"!=\"}",
+    "core/xray/graph/hook_sources.py:{\"col\": 7, \"line\": 54, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 12,
+   "line": 272,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 23,
+   "line": 183,
+   "operator": "swap",
+   "replacement": "is not"
+  },
+  {
+   "col": 24,
+   "line": 55,
+   "operator": "swap",
+   "replacement": "!="
+  },
+  {
+   "col": 4,
+   "line": 134,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 47,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 7,
+   "line": 151,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 7,
+   "line": 181,
+   "operator": "force-branch",
+   "replacement": "True"
+  },
+  {
+   "col": 7,
+   "line": 54,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 8,
+   "line": 210,
+   "operator": "early-return",
+   "replacement": "return"
+  }
+ ]
+}

@@ -1,0 +1,66 @@
+{
+ "module": "interfaces/cli/check_flow.py",
+ "deleted": [
+  "tests/integration/test_check_single_file.py::test_explicit_subagent_memory_target_reaches_user_scope",
+  "tests/integration/test_check_single_file.py::test_single_file_scan_finds_violations",
+  "tests/integration/test_check_target_and_envelope.py::test_directory_target_matches_the_capability_target",
+  "tests/integration/test_checks_command.py::test_targeted_check_skips_project_shape_rule",
+  "tests/integration/test_config_surface_rule_targeting.py::test_hook_rules_fire_on_a_dedicated_hooks_file[antigravity]",
+  "tests/integration/test_config_surface_rule_targeting.py::test_hook_rules_fire_on_a_dedicated_hooks_file[codex]",
+  "tests/integration/test_config_surface_rule_targeting.py::test_hook_rules_fire_on_a_dedicated_hooks_file[copilot]",
+  "tests/integration/test_config_surface_rule_targeting.py::test_hook_rules_fire_on_a_dedicated_hooks_file[cursor]",
+  "tests/integration/test_config_surface_rule_targeting.py::test_hook_rules_fire_on_the_canonical_settings_file[claude]",
+  "tests/integration/test_config_surface_rule_targeting.py::test_permission_rule_fires_on_the_canonical_settings_file[claude]",
+  "tests/integration/test_mcp_cli_equivalence.py::test_a_target_resolves_to_the_files_ails_check_checks",
+  "tests/integration/test_named_file_never_dropped.py::test_each_named_path_is_checked_or_reported_with_a_reason",
+  "tests/integration/test_named_markdown_scope.py::test_named_agent_folder_leaves_out_worktrees_and_plans",
+  "tests/integration/test_named_markdown_scope.py::test_named_file_brings_in_the_file_it_imports",
+  "tests/integration/test_named_markdown_scope.py::test_named_prompt_gets_no_path_scoped_or_format_matched_rule_while_the_linked_file_does",
+  "tests/integration/test_named_project_root.py::test_default_agent_names_the_agent_in_the_standalone_notice",
+  "tests/integration/test_path_target_root.py::test_bare_main_file_inside_ails_anchored_project_stays_a_slice",
+  "tests/integration/test_path_target_root.py::test_bare_main_file_inside_rules_only_anchored_project_stays_a_slice",
+  "tests/integration/test_path_target_root.py::test_lone_agents_md_checked_from_its_own_folder_is_found",
+  "tests/unit/test_heal_auth_gate.py::test_still_reaching_heal_gate_prints_no_account_advice",
+  "tests/unit/test_heal_keyed.py::test_heal_takes_its_fixes_from_the_workflow_the_report_showed",
+  "tests/unit/test_mcp_validate_inputs.py::test_validate_with_a_path_target_gives_the_findings_ails_check_gives"
+ ],
+ "kept": [],
+ "killed_before": [
+  {
+   "col": 12,
+   "line": 218,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 4,
+   "line": 209,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 407,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 54,
+   "line": 243,
+   "operator": "swap",
+   "replacement": "or"
+  },
+  {
+   "col": 7,
+   "line": 315,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 98,
+   "line": 347,
+   "operator": "swap",
+   "replacement": "False"
+  }
+ ]
+}

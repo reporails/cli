@@ -1,3 +1,5 @@
+@subsys_lint
+@module:src/reporails_cli/core/lint/rule_runner.py
 Feature: A rule another rule supersedes reports nothing of its own
   `ails check` runs only each rule's own checks, so a check inherited from a superseded
   rule does not report under the rule that replaced it.

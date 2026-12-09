@@ -1,0 +1,43 @@
+{
+ "module": "interfaces/mcp/server.py",
+ "deleted": [
+  "tests/integration/test_mcp_e2e.py::TestListTools::test_all_tools_present",
+  "tests/integration/test_mcp_e2e.py::TestListTools::test_server_version_is_the_package_version",
+  "tests/integration/test_mcp_e2e.py::TestListTools::test_validate_description_does_not_promise_a_retired_compliance_band",
+  "tests/integration/test_mcp_e2e.py::TestListTools::test_validate_tool_path_optional",
+  "tests/integration/test_mcp_e2e.py::TestProjectFolder::test_the_env_folder_serves_a_call_with_no_path",
+  "tests/integration/test_mcp_e2e.py::TestRemedyBrief::test_a_brief_before_any_validate_is_a_structured_error",
+  "tests/integration/test_mcp_e2e.py::TestStructuredOutput::test_all_tools_are_read_only",
+  "tests/integration/test_mcp_e2e.py::TestUnknownArgument::test_an_unknown_argument_is_rejected_not_silently_dropped",
+  "tests/integration/test_mcp_e2e.py::TestUnknownArgument::test_rejected_at_the_real_dispatch_seam_not_only_the_shim",
+  "tests/integration/test_mcp_e2e.py::TestUnknownTool::test_returns_error",
+  "tests/unit/test_mcp_server_import.py::test_built_server_lists_the_tools"
+ ],
+ "kept": [],
+ "killed_before": [
+  {
+   "col": 4,
+   "line": 312,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 498,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 91,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 53,
+   "line": 273,
+   "operator": "swap",
+   "replacement": "or"
+  }
+ ]
+}

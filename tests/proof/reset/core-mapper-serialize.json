@@ -1,0 +1,45 @@
+{
+ "module": "core/mapper/serialize.py",
+ "deleted": [
+  "tests/integration/test_map_root_parity.py::test_whole_map_cache_entry_is_not_shared_across_project_roots",
+  "tests/integration/test_serialize_payload_identity.py::test_daemon_style_round_trip_preserves_the_v4_payload",
+  "tests/unit/test_cache.py::TestFullMapCache::test_evict_caps_entries",
+  "tests/unit/test_cache.py::TestFullMapCache::test_miss_then_hit_preserves_map",
+  "tests/unit/test_cache.py::TestSlotsNotPersisted::test_serialize_map_round_trip_drops_slots",
+  "tests/unit/test_cache.py::TestSlotsNotPersisted::test_serialize_map_round_trip_none_slots_stays_none",
+  "tests/unit/test_full_map_cache_mut.py::test_put_creates_missing_intermediate_dirs",
+  "tests/unit/test_full_map_cache_mut.py::test_put_survives_an_entry_another_writer_evicted_mid_sweep",
+  "tests/unit/test_payload.py::TestLeadInKey::test_a_lead_in_survives_the_map_and_atom_cache_round_trips",
+  "tests/unit/test_payload.py::TestSerializeRoundTrip::test_atoms_survive_json_round_trip",
+  "tests/unit/test_serialize_mut.py::test_ambiguous_false_round_trips_false",
+  "tests/unit/test_serialize_mut.py::test_ambiguous_true_round_trips_true",
+  "tests/unit/test_serialize_mut.py::test_atom_round_trip_carries_span_coordinates_and_stage_fields",
+  "tests/unit/test_serialize_mut.py::test_atom_round_trip_via_save_and_load_ruleset_map",
+  "tests/unit/test_serialize_mut.py::test_atom_without_slots_round_trips_slots_none",
+  "tests/unit/test_serialize_mut.py::test_charge_checks_use_the_classifier_s_prohibition_and_absolute_words",
+  "tests/unit/test_serialize_mut.py::test_charged_value_with_neutral_charge_flags",
+  "tests/unit/test_serialize_mut.py::test_charged_with_none_modality_flags",
+  "tests/unit/test_serialize_mut.py::test_clean_atoms_raise_no_schema_or_consistency_finding",
+  "tests/unit/test_serialize_mut.py::test_distribution_high_ratio_flags_high_not_low",
+  "tests/unit/test_serialize_mut.py::test_excitation_gate_routes_must_constraint_check",
+  "tests/unit/test_serialize_mut.py::test_file_record_scalars_round_trip_and_disk_keys",
+  "tests/unit/test_serialize_mut.py::test_inline_style_dispatch_round_trips_each_bucket",
+  "tests/unit/test_serialize_mut.py::test_must_constraint_honours_bare_no_status_guard",
+  "tests/unit/test_serialize_mut.py::test_neutral_value_with_nonneutral_charge_flags",
+  "tests/unit/test_serialize_mut.py::test_neutral_with_nonnone_modality_flags",
+  "tests/unit/test_serialize_mut.py::test_save_creates_nested_parents_and_tolerates_existing",
+  "tests/unit/test_serialize_mut.py::test_scope_conditional_default_false_on_missing_key",
+  "tests/unit/test_serialize_mut.py::test_suspicious_neutral_strong_word_gating"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_full_map_cache_mut.py::test_put_into_preexisting_cache_dir_persists",
+   "reason": "cover",
+   "u_prime": [
+    "core/mapper/full_map_cache.py:{\"col\": 50, \"line\": 154, \"operator\": \"swap\", \"replacement\": \"False\"}",
+    "core/mapper/full_map_cache.py:{\"col\": 8, \"line\": 153, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  }
+ ],
+ "killed_before": []
+}

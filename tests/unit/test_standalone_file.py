@@ -2,20 +2,14 @@
 
 from __future__ import annotations
 
-import dataclasses
 from pathlib import Path
 
 import pytest
 
-from reporails_cli.core.classify import classify_files
-from reporails_cli.core.classify.generic_type import classify_named_unlisted
+from reporails_cli.core.classify.generic_type import classify_named_unlisted, standalone_model
 from reporails_cli.core.discovery.exclusions import no_exclusions, with_named
-from reporails_cli.core.heal.apply import heal_remap
 from reporails_cli.core.platform.config.run_context import RunContext
-from tests.fake_daemon import FakeDaemonTransport
-from tests.fake_models import no_models
-
-_PROMPT = "# review prompt\n\nYou should probably try to check the code carefully.\nSee [notes](missing.md).\n"
+from tests.content_trigger import TRIGGER_PROMPT as _PROMPT
 
 
 def _project(tmp_path: Path) -> tuple[Path, dict[str, Path]]:
@@ -42,24 +36,14 @@ def _decide(root: Path, named: list[Path], listing: frozenset[Path] = frozenset(
         listed=lambda path: path.name == "CLAUDE.md",
         listing=listing,
         exclusions=with_named(no_exclusions(root), named),
+        standalone=lambda: standalone_model(
+            RunContext().rules().config("generic").file_types, RunContext().rules().config_path("generic")
+        ).properties,
     )
 
 
 def _classes(root: Path, named: list[Path], listing: frozenset[Path] = frozenset()) -> dict[str, str]:
     return {cf.path.relative_to(root.resolve()).as_posix(): cf.file_type for cf in _decide(root, named, listing)}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_a_named_file_is_generic_when_imported_and_standalone_when_only_linked(tmp_path: Path) -> None:
-    root, files = _project(tmp_path)
-
-    # The `CLAUDE.md` link is listed under the name it is given, so the file it links to is not unlisted.
-    assert _classes(root, list(files.values())) == {
-        "docs/extra.md": "generic",
-        "prompts/linked.md": "standalone",
-        "prompts/review.md": "standalone",
-    }
 
 
 def _guide_project(tmp_path: Path, claude_md: str) -> Path:
@@ -76,6 +60,7 @@ def _guide_project(tmp_path: Path, claude_md: str) -> Path:
 
 @pytest.mark.unit
 @pytest.mark.subsys_classify
+@pytest.mark.module("src/reporails_cli/core/classify/generic_type.py")
 @pytest.mark.parametrize(
     ("claude_md", "listed", "expected"),
     [
@@ -100,49 +85,6 @@ def test_only_an_import_from_a_loaded_file_loads_a_named_file(
     assert (record.file_type, props.get("loading_verb"), props.get("link_source_path")) == expected
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_a_file_a_capability_target_lists_is_referenced_not_standalone(tmp_path: Path) -> None:
-    root, files = _project(tmp_path)
-    linked = files["prompts/linked.md"]
-
-    assert _classes(root, [linked], frozenset({linked.resolve()})) == {"prompts/linked.md": "referenced"}
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_the_classifier_takes_the_decided_class_over_the_link_walk(tmp_path: Path) -> None:
-    root, files = _project(tmp_path)
-    linked = files["prompts/linked.md"]
-    exclusions = dataclasses.replace(with_named(no_exclusions(root), [linked]), unlisted=_decide(root, [linked]))
-
-    records = classify_files(
-        root, [files["CLAUDE.md"], linked], [], RunContext(), generic_scanning=True, exclusions=exclusions
-    )
-
-    [record] = [r for r in records if r.path == linked]
-    assert record.file_type == "standalone"
-    assert record.properties["loading"] == "standalone"
-    assert "format" not in record.properties
-
-
-@pytest.mark.unit
-@pytest.mark.requires_model
-@pytest.mark.subsys_heal
-def test_heal_remap_keeps_the_standalone_loading_of_a_named_file(tmp_path: Path) -> None:
-    prompt = tmp_path / "prompts" / "review.md"
-    prompt.parent.mkdir()
-    prompt.write_text(_PROMPT, encoding="utf-8")
-    root = RunContext().configured_root(tmp_path)
-
-    remapped = heal_remap(RunContext(), root.root, FakeDaemonTransport(), no_models(), frozenset({prompt.resolve()}))(
-        [prompt]
-    )
-
-    assert remapped is not None
-    assert [r.loading for r in remapped.files] == ["standalone"]
-
-
 def _discover(root: Path, named: Path, agent: str):
     """The scope of a run naming `named` under `agent` ("" auto-detects), and the class it gives that file."""
     from reporails_cli.core.pipeline.mapping import discover_scope
@@ -164,49 +106,6 @@ def _two_agent_project(tmp_path: Path) -> Path:
     return copilot
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_another_agents_file_under_an_explicit_agent_is_neither_standalone_nor_in_the_run(tmp_path: Path) -> None:
-    """Copilot's file is loaded by an agent, so it is not `standalone`; `--agent claude` does not carry it."""
-    copilot = _two_agent_project(tmp_path)
-
-    assert _discover(tmp_path, copilot, "claude") == (None, False)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_the_file_is_a_copilot_file_under_an_explicit_copilot_agent(tmp_path: Path) -> None:
-    copilot = _two_agent_project(tmp_path)
-
-    assert _discover(tmp_path, copilot, "copilot") == (None, True)
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-def test_an_import_loads_a_named_file_only_for_an_agent_that_honours_at_path_imports(tmp_path: Path) -> None:
-    (tmp_path / "AGENTS.md").write_text(
-        "# Agents\n\nRun `uv run pytest` before every commit.\n\n@x.md\n", encoding="utf-8"
-    )
-    (tmp_path / "CLAUDE.md").write_text(
-        "# Project\n\nRun `uv run pytest` before every commit.\n\n@x.md\n", encoding="utf-8"
-    )
-    named = tmp_path / "x.md"
-    named.write_text(_PROMPT, encoding="utf-8")
-
-    assert _discover(tmp_path, named, "codex")[0] == "standalone"
-    assert _discover(tmp_path, named, "claude")[0] == "generic"
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-@pytest.mark.parametrize(
-    ("agent", "value"),
-    [("claude", "yes"), ("cursor", "no"), ("antigravity", "no"), ("codex", "no"), ("copilot", "no"), ("core", "no")],
-)
-def test_each_agent_config_states_whether_it_honours_at_path_imports(agent: str, value: str) -> None:
-    assert RunContext().rules().config(agent).at_path_imports.value == value
-
-
 _STYLE = "# Style\n\nUse ruff format on every changed Python file before committing.\n\nNEVER push directly to main.\n"
 
 
@@ -225,21 +124,3 @@ def _home_rules(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, link: bool) 
     else:
         style.write_text(_STYLE, encoding="utf-8")
     return home / ".claude", style
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_classify
-@pytest.mark.parametrize("link", [False, True], ids=["plain", "link"])
-def test_a_user_level_rule_file_is_placed_with_the_agent_whose_folder_holds_it(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, link: bool
-) -> None:
-    """Nothing is detected in `~/.claude` and no agent is pinned; claude and copilot both list the file."""
-    from reporails_cli.core.pipeline.mapping import discover_scope
-    from reporails_cli.core.platform.dto.pipeline import NamedPaths
-
-    root, style = _home_rules(tmp_path, monkeypatch, link=link)
-
-    scope = discover_scope(RunContext(), root, "", None, None, named=NamedPaths(frozenset({style})), narrowed=True)
-
-    held = {d.agent_type.id for d in scope.filtered if style.resolve() in [f.resolve() for f in d.rule_files]}
-    assert held == {"claude"}

@@ -16,7 +16,10 @@ from pathlib import Path
 
 from reporails_cli.core.discovery.walk import is_under
 from reporails_cli.core.platform.dto.heal import Suggestion
-from reporails_cli.core.platform.dto.models import ClassifiedFile, Rule, Violation
+from reporails_cli.core.platform.dto.models import ClassifiedFile, FileMatch, Rule, Violation
+from reporails_cli.core.platform.dto.run import PathAnchors
+from reporails_cli.core.platform.policy.matching import file_matches
+from reporails_cli.core.platform.utils.utils import path_key
 
 # Type alias for suggester functions
 SuggesterFn = Callable[
@@ -25,37 +28,46 @@ SuggesterFn = Callable[
 ]
 
 
+def _finding_file(location: str) -> str:
+    """The file part of a `file:line` location."""
+    file, _, line = location.rpartition(":")
+    return file if file and line.isdigit() else location
+
+
 def _target_file_for_rule(
-    rule_id: str,
+    violation: Violation,
     scan_root: Path,
     classified_files: list[ClassifiedFile] | None,
     rules: dict[str, Rule] | None,
 ) -> Path | None:
-    """Resolve the file the rule's own `match.type` is about.
+    """Resolve the file the rule's own `match` is about, preferring the file the finding is on.
 
     A missing-section suggestion names the file a human would actually add the
-    section to — the project's file of the rule's declared type. A rule with no
-    type restriction (a project-wide content rule) is a section rule too, so it
-    defaults to the project's main instruction file, same as an explicit
-    `match: {type: main}` rule. Returns None when the project has no file of
-    that type — the caller reports the absence instead of naming an unrelated
-    file the finding happened to be pinned to.
+    section to — a project file the rule applies to, the one the finding is on when
+    it is such a file. A rule with no type restriction (a project-wide content rule)
+    is a section rule too, so it defaults to the project's main instruction file,
+    same as an explicit `match: {type: main}` rule. A file no agent loads counts as
+    a main file for a rule every agent shares, as it does when the rule runs.
+    Returns None when the project has no such file — the caller reports the absence
+    instead of naming an unrelated file.
     """
     if not classified_files or not rules:
         return None
-    rule = rules.get(rule_id)
-    match_type = rule.match.type if rule and rule.match else None
-    type_names = match_type if isinstance(match_type, list) else [match_type or "main"]
-    for type_name in type_names:
-        for cf in classified_files:
-            if cf.file_type != type_name:
-                continue
-            try:
-                if is_under(cf.path, scan_root):
-                    return cf.path
-            except (OSError, ValueError):
-                continue
-    return None
+    rule = rules.get(violation.rule_id)
+    match = rule.match if rule and rule.match and rule.match.type else FileMatch(type="main")
+    agnostic = bool(rule and rule.agent_agnostic)
+    candidates: list[Path] = []
+    for cf in classified_files:
+        if not file_matches(cf, match, agnostic=agnostic):
+            continue
+        try:
+            if is_under(cf.path, scan_root):
+                candidates.append(cf.path)
+        except (OSError, ValueError):
+            continue
+    anchors = PathAnchors(scan_root, ())
+    own = path_key(_finding_file(violation.location), anchors)
+    return next((p for p in candidates if path_key(str(p), anchors) == own), candidates[0] if candidates else None)
 
 
 def _absent_target_label(rule_id: str, rules: dict[str, Rule] | None) -> str:
@@ -82,7 +94,7 @@ def suggest_constraints(
     rules: dict[str, Rule] | None = None,
 ) -> Suggestion | None:
     """Suggest a ## Constraints section for a fired Explicit Prohibitions finding."""
-    fpath = _target_file_for_rule(violation.rule_id, scan_root, classified_files, rules)
+    fpath = _target_file_for_rule(violation, scan_root, classified_files, rules)
     file_path = _rel_path(fpath, scan_root) if fpath else _absent_target_label(violation.rule_id, rules)
 
     return Suggestion(
@@ -105,7 +117,7 @@ def suggest_commands(
     rules: dict[str, Rule] | None = None,
 ) -> Suggestion | None:
     """Suggest a ## Commands section for a fired Build And Test Commands finding."""
-    fpath = _target_file_for_rule(violation.rule_id, scan_root, classified_files, rules)
+    fpath = _target_file_for_rule(violation, scan_root, classified_files, rules)
     file_path = _rel_path(fpath, scan_root) if fpath else _absent_target_label(violation.rule_id, rules)
 
     return Suggestion(
@@ -128,7 +140,7 @@ def suggest_testing(
     rules: dict[str, Rule] | None = None,
 ) -> Suggestion | None:
     """Suggest a ## Testing section for a fired Testing Framework Documented finding."""
-    fpath = _target_file_for_rule(violation.rule_id, scan_root, classified_files, rules)
+    fpath = _target_file_for_rule(violation, scan_root, classified_files, rules)
     file_path = _rel_path(fpath, scan_root) if fpath else _absent_target_label(violation.rule_id, rules)
 
     return Suggestion(
@@ -151,7 +163,7 @@ def suggest_sections(
     rules: dict[str, Rule] | None = None,
 ) -> Suggestion | None:
     """Suggest top-level headings for a fired Layered Content Structure finding."""
-    fpath = _target_file_for_rule(violation.rule_id, scan_root, classified_files, rules)
+    fpath = _target_file_for_rule(violation, scan_root, classified_files, rules)
     file_path = _rel_path(fpath, scan_root) if fpath else _absent_target_label(violation.rule_id, rules)
 
     return Suggestion(
@@ -177,7 +189,7 @@ def suggest_structure(
     rules: dict[str, Rule] | None = None,
 ) -> Suggestion | None:
     """Suggest a ## Project Structure section for a fired Directory Layout Documented finding."""
-    fpath = _target_file_for_rule(violation.rule_id, scan_root, classified_files, rules)
+    fpath = _target_file_for_rule(violation, scan_root, classified_files, rules)
     file_path = _rel_path(fpath, scan_root) if fpath else _absent_target_label(violation.rule_id, rules)
 
     return Suggestion(

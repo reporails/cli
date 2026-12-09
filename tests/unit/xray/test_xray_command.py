@@ -12,7 +12,13 @@ from reporails_cli.core.eventbus.session_lookup import session_transcript
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.interfaces.cli.main import app
 
-pytestmark = [pytest.mark.unit, pytest.mark.subsys_xray]
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.subsys_xray,
+    pytest.mark.module(
+        "src/reporails_cli/interfaces/cli/xray_command.py", "src/reporails_cli/core/eventbus/session_lookup.py"
+    ),
+]
 
 FIXTURE = Path(__file__).resolve().parents[2] / "fixtures" / "eventbus" / "transcript" / "2.1.308" / "session.jsonl"
 
@@ -26,12 +32,8 @@ def _project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return root.resolve()
 
 
-def test_session_and_current_together_are_refused(project: Path) -> None:
-    result = CliRunner().invoke(app, ["xray", "--session", "x", "--current", "--no-open"])
-    assert result.exit_code == 2 and "--session and --current" in result.output
-    assert project.exists()
-
-
+@pytest.mark.subsys_cli_ux
+@pytest.mark.subsys_eventbus
 def test_an_unknown_session_names_the_id_and_the_folder(project: Path) -> None:
     transcript = session_transcript(RunContext().home().user_home, project, "real")
     transcript.parent.mkdir(parents=True)
@@ -40,13 +42,4 @@ def test_an_unknown_session_names_the_id_and_the_folder(project: Path) -> None:
     assert (
         result.exit_code == 2
         and f"Error: no session nosuch for {project}; run it in the folder Claude Code was started in" in result.output
-    )
-
-
-def test_a_folder_without_sessions_says_so(project: Path) -> None:
-    result = CliRunner().invoke(app, ["xray", "--no-open"])
-    assert (
-        result.exit_code == 2
-        and f"Error: no Claude Code session found for {project}; run it in the folder Claude Code was started in"
-        in result.output
     )

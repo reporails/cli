@@ -1,0 +1,3 @@
+disabled_rules:
+  - CORE:G:0003
+  - CORE:G:0005

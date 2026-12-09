@@ -1,6 +1,6 @@
 [project]
 name = "reporails-cli"
-version = "0.6.10"
+version = "0.6.11"
 description = "AI instruction diagnostics for coding agents"
 readme = "README.md"
 license = "BUSL-1.1 AND LicenseRef-Reporails-Model"
@@ -168,6 +168,7 @@ exclude = [
     "/src/reporails_cli/.env.example",
     "/framework/rules/**/tests",
     "/tests/unit/test_prose_split_corpus.py",
+    "/tests/proof",
     "**/.mypy_cache",
     "**/.mypy_cache_win32",
     "**/.pytest_cache",
@@ -203,11 +204,19 @@ test_behave = "python scripts/behave_parallel.py"
 # passes. Diagnostic, not a gate: it names where tests miss real bugs so the catching
 # test can be added. Usage: uv run poe test_mutation src/<module>.py tests/unit/<test>.py [max]
 test_mutation = "python scripts/mutation_probe.py"
-qa_fast = ["fmt", "lint_fix", "lint", "pylint_struct", "arch", "type", "test_markers", "test_lint", "test_unit"]
-qa = ["fmt", "lint_fix", "lint", "pylint_struct", "arch", "type", "test_markers", "test_lint", "test_unit", "test_integration", "test_smoke", "test_behave"]
+# Label every test proven/unproven by the mutants it kills (needs a pytest map and a behave map; see scripts/proof_report.py).
+proof = "python scripts/proof_report.py"
+# Change-scoped gate: the pytest ids and behave scenarios the working tree's diff reaches (see scripts/test_select.py).
+test_changed = "python scripts/test_select.py run"
+# Refresh the coverage maps `test_changed` reads.
+test_map = "python scripts/test_coverage_map.py build --out tmp/test-maps/pytest.json tests/unit tests/integration -m 'not slow' -n auto"
+scenario_map = "python scripts/scenario_coverage.py build --out tmp/test-maps/behave.json --tags=-api"
+qa_fast = ["fmt", "lint_fix", "lint", "pylint_struct", "arch", "type", "test_markers", "test_quality", "test_lint", "test_changed"]
+qa = ["fmt", "lint_fix", "lint", "pylint_struct", "arch", "type", "test_markers", "test_quality", "test_lint", "test_unit", "test_integration", "test_smoke", "test_behave"]
 mcp_dev = "python -m reporails_cli.interfaces.mcp.server"
 fetch_bundled_model = "python scripts/fetch_bundled_model.py"
 test_markers = "python scripts/check_test_markers.py"
+test_quality = "python scripts/check_test_quality.py"
 test_fast = "pytest -m 'unit and not slow and not requires_model'"
 test_arch = "pytest -m architecture"
 test_contracts = "pytest -m contract"
@@ -334,7 +343,10 @@ testpaths = ["tests"]
 # ~80s); a hang — a blocked subprocess/network call, a deadlocked daemon, an
 # infinite loop — fails that test at 5 min with a traceback naming where it hung,
 # instead of freezing the machine. Override per-test with `@pytest.mark.timeout(N)`.
-addopts = "--strict-markers --timeout=300"
+# `--dist loadgroup`: xdist honours `xdist_group` marks, so the tests that share one large session
+# fixture (the typed mypy build, `tests/unit/architecture/conftest.py`) run on one worker. The hook that
+# adds the mark is `tryfirst`: xdist reads `xdist_group` marks in its own collection hook, so a mark added later groups nothing.
+addopts = "--strict-markers --timeout=300 --dist loadgroup"
 markers = [
     # Lane — mutually exclusive within a test
     "unit: Fast, isolated, no I/O outside repo, no ML models",
@@ -347,6 +359,22 @@ markers = [
     "slow: Takes more than 1 second",
     "requires_model: Needs the bundled ML runtime",
     "real_deps: Needs API key or live backend",
+    # Module — the repo-relative source paths a test guards: @pytest.mark.module("src/reporails_cli/core/x.py", ...)
+    "module(path, ...): Repo-relative source file(s) whose behaviour the test's assertions check",
+    # Layer — derived at collection from each test's module tags (tests/conftest.py); never written by hand
+    "layer_core: Tests tagged with a core/ module outside core/platform",
+    "layer_contract: Tests tagged with a core/platform/contract/ module",
+    "layer_dto: Tests tagged with a core/platform/dto/ module",
+    "layer_policy: Tests tagged with a core/platform/policy/ module",
+    "layer_adapters: Tests tagged with a core/platform/adapters/ module",
+    "layer_runtime: Tests tagged with a core/platform/runtime/ module",
+    "layer_rules: Tests tagged with a core/platform/rules/ module",
+    "layer_config: Tests tagged with a core/platform/config/ module",
+    "layer_observability: Tests tagged with a core/platform/observability/ module",
+    "layer_utils: Tests tagged with a core/platform/utils/ module",
+    "layer_interfaces: Tests tagged with an interfaces/ module",
+    "layer_formatters: Tests tagged with a formatters/ module",
+    "layer_bundled: Tests tagged with a bundled/ module",
     # Subsystem tags — one or more per test
     "subsys_caching",
     "subsys_map",
@@ -362,4 +390,10 @@ markers = [
     "subsys_cli_ux",
     "subsys_eventbus",
     "subsys_xray",
+    "subsys_discovery",
+    "subsys_install",
+    "subsys_platform",
+    "subsys_mcp",
+    "subsys_plugin_ux",
+    "subsys_principles",
 ]

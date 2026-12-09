@@ -13,7 +13,8 @@ all pure `ast`:
   (or their `_all` forms), as an attribute of `yaml` or of an alias of it, or as a name imported
   from `yaml`, anywhere in `src/reporails_cli/` outside `core/platform/utils/utils.py`.
   `yaml.dump` writes are fine.
-- R3 shared file: no two `_READERS` entries name the same file.
+- R3 shared file: no two `_READERS` entries name the same file. Known limit: R3 compares the declared
+  file labels, so a second reader listed under a differently worded label passes.
 
 Why: a file read in two places is parsed, validated and defaulted two ways, and the copies drift
 apart. One reader per file keeps a file's shape in one function.
@@ -27,10 +28,11 @@ from __future__ import annotations
 import ast
 from collections.abc import Mapping
 from dataclasses import dataclass
-from functools import cache
 from pathlib import Path
 
 import pytest
+
+from tests.unit.architecture.source_trees import parse_tree
 
 pytestmark = pytest.mark.architecture
 
@@ -43,7 +45,7 @@ _READERS: dict[str, str] = {
     "core/platform/config/config.py::read_config_file": (
         ".ails/config.yml, .ails/config.local.yml, ~/.reporails/config.yml"
     ),
-    "core/platform/config/config.py::_parse_agent_config": "<rules root>/<agent>/config.yml",
+    "core/platform/config/agent_config_reader.py::_parse_agent_config": "<rules root>/<agent>/config.yml",
     "core/platform/rules/registry.py::read_checks_document": "<rule>/checks.yml",
     "core/classify/stopwords_sync.py::_read_vocab_file": "<rule>/vocab.yml",
     "core/platform/config/credentials.py::load_credentials_record": "~/.reporails/credentials.yml",
@@ -77,15 +79,6 @@ class Violation:
 
 def _rel(path: Path, root: Path) -> str:
     return path.relative_to(root).as_posix()
-
-
-@cache
-def _parse_cached(path: Path, mtime_ns: int) -> ast.Module:
-    return ast.parse(path.read_text(encoding="utf-8"))
-
-
-def _parse(path: Path) -> ast.Module:
-    return _parse_cached(path, path.stat().st_mtime_ns)
 
 
 def _aliases(tree: ast.Module, names: set[str], module: str | None = None) -> dict[str, str]:
@@ -149,7 +142,7 @@ def stray_reader_violations(sources: list[Path], root: Path, readers: Mapping[st
         rel = _rel(py, root)
         if rel == YAML_UTILS:
             continue
-        tree = _parse(py)
+        tree = parse_tree(py)
         local = _aliases(tree, _READER_FUNCS)
         for ref, owner in _references_with_owner(tree):
             if isinstance(ref, ast.Name):
@@ -179,7 +172,7 @@ def raw_parser_violations(sources: list[Path], root: Path) -> list[Violation]:
         rel = _rel(py, root)
         if rel == YAML_UTILS:
             continue
-        tree = _parse(py)
+        tree = parse_tree(py)
         local = _aliases(tree, _RAW_PARSERS, module="yaml")
         modules = _yaml_module_names(tree)
         for call, owner in _calls_with_owner(tree):

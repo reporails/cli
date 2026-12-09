@@ -5,7 +5,6 @@ checks:
 - id: CODEX.S.0003.event-recognized
   type: mechanical
   check: hook_handlers
-  severity: medium
   args:
     message: A hook sits under an event name Codex does not recognise, so Codex ignores it
     block: hooks

@@ -1,7 +1,7 @@
 ---
 title: "Configuration"
 description: "Disabling rules, project / global config, exclude paths"
-version: "0.6.4"
+version: "0.6.11"
 last_updated: 2026-10-14
 ---
 
@@ -111,7 +111,7 @@ A CI job starts on a fresh machine with an empty home directory, so without a ca
 
 ```yaml
 env:
-  REPORAILS_VERSION: "0.6.4"
+  REPORAILS_VERSION: "0.6.11"
 steps:
   - uses: actions/checkout@v4
   - uses: actions/setup-python@v5
@@ -347,7 +347,7 @@ When on, the discovery walker follows links out of classified files (bounded dep
 
 Structural and formatting rules still fire on both kinds; main-shape rules (tech stack, MCP docs) do not. Default is off so anonymous tryouts against third-party repos stay quiet.
 
-A markdown file you name on the command line is classed the same way with the setting on or off: one an `@` import reaches is `Imported`, and one no agent loads and no `@` import reaches is checked and scored on its own, under a `Standalone` panel, without cross-file findings or the broken-link check, even when a markdown link reaches it.
+A markdown file you name on the command line is classed the same way with the setting on or off: one an `@` import reaches is `Imported`, and one no agent loads and no `@` import reaches is checked on its own (and scored when the run returns a score), under a `Standalone` panel, without cross-file findings or the broken-link check, even when a markdown link reaches it.
 
 ## Strict mode and minimum score
 
@@ -360,7 +360,7 @@ ails check --strict
 The CLI does not have a built-in `--min-score` flag. To gate on a minimum score, use the GitHub Action's `min-score` input — it parses the score from the JSON output and runs a post-step gate:
 
 ```yaml
-- uses: reporails/cli/action@0.6.4
+- uses: reporails/cli/action@0.6.11
   with:
     strict: "true"            # exit 1 if any rule fires
     min-score: "7.0"          # exit 1 if score < 7.0
@@ -408,7 +408,7 @@ For CI, create an API key on [reporails.com/account](https://reporails.com/accou
 | `min-score`    | (empty) | Minimum score (0–10). Fails the step when the run scores below it.                                |
 | `agent`        | (empty) | Agent to score against (`claude`, `cursor`, …). Empty resolves from project config, then a generic fallback. |
 | `exclude-dir`  | (empty) | Comma-separated directory *names* to skip (e.g. `vendor,dist`), added to the built-in excludes.   |
-| `version`      | (empty) | CLI version to install (e.g. `0.6.4`). Empty installs the latest release.                         |
+| `version`      | (empty) | CLI version to install (e.g. `0.6.11`). Empty installs the latest release.                         |
 | `from-source`  | `false` | Internal — installs the CLI from a local checkout so the action can test itself. Leave it `false`. |
 | `api-key`      | (empty) | Your API key, e.g. `${{ secrets.REPORAILS_API_KEY }}`; the action exports it as `AILS_API_KEY`. Empty runs anonymously. |
 | `server-url`   | (empty) | Overrides the diagnostic endpoint. Empty uses production — set it only for a staging deployment.  |
@@ -425,7 +425,7 @@ And every output:
 | `server-error`  | The rejection/outage reason token (e.g. `rate_limit_exceeded`, `timeout`, `network_error`) when `server-status` is `server-unavailable`. Empty otherwise. |
 
 ```yaml
-- uses: reporails/cli/action@0.6.4
+- uses: reporails/cli/action@0.6.11
   id: reporails
   with:
     path: ./packages/api
@@ -496,7 +496,7 @@ What differs by tier — measured on the same two-file fixture (one `CLAUDE.md`,
 
 Do not key a "is this a paid run?" check off `pro{}` — it is the *upgrade hint* for unpaid runs and is absent on Pro. Read `tier` (`anonymous` / `free` / `pro`; empty (`""`) when the service gave no reply, as on an offline run) instead; `workflow{}` is the paid-only payload. `workflow.locations[]` orders the project's kinds of files to rewrite (each entry carries `order`, `element`, `kind`, `loading`, `files`, `importance`, and its own `findings[]` with `remedy` text); `workflow.listed[]` names every other firing rule and why it needs no rewrite; there is no `workflow.steps[]`.
 
-In every report a run produces, regardless of tier: `offline`, `server_error`, `tier`, `quality`, `level`, `files{}`, `stats`, `top_rules`, `notices`, `not_evaluated`, `excluded`, `elapsed_ms`. `quality` is `null` when no score was computed (an offline run). `server_error` is `null` when the server answered; when the request was rejected, timed out, or failed it carries `{status, error, message, upgrade_url, tier}`, and an `--offline` run carries `error: "offline_requested"` — so a designed offline run and a real outage are distinguishable rather than both reading as "no score". `surface_health[]` is added when surfaces are populated; each entry carries `name`, `score`, `file_count`, `finding_count`, and a per-category `category_breakdown` map. An entry's `type` is `repetition` (one instruction repeated nearly verbatim in two files) or `overlap` (one same-topic line pair of two files that can load together). `stats.cross_file_overlaps` counts the overlapping file pairs. `cross_file[]` and `cross_file_coordinates[]` are tier-exclusive (see the table above) and both are absent when the run has no cross-file findings.
+In every report a run produces, regardless of tier: `offline`, `server_error`, `tier`, `quality`, `level`, `files{}`, `stats`, `top_rules`, `notices`, `not_evaluated`, `excluded`, `elapsed_ms`. `quality` is `null` when no score was computed (an offline run). `server_error` is `null` when the server answered; when the request was rejected, timed out, or failed it carries `{status, error, message, upgrade_url, tier}`, and an `--offline` run carries `error: "offline_requested"` — so a designed offline run and a real outage are distinguishable rather than both reading as "no score". `surface_health[]` has one entry for every group the report lists, including Referenced; `score` is `null` for a group with no score, and always for Referenced. Each entry carries `name`, `score`, `file_count`, `finding_count`, and a per-category `category_breakdown` map. An entry's `type` is `repetition` (one instruction repeated nearly verbatim in two files) or `overlap` (one same-topic line pair of two files that can load together). `stats.cross_file_overlaps` counts the overlapping file pairs. `cross_file[]` and `cross_file_coordinates[]` are tier-exclusive (see the table above) and both are absent when the run has no cross-file findings.
 
 A run the service refuses to serve, or cannot reach, produces no report. Before any file is checked, `--format json` prints one object, `{"error", "message"}`, and the command exits 1. `error` is `server_refused` (the service declined the request; `message` is its reason, such as a rate limit with the time it resets) or `server_unreachable` (no reply; `message` suggests `--offline` or `AILS_OFFLINE=1` for local checks only). None of the report fields above are in that object. `--offline` skips the service check and produces a normal report. `--format github` prints the same `message` as a single `::error::` annotation, and text prints it as one line.
 

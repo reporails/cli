@@ -1,0 +1,8 @@
+{
+ "module": "core/platform/adapters/project_environment.py",
+ "deleted": [
+  "tests/unit/test_document_structure.py::test_local_environment_reads_paths_programs_and_manifests"
+ ],
+ "kept": [],
+ "killed_before": []
+}

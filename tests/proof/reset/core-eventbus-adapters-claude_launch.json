@@ -1,0 +1,21 @@
+{
+ "module": "core/eventbus/adapters/claude_launch.py",
+ "deleted": [
+  "tests/unit/eventbus/test_transcript.py::test_a_meta_file_without_the_optional_fields_reads_as_a_foreground_launch_of_nothing_known"
+ ],
+ "kept": [],
+ "killed_before": [
+  {
+   "col": 34,
+   "line": 21,
+   "operator": "swap",
+   "replacement": "is not"
+  },
+  {
+   "col": 4,
+   "line": 16,
+   "operator": "early-return",
+   "replacement": "return"
+  }
+ ]
+}

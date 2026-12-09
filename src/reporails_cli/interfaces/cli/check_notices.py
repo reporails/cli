@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 
 from rich.markup import escape as escape_markup
 
-from reporails_cli.core.discovery.walk import own_name_spellings, shown_path
+from reporails_cli.core.discovery.walk import own_name_spellings, safe_resolve, shown_path
 from reporails_cli.core.heal.apply import heal_withheld_for_run
 from reporails_cli.core.pipeline.assemble import with_exclusions
 from reporails_cli.core.platform.dto.pipeline import Refusal
@@ -68,34 +68,66 @@ def _emit_heal_withheld(
     console.print(f"[yellow]{message}[/yellow]")
 
 
-def _emit_unlisted_files(
-    run: RunContext, files: list[Path], root: Path, run_folder: Path, output_format: str, *, agent: str
-) -> None:
-    """Say, in one line, that the named files no agent loads are checked on their own, in the active output format.
-
-    Files whose project is the folder the command runs in are told which agent does not load them and
-    that each is checked on its own, and scored unless the run is offline; files
-    of another project are told to run the check in that project's folder. One file is named, several are counted.
-    Under json/github the diagnosis owns stdout, so the notice goes to stderr."""
-    loader = run.rules().display_names([agent])[agent] if agent else "any agent in this project"
-    checked = "checked" if run.environment().offline else "checked and scored"
-    if root == run_folder and len(files) == 1:
-        spelling = next((p for p in own_name_spellings(files[0]) if p.is_relative_to(root)), files[0])
-        shown = shown_path(spelling, root)
-        message = f"{shown} is not loaded by {loader}; {checked} on its own, without cross-file findings."
-    elif root == run_folder:
-        message = (
-            f"{len(files)} named files are not loaded by {loader}; "
-            f"each is {checked} on its own, without cross-file findings."
-        )
-    elif len(files) == 1:
-        message = f"{files[0]} is not an instruction file in the project at {root}; {RUN_IN_ITS_PROJECT}."
-    else:
-        message = f"{len(files)} named files are not instruction files in the project at {root}; {RUN_IN_ITS_PROJECT}."
+def _print_notice(message: str, output_format: str) -> None:
+    """Print one notice line: to stderr under json/github, where the diagnosis owns stdout, else to the console."""
     if output_format in MACHINE_READABLE_CHECK_FORMATS:
         print(message, file=sys.stderr)
         return
     console.print(f"[yellow]{message}[/yellow]", soft_wrap=True)
+
+
+def _emit_unlisted_files(
+    run: RunContext,
+    files: list[Path],
+    root: Path,
+    run_folder: Path,
+    output_format: str,
+    *,
+    agent: str,
+    content_unchecked: frozenset[Path],
+    scored: bool,
+) -> None:
+    """Say, in one line, that the named files no agent loads are checked on their own, in the active output format.
+
+    Files whose project is the folder the command runs in are told which agent does not load them and
+    that each is checked on its own, and scored only when the run got a score (`scored`); a file in `content_unchecked`
+    (resolved paths whose content checks did not run) is told its content checks did not run instead;
+    files of another project are told to run the check in that project's folder. One file is named,
+    several are counted. Under json/github the diagnosis owns stdout, so the notice goes to stderr."""
+    loader = run.rules().display_names([agent])[agent] if agent else "any agent in this project"
+    if root != run_folder:
+        if len(files) == 1:
+            message = f"{files[0]} is not an instruction file in the project at {root}; {RUN_IN_ITS_PROJECT}."
+        else:
+            message = (
+                f"{len(files)} named files are not instruction files in the project at {root}; {RUN_IN_ITS_PROJECT}."
+            )
+        _print_notice(message, output_format)
+        return
+    skipped = [f for f in files if safe_resolve(f) in content_unchecked]
+    ran = [f for f in files if safe_resolve(f) not in content_unchecked]
+    checked = (
+        "checked and scored on its own" if scored else "checked on its own, without a score or cross-file findings"
+    )
+    if len(ran) == 1:
+        message = f"{_shown(ran[0], root)} is not loaded by {loader}; {checked}."
+        _print_notice(message, output_format)
+    elif ran:
+        overlap = "; those in the same folder are checked for overlap with each other" if scored else ""
+        message = f"{len(ran)} named files are not loaded by {loader}; each is {checked}{overlap}."
+        _print_notice(message, output_format)
+    if len(skipped) == 1:
+        message = f"{_shown(skipped[0], root)} is not loaded by {loader}; its content checks did not run."
+        _print_notice(message, output_format)
+    elif skipped:
+        message = f"{len(skipped)} named files are not loaded by {loader}; their content checks did not run."
+        _print_notice(message, output_format)
+
+
+def _shown(path: Path, root: Path) -> str:
+    """The path as the user wrote it, shown relative to the project."""
+    spelling = next((p for p in own_name_spellings(path) if p.is_relative_to(root)), path)
+    return shown_path(spelling, root)
 
 
 def _emit_target_report(state: CheckState) -> None:

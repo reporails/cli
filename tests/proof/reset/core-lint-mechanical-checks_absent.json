@@ -1,0 +1,12 @@
+{
+ "module": "core/lint/mechanical/checks_absent.py",
+ "deleted": [
+  "tests/unit/test_mechanical.py::TestScopeDirFromGlob::test_empty",
+  "tests/unit/test_mechanical.py::TestScopeDirFromGlob::test_no_glob",
+  "tests/unit/test_mechanical.py::TestScopeDirFromGlob::test_single_dir",
+  "tests/unit/test_mechanical.py::TestScopeDirFromGlob::test_skills_dir_glob",
+  "tests/unit/test_mechanical.py::TestScopeDirFromGlob::test_wildcard_at_start"
+ ],
+ "kept": [],
+ "killed_before": []
+}

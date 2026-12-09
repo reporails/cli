@@ -1,0 +1,13 @@
+{
+ "module": "core/heal/record.py",
+ "deleted": [
+  "tests/unit/test_heal_record.py::test_a_drop_below_the_display_step_and_a_steady_file_stay_quiet",
+  "tests/unit/test_heal_record.py::test_a_file_the_run_does_not_mention_is_skipped",
+  "tests/unit/test_heal_record.py::test_a_score_that_fell_a_display_step_is_named_with_both_scores",
+  "tests/unit/test_heal_record.py::test_findings_that_came_back_are_named_with_their_increase",
+  "tests/unit/test_heal_record_capture.py::test_a_file_the_run_did_not_cover_is_not_recorded",
+  "tests/unit/test_heal_record_capture.py::test_a_later_project_validate_does_not_overwrite_the_baseline"
+ ],
+ "kept": [],
+ "killed_before": []
+}

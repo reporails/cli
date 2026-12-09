@@ -109,6 +109,6 @@ def step_in_folder_notice(context, name):
     output = " ".join(_output(context).split())
     assert (
         f"{name} is not loaded by any agent in this project" in output
-        and "; checked on its own, without cross-file findings." in output
+        and "; checked on its own, without a score or cross-file findings." in output
     ), output
     assert "run ails check in that project's folder" not in output, output

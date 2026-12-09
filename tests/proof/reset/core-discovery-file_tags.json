@@ -1,0 +1,72 @@
+{
+ "module": "core/discovery/file_tags.py",
+ "deleted": [
+  "tests/unit/test_display_constants_mut.py::test_classify_file_main_name_inside_a_config_surface_is_config[.gemini/extensions/acme/AGENTS.md]",
+  "tests/unit/test_display_constants_mut.py::test_classify_file_main_name_inside_a_config_surface_is_config[.gemini/extensions/acme/GEMINI.md]",
+  "tests/unit/test_display_constants_mut.py::test_classify_file_non_md_in_agents_dir_is_plain_file",
+  "tests/unit/test_display_constants_mut.py::test_classify_file_non_md_in_rules_dir_is_plain_file",
+  "tests/unit/test_display_constants_mut.py::test_classify_file_non_skill_in_skills_dir_is_plain_file",
+  "tests/unit/test_display_constants_mut.py::test_classify_file_root_main_name_is_main",
+  "tests/unit/test_display_mut.py::TestRenderOneGroupCap::test_no_overflow_under_cap",
+  "tests/unit/test_display_mut.py::TestRenderOneGroupCap::test_overflow_summary_at_cap",
+  "tests/unit/test_legacy_main_files.py::test_nested_windsurfrules_classifies_as_nested",
+  "tests/unit/test_legacy_main_files.py::test_root_windsurfrules_classifies_as_main",
+  "tests/unit/test_pipeline_progress.py::test_element_label_coarsens_to_harness_group[.claude/agents/reviewer.md-agents]",
+  "tests/unit/test_pipeline_progress.py::test_element_label_coarsens_to_harness_group[.claude/rules/naming.md-rules]",
+  "tests/unit/test_pipeline_progress.py::test_element_label_coarsens_to_harness_group[.claude/skills/deploy/SKILL.md-skills]",
+  "tests/unit/test_pipeline_progress.py::test_element_label_coarsens_to_harness_group[CLAUDE.md-main]",
+  "tests/unit/test_pipeline_progress.py::test_element_label_coarsens_to_harness_group[sub/CLAUDE.md-nested]",
+  "tests/unit/test_pipeline_progress.py::test_element_label_root_main_is_main_on_absolute_paths",
+  "tests/unit/test_pipeline_progress.py::test_progress_emits_per_element_counter_with_correct_denominator",
+  "tests/unit/test_registry_pattern_glob.py::test_config_surface_matches_by_trailing_segments[.gemini/extensions/tool/readme.md-config]",
+  "tests/unit/test_registry_pattern_glob.py::test_config_surface_matches_by_trailing_segments[/abs/proj/.claude/settings.json-config]",
+  "tests/unit/test_registry_pattern_glob.py::test_config_surface_matches_by_trailing_segments[docs/agents/openai.yaml-file]",
+  "tests/unit/test_registry_pattern_glob.py::test_config_surface_matches_by_trailing_segments[docs/readme.md-file]",
+  "tests/unit/test_registry_pattern_glob.py::test_config_surface_matches_by_trailing_segments[pkg/.GEMINI/Extensions/x/y.md-config]",
+  "tests/unit/test_registry_pattern_glob.py::test_config_surface_matches_by_trailing_segments[pkg/.agents/skills/foo/agents/openai.yaml-config]",
+  "tests/unit/test_score.py::TestLinkedFileSurfaces::test_import_routes_to_scored_imported_surface",
+  "tests/unit/test_score.py::TestLinkedFileSurfaces::test_no_generic_scanning_no_linked_surfaces",
+  "tests/unit/test_score.py::TestLinkedFileSurfaces::test_referenced_gets_no_surface_bar",
+  "tests/unit/test_score.py::TestReBucketStability::test_surface_score_stable",
+  "tests/unit/test_score.py::TestSurfaceAndItemScores::test_absolute_server_path_still_lands_on_main_surface",
+  "tests/unit/test_score.py::TestSurfaceAndItemScores::test_surface_score_is_mean_of_per_file_display_scores",
+  "tests/unit/test_score.py::TestUnscoredFiles::test_unscored_excluded_from_surface_mean",
+  "tests/unit/test_scorecard.py::TestComputeSurfaceScores::test_copilot_applyto_rule_file_gets_rules_surface",
+  "tests/unit/test_scorecard.py::TestComputeSurfaceScores::test_cursor_mdc_rule_file_gets_rules_surface",
+  "tests/unit/test_scorecard.py::TestComputeSurfaceScores::test_gemini_nested_file_gets_nested_surface",
+  "tests/unit/test_scorecard.py::TestComputeSurfaceScores::test_gemini_root_file_gets_main_surface",
+  "tests/unit/test_scorecard.py::TestComputeSurfaceScores::test_subdirectory_main_file_classifies_as_nested",
+  "tests/unit/test_scorecard_mut.py::TestSurfaceErrorCount::test_error_count_matches_error_findings",
+  "tests/unit/test_suppression.py::TestSurfaceMutations::test_every_config_memory_scope_resolves_to_memory_surface",
+  "tests/unit/test_suppression.py::TestSurfaceMutations::test_every_config_schema_validated_scope_resolves_to_config_surface",
+  "tests/unit/test_suppression.py::TestSurfaceMutations::test_finding_surface_resolves_memory",
+  "tests/unit/test_suppression.py::TestSurfaceMutations::test_schema_validated_surfaces_that_are_not_json_or_toml_resolve_to_config",
+  "tests/unit/test_suppression.py::TestSurfaceMutations::test_structural_file_under_memory_dir_not_memory",
+  "tests/unit/test_triage_view.py::TestClientCheckRuleIds::test_format_and_bold_checks_are_counted_apart_from_the_server_rule",
+  "tests/unit/test_triage_view.py::TestHeadingCount::test_heading_findings_count_as_one_row",
+  "tests/unit/test_triage_view.py::TestMergedContentCheckCounts::test_a_merged_content_check_counts_as_heading_and_a_client_format_as_unformatted",
+  "tests/unit/test_workflow_config_listing.py::test_config_location_is_listed_and_the_rest_renumbered",
+  "tests/unit/test_workflow_config_listing.py::test_mixed_file_location_is_kept",
+  "tests/unit/test_workflow_follows_findings.py::test_a_finding_dropped_on_the_memory_surface_keeps_the_served_listed_count_while_the_rule_fires",
+  "tests/unit/test_workflow_follows_findings.py::test_a_rule_dropped_everywhere_on_the_memory_surface_is_no_longer_listed"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_scorecard.py::TestComputeSurfaceScores::test_copilot_main_file_classifies_as_main_not_nested",
+   "reason": "cover",
+   "u_prime": [
+    "formatters/text/scorecard.py:{\"col\": 16, \"line\": 136, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_scorecard.py::TestComputeSurfaceScores::test_root_main_file_with_absolute_path_classifies_as_main",
+   "reason": "cover",
+   "u_prime": [
+    "core/discovery/agent_surfaces.py:{\"col\": 15, \"line\": 57, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
+    "core/discovery/agent_surfaces.py:{\"col\": 4, \"line\": 54, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/discovery/agent_surfaces.py:{\"col\": 4, \"line\": 83, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  }
+ ],
+ "killed_before": []
+}

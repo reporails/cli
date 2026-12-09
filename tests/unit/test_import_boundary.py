@@ -9,6 +9,8 @@ import pytest
 from reporails_cli.core.mapper.imports import expand_imports, expand_imports_with_origins
 from reporails_cli.core.platform.config.run_context import RunContext
 
+pytestmark = pytest.mark.module("src/reporails_cli/core/mapper/imports.py")
+
 SECRET = "TOP-SECRET-OUTSIDE-TEXT"
 EXCLUDED = "EXCLUDED-FOLDER-TEXT"
 

@@ -107,6 +107,58 @@ def _idle_start(view: dict) -> None:
     main["breaks"] = [{"start": 0.0, "end": 60.0}, {"start": 1250.0, "end": 1500.0}, *main["breaks"]]
 
 
+def _eight_tracks(view: dict) -> None:
+    categories = view["adapter"]["categories"]
+    for category in categories:
+        category["track"] = True
+    template = categories[0]
+    categories.extend({**template, "key": key, "label": key.title()} for key in ("fetch", "search"))
+
+
+def _eight_more_files(view: dict, first: float, step: float, segment: int) -> None:
+    """Eight more rule files the main agent loads from `first` on, `step` s apart, so both source columns hold cards."""
+    template = next(s for s in view["sources"] if s["id"] == ".claude/rules/style.md")
+    station = next(s for s in view["stations"] if s["node"] == "main")
+    for i in range(8):
+        path = f".claude/rules/extra-{i}.md"
+        names = {"id": path, "name": path, "path": path, "label": path, "availability": "loaded", "had_by": ["main"]}
+        view["sources"].append({**template, **names})
+        load = {"tokens_est": 700, "trigger": "path_match", "event": None, "small": False}
+        station["loads"].append({**load, "source": path, "t": first + step * i, "segment": segment})
+
+
+def _many_early_files(view: dict) -> None:
+    _eight_more_files(view, 5.0, 6.0, 0)
+
+
+def _idle_stretch_many_files(view: dict) -> None:
+    # The fixture's long idle stretch, 4500 s to 6900 s, is where the files load; the first minute is idle too.
+    _idle_start(view)
+    _eight_more_files(view, 4600.0, 250.0, 1)
+
+
+def _break_across_full_row(view: dict) -> None:
+    # The main agent is idle from 100 s to 300 s, where five subagents launch and eight more files load, so the stripe's
+    # rows hold a card in every column and its label has no free slot.
+    main = next(t for t in view["track"] if t["node"] == "main")
+    main["calls"] = [c for c in main["calls"] if not 100.0 <= c["t"] <= 300.0]
+    main["breaks"] = [{"start": 100.0, "end": 300.0}, *main["breaks"]]
+    _eight_more_files(view, 110.0, 20.0, 0)
+
+
+def _second_failure(view: dict, count: int) -> None:
+    main = next(t for t in view["track"] if t["node"] == "main")
+    main["failure_runs"].append({"first": 1302.0, "last": 1398.0, "count": count, "call_id": "toolu_fail0"})
+
+
+def _overlapping_failures_same_text(view: dict) -> None:
+    _second_failure(view, next(t for t in view["track"] if t["node"] == "main")["failure_runs"][0]["count"])
+
+
+def _overlapping_failures_other_text(view: dict) -> None:
+    _second_failure(view, 12)
+
+
 def _hook_load_and_stretch(view: dict) -> None:
     main = next(s for s in view["stations"] if s["node"] == "main")
     main["loads"] = [
@@ -118,6 +170,12 @@ def _hook_load_and_stretch(view: dict) -> None:
 CHANGES = {
     "a hook stretch and a hook load sit within the merge gap": _hook_load_and_stretch,
     "the main agent was idle for its first minute": _idle_start,
+    "the adapter tracks eight tool categories": _eight_tracks,
+    "the main agent idled while subagents launched and eight more files loaded": _break_across_full_row,
+    "a second failed run overlaps the first with the same command and count": _overlapping_failures_same_text,
+    "a second failed run overlaps the first with the same command and another count": _overlapping_failures_other_text,
+    "the main agent idled at the start and loaded eight more files in its long idle stretch": _idle_stretch_many_files,
+    "the main agent loaded eight more files in its first minute": _many_early_files,
     "the reviewer subagent ran for only four seconds": _short_run,
     "its calls used fourteen tools": _fourteen_tools,
     "the first subagent has no replies": _no_replies,
@@ -385,3 +443,119 @@ def step_snode_line_inside(context):
     assert any("\u2193 ~" in (n["text"] or "") and " \u00b7 " in n["text"] for n in seen["snodes"]), seen["snodes"]
     outside = [n for n in seen["snodes"] if n["ss"] > n["card"] + 0.5]
     assert not outside, outside
+
+
+@then("at 1280 px the graph is at its smallest zoom and scrolls sideways only inside its own box")
+def step_fit_any_tracks(context):
+    from steps.xray_steps import _page
+
+    seen = _page(context, "widthfit", 1280)
+    if seen is None:
+        return
+    fit = seen["fit"]
+    assert fit["canvas"] > 840, f"the canvas is not wider for the extra tracks: {fit}"
+    assert float(fit["zoom"]) == 0.72, f"the graph is not at its smallest zoom: {fit}"
+    assert fit["page"] <= 0 and fit["graph"] > 0, fit
+
+
+@then("at 1101 px the graph is at its smallest zoom, has no vertical scrollbar and the page does not scroll sideways")
+def step_fit_without_scrollbar(context):
+    from steps.xray_steps import _page
+
+    seen = _page(context, "widthfit", 1101)
+    if seen is None:
+        return
+    fit = seen["fit"]
+    assert fit["canvas"] > 840, f"the canvas is not wider for the extra tracks: {fit}"
+    assert float(fit["zoom"]) == 0.72, f"the graph is not at its smallest zoom: {fit}"
+    assert fit["page"] <= 0 and fit["bars"][0] == 0, fit
+
+
+@then("every rail marker and station dot still measures at least 24 pixels each way with the graph zoomed out")
+def step_hit_areas_zoomed(context):
+    from steps.xray_a11y_steps import MIN_TARGET, _a11y
+
+    seen = _a11y(context, "hit-areas", 1280)
+    if seen is None:
+        return
+    assert seen["zoom"] < 1, f"the graph is not zoomed out, so this guards nothing: {seen['zoom']}"
+    assert any("station" in t["cls"] for t in seen["targets"]), "the fixture draws no station dot to measure"
+    small = [t for t in seen["targets"] if t["w"] < MIN_TARGET - 0.01 or t["h"] < MIN_TARGET - 0.01]
+    assert not small, small
+
+
+@then("no label is cut mid-text, drawn over a card, or showing text that is not its own")
+def step_labels_whole_or_short(context):
+    from steps.xray_canvas_steps import _canvas
+
+    seen = _canvas(context, "breaks")
+    if seen is None:
+        return
+    labels = [*seen["labels"], *seen["failures"]]
+    assert seen["labels"] and seen["failures"] and labels, seen
+    for label in labels:
+        assert not label["clipped"], ("a label is cut to fewer characters than its short form", label)
+        assert label["text"] in (label["full"], label["short"], ""), ("a label shows a form that is not its own", label)
+        assert not label["hits"], ("a label is drawn over a card", label)
+
+
+FORMS = {"its whole text": "full", "only its short form": "short", "no text": None}
+
+
+@then('at {width:d} pixels the label "{full}" shows {form}')
+def step_label_form(context, width, full, form):
+    from steps.xray_canvas_steps import _canvas
+
+    seen = _canvas(context, "breaks", width=width)
+    if seen is None:
+        return
+    matches = [label for label in [*seen["labels"], *seen["failures"]] if label["full"] == full]
+    assert len(matches) == 1, (full, matches)
+    label = matches[0]
+    shown = label[FORMS[form]] if FORMS[form] else ""
+    assert label["short"] and label["short"] != full, ("the label has no distinct short form", label)
+    assert label["text"] == shown, (form, label)
+    assert not label["clipped"] and not label["hits"], label
+    whole = form == "its whole text"
+    assert label["reachTitle"] == ("" if whole else full), ("the full text is not what the pointer reaches", label)
+    assert whole or label["reachEvents"] != "none", ("the full text cannot be reached by the pointer", label)
+    assert whole or label["reachName"] == full, ("the full text is not the accessible name", label)
+
+
+@then("the failure labels show text without overlapping each other or a card")
+def step_failure_labels_apart(context):
+    from steps.xray_canvas_steps import _canvas
+
+    seen = _canvas(context, "breaks")
+    if seen is None:
+        return
+    failures = seen["failures"]
+    assert len(failures) == 2, failures
+    for label in failures:
+        assert label["text"] in (label["full"], label["short"]), ("a failure label shows another form", label)
+        assert label["text"], ("a failure label shows no text", label)
+        assert not label["hits"], ("a failure label is drawn over a card or another label", label)
+    first, second = failures
+    apart = first["right"] <= second["left"] + 0.5 or second["right"] <= first["left"] + 0.5
+    assert apart or first["bottom"] <= second["top"] or second["bottom"] <= first["top"], (first, second)
+
+
+@then("no file card overlaps the side track, its labels or the failure runs")
+def step_snodes_clear_of_track(context):
+    from steps.xray_steps import _page
+
+    seen = _page(context, "snodetracks")
+    if seen is None:
+        return
+    columns = {round(n["left"]) for n in seen["snodes"]}
+    assert len(columns) >= 2, f"the fixture must fill both source columns, cards sit at {sorted(columns)}"
+    tracked = [c for c in context.fixture["adapter"]["categories"] if c["track"]]
+    labels = [t for t in seen["tracks"] if "tlabel" in t["what"]]
+    assert len(tracked) >= 3 and len(labels) == len(tracked), (len(tracked), seen["tracks"])
+    hits = [
+        (n["id"], t["what"])
+        for n in seen["snodes"]
+        for t in seen["tracks"]
+        if n["left"] < t["right"] and n["right"] > t["left"] and n["top"] < t["bottom"] and n["bottom"] > t["top"]
+    ]
+    assert not hits, hits

@@ -8,6 +8,9 @@ from typing import Literal
 
 from reporails_cli.core.platform.contract.json_value import JsonObject
 
+# The file type of a named file no agent loads.
+STANDALONE_TYPE_NAME = "standalone"
+
 
 @dataclass(frozen=True)
 class UnresolvedSkill:

@@ -1,0 +1,105 @@
+{
+ "module": "core/xray/graph/build.py",
+ "deleted": [
+  "tests/unit/xray/test_xray_attribution.py::test_a_source_no_priced_reply_carried_has_no_cost",
+  "tests/unit/xray/test_xray_attribution.py::test_an_agents_instruction_cost_is_the_sum_of_its_instruction_files_costs",
+  "tests/unit/xray/test_xray_composition.py::test_a_file_is_pending_while_the_agent_has_not_replied_since_the_compaction",
+  "tests/unit/xray/test_xray_composition.py::test_a_note_attached_before_a_compaction_is_listed_by_it",
+  "tests/unit/xray/test_xray_composition.py::test_an_estimate_over_the_total_keeps_the_negative_remainder_and_flags_the_reply",
+  "tests/unit/xray/test_xray_composition.py::test_an_instruction_file_loaded_in_a_row_the_compaction_kept_is_restored",
+  "tests/unit/xray/test_xray_composition.py::test_the_skills_listing_sums_its_delta_rows_and_an_agent_without_a_reply_has_no_rows",
+  "tests/unit/xray/test_xray_composition.py::test_two_compactions_with_one_timestamp_build_the_view",
+  "tests/unit/xray/test_xray_graph.py::test_a_definition_nobody_listed_or_launched_is_on_disk",
+  "tests/unit/xray/test_xray_graph.py::test_a_hook_row_counts_only_the_firings_whose_tokens_the_context_still_holds",
+  "tests/unit/xray/test_xray_graph.py::test_a_loaded_file_the_listing_lacks_still_shows_as_a_source",
+  "tests/unit/xray/test_xray_graph.py::test_a_rules_scopes_come_from_its_frontmatter",
+  "tests/unit/xray/test_xray_graph.py::test_a_session_with_no_instruction_load_records_reads_instruction_files_as_unrecorded_not_as_zero",
+  "tests/unit/xray/test_xray_graph.py::test_a_skill_that_ran_is_used_a_forked_one_is_used_but_not_loaded_and_a_command_counts_as_a_skill",
+  "tests/unit/xray/test_xray_graph.py::test_close_loads_of_one_hook_are_one_stretch_and_a_lone_note_stays_a_load",
+  "tests/unit/xray/test_xray_graph.py::test_in_context_marks_an_overshoot_and_leaves_the_last_row_at_zero",
+  "tests/unit/xray/test_xray_graph.py::test_the_findings_of_a_nodes_sources_add_up_in_its_slot",
+  "tests/unit/xray/test_xray_graph.py::test_the_funnel_does_not_count_an_unrecorded_kind_as_zero_loaded",
+  "tests/unit/xray/test_xray_graph.py::test_the_funnel_takes_the_unrecorded_kinds_from_the_source_table",
+  "tests/unit/xray/test_xray_measured.py::test_a_peak_with_no_complete_request_is_sized_by_the_latest_complete_one_before_it[missing]",
+  "tests/unit/xray/test_xray_measured.py::test_a_peak_with_no_complete_request_is_sized_by_the_latest_complete_one_before_it[unresolved]",
+  "tests/unit/xray/test_xray_measured.py::test_a_reply_with_no_recorded_request_keeps_the_estimated_split[no request]",
+  "tests/unit/xray/test_xray_measured.py::test_a_reply_with_no_recorded_request_keeps_the_estimated_split[other request]",
+  "tests/unit/xray/test_xray_measured.py::test_a_request_whose_images_cannot_be_priced_is_unmeasured[image and unknown model]",
+  "tests/unit/xray/test_xray_measured.py::test_a_request_whose_images_cannot_be_priced_is_unmeasured[result image and unknown model]",
+  "tests/unit/xray/test_xray_measured.py::test_a_request_whose_images_cannot_be_priced_is_unmeasured[unpriced image]",
+  "tests/unit/xray/test_xray_measured.py::test_a_request_with_no_characters_is_unmeasured",
+  "tests/unit/xray/test_xray_measured.py::test_a_request_with_unresolved_messages_is_not_measured",
+  "tests/unit/xray/test_xray_measured.py::test_images_take_their_own_tokens_off_the_total_before_the_text_is_scaled",
+  "tests/unit/xray/test_xray_measured.py::test_the_builtin_items_read_the_request_of_the_latest_reply_not_one_with_the_same_total",
+  "tests/unit/xray/test_xray_measured.py::test_the_measured_shares_are_scaled_to_the_exact_total",
+  "tests/unit/xray/test_xray_measured.py::test_the_tier_of_the_requests_model_picks_the_image_price",
+  "tests/unit/xray/test_xray_segments.py::test_loads_each_within_thirty_seconds_of_the_last_are_one_group_whatever_the_agents_span[20-True]",
+  "tests/unit/xray/test_xray_segments.py::test_loads_each_within_thirty_seconds_of_the_last_are_one_group_whatever_the_agents_span[30-True]",
+  "tests/unit/xray/test_xray_segments.py::test_loads_each_within_thirty_seconds_of_the_last_are_one_group_whatever_the_agents_span[31-False]",
+  "tests/unit/xray/test_xray_segments.py::test_loads_each_within_thirty_seconds_of_the_last_are_one_group_whatever_the_agents_span[6-True]"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/xray/test_xray_composition.py::test_a_built_in_note_words_a_count_of_one_in_the_singular",
+   "reason": "cover",
+   "u_prime": [
+    "core/xray/derive.py:{\"col\": 12, \"line\": 220, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/xray/graph/builtin.py:{\"col\": 12, \"line\": 73, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/xray/graph/builtin.py:{\"col\": 8, \"line\": 76, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/xray/test_xray_graph.py::test_a_memory_item_is_labelled_without_its_type_prefix_and_the_index_is_told_apart",
+   "reason": "cover",
+   "u_prime": [
+    "core/xray/graph/sources.py:{\"col\": 45, \"line\": 50, \"operator\": \"swap\", \"replacement\": \"!=\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/xray/test_xray_graph.py::test_the_system_prompt_size_leaves_out_the_mcp_instructions_and_hook_notes_the_context_counts_elsewhere",
+   "reason": "cover",
+   "u_prime": [
+    "core/xray/graph/builtin.py:{\"col\": 12, \"line\": 73, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/xray/graph/builtin.py:{\"col\": 32, \"line\": 77, \"operator\": \"swap\", \"replacement\": \"is not\"}",
+    "core/xray/graph/builtin.py:{\"col\": 4, \"line\": 69, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/xray/graph/in_context.py:{\"col\": 38, \"line\": 205, \"operator\": \"swap\", \"replacement\": \"is not\"}",
+    "core/xray/graph/in_context.py:{\"col\": 4, \"line\": 124, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/xray/graph/in_context.py:{\"col\": 7, \"line\": 299, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
+    "core/xray/graph/in_context.py:{\"col\": 7, \"line\": 67, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
+    "core/xray/graph/in_context.py:{\"col\": 8, \"line\": 98, \"operator\": \"delete-call\", \"replacement\": \"pass\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 12,
+   "line": 248,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 4,
+   "line": 114,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 227,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 53,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 7,
+   "line": 105,
+   "operator": "force-branch",
+   "replacement": "False"
+  }
+ ]
+}

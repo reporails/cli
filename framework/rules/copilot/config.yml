@@ -1,7 +1,7 @@
 # GitHub Copilot Agent Configuration
 # Schema: schemas/agent.schema.yml v0.5.0
 #
-# Last verified: 2026-10-29
+# Last verified: 2026-12-08
 #
 # Items intentionally NOT included here (not measurable on disk):
 #   - Copilot Memory: cloud-hosted (GitHub), no local file
@@ -36,7 +36,7 @@ file_types:
         vcs: committed
         maintainer: human
       user:
-        # https://code.visualstudio.com/docs/copilot/customization/custom-instructions#instructions-file-locations: "Use `~/.copilot/copilot-instructions.md`."
+        # https://code.visualstudio.com/docs/agents/reference/custom-instructions-reference: "`~/.copilot/copilot-instructions.md` for general guidance; `~/.copilot/instructions/**/*.instructions.md` for modular instructions"
         patterns: ["~/.copilot/copilot-instructions.md"]
         precedence: user
         vcs: external
@@ -46,7 +46,7 @@ file_types:
     # AGENTS.md cross-agent read — directory tree walking, nearest ancestor wins.
     # chat.useAgentsMdFile enables it; chat.useNestedAgentsMdFiles (experimental)
     # enables recursive subfolder discovery.
-    source: https://code.visualstudio.com/docs/copilot/customization/custom-instructions
+    source: https://code.visualstudio.com/docs/agents/reference/custom-instructions-reference
     format: freeform
     scope: global
     cardinality: chain
@@ -62,7 +62,7 @@ file_types:
   nested_context:
     # Per-directory AGENTS.md surfaced when running from a deeper cwd. Path-scoping
     # comes from file LOCATION (no frontmatter), captured by scope: nested.
-    source: https://code.visualstudio.com/docs/copilot/customization/custom-instructions
+    source: https://code.visualstudio.com/docs/agents/reference/custom-instructions-reference
     format: freeform
     scope: nested
     cardinality: hierarchical
@@ -84,7 +84,7 @@ file_types:
     # files keep Claude's own `paths:` key (VS Code docs: "For Claude rules, use the `paths`
     # property instead of `applyTo` ... The `paths` property ... defaults to `**` when omitted"),
     # so the `.claude/rules` scopes read `paths` and a file without it loads at session start.
-    source: https://code.visualstudio.com/docs/copilot/customization/custom-instructions
+    source: https://code.visualstudio.com/docs/agents/reference/custom-instructions-reference
     format: [frontmatter, freeform]
     scope: path_scoped
     cardinality: collection
@@ -111,8 +111,8 @@ file_types:
         vcs: external
         maintainer: human
       user_copilot:
-        # https://code.visualstudio.com/docs/copilot/customization/custom-instructions#instructions-file-locations: "Agent Host user, Copilot format: `~/.copilot/instructions`" (files follow the `.instructions.md` naming)
-        # Same page: "VS Code searches these folders recursively".
+        # https://code.visualstudio.com/docs/agents/reference/custom-instructions-reference: "`~/.copilot/instructions/**/*.instructions.md` for modular instructions"
+        # https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference: "`instructions/` | Directory | Additional personal `*.instructions.md` files"
         patterns: ["~/.copilot/instructions/**/*.instructions.md"]
         path_key: applyTo
         description_key: description
@@ -122,7 +122,7 @@ file_types:
 
   skills:
     # Custom skill discovery paths configurable via chat.agentSkillsLocations.
-    source: https://code.visualstudio.com/docs/copilot/customization/agent-skills
+    source: https://code.visualstudio.com/docs/agents/reference/agent-skills-reference
     format: [frontmatter, freeform]
     scope: task_scoped
     cardinality: hierarchical
@@ -137,7 +137,7 @@ file_types:
         vcs: committed
         maintainer: human
       user:
-        # https://code.visualstudio.com/docs/copilot/customization/agent-skills#create-a-skill: "`~/.copilot/skills/`, `~/.claude/skills/`, `~/.agents/skills/`"
+        # https://code.visualstudio.com/docs/agents/reference/agent-skills-reference: "Copilot: Project `.github/skills/`, Personal `~/.copilot/skills/`"; "Anthropic Claude: Project `.claude/skills/`, Personal `~/.claude/skills/`"; "OpenAI Codex: Project `.agents/skills/`, Personal `~/.agents/skills/`"
         patterns: ["~/.copilot/skills/**/*.md", "~/.claude/skills/**/*.md", "~/.agents/skills/**/*.md"]
         entry_patterns: ["~/.copilot/skills/*/SKILL.md", "~/.claude/skills/*/SKILL.md", "~/.agents/skills/*/SKILL.md"]
         precedence: user
@@ -145,7 +145,7 @@ file_types:
         maintainer: human
 
   agents:
-    source: https://code.visualstudio.com/docs/copilot/customization/custom-agents
+    source: https://code.visualstudio.com/docs/agents/reference/custom-agent-file-reference
     format: [frontmatter, freeform]
     scope: task_scoped
     cardinality: collection
@@ -153,14 +153,16 @@ file_types:
     loading: on_invocation
     scopes:
       project:
-        # https://code.visualstudio.com/docs/copilot/customization/custom-agents#custom-agent-file-locations: "VS Code detects any `.md` files in the `.github/agents` folder of your workspace as custom agents."
+        # https://code.visualstudio.com/docs/agents/reference/custom-agent-file-reference: "Workspace | `.github/agents` folder | `.agent.md` or `.md` files"
+        # Same page: "Workspace (Claude format) | `.claude/agents` folder | `.md` files in the Claude agent format"
         patterns: [".github/agents/*.agent.md", ".github/agents/*.md", ".claude/agents/*.md"]
         precedence: project
         vcs: committed
         maintainer: human
       user:
-        # https://code.visualstudio.com/docs/copilot/customization/custom-agents#custom-agent-file-locations: "User: `~/.copilot/agents` or `~/.claude/agents`" (`.md` for the Claude format)
-        patterns: ["~/.copilot/agents/*.agent.md", "~/.claude/agents/*.md"]
+        # https://code.visualstudio.com/docs/agents/reference/custom-agent-file-reference: "User (Copilot) | `~/.copilot/agents` folder | `.agent.md` or `.md` files"
+        # Same page: "User (Anthropic Claude) | `~/.claude/agents` folder | `.md` files in the Claude agent format"
+        patterns: ["~/.copilot/agents/*.agent.md", "~/.copilot/agents/*.md", "~/.claude/agents/*.md"]
         precedence: user
         vcs: external
         maintainer: human

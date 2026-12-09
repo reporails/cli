@@ -1,0 +1,8 @@
+{
+ "module": "core/lint/regex/not_evaluated.py",
+ "deleted": [
+  "tests/unit/test_regex_not_evaluated.py::test_scopes_nest_without_leaking"
+ ],
+ "kept": [],
+ "killed_before": []
+}

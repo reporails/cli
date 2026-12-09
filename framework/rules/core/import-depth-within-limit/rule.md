@@ -5,7 +5,7 @@ title: Import Depth Within Limit
 category: structure
 type: mechanical
 severity: high
-match: {type: main}
+match: {type: main, loading: [session_start, on_demand, on_invocation, discoverable]}
 source: https://code.claude.com/docs/en/memory#import-additional-files
 ---
 

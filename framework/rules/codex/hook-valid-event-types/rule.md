@@ -3,7 +3,7 @@ id: CODEX:S:0003
 slug: hook-valid-event-types
 title: Hook Valid Event Types
 category: structure
-type: deterministic
+type: mechanical
 enforcement_required: true
 enforcement_mechanism: hook
 severity: high
@@ -56,6 +56,6 @@ The TOML form above is the same fail in `.codex/config.toml`; its pass counterpa
 
 ## Limitations
 
-One structural check reads the `hooks` table of `.codex/hooks.json` and of `.codex/config.toml`. It reports each event name Codex does not recognise once, on the line where that event's first hook starts, however many hooks sit under it. Names are matched exactly, so `pretooluse` and `onToolUse` are reported, and a typo next to a valid event is still caught.
+One structural check reads the `hooks` table of `.codex/hooks.json` and of `.codex/config.toml`. It reports each event name Codex does not recognise once, as an error, on the line where that event's first hook starts, however many hooks sit under it. Names are matched exactly, so `pretooluse` and `onToolUse` are reported, and a typo next to a valid event is still caught.
 
 It does not see an event with no hooks under it, or a `.codex/hooks.json` or `config.toml` that does not parse.

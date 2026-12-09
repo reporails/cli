@@ -1,0 +1,96 @@
+{
+ "module": "core/xray/session.py",
+ "deleted": [
+  "tests/unit/xray/test_xray_facts.py::test_no_repeated_instructions_when_no_file_entered_two_contexts",
+  "tests/unit/xray/test_xray_own_text.py::test_an_item_is_labelled_measured_only_when_its_share_was_measured",
+  "tests/unit/xray/test_xray_own_text.py::test_other_messages_leave_out_the_notes_a_source_and_a_hook_count_in_their_own_rows",
+  "tests/unit/xray/test_xray_own_text.py::test_signed_thinking_reports_how_much_of_it_is_readable",
+  "tests/unit/xray/test_xray_own_text.py::test_tool_definitions_report_how_much_of_their_characters_are_readable",
+  "tests/unit/xray/test_xray_own_text.py::test_with_no_recorded_request_the_remainder_is_not_called_the_system_prompt",
+  "tests/unit/xray/test_xray_server.py::test_an_unreadable_project_config_is_answered_in_words_not_a_500[get-/view]",
+  "tests/unit/xray/test_xray_server.py::test_an_unreadable_project_config_is_answered_in_words_not_a_500[post-/check]",
+  "tests/unit/xray/test_xray_server.py::test_an_unreadable_project_config_is_answered_in_words_not_a_500[post-/heal]",
+  "tests/unit/xray/test_xray_server.py::test_check_resolves_no_listed_path_again_whatever_the_listing_holds",
+  "tests/unit/xray/test_xray_server.py::test_prompt_refuses_an_id_that_is_not_a_listed_prompt[../x]",
+  "tests/unit/xray/test_xray_server.py::test_prompt_refuses_an_id_that_is_not_a_listed_prompt[m-meta]",
+  "tests/unit/xray/test_xray_server.py::test_prompt_refuses_an_id_that_is_not_a_listed_prompt[nosuchrow]",
+  "tests/unit/xray/test_xray_server.py::test_prompt_refuses_an_id_that_is_not_a_listed_prompt[peer]",
+  "tests/unit/xray/test_xray_server.py::test_prompt_refuses_an_id_that_is_not_a_listed_prompt[t-result]",
+  "tests/unit/xray/test_xray_server.py::test_prompt_replies_with_the_text_of_a_prompt_the_view_lists_and_is_never_cached",
+  "tests/unit/xray/test_xray_server.py::test_the_etag_names_the_session_so_two_sessions_never_share_one",
+  "tests/unit/xray/test_xray_server.py::test_view_serves_the_session_the_query_names_from_the_same_server",
+  "tests/unit/xray/test_xray_session.py::test_a_hook_that_fired_without_adding_to_the_context_counts_as_fired",
+  "tests/unit/xray/test_xray_session.py::test_a_prompt_text_is_given_only_for_a_prompt_the_records_name",
+  "tests/unit/xray/test_xray_session.py::test_a_same_size_edit_changes_the_stamp_where_the_change_time_is_the_creation_time",
+  "tests/unit/xray/test_xray_session.py::test_a_session_with_no_records_is_an_empty_view"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/xray/test_xray_own_text.py::test_a_listing_shows_the_entries_its_size_counts_and_no_entry_twice",
+   "reason": "cover",
+   "u_prime": [
+    "core/eventbus/adapters/claude_harness.py:{\"col\": 4, \"line\": 47, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/adapters/claude_harness.py:{\"col\": 7, \"line\": 49, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
+    "core/eventbus/adapters/claude_harness.py:{\"col\": 8, \"line\": 162, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/adapters/claude_requests.py:{\"col\": 4, \"line\": 293, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/adapters/claude_rows.py:{\"col\": 4, \"line\": 69, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/adapters/claude_rows.py:{\"col\": 7, \"line\": 55, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
+    "core/eventbus/context_text.py:{\"col\": 15, \"line\": 38, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
+    "core/eventbus/context_text.py:{\"col\": 20, \"line\": 38, \"operator\": \"swap\", \"replacement\": \"is not\"}",
+    "core/eventbus/context_text.py:{\"col\": 7, \"line\": 95, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
+    "core/eventbus/context_text.py:{\"col\": 8, \"line\": 101, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/eventbus/context_text.py:{\"col\": 8, \"line\": 30, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/context_text.py:{\"col\": 8, \"line\": 33, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/eventbus/context_text.py:{\"col\": 8, \"line\": 45, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/eventbus/context_text.py:{\"col\": 8, \"line\": 50, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/xray/graph/composition.py:{\"col\": 4, \"line\": 266, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/xray/test_xray_own_text.py::test_one_unreadable_row_does_not_refuse_the_text_of_an_item_the_view_sized",
+   "reason": "cover",
+   "u_prime": [
+    "core/eventbus/adapters/claude_harness.py:{\"col\": 8, \"line\": 162, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/adapters/claude_requests.py:{\"col\": 4, \"line\": 293, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/context_text.py:{\"col\": 15, \"line\": 38, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
+    "core/eventbus/context_text.py:{\"col\": 20, \"line\": 38, \"operator\": \"swap\", \"replacement\": \"is not\"}",
+    "core/eventbus/context_text.py:{\"col\": 7, \"line\": 95, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
+    "core/eventbus/context_text.py:{\"col\": 8, \"line\": 30, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/context_text.py:{\"col\": 8, \"line\": 33, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/eventbus/context_text.py:{\"col\": 8, \"line\": 50, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/xray/graph/composition.py:{\"col\": 4, \"line\": 266, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/xray/graph/in_context.py:{\"col\": 4, \"line\": 298, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/xray/test_xray_own_text.py::test_other_messages_leave_out_a_nested_instruction_file_as_claude_code_frames_it",
+   "reason": "cover",
+   "u_prime": [
+    "core/eventbus/adapters/claude_requests.py:{\"col\": 12, \"line\": 165, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/eventbus/adapters/claude_requests.py:{\"col\": 4, \"line\": 293, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/eventbus/adapters/claude_transcript.py:{\"col\": 11, \"line\": 196, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
+    "core/xray/graph/composition.py:{\"col\": 4, \"line\": 266, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 11,
+   "line": 327,
+   "operator": "force-branch",
+   "replacement": "True"
+  },
+  {
+   "col": 8,
+   "line": 242,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 81,
+   "line": 357,
+   "operator": "swap",
+   "replacement": "!="
+  }
+ ]
+}

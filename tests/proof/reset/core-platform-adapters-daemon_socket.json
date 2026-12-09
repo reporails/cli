@@ -1,0 +1,14 @@
+{
+ "module": "core/platform/adapters/daemon_socket.py",
+ "deleted": [
+  "tests/unit/test_daemon_progress.py::test_exchange_streams_progress_then_reply_over_a_real_socket",
+  "tests/unit/test_daemon_progress.py::test_handle_connection_writes_progress_lines_then_result",
+  "tests/unit/test_daemon_progress.py::test_send_progress_swallows_broken_pipe",
+  "tests/unit/test_daemon_progress.py::test_stream_closed_before_result_is_unavailable",
+  "tests/unit/test_daemon_progress.py::test_stream_forwards_progress_then_returns_result",
+  "tests/unit/test_daemon_progress.py::test_stream_none_callback_is_safe",
+  "tests/unit/test_daemon_progress.py::test_stream_reassembles_lines_split_across_recv_chunks"
+ ],
+ "kept": [],
+ "killed_before": []
+}

@@ -1,0 +1,8 @@
+{
+ "module": "core/mapper/atom_build.py",
+ "deleted": [
+  "tests/unit/test_faults_are_logged.py::test_unreadable_tokenizer_file_is_warned"
+ ],
+ "kept": [],
+ "killed_before": []
+}

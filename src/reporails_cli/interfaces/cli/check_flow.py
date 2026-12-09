@@ -28,6 +28,7 @@ from reporails_cli.core.discovery.exclusions import no_exclusions
 from reporails_cli.core.discovery.file_aliases import get_file_aliases
 from reporails_cli.core.discovery.walk import file_under_target, safe_resolve
 from reporails_cli.core.heal.apply import heal_scope_files, heal_scope_outside
+from reporails_cli.core.mapper.bio_graphs import multislot_available
 from reporails_cli.core.pipeline.agent_listing import listed_spelling, single_file_set
 from reporails_cli.core.pipeline.check_one import is_checked_single_file, is_targeted_run
 from reporails_cli.core.pipeline.mapping import apply_generic_scan, discover_scope
@@ -47,6 +48,7 @@ from reporails_cli.core.platform.dto.pipeline import NamedPaths
 from reporails_cli.core.platform.dto.platform import CombinedResult
 from reporails_cli.core.platform.dto.targets import TargetReport, UnevaluatedTarget
 from reporails_cli.core.platform.observability.stage_timer import Stopwatch, get_stage_timer
+from reporails_cli.core.platform.policy.content_checks import files_without_content_checks
 from reporails_cli.interfaces.cli.check_notices import (
     _agent_is_pinned,
     _emit_empty_run,
@@ -392,7 +394,6 @@ def _apply_generic_scan(state: CheckState) -> bool:
     state.scope.imported, state.scope.file_type_by_path = _classify_generic(state)
     if state.scope.imported:
         state.scope.instruction_files = list(state.scope.instruction_files) + state.scope.imported
-    _announce_unlisted(state)
     state.scope.is_targeted = is_targeted_run(
         state.targets.target,
         state.inputs.project_root,
@@ -416,11 +417,20 @@ def _classify_generic(state: CheckState) -> tuple[list[Path], dict[str, str]]:
 
 
 def _announce_unlisted(state: CheckState) -> None:
-    """Say, in one line, that the named markdown files no agent loads are each checked on their own."""
+    """Say, in one line, that the named markdown files no agent loads are each checked on their own.
+
+    A file whose content checks did not run is told so instead."""
     standalone = standalone_files(state.scope.exclusions.unlisted)
     files = [f for f in state.scope.instruction_files if safe_resolve(f) in standalone]
     if not files:
         return
+    quality = state.render.display_result.quality
+    unchecked = files_without_content_checks(
+        files,
+        state.pipeline.ruleset_map,
+        safe_resolve,
+        model_available=multislot_available(state.run.home().cache_dir),
+    )
     _emit_unlisted_files(
         state.run,
         files,
@@ -428,6 +438,8 @@ def _announce_unlisted(state: CheckState) -> None:
         state.inputs.project_root,
         state.targets.output_format,
         agent=state.scope.effective_agent if _agent_is_pinned(state) else "",
+        content_unchecked=unchecked,
+        scored=quality is not None and quality.display_score is not None,
     )
 
 
@@ -541,6 +553,7 @@ def run_check_flow(state: CheckState) -> None:
     with _quiet_mapper_logs():
         _flow_pipeline(state)
         _flow_assemble(state)
+        _announce_unlisted(state)
         _flow_render(state)
         _flow_heal(state)
     _exit_on_unknown_capability(state)

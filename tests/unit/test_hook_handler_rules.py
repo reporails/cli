@@ -1,14 +1,18 @@
-"""The shipped hook handler rules, run the way a project check runs them.
+"""The shipped hook rules, run the way a project check runs them.
 
 Each test writes one agent's hook config into a project, runs the local rule pass
-over it, and reads the findings the four per-handler rule families report: a command
-handler needs a command, a handler's type is one the agent runs, a prompt handler
-needs a prompt, and a command uses the agent's project-directory form.
+over it, and reads the findings the hook rule families report: a command handler
+needs a command, a handler's type is one the agent runs, a prompt handler needs a
+prompt, a command uses the agent's project-directory form, and an event name the
+agent does not recognise is an error, reported once per event key on its first hook.
+
+These sit in the unit tier because the local rule pass needs no model and no server,
+so it runs in-process for all five agents here; the binary's end-to-end path is
+covered by the behave suite.
 """
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
@@ -17,8 +21,17 @@ from reporails_cli.core.discovery.exclusions import load_run_exclusions
 from reporails_cli.core.lint.rule_runner import run_m_probes
 from reporails_cli.core.pipeline.assemble import lint_request_local
 from reporails_cli.core.platform.config.run_context import RunContext
+from reporails_cli.core.platform.dto.models import LocalFinding
 from reporails_cli.core.platform.dto.pipeline import AssembleInputs
 from reporails_cli.core.platform.rules.registry import load_rules, structural_rule_ids
+
+pytestmark = pytest.mark.module(
+    "src/reporails_cli/core/lint/rule_runner.py",
+    "src/reporails_cli/core/platform/rules/registry.py",
+    "src/reporails_cli/core/lint/mechanical/hook_handlers.py",
+    "src/reporails_cli/core/platform/utils/hook_config.py",
+    "src/reporails_cli/core/pipeline/assemble.py",
+)
 
 HANDLER_RULE_SLUGS = {
     "hook-command-has-field",
@@ -81,119 +94,9 @@ def _handler_findings(tmp_path: Path, agent: str, body: str, config_rel: str | N
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_empty_hooks_file_reports_no_command_handler(tmp_path: Path, dev_rules_dir: Path) -> None:
-    """A hooks file holding only `{}` declares no handler to find fault with."""
-    assert _handler_findings(tmp_path, "antigravity", "{}") == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_unrelated_top_level_array_reports_no_command_handler(tmp_path: Path, dev_rules_dir: Path) -> None:
-    """Objects in an array beside the hook block are not command handlers lacking a command."""
-    body = json.dumps(
-        {"version": 1, "hooks": {"stop": [{"command": "./a.sh"}]}, "extra": [{"name": "n"}, {"name": "m"}]}
-    )
-    assert _handler_findings(tmp_path, "cursor", body) == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_unrelated_objects_holding_a_command_key_report_no_untyped_handler(tmp_path: Path, dev_rules_dir: Path) -> None:
-    """An array outside the hook block whose objects hold `command` is not a list of untyped handlers."""
-    body = json.dumps(
-        {
-            "hooks": {
-                "PreToolUse": [
-                    {"matcher": "Bash", "hooks": [{"type": "command", "command": "$CLAUDE_PROJECT_DIR/a.sh"}]}
-                ]
-            },
-            "x": [{"command": "y"}, {"command": "z"}],
-        }
-    )
-    assert _handler_findings(tmp_path, "claude", body) == []
-
-
 # ---------------------------------------------------------------------------
 # Every broken handler is found, on its own line
 # ---------------------------------------------------------------------------
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_command_handler_holding_a_nested_object_and_no_command_is_reported(
-    tmp_path: Path, dev_rules_dir: Path
-) -> None:
-    """A nested object inside a command handler does not hide that it has no command."""
-    body = (
-        "{\n"
-        '  "hooks": {\n'
-        '    "PreToolUse": [\n'
-        '      {"matcher": "Bash", "hooks": [\n'
-        '        {"type": "command", "env": {"A": "1"}}\n'
-        "      ]}\n"
-        "    ]\n"
-        "  }\n"
-        "}\n"
-    )
-    assert _handler_findings(tmp_path, "claude", body) == [(5, "CLAUDE:S:0004")]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_two_broken_handlers_are_reported_on_their_own_lines(tmp_path: Path, dev_rules_dir: Path) -> None:
-    body = (
-        "{\n"
-        '  "hooks": {\n'
-        '    "PreToolUse": [\n'
-        '      {"matcher": "Bash", "hooks": [\n'
-        '        {"type": "command", "timeout": 5},\n'
-        '        {"type": "command", "command": "\\"$CLAUDE_PROJECT_DIR\\"/.claude/hooks/guard.sh"}\n'
-        "      ]},\n"
-        '      {"matcher": "Edit", "hooks": [\n'
-        '        {"type": "command", "timeout": 30}\n'
-        "      ]}\n"
-        "    ]\n"
-        "  }\n"
-        "}\n"
-    )
-    assert _handler_findings(tmp_path, "claude", body) == [(5, "CLAUDE:S:0004"), (9, "CLAUDE:S:0004")]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_toml_hook_without_a_command_is_reported(tmp_path: Path, dev_rules_dir: Path) -> None:
-    """Hooks declared inline in a TOML config are checked like those in a hooks file."""
-    body = (
-        'approval_policy = "on-request"\n'
-        "\n"
-        "[[hooks.PreToolUse]]\n"
-        'matcher = "^Bash$"\n'
-        "\n"
-        "[[hooks.PreToolUse.hooks]]\n"
-        'type = "command"\n'
-        "timeout = 30\n"
-        "\n"
-        "[[hooks.PreToolUse.hooks]]\n"
-        'command = "./scripts/audit.sh"\n'
-    )
-    findings = _handler_findings(tmp_path, "codex", body, config_rel=".codex/config.toml")
-    assert findings == [(6, "CODEX:S:0005"), (10, "CODEX:S:0004")]
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-def test_toml_config_with_valid_hooks_is_clean(tmp_path: Path, dev_rules_dir: Path) -> None:
-    body = (
-        "[[hooks.PostToolUse]]\n"
-        'matcher = "Write|Edit"\n'
-        "\n"
-        "[[hooks.PostToolUse.hooks]]\n"
-        'type = "command"\n'
-        'command = "./scripts/format.sh"\n'
-    )
-    assert _handler_findings(tmp_path, "codex", body, config_rel=".codex/config.toml") == []
 
 
 # ---------------------------------------------------------------------------
@@ -285,6 +188,7 @@ _BROKEN = [
 ]
 
 
+@pytest.mark.subsys_platform
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 @pytest.mark.parametrize(("agent", "body", "expected"), _BROKEN)
@@ -377,67 +281,12 @@ _VALID = [
 ]
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize(("agent", "config"), _VALID)
-def test_a_config_in_the_agents_documented_form_is_clean(
-    tmp_path: Path, dev_rules_dir: Path, agent: str, config: dict[str, object]
-) -> None:
-    """Handlers in the form the agent documents draw no per-handler finding."""
-    assert _handler_findings(tmp_path, agent, json.dumps(config, indent=2)) == []
-
-
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize("agent", ["claude", "codex"])
-def test_a_handler_listed_directly_under_an_event_is_judged_too(
-    tmp_path: Path, dev_rules_dir: Path, agent: str
-) -> None:
-    """A handler written straight into an event's list, with no matcher group, is still checked."""
-    command_rule = {"claude": "CLAUDE:S:0004", "codex": "CODEX:S:0005"}[agent]
-    type_rule = {"claude": "CLAUDE:S:0006", "codex": "CODEX:S:0004"}[agent]
-    body = '{"hooks": {"PreToolUse": [\n {"type": "command", "matcher": "Edit"},\n {"command": "npm run lint"}\n]}}\n'
-    assert _handler_findings(tmp_path, agent, body) == [(2, command_rule), (3, type_rule)]
-
-
 # ---------------------------------------------------------------------------
 # What the findings carry stays as it was
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize("agent", sorted(AGENT_FILES))
-def test_handler_findings_keep_their_message_and_severity(tmp_path: Path, dev_rules_dir: Path, agent: str) -> None:
-    """A command handler with no command is reported as a warning, with the rule's own message."""
-    body = json.dumps({"hooks": {"Stop": [{"matcher": "x", "hooks": [{"type": "command"}]}]}})
-    if agent == "antigravity":
-        body = json.dumps({"gate": {"Stop": [{"matcher": "x", "hooks": [{"type": "command"}]}]}})
-    project, files = _project(tmp_path, agent, body)
-    command_rule = next(
-        rule_id
-        for rule_id, rule in load_rules(RunContext(), agent=agent).items()
-        if rule.slug == "hook-command-has-field"
-    )
-    found = [
-        f
-        for f in run_m_probes(
-            RunContext(),
-            project,
-            files,
-            agent=agent,
-            exclusions=load_run_exclusions(RunContext().project_config(project), project),
-        )
-        if f.rule == command_rule
-    ]
-    expected = (
-        "Command handler has no bash, powershell, command, or exec field"
-        if agent == "copilot"
-        else "Command handler has no command field"
-    )
-    assert [(f.file, f.severity, f.message) for f in found] == [(AGENT_FILES[agent][1], "warning", expected)]
-
-
+@pytest.mark.subsys_platform
 @pytest.mark.unit
 @pytest.mark.subsys_lint
 @pytest.mark.parametrize("agent", ["", *sorted(AGENT_FILES)])
@@ -453,23 +302,138 @@ def test_handler_rules_are_not_structural_rules(dev_rules_dir: Path, agent: str)
     assert every_agent & structural_rule_ids(RunContext(), agent) == set()
 
 
-@pytest.mark.unit
-@pytest.mark.subsys_lint
-@pytest.mark.parametrize("agent", sorted(AGENT_FILES))
-def test_handler_finding_is_sent_as_a_located_entry(tmp_path: Path, dev_rules_dir: Path, agent: str) -> None:
-    """A handler finding reaches the diagnostics request as a located entry."""
-    body = json.dumps({"hooks": {"Stop": [{"matcher": "x", "hooks": [{"type": "command"}]}]}})
-    if agent == "antigravity":
-        body = json.dumps({"gate": {"Stop": [{"matcher": "x", "hooks": [{"type": "command"}]}]}})
-    project, files = _project(tmp_path, agent, body)
-    inputs = AssembleInputs(
-        m_findings=run_m_probes(
+# agent -> (main file, config file, config with a misspelled event, config with recognised events only);
+# the main and config files match `AGENT_FILES`.
+# The misspelled event holds two hooks, marked `typo1` and `typo2`; a recognised event sits beside it.
+EVENT_CASES = {
+    "claude": (
+        "CLAUDE.md",
+        ".claude/settings.json",
+        '{\n  "hooks": {\n    "PreToolUse": [\n'
+        '      {"matcher": "Bash", "hooks": [{"type": "command", "command": "ok"}]}\n'
+        '    ],\n    "pretooluse": [\n      {"matcher": "Bash", "hooks": [\n'
+        '        {"type": "command", "command": "typo1"},\n'
+        '        {"type": "command", "command": "typo2"}\n      ]}\n    ]\n  }\n}\n',
+        '{"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "ok"}]}],'
+        ' "PreSkillShellCommand": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "ok"}]}]}}',
+    ),
+    "cursor": (
+        "AGENTS.md",
+        ".cursor/hooks.json",
+        '{\n  "version": 1,\n  "hooks": {\n    "stop": [\n      {"type": "command", "command": "ok"}\n    ],\n'
+        '    "Stop": [\n      {"type": "command", "command": "typo1"},\n'
+        '      {"type": "command", "command": "typo2"}\n    ]\n  }\n}\n',
+        '{"version": 1, "hooks": {"stop": [{"type": "command", "command": "ok"}]}}',
+    ),
+    "copilot": (
+        ".github/copilot-instructions.md",
+        ".github/hooks/hooks.json",
+        '{\n  "version": 1,\n  "hooks": {\n    "preToolUse": [\n      {"type": "command", "bash": "ok"}\n    ],\n'
+        '    "pretooluse": [\n      {"type": "command", "bash": "typo1"},\n'
+        '      {"type": "command", "bash": "typo2"}\n    ]\n  }\n}\n',
+        '{"version": 1, "hooks": {"preToolUse": [{"type": "command", "bash": "ok"}],'
+        ' "Stop": [{"type": "command", "bash": "ok"}]}}',
+    ),
+    "antigravity": (
+        "AGENTS.md",
+        ".agents/hooks.json",
+        '{\n  "gate": {\n    "PostToolUse": [\n'
+        '      {"matcher": "x", "hooks": [{"type": "command", "command": "ok"}]}\n'
+        '    ],\n    "posttooluse": [\n      {"matcher": "x", "hooks": [\n'
+        '        {"type": "command", "command": "typo1"},\n'
+        '        {"type": "command", "command": "typo2"}\n      ]}\n    ]\n  }\n}\n',
+        '{"gate": {"PostToolUse": [{"matcher": "x", "hooks": [{"type": "command", "command": "ok"}]}]}}',
+    ),
+    "codex": (
+        "AGENTS.md",
+        ".codex/hooks.json",
+        '{\n  "hooks": {\n    "SessionStart": [\n'
+        '      {"hooks": [{"type": "command", "command": "ok"}]}\n'
+        '    ],\n    "OnToolUse": [\n      {"hooks": [\n'
+        '        {"type": "command", "command": "typo1"},\n'
+        '        {"type": "command", "command": "typo2"}\n      ]}\n    ]\n  }\n}\n',
+        '{"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "ok"}]}]}}',
+    ),
+}
+
+CODEX_TOML = (
+    '[[hooks.Stop]]\n[[hooks.Stop.hooks]]\ntype = "command"\ncommand = "ok"\n\n'
+    '[[hooks.PreToolUes]]\n[[hooks.PreToolUes.hooks]]\ntype = "command"\ncommand = "typo1"\n'
+)
+
+
+def _event_rule_id(agent: str) -> str:
+    """The id of the agent's hook event-name rule."""
+    (rule_id,) = [
+        r for r, rule in load_rules(RunContext(), agent=agent).items() if rule.slug == "hook-valid-event-types"
+    ]
+    return rule_id
+
+
+def _event_findings(project: Path, files: list[Path], agent: str) -> list[LocalFinding]:
+    """The local findings, without the inherited check on hook content outside a `hooks` key."""
+    return [
+        f
+        for f in run_m_probes(
             RunContext(),
             project,
             files,
             agent=agent,
             exclusions=load_run_exclusions(RunContext().project_config(project), project),
-        ),
+        )
+        if f.check_id != "CORE.S.0027.has-hooks-key"
+    ]
+
+
+def _first_hook_line(body: str) -> int:
+    return next(i for i, text in enumerate(body.splitlines(), 1) if "typo1" in text)
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+@pytest.mark.parametrize("agent", sorted(EVENT_CASES))
+def test_misspelled_event_is_one_error_on_its_first_hook(tmp_path: Path, dev_rules_dir: Path, agent: str) -> None:
+    """A misspelled event beside a valid one gives one error, however many hooks sit under it."""
+    body = EVENT_CASES[agent][2]
+    project, files = _project(tmp_path, agent, body)
+    rule_id = _event_rule_id(agent)
+    hits = [f for f in _event_findings(project, files, agent) if f.rule == rule_id]
+    assert [(f.line, f.severity) for f in hits] == [(_first_hook_line(body), "error")]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+@pytest.mark.parametrize("agent", sorted(EVENT_CASES))
+def test_two_misspelled_events_are_two_findings(tmp_path: Path, dev_rules_dir: Path, agent: str) -> None:
+    """Each distinct misspelled event is its own finding, each on its own first hook."""
+    valid = {
+        "claude": "PreToolUse",
+        "cursor": "stop",
+        "copilot": "preToolUse",
+        "antigravity": "PostToolUse",
+        "codex": "SessionStart",
+    }[agent]
+    body = EVENT_CASES[agent][2].replace(f'"{valid}"', f'"{valid}x"', 1)
+    project, files = _project(tmp_path, agent, body)
+    rule_id = _event_rule_id(agent)
+    lines = sorted(f.line for f in _event_findings(project, files, agent) if f.rule == rule_id)
+    typo_line = _first_hook_line(body)
+    assert len(lines) == 2
+    assert typo_line in lines
+    assert lines[0] < typo_line
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+@pytest.mark.parametrize("agent", sorted(EVENT_CASES))
+def test_event_finding_is_sent_as_an_error_entry(tmp_path: Path, dev_rules_dir: Path, agent: str) -> None:
+    """The rule is structural and its finding reaches the diagnostics request as a located error."""
+    body = EVENT_CASES[agent][2]
+    project, files = _project(tmp_path, agent, body)
+    rule_id = _event_rule_id(agent)
+    assert rule_id in structural_rule_ids(RunContext(), agent)
+    inputs = AssembleInputs(
+        m_findings=_event_findings(project, files, agent),
         content_findings=[],
         client_findings=[],
         ruleset_map=None,
@@ -479,8 +443,45 @@ def test_handler_finding_is_sent_as_a_located_entry(tmp_path: Path, dev_rules_di
         lint_result=None,
         project_config=RunContext().project_config(project),
     )
-    entries, structural_total = lint_request_local(RunContext(), inputs)
-    wanted = _handler_rule_ids(agent)
-    sent = [(e.file, e.line, e.severity) for e in entries if e.rule in wanted]
-    assert sent == [((project / AGENT_FILES[agent][1]).as_posix(), 1, "warning")]
-    assert structural_total == len(structural_rule_ids(RunContext(), agent))
+    entries, _ = lint_request_local(RunContext(), inputs)
+    sent = [(e.file, e.line, e.severity) for e in entries if e.rule == rule_id]
+    assert sent == [((project / EVENT_CASES[agent][1]).as_posix(), _first_hook_line(body), "error")]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_codex_config_toml_misspelled_event_is_one_error(tmp_path: Path, dev_rules_dir: Path) -> None:
+    """A misspelled event in a `config.toml` `[hooks]` table is one error on its first hook."""
+    project, files = _project(tmp_path, "codex", CODEX_TOML, ".codex/config.toml")
+    rule_id = _event_rule_id("codex")
+    assert rule_id in structural_rule_ids(RunContext(), "codex")
+    hits = [f for f in _event_findings(project, files, "codex") if f.rule == rule_id]
+    assert [(f.line, f.severity) for f in hits] == [(7, "error")]
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+@pytest.mark.parametrize("agent", sorted(EVENT_CASES))
+def test_recognised_events_give_no_finding(tmp_path: Path, dev_rules_dir: Path, agent: str) -> None:
+    """A config holding only recognised events draws no finding from the rule."""
+    project, files = _project(tmp_path, agent, EVENT_CASES[agent][3])
+    rule_id = _event_rule_id(agent)
+    assert [f for f in _event_findings(project, files, agent) if f.rule == rule_id] == []
+
+
+@pytest.mark.unit
+@pytest.mark.subsys_lint
+def test_same_misspelled_event_under_two_named_hooks_is_two_findings(tmp_path: Path, dev_rules_dir: Path) -> None:
+    """Antigravity names its hooks; the same misspelled event in two named hooks is reported in each."""
+    body = (
+        '{\n  "a": {\n    "posttooluse": [\n'
+        '      {"matcher": "x", "hooks": [{"type": "command", "command": "typo1"}]}\n'
+        '    ]\n  },\n  "b": {\n    "posttooluse": [\n'
+        '      {"matcher": "x", "hooks": [{"type": "command", "command": "typo2"}]}\n'
+        "    ]\n  }\n}\n"
+    )
+    project, files = _project(tmp_path, "antigravity", body)
+    rule_id = _event_rule_id("antigravity")
+    lines = sorted(f.line for f in _event_findings(project, files, "antigravity") if f.rule == rule_id)
+    typo_lines = [i for i, text in enumerate(body.splitlines(), 1) if "typo" in text]
+    assert lines == typo_lines

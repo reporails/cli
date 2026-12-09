@@ -14,7 +14,6 @@ from typing import NamedTuple
 
 from rich.console import Console
 
-from reporails_cli.core.classify.generic_type import STANDALONE_TYPE_NAME
 from reporails_cli.core.discovery.file_tags import agent_surface_tables
 from reporails_cli.core.platform.config.run_context import RunContext
 from reporails_cli.core.platform.dto.diagnostics import (
@@ -34,11 +33,11 @@ from reporails_cli.core.platform.dto.run import PathAnchors
 from reporails_cli.core.platform.utils.utils import path_key
 from reporails_cli.formatters.text.display_constants import (
     FILE_PANEL_ORDER,
+    GROUP_LABELS,
     HRULE,
     NAMED_OVERLAP_PAIRS,
     Element,
     element_namer,
-    file_type_summary,
     get_group_atoms,
     get_sev_icons,
     group_stats_line,
@@ -47,12 +46,14 @@ from reporails_cli.formatters.text.display_constants import (
     partner_lookup,
     short_path,
     skill_lookup,
+    standalone_paths,
 )
 from reporails_cli.formatters.text.file_groups import (
     build_aliases_by_file,
     build_file_groups,
     build_hints_by_file,
     build_regime_by_file,
+    file_type_summary,
 )
 from reporails_cli.formatters.text.funnel_cta import _short_url_label, format_bug_report_url, format_cta, upgrade_link
 from reporails_cli.formatters.text.heal_regressions import heal_regression_lines, print_heal_regressions
@@ -65,6 +66,7 @@ from reporails_cli.formatters.text.scorecard import (
     ScorecardDetail,
     compute_surface_scores,
     print_scorecard,
+    summary_rows,
 )
 from reporails_cli.formatters.text.triage_view import CardContext, FileIndex, print_file_card
 from reporails_cli.formatters.text.verdict import render_excluded_line
@@ -74,20 +76,6 @@ console = Console()
 
 
 # ── Group rendering ───────────────────────────────────────────────────
-
-_GROUP_LABELS = {
-    "main": "Main",
-    "nested": "Nested",
-    "agents": "Agents",
-    "skills": "Skills",
-    "rules": "Rules",
-    "config": "Config",
-    "memory": "Memory",
-    "imported": "Imported",
-    "referenced": "Referenced",
-    STANDALONE_TYPE_NAME: "Standalone",
-    "file": "Files",
-}
 
 
 def _render_group_header(
@@ -108,7 +96,7 @@ def _render_group_header(
 
     group_atoms = get_group_atoms(group_files, ruleset_map, anchors, atoms_by_path)
     stats = f"  [dim]{group_stats_line(group_atoms)}[/dim]" if group_atoms else ""
-    label = _GROUP_LABELS.get(gkey, gkey.title())
+    label = GROUP_LABELS.get(gkey, gkey.title())
     norms = [path_key(fp, anchors) for fp, _ in group_files]
     n_items = scanned_items if scanned_items is not None else len({(skill_of or {}).get(norm, norm) for norm in norms})
     console.print(f"  [dim]\u250c\u2500[/dim] [bold]{label}[/bold] [dim]({n_items})[/dim]{stats}")
@@ -124,7 +112,7 @@ def _render_one_group(gkey: str, group_files: list[tuple[str, list[FindingItem]]
         ctx.anchors,
         atoms_by_path=ctx.index.atoms_by_path,
         skill_of=ctx.skill_of,
-        scanned_items=ctx.scanned_items.get(_GROUP_LABELS.get(gkey, gkey.title())),
+        scanned_items=ctx.scanned_items.get(GROUP_LABELS.get(gkey, gkey.title())),
     )
     max_cards = 3 if not ctx.verbose else 999
 
@@ -370,11 +358,13 @@ def print_text_result(
     skill_of = skill_lookup(run, ruleset_map, anchors)
     tables = agent_surface_tables(run)
     scope.type_str = (
-        file_type_summary(tables, all_files, skill_of, extras.file_type_by_path or {}) if all_files else "0 files"
+        file_type_summary(tables, all_files, skill_of, extras.file_type_by_path or {}, anchors)
+        if all_files
+        else "0 files"
     )
 
     _print_header(tier)
-    if not result.findings:
+    if not result.findings and not standalone_paths(extras.file_type_by_path or {}):
         console.print(f"  {'ok' if ascii_mode else chr(0x2713)}  No findings.")
         render_excluded_line(result.omissions, scored=False)
         print_not_evaluated(console, result.omissions.not_evaluated)
@@ -458,6 +448,7 @@ def _build_card_context(
         ruleset_map=ruleset_map,
         file_type_by_path=extras.file_type_by_path or {},
         skill_of=skill_of,
+        verbose=flags.verbose,
     )
     ctx = CardContext(
         run=run,
@@ -515,8 +506,9 @@ def _render_findings_and_scorecard(
         run.has_api_key(), result.cross_file_coordinates, anchors, ctx.sev_icons, flags.verbose
     )
 
+    rows = summary_rows(surfaces, groups)
     item_health = None
-    if len(surfaces) == 1 and surfaces[0].item_count > 1:
+    if len(rows) == 1 and rows[0].item_count > 1:
         item_health = compute_item_scores(result, ruleset_map=ruleset_map, anchors=anchors, skill_of=skill_of)
 
     print_scorecard(
@@ -529,7 +521,7 @@ def _render_findings_and_scorecard(
         verbose=flags.verbose,
         detail=ScorecardDetail(
             anchors=anchors,
-            surface_health=surfaces,
+            surface_health=rows,
             item_health=item_health,
             element_of=ctx.element_of,
         ),

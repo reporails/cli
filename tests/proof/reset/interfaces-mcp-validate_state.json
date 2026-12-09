@@ -1,0 +1,23 @@
+{
+ "module": "interfaces/mcp/validate_state.py",
+ "deleted": [
+  "tests/unit/test_mcp_state_key.py::test_one_path_under_two_roots_keeps_two_states"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_mcp_state_key.py::test_targets_still_split_the_state",
+   "reason": "cover",
+   "u_prime": [
+    "interfaces/mcp/validate_state.py:{\"col\": 4, \"line\": 50, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 4,
+   "line": 50,
+   "operator": "early-return",
+   "replacement": "return"
+  }
+ ]
+}

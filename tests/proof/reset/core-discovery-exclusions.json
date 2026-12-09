@@ -1,0 +1,56 @@
+{
+ "module": "core/discovery/exclusions.py",
+ "deleted": [
+  "tests/unit/test_agent_discovery_mut.py::test_agents_in_an_excluded_folder_are_dropped",
+  "tests/unit/test_run_exclusions.py::test_a_file_named_like_a_default_folder_is_not_covered_but_its_contents_are",
+  "tests/unit/test_run_exclusions.py::test_agent_working_folders_are_skipped_only_inside_the_agent_folder[.claude/plans-True]",
+  "tests/unit/test_run_exclusions.py::test_agent_working_folders_are_skipped_only_inside_the_agent_folder[.claude/rules-False]",
+  "tests/unit/test_run_exclusions.py::test_agent_working_folders_are_skipped_only_inside_the_agent_folder[.claude/worktrees-True]",
+  "tests/unit/test_run_exclusions.py::test_agent_working_folders_are_skipped_only_inside_the_agent_folder[docs/worktrees-False]",
+  "tests/unit/test_run_exclusions.py::test_agent_working_folders_are_skipped_only_inside_the_agent_folder[pkg/.claude/worktrees-True]",
+  "tests/unit/test_run_exclusions.py::test_agent_working_folders_are_skipped_only_inside_the_agent_folder[plans-False]",
+  "tests/unit/test_run_exclusions_paths.py::test_covers_asks_every_folder_from_the_root_down",
+  "tests/unit/test_run_exclusions_paths.py::test_record_reports_each_folder_in_the_form_it_was_given"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_run_exclusions.py::test_covers_a_named_folder_hit_spares_a_folder_holding_a_named_file",
+   "reason": "cover",
+   "u_prime": [
+    "core/discovery/exclusions.py:{\"col\": 11, \"line\": 66, \"operator\": \"swap\", \"replacement\": \"True\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 11,
+   "line": 66,
+   "operator": "swap",
+   "replacement": "True"
+  },
+  {
+   "col": 12,
+   "line": 113,
+   "operator": "swap",
+   "replacement": "or"
+  },
+  {
+   "col": 4,
+   "line": 113,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 7,
+   "line": 113,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 8,
+   "line": 157,
+   "operator": "delete-call",
+   "replacement": "pass"
+  }
+ ]
+}

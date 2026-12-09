@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.module("src/reporails_cli/core/platform/policy/__init__.py")
+
 _SRC = Path(__file__).resolve().parents[2] / "src"
 _GONE_MODULES = (
     "reporails_cli.core.platform.policy.leverage",
@@ -26,6 +28,7 @@ _GONE_NAMES = (
 )
 
 
+@pytest.mark.subsys_platform
 @pytest.mark.unit
 @pytest.mark.subsys_diagnostic
 @pytest.mark.parametrize("module", _GONE_MODULES)
@@ -33,6 +36,7 @@ def test_the_grading_modules_are_not_importable(module: str) -> None:
     assert importlib.util.find_spec(module) is None
 
 
+@pytest.mark.subsys_platform
 @pytest.mark.unit
 @pytest.mark.subsys_diagnostic
 def test_no_source_file_names_a_grading_table_or_formula() -> None:

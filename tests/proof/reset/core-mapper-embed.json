@@ -1,0 +1,8 @@
+{
+ "module": "core/mapper/embed.py",
+ "deleted": [
+  "tests/unit/test_pipeline_mut.py::test_identical_descriptions_are_encoded_once_per_build"
+ ],
+ "kept": [],
+ "killed_before": []
+}

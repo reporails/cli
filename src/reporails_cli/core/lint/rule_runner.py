@@ -115,7 +115,7 @@ def _collect_deterministic_findings(
     for rule in rules.values():
         if rule.type != RuleType.DETERMINISTIC and not _has_deterministic_checks(rule):
             continue
-        target_files = deterministic_targets(rule.match, instruction_files, classified)
+        target_files = deterministic_targets(rule.match, instruction_files, classified, agnostic=rule.agent_agnostic)
         if not target_files:
             continue
 

@@ -1,0 +1,18 @@
+{
+ "module": "core/mapper/asides.py",
+ "deleted": [
+  "tests/unit/test_preservation.py::test_a_backtick_added_around_a_word_the_prohibition_already_said_is_not_flagged",
+  "tests/unit/test_preservation.py::test_a_prohibition_narrowed_by_dropping_a_listed_object_is_flagged",
+  "tests/unit/test_preservation.py::test_a_prohibition_rephrase_keeping_its_named_objects_is_not_flagged",
+  "tests/unit/test_preservation.py::test_dropping_a_governing_construct_from_a_prohibition_is_still_flagged",
+  "tests/unit/test_preservation.py::test_dropping_an_example_from_a_prohibition_is_not_a_scope_change",
+  "tests/unit/test_preservation_conditions.py::test_a_hedge_made_must_or_shall_is_not_an_absolute[must]",
+  "tests/unit/test_preservation_conditions.py::test_a_hedge_made_must_or_shall_is_not_an_absolute[shall]",
+  "tests/unit/test_preservation_conditions.py::test_a_hedge_made_never_or_always_is_listed[Always]",
+  "tests/unit/test_preservation_conditions.py::test_a_hedge_made_never_or_always_is_listed[Never]",
+  "tests/unit/test_preservation_conditions.py::test_must_and_shall_are_no_absolute_cue_in_a_rewrite_read_absolute[must]",
+  "tests/unit/test_preservation_conditions.py::test_must_and_shall_are_no_absolute_cue_in_a_rewrite_read_absolute[shall]"
+ ],
+ "kept": [],
+ "killed_before": []
+}

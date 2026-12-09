@@ -1,0 +1,51 @@
+{
+ "module": "core/pipeline/assemble.py",
+ "deleted": [
+  "tests/unit/test_excluded_imported_text.py::test_the_flag_needs_something_listed"
+ ],
+ "kept": [],
+ "killed_before": [
+  {
+   "col": 20,
+   "line": 213,
+   "operator": "swap",
+   "replacement": "is not"
+  },
+  {
+   "col": 4,
+   "line": 183,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 288,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 85,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 7,
+   "line": 123,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 7,
+   "line": 229,
+   "operator": "force-branch",
+   "replacement": "True"
+  },
+  {
+   "col": 8,
+   "line": 246,
+   "operator": "delete-call",
+   "replacement": "pass"
+  }
+ ]
+}

@@ -1,0 +1,9 @@
+{
+ "module": "core/platform/adapters/programs.py",
+ "deleted": [
+  "tests/unit/test_login_command.py::test_the_page_opens_in_a_real_child_that_ignores_the_working_directory",
+  "tests/unit/test_login_command.py::test_the_shared_browser_opener_starts_nothing_where_no_screen_can_show_a_page"
+ ],
+ "kept": [],
+ "killed_before": []
+}

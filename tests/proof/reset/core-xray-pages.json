@@ -1,0 +1,60 @@
+{
+ "module": "core/xray/pages.py",
+ "deleted": [
+  "tests/unit/xray/test_xray_sessions.py::test_a_second_start_gives_up_when_no_page_answers_by_the_deadline",
+  "tests/unit/xray/test_xray_sessions.py::test_the_detached_page_start_keeps_user_site_packages_and_not_the_working_folder",
+  "tests/unit/xray/test_xray_sessions.py::test_the_page_address_always_carries_how_the_session_was_chosen",
+  "tests/unit/xray/test_xray_sessions.py::test_the_start_passes_its_launch_id_to_the_page_and_waits_for_it"
+ ],
+ "kept": [],
+ "killed_before": [
+  {
+   "col": 12,
+   "line": 105,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 19,
+   "line": 112,
+   "operator": "swap",
+   "replacement": "True"
+  },
+  {
+   "col": 24,
+   "line": 54,
+   "operator": "swap",
+   "replacement": "is not"
+  },
+  {
+   "col": 4,
+   "line": 132,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 39,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 67,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 7,
+   "line": 145,
+   "operator": "force-branch",
+   "replacement": "True"
+  },
+  {
+   "col": 7,
+   "line": 91,
+   "operator": "force-branch",
+   "replacement": "False"
+  }
+ ]
+}

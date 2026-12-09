@@ -1,7 +1,7 @@
 # Cursor Agent Configuration
 # Schema: schemas/agent.schema.yml v0.5.0
 #
-# Last verified: 2026-10-29
+# Last verified: 2026-12-08
 #
 # Items intentionally NOT included here (not measurable on disk):
 #   - User Rules (in-app, Customize -> Rules)
@@ -10,7 +10,7 @@
 #   - Cursor Memories (cloud / agent-state, no static project file)
 #   - Design Mode (in-app UI)
 #
-# NOT a capability: CLI `--output-format` (text/json/stream-json) is structured
+# NOT a capability: CLI `--output-format` (plain/json/streaming-json; https://docs.grok.com/build/cli/headless-scripting: "Choose `plain`, `json`, or `streaming-json`") is structured
 # data serialization, not persona/style customization — so `output` is absent
 # from cursor's capability list. The `output` capability means
 # persona/style (cf. claude output-styles, codex `personality`), which Cursor
@@ -27,7 +27,7 @@ file_types:
     # AGENTS.md walked from project root through ancestors of cwd. Per docs:
     # "Cursor supports AGENTS.md in the project root and subdirectories. ...
     # combined with parent directories, with more specific instructions taking precedence."
-    source: https://cursor.com/docs/rules
+    source: https://docs.grok.com/build/agents-window/rules
     format: freeform
     scope: global
     cardinality: chain
@@ -44,7 +44,7 @@ file_types:
     # Subdirectory AGENTS.md files surfaced when running from a deeper cwd.
     # Per Cursor docs: nested AGENTS.md combined with parent directories,
     # closer files take precedence. scope: nested captures the subtree-by-location.
-    source: https://cursor.com/docs/rules
+    source: https://docs.grok.com/build/agents-window/rules
     format: freeform
     scope: nested
     cardinality: hierarchical
@@ -62,8 +62,8 @@ file_types:
     # alwaysApply (session_start), globs (on_demand, path_scoped), a description with
     # neither (on_invocation: the agent decides), none of the three (on_demand: manual
     # @-mention only). The activation keys below are read from the file's frontmatter.
-    # https://cursor.com/docs/rules#project-rules: "A plain `.md` file in `.cursor/rules` is ignored by the rules system"
-    source: https://cursor.com/docs/rules
+    # https://docs.grok.com/build/agents-window/rules: "A plain `.md` file in `.cursor/rules` is ignored by the rules system because it has no frontmatter"
+    source: https://docs.grok.com/build/agents-window/rules
     format: [frontmatter, freeform]
     scope: path_scoped
     path_key: globs
@@ -82,7 +82,7 @@ file_types:
   legacy_cursorrules:
     # Deprecated, replaced by .cursor/rules/
     # (unverified: the rules docs page does not mention .cursorrules)
-    source: https://cursor.com/docs/rules
+    source: https://docs.grok.com/build/agents-window/rules
     deprecated: true
     format: freeform
     scope: global
@@ -99,10 +99,10 @@ file_types:
   skills:
     # Primary directories per docs: .agents/skills and .cursor/skills. .claude/skills
     # and .codex/skills are cross-agent legacy compatibility paths.
-    # https://cursor.com/docs/skills: "including nested project subdirectories such as `apps/web/.cursor/skills/` in a monorepo"
+    # https://docs.grok.com/build/agents-window/skills: "A `.cursor/skills/` (or `.agents/skills/`) folder anywhere inside your repository is picked up."
     # Optional frontmatter per docs: paths, disable-model-invocation, icon, color, metadata (name, description required).
     # The nested sentence names `.agents/skills` and `.cursor/skills` only; the Claude and Codex roots are not stated nested.
-    source: https://cursor.com/docs/skills
+    source: https://docs.grok.com/build/agents-window/skills
     format: [frontmatter, freeform]
     scope: task_scoped
     cardinality: hierarchical
@@ -126,7 +126,10 @@ file_types:
 
   agents:
     # Built-in subagents: Explore, Bash, Browser. Cross-agent paths supported.
-    source: https://cursor.com/docs/subagents
+    # https://docs.grok.com/build/agents-window/subagents: "| **Project subagents** | `.cursor/agents/` |"; the file-location
+    # table lists `.cursor/agents/`, `.claude/agents/` and `.grok/agents/` (project and user), not `.codex/agents/`.
+    # "The `.grok/` folders load when **Include Third-Party Plugins, Skills, and Other Configs** is on."
+    source: https://docs.grok.com/build/agents-window/subagents
     format: [frontmatter, freeform]
     scope: task_scoped
     cardinality: collection
@@ -134,18 +137,18 @@ file_types:
     loading: on_invocation
     scopes:
       project:
-        patterns: [".cursor/agents/*.md", ".claude/agents/*.md", ".codex/agents/*.md"]
+        patterns: [".cursor/agents/*.md", ".claude/agents/*.md", ".grok/agents/*.md"]
         precedence: project
         vcs: committed
         maintainer: human
       user:
-        patterns: ["~/.cursor/agents/*.md", "~/.claude/agents/*.md", "~/.codex/agents/*.md"]
+        patterns: ["~/.cursor/agents/*.md", "~/.claude/agents/*.md", "~/.grok/agents/*.md"]
         precedence: user
         vcs: external
         maintainer: human
 
   hooks:
-    # 21 events (re-verified 2026-10-28 against the source below): agent hooks
+    # 21 events (re-verified 2026-12-08 against the source below: "Hook events (21 total)" per the page): agent hooks
     # sessionStart, sessionEnd, preToolUse, postToolUse, postToolUseFailure,
     # subagentStart, subagentStop, beforeShellExecution, afterShellExecution,
     # beforeMCPExecution, afterMCPExecution, beforeReadFile, afterFileEdit,
@@ -155,7 +158,7 @@ file_types:
     # subagentStart carries parent_conversation_id; subagentStop carries
     # agent_transcript_path. Plugins (.cursor-plugin/plugin.json) carry command hooks,
     # run from CURSOR_PLUGIN_ROOT, after enterprise, team, project and user hooks.
-    source: https://cursor.com/docs/hooks
+    source: https://docs.grok.com/build/agents-window/hooks
     format: schema_validated
     scope: global
     cardinality: collection
@@ -182,7 +185,7 @@ file_types:
         maintainer: system
 
   mcp:
-    source: https://cursor.com/docs/mcp
+    source: https://docs.grok.com/build/agents-window/mcp
     format: schema_validated
     scope: global
     cardinality: singleton
@@ -203,7 +206,7 @@ file_types:
   commands:
     # Slash commands — freeform markdown
     # (unverified: docs name no .cursor/commands path; /migrate-to-skills converts commands to skills)
-    source: https://cursor.com/docs/context/commands
+    source: https://docs.grok.com/build/agents-window/help/customization/skills
     format: freeform
     scope: task_scoped
     cardinality: collection
@@ -241,8 +244,8 @@ file_types:
   managed_policy:
     # MDM on macOS (.mobileconfig), Group Policy on Windows (ADMX/ADML),
     # policy.json on Linux
-    # Verified 2026-10-29 (cursor.com/docs/enterprise/deployment-patterns): Linux "~/.cursor/policy.json"
-    source: https://cursor.com/docs/enterprise
+    # Verified 2026-12-08 (https://docs.grok.com/build/agents-window/enterprise/deployment-patterns): "The policy file is located at `~/.cursor/policy.json`."
+    source: https://docs.grok.com/build/agents-window/enterprise/deployment-patterns
     format: schema_validated
     scope: global
     cardinality: singleton
@@ -257,7 +260,7 @@ file_types:
 
   plugins:
     # .cursor-plugin/ manifest — marketplace + team marketplaces
-    source: https://cursor.com/docs/plugins
+    source: https://docs.grok.com/build/agents-window/plugins
     format: schema_validated
     scope: global
     cardinality: collection
@@ -272,7 +275,7 @@ file_types:
 
   bugbot:
     # BugBot project-level review instructions
-    source: https://cursor.com/docs/bugbot
+    source: https://docs.grok.com/build/agents-window/bugbot
     format: freeform
     scope: global
     cardinality: singleton
@@ -287,8 +290,8 @@ file_types:
 
   nested_bugbot:
     # Bugbot also reads BUGBOT.md files found upward from changed files, so a nested one applies to its subtree.
-    # https://cursor.com/docs/bugbot#project-rules: "Bugbot always includes the root `.cursor/BUGBOT.md` file and any additional files found while traversing upward from changed files."
-    source: https://cursor.com/docs/bugbot
+    # https://docs.grok.com/build/agents-window/bugbot: "Team Rules → project .cursor/BUGBOT.md (including nested files) → learned rules → manual rules."
+    source: https://docs.grok.com/build/agents-window/bugbot
     format: freeform
     scope: nested
     cardinality: hierarchical
@@ -305,7 +308,7 @@ file_types:
     # Auto-generated learned rules under .cursor/rules/ — agent-managed.
     # Bugbot decides when each rule applies (auto-promoted/disabled), so the
     # path-filter aspect is agent-driven rather than user-authored frontmatter.
-    source: https://cursor.com/docs/bugbot
+    source: https://docs.grok.com/build/agents-window/bugbot
     format: frontmatter
     scope: global
     cardinality: collection
@@ -319,7 +322,7 @@ file_types:
         maintainer: agent
 
   ignore:
-    source: https://cursor.com/docs/reference/ignore-file
+    source: https://docs.grok.com/build/agents-window/reference/ignore-file
     format: freeform
     scope: global
     cardinality: singleton

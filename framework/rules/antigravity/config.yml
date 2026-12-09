@@ -1,7 +1,7 @@
 # Google Antigravity Agent Configuration
 # Schema: schemas/agent.schema.yml v0.5.0
 #
-# Last verified: 2026-10-29 (rules, mcp, config, plugins paths re-checked; other entries unchanged)
+# Last verified: 2026-12-08 (rules, skills, subagents, hooks, plugins, settings, enterprise pages re-fetched; path drift listed per file_type)
 #
 # Provenance. Google retired the open-source `gemini` CLI on 2026-06-18 and
 # succeeded it with the Antigravity CLI (Google transition blog, 2026-06-18).
@@ -132,14 +132,14 @@ file_types:
         maintainer: human
       user:
         # https://antigravity.google/docs/rules#global-rules: "~/.gemini/config/rules/*.md"
-        # https://antigravity.google/docs/rules (2026-10-29): "~/.gemini/antigravity-cli/rules/*.md" (CLI global) and plugin
-        # "rules packaged inside installed plugins under `~/.gemini/antigravity-cli/plugins/<plugin_name>/rules/`"
-        # https://antigravity.google/docs/plugins: plugin layout `rules/<rule-name>.md`
+        # https://antigravity.google/docs/rules (2026-12-08): "Antigravity automatically activates rules packaged inside installed [plugins] under `~/.gemini/config/plugins/<plugin-folder>/rules/`."
+        # (unverified: not in docs as of 2026-12-08) `~/.gemini/antigravity-cli/rules/*.md` and `~/.gemini/antigravity-cli/plugins/<plugin_name>/rules/`
+        # were cited on 2026-10-29; the rules page no longer names either path. Kept (absence not stated).
         patterns:
           - "~/.gemini/config/rules/*.md"
           - "~/.gemini/antigravity-cli/rules/*.md"
           - "~/.gemini/antigravity-cli/plugins/*/rules/*.md"
-          # derived: plugin folder location (docs/plugins) + plugin rules/ layout; not stated as one path
+          # https://antigravity.google/docs/rules: "under `~/.gemini/config/plugins/<plugin-folder>/rules/`"
           - "~/.gemini/config/plugins/*/rules/*.md"
         precedence: user
         vcs: external
@@ -148,12 +148,16 @@ file_types:
 
   skills:
     # `.agents/skills/` is the go-forward Antigravity skills location. The
-    # migration docs are explicit that a legacy `.gemini/skills/` folder is
+    # migration docs are explicit that a legacy project `.gemini/skills/` folder is
     # NOT automatically recognized: "you must manually rename or relocate the
-    # folder to `.agents/skills/`" — so `.gemini/skills/` is not a discovery
-    # surface (re-verified 2026-09-30, antigravity.google/docs/cli/gcli-migration).
-    # User skills ship under ~/.gemini/antigravity-cli/skills/ (current) —
-    # ~/.gemini/skills/ is the same kind of unrecognized legacy path.
+    # folder to `.agents/skills/`" — so project `.gemini/skills/` is not a discovery
+    # surface (antigravity.google/docs/cli/gcli-migration).
+    # https://antigravity.google/docs/skills (2026-12-08): "The Antigravity CLI also loads skills from `~/.gemini/antigravity-cli/skills/` and `~/.gemini/skills/`,"
+    # https://antigravity.google/docs/skills: "Antigravity defaults to `.agents/skills`, but still maintains backward compatibility for `.agent/skills`."
+    # https://antigravity.google/docs/skills: "legacy `~/.gemini/antigravity/skills/` is also supported" (IDE)
+    # https://antigravity.google/docs/skills: "`~/.gemini/config/plugins/<plugin-folder>/skills/` | Plugin-provided skills"
+    # `~/.agents/skills/` is not named on the skills page; https://github.com/google-antigravity/antigravity-cli/issues/2021:
+    # "(as of CLI v1.5.16 / App v2.36.0) discovers user-global skills in `~/.agents/skills`".
     source: https://antigravity.google/docs/skills
     format: [frontmatter, freeform]
     scope: task_scoped
@@ -162,9 +166,9 @@ file_types:
     loading: on_invocation
     scopes:
       project:
-        patterns: [".agents/skills/**/*.md"]
+        patterns: [".agents/skills/**/*.md", ".agent/skills/**/*.md"]
         # Antigravity documents only <skills root>/<skill-name>/SKILL.md (one level).
-        entry_patterns: [".agents/skills/*/SKILL.md"]
+        entry_patterns: [".agents/skills/*/SKILL.md", ".agent/skills/*/SKILL.md"]
         precedence: project
         vcs: committed
         maintainer: human
@@ -174,10 +178,16 @@ file_types:
           - "~/.gemini/antigravity-cli/skills/**/*.md"
           # https://antigravity.google/docs/skills#antigravity-20: "~/.gemini/config/skills/<skill-folder>/" for global access
           - "~/.gemini/config/skills/**/*.md"
+          - "~/.gemini/skills/**/*.md"
+          - "~/.gemini/antigravity/skills/**/*.md"
+          - "~/.gemini/config/plugins/*/skills/**/*.md"
         entry_patterns:
           - "~/.agents/skills/*/SKILL.md"
           - "~/.gemini/antigravity-cli/skills/*/SKILL.md"
           - "~/.gemini/config/skills/*/SKILL.md"
+          - "~/.gemini/skills/*/SKILL.md"
+          - "~/.gemini/antigravity/skills/*/SKILL.md"
+          - "~/.gemini/config/plugins/*/skills/*/SKILL.md"
         precedence: user
         vcs: external
         maintainer: human
@@ -185,7 +195,9 @@ file_types:
   agents:
     # Subagents — reusable agent definitions (e.g. code-reviewer.md,
     # security-auditor.md, test-engineer.md). Project agents under .agents/agents/
-    # (go-forward) or .gemini/agents/ (legacy). Custom agents invoked via @name.
+    # and global agents under ~/.gemini/config/agents/. Custom agents invoked via @name.
+    # https://github.com/google-antigravity/antigravity-cli/issues/2345 (maintainer, 1.5.25): "Predefined custom agents
+    # (under `.agents/agents/`, `~/.gemini/config/agents/`, or installed plugins)"; `.gemini/agents/` is not loaded.
     source: https://antigravity.google/docs/subagents
     format: [frontmatter, freeform]
     scope: task_scoped
@@ -195,14 +207,13 @@ file_types:
     scopes:
       project:
         # https://antigravity.google/docs/subagents: ".agents/agents/<name>.md or .agents/agents/<name>/agent.md"
-        patterns: [".agents/agents/*.md", ".agents/agents/*/agent.md", ".gemini/agents/*.md"]
+        patterns: [".agents/agents/*.md", ".agents/agents/*/agent.md"]
         precedence: project
         vcs: committed
         maintainer: human
       user:
         patterns:
-          - "~/.gemini/agents/*.md"
-          # https://antigravity.google/docs/subagents: "~/.gemini/config/agents/<name>.md or .../agents/<name>/agent.md"
+          # https://antigravity.google/docs/subagents: "Global Customizations | `~/.gemini/config/agents/<name>.md` or `.../agents/<name>/agent.md`"
           - "~/.gemini/config/agents/*.md"
           - "~/.gemini/config/agents/*/agent.md"
         precedence: user
@@ -251,8 +262,10 @@ file_types:
         patterns:
           - "~/.gemini/settings.json"
           - "~/.gemini/settings.toml"
-          # (unverified: not in docs as of 2026-10-29) legacy ~/.gemini/antigravity/ state dir
+          # (unverified: not in docs as of 2026-12-08) legacy ~/.gemini/antigravity/ state dir
           - "~/.gemini/antigravity/**"
+          # https://antigravity.google/docs/enterprise: `~/.gemini/config/config.json` is where the "enableAdc" setting is placed (App and IDE)
+          - "~/.gemini/config/config.json"
           # https://antigravity.google/docs/settings?tab=cli: "~/.gemini/antigravity-cli/settings.json"
           - "~/.gemini/antigravity-cli/settings.json"
         precedence: user
@@ -369,7 +382,8 @@ file_types:
   extensions:
     # Plugin system (Gemini "Extensions" are now Antigravity "plugins"): bundles
     # MCP servers, commands, skills, hooks, themes. Installed plugins live under
-    # ~/.gemini/antigravity-cli/plugins/.
+    # ~/.gemini/config/plugins/<plugin_name>/ (https://antigravity.google/docs/plugins: "When installed, the CLI stages plugin assets in your global configuration directory:").
+    # (unverified: not in docs as of 2026-12-08) ~/.gemini/antigravity-cli/plugins/ and .gemini/extensions/ are kept as legacy.
     source: https://antigravity.google/docs/plugins
     format: schema_validated
     scope: global

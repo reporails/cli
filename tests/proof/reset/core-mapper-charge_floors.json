@@ -1,0 +1,13 @@
+{
+ "module": "core/mapper/charge_floors.py",
+ "deleted": [
+  "tests/unit/test_md_parser.py::TestLeadingBoldRun::test_a_bold_definition_label_fronts_a_body_unless_it_is_a_command_verb",
+  "tests/unit/test_parse_mut.py::test_command_reference_led_by_a_double_backtick_span_is_structural",
+  "tests/unit/test_parse_mut.py::test_only_a_whole_line_quotation_is_structural",
+  "tests/unit/test_parse_mut.py::test_pipe_reference_line_is_structural",
+  "tests/unit/test_parse_mut.py::test_structural_classification_is_not_scope_conditional",
+  "tests/unit/test_parse_mut.py::test_third_person_classification_is_not_scope_conditional"
+ ],
+ "kept": [],
+ "killed_before": []
+}

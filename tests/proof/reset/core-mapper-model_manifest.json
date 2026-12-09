@@ -1,0 +1,72 @@
+{
+ "module": "core/mapper/model_manifest.py",
+ "deleted": [
+  "tests/unit/test_model_fetch.py::test_swap_moves_staging_into_place",
+  "tests/unit/test_model_fetch.py::test_swap_yields_to_concurrent_peer"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_fetch_gated_model.py::test_gated_fetch_success_and_license_staged",
+   "reason": "tooling",
+   "u_prime": []
+  },
+  {
+   "function": "tests/unit/test_fetch_gated_model.py::test_gated_idempotent_skip_when_present",
+   "reason": "tooling",
+   "u_prime": [
+    "core/mapper/model_manifest.py:{\"col\": 15, \"line\": 85, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
+    "core/mapper/model_manifest.py:{\"col\": 4, \"line\": 82, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/mapper/model_manifest.py:{\"col\": 51, \"line\": 85, \"operator\": \"swap\", \"replacement\": \"!=\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_fetch_gated_model.py::test_gated_unset_bucket_fails_clearly",
+   "reason": "tooling",
+   "u_prime": []
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 15,
+   "line": 85,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 15,
+   "line": 85,
+   "operator": "force-branch",
+   "replacement": "True"
+  },
+  {
+   "col": 4,
+   "line": 100,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 82,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 94,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 51,
+   "line": 85,
+   "operator": "swap",
+   "replacement": "!="
+  },
+  {
+   "col": 7,
+   "line": 118,
+   "operator": "force-branch",
+   "replacement": "False"
+  }
+ ]
+}

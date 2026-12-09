@@ -1,0 +1,101 @@
+{
+ "module": "core/lint/memory_checks.py",
+ "deleted": [
+  "tests/unit/test_memory_checks.py::test_instruction_file_in_a_folder_named_memory_is_not_a_memory_index",
+  "tests/unit/test_memory_checks.py::test_memory_file_frontmatter_that_is_not_yaml_is_a_finding_on_its_index_line",
+  "tests/unit/test_memory_checks.py::test_memory_metadata_without_type_still_reports_type_missing",
+  "tests/unit/test_memory_checks.py::test_memory_type_nested_under_metadata_counts_as_present",
+  "tests/unit/test_memory_checks.py::test_well_formed_memory_index_reports_nothing"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_frontmatter_owner.py::test_memory_note_reads_through_the_owner",
+   "reason": "cover",
+   "u_prime": [
+    "core/lint/memory_checks.py:{\"col\": 18, \"line\": 69, \"operator\": \"swap\", \"replacement\": \"is not\"}",
+    "core/lint/memory_checks.py:{\"col\": 4, \"line\": 68, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/lint/memory_checks.py:{\"col\": 7, \"line\": 128, \"operator\": \"force-branch\", \"replacement\": \"True\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_memory_checks.py::test_empty_memory_frontmatter_block_reports_the_missing_fields",
+   "reason": "cover",
+   "u_prime": [
+    "core/lint/memory_checks.py:{\"col\": 12, \"line\": 180, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/lint/memory_checks.py:{\"col\": 16, \"line\": 177, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/lint/memory_checks.py:{\"col\": 18, \"line\": 69, \"operator\": \"swap\", \"replacement\": \"is not\"}",
+    "core/lint/memory_checks.py:{\"col\": 4, \"line\": 156, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/lint/memory_checks.py:{\"col\": 4, \"line\": 40, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/lint/memory_checks.py:{\"col\": 4, \"line\": 68, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_memory_checks.py::test_memory_frontmatter_holding_a_list_is_not_called_invalid_yaml",
+   "reason": "cover",
+   "u_prime": [
+    "core/lint/memory_checks.py:{\"col\": 12, \"line\": 180, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/lint/memory_checks.py:{\"col\": 16, \"line\": 177, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
+    "core/lint/memory_checks.py:{\"col\": 4, \"line\": 156, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/lint/memory_checks.py:{\"col\": 4, \"line\": 40, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/lint/memory_checks.py:{\"col\": 4, \"line\": 68, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/lint/memory_checks.py:{\"col\": 7, \"line\": 95, \"operator\": \"force-branch\", \"replacement\": \"False\"}"
+   ]
+  }
+ ],
+ "killed_before": [
+  {
+   "col": 12,
+   "line": 180,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 16,
+   "line": 177,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 18,
+   "line": 69,
+   "operator": "swap",
+   "replacement": "is not"
+  },
+  {
+   "col": 4,
+   "line": 156,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 40,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 68,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 7,
+   "line": 128,
+   "operator": "force-branch",
+   "replacement": "True"
+  },
+  {
+   "col": 7,
+   "line": 40,
+   "operator": "force-branch",
+   "replacement": "False"
+  },
+  {
+   "col": 7,
+   "line": 95,
+   "operator": "force-branch",
+   "replacement": "False"
+  }
+ ]
+}

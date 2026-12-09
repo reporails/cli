@@ -1,0 +1,41 @@
+{
+ "module": "core/mapper/graph_hash.py",
+ "deleted": [
+  "tests/unit/test_bio_tagger_mut.py::test_concurrent_cold_graph_hash_does_not_raise",
+  "tests/unit/test_bio_tagger_mut.py::test_fingerprint_sidecar_avoids_rehash_in_a_fresh_process",
+  "tests/unit/test_bio_tagger_mut.py::test_fingerprint_sidecar_rehashes_a_changed_file",
+  "tests/unit/test_bio_tagger_mut.py::test_multislot_fingerprint_changes_when_charge_encoder_a_changes",
+  "tests/unit/test_bio_tagger_mut.py::test_multislot_fingerprint_changes_when_charge_encoder_b_changes",
+  "tests/unit/test_bio_tagger_mut.py::test_multislot_fingerprint_changes_when_embedder_graph_changes",
+  "tests/unit/test_bio_tagger_mut.py::test_multislot_fingerprint_changes_when_head_a_changes",
+  "tests/unit/test_bio_tagger_mut.py::test_multislot_fingerprint_changes_when_tokenizer_changes",
+  "tests/unit/test_bio_tagger_mut.py::test_multislot_fingerprint_ignores_the_contract_sidecar",
+  "tests/unit/test_bio_tagger_mut.py::test_multislot_fingerprint_stable_with_no_change",
+  "tests/unit/test_cache.py::TestFullMapIdentity::test_identity_changes_on_model",
+  "tests/unit/test_cache.py::TestFullMapIdentity::test_identity_changes_when_file_added",
+  "tests/unit/test_cache.py::TestFullMapIdentity::test_identity_changes_when_the_agent_registry_changes",
+  "tests/unit/test_cache.py::TestFullMapIdentity::test_identity_changes_with_the_project_root",
+  "tests/unit/test_cache.py::TestFullMapIdentity::test_identity_stable_across_path_order"
+ ],
+ "kept": [
+  {
+   "function": "tests/unit/test_cache.py::TestFullMapIdentity::test_identity_changes_on_content_change",
+   "reason": "cover",
+   "u_prime": [
+    "core/mapper/full_map_cache.py:{\"col\": 4, \"line\": 59, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  },
+  {
+   "function": "tests/unit/test_model_fetch.py::test_ensure_offline_uses_a_model_on_disk",
+   "reason": "cover",
+   "u_prime": [
+    "core/mapper/model_manifest.py:{\"col\": 15, \"line\": 85, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
+    "core/mapper/model_manifest.py:{\"col\": 15, \"line\": 85, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
+    "core/mapper/model_manifest.py:{\"col\": 4, \"line\": 82, \"operator\": \"early-return\", \"replacement\": \"return\"}",
+    "core/mapper/model_manifest.py:{\"col\": 51, \"line\": 85, \"operator\": \"swap\", \"replacement\": \"!=\"}",
+    "core/mapper/model_store.py:{\"col\": 4, \"line\": 72, \"operator\": \"early-return\", \"replacement\": \"return\"}"
+   ]
+  }
+ ],
+ "killed_before": []
+}

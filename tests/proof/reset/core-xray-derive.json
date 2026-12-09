@@ -1,0 +1,45 @@
+{
+ "module": "core/xray/derive.py",
+ "deleted": [
+  "tests/unit/xray/test_xray_composition.py::test_build_harness_ignores_an_unsized_record"
+ ],
+ "kept": [],
+ "killed_before": [
+  {
+   "col": 12,
+   "line": 220,
+   "operator": "delete-call",
+   "replacement": "pass"
+  },
+  {
+   "col": 26,
+   "line": 69,
+   "operator": "swap",
+   "replacement": "is not"
+  },
+  {
+   "col": 32,
+   "line": 161,
+   "operator": "swap",
+   "replacement": "is not"
+  },
+  {
+   "col": 4,
+   "line": 152,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 27,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "col": 4,
+   "line": 74,
+   "operator": "early-return",
+   "replacement": "return"
+  }
+ ]
+}

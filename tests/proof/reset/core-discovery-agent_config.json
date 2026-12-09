@@ -1,0 +1,78 @@
+{
+ "module": "core/discovery/agent_config.py",
+ "deleted": [
+  "tests/integration/test_template_resolution.py::TestFileClassificationLoading::test_file_types_have_patterns",
+  "tests/integration/test_template_resolution.py::TestFileClassificationLoading::test_load_claude_file_types",
+  "tests/integration/test_template_resolution.py::TestFileClassificationLoading::test_main_type_is_required",
+  "tests/unit/test_agents_mut.py::test_extract_properties_keeps_only_known_keys",
+  "tests/unit/test_capability_paths.py::test_available_capabilities_for_claude_contains_expected_keys",
+  "tests/unit/test_capability_paths.py::test_canonicalize_singular_to_plural",
+  "tests/unit/test_capability_paths.py::test_canonicalize_unknown_capability_returns_none",
+  "tests/unit/test_capability_paths.py::test_is_capability_keyword_accepts_known_capability",
+  "tests/unit/test_classify_internals.py::TestParseFileTypes::test_required_defaults_to_false_when_absent",
+  "tests/unit/test_classify_internals.py::TestParseFileTypes::test_required_honored_when_present",
+  "tests/unit/test_documented_layout_claude.py::test_managed_locations_are_declared[/Library/Application Support/ClaudeCode/.claude/output-styles/terse.md-output_styles]",
+  "tests/unit/test_documented_layout_claude.py::test_managed_locations_are_declared[/Library/Application Support/ClaudeCode/.claude/skills/fmt/SKILL.md-skills]",
+  "tests/unit/test_documented_layout_claude.py::test_managed_locations_are_declared[/etc/claude-code/.claude/agents/team/reviewer.md-agents]",
+  "tests/unit/test_documented_layout_claude.py::test_managed_locations_are_declared[/etc/claude-code/.claude/skills/fmt/SKILL.md-skills]",
+  "tests/unit/test_documented_layout_claude.py::test_managed_locations_are_declared[C:/Program Files/ClaudeCode/.claude/agents/team/reviewer.md-agents]",
+  "tests/unit/test_documented_layout_claude.py::test_managed_locations_are_declared[C:/Program Files/ClaudeCode/.claude/output-styles/terse.md-output_styles]",
+  "tests/unit/test_documented_layout_claude.py::test_managed_locations_are_declared[C:/Program Files/ClaudeCode/.claude/skills/fmt/SKILL.md-skills]",
+  "tests/unit/test_documented_layout_claude.py::test_managed_locations_are_declared[C:/Program Files/ClaudeCode/managed-mcp.json-mcp]",
+  "tests/unit/test_documented_layout_claude.py::test_managed_locations_are_declared[C:/Program Files/ClaudeCode/managed-settings.d/10-a.json-config]",
+  "tests/unit/test_documented_layout_copilot.py::test_policy_hooks_dir_is_a_managed_hooks_location",
+  "tests/unit/test_documented_layout_copilot.py::test_settings_files_resolve_for_the_hooks_capability[.github/copilot/settings.json]",
+  "tests/unit/test_documented_layout_copilot.py::test_settings_files_resolve_for_the_hooks_capability[.github/copilot/settings.local.json]",
+  "tests/unit/test_documented_layout_copilot.py::test_settings_files_resolve_for_the_hooks_capability[~/.copilot/settings.json]",
+  "tests/unit/test_memory_classification.py::TestCategorizeFileType::test_absolute_system_paths_still_skip",
+  "tests/unit/test_memory_classification.py::TestCategorizeFileType::test_trailing_slash_pattern_is_instruction_not_skip",
+  "tests/unit/test_rules_list_capability.py::test_an_unknown_capability_is_an_error_naming_it_and_listing_the_known_ones",
+  "tests/unit/test_rules_list_capability.py::test_an_unknown_capability_without_an_agent_is_checked_against_every_agent",
+  "tests/unit/test_rules_list_capability.py::test_one_unknown_capability_among_known_ones_is_still_an_error"
+ ],
+ "kept": [],
+ "killed_before": [
+  {
+   "line": 111,
+   "col": 32,
+   "operator": "swap",
+   "replacement": "!="
+  },
+  {
+   "line": 108,
+   "col": 4,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "line": 33,
+   "col": 4,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "line": 68,
+   "col": 4,
+   "operator": "early-return",
+   "replacement": "return"
+  },
+  {
+   "line": 50,
+   "col": 60,
+   "operator": "swap",
+   "replacement": "!="
+  },
+  {
+   "line": 108,
+   "col": 7,
+   "operator": "force-branch",
+   "replacement": "True"
+  },
+  {
+   "line": 34,
+   "col": 7,
+   "operator": "force-branch",
+   "replacement": "False"
+  }
+ ]
+}

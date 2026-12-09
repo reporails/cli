@@ -148,11 +148,13 @@ def _failing_lines(path: Path, args: CheckArgs) -> list[int]:
         return [line_of(first, where)]
     failing = [(handler, where, event) for handler, where, event, verdict in judged if not verdict]
     if "event" in as_object(arg_value(args, "require")):
-        # The event name belongs to the key: one finding per event, on its first handler.
-        first_per_event: dict[str, tuple[JsonObject, HookPath]] = {}
+        # The event name belongs to its key: one finding per event key, on its first handler. With named
+        # hooks each named hook holds its own event keys, so the same name under two hooks is two findings.
+        key_length = bool(arg_value(args, "block")) + bool(arg_value(args, "named_hooks")) + 1
+        first_per_key: dict[HookPath, tuple[JsonObject, HookPath, str]] = {}
         for handler, where, event in failing:
-            first_per_event.setdefault(event, (handler, where))
-        failing = [(handler, where, event) for event, (handler, where) in first_per_event.items()]
+            first_per_key.setdefault(where[:key_length], (handler, where, event))
+        failing = list(first_per_key.values())
     return [line_of(handler, where) for handler, where, _ in failing]
 
 
