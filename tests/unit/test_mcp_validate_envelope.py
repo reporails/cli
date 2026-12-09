@@ -1,4 +1,4 @@
-"""Red-first tests for the MCP `validate` output-size envelope.
+"""Tests for the MCP `validate` output-size envelope.
 
 The full per-file finding set on a large repo blew the single-line JSON `validate` result
 past the harness per-tool-result token cap. `bound_validate_payload` caps the enumerated

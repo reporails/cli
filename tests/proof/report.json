@@ -52374,11 +52374,11 @@
        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://models.reporails.com/m1-True]",
        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://reporails.com-True]",
        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://reporails.com/account-True]",
-       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-http://127.0.0.1:8787-True]",
-       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-http://[::1]:9-True]",
-       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-http://localhost:8001-True]",
-       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://reporails.ddev.site-True]",
-       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://reporails.ddev.site/account-True]",
+       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-http://127.0.0.1:8787-True]",
+       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-http://[::1]:9-True]",
+       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-http://localhost:8001-True]",
+       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://issuer.example.test-True]",
+       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://issuer.example.test/account-True]",
        "tests/unit/test_api_key_for.py::test_an_api_key_counts_as_a_reporails_com_key[https://api.reporails.com-True]",
        "tests/unit/test_key_check.py::test_401_is_rejected_with_error_and_message",
        "tests/unit/test_key_check.py::test_other_replies_are_unavailable[reply0]",
@@ -52420,8 +52420,8 @@
         "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[-https://api.reporails.com.evil.example-False]",
         "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://api.reporails.com-True]",
         "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://models.reporails.com/m1-True]",
-        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://api.reporails.com-False]",
-        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://evil.example/reporails.com-False]",
+        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://api.reporails.com-False]",
+        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://evil.example/reporails.com-False]",
         "tests/unit/test_api_key_for.py::test_an_api_key_counts_as_a_reporails_com_key[https://api.reporails.com-True]",
         "tests/unit/test_key_check.py::test_a_credential_that_may_not_go_to_the_server_sends_nothing",
         "tests/unit/test_login_command.py::test_login_does_not_send_the_stored_sign_in_to_another_server",
@@ -52465,11 +52465,11 @@
        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://models.reporails.com/m1-True]",
        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://reporails.com-True]",
        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://reporails.com/account-True]",
-       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-http://127.0.0.1:8787-True]",
-       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-http://[::1]:9-True]",
-       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-http://localhost:8001-True]",
-       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://reporails.ddev.site-True]",
-       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://reporails.ddev.site/account-True]",
+       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-http://127.0.0.1:8787-True]",
+       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-http://[::1]:9-True]",
+       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-http://localhost:8001-True]",
+       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://issuer.example.test-True]",
+       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://issuer.example.test/account-True]",
        "tests/unit/test_api_key_for.py::test_an_api_key_counts_as_a_reporails_com_key[https://api.reporails.com-True]",
        "tests/unit/test_key_check.py::test_401_is_rejected_with_error_and_message",
        "tests/unit/test_key_check.py::test_other_replies_are_unavailable[reply0]",
@@ -52511,8 +52511,8 @@
         "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[-https://api.reporails.com.evil.example-False]",
         "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://api.reporails.com-True]",
         "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://models.reporails.com/m1-True]",
-        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://api.reporails.com-False]",
-        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://evil.example/reporails.com-False]",
+        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://api.reporails.com-False]",
+        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://evil.example/reporails.com-False]",
         "tests/unit/test_api_key_for.py::test_an_api_key_counts_as_a_reporails_com_key[https://api.reporails.com-True]",
         "tests/unit/test_key_check.py::test_a_credential_that_may_not_go_to_the_server_sends_nothing",
         "tests/unit/test_login_command.py::test_login_does_not_send_the_stored_sign_in_to_another_server",
@@ -52553,12 +52553,12 @@
        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[-https://evil.example/reporails.com-False]",
        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[-https://models.reporails.com-False]",
        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[-https://reporails.com-False]",
-       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[-https://reporails.ddev.site-False]",
+       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[-https://issuer.example.test-False]",
        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[-not an address-False]",
        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-ftp://reporails.com-False]",
        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-not an address-False]",
-       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-ftp://reporails.com-False]",
-       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-not an address-False]"
+       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-ftp://reporails.com-False]",
+       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-not an address-False]"
       ]
      },
      "line": 39,
@@ -52600,8 +52600,8 @@
         "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[-https://api.reporails.com.evil.example-False]",
         "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://api.reporails.com-True]",
         "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://models.reporails.com/m1-True]",
-        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://api.reporails.com-False]",
-        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://evil.example/reporails.com-False]",
+        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://api.reporails.com-False]",
+        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://evil.example/reporails.com-False]",
         "tests/unit/test_api_key_for.py::test_an_api_key_counts_as_a_reporails_com_key[https://api.reporails.com-True]",
         "tests/unit/test_key_check.py::test_a_credential_that_may_not_go_to_the_server_sends_nothing",
         "tests/unit/test_login_command.py::test_login_does_not_send_the_stored_sign_in_to_another_server",
@@ -52636,8 +52636,8 @@
        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://api.reporails.com-True]",
        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://models.reporails.com-True]",
        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://models.reporails.com/m1-True]",
-       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://api.reporails.com-False]",
-       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://models.reporails.com-False]",
+       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://api.reporails.com-False]",
+       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://models.reporails.com-False]",
        "tests/unit/test_api_key_for.py::test_an_api_key_counts_as_a_reporails_com_key[https://models.reporails.com-True]",
        "tests/unit/test_tier_refresh.py::test_pro_to_free_refreshes_stored_tier"
       ]
@@ -52679,9 +52679,9 @@
         "tests/unit/test_api_key_for.py::test_a_refusal_at_a_default_address_does_not_tell_the_user_to_unset_a_setting",
         "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://api.reporails.com-True]",
         "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://models.reporails.com/m1-True]",
-        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-http://reporails.ddev.site-False]",
-        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://evil.example-False]",
-        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://reporails.ddev.site-True]",
+        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-http://issuer.example.test-False]",
+        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://evil.example-False]",
+        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://issuer.example.test-True]",
         "tests/unit/test_api_key_for.py::test_an_api_key_counts_as_a_reporails_com_key[https://models.reporails.com-True]",
         "tests/unit/test_key_check.py::test_a_credential_that_may_not_go_to_the_server_sends_nothing",
         "tests/unit/test_model_fetch.py::test_a_download_that_the_credential_may_not_reach_stops_naming_the_address[environment]",
@@ -52721,14 +52721,14 @@
        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://api.reporails.com.evil.example-False]",
        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://evil.example-False]",
        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://evil.example/reporails.com-False]",
-       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://reporails.ddev.site-False]",
-       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-http://reporails.ddev.site-False]",
-       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://api.reporails.com-False]",
-       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://api.reporails.com.evil.example-False]",
-       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://evil.example-False]",
-       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://evil.example/reporails.com-False]",
-       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://models.reporails.com-False]",
-       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://reporails.com-False]",
+       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://issuer.example.test-False]",
+       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-http://issuer.example.test-False]",
+       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://api.reporails.com-False]",
+       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://api.reporails.com.evil.example-False]",
+       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://evil.example-False]",
+       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://evil.example/reporails.com-False]",
+       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://models.reporails.com-False]",
+       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://reporails.com-False]",
        "tests/unit/test_api_key_for.py::test_the_message_says_how_to_fix_each_case",
        "tests/unit/test_key_check.py::test_a_credential_that_may_not_go_to_the_server_sends_nothing",
        "tests/unit/test_model_fetch.py::test_a_download_that_the_credential_may_not_reach_stops_naming_the_address[sign-in]",
@@ -52768,10 +52768,10 @@
         "tests/unit/test_api_key_for.py::test_a_refusal_at_a_named_address_still_names_the_setting_to_unset",
         "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://api.reporails.com.evil.example-False]",
         "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://evil.example/reporails.com-False]",
-        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-http://reporails.ddev.site-False]",
-        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://api.reporails.com-False]",
-        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://evil.example-False]",
-        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://evil.example/reporails.com-False]",
+        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-http://issuer.example.test-False]",
+        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://api.reporails.com-False]",
+        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://evil.example-False]",
+        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://evil.example/reporails.com-False]",
         "tests/unit/test_api_key_for.py::test_the_message_says_how_to_fix_each_case",
         "tests/unit/test_key_check.py::test_a_credential_that_may_not_go_to_the_server_sends_nothing",
         "tests/unit/test_model_fetch.py::test_a_download_that_the_credential_may_not_reach_stops_naming_the_address[sign-in]",
@@ -52846,9 +52846,9 @@
         "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[-https://api.reporails.com.evil.example-False]",
         "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-http://reporails.com-False]",
         "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://evil.example/reporails.com-False]",
-        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-http://reporails.ddev.site-False]",
-        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://api.reporails.com.evil.example-False]",
-        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://evil.example/reporails.com-False]",
+        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-http://issuer.example.test-False]",
+        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://api.reporails.com.evil.example-False]",
+        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://evil.example/reporails.com-False]",
         "tests/unit/test_api_key_for.py::test_the_message_says_how_to_fix_each_case",
         "tests/unit/test_login_command.py::test_login_does_not_send_the_stored_sign_in_to_another_server",
         "tests/unit/test_model_fetch.py::test_a_download_that_the_credential_may_not_reach_stops_naming_the_address[sign-in]"
@@ -52915,11 +52915,11 @@
        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://models.reporails.com/m1-True]",
        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://reporails.com-True]",
        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://reporails.com/account-True]",
-       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-http://127.0.0.1:8787-True]",
-       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-http://[::1]:9-True]",
-       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-http://localhost:8001-True]",
-       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://reporails.ddev.site-True]",
-       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://reporails.ddev.site/account-True]",
+       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-http://127.0.0.1:8787-True]",
+       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-http://[::1]:9-True]",
+       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-http://localhost:8001-True]",
+       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://issuer.example.test-True]",
+       "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://issuer.example.test/account-True]",
        "tests/unit/test_api_key_for.py::test_an_api_key_counts_as_a_reporails_com_key[https://api.reporails.com-True]",
        "tests/unit/test_key_check.py::test_401_is_rejected_with_error_and_message",
        "tests/unit/test_key_check.py::test_other_replies_are_unavailable[reply0]",
@@ -52969,8 +52969,8 @@
         "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[-https://api.reporails.com.evil.example-False]",
         "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://api.reporails.com-True]",
         "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://models.reporails.com/m1-True]",
-        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://api.reporails.com-False]",
-        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://evil.example/reporails.com-False]",
+        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://api.reporails.com-False]",
+        "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://evil.example/reporails.com-False]",
         "tests/unit/test_api_key_for.py::test_an_api_key_counts_as_a_reporails_com_key[https://api.reporails.com-True]",
         "tests/unit/test_key_check.py::test_a_credential_that_may_not_go_to_the_server_sends_nothing",
         "tests/unit/test_login_command.py::test_login_does_not_send_the_stored_sign_in_to_another_server",
@@ -127551,7 +127551,7 @@
    "reached": 7,
    "tier": "unit"
   },
-  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[-https://reporails.ddev.site-False]": {
+  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[-https://issuer.example.test-False]": {
    "baseline_red": [],
    "capped_out": 9,
    "flaky": [],
@@ -127905,7 +127905,7 @@
    "reached": 7,
    "tier": "unit"
   },
-  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://reporails.ddev.site-False]": {
+  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.com-https://issuer.example.test-False]": {
    "baseline_red": [],
    "capped_out": 11,
    "flaky": [],
@@ -127937,7 +127937,7 @@
    "reached": 7,
    "tier": "unit"
   },
-  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-ftp://reporails.com-False]": {
+  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-ftp://reporails.com-False]": {
    "baseline_red": [],
    "capped_out": 9,
    "flaky": [],
@@ -127953,7 +127953,7 @@
    "reached": 7,
    "tier": "unit"
   },
-  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-http://127.0.0.1:8787-True]": {
+  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-http://127.0.0.1:8787-True]": {
    "baseline_red": [],
    "capped_out": 8,
    "flaky": [],
@@ -127981,7 +127981,7 @@
    "reached": 6,
    "tier": "unit"
   },
-  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-http://[::1]:9-True]": {
+  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-http://[::1]:9-True]": {
    "baseline_red": [],
    "capped_out": 8,
    "flaky": [],
@@ -128009,7 +128009,7 @@
    "reached": 6,
    "tier": "unit"
   },
-  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-http://localhost:8001-True]": {
+  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-http://localhost:8001-True]": {
    "baseline_red": [],
    "capped_out": 8,
    "flaky": [],
@@ -128037,7 +128037,7 @@
    "reached": 6,
    "tier": "unit"
   },
-  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-http://reporails.ddev.site-False]": {
+  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-http://issuer.example.test-False]": {
    "baseline_red": [],
    "capped_out": 8,
    "flaky": [],
@@ -128053,7 +128053,7 @@
    "reached": 12,
    "tier": "unit"
   },
-  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://api.reporails.com-False]": {
+  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://api.reporails.com-False]": {
    "baseline_red": [],
    "capped_out": 6,
    "flaky": [],
@@ -128075,7 +128075,7 @@
    "reached": 14,
    "tier": "unit"
   },
-  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://api.reporails.com.evil.example-False]": {
+  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://api.reporails.com.evil.example-False]": {
    "baseline_red": [],
    "capped_out": 10,
    "flaky": [],
@@ -128091,7 +128091,7 @@
    "reached": 10,
    "tier": "unit"
   },
-  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://evil.example-False]": {
+  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://evil.example-False]": {
    "baseline_red": [],
    "capped_out": 9,
    "flaky": [],
@@ -128107,7 +128107,7 @@
    "reached": 11,
    "tier": "unit"
   },
-  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://evil.example/reporails.com-False]": {
+  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://evil.example/reporails.com-False]": {
    "baseline_red": [],
    "capped_out": 5,
    "flaky": [],
@@ -128123,7 +128123,7 @@
    "reached": 15,
    "tier": "unit"
   },
-  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://models.reporails.com-False]": {
+  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://models.reporails.com-False]": {
    "baseline_red": [],
    "capped_out": 11,
    "flaky": [],
@@ -128145,7 +128145,7 @@
    "reached": 9,
    "tier": "unit"
   },
-  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://reporails.com-False]": {
+  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://reporails.com-False]": {
    "baseline_red": [],
    "capped_out": 11,
    "flaky": [],
@@ -128161,7 +128161,7 @@
    "reached": 9,
    "tier": "unit"
   },
-  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://reporails.ddev.site-True]": {
+  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://issuer.example.test-True]": {
    "baseline_red": [],
    "capped_out": 8,
    "flaky": [],
@@ -128189,7 +128189,7 @@
    "reached": 8,
    "tier": "unit"
   },
-  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-https://reporails.ddev.site/account-True]": {
+  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-https://issuer.example.test/account-True]": {
    "baseline_red": [],
    "capped_out": 9,
    "flaky": [],
@@ -128217,7 +128217,7 @@
    "reached": 7,
    "tier": "unit"
   },
-  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://reporails.ddev.site-not an address-False]": {
+  "tests/unit/test_api_key_for.py::test_a_sign_in_goes_only_where_its_issuer_allows[https://issuer.example.test-not an address-False]": {
    "baseline_red": [],
    "capped_out": 9,
    "flaky": [],

@@ -14,7 +14,7 @@ from reporails_cli.core.platform.dto.sign_in import Credential
 pytestmark = pytest.mark.module("src/reporails_cli/core/platform/config/api_key.py")
 
 _DEFAULT_ISSUER = DEFAULT_PLATFORM_URL
-_DDEV_ISSUER = "https://reporails.ddev.site"
+_OTHER_ISSUER = "https://issuer.example.test"
 
 _ALWAYS_THERE = ("http://localhost:8001", "http://127.0.0.1:8787", "http://[::1]:9")
 _NEVER_THERE = (
@@ -38,14 +38,16 @@ def _allowed(issuer: str) -> tuple[str, ...]:
 
 def _refused(issuer: str) -> tuple[str, ...]:
     """Destinations the rule stops a credential issued by `issuer` from reaching."""
-    everything = (DEFAULT_PLATFORM_URL, DEFAULT_SERVER_URL, DEFAULT_MODEL_URL, _DDEV_ISSUER, *_NEVER_THERE)
+    everything = (DEFAULT_PLATFORM_URL, DEFAULT_SERVER_URL, DEFAULT_MODEL_URL, _OTHER_ISSUER, *_NEVER_THERE)
     scheme_differs = (issuer.replace("https://", "http://", 1),) if issuer else ()
     return tuple(d for d in (*everything, *scheme_differs, *_ALWAYS_THERE) if d not in _allowed(issuer))
 
 
 _CASES = [
-    (issuer, destination, True) for issuer in (_DEFAULT_ISSUER, _DDEV_ISSUER) for destination in _allowed(issuer)
-] + [(issuer, destination, False) for issuer in (_DEFAULT_ISSUER, _DDEV_ISSUER, "") for destination in _refused(issuer)]
+    (issuer, destination, True) for issuer in (_DEFAULT_ISSUER, _OTHER_ISSUER) for destination in _allowed(issuer)
+] + [
+    (issuer, destination, False) for issuer in (_DEFAULT_ISSUER, _OTHER_ISSUER, "") for destination in _refused(issuer)
+]
 
 
 @pytest.mark.subsys_platform

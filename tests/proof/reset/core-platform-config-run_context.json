@@ -112,7 +112,7 @@
   "tests/unit/test_login_command.py::test_login_when_signed_in_and_accepted_echoes_the_server_tier",
   "tests/unit/test_login_command.py::test_login_when_signed_in_notes_a_different_env_key",
   "tests/unit/test_login_command.py::test_login_when_signed_in_without_an_account_name",
-  "tests/unit/test_map_cache_charge_identity.py::test_whole_map_identity_folds_charge_head_fingerprint",
+  "tests/unit/test_map_cache_charge_identity.py::test_whole_map_identity_folds_encoder_head_fingerprint",
   "tests/unit/test_mapper_idle_unload.py::test_daemon_idle_timeout_defaults_on",
   "tests/unit/test_mapper_idle_unload.py::test_daemon_idle_timeout_env_override",
   "tests/unit/test_mapper_idle_unload.py::test_daemon_idle_timeout_zero_disables",

@@ -1,9 +1,7 @@
-"""Red-first tests for the surface-agnostic assemble core shared by CLI and MCP.
+"""Tests for the surface-agnostic assemble core.
 
-`core/pipeline/assemble.py` is the shared post-lint spine both the CLI check flow
-and the MCP `validate` surface consume, so memory validation and
-capability-level determination run by construction on both. These
-tests pin:
+`core/pipeline/assemble.py` runs memory validation and capability-level
+determination after lint. These tests pin:
 
 - a broken memory link on a file in the ruleset map surfaces as a finding.
 - the computed level is threaded onto the merged result (not left at the

@@ -1,4 +1,4 @@
-"""Red-first tests for the MCP `validate` reply's top-level `rules` map.
+"""Tests for the MCP `validate` reply's top-level `rules` map.
 
 A bare rule code (`CORE:E:0004`) means nothing to the coding agent reading the reply
 through an MCP client — it needs the rule's title and a docs link. `with_rule_labels`

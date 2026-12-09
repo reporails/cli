@@ -168,6 +168,7 @@ exclude = [
     "/src/reporails_cli/.env.example",
     "/framework/rules/**/tests",
     "/tests/unit/test_prose_split_corpus.py",
+    "/tests/proof",
     "**/.mypy_cache",
     "**/.mypy_cache_win32",
     "**/.pytest_cache",

@@ -60,25 +60,25 @@ def _lines(*text: str) -> list[str]:
     return [t + "\n" for t in text]
 
 
-SPLIT_1 = "*Never file a `note` outside `notes/<team>/`; never reintroduce the per-repo `<repo>` segment.*"
-SPLIT_2 = "*Do not preload a fixed trinity or walk the whole corpus — resolve only the named entries.*"
+SPLIT_1 = "*Never commit a `draft` outside `drafts/<author>/`; never reintroduce the per-team `<team>` segment.*"
+SPLIT_2 = "*Do not preload a fixed set or walk the whole tree — resolve only the named entries.*"
 TASKCTL_19 = (
-    "Invoke `taskctl` to author or mutate any entry and to decide any schema/conformance/roadmap state \u2014 "
-    "never hand-author frontmatter, never assert a `taskctl`-decidable state by inspection. `/taskctl` is the "
-    "user-invocable surface for the taskctl tool; each intent maps to one command and to the per-capability "
-    "workflow whose `## Steps` are authoritative (`taskctl-authoring` / `taskctl-lifecycle` / `taskctl-schema` / "
-    "`taskctl-validation` / `taskctl-operational`). It is a **standalone utility skill**, outside the v2 team-roster "
-    '\u2014 the roster\'s grain is "skills delegate to taskctl".'
+    "Invoke `lintctl` to author or mutate any entry and to decide any schema/conformance/roadmap state \u2014 "
+    "never hand-author frontmatter, never assert a `lintctl`-decidable state by inspection. `/lintctl` is the "
+    "user-invocable surface for the lintctl tool; each intent maps to one command and to the per-capability "
+    "workflow whose `## Steps` are authoritative (`lintctl-authoring` / `lintctl-lifecycle` / `lintctl-schema` / "
+    "`lintctl-validation` / `lintctl-operational`). It is a **standalone utility skill**, outside the team list "
+    '\u2014 the list\'s grain is "skills delegate to lintctl".'
 )
 TASKCTL_21 = (
-    "Run `taskctl <args>` from any cwd under the umbrella \u2014 the PATH shim `scripts/taskctl` walks up to the "
-    "root and runs `taskctl` SOURCE via `uv run --directory <root>/taskctl`, so no cwd-relative "
+    "Run `lintctl <args>` from any cwd under the workspace \u2014 the PATH shim `scripts/lintctl` walks up to the "
+    "root and runs `lintctl` SOURCE via `uv run --directory <root>/lintctl`, so no cwd-relative "
     "root-path guess is needed "
-    "(this closes the `root/taskctl` `os error 2` FM, where a wrong relative guess failed and the grounding check "
-    "was abandoned). The explicit `uv run --directory <root>/taskctl taskctl <args>` form still works at or near the "
-    "root. *Never install `taskctl` into a team venv \u2014 run the PATH shim or `uv run --directory` (unset "
-    "`VIRTUAL_ENV`); never abandon a `taskctl` command that errors on a path guess \u2014 re-run it as "
-    "`taskctl <args>`.*"
+    "(this closes the `root/lintctl` `os error 2` failure, where a wrong relative guess failed and the check "
+    "was abandoned). The explicit `uv run --directory <root>/lintctl lintctl <args>` form still works at or near the "
+    "root. *Never install `lintctl` into a project venv \u2014 run the PATH shim or `uv run --directory` (unset "
+    "`VIRTUAL_ENV`); never abandon a `lintctl` command that errors on a path guess \u2014 re-run it as "
+    "`lintctl <args>`.*"
 )
 
 

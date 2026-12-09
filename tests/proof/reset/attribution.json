@@ -15,14 +15,14 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/heal/apply.py:{\"col\": 4, \"line\": 75, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/heal/apply.py:{\"col\": 7, \"line\": 75, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
@@ -47,7 +47,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 324,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -65,7 +65,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -85,7 +85,7 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 98,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/pipeline/mapping.py:{\"col\": 12, \"line\": 412, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
@@ -117,7 +117,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 90,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -136,14 +136,14 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 97,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/discovery/walk.py:{\"col\": 51, \"line\": 355, \"operator\": \"swap\", \"replacement\": \"!=\"}",
     "verdict": "survived",
     "ran": 6,
     "covering": 157,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -178,14 +178,14 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 86,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/mapper/model_manifest.py:{\"col\": 7, \"line\": 118, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
     "verdict": "survived",
     "ran": 6,
     "covering": 324,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -203,7 +203,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -222,14 +222,14 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 8,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/classify/generic_type.py:{\"col\": 86, \"line\": 136, \"operator\": \"swap\", \"replacement\": \"or\"}",
     "verdict": "survived",
     "ran": 6,
     "covering": 159,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -247,7 +247,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 6,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -276,7 +276,7 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 97,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/lint/rule_runner.py:{\"col\": 4, \"line\": 255, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -290,14 +290,14 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 28,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "interfaces/mcp/validate_targets.py:{\"col\": 52, \"line\": 40, \"operator\": \"swap\", \"replacement\": \"and\"}",
     "verdict": "caught",
     "ran": 3,
     "covering": 27,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -316,14 +316,14 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "interfaces/mcp/server.py:{\"col\": 4, \"line\": 91, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -343,7 +343,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "formatters/mcp.py:{\"col\": 4, \"line\": 322, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -357,7 +357,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -453,7 +453,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/heal/apply.py:{\"col\": 8, \"line\": 148, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -474,7 +474,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "interfaces/cli/heal.py:{\"col\": 4, \"line\": 119, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -488,7 +488,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "interfaces/cli/heal.py:{\"col\": 7, \"line\": 156, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
@@ -516,7 +516,7 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 109,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/pipeline/server_gate.py:{\"col\": 60, \"line\": 41, \"operator\": \"swap\", \"replacement\": \"and\"}",
@@ -555,7 +555,7 @@
     "verdict": "error",
     "ran": 3,
     "covering": 324,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -1642,7 +1642,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/eventbus/adapters/claude_images.py:{\"col\": 18, \"line\": 123, \"operator\": \"swap\", \"replacement\": \"!=\"}",
@@ -1663,7 +1663,7 @@
     "verdict": "caught",
     "ran": 1,
     "covering": 1,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/adapters/claude_images.py:{\"col\": 4, \"line\": 71, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -1698,7 +1698,7 @@
     "verdict": "caught",
     "ran": 1,
     "covering": 1,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/adapters/claude_images.py:{\"col\": 4, \"line\": 71, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -1719,7 +1719,7 @@
     "verdict": "survived",
     "ran": 1,
     "covering": 1,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -1766,7 +1766,7 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 6,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/dispatcher.py:{\"col\": 4, \"line\": 40, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -1808,21 +1808,21 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 5,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/query.py:{\"col\": 4, \"line\": 20, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "caught",
     "ran": 3,
     "covering": 5,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/store.py:{\"col\": 4, \"line\": 28, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "caught",
     "ran": 3,
     "covering": 5,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/store.py:{\"col\": 4, \"line\": 33, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
@@ -1850,7 +1850,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 6,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/eventbus/store.py:{\"col\": 60, \"line\": 51, \"operator\": \"swap\", \"replacement\": \"False\"}",
@@ -1903,7 +1903,7 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 6,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/dispatcher.py:{\"col\": 4, \"line\": 40, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -1945,28 +1945,28 @@
     "verdict": "survived",
     "ran": 2,
     "covering": 2,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/query.py:{\"col\": 12, \"line\": 24, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
     "verdict": "caught",
     "ran": 3,
     "covering": 5,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/query.py:{\"col\": 4, \"line\": 20, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "caught",
     "ran": 3,
     "covering": 5,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/store.py:{\"col\": 4, \"line\": 28, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "caught",
     "ran": 3,
     "covering": 5,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/store.py:{\"col\": 4, \"line\": 33, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
@@ -1987,7 +1987,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 6,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -2073,7 +2073,7 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 5,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/dispatcher.py:{\"col\": 19, \"line\": 64, \"operator\": \"swap\", \"replacement\": \"is not\"}",
@@ -2087,7 +2087,7 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 6,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/dispatcher.py:{\"col\": 4, \"line\": 40, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -2122,21 +2122,21 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 5,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/query.py:{\"col\": 4, \"line\": 20, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "caught",
     "ran": 3,
     "covering": 5,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/store.py:{\"col\": 4, \"line\": 28, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "caught",
     "ran": 3,
     "covering": 5,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/store.py:{\"col\": 4, \"line\": 33, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
@@ -2157,7 +2157,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 6,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -2220,7 +2220,7 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 5,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/dispatcher.py:{\"col\": 19, \"line\": 64, \"operator\": \"swap\", \"replacement\": \"is not\"}",
@@ -2234,7 +2234,7 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 6,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/dispatcher.py:{\"col\": 4, \"line\": 40, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -2269,28 +2269,28 @@
     "verdict": "survived",
     "ran": 2,
     "covering": 2,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/query.py:{\"col\": 12, \"line\": 24, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
     "verdict": "caught",
     "ran": 3,
     "covering": 5,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/query.py:{\"col\": 4, \"line\": 20, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "caught",
     "ran": 3,
     "covering": 5,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/store.py:{\"col\": 4, \"line\": 28, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "caught",
     "ran": 3,
     "covering": 5,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/store.py:{\"col\": 4, \"line\": 33, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
@@ -2311,7 +2311,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 6,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -2330,7 +2330,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/eventbus/adapters/claude_calls.py:{\"col\": 4, \"line\": 68, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -2357,7 +2357,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 6,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/eventbus/adapters/claude_hooks.py:{\"col\": 11, \"line\": 44, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
@@ -2371,7 +2371,7 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 61,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -2389,7 +2389,7 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 4,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -2407,7 +2407,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -2426,7 +2426,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/eventbus/adapters/claude_calls.py:{\"col\": 4, \"line\": 102, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -2452,14 +2452,14 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 43,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/adapters/claude_launch.py:{\"col\": 4, \"line\": 16, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "survived",
     "ran": 3,
     "covering": 43,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -2477,7 +2477,7 @@
     "verdict": "survived",
     "ran": 4,
     "covering": 4,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -2495,7 +2495,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -2514,7 +2514,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 6,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/eventbus/adapters/claude_hooks.py:{\"col\": 44, \"line\": 42, \"operator\": \"swap\", \"replacement\": \"and\"}",
@@ -2539,7 +2539,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -2567,14 +2567,14 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 88,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/platform/config/config.py:{\"col\": 7, \"line\": 62, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
     "verdict": "survived",
     "ran": 3,
     "covering": 88,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/platform/config/config.py:{\"col\": 8, \"line\": 109, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
@@ -2600,14 +2600,14 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 21,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/platform/adapters/api_client.py:{\"col\": 7, \"line\": 77, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
     "verdict": "survived",
     "ran": 6,
     "covering": 91,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -2633,7 +2633,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 91,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -2651,7 +2651,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -2671,21 +2671,21 @@
     "verdict": "survived",
     "ran": 5,
     "covering": 5,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/platform/config/api_key.py:{\"col\": 4, \"line\": 33, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "caught",
     "ran": 3,
     "covering": 10,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/platform/config/api_key.py:{\"col\": 56, \"line\": 38, \"operator\": \"swap\", \"replacement\": \"and\"}",
     "verdict": "caught",
     "ran": 3,
     "covering": 10,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -2711,7 +2711,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -2753,7 +2753,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -2773,7 +2773,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/mapper/model_store.py:{\"col\": 7, \"line\": 185, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
@@ -2787,7 +2787,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -2805,7 +2805,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 81,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -2823,7 +2823,7 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 87,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -2842,7 +2842,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/pipeline/assemble.py:{\"col\": 4, \"line\": 183, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -2867,7 +2867,7 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 86,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -2895,21 +2895,21 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 87,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/lint/content_queries.py:{\"col\": 7, \"line\": 30, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
     "verdict": "caught",
     "ran": 3,
     "covering": 87,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/lint/content_queries.py:{\"col\": 8, \"line\": 227, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
     "verdict": "survived",
     "ran": 6,
     "covering": 37,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -2937,7 +2937,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/lint/client_checks.py:{\"col\": 15, \"line\": 285, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
@@ -2969,7 +2969,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -2987,7 +2987,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 87,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -3007,7 +3007,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "interfaces/cli/check_orchestration.py:{\"col\": 22, \"line\": 81, \"operator\": \"swap\", \"replacement\": \"!=\"}",
@@ -3021,7 +3021,7 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 3,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -3041,7 +3041,7 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 87,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "interfaces/cli/check_support.py:{\"col\": 12, \"line\": 55, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
@@ -3361,7 +3361,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 157,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -3379,7 +3379,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 14,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -3413,7 +3413,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 6,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -3431,7 +3431,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 91,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -3457,7 +3457,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 86,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -3475,7 +3475,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 86,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -3494,7 +3494,7 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 6,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/platform/policy/exclusion.py:{\"col\": 4, \"line\": 47, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -3519,7 +3519,7 @@
     "verdict": "survived",
     "ran": 4,
     "covering": 4,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -3537,7 +3537,7 @@
     "verdict": "survived",
     "ran": 5,
     "covering": 5,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -3555,7 +3555,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 6,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -3714,7 +3714,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -3732,7 +3732,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 160,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -3752,7 +3752,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/lint/memory_checks.py:{\"col\": 4, \"line\": 68, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -3792,7 +3792,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 91,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -3811,7 +3811,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 28,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "formatters/github.py:{\"col\": 7, \"line\": 111, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
@@ -3837,14 +3837,14 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 24,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "formatters/github.py:{\"col\": 8, \"line\": 114, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
     "verdict": "survived",
     "ran": 6,
     "covering": 11,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -3864,7 +3864,7 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 24,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "formatters/github.py:{\"col\": 7, \"line\": 111, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
@@ -3878,7 +3878,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 21,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -3904,7 +3904,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 21,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -3964,7 +3964,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/lint/harness_quality.py:{\"col\": 4, \"line\": 71, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -4005,7 +4005,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/lint/harness_quality.py:{\"col\": 7, \"line\": 139, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
@@ -4048,7 +4048,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/lint/harness_quality.py:{\"col\": 8, \"line\": 106, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
@@ -4091,7 +4091,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/lint/harness_quality.py:{\"col\": 4, \"line\": 71, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -4105,7 +4105,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/lint/harness_quality.py:{\"col\": 8, \"line\": 140, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
@@ -4131,7 +4131,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/lint/harness_discovery.py:{\"col\": 4, \"line\": 80, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -4156,7 +4156,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -4174,7 +4174,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -4235,7 +4235,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "interfaces/cli/heal.py:{\"col\": 4, \"line\": 119, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -4249,7 +4249,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "interfaces/cli/heal.py:{\"col\": 71, \"line\": 120, \"operator\": \"swap\", \"replacement\": \"and\"}",
@@ -4274,7 +4274,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -4294,21 +4294,21 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/heal/apply.py:{\"col\": 4, \"line\": 45, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "interfaces/cli/check_support.py:{\"col\": 4, \"line\": 36, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -4330,7 +4330,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/mapper/full_map_cache.py:{\"col\": 8, \"line\": 130, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -4344,7 +4344,7 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 40,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "interfaces/cli/check_flow.py:{\"col\": 4, \"line\": 209, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -4377,7 +4377,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/heal/conformance.py:{\"col\": 8, \"line\": 140, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
@@ -4402,7 +4402,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -4429,7 +4429,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/heal/conformance.py:{\"col\": 7, \"line\": 176, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
@@ -4456,21 +4456,21 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 119,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/lint/rule_runner.py:{\"col\": 11, \"line\": 63, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
     "verdict": "survived",
     "ran": 6,
     "covering": 61,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/platform/config/config.py:{\"col\": 4, \"line\": 61, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "caught",
     "ran": 3,
     "covering": 88,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -4489,14 +4489,14 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 87,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/platform/rules/registry.py:{\"col\": 56, \"line\": 44, \"operator\": \"swap\", \"replacement\": \"!=\"}",
     "verdict": "survived",
     "ran": 3,
     "covering": 87,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -4514,7 +4514,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 7,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -4573,14 +4573,14 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 98,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "formatters/json.py:{\"col\": 4, \"line\": 59, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "survived",
     "ran": 3,
     "covering": 69,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -4599,14 +4599,14 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 27,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/platform/adapters/key_check.py:{\"col\": 7, \"line\": 28, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
     "verdict": "survived",
     "ran": 3,
     "covering": 27,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -4625,7 +4625,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/platform/adapters/key_check.py:{\"col\": 8, \"line\": 91, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
@@ -4658,7 +4658,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 23,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -4677,7 +4677,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/platform/adapters/key_check.py:{\"col\": 7, \"line\": 48, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
@@ -4702,7 +4702,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -4745,7 +4745,7 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 87,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/lint/content_checker.py:{\"col\": 4, \"line\": 60, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -4759,7 +4759,7 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 87,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/lint/content_checker.py:{\"col\": 7, \"line\": 61, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
@@ -4780,14 +4780,14 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 87,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/lint/content_queries.py:{\"col\": 7, \"line\": 30, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
     "verdict": "caught",
     "ran": 3,
     "covering": 87,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/pipeline/assemble.py:{\"col\": 4, \"line\": 288, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -4808,7 +4808,7 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 87,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -4827,7 +4827,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/platform/adapters/payload.py:{\"col\": 4, \"line\": 176, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -4852,7 +4852,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -4878,7 +4878,7 @@
     "verdict": "survived",
     "ran": 1,
     "covering": 1,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -4896,7 +4896,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -4915,7 +4915,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/mapper/map_cache.py:{\"col\": 8, \"line\": 199, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
@@ -4940,7 +4940,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -4975,14 +4975,14 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 26,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "formatters/mcp.py:{\"col\": 7, \"line\": 74, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
     "verdict": "survived",
     "ran": 3,
     "covering": 26,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -5008,7 +5008,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 28,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -5029,7 +5029,7 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 109,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/pipeline/server_gate.py:{\"col\": 7, \"line\": 36, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
@@ -5050,7 +5050,7 @@
     "verdict": "error",
     "ran": 3,
     "covering": 324,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -5068,7 +5068,7 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 27,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -5087,7 +5087,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "formatters/mcp_view.py:{\"col\": 41, \"line\": 173, \"operator\": \"swap\", \"replacement\": \"!=\"}",
@@ -5112,7 +5112,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -5131,14 +5131,14 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "formatters/mcp_view.py:{\"col\": 4, \"line\": 179, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -5159,7 +5159,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "formatters/text/not_evaluated.py:{\"col\": 14, \"line\": 62, \"operator\": \"swap\", \"replacement\": \"!=\"}",
@@ -5202,14 +5202,14 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "formatters/mcp_view.py:{\"col\": 4, \"line\": 41, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "survived",
     "ran": 3,
     "covering": 28,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "formatters/mcp_view.py:{\"col\": 8, \"line\": 58, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
@@ -5223,7 +5223,7 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 48,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "interfaces/mcp/validate_targets.py:{\"col\": 7, \"line\": 52, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
@@ -5251,14 +5251,14 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "formatters/mcp_view.py:{\"col\": 4, \"line\": 41, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "survived",
     "ran": 3,
     "covering": 28,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "formatters/mcp_view.py:{\"col\": 7, \"line\": 49, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
@@ -5272,7 +5272,7 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 27,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -5290,7 +5290,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -5309,7 +5309,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "formatters/mcp.py:{\"col\": 7, \"line\": 169, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
@@ -5335,7 +5335,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "interfaces/mcp/validate_targets.py:{\"col\": 7, \"line\": 52, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
@@ -5368,7 +5368,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 26,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -5405,7 +5405,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/heal/mechanical_fixers.py:{\"col\": 4, \"line\": 162, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -5426,7 +5426,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -5461,14 +5461,14 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/lint/memory_checks.py:{\"col\": 7, \"line\": 40, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -5505,7 +5505,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/lint/memory_checks.py:{\"col\": 4, \"line\": 156, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -5519,7 +5519,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/lint/memory_checks.py:{\"col\": 4, \"line\": 68, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -5570,7 +5570,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/lint/memory_checks.py:{\"col\": 4, \"line\": 68, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -5603,14 +5603,14 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 16,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/platform/runtime/merger.py:{\"col\": 4, \"line\": 53, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "caught",
     "ran": 3,
     "covering": 16,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -5628,7 +5628,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -5649,7 +5649,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/mapper/model_fetch.py:{\"col\": 4, \"line\": 230, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -5688,7 +5688,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 97,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -5733,7 +5733,7 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 324,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/mapper/model_manifest.py:{\"col\": 15, \"line\": 85, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
@@ -5776,7 +5776,7 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 324,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/mapper/model_manifest.py:{\"col\": 15, \"line\": 85, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
@@ -5822,7 +5822,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 87,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -6174,7 +6174,7 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 87,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/pipeline/assemble.py:{\"col\": 4, \"line\": 288, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -6188,7 +6188,7 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 87,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "formatters/text/display.py:{\"col\": 4, \"line\": 318, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -6202,7 +6202,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "interfaces/cli/check_orchestration.py:{\"col\": 4, \"line\": 245, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -6236,14 +6236,14 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "formatters/text/notices.py:{\"col\": 4, \"line\": 57, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "formatters/text/notices.py:{\"col\": 7, \"line\": 59, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
@@ -6269,7 +6269,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "formatters/text/notices.py:{\"col\": 8, \"line\": 46, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
@@ -6298,21 +6298,21 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "formatters/text/notices.py:{\"col\": 4, \"line\": 39, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "formatters/text/notices.py:{\"col\": 4, \"line\": 57, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "formatters/text/notices.py:{\"col\": 8, \"line\": 46, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
@@ -6344,7 +6344,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 91,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -6362,7 +6362,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -6380,7 +6380,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 22,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -6398,7 +6398,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 22,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -6416,7 +6416,7 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 22,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -6442,7 +6442,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 91,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -6460,7 +6460,7 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 87,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -6479,14 +6479,14 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 91,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/platform/policy/levels.py:{\"col\": 4, \"line\": 105, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "survived",
     "ran": 6,
     "covering": 91,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -6504,7 +6504,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 91,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -6526,7 +6526,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/platform/runtime/merger.py:{\"col\": 11, \"line\": 281, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
@@ -6547,7 +6547,7 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 16,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/platform/runtime/merger.py:{\"col\": 78, \"line\": 292, \"operator\": \"swap\", \"replacement\": \"and\"}",
@@ -6573,7 +6573,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/lint/suppression.py:{\"col\": 15, \"line\": 359, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
@@ -6614,7 +6614,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -6656,7 +6656,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -6674,7 +6674,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 88,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -6692,7 +6692,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 12,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -7055,14 +7055,14 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 48,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "formatters/text/display.py:{\"col\": 7, \"line\": 295, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
     "verdict": "survived",
     "ran": 6,
     "covering": 16,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -7085,7 +7085,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "formatters/text/not_evaluated.py:{\"col\": 12, \"line\": 31, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
@@ -7106,7 +7106,7 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 48,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "formatters/text/not_evaluated.py:{\"col\": 4, \"line\": 45, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -7154,7 +7154,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -7184,7 +7184,7 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 16,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "formatters/text/display.py:{\"col\": 88, \"line\": 451, \"operator\": \"swap\", \"replacement\": \"or\"}",
@@ -7198,21 +7198,21 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 48,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "formatters/text/score.py:{\"col\": 4, \"line\": 15, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "formatters/text/scorecard.py:{\"col\": 4, \"line\": 64, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "caught",
     "ran": 3,
     "covering": 40,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -7449,7 +7449,7 @@
     "verdict": "survived",
     "ran": 1,
     "covering": 1,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "formatters/text/rules.py:{\"col\": 4, \"line\": 31, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -7463,7 +7463,7 @@
     "verdict": "survived",
     "ran": 1,
     "covering": 1,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "formatters/text/rules.py:{\"col\": 8, \"line\": 15, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
@@ -7489,7 +7489,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/platform/rules/registry.py:{\"col\": 4, \"line\": 144, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -7514,7 +7514,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 8,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -7555,7 +7555,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/lint/harness.py:{\"col\": 8, \"line\": 311, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
@@ -7583,7 +7583,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/lint/harness_discovery.py:{\"col\": 4, \"line\": 80, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -7604,7 +7604,7 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 88,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -7623,14 +7623,14 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 100,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/discovery/agent_config.py:{\"col\": 7, \"line\": 34, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
     "verdict": "survived",
     "ran": 6,
     "covering": 160,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -7651,14 +7651,14 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 8,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/classify/link_walker.py:{\"col\": 12, \"line\": 33, \"operator\": \"swap\", \"replacement\": \"or\"}",
     "verdict": "survived",
     "ran": 3,
     "covering": 12,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/classify/link_walker.py:{\"col\": 12, \"line\": 77, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
@@ -7690,7 +7690,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -7720,14 +7720,14 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "formatters/text/score.py:{\"col\": 7, \"line\": 15, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "formatters/text/score.py:{\"col\": 7, \"line\": 15, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
@@ -7766,7 +7766,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 85,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -7784,7 +7784,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 102,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -7803,14 +7803,14 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 40,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "formatters/text/scorecard.py:{\"col\": 7, \"line\": 64, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
     "verdict": "survived",
     "ran": 3,
     "covering": 40,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -7828,7 +7828,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -7846,7 +7846,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -7873,14 +7873,14 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 16,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/platform/runtime/merger.py:{\"col\": 4, \"line\": 53, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "caught",
     "ran": 3,
     "covering": 16,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -7900,21 +7900,21 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 5,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/platform/adapters/sign_in.py:{\"col\": 61, \"line\": 44, \"operator\": \"swap\", \"replacement\": \"and\"}",
     "verdict": "caught",
     "ran": 3,
     "covering": 5,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/platform/adapters/sign_in.py:{\"col\": 7, \"line\": 76, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
     "verdict": "survived",
     "ran": 2,
     "covering": 2,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -7940,7 +7940,7 @@
     "verdict": "survived",
     "ran": 2,
     "covering": 2,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -7984,21 +7984,21 @@
     "verdict": "survived",
     "ran": 4,
     "covering": 4,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/classify/generic_type.py:{\"col\": 4, \"line\": 57, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "caught",
     "ran": 3,
     "covering": 8,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/classify/generic_type.py:{\"col\": 7, \"line\": 64, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
     "verdict": "caught",
     "ran": 3,
     "covering": 8,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -8016,7 +8016,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -8058,7 +8058,7 @@
     "verdict": "survived",
     "ran": 1,
     "covering": 1,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -8077,7 +8077,7 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 21,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/platform/adapters/api_client.py:{\"col\": 8, \"line\": 196, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -8103,7 +8103,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "formatters/text/scorecard.py:{\"col\": 7, \"line\": 414, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
@@ -8138,7 +8138,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/lint/suppression.py:{\"col\": 30, \"line\": 80, \"operator\": \"swap\", \"replacement\": \"and\"}",
@@ -8152,7 +8152,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -8170,7 +8170,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -8197,7 +8197,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/eventbus/stop_firings.py:{\"col\": 105, \"line\": 14, \"operator\": \"swap\", \"replacement\": \"!=\"}",
@@ -8218,7 +8218,7 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 61,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/stop_firings.py:{\"col\": 45, \"line\": 16, \"operator\": \"swap\", \"replacement\": \"!=\"}",
@@ -8232,7 +8232,7 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 61,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/stop_firings.py:{\"col\": 7, \"line\": 17, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
@@ -8282,14 +8282,14 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/eventbus/stop_firings.py:{\"col\": 4, \"line\": 14, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "caught",
     "ran": 3,
     "covering": 61,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/stop_firings.py:{\"col\": 8, \"line\": 25, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
@@ -8310,7 +8310,7 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 4,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -8345,7 +8345,7 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 61,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/xray/graph/shapes.py:{\"col\": 12, \"line\": 17, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
@@ -8378,7 +8378,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 60,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -8398,14 +8398,14 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 42,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/xray/graph/composition.py:{\"col\": 26, \"line\": 221, \"operator\": \"swap\", \"replacement\": \"or\"}",
     "verdict": "survived",
     "ran": 6,
     "covering": 60,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/xray/graph/composition.py:{\"col\": 8, \"line\": 86, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
@@ -8430,7 +8430,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 67,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -8457,7 +8457,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 28,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/xray/graph/builtin.py:{\"col\": 8, \"line\": 76, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
@@ -8484,7 +8484,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 60,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/xray/cost.py:{\"col\": 63, \"line\": 141, \"operator\": \"swap\", \"replacement\": \"and\"}",
@@ -8498,7 +8498,7 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 6,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -8516,7 +8516,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 28,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -8536,7 +8536,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 61,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/xray/graph/composition.py:{\"col\": 4, \"line\": 130, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -8568,7 +8568,7 @@
     "verdict": "survived",
     "ran": 5,
     "covering": 5,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -8595,14 +8595,14 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 61,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/xray/cost.py:{\"col\": 7, \"line\": 35, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
     "verdict": "survived",
     "ran": 3,
     "covering": 61,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -8620,7 +8620,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -8638,7 +8638,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 24,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -8666,7 +8666,7 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 65,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/xray/graph/port.py:{\"col\": 4, \"line\": 16, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
@@ -8680,7 +8680,7 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 65,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -8708,21 +8708,21 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 61,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/xray/graph/agents.py:{\"col\": 51, \"line\": 339, \"operator\": \"swap\", \"replacement\": \"or\"}",
     "verdict": "survived",
     "ran": 6,
     "covering": 43,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/xray/graph/agents.py:{\"col\": 7, \"line\": 197, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
     "verdict": "survived",
     "ran": 6,
     "covering": 61,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -8740,7 +8740,7 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 10,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -8760,7 +8760,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/xray/graph/bursts.py:{\"col\": 4, \"line\": 23, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -8792,7 +8792,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 43,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -8813,7 +8813,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 28,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/xray/graph/builtin.py:{\"col\": 32, \"line\": 77, \"operator\": \"swap\", \"replacement\": \"is not\"}",
@@ -8865,7 +8865,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/xray/graph/bursts.py:{\"col\": 24, \"line\": 15, \"operator\": \"swap\", \"replacement\": \"!=\"}",
@@ -8879,7 +8879,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/xray/graph/bursts.py:{\"col\": 4, \"line\": 23, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -8893,7 +8893,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/xray/graph/bursts.py:{\"col\": 7, \"line\": 15, \"operator\": \"force-branch\", \"replacement\": \"True\"}",
@@ -8926,7 +8926,7 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 8,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -8945,14 +8945,14 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 60,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/xray/graph/hook_sources.py:{\"col\": 7, \"line\": 151, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
     "verdict": "survived",
     "ran": 3,
     "covering": 3,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -8984,7 +8984,7 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 15,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/adapters/claude_harness.py:{\"col\": 7, \"line\": 49, \"operator\": \"force-branch\", \"replacement\": \"False\"}",
@@ -9054,14 +9054,14 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 6,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/context_text.py:{\"col\": 8, \"line\": 33, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
     "verdict": "survived",
     "ran": 3,
     "covering": 6,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/context_text.py:{\"col\": 8, \"line\": 45, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
@@ -9144,14 +9144,14 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 6,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/context_text.py:{\"col\": 8, \"line\": 33, \"operator\": \"delete-call\", \"replacement\": \"pass\"}",
     "verdict": "survived",
     "ran": 3,
     "covering": 6,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/eventbus/context_text.py:{\"col\": 8, \"line\": 50, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -9207,7 +9207,7 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 61,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/xray/graph/composition.py:{\"col\": 4, \"line\": 266, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -9232,7 +9232,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -9253,14 +9253,14 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/eventbus/stop_firings.py:{\"col\": 4, \"line\": 14, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "caught",
     "ran": 3,
     "covering": 61,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/xray/graph/spine.py:{\"col\": 4, \"line\": 132, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -9293,7 +9293,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    },
    {
     "key": "core/heal/apply.py:{\"col\": 8, \"line\": 148, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -9318,7 +9318,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 39,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -9340,14 +9340,14 @@
     "verdict": "caught",
     "ran": 3,
     "covering": 61,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/xray/tally.py:{\"col\": 4, \"line\": 17, \"operator\": \"early-return\", \"replacement\": \"return\"}",
     "verdict": "survived",
     "ran": 3,
     "covering": 5,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "core/xray/tally.py:{\"col\": 4, \"line\": 23, \"operator\": \"early-return\", \"replacement\": \"return\"}",
@@ -9361,7 +9361,7 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 4,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    },
    {
     "key": "interfaces/cli/xray_server.py:{\"col\": 19, \"line\": 218, \"operator\": \"swap\", \"replacement\": \"is not\"}",
@@ -9386,7 +9386,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 65,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -9412,7 +9412,7 @@
     "verdict": "survived",
     "ran": 3,
     "covering": 11,
-    "tree": "c48b1152"
+    "tree": "1af58f6c"
    }
   ]
  },
@@ -9430,7 +9430,7 @@
     "verdict": "uncovered",
     "ran": 0,
     "covering": 0,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -9456,7 +9456,7 @@
     "verdict": "survived",
     "ran": 4,
     "covering": 4,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  },
@@ -9474,7 +9474,7 @@
     "verdict": "survived",
     "ran": 6,
     "covering": 67,
-    "tree": "bbac88e2"
+    "tree": "8b893bbe"
    }
   ]
  }
